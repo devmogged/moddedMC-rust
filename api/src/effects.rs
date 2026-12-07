@@ -18,6 +18,17 @@ pub struct CustomExplosionOptions {
     pub fire: bool,
 }
 
+/// A native mob sound profile. None inherits the native sound or normal hurt
+/// override. An explicitly empty key mutes the selected sound.
+pub struct MobSoundProfile<'a> {
+    pub ambient: Option<&'a str>,
+    pub hurt: Option<&'a str>,
+    pub death: Option<&'a str>,
+    pub step: Option<&'a str>,
+    pub blocking_hurt: Option<&'a str>,
+    pub voice_volume: f32,
+}
+
 pub type ArrowTickHandler = fn(World<'_>, Entity<'_>, bool);
 pub type ArrowImpactHandler = fn(World<'_>, Entity<'_>, Option<Entity<'_>>) -> bool;
 static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceLock::new();
@@ -74,6 +85,12 @@ unsafe extern "C" fn effect_callback(
 pub use abi::{
     SOUND_AMBIENT, SOUND_BLOCKS, SOUND_MASTER, SOUND_NEUTRAL, SOUND_PLAYERS, SOUND_RECORDS,
 };
+
+pub mod boss_bar_flags {
+    pub const DARKEN_SKY: u8 = 1;
+    pub const DRAGON_MUSIC: u8 = 2;
+    pub const CREATE_FOG: u8 = 4;
+}
 
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
@@ -598,6 +615,43 @@ impl Effects {
             })
     }
 
+    pub fn require_queued_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, queue_mob_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.queue_mob_explosion",
+                version: 1,
+            })
+    }
+
+    /// Accept a large native MOB blast durably. Retry with the same UUID after rejection.
+    /// Repeating an accepted request acknowledges the same job without queuing it again.
+    pub fn queue_mob_explosion(
+        self,
+        world: World<'_>,
+        id: [u8; 16],
+        position: [f64; 3],
+        power: f32,
+        fire: bool,
+        owner: [u8; 16],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, queue_mob_explosion)) else {
+            return false;
+        };
+        // SAFETY: the world is live and the copied request uses the published ABI.
+        unsafe {
+            ((&raw const (*api).queue_mob_explosion).read())(
+                world.raw(),
+                &raw const id,
+                abi::Vec3(position),
+                power,
+                fire,
+                &raw const owner,
+            )
+        }
+    }
+
     /// Native mob blast at a loaded center. Powers above 64 through 1453
     /// queue for bounded processing on current hosts. A full queue rejects
     /// the request. Zero power still dispatches the explosion event.
@@ -620,6 +674,32 @@ impl Effects {
                 power,
                 fire,
                 source.unwrap_or(-1),
+            )
+        }
+    }
+
+    /// Run a native explosion attributed to this entity, with explicit damage
+    /// type, no fire, and no block destruction.
+    pub fn entity_explosion_keep(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        damage_type: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, entity_explosion_keep))
+        else {
+            return false;
+        };
+        // SAFETY: checked table prefix; source and damage type are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).entity_explosion_keep).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                s(damage_type),
             )
         }
     }
@@ -1005,6 +1085,48 @@ impl Effects {
         unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
     }
 
+    pub fn require_tracked_boss_bar(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, tracked_boss_bar))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.tracked_boss_bar",
+                version: 1,
+            })
+    }
+
+    /// Refresh each tick. A viewer sees the bar only while tracking the source.
+    /// The default title is a JSON text component. A native custom name overrides it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tracked_boss_bar(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        id: &str,
+        default_title: &str,
+        progress: f32,
+        color: u8,
+        style: u8,
+        flags: u8,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, tracked_boss_bar)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; the source and text are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).tracked_boss_bar).read())(
+                world.raw(),
+                source.raw(),
+                s(id),
+                s(default_title),
+                progress,
+                color,
+                style,
+                flags,
+            )
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn loop_music(
         self,
@@ -1368,8 +1490,52 @@ impl Effects {
             })
     }
 
+    pub fn require_mob_sound_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, mob_sound_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.mob_sound_profile",
+                version: 1,
+            })
+    }
+
+    pub fn mob_sound_profile(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        sounds: &MobSoundProfile<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, mob_sound_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let key = |value: Option<&str>| {
+            value.map_or(
+                abi::Str {
+                    ptr: std::ptr::null(),
+                    len: 0,
+                },
+                s,
+            )
+        };
+        let profile = abi::MobSoundProfile {
+            ambient: key(sounds.ambient),
+            hurt: key(sounds.hurt),
+            death: key(sounds.death),
+            step: key(sounds.step),
+            blocking_hurt: key(sounds.blocking_hurt),
+            voice_volume: sounds.voice_volume,
+        };
+        // SAFETY: the checked callback borrows the profile and keys for registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).mob_sound_profile).read())(reg.reg, s(kind), &profile)
+        })
+    }
+
     /// During registration, replace the native carrier's four sounds with namespaced
-    /// sound keys. An empty key silences that particular sound.
+    /// sound keys. An empty key silences that particular sound. For the step sound,
+    /// `abi::BLOCK_STEP_SOUND` uses the supporting block's native sound.
     pub fn mob_sounds(
         self,
         reg: &mut Registry<'_>,
@@ -1391,6 +1557,39 @@ impl Effects {
                 s(ambient),
                 s(hurt),
                 s(death),
+                s(step),
+            )
+        })
+    }
+
+    /// Add alternate ambient and step sounds to a mob already configured
+    /// with mob_sounds. The alternate pair plays for a matching custom name
+    /// or when forced. Otherwise only ambient has a one-in-frequency chance
+    /// of using it. A zero frequency disables random selection.
+    #[allow(clippy::too_many_arguments)]
+    pub fn alternate_mob_sounds(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        name_contains: &str,
+        always: bool,
+        ambient_frequency: u32,
+        ambient: &str,
+        step: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, alternate_mob_sounds))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked table includes the callback and the strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).alternate_mob_sounds).read())(
+                reg.reg,
+                s(kind),
+                s(name_contains),
+                always,
+                ambient_frequency,
+                s(ambient),
                 s(step),
             )
         })
@@ -1449,6 +1648,45 @@ impl Effects {
         // SAFETY: the table field is size checked and the world is borrowed.
         unsafe {
             ((&raw const (*api).play_block_break_sound).read())(
+                world.raw(),
+                abi::Vec3(position),
+                state,
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
+    pub fn require_block_hit_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_block_hit_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_block_hit_sound",
+                version: 1,
+            })
+    }
+
+    /// Play the captured state's material hit sound even if the block has since changed.
+    pub fn play_block_hit_sound(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        state: u32,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, play_block_hit_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).play_block_hit_sound).read())(
                 world.raw(),
                 abi::Vec3(position),
                 state,

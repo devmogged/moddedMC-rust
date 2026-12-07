@@ -32,7 +32,7 @@ The separate 26.2 build is not the engine target.
   viewer count, capped at 15. Closing or replacing the view releases it.
 - The permission-checked `/lootr id` command reads the identity of the
   container at the player's feet or one block below.
-  These additions are pending host-gated verification.
+  See the round-three results below for lock, redstone and conversion verification.
 
 Set `config/lootr/randomise_seed.txt` to `false` to preserve a nonzero,
 non-minus-one explicit seed. The default is `true`. With randomisation
@@ -75,13 +75,14 @@ The engine transaction covers single ordinary, trapped and copper chests,
 barrels, shulker boxes and decorated pots under the same inventory-access
 fence. It supports proposals for untouched brushable blocks. Lootr leaves
 them vanilla until it has a private brush interaction.
-Live verification remains pending.
+The round-three scenarios exercised deferred single chests and dormant barrels.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure policies
 resolve the active tag members and check their loaded start and piece bounds
 through the structure query from #974.
-Full lock predicates, richer text components and client-specific visuals remain pending. Structure/table restrictions and
-player-break rules are implemented within the host boundaries described below.
+Native lock predicates and component titles use the host's saved item and
+text codecs. Structure and table restrictions and player-break rules use
+the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
 
@@ -102,7 +103,9 @@ Sneak-use removes the visual opener marker when permitted; it does not
 regenerate loot or delete the private inventory. Spectators do not open
 private inventories. The archive records the visual opener marker separately
 from the private claim; sneak-use clears it without rerolling the inventory.
-Client rendering of that marker remains pending.
+The companion receives only the viewer's visual marker, including when a
+loaded viewer changes scoreboard teams. Refresh clears the marker after the
+archive update succeeds.
 
 Upstream refresh and decay are opt-in: both default to 6000 game ticks, with
 empty table/dimension filters and both global switches disabled. Start on open
@@ -223,9 +226,8 @@ The released refresh and decay start, ongoing, and completion messages use
 the native action bar, with red/blue bold styles by default. The server-wide
 `disable_message_styles`, `disable_notifications` and
 `maximum_notification_delay` options reproduce the overlay wording and
-threshold (600 ticks by default, -1 for unlimited). Fabric client-only
-toast, particle, texture and per-player notification settings are not
-available in the generic companion protocol.
+threshold (600 ticks by default, -1 for unlimited). The companion applies local notification and particle preferences. See
+the client settings below.
 
 `tick_delay` (default 20) sets the scheduler's probe interval together with
 a stable 0..20-tick offset derived from the container ID. Existing absolute
@@ -574,8 +576,8 @@ invalidated when the resolved owner changes, and clicks recheck the owner
 and exact inventory preimage before committing. Concurrent viewers of the
 same claim share one host inventory and receive slot changes on the next
 screen sync. The team-viewers scenario checks simultaneous viewing and
-invalidation when a player leaves the team. Third-party team resolvers and
-integrated verification remain open.
+invalidation when a player leaves the team and passed on the integrated server.
+Support for third-party team resolvers remains open.
 
 ### Comparator configuration (2026-12-02)
 
@@ -684,7 +686,8 @@ the original art is not shipped. Both block-drop and reward loot tables
 are included. The hundredth-claim advancement uses the released reward
 table. Its completion callback records a pending trophy and atomically
 commits its delivery receipt and inventory or overflow item. A pending
-receipt is retried on login. Runtime verification remains pending.
+receipt is retried on login. The forced-crash scenario verified one delivered
+trophy after a restart.
 
 ### Administrative opener and owner views
 
@@ -705,11 +708,11 @@ the inventory.
 
 `lootr:shulker_box` supports six placement directions, an independent
 27-slot inventory, half-block lid clearance, first-open criteria, the vanilla
-open statistic and the released name-only vanilla shulker drop. The static
-model uses vanilla textures. The generic chest menu and closed collision
-shape do not reproduce the animated shulker lid or entity pushing; native
-conversion still depends on the host candidate provider. Runtime verification
-is pending.
+open statistic and the released name-only vanilla shulker drop. The companion
+renders the vanilla animated lid. The server pushes entities along the opening
+lid's swept volume over ten ticks. The port uses the generic chest menu and
+the closed collision shape. The shulker scenario verified the push and
+independent private claims across restart.
 
 ### Explicit loot container creation
 
@@ -739,10 +742,12 @@ table prefixes.
   publish again; pot claims cannot refresh or decay. Player-owned projectile
   impacts can claim a pot from beyond direct interaction range. The claim
   reads the release's `LootrDecorations` stacks or the converted vanilla
-  `sherds`, preserving stack components. The static stock-client
-  model does not reproduce decoration patterns, per-viewer collision,
-  wobble or break effects.
-  The new path has unit coverage; server and client verification is pending.
+  `sherds`, preserving stack components. The native movement hook uses the
+  half-height shape for the owning player and dropped items. The companion
+  applies the private outline, half-height vanilla pot model, wobble and
+  claim-specific break effects. Observers within 16 blocks hear the
+  insert-fail sound and see dust. The real-client scenario verified the
+  owner's break sound, visible loot and the changed outline.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
   a claim. Each loaded block incarnation has one active brusher, and
@@ -778,66 +783,88 @@ table prefixes.
   `item_frames_self_support=true` keeps reserved frames attached when
   their backing block is removed.
 - `enable_fake_player_break=true` lets native server-owned simulated players
-  bypass Lootr's break setting. Source client-local settings and visual
-  markers remain open. `save_mode` accepts `always`, `smart` and
+  bypass Lootr's break setting. `save_mode` accepts `always`, `smart` and
   `when_opened`. It controls initial bindings for converted blocks. The
   `smart` default recognizes the release's hosted-server environment flags.
   Claims use 256 save-global sections keyed by the first byte of the
   container identity. Existing single-key and 64-shard saves are upgraded
   as their sections are used.
 - The host provides native named statistics, advancement-completion
-  callbacks and advancement loot rewards. Live companion statistics
-  verification remains pending.
+  callbacks and advancement loot rewards. After one private claim, the real
+  client displayed **Containers and entities looted** with value 1 in
+  General Statistics.
 
-### Outstanding parity and verification
+### Round three verification
 
-1. **Integrated verification.** Reproduce the old registration failure from
-   #36 against the new pack. Exercise conversion, opener signals, named
-   statistics and rewards, held brushing and falling, native carts and
-   frames, keys, decay and both private break modes. The new falling,
-   cart and drop scenarios need an integrated server run.
-2. **Brushable loot.** Verify brush wear and loot together across a forced
-   restart. The client still needs the owner's dust stage
-   and the revealed item presentation.
-3. **Populated container conversion.** `custom-chest x y z`,
-   `custom-area-old x1 y1 z1 x2 y2 z2` and `custom-map <dimension>`
-   convert eligible sources. Area and map commands queue a job that scans
-   generated chunks, including unloaded ones. Close any vanilla screen and
-   rerun if it still holds the inventory. Integrated verification is open.
-4. **Moving cart lifecycle.** Run the background refresh, decay and
-   private break settlement scenarios on an integrated pack.
-5. **Frame conversion and support.** Verify generated End ships in frame
-   and chest modes, support loss, and per-viewer item visibility after a
-   successful claim on an integrated pack.
-6. **Locks and names.** Extend native lock checks to the remaining item
-   subpredicates. Native item, count, exact component, custom-data subset and
-   durability and ordinary or stored enchantment checks are available.
-   Deferred conversion preserves locks on chests, barrels and
-   shulkers, and menus accept native styled or translated custom titles.
-7. **Break options.** Verify the fake-player override with a server-owned
-   simulated player and the two private inventory drop options in gameplay.
-8. **Team screens and saving.** Run the simultaneous team-viewer scenario
-   and frozen v1 migration. First claims now persist absolute score targets
-   and trigger kinds in their inventory decision, then replay missed
-   progression on login. Verify the forced-restart progression boundary.
-   The 64-shard upgrade is covered by a storage test. Live migration and
-   forced-restart trophy delivery still need an integrated run.
-9. **Client presentation.** Verify open and closed markers, unopened
-   particles, per-player notifications, the named statistic screen, pot
-   decoration and wobble, shulker animation and pushing, and both arms for
-   brushing. Reproduce the release's visuals with redistributable assets.
+1. **Registration.** The legacy command builder rejected typed identifiers
+   and disabled Lootr with registration code 1. The typed tree builder
+   loaded the package and registered all 12 content blocks and `/lootr`.
+   Two concurrent viewers drove trapped redstone through 0, 1, 2, 1 and 0.
+2. **Brushable loot.** The falling-block and forced-crash scenarios passed.
+   Recovery restored one drop, one point of brush wear and the sand
+   criterion. A repeat attempt neither spawned another item nor damaged the brush.
+   Only the brusher received dust packets in the two-bot run. The companion
+   showed one wooden sword preview with either hand and cleared it as progress
+   decayed.
+3. **Populated conversion.** The map scan converted a dormant generated
+   barrel after its neighbors loaded. It preserved the facing and three
+   emeralds in slot 5. The scoped area scan and direct single-chest conversion
+   also passed. A live vanilla screen blocked conversion until closed, and
+   the resulting private claim preserved a custom item component.
+4. **Moving carts.** Refresh across restart, replacement decay and private
+   break settlement passed. A protected hit released the hitter's private
+   claim once and kept the cart. A permitted hit dropped exactly one cart.
+5. **Generated End ships.** Frame and chest modes each gave Alice and Bob
+   an Elytra from the same generated marker. A protected frame retained its
+   source item. The configured backing-block override passed separately.
+6. **Locks and names.** Live scenarios verified matching and nonmatching
+   fireworks, named-component presence and preservation through deferred
+   conversion. Native predicate support also covers nested item collections,
+   books, trims, attributes, potions, jukebox songs and villager variants.
+   The Java client opened a chest with its gold custom title.
+7. **Break options.** Live scenarios verified both private block drop
+   modes and preserved the dropped stack's custom component. The
+   simulated-player override still needs a server-owned player fixture.
+8. **Team screens and saving.** The simultaneous viewer and forced-crash
+   trophy scenarios passed. The migration reader preserved two owners and
+   both fixture sections across another restart. This exercised the
+   synthetic v1-schema fixture. The original historical DLL did not
+   produce an archive in the recorded fixture run. The 64-shard migration
+   is covered by a storage test.
+9. **Companion.** The Java presentation captures showed the chest, changed
+   claim marker, pot decoration, half-height claimed pot and sideways
+   shulker lid. The server scenario recorded the opening lid pushing a pig.
+   The port uses vanilla geometry and textures with claim particles.
+   The shulker registers the full reach of its moving lid so movement
+   searches can find it from beyond the anchor block.
+   The resource pack includes 42 advancement title and description strings.
+   The client announced **'X' Marks the Spot** when the first chest opened.
+   Release-style skins and two-client visual acceptance remain open.
 
-Strict Clippy, 93 Lootr unit tests, 156 SDK unit tests and the SDK doctest
-passed on `381da0248`. Strict host Clippy and a development pack build
-passed on `ac0bb5a0c` with Pumpkin `8eaf1067b`. The ABI index, repository
-rules and scenario harness self-test passed.
+The scenario package after the entity-tag fix had SHA-256
+`669d2ee4da23b9b9f4a2f907ffda62b96ae9d4741b489c8ab0578327e524116f`.
+The dormant-map test used pack SHA-256
+`a719db542361ad315c4eaf4ced753a139e9538040ba159af915c2c00e00b866e`.
+The other round-three server scenarios used the preceding pack with
+SHA-256 `ba42937f8dd0b2aedbe3563f840b2f4935b297e60378bda322cba0eb86c2659c`.
+The branch merged main at `e45a5da6240dfd3679674f78a33a31fbd35f018a`,
+after the round-six train. The subsequent lock and dormant-map scenarios
+passed on pack SHA-256
+`a15ce6b1055fb63bf60f99046e026d46aa7f18bcb5f29e34d041d0aeae3427cc`
+with package SHA-256
+`4a4064094356364e942bbf32e428b53a06352d41d82ad86c0b70cb836d733fc4`.
+The real-client statistics run used the same pack with the advancement
+catalog added to the package, SHA-256
+`dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
+The Lootr and SDK tests and the companion suite passed.
 
-The development pack loaded and registered Lootr. The held-brush,
-private-brush-dust, brush-fall-restart, brush-claim-crash,
-deferred-conversion and native-frame-admission scenarios passed. The
-crash scenario recovered exactly one drop and one point of wear, and
-another brush sequence produced neither. Cart creation and reopening
-worked with a quoted table identifier on that pack. A team menu or cart
-inventory click exposed a UUID lookup that omitted players; the host
-fix and unquoted resource identifier parser require a fresh integration
-build. Java client checks remain pending.
+#### Client settings
+
+The companion reads `config/lootr-client.properties` when entering a world.
+`unopened_particles`, `refresh_particles`, `decay_particles` and
+`display_toast` default to `true`. `disable_notifications` and
+`vanilla_textures` default to `false`. The latter suppresses the
+claimed marker particle. `maximum_notification_delay` defaults to 600
+ticks and accepts `-1` for unlimited. Brush previews use vanilla block
+stages and the encoded item stack. An item stack larger than 1800
+encoded bytes still shows dust stages.

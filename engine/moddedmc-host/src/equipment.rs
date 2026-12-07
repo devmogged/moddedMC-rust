@@ -73,7 +73,25 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_equipment_drop,
     on_equipment_conversion,
     inherit_max_health,
+    disable_active_shield,
+    record_held_item_use,
+    powder_snow_boot_marker,
 };
+
+unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
+    if marker.len == 0 || marker.len > 128 || marker.ptr.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the caller borrows the staging registry and bounded marker for this call.
+    let (stage, marker) = unsafe { (native::staging(reg), marker.str()) };
+    if marker.contains(char::is_control) {
+        return code::INVALID_DEFINITION;
+    }
+    stage
+        .equipment
+        .push((marker.into(), Hook::PowderSnowBootMarker));
+    code::OK
+}
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
     use pumpkin_util::math::vector3::Vector3;
@@ -207,20 +225,9 @@ unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> b
         return false;
     };
     let living = &player.living_entity;
-    let Some(hand) = active_hand(living) else {
+    let Some((hand, held)) = active_player_shield(player) else {
         return false;
     };
-    let held = player.inventory.get_stack_in_hand(hand);
-    if held.is_empty()
-        || held
-            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
-            .is_none()
-        || !lock(&living.item_in_use)
-            .as_ref()
-            .is_some_and(|active| held.are_items_and_components_equal(active))
-    {
-        return false;
-    }
     player.increment_stat(
         pumpkin_data::statistic::StatisticCategory::Used,
         i32::from(held.item.id),
@@ -238,6 +245,89 @@ unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> b
         } else {
             *lock(&living.item_in_use) = Some(updated);
         }
+    }
+    true
+}
+
+fn active_player_shield(player: &Player) -> Option<(Hand, ItemStack)> {
+    let living = &player.living_entity;
+    let hand = active_hand(living)?;
+    let stack = player.inventory.get_stack_in_hand(hand);
+    (!stack.is_empty()
+        && stack
+            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+            .is_some()
+        && lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| stack.are_items_and_components_equal(active)))
+    .then_some((hand, stack))
+}
+
+unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> bool {
+    // SAFETY: the player is borrowed for this call.
+    let (Some(player), Ok(ticks)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        i32::try_from(ticks),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    let Some((_, stack)) = active_player_shield(player).filter(|_| ticks > 0) else {
+        return false;
+    };
+    let group = stack
+        .get_use_cooldown()
+        .and_then(|cooldown| cooldown.cooldown_group.clone())
+        .unwrap_or_else(|| stack.item.registry_key.to_string());
+    player.start_cooldown(group, ticks);
+    living.clear_active_hand();
+    let position = living.entity.pos.load();
+    let world = living.entity.world.load();
+    if let Some(sound) = stack
+        .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+        .and_then(|blocking| blocking.disabled_sound.as_ref())
+    {
+        world.play_sound_event(
+            sound,
+            pumpkin_data::sound::SoundCategory::Players,
+            &position,
+        );
+    }
+    world.play_bedrock_level_sound("item.shield.break", &position, 0);
+    true
+}
+
+unsafe extern "C" fn record_held_item_use(raw: abi::EntityRef, id: Str, stat: bool) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+
+    // SAFETY: the identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    // SAFETY: the entity is borrowed for this call.
+    let (Some(player), Some(item)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        Item::from_registry_key(id.strip_prefix("minecraft:").unwrap_or(id)),
+    ) else {
+        return false;
+    };
+    if ![Hand::Right, Hand::Left].into_iter().any(|hand| {
+        let held = player.inventory.get_stack_in_hand(hand);
+        !held.is_empty() && held.item.id == item.id
+    }) {
+        return false;
+    }
+    let key = item.registry_key;
+    let item_id = if key.contains(':') {
+        key.to_owned()
+    } else {
+        format!("minecraft:{key}")
+    };
+    player.trigger_advancement(AdvancementTrigger::ConsumeItem { item_id });
+    if stat {
+        player.increment_stat(
+            pumpkin_data::statistic::StatisticCategory::Used,
+            i32::from(item.id),
+            1,
+        );
     }
     true
 }
@@ -294,6 +384,7 @@ pub enum Hook {
     EquipmentDrop(abi::EquipmentDropFn),
     EquipmentDropChance(abi::EquipmentDropChanceFn),
     EquipmentConversion(abi::EquipmentConversionFn),
+    PowderSnowBootMarker,
 }
 
 #[derive(Default)]
@@ -790,6 +881,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             tracing::error!("moddedmc: item blocking hook already installed");
         }
         match hook {
+            Hook::PowderSnowBootMarker => {
+                pumpkin_core::block::blocks::powder_snow::register_boot_marker(item);
+            }
             Hook::BlockingItem(callback) => {
                 hooks.blocking_item.insert(item, callback);
             }
@@ -1171,6 +1265,17 @@ unsafe extern "C" fn set_living_equipment(
         stack
     };
     let _mutation = base.get_entity().checkpoint_mutation();
+    apply_living_equipment(living, slot, stack, suppress_drop);
+    true
+}
+
+/// The caller holds the entity's mutation or checkpoint guard.
+pub fn apply_living_equipment(
+    living: &LivingEntity,
+    slot: &EquipmentSlot,
+    stack: ItemStack,
+    suppress_drop: bool,
+) {
     let selected = match active_hand(living) {
         Some(Hand::Right) => *slot == EquipmentSlot::MAIN_HAND,
         Some(Hand::Left) => *slot == EquipmentSlot::OFF_HAND,
@@ -1196,7 +1301,6 @@ unsafe extern "C" fn set_living_equipment(
     if previous.item_count != stack.item_count || !previous.are_items_and_components_equal(&stack) {
         living.send_equipment_changes(&[(slot.clone(), stack)]);
     }
-    true
 }
 
 unsafe extern "C" fn start_living_use(raw: abi::EntityRef, main_hand: bool, ticks: i32) -> bool {

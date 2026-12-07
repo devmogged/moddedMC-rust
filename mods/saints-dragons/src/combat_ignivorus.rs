@@ -5,7 +5,7 @@ use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, abilities, taming};
 use moddedmc_api::{
     abi::SOUND_NEUTRAL,
     content::World,
-    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
     mob_ai::goal_phase,
     tick_count,
 };
@@ -603,6 +603,42 @@ pub(crate) fn collision_breath_aim(
     })
 }
 
+// DragonCombatAim.applyFacing: keep a moving airborne torso on its course.
+fn breath_facing(view: EntityView, desired: [f64; 3], direction: [f64; 3]) -> (EntityChange, f32) {
+    let yaw = |d: [f64; 3]| (-d[0]).atan2(d[2]).to_degrees() as f32;
+    let difference = |to: f32, from: f32| (to - from + 180.0).rem_euclid(360.0) - 180.0;
+    let steer_body = view.on_ground || view.motion[0].hypot(view.motion[2]) < 0.1;
+    let body = if steer_body {
+        let wanted = if view.on_ground { desired } else { direction };
+        view.yaw + difference(yaw(wanted), view.yaw).clamp(-6.0, 6.0)
+    } else {
+        view.body_yaw
+    };
+    let head = if view.on_ground {
+        body + difference(yaw(direction), body).clamp(-70.0, 70.0)
+    } else {
+        yaw(direction)
+    };
+    let pitch = (-direction[1])
+        .atan2(direction[0].hypot(direction[2]))
+        .to_degrees() as f32;
+    (
+        EntityChange {
+            mask: SET_HEAD_YAW
+                | if steer_body {
+                    SET_YAW | SET_BODY_YAW
+                } else {
+                    0
+                },
+            yaw: body,
+            body_yaw: body,
+            head_yaw: head,
+            ..EntityChange::default()
+        },
+        pitch,
+    )
+}
+
 fn breath_direction(
     world: World<'_>,
     mob: Entity<'_>,
@@ -670,7 +706,11 @@ fn breath_direction(
         return Some(reachable);
     }
     let previous = held_fire_direction(s, now(), look_direction(view.head_yaw, view.pitch));
-    Some(turn_fire_direction(previous, reachable))
+    let direction = turn_fire_direction(previous, reachable);
+    let (facing, pitch) = breath_facing(view, desired, direction);
+    mob.change(&facing);
+    mob.set_pitch(pitch);
+    Some(direction)
 }
 
 fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: learning::Outcome) {
@@ -848,37 +888,77 @@ fn ai_breath_shot(
         s.breath_visual_direction = None;
         s.breath_aim_target = Some(id);
     }
-    let origin = fire_origin(world, mob, s, view.position, view.yaw);
-    let direction = if !visible {
-        // The learner retains samples for prediction after sight is lost.
-        // Upstream DragonCombatAim explicitly freezes the last direction
-        // during that grace period instead of tracking behind terrain.
-        held_fire_direction(s, now(), look_direction(view.head_yaw, view.pitch))
-    } else if s.breath_visual_tick == now() {
-        match s.breath_visual_direction {
-            Some(direction) => direction,
-            None => breath_direction(world, mob, s, origin)?,
-        }
+    if !visible {
+        // Keep the last aim during the source's sight-loss grace period.
+        s.breath_visual_direction = Some(held_fire_direction(
+            s,
+            now(),
+            look_direction(view.head_yaw, view.pitch),
+        ));
+        s.breath_visual_tick = now();
+        return Some((false, true, false));
+    }
+    let cached = s
+        .breath_visual_direction
+        .filter(|_| s.breath_visual_tick == now());
+    let mut origin = fire_origin(world, mob, s, view.position, view.yaw);
+    let direction = if let Some(direction) = cached {
+        direction
     } else {
-        breath_direction(world, mob, s, origin)?
+        let direction = breath_direction(world, mob, s, origin)?;
+        // getAiFireBreathShot samples the mouth again after the head turns.
+        origin = fire_origin(world, mob, s, view.position, view.yaw);
+        direction
     };
     s.breath_visual_direction = Some(direction);
     s.breath_visual_tick = now();
     ENTITIES.get()?.with_entity(world, id, |target| {
         let body = target.body()?;
-        if !visible {
-            return Some((false, true, false));
-        }
         let Some((aligned, contact)) = breath_contact(origin, direction, body.min, body.max, range)
         else {
             return Some((false, true, true));
         };
-        let blocked = length(sub(contact, origin)) > 0.0001
-            && !world
-                .raycast(origin, contact, Some(mob.id()))
-                .is_some_and(|(block, _)| block.is_none());
+        let blocked = !breath_line_clear(world, mob, origin, contact);
         Some((aligned && !blocked, blocked, false))
     })?
+}
+
+/// DragonCombatAim.clearLine allows a collider at the target contact itself.
+fn breath_line_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: [f64; 3],
+    contact: [f64; 3],
+) -> bool {
+    let offset = sub(contact, origin);
+    let distance_squared = crate::flight::length_squared(offset);
+    if distance_squared < 1.0e-8 {
+        return true;
+    }
+    let Some((block, _)) = world.raycast(origin, contact, Some(mob.id())) else {
+        return false;
+    };
+    let Some(block) = block else {
+        return true;
+    };
+    let distance = distance_squared.sqrt();
+    let direction = scale(offset, distance.recip());
+    let at = [block.x, block.y, block.z].map(f64::from);
+    world
+        .collision_shape(block)
+        .into_iter()
+        .flatten()
+        .filter_map(|shape| {
+            box_entry_distance(
+                origin,
+                direction,
+                add(at, shape.min),
+                add(at, shape.max),
+                distance,
+            )
+        })
+        .reduce(f64::min)
+        .is_some_and(|hit| hit * hit + 1.0e-6 >= distance_squared)
 }
 
 fn breath_shot_ready(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) -> bool {
@@ -912,11 +992,28 @@ fn fireball_entry(
         pitch + (desired_pitch - pitch).clamp(-55.0, 55.0),
     );
     let reach = range.min(distance + max[0] - min[0] + 1.0);
+    let near = box_entry_distance(
+        origin,
+        direction,
+        min.map(|v| v - 1.0),
+        max.map(|v| v + 1.0),
+        reach,
+    )?;
+    Some(add(origin, scale(direction, near)))
+}
+
+fn box_entry_distance(
+    origin: [f64; 3],
+    direction: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    reach: f64,
+) -> Option<f64> {
     let mut near: f64 = 0.0;
     let mut far = reach;
     for i in 0..3 {
-        let lo = min[i] - 1.0 - origin[i];
-        let hi = max[i] + 1.0 - origin[i];
+        let lo = min[i] - origin[i];
+        let hi = max[i] - origin[i];
         if direction[i].abs() < 1e-9 {
             if lo > 0.0 || hi < 0.0 {
                 return None;
@@ -931,7 +1028,7 @@ fn fireball_entry(
             }
         }
     }
-    Some(add(origin, scale(direction, near)))
+    Some(near)
 }
 
 fn fireball_shot_ready(world: World<'_>, mob: Entity<'_>, s: &State, target: i32) -> bool {
@@ -2410,7 +2507,8 @@ fn tick_attack(
                 return;
             }
             let origin = fire_origin(world, mob, s, at, yaw);
-            let direction = if s.rider.is_none() && s.breath_visual_tick == now() {
+            let tracked = s.rider.is_none() && s.breath_visual_tick == now();
+            let direction = if tracked {
                 s.breath_visual_direction
             } else {
                 breath_direction(world, mob, s, origin)
@@ -2418,6 +2516,11 @@ fn tick_attack(
             s.breath_visual_direction = None;
             s.breath_visual_tick = now();
             if let Some(dir) = direction {
+                let origin = if !tracked && s.rider.is_none() && s.breath_aim_target.is_some() {
+                    fire_origin(world, mob, s, at, yaw)
+                } else {
+                    origin
+                };
                 let token = if s.rider.is_none() {
                     learning::token(mob)
                 } else {
@@ -4052,6 +4155,24 @@ mod tests {
         assert!(!s.ranged_flight_ready(210));
     }
     #[test]
+    fn breath_steers_the_head_without_turning_a_moving_airborne_body() {
+        let direction = look_direction(90.0, -30.0);
+        let mut view = EntityView {
+            on_ground: true,
+            ..EntityView::default()
+        };
+        let (ground, pitch) = breath_facing(view, direction, direction);
+        assert_eq!(ground.body_yaw, 6.0);
+        assert_eq!(ground.head_yaw, 76.0);
+        assert!((pitch + 30.0).abs() < 1e-4);
+        view.on_ground = false;
+        view.motion[2] = 0.2;
+        let (air, _) = breath_facing(view, direction, direction);
+        assert_eq!(air.mask, SET_HEAD_YAW);
+        assert_eq!(air.head_yaw, 90.0);
+    }
+
+    #[test]
     fn mounted_fire_aim_uses_current_clamped_direction() {
         let desired = look_direction(45.0, -30.0);
         assert!(length(sub(clamp_fire_direction(desired, 0.0, 0.0), desired)) < 1e-6);
@@ -4138,6 +4259,20 @@ mod tests {
                 64.0
             )
             .is_none()
+        );
+    }
+    #[test]
+    fn breath_contact_can_coincide_with_the_collider_surface() {
+        let origin = [0.75, 0.25, 0.0];
+        let direction = [0.0, 0.0, 1.0];
+        let max = [1.0, 0.5, 11.0];
+        let endpoint = box_entry_distance(origin, direction, [0.0, 0.0, 10.0], max, 10.0).unwrap();
+        let early = box_entry_distance(origin, direction, [0.0, 0.0, 9.99], max, 10.0).unwrap();
+        assert!(endpoint * endpoint + 1.0e-6 >= 100.0);
+        assert!(early * early + 1.0e-6 < 100.0);
+        assert!(
+            box_entry_distance(origin, direction, [0.0, 0.5, 9.99], [1.0, 1.0, 11.0], 10.0)
+                .is_none()
         );
     }
     #[test]

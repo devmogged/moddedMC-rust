@@ -16,6 +16,8 @@ use pumpkin_core::{
     server::Server,
     world::{
         World,
+        bossbar::BossbarFlags,
+        entity_tracker::TrackedEntity,
         explosion::{BlockInteraction, Explosion, ExplosionDamageCalculator},
     },
 };
@@ -72,11 +74,13 @@ impl Lease {
 
 struct Bar {
     lease: Lease,
+    tracker: Option<Weak<TrackedEntity>>,
     uuid: Uuid,
     title: TextComponent,
     progress: f32,
     color: u8,
     style: u8,
+    flags: u8,
 }
 
 type Key = (i32, String);
@@ -163,7 +167,13 @@ pub fn tick_display(time: u64) {
         let Some(player) = bar.lease.player.upgrade() else {
             return false;
         };
-        if bar.lease.expired(&player, time) {
+        if bar.lease.expired(&player, time)
+            || bar.tracker.as_ref().is_some_and(|tracker| {
+                !tracker
+                    .upgrade()
+                    .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
+            })
+        {
             remove_bar(&player, &bar.uuid);
             return false;
         }
@@ -347,26 +357,121 @@ unsafe extern "C" fn boss_bar(
     };
     let progress = progress.clamp(0.0, 1.0);
     let mut bars = crate::lock(&BARS);
-    let key = (player, id.to_owned());
+    upsert_boss_bar(
+        &mut bars,
+        &player_ref,
+        id,
+        &title,
+        progress,
+        color,
+        style,
+        0,
+        ttl,
+        None,
+    );
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn tracked_boss_bar(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    id: Str,
+    default_title: Str,
+    progress: f32,
+    color: u8,
+    style: u8,
+    flags: u8,
+) -> bool {
+    // SAFETY: the world, entity and strings are borrowed for this call.
+    let (Some(world), Some(source), id, default_title) = (
+        unsafe { world(raw) },
+        unsafe { crate::content::entity(source) },
+        unsafe { id.str() },
+        unsafe { default_title.str() },
+    ) else {
+        return false;
+    };
+    if !valid_key(id)
+        || default_title.len() > 8192
+        || !progress.is_finite()
+        || color > 6
+        || style > 4
+        || BossbarFlags::from_bits(flags).is_none()
+    {
+        return false;
+    }
+    let source = source.get_entity();
+    let Some(tracked) = world.entity_tracker.get_tracked_entity(source.entity_id) else {
+        return false;
+    };
+    if tracked.entity.get_entity().entity_uuid != source.entity_uuid || !tracked.has_viewers() {
+        return false;
+    }
+    let title = source.custom_name.load();
+    let title = title
+        .as_ref()
+        .clone()
+        .or_else(|| serde_json::from_str::<TextComponent>(default_title).ok());
+    let Some(title) = title else {
+        return false;
+    };
+    let progress = progress.clamp(0.0, 1.0);
+    let players = world.players.load();
+    let mut bars = crate::lock(&BARS);
+    for player in players.iter() {
+        if tracked.is_seen_by(&player.gameprofile.id) {
+            upsert_boss_bar(
+                &mut bars,
+                player,
+                id,
+                &title,
+                progress,
+                color,
+                style,
+                flags,
+                2,
+                Some(Arc::downgrade(&tracked)),
+            );
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upsert_boss_bar(
+    bars: &mut HashMap<Key, Bar>,
+    player: &Arc<Player>,
+    id: &str,
+    title: &TextComponent,
+    progress: f32,
+    color: u8,
+    style: u8,
+    flags: u8,
+    ttl: u32,
+    tracker: Option<Weak<TrackedEntity>>,
+) {
+    let key = (player.entity_id(), id.to_owned());
     if let Some(bar) = bars.get_mut(&key) {
-        if bar.lease.matches(&player_ref) {
-            bar.lease = Lease::new(&player_ref, ttl);
-            if bar.title != title {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+        if bar.lease.matches(player) {
+            bar.lease = Lease::new(player, ttl);
+            bar.tracker = tracker;
+            if bar.title != *title {
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateTile(title.clone()),
                 ));
-                bar.title = title;
+                bar.title.clone_from(title);
             }
             if bar.progress != progress {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateHealth(progress),
                 ));
                 bar.progress = progress;
             }
             if bar.color != color || bar.style != style {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateStyle {
                         color: VarInt(i32::from(color)),
@@ -376,35 +481,43 @@ unsafe extern "C" fn boss_bar(
                 bar.color = color;
                 bar.style = style;
             }
-            return true;
+            if bar.flags != flags {
+                player.try_send_client_packet(&CBossEvent::new(
+                    &bar.uuid,
+                    BosseventAction::UpdateFlags(flags),
+                ));
+                bar.flags = flags;
+            }
+            return;
         }
         if let Some(old) = bar.lease.player.upgrade() {
             remove_bar(&old, &bar.uuid);
         }
     }
     let uuid = Uuid::new_v4();
-    player_ref.try_send_client_packet(&CBossEvent::new(
+    player.try_send_client_packet(&CBossEvent::new(
         &uuid,
         BosseventAction::Add {
             title: title.clone(),
             health: progress,
             color: VarInt(i32::from(color)),
             division: VarInt(i32::from(style)),
-            flags: 0,
+            flags,
         },
     ));
     bars.insert(
         key,
         Bar {
-            lease: Lease::new(&player_ref, ttl),
+            lease: Lease::new(player, ttl),
+            tracker,
             uuid,
-            title,
+            title: title.clone(),
             progress,
             color,
             style,
+            flags,
         },
     );
-    true
 }
 
 unsafe extern "C" fn remove_boss_bar(raw: WorldRef, player: i32, id: Str) -> bool {
@@ -657,6 +770,31 @@ unsafe extern "C" fn play_block_break_sound(
     pitch: f32,
 ) -> bool {
     // SAFETY: the world is borrowed for the active callback.
+    unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, false) }
+}
+
+unsafe extern "C" fn play_block_hit_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, true) }
+}
+
+unsafe fn play_block_material_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+    hit: bool,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
     let (Some(world), Some(position), Some(state), Some(&category)) = (
         unsafe { world(raw) },
         finite(position),
@@ -669,10 +807,12 @@ unsafe extern "C" fn play_block_break_sound(
         return false;
     }
     let state = state.to_state();
-    let sound = state.custom_sound_profile().map_or_else(
-        || state.get_sound_type().break_sound,
-        |profile| profile.break_sound,
-    );
+    let sound = match state.custom_sound_profile() {
+        Some(profile) if hit => profile.hit_sound,
+        Some(profile) => profile.break_sound,
+        None if hit => state.get_sound_type().hit_sound,
+        None => state.get_sound_type().break_sound,
+    };
     world.play_sound_fine(sound, category, &position, volume, pitch);
     true
 }
@@ -1895,6 +2035,50 @@ unsafe extern "C" fn custom_explosion_with_fire(
     true
 }
 
+unsafe extern "C" fn entity_explosion_keep(
+    source: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    damage_type: Str,
+) -> bool {
+    if !valid_explosion_power(power) {
+        return false;
+    }
+    // SAFETY: the source is borrowed synchronously.
+    let (Some(source), Some(position)) =
+        (unsafe { crate::content::entity(source) }, finite(position))
+    else {
+        return false;
+    };
+    let world = source.get_entity().world.load_full();
+    let Some(damage_type) = explosion_damage_type(&world, damage_type) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let explosion = Explosion::new(power, position, BlockInteraction::Keep)
+        .with_source(source)
+        .with_damage_type(damage_type);
+    world.run_explosion(&explosion);
+    true
+}
+
+fn explosion_damage_type(world: &World, damage: Str) -> Option<pumpkin_data::damage::DamageType> {
+    use pumpkin_data::damage::DamageType;
+    if damage.len == 0 || damage.len > 256 || damage.ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the callers lend the validated damage key for the synchronous call.
+    let key = std::str::from_utf8(unsafe { damage.bytes() }).ok()?;
+    world
+        .server
+        .upgrade()?
+        .datapack_manager
+        .get_damage_type(key)
+        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
+}
+
 fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
@@ -1945,6 +2129,33 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn queue_mob_explosion(
+    raw: WorldRef,
+    id: *const [u8; 16],
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    owner: *const [u8; 16],
+) -> bool {
+    // SAFETY: the world and both UUID arrays are borrowed for this call.
+    let (world, id, owner) = unsafe { (world(raw), id.as_ref(), owner.as_ref()) };
+    let (Some(world), Some(&id), Some(&owner), Some(position)) =
+        (world, id, owner, finite(position))
+    else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    world.queue_mob_explosion_job(
+        uuid::Uuid::from_bytes(id),
+        position,
+        power,
+        fire,
+        (owner != [0; 16]).then(|| uuid::Uuid::from_bytes(owner)),
+    )
+}
+
 unsafe extern "C" fn block_explosion(
     raw: WorldRef,
     position: abi::Vec3,
@@ -1953,33 +2164,20 @@ unsafe extern "C" fn block_explosion(
     damage_type: Str,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    use pumpkin_data::damage::DamageType;
-    if !valid_explosion_power(power)
-        || damage_type.len == 0
-        || damage_type.len > 256
-        || damage_type.ptr.is_null()
-    {
+    if !valid_explosion_power(power) {
         return false;
     }
-    // SAFETY: the world and damage type bytes are borrowed for this call.
-    let (Some(world), Some(position), Ok(key)) = (
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (
         (unsafe { world(raw) }).and_then(crate::content::shared),
         finite(position),
-        std::str::from_utf8(unsafe { damage_type.bytes() }),
     ) else {
         return false;
     };
     if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
         return false;
     }
-    let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    let Some(damage_type) = server
-        .datapack_manager
-        .get_damage_type(key)
-        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
-    else {
+    let Some(damage_type) = explosion_damage_type(&world, damage_type) else {
         return false;
     };
     let blast = Explosion::new(
@@ -2214,6 +2412,12 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     private_custom_particle,
     offer_mounted_use,
     teams_allow_collision,
+    queue_mob_explosion,
+    mob_sound_profile: crate::mobs::mob_sound_profile,
+    tracked_boss_bar,
+    alternate_mob_sounds: crate::mobs::alternate_mob_sounds,
+    entity_explosion_keep,
+    play_block_hit_sound,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

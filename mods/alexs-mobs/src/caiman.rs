@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, Mobs, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use serde::{Deserialize, Serialize};
@@ -277,16 +277,6 @@ fn bellow_motion(depth: f64) -> f64 {
         -0.02_f32 as f64
     }
 }
-// shortcut: water contact exposes immersion flags, not the native fractional fluid height.
-// Approximate height using the current water block surface.
-fn depth(w: World<'_>, at: [f64; 3]) -> f64 {
-    let p = pos(at);
-    if water(w, Pos { y: p.y + 1, ..p }) {
-        f64::from(p.y + 2) - at[1]
-    } else {
-        f64::from(p.y + 1) - at[1]
-    }
-}
 fn sound(w: World<'_>, at: [f64; 3], id: &str, volume: f32) {
     if let Ok(fx) = effects::require() {
         fx.play_sound(w, at, id, 5, volume, 1.);
@@ -367,7 +357,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
                     && tagged(
                         "entity_type",
                         "alexsmobs:caiman_targets",
-                        m.kind(o).unwrap_or(o.type_id()),
+                        m.kind(o).unwrap_or(o.registry_id()),
                     )
             })
             .map(|p| p.0);
@@ -385,7 +375,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         es.with_entity(w, id, |o| {
             // WaterAnimal's common fish carriers; custom fish use the same native carriers.
             if matches!(
-                o.type_id(),
+                o.registry_id(),
                 "minecraft:cod"
                     | "minecraft:salmon"
                     | "minecraft:tropical_fish"
@@ -502,7 +492,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         if phase == goal_phase::TICK {
             ai.stop(e);
-            let d = depth(w, v.position);
+            let [d, _] = e.fluid_depths().unwrap_or_default();
             motion(e, [v.motion[0], bellow_motion(d), v.motion[2]]);
             if d > 0.19_f32 as f64 && d < 0.5 {
                 s.bellow += 1;
@@ -550,7 +540,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         (in_water && s.leave(land_target)) || (!in_water && v.on_ground && s.enter(land_target));
     let tempting = || {
         nearest(w, e, 10., |o| {
-            o.type_id() == "minecraft:player"
+            o.registry_id() == "minecraft:player"
                 && m.game_mode(o) != Some(3)
                 && [o.player_selected_slot(), Some(40)]
                     .into_iter()
@@ -579,6 +569,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             } else {
                 water_destination(w, p, in_water)
             };
+            let home = hatch_home(w, e);
+            let candidate = candidate.filter(|at| inside_home(home, pos(*at)));
             s.destinations[slot] = candidate;
             s.save(e);
             return candidate.is_some();
@@ -630,6 +622,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         s.swim = 1000;
         if e.age().is_some_and(|a| a % 20 == 0) {
             let p = pos(v.position);
+            let home = hatch_home(w, e);
             let site = (0_i32..=16).find_map(|r| {
                 (-r..=r).find_map(|x| {
                     (-r..=r).find_map(|z| {
@@ -643,7 +636,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                                 y: p.y + y,
                                 z: p.z + z,
                             })
-                            .find(|&q| habitat(w, q))
+                            .find(|&q| inside_home(home, q) && habitat(w, q))
                     })
                 })
             });
@@ -654,7 +647,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                             c.state("minecraft:air"),
                             c.state("alexsmobs:caiman_egg[eggs=3,hatch=0]"),
                         )
-                        && w.compare_state(q, air, egg)
+                        && super::replace_block(w, q, air, egg)
                     {
                         s.egg = false;
                         m.set_love_ticks(e, 600);
@@ -751,9 +744,10 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Consume
 }
-fn egg_props(id: &str) -> Option<(u32, u32)> {
+fn egg_props(id: &str, egg_block: &str) -> Option<(u32, u32)> {
     let props = id
-        .strip_prefix("alexsmobs:caiman_egg[")?
+        .strip_prefix(egg_block)?
+        .strip_prefix('[')?
         .strip_suffix(']')?;
     let read = |key| {
         props.split(',').find_map(|p| {
@@ -770,7 +764,175 @@ fn can_grow(ticks: i64, roll: u64) -> bool {
     let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
     (angle > 0.65 && angle < 0.8) || roll == 0
 }
-pub fn hatch(w: World<'_>, p: Pos, state: u32) {
+
+pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: bool) {
+    trample_egg(w, p, state, trampler, 100);
+}
+
+pub(super) fn land_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: f64) {
+    if !matches!(
+        trampler.registry_id(),
+        "minecraft:zombie" | "minecraft:husk" | "minecraft:drowned" | "minecraft:zombie_villager"
+    ) {
+        trample_egg(w, p, state, trampler, 3);
+    }
+}
+
+fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i32) {
+    let (Ok(c), Ok(m), Ok(ai), Ok(es)) = (
+        content::require(),
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    if m.health(trampler).is_none()
+        || (m.game_mode(trampler).is_none()
+            && m.boolean_gamerule(w, "minecraft:mob_griefing") != Some(true))
+    {
+        return;
+    }
+    let Some(name) = c.describe_state(state) else {
+        return;
+    };
+    let Some((egg, _)) = name.split_once('[') else {
+        return;
+    };
+    let species = match egg {
+        EGG => KIND,
+        super::pack2::EGG => super::pack2::CROCODILE,
+        super::platypus::EGG => super::platypus::KIND,
+        super::terrapin::EGG => super::terrapin::KIND,
+        _ => return,
+    };
+    let kind = m.kind(trampler).unwrap_or_else(|| trampler.registry_id());
+    let immune = if species == super::terrapin::KIND {
+        kind == super::terrapin::KIND
+    } else {
+        matches!(kind, KIND | super::pack2::CROCODILE | super::platypus::KIND)
+    };
+    if immune || matches!(kind, "minecraft:bat" | "bat") || w.random_int(chance) != Some(0) {
+        return;
+    }
+    let Some((eggs, hatch)) = egg_props(&name, egg) else {
+        return;
+    };
+    let next = if eggs == 1 {
+        "minecraft:air".to_owned()
+    } else {
+        format!("{egg}[eggs={},hatch={hatch}]", eggs - 1)
+    };
+    if !c
+        .state(&next)
+        .is_some_and(|next| super::replace_block(w, p, state, next))
+    {
+        return;
+    }
+    let at = center(p);
+    if let Ok(fx) = effects::require() {
+        let pitch = 0.9 + w.random_double().unwrap_or(0.5) as f32 * 0.2;
+        fx.play_sound(
+            w,
+            at,
+            "minecraft:block.turtle_egg.break",
+            effects::SOUND_BLOCKS,
+            0.7,
+            pitch,
+        );
+        fx.emit_game_event(w, "minecraft:block_destroy", at, None);
+    }
+    egg_fragments(w, p, state, 1);
+    if species == super::terrapin::KIND {
+        return;
+    }
+    let trampler_uuid = m.uuid(trampler);
+    for id in es.entities_matching(
+        w,
+        at.map(|x| x - 25.5),
+        at.map(|x| x + 25.5),
+        trampler.id(),
+        0,
+    ) {
+        es.with_entity(w, id, |mob| {
+            if m.kind(mob) != Some(species) || mob.flags() & entities::ENTITY_ALIVE == 0 {
+                return;
+            }
+            let owner = match species {
+                KIND => State::load(mob).owner,
+                super::pack2::CROCODILE => super::crocodile::owner(mob, m),
+                _ => None,
+            };
+            if owner.is_none() || owner != trampler_uuid {
+                ai.set_target(w, mob, Some(trampler.id()));
+            }
+        });
+    }
+}
+
+pub(super) fn egg_fragments(world: World<'_>, pos: Pos, state: u32, eggs: u32) {
+    if let Ok(effects) = effects::require() {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            center(pos),
+            [0.28, 0.2, 0.28],
+            0.06,
+            eggs * 12,
+            effects::ParticleOption::Block(state),
+            None,
+        );
+    }
+}
+
+const HATCH_HOME: &str = "alexsmobs:reptile_hatch_home";
+
+pub(super) fn hatch_home(world: World<'_>, mob: Entity<'_>) -> Option<Pos> {
+    let data = fastnbt::from_bytes::<super::MobNbt>(&mob.data(HATCH_HOME)?).ok()?;
+    let (fastnbt::Value::String(dimension), fastnbt::Value::IntArray(position)) =
+        (data.get("dimension")?, data.get("position")?)
+    else {
+        return None;
+    };
+    if Some(dimension.as_str()) != world.dimension_id() {
+        return None;
+    }
+    let [x, y, z] = <[i32; 3]>::try_from(&**position).ok()?;
+    Some(Pos { x, y, z })
+}
+
+pub(super) fn inside_home(home: Option<Pos>, point: Pos) -> bool {
+    home.is_none_or(|home| {
+        let dx = f64::from(home.x) - f64::from(point.x);
+        let dy = f64::from(home.y) - f64::from(point.y);
+        let dz = f64::from(home.z) - f64::from(point.z);
+        dx * dx + dy * dy + dz * dz < 400.
+    })
+}
+
+fn set_hatch_home(world: World<'_>, mob: Entity<'_>, home: Pos) {
+    if let Some(dimension) = world.dimension_id() {
+        let data = super::MobNbt::from([
+            ("dimension".into(), fastnbt::Value::String(dimension.into())),
+            (
+                "position".into(),
+                fastnbt::Value::IntArray(fastnbt::IntArray::new(vec![home.x, home.y, home.z])),
+            ),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&data) {
+            mob.set_data(HATCH_HOME, &bytes);
+        }
+    }
+}
+
+pub(super) fn hatch_reptile(
+    w: World<'_>,
+    p: Pos,
+    state: u32,
+    egg_block: &str,
+    kind: &str,
+    initialize: impl Fn(Mobs, Entity<'_>, Option<[u8; 16]>),
+) {
     let (Ok(c), Ok(m), Ok(es)) = (content::require(), mobs::require(), entities::require()) else {
         return;
     };
@@ -784,22 +946,31 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
     }) {
         return;
     }
-    let Some((eggs, hatch)) = c.describe_state(state).as_deref().and_then(egg_props) else {
+    let Some((eggs, hatch)) = c
+        .describe_state(state)
+        .as_deref()
+        .and_then(|id| egg_props(id, egg_block))
+    else {
         return;
     };
     let next = if hatch < 2 {
-        format!("{EGG}[eggs={eggs},hatch={}]", hatch + 1)
+        format!("{egg_block}[eggs={eggs},hatch={}]", hatch + 1)
     } else {
         "minecraft:air".into()
     };
-    if !c.state(&next).is_some_and(|n| w.compare_state(p, state, n)) {
+    if !c
+        .state(&next)
+        .is_some_and(|n| super::replace_block(w, p, state, n))
+    {
         return;
     }
+    w.emit_game_event("minecraft:block_destroy", center(p), None);
     if hatch < 2 {
         sound(w, center(p), "minecraft:block.turtle_egg.crack", 0.7);
         return;
     }
     sound(w, center(p), "minecraft:block.turtle_egg.hatch", 0.7);
+    egg_fragments(w, p, state, eggs);
     let at = center(p);
     let owner = es
         .players(w)
@@ -816,7 +987,7 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
     for j in 0..eggs {
         if let Some(id) = m.spawn(
             w,
-            KIND,
+            kind,
             [
                 f64::from(p.x) + 0.3 + f64::from(j) * 0.2,
                 f64::from(p.y),
@@ -826,15 +997,22 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
             es.with_entity(w, id, |e| {
                 m.set_age(e, -24000);
                 m.make_persistent(e);
-                State {
-                    owner,
-                    sitting: owner.is_some(),
-                    ..Default::default()
-                }
-                .save(e);
+                set_hatch_home(w, e, p);
+                initialize(m, e, owner);
             });
         }
     }
+}
+
+pub fn hatch(w: World<'_>, p: Pos, state: u32) {
+    hatch_reptile(w, p, state, EGG, KIND, |_, mob, owner| {
+        State {
+            owner,
+            sitting: owner.is_some(),
+            ..Default::default()
+        }
+        .save(mob);
+    });
 }
 pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
     block(
@@ -856,6 +1034,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
@@ -1028,10 +1207,10 @@ mod tests {
         let v = pull([0.; 3], [0.; 3], 0., [1., 1., 1.]);
         assert!((v[0] - 0.6).abs() < 1e-6 && (v[2] - 0.95).abs() < 1e-6);
         assert_eq!(
-            egg_props("alexsmobs:caiman_egg[eggs=3,hatch=2]"),
+            egg_props("alexsmobs:caiman_egg[eggs=3,hatch=2]", EGG),
             Some((3, 2))
         );
-        assert_eq!(egg_props("alexsmobs:caiman_egg[eggs=5,hatch=2]"), None);
+        assert_eq!(egg_props("alexsmobs:caiman_egg[eggs=5,hatch=2]", EGG), None);
         assert!(can_grow(0, 0));
         assert!(!can_grow(6000, 1));
     }

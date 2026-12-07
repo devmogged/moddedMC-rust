@@ -11,6 +11,7 @@ const SPAWNED: &str = "sophisticatedbackpacks:spawned_with_backpack";
 const CONTENTS: &str = "sophisticatedbackpacks:spawn_contents";
 const LEGACY_SPAWNED: &str = "sophisticatedbackpacks:mob_spawned";
 const LEGACY_CONTENTS: &str = "sophisticatedbackpacks:mob_contents";
+const MAX_CONTENT_BYTES: usize = moddedmc_api::abi::MAX_STACK_BYTES - 1024;
 const MUSIC: &str = "sophisticatedbackpacks:mob_jukebox";
 const MAIN: &str = "sophisticatedcore:main_color";
 const ACCENT: &str = "sophisticatedcore:accent_color";
@@ -108,7 +109,15 @@ impl Default for Config {
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let config = std::fs::read(moddedmc_api::data_dir().join("mob-backpacks.json"))
+    let dir = moddedmc_api::data_dir();
+    let config = std::fs::read(dir.join("entity-backpacks.json"))
+        .or_else(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                std::fs::read(dir.join("mob-backpacks.json"))
+            } else {
+                Err(error)
+            }
+        })
         .ok()
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
@@ -622,10 +631,15 @@ pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
         if items.len() > bag.items.len() {
             return None;
         }
+        let mut size = 0;
         for (slot, item) in bag.items.iter_mut().zip(items) {
             let Value::ByteArray(bytes) = item else {
                 return None;
             };
+            size += bytes.len();
+            if size > MAX_CONTENT_BYTES {
+                return None;
+            }
             let stack: Vec<u8> = bytes.into_inner().into_iter().map(|b| b as u8).collect();
             let music_upgrade = single_item_id(&stack).is_some_and(|id| {
                 matches!(

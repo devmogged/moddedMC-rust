@@ -1,7 +1,7 @@
 //! Alex's Mobs 1.22.9: EntityUnderminer and its pretend-mining goal.
 use super::{config, random};
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, StructureBounds, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
@@ -18,6 +18,7 @@ pub const WANDER: u64 = 0x554e_1002;
 const MINESHAFTS: &[&str] = &["minecraft:mineshaft", "minecraft:mineshaft_mesa"];
 const PICK: &str = super::ghostly_pickaxe::ID;
 const ORES: &str = "alexsmobs:underminer_ores";
+const UNDERMINE: &str = "alexsmobs:undermine_underminer";
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves";
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -286,31 +287,32 @@ fn is_ore(id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains("item", ORES, id))
 }
 fn pick_up(world: World<'_>, mob: Entity<'_>, s: &mut State) {
-    let (Ok(es), Ok(stacks), Some(body)) = (entities::require(), stacks::require(), mob.body())
-    else {
+    #[derive(serde::Deserialize)]
+    struct OreStack {
+        id: String,
+        count: u32,
+    }
+
+    let (Ok(es), Ok(stacks), Ok(ground), Some(body)) = (
+        entities::require(),
+        stacks::require(),
+        stacks::require_ground_entities(),
+        mob.body(),
+    ) else {
         return;
     };
-    for id in es.entities_in(
-        world,
-        body.min.map(|x| x - 1.),
-        body.max.map(|x| x + 1.),
-        mob.id(),
-    ) {
+    let min = [body.min[0] - 1., body.min[1], body.min[2] - 1.];
+    let max = [body.max[0] + 1., body.max[1], body.max[2] + 1.];
+    for id in ground.query(world, min, max, false) {
         es.with_entity(world, id, |item| {
-            if item
-                .view()
-                .is_none_or(|v| v.kind & entities::ENTITY_ITEM == 0)
-            {
-                return;
-            }
-            let Some(id) = stacks
-                .entity_stack(item)
-                .and_then(|b| super::pack2_items::item(&b))
-            else {
+            let Some(bytes) = stacks.entity_stack(item) else {
                 return;
             };
-            if is_ore(&id) && item.discard() {
-                s.receive(id, random(1200));
+            let Ok(stack) = fastnbt::from_bytes::<OreStack>(&bytes) else {
+                return;
+            };
+            if is_ore(&stack.id) && ground.take_items(item, &bytes, stack.count, false) {
+                s.receive(stack.id, random(1200));
             }
         });
     }
@@ -374,7 +376,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     m.set_no_gravity(mob, true);
     mob.reset_fall_distance();
-    pick_up(world, mob, &mut s);
+    if m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
+        && mob.flags() & entities::ENTITY_ALIVE != 0
+    {
+        pick_up(world, mob, &mut s);
+    }
     let target = ai.target(mob);
     let target_alive = target.is_some_and(|id| {
         es.with_entity(world, id, |e| e.flags() & entities::ENTITY_ALIVE != 0)
@@ -547,11 +553,29 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             ai.stop(mob);
-            // Custom advancement registration is not exposed by the host.
+            if s.target.is_some_and(|(p, state)| {
+                raw(world, pos(p)).is_some_and(|current| current != state)
+            }) && let (Some(body), Ok(es), Ok(m)) =
+                (mob.body(), entities::require(), mobs::require())
+            {
+                for id in es.entities_matching(
+                    world,
+                    body.min.map(|v| v - 12.),
+                    body.max.map(|v| v + 12.),
+                    mob.id(),
+                    0,
+                ) {
+                    es.with_entity(world, id, |player| {
+                        if player.as_player().is_some() {
+                            m.fire_criterion_trigger(player, UNDERMINE, "{}");
+                        }
+                    });
+                }
+            }
             s.stop_mining(random(200));
         }
         goal_phase::TICK => {
-            if let Some((p, _)) = s.target {
+            if let Some((p, state)) = s.target {
                 s.mining_time += 1;
                 let at = center(pos(p));
                 s.mining = distance2(v.position, at) < 6.5;
@@ -576,9 +600,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     {
                         eq.swing_living_arm(mob, true);
                     }
-                    if s.mining_time.is_multiple_of(10) {
-                        // The SDK does not expose a block's native hit sound.
-                        sound(world, v.position, "minecraft:block.stone.hit", 1., 1.);
+                    if s.mining_time.is_multiple_of(10)
+                        && let Ok(effects) = effects::require()
+                    {
+                        effects.play_block_hit_sound(
+                            world,
+                            v.position,
+                            state,
+                            abi::SOUND_NEUTRAL,
+                            1.,
+                            1.,
+                        );
                     }
                 } else {
                     ai.walk_to(mob, at, 1.);
@@ -594,15 +626,6 @@ fn spawn_light(y: i32, light: u8, halloween: bool, coin: bool, roll: u8) -> bool
     y < 63 && (halloween || !coin) && light <= roll
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The biome spawn pool still supplies candidates, but the default mode admits
-    // only positions inside loaded mineshaft pieces.
-    if config::restrict_underminer_spawns()
-        && !MINESHAFTS
-            .iter()
-            .any(|name| world.has_named_structure_piece_at(check.position, name) == Some(true))
-    {
-        return false;
-    }
     let halloween = config::seasons().halloween;
     let Some(light) = world.raw_brightness(check.position, 0) else {
         return false;
@@ -678,13 +701,14 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FaceSturdy,
         WorldExtension::RawBrightness,
         WorldExtension::Surface,
-        WorldExtension::NamedStructurePieces,
         WorldExtension::StructureBounds,
     ] {
         c.require_extension(e)?;
     }
     let m = mobs::require()?;
     m.require_extension(MobsExtension::Taming)?;
+    m.require_extension(MobsExtension::CriterionTriggers)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     mobs::require_loot()?;
@@ -693,12 +717,15 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_living_actions()?;
     stacks::require()?;
+    stacks::require_ground_entities()?;
     tags::require()?;
+    effects::require()?.require_block_hit_sound()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, UNDERMINE)?;
     m.add_mob(
         reg,
         &Mob {
@@ -715,7 +742,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.8, 1.8, 1.53], false, "")?;
-    m.add_spawn(
+    super::register_structure_or_biome_spawn(
+        m,
         reg,
         &Spawn {
             kind: KIND,
@@ -727,7 +755,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             location: SpawnLocation::OnGround,
             carrier_rules: false,
         },
-        super::spawn_rule,
+        config::restrict_underminer_spawns().then_some("#alexsmobs:spawns_underminers"),
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;

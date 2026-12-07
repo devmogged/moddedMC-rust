@@ -49,19 +49,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         false,
         "",
     )?;
-    mobs.add_spawn(
+    let fossil = super::config::soul_vulture_spawn_on_fossil();
+    super::register_structure_or_biome_spawn(
+        mobs,
         reg,
         &Spawn {
             kind: KIND,
-            biomes: "minecraft:soul_sand_valley|byg:warped_desert|incendium:weeping_valley",
+            biomes: "minecraft:soul_sand_valley&!#forge:no_default_monsters|byg:warped_desert|incendium:weeping_valley",
             category: SpawnCategory::Monster,
             weight: 30,
-            min_count: 1,
-            max_count: 1,
+            min_count: if fossil { 1 } else { 2 },
+            max_count: if fossil { 1 } else { 3 },
             location: SpawnLocation::OnGround,
             carrier_rules: false,
         },
-        super::spawn_rule,
+        fossil.then_some("minecraft:nether_fossil"),
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
@@ -134,12 +136,8 @@ fn above(p: Pos, dy: i32) -> Pos {
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let floor = above(check.position, -1);
-    block_at(world, floor).is_some_and(|b| {
-        tagged(&b, "alexsmobs:soul_vulture_spawns")
-            // shortcut: spawn pools cannot be scoped to a structure bounding box.
-            // A bone block is a conservative proxy for a natural nether fossil.
-            && (!super::config::soul_vulture_spawn_on_fossil() || b == "minecraft:bone_block")
-    }) && world.face_sturdy(floor, 1)
+    block_at(world, floor).is_some_and(|b| tagged(&b, "alexsmobs:soul_vulture_spawns"))
+        && world.face_sturdy(floor, 1)
 }
 
 fn perch(world: World<'_>, p: Pos) -> bool {
@@ -393,7 +391,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
                 0,
             ) {
                 let Some(Some((p, d, uuid))) = e.with_entity(world, id, |target| {
-                    let p = priority(target.type_id())?;
+                    let p = priority(target.registry_id())?;
                     if !rolls[p] || !valid(m, mob, target) || !visible(world, mob, eye(target)?) {
                         return None;
                     }
@@ -620,7 +618,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             0,
         ) {
             if let Some(Some(p)) = e.with_entity(world, id, |t| {
-                (t.type_id() == "minecraft:player")
+                (t.registry_id() == "minecraft:player")
                     .then(|| eye(t))
                     .flatten()
             }) && dist2(view.position, p) < nearest.map_or(400., |n| dist2(view.position, n))

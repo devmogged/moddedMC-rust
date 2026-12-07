@@ -1,0 +1,28 @@
+# A pupa converts two soil blocks, and a real landing releases the colony.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:dirt
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 194 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1029 185 1029 minecraft:dirt
+cmd item replace entity tester hotbar.0 with alexsmobs:leafcutter_ant_pupa
+bot hotbar 0
+wait 1
+bot use 1029 185 1029 up
+await-cmd 15 ^Test passed && execute if block 1029 185 1029 alexsmobs:leafcutter_anthill
+await-cmd 10 ^Test passed && execute if block 1029 184 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
+await-cmd 30 ^Test passed && execute if entity @e[x=1029.5,y=186,z=1029.5,distance=..25,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}]
+cmd tp tester 1029.5 192 1029.5
+await 5 \[bot\] teleported to Vector3 \{ x: 1029\.5, y: 192\.0, z: 1029\.5 \}
+bot physics on
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/stomp_leafcutter_anthill=true}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

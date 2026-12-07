@@ -6,65 +6,53 @@ reject cannot finish recipe
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
-cmd op tester
 cmd gamemode survival tester
-cmd tp tester 1025.5 101 1023.5 0 90
-cmd fill 1020 99 1018 1030 105 1030 minecraft:air
-cmd fill 1020 100 1018 1030 100 1030 minecraft:stone
+cmd tp tester 1025.5 101 1024.5 0 90
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1025 101 1025
+cmd fill 1024 99 1024 1030 105 1030 minecraft:air
+cmd fill 1024 100 1024 1030 100 1030 minecraft:stone
 cmd setblock 1025 101 1025 minecraft:crafting_table
+await-cmd 8 ^Test passed && execute if block 1025 101 1025 minecraft:crafting_table
+cmd tp tester 1025.5 101 1024.5 0 90
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:upgrade_base
 cmd item replace entity tester hotbar.1 with minecraft:redstone 4
 cmd item replace entity tester hotbar.2 with minecraft:string 4
 await-cmd 5 tester has the following entity data: 4$ && data get entity tester Inventory[{Slot:2b}].count
 bot use 1025 101 1025
-bot cmd say backpack_recipe_open
-await 5 \[bot\] chat: .*backpack_recipe_open
+wait 0.5
 bot expect slot 37 minecraft:paper 1
 await 5 expect inventory ok slot 37 paper 1
 bot inventory-click 37 left
-bot cmd say backpack_recipe_base
-await 5 \[bot\] chat: .*backpack_recipe_base
+wait 0.5
 bot inventory-click 5 left
-bot cmd say backpack_recipe_center
-await 5 \[bot\] chat: .*backpack_recipe_center
+wait 0.5
 bot inventory-click 38 left
-bot cmd say backpack_recipe_redstone
-await 5 \[bot\] chat: .*backpack_recipe_redstone
+wait 0.5
 bot inventory-click 1 right
-bot cmd say backpack_recipe_r1
-await 5 \[bot\] chat: .*backpack_recipe_r1
+wait 0.5
 bot inventory-click 3 right
-bot cmd say backpack_recipe_r3
-await 5 \[bot\] chat: .*backpack_recipe_r3
+wait 0.5
 bot inventory-click 7 right
-bot cmd say backpack_recipe_r7
-await 5 \[bot\] chat: .*backpack_recipe_r7
+wait 0.5
 bot inventory-click 9 right
-bot cmd say backpack_recipe_r9
-await 5 \[bot\] chat: .*backpack_recipe_r9
+wait 0.5
 bot inventory-click 39 left
-bot cmd say backpack_recipe_string
-await 5 \[bot\] chat: .*backpack_recipe_string
+wait 0.5
 bot inventory-click 2 right
-bot cmd say backpack_recipe_s2
-await 5 \[bot\] chat: .*backpack_recipe_s2
+wait 0.5
 bot inventory-click 4 right
-bot cmd say backpack_recipe_s4
-await 5 \[bot\] chat: .*backpack_recipe_s4
+wait 0.5
 bot inventory-click 6 right
-bot cmd say backpack_recipe_s6
-await 5 \[bot\] chat: .*backpack_recipe_s6
+wait 0.5
 bot inventory-click 8 right
-bot cmd say backpack_recipe_s8
-await 5 \[bot\] chat: .*backpack_recipe_s8
+wait 0.5
 bot expect slot 0 minecraft:paper 1
 await 5 expect inventory ok slot 0 paper 1
 bot inventory-click 0 left
-bot cmd say backpack_recipe_take_filter
-await 5 \[bot\] chat: .*backpack_recipe_take_filter
+wait 0.5
 bot inventory-click 37 left
-bot cmd say backpack_recipe_store_filter
-await 5 \[bot\] chat: .*backpack_recipe_store_filter
+wait 0.5
 bot inventory-close
 await-cmd 5 tester has the following entity data: "sophisticatedbackpacks:filter_upgrade" && data get entity tester Inventory[{Slot:0b}].id
 # Give the crafted upgrade a sentinel patch to test the next-tier finisher.
@@ -73,43 +61,31 @@ cmd item replace entity tester hotbar.1 with minecraft:gold_ingot 2
 cmd item replace entity tester hotbar.2 with minecraft:redstone 3
 await-cmd 5 tester has the following entity data: 3$ && data get entity tester Inventory[{Slot:2b}].count
 bot use 1025 101 1025
-bot cmd say backpack_recipe_open_advanced
-await 5 \[bot\] chat: .*backpack_recipe_open_advanced
+wait 0.5
 bot inventory-click 37 left
-bot cmd say backpack_recipe_advanced_source
-await 5 \[bot\] chat: .*backpack_recipe_advanced_source
+wait 0.5
 bot inventory-click 2 left
-bot cmd say backpack_recipe_advanced_center
-await 5 \[bot\] chat: .*backpack_recipe_advanced_center
+wait 0.5
 bot inventory-click 38 left
-bot cmd say backpack_recipe_advanced_gold
-await 5 \[bot\] chat: .*backpack_recipe_advanced_gold
+wait 0.5
 bot inventory-click 1 right
-bot cmd say backpack_recipe_advanced_g1
-await 5 \[bot\] chat: .*backpack_recipe_advanced_g1
+wait 0.5
 bot inventory-click 3 right
-bot cmd say backpack_recipe_advanced_g3
-await 5 \[bot\] chat: .*backpack_recipe_advanced_g3
+wait 0.5
 bot inventory-click 39 left
-bot cmd say backpack_recipe_advanced_redstone
-await 5 \[bot\] chat: .*backpack_recipe_advanced_redstone
+wait 0.5
 bot inventory-click 4 right
-bot cmd say backpack_recipe_advanced_r4
-await 5 \[bot\] chat: .*backpack_recipe_advanced_r4
+wait 0.5
 bot inventory-click 5 right
-bot cmd say backpack_recipe_advanced_r5
-await 5 \[bot\] chat: .*backpack_recipe_advanced_r5
+wait 0.5
 bot inventory-click 6 right
-bot cmd say backpack_recipe_advanced_r6
-await 5 \[bot\] chat: .*backpack_recipe_advanced_r6
+wait 0.5
 bot expect slot 0 minecraft:paper 1
 await 5 expect inventory ok slot 0 paper 1
 bot inventory-click 0 left
-bot cmd say backpack_recipe_take_advanced
-await 5 \[bot\] chat: .*backpack_recipe_take_advanced
+wait 0.5
 bot inventory-click 37 left
-bot cmd say backpack_recipe_store_advanced
-await 5 \[bot\] chat: .*backpack_recipe_store_advanced
+wait 0.5
 bot inventory-close
 await-cmd 5 tester has the following entity data: "sophisticatedbackpacks:advanced_filter_upgrade" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 tester has the following entity data: 17$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".settings

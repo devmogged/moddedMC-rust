@@ -44,6 +44,55 @@ pub struct LootTableAppend {
     pub inherit_modifiers: bool,
 }
 
+/// One completed loot roll. The RNG is the same stream used to generate these stacks.
+pub struct LootResult<'a>(&'a abi::LootResultContext);
+
+impl LootResult<'_> {
+    pub fn table(&self) -> &str {
+        // SAFETY: the host lends the table identifier for the callback.
+        unsafe { self.0.table.str() }
+    }
+
+    pub fn stacks(&self) -> impl ExactSizeIterator<Item = &[u8]> {
+        // SAFETY: the host lends the slice and all stack byte ranges for the callback.
+        let stacks = unsafe { std::slice::from_raw_parts(self.0.stacks, self.0.len) };
+        stacks.iter().map(|stack| unsafe { stack.bytes() })
+    }
+
+    pub fn next_f32(&mut self) -> f32 {
+        // SAFETY: the context owns exclusive access to this borrowed RNG.
+        unsafe { (self.0.next_f32)(self.0.rng) }
+    }
+
+    pub fn next_bounded_i32(&mut self, bound: i32) -> Option<i32> {
+        // SAFETY: the context owns exclusive access to this borrowed RNG.
+        (bound > 0).then(|| unsafe { (self.0.next_bounded_i32)(self.0.rng, bound) })
+    }
+}
+
+pub trait LootResultTransform {
+    /// Return None to keep the result, or Some with the entire replacement in order.
+    fn transform(roll: &mut LootResult<'_>) -> Option<Vec<Vec<u8>>>;
+}
+
+unsafe extern "C" fn transform_result<T: LootResultTransform>(
+    raw: *const abi::LootResultContext,
+    out: abi::Sink,
+) -> bool {
+    crate::guard("loot result transform", false, || {
+        // SAFETY: the host lends the context and all its fields until the callback returns.
+        let mut roll = LootResult(unsafe { &*raw });
+        let Some(stacks) = T::transform(&mut roll) else {
+            return false;
+        };
+        for (index, stack) in stacks.iter().enumerate() {
+            // SAFETY: the host copies the stack before the sink call returns.
+            unsafe { (out.put)(out.ctx, index as u64, abi::Str::new(stack)) };
+        }
+        true
+    })
+}
+
 pub enum WeightedLootKind<'a> {
     Item {
         id: &'a str,
@@ -418,6 +467,70 @@ impl ContainerLoot {
         RegistrationError::from_code(unsafe { ((*table).register_tables)(reg.reg, supply_tables) })
     }
 
+    pub fn require_luck_rolls(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:container_loot.roll_with_luck",
+                version: 1,
+            })
+    }
+
+    /// Roll a loot table with luck as its only extra context parameter.
+    pub fn roll_with_luck(
+        self,
+        world: World<'_>,
+        table_id: &str,
+        luck: f32,
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck))?;
+        // SAFETY: the synchronous call borrows the world, identifier and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_with_luck)(world.raw(), abi::Str::from(table_id), luck, seed, sink)
+        })
+    }
+
+    pub fn require_result_transform(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_result_transform
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Register a transform for an exact namespaced table ID. Matching transforms run in
+    /// committed registration order, after generation and before the result reaches its caller.
+    pub fn register_result_transform<T: LootResultTransform>(
+        self,
+        reg: &mut Registry<'_>,
+        table_id: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_result_transform
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration handle, checked table and ID are live for the call.
+        RegistrationError::from_code(unsafe {
+            ((*table).register_result_transform)(
+                reg.reg,
+                abi::Str::from(table_id),
+                transform_result::<T>,
+            )
+        })
+    }
+
     pub fn require_context_pools(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -542,6 +655,15 @@ fn pools_are_appended() {
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 88);
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 96);
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, first_stack), 104);
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 112);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_result_transform),
+        112
+    );
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck),
+        120
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 128);
+    assert_eq!(std::mem::size_of::<abi::LootResultContext>(), 56);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

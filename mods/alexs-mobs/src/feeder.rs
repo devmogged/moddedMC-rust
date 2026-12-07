@@ -177,6 +177,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 }
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    super::anthill::tick(world, now, events);
     super::carver::tick(world, now);
     super::triops::tick_eggs(world, events);
     super::jerboa::tick_fleet(world);
@@ -186,11 +187,11 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack6j_blocks::tick(world, events);
     super::pack6m_blocks::tick(world, events);
     super::skunk_spray::tick(world);
-    super::gust::tick_makers(world, now, events);
+    super::gust::restore_maker_ticks(world, events);
     super::pack6k_items::tick(world);
     super::equipment::tick_shells(world, now);
-    super::ghostly_pickaxe::tick(world, now);
     super::sea_bear::tick_spawner(world);
+    super::pupfish_colony::tick(world, now);
     super::pack6_weapons::tick(world);
     super::tendon_whip::tick_players(world);
     super::pack3_peel::check_support(world, events);
@@ -675,11 +676,23 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(content) = content::require() else {
         return BlockUseResult::Pass;
     };
+    if let Some(block) = content.describe_state(click.state)
+        && let Some(result) = super::anthill::use_block(click, &block)
+            .or_else(|| super::terrapin::stack_eggs(click, &block))
+    {
+        return result;
+    }
     if content
         .describe_state(click.state)
         .is_some_and(|name| name.starts_with(super::skunk_spray::SPRAY))
     {
         return super::skunk_spray::bottle_collect(click);
+    }
+    if content
+        .describe_state(click.state)
+        .is_some_and(|state| state.split('[').next() == Some(super::pack6n_table::ID))
+    {
+        return super::transmutation::use_block(click);
     }
     if content
         .describe_state(click.state)

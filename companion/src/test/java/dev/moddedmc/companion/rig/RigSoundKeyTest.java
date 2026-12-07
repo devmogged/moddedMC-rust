@@ -49,4 +49,13 @@ class RigSoundKeyTest {
         assertEquals("saintsdragons:volitans_step",
                 RigSoundKey.resolve("saintsdragons", "entity/volitans", "volitans_step"));
     }
+
+    @Test
+    void ivyRecoveryAndCombatCuesUseTheirReleasedCooldowns() {
+        assertEquals(3, RigSoundKey.ivyCooldown("ivy_left_jab"));
+        assertEquals(4, RigSoundKey.ivyCooldown("ivy_right_hook"));
+        assertEquals(5, RigSoundKey.ivyCooldown("ivy_orthodox_throw_projectiles"));
+        assertEquals(8, RigSoundKey.ivyCooldown("ivy_drink"));
+        assertEquals(20, RigSoundKey.ivyCooldown("ivy_trade_start"));
+    }
 }

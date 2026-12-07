@@ -252,3 +252,44 @@ fn encode_participants(participants: &[Participant<'_>]) -> Option<Vec<abi::Cont
             .collect(),
     )
 }
+
+/// Journal a native plain-cell transition and the owning archive, while pinning
+/// the unchanged loaded content carrier. Equal old and new states guard the cell.
+pub fn compare_archived_cell(
+    world: World<'_>,
+    source: (abi::Pos, &EntitySnapshot),
+    cell: (abi::Pos, u32, u32),
+    archive: crate::block_output::ArchiveEdit<'_>,
+) -> bool {
+    // SAFETY: this is the complete published table.
+    let Ok(api) = (unsafe {
+        require_interface::<abi::ArchivedCellTransitionV1>(abi::ARCHIVED_CELL_TRANSITION, 1)
+    }) else {
+        return false;
+    };
+    let (source_pos, source) = source;
+    let (position, state, replacement) = cell;
+    let guard = abi::OutputCellGuard {
+        position: source_pos,
+        state: source.state,
+        incarnation: source.incarnation,
+        expected: abi::Str::new(&source.nbt),
+    };
+    let archive = abi::OutputArchiveEdit {
+        key: archive.key.0,
+        expected_present: archive.expected.is_some(),
+        expected: abi::Str::new(archive.expected.unwrap_or_default()),
+        replacement: abi::Str::new(archive.replacement),
+    };
+    // SAFETY: the world and both descriptor borrows remain live for the call.
+    unsafe {
+        (api.compare)(
+            world.raw(),
+            &raw const guard,
+            position,
+            state,
+            replacement,
+            &raw const archive,
+        )
+    }
+}

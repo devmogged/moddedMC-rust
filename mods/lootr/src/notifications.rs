@@ -95,14 +95,16 @@ pub(crate) fn send(api: Lifecycle, player: Player<'_>, config: &Config, statuses
         }
         let message = status.message();
         let color = if status.decay() { "red" } else { "blue" };
-        // All message strings are fixed text with a numeric substitution.
-        if config.disable_message_styles
-            || !api.send_component(
-                player,
-                &format!(r#"{{"text":"{message}","color":"{color}","bold":true}}"#),
-                true,
+        // The insertion identifies this overlay without changing its visible text.
+        let tag = status.seconds();
+        let component = if config.disable_message_styles {
+            format!(r#"{{"text":"{message}","insertion":"lootr:notice:{tag}"}}"#)
+        } else {
+            format!(
+                r#"{{"text":"{message}","insertion":"lootr:notice:{tag}","color":"{color}","bold":true}}"#
             )
-        {
+        };
+        if !api.send_component(player, &component, true) {
             player.action_bar(&message);
         }
     }

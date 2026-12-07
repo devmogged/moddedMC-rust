@@ -29,6 +29,19 @@ pub struct World<'a> {
     scope: PhantomData<&'a ()>,
 }
 
+impl abi::CollisionContext {
+    /// Access the world and moving entity lent to a registered collision callback.
+    ///
+    /// # Safety
+    /// This context must have been provided by the host and still be in its callback.
+    pub unsafe fn world_and_entity(&self) -> Option<(World<'_>, crate::entities::Entity<'_>)> {
+        Some((
+            World::borrowed(self.world)?,
+            crate::entities::Entity::borrowed(self.entity)?,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod extension_tests {
     use super::*;
@@ -695,6 +708,11 @@ pub enum WorldExtension {
     HarvestReplant,
     RandomDistributions,
     OutlineWithFluids,
+    ClipColliders,
+    LocalRain,
+    BeehiveHarvest,
+    NoiseColumnTop,
+    GenerationSeed,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -912,6 +930,26 @@ impl WorldExtension {
             Self::HarvestReplant => (
                 std::mem::offset_of!(abi::BlockWorldV1, harvest_replant),
                 "moddedmc:block_world.harvest_replant",
+            ),
+            Self::ClipColliders => (
+                std::mem::offset_of!(abi::BlockWorldV1, clip_colliders),
+                "moddedmc:block_world.clip_colliders",
+            ),
+            Self::LocalRain => (
+                std::mem::offset_of!(abi::BlockWorldV1, raining_at),
+                "moddedmc:block_world.raining_at",
+            ),
+            Self::BeehiveHarvest => (
+                std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive),
+                "moddedmc:block_world.harvest_beehive",
+            ),
+            Self::NoiseColumnTop => (
+                std::mem::offset_of!(abi::BlockWorldV1, noise_column_top),
+                "moddedmc:block_world.noise_column_top",
+            ),
+            Self::GenerationSeed => (
+                std::mem::offset_of!(abi::BlockWorldV1, generation_seed),
+                "moddedmc:block_world.generation_seed",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -1698,6 +1736,42 @@ impl Content {
         }
     }
 
+    /// Require breeding criteria with live participant context.
+    pub fn require_bred_entities(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_entities))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.trigger_bred_entities",
+                version: 1,
+            })
+    }
+
+    /// Evaluate breeding criteria with two adults and an optional live juvenile.
+    pub fn trigger_bred_entities(
+        self,
+        player: crate::entities::Entity<'_>,
+        parent: crate::entities::Entity<'_>,
+        partner: crate::entities::Entity<'_>,
+        child: Option<crate::entities::Entity<'_>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_entities))
+        else {
+            return false;
+        };
+        // SAFETY: the table slot is size checked and all handles are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).trigger_bred_entities).read())(
+                player.raw(),
+                parent.raw(),
+                partner.raw(),
+                child.map_or(std::ptr::null(), |child| child.raw()),
+            )
+        }
+    }
+
     /// Require model tint registration before staging blocks.
     pub fn require_model_tint(self) -> Result<(), InterfaceUnavailable> {
         self.0
@@ -1834,6 +1908,34 @@ impl Content {
                 outline.len(),
                 callback,
             )
+        })
+    }
+
+    pub fn require_collision_envelope(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_collision_envelope",
+                version: 1,
+            })
+    }
+
+    /// Declare the outer bounds of all boxes the state's movement callback can return.
+    /// Register the callback with `set_state_shapes` first.
+    pub fn set_collision_envelope(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        envelope: &CollisionBox,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and the envelope is borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_collision_envelope).read())(reg.reg, s(selector), envelope)
         })
     }
 
@@ -3797,6 +3899,79 @@ impl World<'_> {
         // SAFETY: the optional field is size-checked and the world is borrowed.
         WorldExtension::Surface.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).can_see_sky).read())(self.raw, pos) }
+    }
+
+    /// First collision-shape hit, ignoring fluids and entities, or the miss endpoint and face.
+    /// The trace never loads chunks and uses air for unloaded blocks.
+    pub fn clip_colliders(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, clip_colliders))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).clip_colliders).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// First Y above the last matching block predicted by the noise generator.
+    /// Sampling uses the ungenerated column and never opens or generates a chunk.
+    pub fn noise_column_top(self, x: i32, z: i32, block: &str) -> Option<i32> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, noise_column_top))?;
+        let mut y = 0;
+        // SAFETY: the table entry is present and the world, block key and output are live.
+        unsafe {
+            ((&raw const (*table).noise_column_top).read())(self.raw, x, z, s(block), &raw mut y)
+        }
+        .then_some(y)
+    }
+
+    /// Read the generation seed without consulting world data or loading chunks.
+    pub fn generation_seed(self) -> Option<u64> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, generation_seed))?;
+        let mut seed = 0;
+        // SAFETY: the table entry is present and the world and output are live.
+        unsafe { ((&raw const (*table).generation_seed).read())(self.raw, &raw mut seed) }
+            .then_some(seed)
+    }
+
+    /// Harvest the honey of an exact native hive state, releasing the saved occupants.
+    /// The caller owns the resulting item drops. Radius and durations control nearby bees.
+    pub fn harvest_beehive(
+        self,
+        pos: Pos,
+        expected: u32,
+        raider: crate::entities::Entity<'_>,
+        radius: f64,
+        anger_ticks: i32,
+        stay_out_ticks: i32,
+    ) -> Option<u8> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive))?;
+        // SAFETY: the field is present and both handles are borrowed for the call.
+        let result = unsafe {
+            ((&raw const (*api).harvest_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                raider.raw(),
+                radius,
+                anger_ticks,
+                stay_out_ticks,
+            )
+        };
+        u8::try_from(result).ok()
     }
 
     /// Native rain exposure, including sky, shelter and biome precipitation.

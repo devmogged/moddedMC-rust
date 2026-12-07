@@ -52,6 +52,47 @@ class RigTests(unittest.TestCase):
             scale = animations[f"animation.smallships.stage_{stage}"]["bones"]["cargo"]["scale"]
             self.assertEqual(scale, [1, 1, 1] if stage >= 2 else [0, 0, 0])
 
+    def test_banners_preserve_nested_poses_uvs_and_reefing(self):
+        source = """
+public static LayerDefinition createBodyLayer() {
+    MeshDefinition mesh = new MeshDefinition();
+    PartDefinition root = mesh.getRoot();
+    PartDefinition luff = root.addOrReplaceChild("luff", CubeListBuilder.create(),
+        PartPose.offset(0, -12, 0));
+    PartDefinition upper = luff.addOrReplaceChild("segment_0", CubeListBuilder.create()
+        .texOffs(0, 0).addBox(0, 0, -10, 0, 20, 20, new CubeDeformation(0)),
+        PartPose.offset(0, 0, 0));
+    PartDefinition lower = upper.addOrReplaceChild("segment_1", CubeListBuilder.create()
+        .texOffs(0, 0).addBox(0, 0, -10, 0, 20, 20, new CubeDeformation(0)),
+        PartPose.offsetAndRotation(0, 20, 0, 0, 0, 0.25F));
+    return LayerDefinition.create(mesh, 64, 64);
+}
+boolean visible(int stage, int segment) {
+    switch (stage) {
+        case 0, 1 -> { return false; }
+        case 2 -> { return segment == 0; }
+        case 3 -> { return segment == 0 || segment == 1; }
+    }
+    return true;
+}
+"""
+        sail = rigs.cloth_model(source, "fixture", 3.1, True)
+        self.assertEqual(sail["y_offset"], 3.1)
+        root, upper, lower = sail["parts"]
+        self.assertEqual(root["offset"], [0, -12, 0])
+        self.assertEqual(lower["parent"], 1)
+        self.assertEqual(lower["offset"], [0, 20, 0])
+        self.assertAlmostEqual(lower["rotation"][2], 0.25)
+        self.assertEqual(upper["strip"]["first_stage"], 2)
+        self.assertEqual(lower["strip"]["first_stage"], 3)
+        self.assertEqual(lower["strip"]["v"], 0.5)
+        self.assertTrue(lower["strip"]["x_plane"])
+
+        staff = rigs.cloth_model(source, "fixture", 3.1, False)["parts"]
+        self.assertTrue(staff[0]["wind_pivot"])
+        self.assertEqual(staff[1]["bend_weight"], 0.5)
+        self.assertEqual(staff[2]["strip"]["first_stage"], 0)
+
     def test_unknown_builder_is_not_silently_dropped(self):
         with self.assertRaises(ValueError):
             rigs.parse_model(MODEL.replace(".mirror(false)", ".unsupported()"), "fixture")

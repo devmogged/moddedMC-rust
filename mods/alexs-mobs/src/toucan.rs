@@ -65,14 +65,14 @@ impl State {
     fn golden(&self) -> bool {
         self.golden > 0 || self.golden == -1 || self.enchanted
     }
-    fn eat(&mut self, id: &str, golden: bool, enchanted: bool) {
+    fn eat(&mut self, sapling: String, golden: bool, enchanted: bool) {
         if golden {
             self.golden = 12000;
         } else if enchanted {
             self.golden = -1;
             self.enchanted = true;
         }
-        self.sapling = sapling_for(id).map(str::to_owned);
+        self.sapling = Some(sapling);
     }
     fn planted(&mut self) {
         if !self.enchanted {
@@ -92,14 +92,14 @@ impl State {
         false
     }
 }
-fn sapling_for(id: &str) -> Option<&'static str> {
-    match id {
-        "minecraft:apple" | "minecraft:golden_apple" | "minecraft:enchanted_golden_apple" => {
-            Some("minecraft:oak_sapling")
-        }
-        "alexsmobs:banana" => Some("minecraft:jungle_sapling"),
-        _ => None,
-    }
+fn sapling_for(id: &str) -> Option<String> {
+    super::config::toucan_sapling(id)
+}
+
+fn is_fruit(id: &str) -> bool {
+    sapling_for(id).is_some_and(|sapling| {
+        content::require().is_ok_and(|blocks| blocks.state(&sapling).is_some())
+    })
 }
 fn pos(at: [f64; 3]) -> Pos {
     Pos {
@@ -179,8 +179,19 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if items::tagged(BREED, &id) && m.feed_breeding(mob, player, &mut click.stack) {
         return UseResult::Success;
     }
-    let mut s = State::load(mob);
-    if sapling_for(&id).is_none() || !s.held.is_empty() {
+    let before = m.state(mob).unwrap_or_default();
+    let mut s = serde_json::from_slice::<State>(&before).unwrap_or_default();
+    if !is_fruit(&id) || !s.held.is_empty() {
+        return UseResult::Pass;
+    }
+    let Some(count) = stacks::require()
+        .ok()
+        .and_then(|st| st.info(&raw))
+        .map(|info| info.count)
+    else {
+        return UseResult::Fail;
+    };
+    if count == 0 {
         return UseResult::Pass;
     }
     let Ok(mut nbt) = fastnbt::from_bytes::<super::MobNbt>(&raw) else {
@@ -193,13 +204,29 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     s.held = one;
     s.held_ticks = 0;
     s.peck();
-    if !s.save(mob) {
+    let Ok(after) = serde_json::to_vec(&s) else {
         return UseResult::Fail;
+    };
+    let remaining = if count == 1 {
+        Vec::new()
+    } else {
+        nbt.insert("count".into(), fastnbt::Value::Int(count as i32 - 1));
+        let Ok(remaining) = fastnbt::to_bytes(&nbt) else {
+            return UseResult::Fail;
+        };
+        remaining
+    };
+    let committed = if click.creative {
+        m.set_state(mob, &after)
+    } else {
+        click.compare_hand_entity(&raw, &remaining, &before, &after)
+    };
+    if committed {
+        items::sync_hand(mob, &s.held);
+        UseResult::Success
+    } else {
+        UseResult::Fail
     }
-    if !click.creative {
-        click.stack.shrink(1);
-    }
-    UseResult::Success
 }
 fn ready_to_eat(ticks: u16) -> bool {
     ticks > 10
@@ -254,19 +281,33 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.held_ticks = s.held_ticks.saturating_add(1);
         if ready_to_eat(s.held_ticks)
             && let Some(id) = items::item(&s.held)
-            && sapling_for(&id).is_some()
+            && let Some(sapling) = sapling_for(&id)
         {
             m.heal(mob, 4.);
             super::desert::mob_sound(world, mob, "minecraft:entity.generic.eat", 1.);
             if let Ok(fx) = effects::require() {
                 fx.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
             }
-            s.eat(&id, items::tagged(GOLD, &id), items::tagged(ENCHANTED, &id));
+            if let (Ok(crafting), Ok(stacks)) =
+                (moddedmc_api::crafting::require(), stacks::require())
+                && let Some(remainder) = crafting.remainder(&s.held)
+            {
+                stacks.spawn(world, v.position, [0.; 3], &remainder);
+            }
+            s.eat(
+                sapling,
+                items::tagged(GOLD, &id),
+                items::tagged(ENCHANTED, &id),
+            );
             s.held.clear();
+            items::sync_hand(mob, &[]);
             s.held_ticks = 0;
         }
     } else {
         s.held_ticks = 0;
+    }
+    if mob.age() == Some(1) && !s.held.is_empty() {
+        items::sync_hand(mob, &s.held);
     }
     if let Ok(p) = mobs::require_presentation() {
         let sam = mobs::require_lifecycle()
@@ -319,6 +360,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     stacks::require()?.require_pickup()?;
+    interaction::require()?
+        .require_extension(interaction::InteractionExtension::HandEntityTransaction)?;
     tags::require()?;
     Ok(())
 }
@@ -503,13 +546,13 @@ fn wander_destination(
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()
                 .any(|slot| {
                     e.player_inventory_item(slot)
-                        .is_some_and(|id| sapling_for(&id).is_some())
+                        .is_some_and(|id| is_fruit(&id))
                 })
     })
     .map(|(_, p)| p)
@@ -523,7 +566,7 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
             && st
                 .entity_stack(e)
                 .and_then(|b| items::item(&b))
-                .is_some_and(|id| sapling_for(&id).is_some())
+                .is_some_and(|id| is_fruit(&id))
     })
 }
 fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
@@ -552,7 +595,7 @@ fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                 let Some(raw) = st.entity_stack(e) else {
                     return;
                 };
-                if !items::item(&raw).is_some_and(|id| sapling_for(&id).is_some()) {
+                if !items::item(&raw).is_some_and(|id| is_fruit(&id)) {
                     return;
                 }
                 if let Some(one) = st.take_one(e, &raw) {
@@ -563,6 +606,8 @@ fn item_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                     if !s.save(mob) {
                         st.spawn(world, at, [0.; 3], &s.held);
                         s.held.clear();
+                    } else {
+                        items::sync_hand(mob, &s.held);
                     }
                 }
             });
@@ -824,16 +869,7 @@ mod tests {
         assert!(s.can_tempt());
     }
     #[test]
-    fn fruit_mapping_and_timing() {
-        assert_eq!(
-            sapling_for("minecraft:apple"),
-            Some("minecraft:oak_sapling")
-        );
-        assert_eq!(
-            sapling_for("alexsmobs:banana"),
-            Some("minecraft:jungle_sapling")
-        );
-        assert_eq!(sapling_for("minecraft:egg"), None);
+    fn feeding_and_planting_timing() {
         assert!(!ready_to_eat(10));
         assert!(ready_to_eat(11));
         assert_eq!(
@@ -852,12 +888,12 @@ mod tests {
     #[test]
     fn ordinary_and_enchanted_planting() {
         let mut s = State::default();
-        s.eat("minecraft:golden_apple", true, false);
+        s.eat("minecraft:oak_sapling".into(), true, false);
         assert_eq!(s.golden, 12000);
         assert!(s.golden());
         s.planted();
         assert!(s.sapling.is_none());
-        s.eat("minecraft:enchanted_golden_apple", false, true);
+        s.eat("minecraft:oak_sapling".into(), false, true);
         assert_eq!(s.golden, -1);
         assert!(s.enchanted);
         s.planted();

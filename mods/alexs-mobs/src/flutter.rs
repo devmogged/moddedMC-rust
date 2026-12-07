@@ -264,6 +264,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         sound(click.world, mob, "alexsmobs:flutter_yes", 1., 1.);
         if tamed {
             m.make_persistent(mob);
+            m.award_advancement(player, "alexsmobs:alexsmobs/tame_flutter", "tame");
         }
         m.tame_effect(click.world, mob, tamed);
         return UseResult::Success;
@@ -591,7 +592,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             let Some((_, at)) = items::nearest(world, mob, 10., |e| {
-                e.type_id() == "minecraft:player"
+                e.registry_id() == "minecraft:player"
                     && m.game_mode(e) != Some(3)
                     && [
                         e.player_selected_slot()
@@ -727,7 +728,7 @@ fn bred(world: World<'_>, parent: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
             _ => continue,
         };
         if let Some(next) = c.state(replacement) {
-            world.compare_state(p, state[0], next);
+            super::replace_block(world, p, state[0], next);
         }
     }
 }

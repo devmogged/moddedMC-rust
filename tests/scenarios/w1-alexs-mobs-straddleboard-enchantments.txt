@@ -4,7 +4,7 @@ start
 botstart tester
 await 15 \[bot\] joined as tester
 cmd item replace entity tester hotbar.0 with alexsmobs:straddleboard
-await-cmd 10 following entity data: "alexsmobs:straddleboard" && data get entity tester SelectedItem.id
+await-cmd 10 following entity data: "alexsmobs:straddleboard" && data get entity tester Inventory[{Slot:0b}].id
 cmd enchant tester alexsmobs:straddle_jump 3
 await 5 Applied enchantment
 cmd enchant tester alexsmobs:lavawax 1
@@ -13,9 +13,12 @@ cmd enchant tester alexsmobs:serpentfriend 1
 await 5 Applied enchantment
 cmd enchant tester alexsmobs:board_return 1
 await 5 Applied enchantment
-await-cmd 10 following entity data: (?=.*alexsmobs:straddle_jump)(?=.*alexsmobs:lavawax)(?=.*alexsmobs:serpentfriend)(?=.*alexsmobs:board_return) && data get entity tester SelectedItem.components."minecraft:enchantments"
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."alexsmobs:straddle_jump"
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."alexsmobs:lavawax"
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."alexsmobs:serpentfriend"
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."alexsmobs:board_return"
 cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
-await-cmd 10 following entity data: "minecraft:diamond_sword" && data get entity tester SelectedItem.id
+await-cmd 10 following entity data: "minecraft:diamond_sword" && data get entity tester Inventory[{Slot:0b}].id
 cmd enchant tester alexsmobs:serpentfriend 1
 await 5 cannot support that enchantment|commands.enchant.failed.incompatible
 reject (?i)panic|panicked|\[bot\] error

@@ -54,6 +54,7 @@ pub fn read_bounded_byte_array<'a>(
 pub enum Target {
     Player(Uuid),
     PlayerExperience(Uuid),
+    PlayerInventoryExperience(Uuid),
     PlayerArrival(Uuid),
     PlayerLiving(Uuid),
     PlayerVitals(Uuid),
@@ -77,7 +78,7 @@ pub enum Target {
 }
 
 impl Target {
-    /// Legacy block-entity edits and complete cell edits share a participant.
+    /// Separate decisions may not own different projections of the same file.
     pub fn overlaps(&self, other: &Self) -> bool {
         match (self, other) {
             (
@@ -104,6 +105,7 @@ impl Target {
             (
                 Self::Player(a)
                 | Self::PlayerExperience(a)
+                | Self::PlayerInventoryExperience(a)
                 | Self::PlayerArrival(a)
                 | Self::PlayerFood(a)
                 | Self::PlayerConsumption(a)
@@ -111,6 +113,7 @@ impl Target {
                 | Self::PlayerLiving(a),
                 Self::Player(b)
                 | Self::PlayerExperience(b)
+                | Self::PlayerInventoryExperience(b)
                 | Self::PlayerArrival(b)
                 | Self::PlayerFood(b)
                 | Self::PlayerConsumption(b)
@@ -128,11 +131,21 @@ impl Target {
         }
     }
 
+    fn conflicts_in_transfer(&self, other: &Self) -> bool {
+        // Both images update disjoint fields of the player file during replay.
+        !matches!(
+            (self, other),
+            (Self::Player(_), Self::PlayerExperience(_))
+                | (Self::PlayerExperience(_), Self::Player(_))
+        ) && self.overlaps(other)
+    }
+
     fn encode(&self) -> Option<NbtCompound> {
         let mut tag = NbtCompound::new();
         match self {
             Self::Player(id)
             | Self::PlayerExperience(id)
+            | Self::PlayerInventoryExperience(id)
             | Self::PlayerArrival(id)
             | Self::PlayerLiving(id)
             | Self::PlayerVitals(id)
@@ -146,6 +159,7 @@ impl Target {
                     match self {
                         Self::Player(_) => "player",
                         Self::PlayerExperience(_) => "player_experience",
+                        Self::PlayerInventoryExperience(_) => "player_inventory_experience",
                         Self::PlayerArrival(_) => "player_arrival",
                         Self::PlayerLiving(_) => "player_living",
                         Self::PlayerVitals(_) => "player_vitals",
@@ -194,6 +208,9 @@ impl Target {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
             "player_experience" if tag.child_tags.len() == 2 => {
                 Self::PlayerExperience(tag.get_uuid("id")?)
+            }
+            "player_inventory_experience" if tag.child_tags.len() == 2 => {
+                Self::PlayerInventoryExperience(tag.get_uuid("id")?)
             }
             "player_arrival" if tag.child_tags.len() == 2 => {
                 Self::PlayerArrival(tag.get_uuid("id")?)
@@ -351,7 +368,7 @@ impl Transfer {
             }
             if seen
                 .iter()
-                .any(|target: &&Target| target.overlaps(&edit.target))
+                .any(|target: &&Target| target.conflicts_in_transfer(&edit.target))
                 || !seen.insert(&edit.target)
                 || edit.before == edit.after
                 || (matches!(edit.target, Target::PassengerDismount(_))
@@ -527,6 +544,37 @@ mod tests {
             transfer.encode().is_none(),
             "the archive allowance excludes other images"
         );
+    }
+
+    #[test]
+    fn inventory_and_experience_can_share_one_decision() {
+        let player = Uuid::new_v4();
+        let inventory = Target::Player(player);
+        let experience = Target::PlayerExperience(player);
+        assert!(inventory.overlaps(&experience));
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: inventory,
+                    before: Some(vec![1]),
+                    after: Some(vec![2]),
+                },
+                Edit {
+                    target: experience,
+                    before: Some(5i32.to_le_bytes().to_vec()),
+                    after: Some(4i32.to_le_bytes().to_vec()),
+                },
+            ],
+        };
+        assert!(
+            transfer
+                .encode()
+                .and_then(|encoded| Transfer::decode(transfer.id, &encoded))
+                .is_some()
+        );
+        transfer.edits.push(transfer.edits[1].clone());
+        assert!(transfer.encode().is_none());
     }
 
     #[test]

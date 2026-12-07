@@ -9,7 +9,7 @@ use moddedmc_api::{
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    stacks,
+    stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ struct BeachSchedule {
 impl Default for BeachSchedule {
     fn default() -> Self {
         Self {
-            delay: 24000,
+            delay: super::config::beached_cachalot_schedule().1,
             chance: 25,
         }
     }
@@ -122,6 +122,10 @@ pub(super) fn tick_beached_spawner(world: World<'_>, now: u64) {
     if world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
+    let (enabled, delay, chance_step) = super::config::beached_cachalot_schedule();
+    if !enabled {
+        return;
+    }
     let (Some(&key), Ok(data), Ok(m)) = (BEACH_KEY.get(), saved_data::require(), mobs::require())
     else {
         return;
@@ -141,12 +145,12 @@ pub(super) fn tick_beached_spawner(world: World<'_>, now: u64) {
         .unwrap_or_default();
     schedule.delay = schedule.delay.saturating_sub(1200);
     if schedule.delay == 0 {
-        schedule.delay = 24000;
+        schedule.delay = delay;
         if m.boolean_gamerule(world, "minecraft:spawn_mobs") == Some(true) {
             let chance = schedule.chance;
-            schedule.chance = (chance + 5).clamp(5, 100);
+            schedule.chance = chance.saturating_add(chance_step).clamp(5, 100);
             if random(100) <= chance && spawn_beached(world, m) {
-                schedule.chance = 5;
+                schedule.chance = chance_step;
             }
         }
     }
@@ -167,6 +171,8 @@ struct State {
     swim_target: Option<[f64; 3]>,
     charge: u8,
     cooldown: u8,
+    #[serde(default)]
+    break_delay: u8,
     last_attacker: Option<(i32, i32)>,
     echo_target: Option<i32>,
     received_echo: bool,
@@ -192,6 +198,7 @@ impl Default for State {
             swim_target: None,
             charge: 0,
             cooldown: 0,
+            break_delay: 0,
             last_attacker: None,
             echo_target: None,
             received_echo: false,
@@ -415,7 +422,7 @@ fn attack_target(world: World<'_>, e: Entity<'_>, id: i32) -> Option<([f64; 3], 
         if !valid_target(m, target) || distance(e.view()?.position, v.position) > 32. * 32. {
             return None;
         }
-        Some((v.position, target.type_id() == "minecraft:player"))
+        Some((v.position, target.registry_id() == "minecraft:player"))
     })
     .flatten()
 }
@@ -482,6 +489,61 @@ pub fn hurt_allowed(damage: &str) -> bool {
     damage != "minecraft:dry_out"
 }
 
+fn break_contact_blocks(world: World<'_>, whale: Entity<'_>, charging: bool) -> usize {
+    let (Some(body), Ok(content), Ok(tags)) = (whale.body(), content::require(), tags::require())
+    else {
+        return 0;
+    };
+    let tag = if charging && super::config::cachalot_destruction() {
+        "alexsmobs:cachalot_whale_breakables"
+    } else {
+        "alexsmobs:orca_breakables"
+    };
+    let minimum = body.min.map(|v| v.round() as i32);
+    let maximum = body.max.map(|v| v.round() as i32);
+    let positions: Vec<_> = (minimum[0]..=maximum[0])
+        .flat_map(|x| {
+            (minimum[1] - 1..=(maximum[1] + 1).min(127))
+                .flat_map(move |y| (minimum[2]..=maximum[2]).map(move |z| Pos { x, y, z }))
+        })
+        .collect();
+    let mut states = vec![content::UNLOADED_STATE; positions.len()];
+    world.read(&positions, &mut states);
+    let mut eligible = HashMap::new();
+    let mut broken = 0;
+    for (position, state) in positions.into_iter().zip(states) {
+        if state == content::UNLOADED_STATE {
+            continue;
+        }
+        let Some(ice) = *eligible.entry(state).or_insert_with(|| {
+            let name = content.describe_state(state)?;
+            let id = name.split('[').next()?;
+            tags.contains("block", tag, id)
+                .then(|| tags.contains("block", "minecraft:ice", id))
+        }) else {
+            continue;
+        };
+        if world.fluid_id(position).as_deref() != Some("minecraft:empty")
+            || world
+                .collision_shape(position)
+                .is_none_or(|shape| shape.is_empty())
+            || world.break_block_as_entity(whale, position, state, true) != Some(true)
+        {
+            continue;
+        }
+        broken += 1;
+        if ice
+            && let (Some(air), Some(water)) = (
+                content.state("minecraft:air"),
+                content.state("minecraft:water"),
+            )
+        {
+            super::replace_block(world, position, air, water);
+        }
+    }
+    broken
+}
+
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), e.view()) else {
         return;
@@ -543,7 +605,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         s.despawn_delay = 47999;
         if !s.rewarded
             && let Some((id, _)) = nearest(world, e, 50., |other| {
-                other.type_id() == "minecraft:player"
+                other.registry_id() == "minecraft:player"
                     && m.game_mode(other) != Some(3)
                     && !m.health(other).is_some_and(|(h, _)| h <= 0.)
             })
@@ -607,7 +669,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         && ai.target(e).is_none()
         && random(30) == 0
         && let Some((id, _)) = nearest(world, e, 32., |other| {
-            prey(m.kind(other).unwrap_or_else(|| other.type_id())) && valid_target(m, other)
+            prey(m.kind(other).unwrap_or_else(|| other.registry_id())) && valid_target(m, other)
         })
     {
         ai.set_target(world, e, Some(id));
@@ -618,7 +680,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         entities::require()
             .ok()?
             .with_entity(world, id, |p| {
-                (p.type_id() == "minecraft:player" && m.game_mode(p) != Some(3))
+                (p.registry_id() == "minecraft:player" && m.game_mode(p) != Some(3))
                     .then(|| p.view().map(|v| v.position))
                     .flatten()
             })
@@ -691,7 +753,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                         from,
                         "alexsmobs:cachalot_whale_click",
                         effects::SOUND_NEUTRAL,
-                        1.,
+                        super::config::cachalot_volume(),
                         1.,
                     );
                     fx.emit_game_event(world, "minecraft:entity_roar", from, Some(e.id()));
@@ -762,6 +824,18 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     if wet && !eyes_wet && s.air > 140 && s.spout == 0 {
         motion[1] -= 0.06;
     }
+    if s.break_delay > 0 {
+        s.break_delay -= 1;
+    } else if m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true) {
+        let charging = s.charge > 0 && ai.target(e).is_some();
+        let broken = break_contact_blocks(world, e, charging);
+        if broken > 0 {
+            let friction = 0.6_f64.powi(broken as i32);
+            motion[0] *= friction;
+            motion[2] *= friction;
+            s.break_delay = if charging { 2 } else { 20 };
+        }
+    }
     e.change(&EntityChange {
         mask: entities::SET_MOTION,
         motion,
@@ -784,11 +858,14 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !water(world, up) {
         return false;
     }
-    // shortcut: sea level is not exposed; vanilla ocean sea level is 63.
-    while up.y < 78 && water(world, up) {
+    let surface_limit = world.sea_level().unwrap_or(63) + 15;
+    let build_limit =
+        super::dimension_environment(world).map_or(surface_limit, |dimension| dimension.max_y);
+    let limit = surface_limit.min(build_limit);
+    while up.y < limit && water(world, up) {
         up.y += 1;
     }
-    up.y < 78 && world.can_see_sky(up)
+    up.y < limit && world.can_see_sky(up)
 }
 
 fn death(_: World<'_>, e: Entity<'_>) {
@@ -855,6 +932,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Weather)?;
     content::require()?.require_extension(WorldExtension::FaceSturdy)?;
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
+    content::require()?.require_extension(WorldExtension::EntityBlockBreak)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     content::require()?.require_extension(WorldExtension::Surface)?;

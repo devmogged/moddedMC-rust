@@ -1,6 +1,7 @@
 //! BlockSculkBoomer / TileEntitySculkBoomer from Alex's Mobs 1.22.9.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_ticks::{self, ScheduledBlock},
     content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
     effects,
     entities::{self, EntityChange, EntityView},
@@ -18,6 +19,8 @@ const SCAN_INTERVAL: u64 = 4;
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     c.require_extension(WorldExtension::FilteredOutline)?;
+    c.require_extension(WorldExtension::Signal)?;
+    block_ticks::require()?.require_neighbor()?;
     Ok(())
 }
 
@@ -77,7 +80,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             hardness: Some(3.),
             map_color: Some("color_blue"),
         },
-    )
+    )?;
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<BoomerPower>(reg, ID)
+}
+
+struct BoomerPower;
+
+impl ScheduledBlock for BoomerPower {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        let Ok(content) = content::require() else {
+            return;
+        };
+        let Some(name) = content.describe_state(state) else {
+            return;
+        };
+        if name.split('[').next() != Some(ID) {
+            return;
+        }
+        let powered = world.has_neighbor_signal(pos);
+        if powered != name.contains("powered=true")
+            && let Some(next) = content.state(&format!(
+                "{ID}[{}]",
+                properties(name.contains("open=true"), powered)
+            ))
+            && world.compare_state(pos, state, next)
+        {
+            world.update_neighbors(Pos {
+                y: pos.y - 1,
+                ..pos
+            });
+        }
+    }
 }
 
 #[derive(Default, Debug, Serialize, Deserialize)]
@@ -283,6 +321,9 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 .is_some_and(|s| s.split('[').next() == Some(ID))
         {
             positions.entry(event.position).or_default();
+            if event.reason == content::LOADED {
+                BoomerPower::tick(world, event.position, event.state);
+            }
         } else {
             positions.remove(&event.position);
         }
@@ -298,7 +339,7 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         if name.split('[').next() != Some(ID) {
             return false;
         }
-        let powered = world.has_neighbor_signal(pos);
+        let powered = name.contains("powered=true");
         let was_open = name.contains("open=true");
         let mut scream: Scream = world
             .entity(pos)

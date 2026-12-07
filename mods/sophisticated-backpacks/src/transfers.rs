@@ -1707,7 +1707,7 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
     }
     for (&root, placement) in &store.placed {
         if world.dimension_id() != Some(placement.dimension.as_str())
-            || !pump::loaded_placement(world, placement)
+            || !placed_transfer::loaded_placement(world, placement)
         {
             continue;
         }

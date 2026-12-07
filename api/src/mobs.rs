@@ -22,6 +22,56 @@ pub const MAX_STATE: usize = 64 * 1024;
 #[derive(Clone, Copy)]
 pub struct VillagerReputation(&'static abi::VillagerReputationV1);
 
+#[derive(Clone, Copy)]
+pub struct MerchantOffers(&'static abi::MerchantOffersV1);
+
+pub fn require_merchant_offers() -> Result<MerchantOffers, InterfaceUnavailable> {
+    // SAFETY: this is the published complete merchant offers table.
+    unsafe { crate::require_interface(abi::MERCHANT_OFFERS, 1) }.map(MerchantOffers)
+}
+
+impl MerchantOffers {
+    /// Count the live native offers, generating a merchant's initial offers if needed.
+    pub fn count(self, merchant: Entity<'_>) -> usize {
+        // SAFETY: the borrowed merchant remains live during the call.
+        unsafe { (self.0.count)(merchant.raw()) }
+    }
+
+    /// Commit one use only if `accept` admits the exact current base cost and result.
+    /// `accept` may update the consumer's state and must not reenter merchant operations.
+    pub fn accept_use<F: FnOnce(&[u8], &[u8]) -> bool>(
+        self,
+        merchant: Entity<'_>,
+        index: usize,
+        accept: F,
+    ) -> bool {
+        unsafe extern "C" fn visit<F: FnOnce(&[u8], &[u8]) -> bool>(
+            ctx: *mut std::ffi::c_void,
+            cost: abi::Str,
+            result: abi::Str,
+        ) -> bool {
+            crate::guard("merchant offer use", false, || {
+                // SAFETY: the callback and both stack snapshots live through this visit.
+                let callback = unsafe { &mut *ctx.cast::<Option<F>>() };
+                callback.take().is_some_and(|accept| {
+                    // SAFETY: the host lends both stack snapshots through the callback.
+                    unsafe { accept(cost.bytes(), result.bytes()) }
+                })
+            })
+        }
+        let mut callback = Some(accept);
+        // SAFETY: the merchant and callback remain live for the synchronous call.
+        unsafe {
+            (self.0.accept_use)(
+                merchant.raw(),
+                index,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
+    }
+}
+
 pub fn require_villager_reputation() -> Result<VillagerReputation, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::VILLAGER_REPUTATION, 1) }.map(VillagerReputation)
@@ -306,6 +356,11 @@ impl MobPresentation {
 #[derive(Clone, Copy)]
 pub struct MobLoot(InterfacePrefix<abi::MobLootV1>);
 
+pub trait MobKill {
+    /// Called before the victim's death loot. True selects the empty native table.
+    fn on_kill(world: World<'_>, killer: Entity<'_>, victim: Entity<'_>) -> bool;
+}
+
 pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
     // SAFETY: the original table ends before select_default; newer fields are size checked.
     unsafe {
@@ -319,6 +374,38 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    /// Attach a native kill callback to a registered logical mob type.
+    pub fn on_kill<M: MobKill>(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch<M: MobKill>(
+            world: abi::WorldRef,
+            killer: abi::EntityRef,
+            victim: abi::EntityRef,
+        ) -> bool {
+            guard("native mob kill", false, || {
+                match (
+                    World::borrowed(world),
+                    Entity::borrowed(killer),
+                    Entity::borrowed(victim),
+                ) {
+                    (Some(world), Some(killer), Some(victim)) => M::on_kill(world, killer, victim),
+                    _ => false,
+                }
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, on_kill))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: registration and the id are live and the dispatch function is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_kill).read())(reg.reg, s(kind), dispatch::<M>)
+        })
+    }
+
     pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))
@@ -446,15 +533,22 @@ impl MobLoot {
 }
 
 #[derive(Clone, Copy)]
-pub struct StructureMobs(&'static abi::StructureMobsV1);
+pub struct StructureMobs(InterfacePrefix<abi::StructureMobsV1>);
 
 pub type StructureMobInit = fn(Entity<'_>, &[u8]);
 
 static STRUCTURE_MOB_INIT: OnceLock<StructureMobInit> = OnceLock::new();
 
 pub fn require_structure_mobs() -> Result<StructureMobs, InterfaceUnavailable> {
-    // SAFETY: this is the complete published structure_mobs v1 table.
-    unsafe { crate::require_interface(abi::STRUCTURE_MOBS, 1) }.map(StructureMobs)
+    // SAFETY: the original published table ends before add_spawn.
+    unsafe {
+        InterfacePrefix::require(
+            abi::STRUCTURE_MOBS,
+            1,
+            std::mem::offset_of!(abi::StructureMobsV1, add_spawn),
+        )
+    }
+    .map(StructureMobs)
 }
 
 unsafe extern "C" fn structure_mob_init(raw: abi::EntityRef, nbt: abi::Str) {
@@ -467,6 +561,40 @@ unsafe extern "C" fn structure_mob_init(raw: abi::EntityRef, nbt: abi::Str) {
 }
 
 impl StructureMobs {
+    pub fn require_natural_spawns(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::StructureMobsV1, add_spawn))
+            .map(drop)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:structure_mobs.add_spawn",
+                version: 1,
+            })
+    }
+
+    /// Add a weighted entry to a natural spawn override for the pieces of matching
+    /// structures. `structures` accepts IDs or tags separated by `|` (alternatives)
+    /// and `&` (intersection), with optional `!` for exclusions.
+    pub fn add_spawn(
+        self,
+        reg: &mut Registry<'_>,
+        spawn: &Spawn<'_>,
+        structures: &str,
+        rule: SpawnRule,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::StructureMobsV1, add_spawn))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let _ = SPAWN_RULE.set(rule);
+        let def = spawn_definition(spawn, structures);
+        // SAFETY: the field is size checked and the registration inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_spawn).read())(reg.reg, &raw const def, spawn_rule)
+        })
+    }
+
     /// Register initialization for a staged mob type. The callback receives named-root NBT,
     /// up to 64 KiB, from the structure template. The mob has not yet joined the world.
     pub fn on_load(
@@ -481,7 +609,7 @@ impl StructureMobs {
         }
         // SAFETY: registration and kind are borrowed for the call. The trampoline is static.
         RegistrationError::from_code(unsafe {
-            (self.0.on_load)(reg.reg, s(kind), structure_mob_init)
+            ((&raw const (*self.0.ptr).on_load).read())(reg.reg, s(kind), structure_mob_init)
         })
     }
 }
@@ -757,6 +885,25 @@ impl MobStorage {
 #[derive(Clone, Copy)]
 pub struct FishBuckets(InterfacePrefix<abi::FishBucketsV1>);
 
+type FishBucketRestored = fn(Entity<'_>);
+static FISH_BUCKET_RESTORED: Mutex<BTreeMap<String, FishBucketRestored>> =
+    Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn fish_bucket_restored(raw: abi::EntityRef, key: abi::Str) {
+    guard("fish bucket restoration", (), || {
+        // SAFETY: the key and entity are borrowed for the callback.
+        let key = unsafe { key.str() };
+        let callback = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .copied();
+        if let (Some(callback), Some(mob)) = (callback, Entity::borrowed(raw)) {
+            callback(mob);
+        }
+    });
+}
+
 pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
     // SAFETY: the original registration-only prefix is still supported.
     unsafe {
@@ -770,6 +917,50 @@ pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
 }
 
 impl FishBuckets {
+    pub fn require_preserved_data(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.preserve_data",
+                version: 1,
+            })
+    }
+
+    /// Preserve a named entity data compound through an already bound bucket.
+    pub fn preserve_data(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        key: &str,
+        restore: FishBucketRestored,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut callbacks = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if callbacks
+            .get(key)
+            .is_some_and(|callback| !std::ptr::fn_addr_eq(*callback, restore))
+        {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked table and borrowed registration arguments are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).preserve_data).read())(
+                reg.reg,
+                s(item),
+                s(key),
+                fish_bucket_restored,
+            )
+        })?;
+        callbacks.insert(key.to_owned(), restore);
+        Ok(())
+    }
+
     /// Bind a custom cod-bucket item to a registered fish mob. Both must be staged in
     /// the same registration call before binding. Each item and mob can have one binding.
     pub fn bind(
@@ -1207,6 +1398,22 @@ mod combat_history_tests {
     use super::*;
 
     #[test]
+    fn structure_spawns_preserve_template_loader_prefix() {
+        for size in [16, 24] {
+            let mobs = StructureMobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(
+                mobs.0
+                    .upto(std::mem::offset_of!(abi::StructureMobsV1, on_load))
+                    .is_some()
+            );
+            assert_eq!(mobs.require_natural_spawns().is_ok(), size == 24);
+        }
+    }
+
+    #[test]
     fn mob_health_preserves_previous_prefixes() {
         for size in [16, 24, 32] {
             let health = MobHealth(InterfacePrefix {
@@ -1444,6 +1651,8 @@ pub enum SpawnLocation {
     OnGround,
     InWater,
     InLava,
+    /// Apply ordinary ON_GROUND restrictions without carrier block affinities and immunities.
+    OnGroundDefaultMob,
 }
 
 /// A vanilla `MobCategory`.
@@ -1717,6 +1926,25 @@ pub fn require() -> Result<Mobs, InterfaceUnavailable> {
     unsafe { InterfacePrefix::require(abi::MOBS, 1, abi::MOBS_V1_BASE_SIZE) }.map(Mobs)
 }
 
+fn spawn_definition(spawn: &Spawn<'_>, scope: &str) -> abi::SpawnDefinition {
+    abi::SpawnDefinition {
+        kind: s(spawn.kind),
+        biomes: s(scope),
+        category: s(spawn.category.name()),
+        weight: spawn.weight,
+        min_count: spawn.min_count,
+        max_count: spawn.max_count,
+        location: match spawn.location {
+            SpawnLocation::Unrestricted => abi::spawn_location::UNRESTRICTED,
+            SpawnLocation::OnGround => abi::spawn_location::ON_GROUND,
+            SpawnLocation::OnGroundDefaultMob => abi::spawn_location::ON_GROUND_DEFAULT_MOB,
+            SpawnLocation::InWater => abi::spawn_location::IN_WATER,
+            SpawnLocation::InLava => abi::spawn_location::IN_LAVA,
+        },
+        carrier_rules: spawn.carrier_rules,
+    }
+}
+
 unsafe extern "C" fn death(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob death", (), || {
         let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
@@ -1926,10 +2154,6 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, workstation_profession),
                 "moddedmc:mobs.workstation_profession",
             ),
-            MobsExtension::SpawnContext => (
-                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
-                "moddedmc:mobs.spawn_context",
-            ),
             MobsExtension::RaiderPatrol => (
                 std::mem::offset_of!(abi::MobsV1, raid_wave_leader),
                 "moddedmc:mobs.raider_patrol",
@@ -1953,6 +2177,10 @@ impl Mobs {
             MobsExtension::SpawnPoolWeight => (
                 std::mem::offset_of!(abi::MobsV1, spawn_pool_weight),
                 "moddedmc:mobs.spawn_pool_weight",
+            ),
+            MobsExtension::SpawnContext => (
+                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
+                "moddedmc:mobs.spawn_context",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2003,21 +2231,7 @@ impl Mobs {
             return Err(RegistrationError::InvalidDefinition);
         }
         let _ = SPAWN_RULE.set(rule);
-        let def = abi::SpawnDefinition {
-            kind: s(spawn.kind),
-            biomes: s(spawn.biomes),
-            category: s(spawn.category.name()),
-            weight: spawn.weight,
-            min_count: spawn.min_count,
-            max_count: spawn.max_count,
-            location: match spawn.location {
-                SpawnLocation::Unrestricted => abi::spawn_location::UNRESTRICTED,
-                SpawnLocation::OnGround => abi::spawn_location::ON_GROUND,
-                SpawnLocation::InWater => abi::spawn_location::IN_WATER,
-                SpawnLocation::InLava => abi::spawn_location::IN_LAVA,
-            },
-            carrier_rules: spawn.carrier_rules,
-        };
+        let def = spawn_definition(spawn, spawn.biomes);
         // SAFETY: the size is checked; registration and the definition are live for the call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add_spawn).read())(reg.reg, &raw const def, spawn_rule)
@@ -3408,6 +3622,43 @@ impl Mobs {
         let mut out = [0; 16];
         // SAFETY: entity and output are borrowed for the call.
         unsafe { ((&raw const (*api).pet_owner).read())(entity.raw(), &raw mut out) }.then_some(out)
+    }
+
+    pub fn require_native_pet_state(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mobs.update_native_pet",
+                version: 1,
+            })
+    }
+
+    /// The live vanilla anger timer is active. None means the mob lacks persistent anger.
+    pub fn native_angry(self, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, native_angry))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).native_angry).read())(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Synchronize the owner and sitting state of a registered tamable carrier.
+    pub fn update_native_pet(self, entity: Entity<'_>, owner: [u8; 16], sitting: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity and owner through the call.
+        unsafe {
+            ((&raw const (*api).update_native_pet).read())(entity.raw(), &raw const owner, sitting)
+        }
     }
 
     pub fn team(self, entity: Entity<'_>) -> Option<String> {

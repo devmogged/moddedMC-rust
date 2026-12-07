@@ -54,8 +54,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             shape: if i % 2 == 0 { &NS } else { &EW },
         })
         .collect::<Vec<_>>();
-    // shortcut: original renderer, three-choice transmutation menu, XP debit,
-    // per-player history and optional destruction explosion are not implemented.
+    // The release's custom renderer is still pending.
     c.add_block(
         reg,
         &Block {

@@ -1,0 +1,21 @@
+# A rattlesnake uses the supporting block's footstep as it pursues native prey.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 185 1032.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1035 184 1032
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd summon minecraft:rabbit 1035.5 185 1032.5 {Tags:["rattlesnake_prey"],NoAI:1b}
+cmd alexsmobs rattlesnake 1028 185 1032
+await 10 Rattlesnake spawned:
+await 20 \[bot\] sound: block.stone.step
+await-cmd 20 ^Test passed && execute positioned 1035.5 185 1032.5 if entity @e[distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}}]
+reject (?i)entity.rabbit.jump|panic|panicked|\[bot\] error
+bot quit
+stop

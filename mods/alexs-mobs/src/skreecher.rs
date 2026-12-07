@@ -16,7 +16,7 @@ pub const AVOID: u64 = 0x534b_5203;
 pub const TARGET: u64 = 0x534b_5204;
 const WARDEN: &str = "minecraft:warden";
 const MAX_GAP: f64 = 4.;
-const BIOME: &str = "minecraft:deep_dark";
+const WARDEN_BIOMES: &str = "#alexsmobs:skreechers_can_spawn_wardens";
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -124,7 +124,7 @@ fn wardens(world: World<'_>, mob: Entity<'_>, min: [f64; 3], max: [f64; 3]) -> V
     es.entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|&id| {
-            es.with_entity(world, id, |e| e.type_id() == WARDEN && living(e))
+            es.with_entity(world, id, |e| e.registry_id() == WARDEN && living(e))
                 .unwrap_or(false)
         })
         .collect()
@@ -225,7 +225,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         mob.id(),
     ) {
         if let Some(Some(d)) = es.with_entity(world, id, |e| {
-            (e.type_id() == "minecraft:player" && valid(e) && visible(world, mob, e))
+            (e.registry_id() == "minecraft:player" && valid(e) && visible(world, mob, e))
                 .then(|| e.view().map(|t| distance2(v.position, t.position)))
                 .flatten()
         }) && d < best.0
@@ -334,7 +334,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 floor.y -= 1;
             }
             if world.face_sturdy(floor, 1)
-                && world.in_biome(floor, BIOME) == Some(true)
+                && world.in_biome(floor, WARDEN_BIOMES) == Some(true)
                 && wardens(
                     world,
                     mob,

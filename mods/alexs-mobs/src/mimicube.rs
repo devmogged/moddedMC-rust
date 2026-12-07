@@ -1,14 +1,14 @@
 //! Mimicube from Alex's Mobs 1.22.9.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
-    content::{self, Difficulty, World, WorldExtension},
+    content::{Difficulty, World},
     effects,
     entities::{self, Entity, EntityChange},
     equipment,
     mob_ai::{
         self, MobAiExtension, native_goal_kind as native, native_target_predicate as predicate,
     },
-    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
     stacks,
 };
 use serde::{Deserialize, Serialize};
@@ -359,11 +359,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 
-pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // AMWorldRegistry.java:28-29; AMConfig.java:204.
-    world.has_named_structure_piece_at(check.position, "minecraft:end_city") == Some(true)
-}
-
 fn death(_: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/mimicube");
@@ -371,7 +366,6 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    content::require()?.require_extension(WorldExtension::NamedStructurePieces)?;
     equipment::require()?.require_living_armor()?;
     entities::require()?.require_extension(entities::EntitiesExtension::Projectiles)?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
@@ -407,11 +401,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.9, 0.9, 0.765], false, "")?;
-    m.add_spawn(
+    super::register_structure_or_biome_spawn(
+        m,
         reg,
         &Spawn {
             kind: KIND,
-            biomes: "#minecraft:is_end",
+            biomes: "#minecraft:is_end&!minecraft:the_end&!#forge:no_default_monsters",
             category: SpawnCategory::Monster,
             weight: 40,
             min_count: 1,
@@ -419,7 +414,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             location: SpawnLocation::OnGround,
             carrier_rules: false,
         },
-        super::spawn_rule,
+        super::config::mimicube_spawn_in_end_city().then_some("minecraft:end_city"),
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;

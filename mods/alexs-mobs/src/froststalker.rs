@@ -328,7 +328,7 @@ fn player_disguise(player: bool, armor: Option<&[String; 4]>) -> bool {
     player && armor.is_some_and(|slots| slots[0] == HELMET)
 }
 fn helmet(e: Entity<'_>) -> bool {
-    if e.type_id() != "minecraft:player" {
+    if e.registry_id() != "minecraft:player" {
         return false;
     }
     let armor = moddedmc_api::equipment::require()
@@ -455,13 +455,13 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         let player = random(80) == 0;
         if let Some((id, _)) = super::pack2_items::nearest(world, mob, 32., |t| {
             eligible(t)
-                && ((player && t.type_id() == "minecraft:player" && !helmet(t))
+                && ((player && t.registry_id() == "minecraft:player" && !helmet(t))
                     || (prey
                         && tags::require().is_ok_and(|tags| {
                             tags.contains(
                                 "entity_type",
                                 "alexsmobs:froststalker_targets",
-                                m.kind(t).unwrap_or_else(|| t.type_id()),
+                                m.kind(t).unwrap_or_else(|| t.registry_id()),
                             )
                         })))
         }) {

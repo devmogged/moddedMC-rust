@@ -139,7 +139,7 @@ fn launch(
 }
 fn raider(e: Entity<'_>) -> bool {
     matches!(
-        e.type_id(),
+        e.registry_id(),
         "minecraft:pillager"
             | "minecraft:vindicator"
             | "minecraft:evoker"
@@ -271,7 +271,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && m.is_in_love(mob) != Some(true)
         && random(80) == 0
         && let Some((id, _)) = items::nearest(world, mob, 3., |e| {
-            e.type_id() == "minecraft:player" && valid(mob, e, s) && visible(mob, e.id())
+            e.registry_id() == "minecraft:player" && valid(mob, e, s) && visible(mob, e.id())
         })
     {
         ai.set_target(world, mob, Some(id));
@@ -470,7 +470,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         && let Some(dirt) = content::require()
             .ok()
             .and_then(|c| c.state("minecraft:dirt"))
-        && world.compare_state(below, grass, dirt)
+        && super::replace_block(world, below, grass, dirt)
     {
         m.heal(mob, 10.);
     }
@@ -491,7 +491,7 @@ fn trust_food(item: &str) -> bool {
     items::tagged(FOOD, item)
 }
 fn tempting(e: Entity<'_>) -> bool {
-    e.type_id() == "minecraft:player"
+    e.registry_id() == "minecraft:player"
         && [e.player_selected_slot(), Some(40)]
             .into_iter()
             .flatten()

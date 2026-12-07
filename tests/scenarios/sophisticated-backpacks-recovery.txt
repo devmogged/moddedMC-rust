@@ -4,6 +4,14 @@ start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1024.5 101 1026.5 180 25
+wait 3
+cmd fill 1022 100 1022 1034 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1034 105 1029 minecraft:air
+cmd setblock 1024 101 1024 minecraft:chest
+await-cmd 8 ^Test passed && execute if block 1024 101 1024 minecraft:chest
+cmd tp tester 1024.5 101 1026.5 180 25
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack
 cmd item replace entity tester hotbar.1 with minecraft:diamond 3
@@ -15,8 +23,44 @@ bot expect slot 0 minecraft:diamond 3
 await 8 expect inventory ok slot 0 diamond 3
 bot inventory-close
 wait 1
-cmd clear tester sophisticatedbackpacks:backpack
-await-cmd 8 ^Recovered backpack 1 as 2 && sophisticatedbackpacks give tester 1
+# Transfer the physical carrier to a vanilla container and close the menu.
+bot hotbar 8
+wait 1
+bot use 1024 101 1024 south
+await 8 block.chest.open
+bot inventory-click 54 shift-left
+wait 1
+bot expect slot 0 minecraft:paper 1
+await 8 expect inventory ok slot 0 paper 1
+await-cmd 8 moddedmc:data && data get block 1024 101 1024 Items[0]
+bot inventory-close
+wait 1
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
+bot use 1024 101 1024 south
+await 8 block.chest.open
+bot inventory-click 0 left
+wait 1
+bot expect cursor minecraft:paper 1
+await 8 expect inventory ok cursor paper 1
+bot inventory-click 54 left
+wait 1
+bot expect slot 54 minecraft:paper 1
+await 8 expect inventory ok slot 54 paper 1
+bot inventory-close
+wait 1
+# Toss the physical carrier with the native drop action and keep it outside pickup range.
+bot hotbar 0
+wait 1
+bot drop-item
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}},limit=1]
+cmd tp tester 1032.5 101 1026.5
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}]
+cmd sophisticatedbackpacks give tester 1
+await 8 ^Recovered backpack 1 as 2
 bot quit
 stop
 start

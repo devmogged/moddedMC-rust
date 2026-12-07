@@ -17,7 +17,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
                         int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
                         Plot plot) {
-    record Plot(String field, int x, int y, int width, int height) {}
+    record Plot(String field, int x, int y, int width, int height, String terrainField) {}
     record Dialogue(String field, int delayMs, int intervalMs, int slideMs, String voice,
                     int voiceIntervalMs, String speakerField, int cameraMs, Arrow arrow) {}
     record Arrow(int x, int y, int u, int v, int width, int height, int delayMs, int fadeMs,

@@ -127,6 +127,64 @@ impl RiderTransaction {
     }
 }
 
+/// Include actor-owned persistent data, such as a cargo page, in the mounted edit.
+#[derive(Clone, Copy)]
+pub struct RiderDataTransaction(&'static abi::ActorRiderTransactionV1Data);
+
+pub fn require_rider_data_transaction() -> Result<RiderDataTransaction, InterfaceUnavailable> {
+    // SAFETY: the interface size check requires the complete appended table.
+    unsafe { require_interface(abi::ACTOR_RIDER_TRANSACTION, 1) }.map(RiderDataTransaction)
+}
+
+impl RiderDataTransaction {
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        rider: Entity<'_>,
+        actor_data: Option<PayloadEdit<'_>>,
+        rider_data: PayloadEdit<'_>,
+        edits: &[DataEdit<'_>],
+    ) -> bool {
+        if edits.len() > 32
+            || edits.iter().any(|edit| {
+                edit.expected.is_some_and(<[u8]>::is_empty)
+                    || edit.replacement.is_some_and(<[u8]>::is_empty)
+            })
+        {
+            return false;
+        }
+        let payload = |edit: PayloadEdit<'_>| abi::ActorPayloadEdit {
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        let actor_data = actor_data.map(payload);
+        let rider_data = payload(rider_data);
+        let raw: Vec<_> = edits
+            .iter()
+            .map(|edit| abi::ActorDataEdit {
+                key: abi::Str::new(edit.key.as_bytes()),
+                expected: edit.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+                replacement: edit.replacement.map_or(abi::Str::EMPTY, abi::Str::new),
+            })
+            .collect();
+        // SAFETY: every descriptor and both entities remain borrowed for the call.
+        unsafe {
+            (self.0.compare_with_data)(
+                world.raw(),
+                actor.raw(),
+                rider.raw(),
+                actor_data
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                &raw const rider_data,
+                raw.as_ptr(),
+                raw.len(),
+            )
+        }
+    }
+}
+
 pub fn require_controls() -> Result<Controls, InterfaceUnavailable> {
     // SAFETY: this is the registered actor controls table.
     unsafe { require_interface(abi::ACTOR_CONTROLS, 1) }.map(Controls)

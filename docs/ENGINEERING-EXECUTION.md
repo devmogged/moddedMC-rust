@@ -46,7 +46,7 @@ Read `AGENTS.md`, `CONTRIBUTING.md`, the matching agent skill and relevant featu
 
 ## 4. One validation gate per worktree
 
-Cargo builds, packaging and live server scenarios that share a target directory overwrite each other's artifacts. So every worktree builds into its own target (`CARGO_TARGET_DIR=N:\mmc-target\<worktree-name>`, `CARGO_BUILD_JOBS=8`), packs into that target, and runs scenarios with `-Exe`/`-BotExe` from it in its own run dirs and ports. `N:\mmc-target\shared` belongs to the main checkout's Create worker. With separate targets, each worktree owns its own gate and never waits for another's. Within your worktree:
+To avoid artifact collisions and cross-worktree waits, build and pack into your own target (`CARGO_TARGET_DIR=N:\mmc-target\<worktree-name>`, `CARGO_BUILD_JOBS=8`); run scenarios with its `-Exe`/`-BotExe`, separate run dirs and ports. Reserve `N:\mmc-target\shared` for main's Create worker. Within your worktree:
 
 1. Freeze source edits to the files being compiled; record the source HEAD and working-tree diff hash.
 2. Run the narrowest useful compile/test first, then the required workspace checks.
@@ -54,9 +54,11 @@ Cargo builds, packaging and live server scenarios that share a target directory 
 4. Start the scenario server from that artifact; record PID, run directory, scenario file and start time.
 5. Preserve complete logs and extract the first causal failure, not only the last generic rejection.
 6. After a fix, rebuild and rerun only the discriminating regression plus impacted acceptance cases.
-7. When the job lands, keep the worktree and its target and start your next branch in it (see the work-loop skill). Deleting a target that you build into again costs a full engine rebuild and wears the SSD. Delete old run dirs; the watchdog also removes run dirs idle for 6 hours and the targets of merged worktrees.
+7. After landing, reuse the worktree and target for the next branch (work-loop skill); deleting targets forces full engine rebuilds and wears the SSD. Delete old run dirs; the watchdog removes run dirs idle for 6 hours and merged worktree targets.
 
-Run at least `cargo test -p <crate>` on the exact PR branch, rebased on current `origin/main`, before opening a PR. If a required host/ABI dependency prevents compilation, name the missing symbols and blocking issue explicitly and keep the PR draft; static checks are not compile evidence.
+PowerShell 5.1: pass all child arguments via `.wt/build.ps1`'s `-Rest` to avoid wrapper binding (e.g. losing `-p`): `& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')`.
+
+Before opening a PR, run at least `cargo test -p <crate>` on its exact branch rebased on current `origin/main`. If host/ABI dependencies block compilation, name the missing symbols and issue; keep the PR draft. Static checks are not compile evidence.
 
 Never build into another worktree's target. Do not kill a process by executable name; stop only a PID you started and recorded.
 

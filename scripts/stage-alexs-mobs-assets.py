@@ -19,7 +19,7 @@ NAMESPACE = "alexsmobs"
 PREFIX = f"assets/{NAMESPACE}/"
 RELEASE = "alexsmobs-1.22.9.jar"
 MAX_ASSET = 8 * 1024 * 1024
-DESERT_EVENTS = (
+SOUND_EVENTS = (
     "cosmic_cod_hurt",
     "gazelle_hurt",
     "roadrunner_idle",
@@ -35,6 +35,14 @@ DESERT_EVENTS = (
     "rocky_roller_idle",
     "rocky_roller_hurt",
     "rocky_roller_earthquake",
+    "void_portal_open",
+    "void_portal_close",
+)
+PORTAL_PARTICLE = ("particles/worm_portal.json", "textures/particle/worm_portal.png")
+BANNER_TEXTURES = tuple(
+    f"textures/entity/{surface}/{pattern}.png"
+    for surface in ("banner", "shield")
+    for pattern in ("australia_0", "australia_1", "bear", "brazil", "new_mexico")
 )
 DESERT_MODELS = {
     "gazelle": ("Gazelle", ("gazelle",)),
@@ -201,7 +209,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
         if len(names) != len(set(names)):
             raise ValueError("Duplicate paths in the source JAR")
         all_events = json.loads(read_asset(source, PREFIX + "sounds.json"))
-        events = {name: all_events[name] for name in DESERT_EVENTS}
+        events = {name: all_events[name] for name in SOUND_EVENTS}
         paths = set()
         subtitles = set()
         for event in events.values():
@@ -224,6 +232,11 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
             with ZipFile(scratch, "w", compression=ZIP_DEFLATED) as output:
                 output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
                 for path in sorted(paths):
+                    output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                for asset in PORTAL_PARTICLE:
+                    output.writestr(PREFIX + asset, read_asset(source, PREFIX + asset))
+                for asset in BANNER_TEXTURES:
+                    path = PREFIX + asset
                     output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 if source_root is not None:
                     for kind, (class_name, textures) in DESERT_MODELS.items():

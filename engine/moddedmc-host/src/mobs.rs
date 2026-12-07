@@ -4,10 +4,10 @@
 mod village_lifecycle;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
     ptr,
-    sync::{Arc, Mutex, PoisonError, atomic::Ordering},
+    sync::{Arc, Mutex, OnceLock, PoisonError, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
@@ -17,12 +17,15 @@ use pumpkin_core::{
         EntityBase,
         ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         attributes::ModifierOperation,
-        sound_overrides::{MobSoundOverrides, SoundOverride},
+        sound_overrides::{AlternateMobSounds, MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
     },
     world::{
         World, install_structure_entity_loader,
-        natural_spawner::{EmbedderSpawn, EmbedderSpawns, install_embedder_spawns, pool},
+        natural_spawner::{
+            EmbedderSpawn, EmbedderSpawns, install_embedder_spawns,
+            install_embedder_structure_spawns, pool,
+        },
     },
 };
 use pumpkin_data::{
@@ -31,6 +34,7 @@ use pumpkin_data::{
     data_component_impl::combat::attribute_from_name,
     entity::{EntityPose, EntityType, MobCategory, SpawnLocation},
     structure_registry::{biome_tag, full_id},
+    structures::StructureKeys,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
@@ -155,6 +159,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     workstation_profession,
     cycle_current_villager_offers,
     spawn_pool_weight,
+    native_angry,
+    update_native_pet,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -211,6 +217,13 @@ pub fn register_custom_statistics(ids: Vec<String>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .extend(ids);
+}
+
+pub fn custom_stat_ids() -> BTreeSet<String> {
+    CUSTOM_STATISTICS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 fn custom_stat_registered(id: &str) -> bool {
@@ -848,6 +861,72 @@ pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputat
     reputation: villager_reputation,
 };
 
+pub static MERCHANT_OFFERS: abi::MerchantOffersV1 = abi::MerchantOffersV1 {
+    size: size_of::<abi::MerchantOffersV1>(),
+    count: merchant_offer_count,
+    accept_use: accept_merchant_offer_use,
+};
+
+fn merchant_offers(
+    base: &dyn EntityBase,
+) -> Option<&Mutex<Vec<pumpkin_protocol::java::client::play::MerchantOffer>>> {
+    use pumpkin_core::entity::passive::{
+        villager::VillagerEntity, wandering_trader::WanderingTraderEntity,
+    };
+    let entity = base.get_mob()?.cast_any();
+    if let Some(villager) = entity.downcast_ref::<VillagerEntity>() {
+        villager.ensure_merchant_offers();
+        return Some(&villager.offers);
+    }
+    let trader = entity.downcast_ref::<WanderingTraderEntity>()?;
+    if crate::lock(&trader.offers).is_empty() {
+        trader.generate_trades();
+    }
+    Some(&trader.offers)
+}
+
+unsafe extern "C" fn merchant_offer_count(raw: EntityRef) -> usize {
+    // SAFETY: the merchant is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(merchant_offers)
+        .map_or(0, |offers| crate::lock(offers).len())
+}
+
+unsafe extern "C" fn accept_merchant_offer_use(
+    raw: EntityRef,
+    index: usize,
+    ctx: *mut std::ffi::c_void,
+    accept: abi::MerchantOfferAccept,
+) -> bool {
+    // SAFETY: the merchant and receiver are borrowed for this call.
+    let Some(offers) = (unsafe { entity(raw) }).and_then(merchant_offers) else {
+        return false;
+    };
+    let mut offers = crate::lock(offers);
+    let Some(offer) = offers.get_mut(index) else {
+        return false;
+    };
+    let (Some(cost), Some(result), Some(next)) = (
+        offer.base_cost_a.0.to_nbt(),
+        offer.output.0.to_nbt(),
+        offer.uses.checked_add(1),
+    ) else {
+        return false;
+    };
+    let cost = Nbt::from(cost).write_canonical();
+    let result = Nbt::from(result).write_canonical();
+    if cost.len() > abi::MAX_STACK_BYTES || result.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the encoded stacks and receiver context are live for this synchronous callback.
+    if unsafe { accept(ctx, Str::new(&cost), Str::new(&result)) } {
+        offer.uses = next;
+        true
+    } else {
+        false
+    }
+}
+
 unsafe extern "C" fn villager_reputation(raw: EntityRef, player: EntityRef, out: *mut i32) -> bool {
     use pumpkin_core::entity::passive::villager::VillagerEntity;
     // SAFETY: both entity references are borrowed for the call.
@@ -1160,6 +1239,51 @@ unsafe extern "C" fn pet_owner(raw: EntityRef, out: *mut [u8; 16]) -> bool {
     true
 }
 
+unsafe extern "C" fn native_angry(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous observation.
+    (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_neutral)
+        .map_or(-1, |mob| i32::from(mob.is_angry()))
+}
+
+unsafe extern "C" fn update_native_pet(
+    raw: EntityRef,
+    owner: *const [u8; 16],
+    sitting: bool,
+) -> bool {
+    // SAFETY: both the logical mob and the UUID are borrowed for the call.
+    let (Some(base), Some(owner)) = (
+        (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some()),
+        unsafe { owner.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(pet) = base
+        .get_mob()
+        .and_then(pumpkin_core::entity::mob::Mob::as_tamable)
+    else {
+        return false;
+    };
+    let owner = uuid::Uuid::from_bytes(*owner);
+    if owner.is_nil() {
+        return false;
+    }
+    if pet.get_owner() != Some(owner) {
+        pet.set_owner(Some(owner));
+    }
+    if !pet.is_tame() {
+        pet.set_tame(true);
+    }
+    if pet.is_ordered_to_sit() != sitting {
+        pet.set_ordered_to_sit(sitting);
+    }
+    if pet.is_in_sitting_pose() != sitting {
+        pet.set_in_sitting_pose(sitting);
+    }
+    true
+}
+
 unsafe extern "C" fn team(raw: EntityRef, out: Sink) -> bool {
     // SAFETY: the entity and sink are borrowed for this call.
     let Some(name) = (unsafe { entity(raw) }).and_then(EntityBase::get_team_name) else {
@@ -1439,6 +1563,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     append_death: append_death_loot,
     defer_death_drops,
     prepare_delayed_items,
+    on_kill: crate::mob_ai::on_kill,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1587,7 +1712,11 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     let Some(base) = (unsafe { entity(raw) }) else {
         return false;
     };
-    let Some(mob) = base.get_mob().filter(|_| registered_kind(base).is_some()) else {
+    registered_kind(base).is_some() && suppress_native_loot(base)
+}
+
+pub fn suppress_native_loot(base: &dyn EntityBase) -> bool {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     *mob.get_mob_entity()
@@ -2339,6 +2468,7 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
             (abi::carrier_behavior::EGG_LAYING, native_flags::EGG_LAYING),
             (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
             (abi::carrier_behavior::CURL, native_flags::CURL),
+            (abi::carrier_behavior::HOPPING, native_flags::HOPPING),
         ] {
             if config.suppress & flag != 0 {
                 flags |= native;
@@ -2578,29 +2708,73 @@ pub unsafe extern "C" fn mob_sounds(
     death: Str,
     step: Str,
 ) -> i32 {
-    // SAFETY: the staging handle and strings are borrowed for registration.
-    let (staging, kind, ambient, hurt, death, step) = unsafe {
-        (
-            native::staging(reg),
-            kind.str(),
-            ambient.str(),
-            hurt.str(),
-            death.str(),
-            step.str(),
+    let explicit = |key: Str| if key.len == 0 { Str::EMPTY } else { key };
+    // SAFETY: the borrowed staging handle, profile and legacy keys are valid
+    // for the duration of registration.
+    unsafe {
+        mob_sound_profile(
+            reg,
+            kind,
+            &abi::MobSoundProfile {
+                ambient: explicit(ambient),
+                hurt: explicit(hurt),
+                death: explicit(death),
+                step: explicit(step),
+                blocking_hurt: Str {
+                    ptr: std::ptr::null(),
+                    len: 0,
+                },
+                voice_volume: 1.0,
+            },
         )
+    }
+}
+
+pub unsafe extern "C" fn mob_sound_profile(
+    reg: Reg,
+    kind: Str,
+    profile: *const abi::MobSoundProfile,
+) -> i32 {
+    // SAFETY: the caller borrows the profile for synchronous registration.
+    let Some(profile) = (unsafe { profile.as_ref() }) else {
+        return code::INVALID_DEFINITION;
     };
-    let valid = |key: &str| {
-        key.is_empty()
-            || key.split_once(':').is_some_and(|(namespace, path)| {
-                !namespace.is_empty()
-                    && namespace.chars().all(crate::ns_char)
-                    && !path.is_empty()
-                    && path.chars().all(|c| crate::ns_char(c) || c == '/')
-            })
-    };
-    if ![ambient, hurt, death, step].into_iter().all(valid) {
+    if !profile.voice_volume.is_finite() || profile.voice_volume < 0.0 {
         return code::INVALID_DEFINITION;
     }
+    let decode = |value: Str| {
+        if value.ptr.is_null() {
+            return (value.len == 0).then_some(None);
+        }
+        // SAFETY: a present profile key is borrowed for registration.
+        let key = unsafe { value.str() };
+        valid_mob_sound(key).then(|| Some(SoundOverride::from_key(key)))
+    };
+    let [
+        Some(ambient),
+        Some(hurt),
+        Some(death),
+        Some(step),
+        Some(blocking_hurt),
+    ] = [
+        decode(profile.ambient),
+        decode(profile.hurt),
+        decode(profile.death),
+        if !profile.step.ptr.is_null()
+            // SAFETY: the profile borrows its step sound key through registration.
+            && unsafe { profile.step.str() } == abi::BLOCK_STEP_SOUND
+        {
+            Some(Some(SoundOverride::BlockStep))
+        } else {
+            decode(profile.step)
+        },
+        decode(profile.blocking_hurt),
+    ]
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the staging handle and kind are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
@@ -2608,11 +2782,68 @@ pub unsafe extern "C" fn mob_sounds(
         return code::DUPLICATE_ID;
     }
     mob.sounds = Some(Arc::new(MobSoundOverrides {
-        ambient: SoundOverride::from_key(ambient),
-        hurt: SoundOverride::from_key(hurt),
-        death: SoundOverride::from_key(death),
-        step: SoundOverride::from_key(step),
+        ambient,
+        hurt,
+        death,
+        step,
+        blocking_hurt,
+        voice_volume: profile.voice_volume,
+        alternate: None,
     }));
+    code::OK
+}
+
+fn valid_mob_sound(key: &str) -> bool {
+    key.is_empty()
+        || key.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace.chars().all(crate::ns_char)
+                && !path.is_empty()
+                && path.chars().all(|c| crate::ns_char(c) || c == '/')
+        })
+}
+
+pub unsafe extern "C" fn alternate_mob_sounds(
+    reg: Reg,
+    kind: Str,
+    name_contains: Str,
+    always: bool,
+    ambient_frequency: u32,
+    ambient: Str,
+    step: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, name_contains, ambient, step) = unsafe {
+        (
+            native::staging(reg),
+            kind.str(),
+            name_contains.str(),
+            ambient.str(),
+            step.str(),
+        )
+    };
+    if name_contains.len() > 256 || ![ambient, step].into_iter().all(valid_mob_sound) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(profile) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind)
+        .and_then(|mob| mob.sounds.as_mut())
+        .and_then(Arc::get_mut)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if profile.alternate.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    profile.alternate = Some(AlternateMobSounds {
+        name_contains: name_contains.to_lowercase(),
+        always,
+        ambient_frequency,
+        ambient: SoundOverride::from_key(ambient),
+        step: SoundOverride::from_key(step),
+    });
     code::OK
 }
 
@@ -2653,6 +2884,29 @@ pub unsafe extern "C" fn mob_geometry(
         pass_through: pass_through.to_owned(),
     });
     code::OK
+}
+
+pub unsafe extern "C" fn set_mob_dimensions(
+    raw: EntityRef,
+    width: f32,
+    height: f32,
+    eyes: f32,
+) -> bool {
+    use pumpkin_util::math::boundingbox::EntityDimensions;
+    if !(0.01..=32.0).contains(&width)
+        || !(0.01..=32.0).contains(&height)
+        || !(0.0..=height).contains(&eyes)
+    {
+        return false;
+    }
+    // SAFETY: the entity is borrowed synchronously.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    base.get_entity()
+        .set_native_dimensions(EntityDimensions::new(width, height, eyes));
+    true
 }
 
 fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
@@ -2736,16 +2990,17 @@ fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
             .collision_shape_contains(&bounds)
 }
 
-/// A biome spawn pool entry from `add_spawn`.
+/// An entry added to a biome pool or to a structure's natural spawn overrides.
 struct NaturalSpawn {
-    /// A biome id, or `#` and a biome tag.
-    biomes: String,
+    scope: String,
+    structure: bool,
     category: &'static MobCategory,
     weight: i32,
     min_count: i32,
     max_count: i32,
     location: SpawnLocation,
     carrier_rules: bool,
+    default_ground_placement: bool,
     check: abi::SpawnCheckFn,
 }
 
@@ -3072,19 +3327,39 @@ unsafe extern "C" fn add_spawn(
     def: *const abi::SpawnDefinition,
     check: abi::SpawnCheckFn,
 ) -> i32 {
+    // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, false) }
+}
+
+unsafe extern "C" fn add_structure_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    check: abi::SpawnCheckFn,
+) -> i32 {
+    // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, true) }
+}
+
+unsafe fn stage_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    check: abi::SpawnCheckFn,
+    structure: bool,
+) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
         return code::INVALID_DEFINITION;
     };
     // SAFETY: the strings belong to the live definition.
-    let (kind, biomes, category) =
-        unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
+    let (kind, scope, category) = unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
     let Some(category) = spawn_category(category) else {
         return code::INVALID_DEFINITION;
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
-        abi::spawn_location::ON_GROUND => SpawnLocation::OnGround,
+        abi::spawn_location::ON_GROUND | abi::spawn_location::ON_GROUND_DEFAULT_MOB => {
+            SpawnLocation::OnGround
+        }
         abi::spawn_location::IN_WATER => SpawnLocation::InWater,
         abi::spawn_location::IN_LAVA => SpawnLocation::InLava,
         _ => return code::INVALID_DEFINITION,
@@ -3092,24 +3367,64 @@ unsafe extern "C" fn add_spawn(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(biomes)
+    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(scope)
     {
         return code::INVALID_DEFINITION;
     }
     mob.spawns.push(NaturalSpawn {
-        biomes: biomes.to_owned(),
+        scope: scope.to_owned(),
+        structure,
         category,
         weight: def.weight,
         min_count: def.min_count,
         max_count: def.max_count,
         location,
         carrier_rules: def.carrier_rules,
+        default_ground_placement: def.location == abi::spawn_location::ON_GROUND_DEFAULT_MOB,
         check,
     });
     code::OK
 }
 
+#[derive(Default)]
+struct StructureSpawnFilter {
+    keys: Vec<String>,
+    has_tags_or_exclusions: bool,
+}
+
+static STRUCTURE_SPAWN_FILTER: OnceLock<StructureSpawnFilter> = OnceLock::new();
+
+fn caches_spawn_structure(key: StructureKeys) -> bool {
+    let Some(filter) = STRUCTURE_SPAWN_FILTER.get() else {
+        return false;
+    };
+    filter.has_tags_or_exclusions
+        || filter
+            .keys
+            .iter()
+            .any(|name| StructureKeys::from_name(name) == Some(key))
+}
+
 pub fn install_natural_spawns() -> bool {
+    let mut filter = StructureSpawnFilter::default();
+    for spawn in types().values().flat_map(|mob| &mob.spawns) {
+        if spawn.structure {
+            filter.has_tags_or_exclusions |= spawn.scope.contains(['#', '!']);
+            filter.keys.extend(
+                spawn
+                    .scope
+                    .split(['|', '&'])
+                    .map(|name| name.trim().to_owned()),
+            );
+        }
+    }
+    if !filter.keys.is_empty()
+        && (STRUCTURE_SPAWN_FILTER.set(filter).is_err()
+            || !pumpkin_world::chunk::install_spawn_structure_filter(caches_spawn_structure)
+            || !install_embedder_structure_spawns(structure_spawn_entries))
+    {
+        return false;
+    }
     install_embedder_spawns(EmbedderSpawns {
         entries: spawn_entries,
         check: spawn_check,
@@ -3236,7 +3551,11 @@ struct SpawnOverride {
 
 impl SpawnOverride {
     fn apply<'a>(&'a self, spawn: &'a NaturalSpawn) -> Option<(&'a str, i32, i32, i32)> {
-        let biomes = self.biomes.as_deref().unwrap_or(&spawn.biomes);
+        let biomes = if spawn.structure {
+            spawn.scope.as_str()
+        } else {
+            self.biomes.as_deref().unwrap_or(&spawn.scope)
+        };
         let weight = self.weight.unwrap_or(spawn.weight);
         let min = self.min_count.unwrap_or(spawn.min_count);
         let max = self.max_count.unwrap_or(spawn.max_count);
@@ -3268,7 +3587,7 @@ fn read_overrides(owner: &str) -> SpawnOverrides {
 struct SpawnPools {
     generation: Option<u64>,
     overrides: BTreeMap<&'static str, SpawnOverrides>,
-    pools: BTreeMap<(u8, usize), Arc<[EmbedderSpawn]>>,
+    pools: HashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
 }
 
 /// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
@@ -3289,7 +3608,84 @@ const fn location_ref(location: &SpawnLocation) -> &'static SpawnLocation {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SpawnPool {
+    Biome(&'static Biome),
+    Structure(StructureKeys),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum SpawnPoolKey {
+    Biome(u8),
+    Structure(StructureKeys),
+}
+
+impl SpawnPool {
+    const fn key(self) -> SpawnPoolKey {
+        match self {
+            Self::Biome(biome) => SpawnPoolKey::Biome(biome.id),
+            Self::Structure(key) => SpawnPoolKey::Structure(key),
+        }
+    }
+
+    fn contains(self, spawn: &NaturalSpawn, scope: &str) -> bool {
+        match self {
+            Self::Biome(biome) => !spawn.structure && in_biomes(scope, biome),
+            Self::Structure(key) => {
+                spawn.structure
+                    && matches_biomes(scope, |term| {
+                        term.strip_prefix('#').map_or_else(
+                            || StructureKeys::from_name(term) == Some(key),
+                            |tag| {
+                                crate::tags::resolve(
+                                    Str::from("worldgen/structure"),
+                                    Str::from(tag),
+                                )
+                                .is_some_and(|values| values.contains(&full_id(key.to_name())))
+                            },
+                        )
+                    })
+            }
+        }
+    }
+}
+
 fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
+    spawn_pool_entries(SpawnPool::Biome(biome), category)
+}
+
+#[test]
+fn structure_spawn_registration_does_not_enter_a_biome_pool() {
+    unsafe extern "C" fn allowed(_: WorldRef, _: *const abi::SpawnCheck) -> bool {
+        true
+    }
+
+    let scope = "minecraft:shipwreck";
+    let spawn = NaturalSpawn {
+        scope: scope.into(),
+        structure: true,
+        category: &MobCategory::MONSTER,
+        weight: 15,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+        default_ground_placement: false,
+        check: allowed,
+    };
+    assert!(SpawnPool::Structure(StructureKeys::Shipwreck).contains(&spawn, scope));
+    assert!(!SpawnPool::Structure(StructureKeys::ShipwreckBeached).contains(&spawn, scope));
+    assert!(!SpawnPool::Biome(&Biome::OCEAN).contains(&spawn, scope));
+}
+
+fn structure_spawn_entries(
+    structure: StructureKeys,
+    category: &'static MobCategory,
+) -> Arc<[EmbedderSpawn]> {
+    spawn_pool_entries(SpawnPool::Structure(structure), category)
+}
+
+fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
     let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
     let pools = pools.get_or_insert_with(SpawnPools::default);
     let generation = spawn_generation();
@@ -3307,7 +3703,7 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
     let overrides = &pools.overrides;
     pools
         .pools
-        .entry((biome.id, category.id))
+        .entry((pool.key(), category.id))
         .or_insert_with(|| {
             let types = types();
             let entries = types
@@ -3329,14 +3725,10 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
                                 .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
                         })
                     });
-                    let (biomes, weight, min_count, max_count) =
-                        config.and_then(|config| config.apply(spawn)).unwrap_or((
-                            &spawn.biomes,
-                            spawn.weight,
-                            spawn.min_count,
-                            spawn.max_count,
-                        ));
-                    if weight == 0 || !in_biomes(biomes, biome) {
+                    let (scope, weight, min_count, max_count) = config
+                        .and_then(|config| config.apply(spawn))
+                        .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
+                    if weight == 0 || !pool.contains(spawn, scope) {
                         return None;
                     }
                     Some(EmbedderSpawn {
@@ -3350,6 +3742,7 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
                         min_count,
                         max_count,
                         carrier_rules: spawn.carrier_rules,
+                        default_ground_placement: spawn.default_ground_placement,
                     })
                 })
                 .collect::<Vec<_>>();
@@ -3473,19 +3866,23 @@ fn spawn_check(
     reason: EntitySpawnReason,
 ) -> bool {
     let biome = world.level.get_rough_biome(pos);
-    if !spawn_entries(biome, spawn.category)
-        .iter()
-        .any(|entry| entry.id == spawn.id && entry.index == spawn.index)
-    {
-        return false;
-    }
-    let Some(check) = types()
+    let Some((check, structure)) = types()
         .get(spawn.id)
         .and_then(|mob| mob.spawns.get(spawn.index))
-        .map(|first| first.check)
+        .map(|rule| (rule.check, rule.structure))
     else {
         return false;
     };
+    // The engine validates natural spawns in their current position's pool.
+    // Chunk generation only draws from biome pools.
+    if reason == EntitySpawnReason::ChunkGeneration
+        && (structure
+            || !spawn_entries(biome, spawn.category)
+                .iter()
+                .any(|entry| entry.id == spawn.id && entry.index == spawn.index))
+    {
+        return false;
+    }
     let name = full_id(biome.registry_id);
     let vanilla_weight = pool(biome, spawn.category)
         .iter()
@@ -3521,6 +3918,7 @@ fn spawn_check(
 pub static STRUCTURE_MOBS: abi::StructureMobsV1 = abi::StructureMobsV1 {
     size: size_of::<abi::StructureMobsV1>(),
     on_load: on_structure_mob,
+    add_spawn: add_structure_spawn,
 };
 
 unsafe extern "C" fn on_structure_mob(
@@ -3755,10 +4153,14 @@ unsafe extern "C" fn compare_state_archive(
     .is_some()
 }
 
-pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMobExtractV1 {
-    size: size_of::<abi::ContainerMobExtractV1>(),
-    extract: compare_state_container,
-};
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1Insert =
+    abi::ContainerMobExtractV1Insert {
+        base: abi::ContainerMobExtractV1 {
+            size: size_of::<abi::ContainerMobExtractV1Insert>(),
+            extract: compare_state_container,
+        },
+        insert: compare_state_container_insert,
+    };
 
 mod entity_container;
 pub use entity_container::ENTITY_CONTAINER_MOB_EXTRACT;
@@ -3775,6 +4177,13 @@ enum StateDebit<'a> {
         slot: u32,
         stack: pumpkin_data::item_stack::ItemStack,
         amount: u8,
+    },
+    Insert {
+        position: abi::Pos,
+        face: u8,
+        slot: u32,
+        expected: pumpkin_data::item_stack::ItemStack,
+        offered: pumpkin_data::item_stack::ItemStack,
     },
     Entity {
         source: &'a dyn EntityBase,
@@ -3838,6 +4247,66 @@ unsafe extern "C" fn compare_state_container(
         },
     )
     .is_some()
+}
+
+unsafe extern "C" fn compare_state_container_insert(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    slot: u32,
+    expected_stack: Str,
+    offered: Str,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    use pumpkin_data::item_stack::ItemStack;
+    // SAFETY: entity and byte slices are borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if (expected_stack.len != 0 && expected_stack.ptr.is_null())
+        || offered.len == 0
+        || offered.ptr.is_null()
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let Some(offered) = crate::stacks::read_stack(offered).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    let expected_stack = if expected_stack.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = crate::stacks::read_stack(expected_stack) {
+        stack
+    } else {
+        return false;
+    };
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        // SAFETY: this nonempty buffer was checked and is borrowed for the ABI call.
+        unsafe { expected.bytes() }
+    };
+    // SAFETY: the replacement buffer was checked and is borrowed for the ABI call.
+    let replacement = unsafe { replacement.bytes() };
+    expected != replacement
+        && journal_state(
+            base.get_entity(),
+            expected,
+            replacement,
+            StateDebit::Insert {
+                position,
+                face,
+                slot,
+                expected: expected_stack,
+                offered,
+            },
+        )
+        .is_some()
 }
 
 #[allow(clippy::too_many_lines)]
@@ -3989,6 +4458,27 @@ fn journal_state(
                 slot,
                 stack,
                 amount,
+                edit,
+                &mut storage,
+            ) {
+                return None;
+            }
+        }
+        StateDebit::Insert {
+            position,
+            face,
+            slot,
+            expected,
+            offered,
+        } => {
+            if !crate::containers::insert_from(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                Some((slot, expected)),
+                &offered,
                 edit,
                 &mut storage,
             ) {

@@ -466,6 +466,8 @@ pub enum EntitiesExtension {
     DamageRejected,
     PerceptionState,
     WaterContact,
+    /// Native fractional water and lava depths.
+    FluidDepths,
     ItemLoss,
     PlayerActivity,
     ItemExplosionImmunity,
@@ -691,6 +693,26 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    pub fn require_opaque_data(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_opaque_data))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.opaque_data",
+                version: 1,
+            })
+    }
+
+    pub fn require_registry_id(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, registry_id))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.registry_id",
+                version: 1,
+            })
+    }
+
     /// Register a global hurt cooldown policy. Returning true clears the cooldown
     /// for a living entity (including a player) before native damage mitigation.
     pub fn on_hurt_cooldown(
@@ -1079,6 +1101,10 @@ impl Entities {
             EntitiesExtension::WaterContact => (
                 std::mem::offset_of!(abi::EntitiesV1, water_contact),
                 "moddedmc:entities.water_contact",
+            ),
+            EntitiesExtension::FluidDepths => (
+                std::mem::offset_of!(abi::EntitiesV1, fluid_depths),
+                "moddedmc:entities.fluid_depths",
             ),
             EntitiesExtension::ItemLoss => (
                 std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
@@ -1644,6 +1670,38 @@ impl Entity<'_> {
         (flags >= 0).then_some((flags & 1 != 0, flags & 2 != 0, flags & 4 != 0))
     }
 
+    /// Native water and lava heights above this entity's bounding-box floor.
+    pub fn fluid_depths(self) -> Option<[f64; 2]> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, fluid_depths))?;
+        let mut depths = [0.; 2];
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).fluid_depths).read())(self.raw, &raw mut depths) }
+            .then_some(depths)
+    }
+
+    /// Snapshot the support, outward direction and named-root saved stack of a
+    /// native item frame. Empty frames return an empty stack.
+    pub fn item_frame(self) -> Option<(crate::Pos, u8, Vec<u8>)> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, item_frame))?;
+        let mut position = crate::Pos::default();
+        let mut face = 0;
+        let mut stack = Vec::new();
+        // SAFETY: the table field, entity, and owned outputs are live for the call.
+        unsafe {
+            ((&raw const (*table).item_frame).read())(
+                self.raw,
+                &raw mut position,
+                &raw mut face,
+                crate::content::sink(&mut stack),
+            )
+        }
+        .then_some((position, face, stack))
+    }
+
     /// Checks a vanilla scoreboard tag. Returns false on hosts missing this extension.
     pub fn has_scoreboard_tag(self, tag: &str) -> bool {
         // SAFETY: the table size covers the field and the tag and entity are live for the call.
@@ -1669,6 +1727,19 @@ impl Entity<'_> {
     pub fn type_id(self) -> &'static str {
         // SAFETY: the host returns a static resource name.
         unsafe { ((&raw const (*self.api.ptr).type_id).read())(self.raw).str() }
+    }
+
+    /// The fully qualified carrier ID, for example "minecraft:villager".
+    /// On older hosts this falls back to the resource name from type_id.
+    pub fn registry_id(self) -> &'static str {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, registry_id))
+        else {
+            return self.type_id();
+        };
+        // SAFETY: the size-checked table returns static registry text.
+        unsafe { ((&raw const (*table).registry_id).read())(self.raw).str() }
     }
 
     /// Plain display text in the server's English locale, copied during this call.
@@ -1846,6 +1917,56 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).has_indirect_passenger).read())(self.raw, other) }
+    }
+
+    /// Refresh adult carrier dimensions for this logical mod mob. Native
+    /// age and scale modifiers still apply. Reapply on load if needed.
+    pub fn set_mob_dimensions(self, [width, height, eye_height]: [f32; 3]) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_mob_dimensions))
+        else {
+            return false;
+        };
+        // SAFETY: the table field and entity are borrowed through the call.
+        unsafe {
+            ((&raw const (*table).set_mob_dimensions).read())(self.raw, width, height, eye_height)
+        }
+    }
+
+    /// Read a mod-owned byte array saved on this entity.
+    pub fn opaque_data(self, key: &str) -> Option<Vec<u8>> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, opaque_data))?;
+        let mut bytes = Vec::new();
+        // SAFETY: the field, entity, key and sink are valid through this call.
+        unsafe {
+            ((&raw const (*table).opaque_data).read())(
+                self.raw,
+                crate::s(key),
+                crate::content::sink(&mut bytes),
+            )
+        }
+        .then_some(bytes)
+    }
+
+    /// Save opaque bytes on a live entity. Empty removes the key.
+    pub fn set_opaque_data(self, key: &str, bytes: &[u8]) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_opaque_data))
+        else {
+            return false;
+        };
+        // SAFETY: the field, entity and byte slices are valid through this call.
+        unsafe {
+            ((&raw const (*table).set_opaque_data).read())(
+                self.raw,
+                crate::s(key),
+                abi::Str::new(bytes),
+            )
+        }
     }
 
     /// The compound saved on this entity under `key`, as Java named-root NBT. Needs
@@ -2557,6 +2678,16 @@ impl<'a> Entity<'a> {
             .then_some(position.0)
     }
 
+    /// Native yaw in degrees, sampled with the previous movement position.
+    pub fn previous_yaw(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, previous_yaw))?;
+        let mut yaw = 0.;
+        // SAFETY: the field is size checked, entity borrowed, and output local.
+        unsafe { ((&raw const (*api).previous_yaw).read())(self.raw, &raw mut yaw) }.then_some(yaw)
+    }
+
     /// Whether the entity is an attackable living target, or None on an older host.
     pub fn is_attackable(self) -> Option<bool> {
         let api = self
@@ -2703,6 +2834,19 @@ impl<'a> Entity<'a> {
         };
         // SAFETY: size checked; entity is borrowed.
         unsafe { ((&raw const (*api).player_damage_held_item).read())(self.raw, amount) }
+    }
+
+    /// Record use of the native blocking item and optionally apply durability
+    /// wear. Returns false if the original stack is no longer blocking.
+    pub fn player_damage_blocking_item(self, wear: u32) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, damage_blocking_item))
+        else {
+            return false;
+        };
+        // SAFETY: the table field and the borrowed entity are live for the call.
+        unsafe { ((&raw const (*table).damage_blocking_item).read())(self.raw, wear) }
     }
 
     pub fn player_reset_attack(self) -> bool {

@@ -76,6 +76,8 @@ struct Group {
     id: Id,
     name: String,
     aliases: Vec<Id>,
+    #[serde(default)]
+    icon: usize,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -168,11 +170,19 @@ pub(crate) enum ArmyOrder {
     StrategicFire(Option<[i32; 3]>),
     Dismount,
     Remount,
+    Resupply {
+        commander: Id,
+        commander_epoch: u64,
+        position: [i32; 3],
+        entity: Option<Id>,
+    },
     Formation {
         anchor: [f64; 3],
         follow: bool,
         index: Option<u16>,
         face: Option<f32>,
+        #[serde(default)]
+        hold: bool,
     },
 }
 
@@ -236,7 +246,8 @@ impl ArmyOrder {
 
     fn update(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> Option<bool> {
         if crate::special::delivering(state)
-            || (state.army_leader.is_some() && !matches!(self, Self::Ungroup))
+            || (state.army_leader.is_some()
+                && !matches!(self, Self::Ungroup | Self::Resupply { .. }))
         {
             return None;
         }
@@ -305,13 +316,40 @@ impl ArmyOrder {
                     mob.view()?.position,
                 );
             }
+            Self::Resupply {
+                commander,
+                commander_epoch,
+                position: [x, y, z],
+                entity,
+            } => {
+                if !crate::routes::resupply_order_valid(
+                    world,
+                    mob,
+                    state,
+                    commander,
+                    commander_epoch,
+                ) {
+                    return None;
+                }
+                crate::routes::force_supply_visit(
+                    state,
+                    crate::upkeep::Upkeep {
+                        position: Pos { x, y, z },
+                        dimension: world.dimension_id()?.to_owned(),
+                        cooldown: 0,
+                        forced: true,
+                        entity,
+                    },
+                );
+            }
             Self::Formation {
                 anchor,
                 follow,
                 index,
+                hold,
                 ..
             } => {
-                units::set_formation_post(state, anchor, follow, index);
+                units::set_formation_post(state, anchor, follow, index, hold);
             }
             Self::Disband { .. } => return None,
             Self::Ungroup => {
@@ -448,6 +486,7 @@ impl Groups {
             id,
             name: name.to_owned(),
             aliases: Vec::new(),
+            icon: 0,
         };
         let selection = Selection::named(&group);
         self.groups.push(group);
@@ -603,6 +642,35 @@ pub(crate) fn queue_formation(
         }
     }
     (queued == 0 || save(world, &groups)).then_some(queued)
+}
+
+pub(crate) fn queue_resupply(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+    members: &[(Id, u64)],
+    order: ArmyOrder,
+) -> Option<()> {
+    if members.is_empty() {
+        return Some(());
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut groups = load(world)?;
+    let dimension = world.dimension_id()?;
+    let mut changed = false;
+    for (uuid, epoch) in members {
+        if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
+            && member.owner == owner
+            && member.epoch == *epoch
+            && member.dimension == dimension
+            && selection.contains(member.group)
+            && member.dismiss_keep_team.is_none()
+        {
+            member.queue(order);
+            changed = true;
+        }
+    }
+    (!changed || save(world, &groups)).then_some(())
 }
 
 pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -824,6 +892,7 @@ pub(crate) fn register(
         ("split", &["name", "new_name"][..]),
         ("merge", &["name", "new_name"][..]),
         ("assign", &["name", "recruit"][..]),
+        ("screen", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -855,7 +924,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 6).contains(&tag)
+    (FIRST..FIRST + 7).contains(&tag)
 }
 
 fn members(
@@ -1013,74 +1082,24 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let Some(mut groups) = load(world) else {
                 return Some(Err("Saved groups are unreadable"));
             };
-            match tag - FIRST {
-                0 => {
-                    let names: Vec<_> = groups
-                        .groups
-                        .iter()
-                        .filter(|g| g.owner == owner)
-                        .map(|g| g.name.as_str())
-                        .collect();
-                    command.reply(&format!("Named groups: {}", names.join(", ")));
-                    return Some(Ok(()));
-                }
-                1 => {
-                    if groups.create(owner, &name).is_none() {
-                        return Some(Err("Invalid or duplicate group name"));
-                    }
-                }
-                2 => {
-                    if !groups.rename(owner, &name, &new) {
-                        return Some(Err("Unknown group or invalid new name"));
-                    }
-                }
-                3 | 4 => {
-                    let Some(source) = groups.get(owner, &name).map(Selection::named) else {
-                        return Some(Err("Unknown owned group"));
-                    };
-                    let loaded = members(world, sender, owner, &source)?;
-                    for (uuid, entity) in loaded {
-                        let key = crate::unit_counts::id(uuid);
-                        let fresh = entities_member(world, entity);
-                        let pending = groups
-                            .members
-                            .get(&key)
-                            .zip(fresh.as_ref())
-                            .is_some_and(|(saved, current)| saved.matches(current));
-                        if !pending {
-                            record(&mut groups, key, fresh);
-                        }
-                    }
-                    let roster = groups
-                        .members
-                        .iter()
-                        .filter(|(_, member)| {
-                            member.owner == owner && source.contains(member.group)
-                        })
-                        .map(|(key, _)| key.clone())
-                        .collect::<Vec<_>>();
-                    let split = tag - FIRST == 3;
-                    let destination = if split {
-                        if roster.len() < 2 {
-                            return Some(Err("Split requires at least two recorded group members"));
-                        }
-                        let Some(group) = groups.create(owner, &new) else {
-                            return Some(Err("Invalid or duplicate new group name"));
-                        };
-                        group
-                    } else {
-                        let Some(group) = groups.merge(owner, &name, &new) else {
-                            return Some(Err("Cannot merge these groups"));
-                        };
-                        group
-                    };
-                    for id in roster.iter().step_by(if split { 2 } else { 1 }) {
-                        if let Some(member) = groups.members.get_mut(id) {
-                            member.move_to(destination.id);
-                        }
-                    }
-                }
-                _ => return None,
+            if tag == FIRST + 6 {
+                show_editor(&player, &groups, owner, None, "");
+                return Some(Ok(()));
+            }
+            if tag == FIRST {
+                let names: Vec<_> = groups
+                    .groups
+                    .iter()
+                    .filter(|group| group.owner == owner)
+                    .map(|group| group.name.as_str())
+                    .collect();
+                command.reply(&format!("Named groups: {}", names.join(", ")));
+                return Some(Ok(()));
+            }
+            if let Err(error) =
+                edit_group(world, sender, owner, &mut groups, tag - FIRST, &name, &new)
+            {
+                return Some(Err(error));
             }
             if !save(world, &groups) {
                 return Some(Err("Could not save groups"));
@@ -1099,6 +1118,245 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         }
         None => 0,
     }
+}
+
+fn edit_group(
+    world: World<'_>,
+    sender: Entity<'_>,
+    owner: Id,
+    groups: &mut Groups,
+    operation: u64,
+    name: &str,
+    new: &str,
+) -> Result<(), &'static str> {
+    match operation {
+        1 => {
+            if groups.create(owner, name).is_none() {
+                return Err("Invalid or duplicate group name");
+            }
+        }
+        2 => {
+            if !groups.rename(owner, name, new) {
+                return Err("Unknown group or invalid new name");
+            }
+        }
+        3 | 4 => {
+            let Some(source) = groups.get(owner, name).map(Selection::named) else {
+                return Err("Unknown owned group");
+            };
+            let loaded =
+                members(world, sender, owner, &source).ok_or("Could not read the nearby roster")?;
+            for (uuid, entity) in loaded {
+                let key = crate::unit_counts::id(uuid);
+                let fresh = entities_member(world, entity);
+                let pending = groups
+                    .members
+                    .get(&key)
+                    .zip(fresh.as_ref())
+                    .is_some_and(|(saved, current)| saved.matches(current));
+                if !pending {
+                    record(groups, key, fresh);
+                }
+            }
+            let roster = groups
+                .members
+                .iter()
+                .filter(|(_, member)| member.owner == owner && source.contains(member.group))
+                .map(|(key, _)| key.clone())
+                .collect::<Vec<_>>();
+            let split = operation == 3;
+            let destination = if split {
+                if roster.len() < 2 {
+                    return Err("Split requires at least two recorded group members");
+                }
+                let Some(group) = groups.create(owner, new) else {
+                    return Err("Invalid or duplicate new group name");
+                };
+                group
+            } else {
+                let Some(group) = groups.merge(owner, name, new) else {
+                    return Err("Cannot merge these groups");
+                };
+                group
+            };
+            for id in roster.iter().step_by(if split { 2 } else { 1 }) {
+                if let Some(member) = groups.members.get_mut(id) {
+                    member.move_to(destination.id);
+                }
+            }
+        }
+        _ => return Err("Unknown group edit"),
+    }
+    Ok(())
+}
+
+const MENU: &str = "recruits:groups/";
+// RecruitsGroup.IMAGES order. The companion can render stock items without
+// distributing the upstream texture files.
+const ICONS: &[(&str, &str)] = &[
+    ("Sword", "minecraft:iron_sword"),
+    ("Shield", "minecraft:shield"),
+    ("Bow", "minecraft:bow"),
+    ("Crossbow", "minecraft:crossbow"),
+    ("Arrow", "minecraft:arrow"),
+    ("Horse", "minecraft:saddle"),
+    ("Mounted archer", "minecraft:golden_horse_armor"),
+    ("House", "minecraft:oak_door"),
+    ("Tower", "minecraft:stone_brick_wall"),
+    ("Fort", "minecraft:stone_bricks"),
+    ("Tent", "minecraft:white_wool"),
+    ("Ship", "minecraft:oak_boat"),
+    ("Cargo ship", "minecraft:oak_chest_boat"),
+    ("Catapult", "minecraft:dispenser"),
+    ("Axe", "minecraft:iron_axe"),
+    ("Hoe", "minecraft:iron_hoe"),
+    ("Pickaxe", "minecraft:iron_pickaxe"),
+    ("Heavy sword", "minecraft:diamond_sword"),
+    ("Spectral arrow", "minecraft:spectral_arrow"),
+    ("Tipped arrow", "minecraft:tipped_arrow"),
+];
+
+fn show_editor(
+    player: &moddedmc_api::Player<'_>,
+    groups: &Groups,
+    owner: Id,
+    selected: Option<Id>,
+    feedback: &str,
+) {
+    let mut rows = Vec::new();
+    let mut title = "Recruits groups".to_owned();
+    let mut refresh = format!("{MENU}list");
+    if let Some(group) = groups
+        .groups
+        .iter()
+        .find(|group| group.owner == owner && Some(group.id) == selected)
+    {
+        title = group.name.clone();
+        let id = crate::unit_counts::id(group.id);
+        refresh = format!("{MENU}select/{id}");
+        rows.push(("All groups".to_owned(), format!("{MENU}list"), false, None));
+        rows.push((
+            "Change icon".into(),
+            format!("{MENU}icons/{id}"),
+            false,
+            ICONS.get(group.icon).map(|icon| icon.1),
+        ));
+        for (label, op) in [
+            ("Rename group", "rename"),
+            ("Split into new group", "split"),
+            ("Merge into named group", "merge"),
+        ] {
+            rows.push((label.into(), format!("{MENU}{op}/{id}"), true, None));
+        }
+    } else {
+        rows.push((
+            "Create named group".into(),
+            format!("{MENU}create"),
+            true,
+            None,
+        ));
+        for group in groups.groups.iter().filter(|group| group.owner == owner) {
+            rows.push((
+                group.name.clone(),
+                format!("{MENU}select/{}", crate::unit_counts::id(group.id)),
+                false,
+                ICONS.get(group.icon).map(|icon| icon.1),
+            ));
+        }
+    }
+    crate::editor::show(player, &title, feedback, &refresh, rows);
+}
+
+pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(MENU) else {
+        return;
+    };
+    let Some(mobs) = MOBS.get() else { return };
+    let _lock = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let owner = mobs.uuid(sender)?;
+        let mut groups = load(world)?;
+        let (op, args) = action.split_once('/').unwrap_or((action, ""));
+        let (id, value) = if op == "create" {
+            (None, args)
+        } else {
+            let (id, input) = args.split_once('/').unwrap_or((args, ""));
+            (crate::unit_counts::parse_id(id), input)
+        };
+        let selected = groups
+            .groups
+            .iter()
+            .find(|group| group.owner == owner && Some(group.id) == id);
+        let feedback = match op {
+            "list" | "select" => "",
+            "icons" => {
+                let group = selected?;
+                let uuid = crate::unit_counts::id(group.id);
+                let refresh = format!("{MENU}select/{uuid}");
+                let rows = std::iter::once(("Back".into(), refresh.clone(), false, None)).chain(
+                    ICONS.iter().enumerate().map(|(index, (label, icon))| {
+                        (
+                            String::from(*label),
+                            format!("{MENU}icon/{uuid}/{index}"),
+                            false,
+                            Some(*icon),
+                        )
+                    }),
+                );
+                crate::editor::show(player, &format!("{} icon", group.name), "", &refresh, rows);
+                return Some(());
+            }
+            "icon" => {
+                let index = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|index| *index < ICONS.len())?;
+                let group = groups
+                    .groups
+                    .iter_mut()
+                    .find(|group| group.owner == owner && Some(group.id) == id)?;
+                group.icon = index;
+                if save(world, &groups) {
+                    "Group icon saved"
+                } else {
+                    show_editor(
+                        player,
+                        &load(world)?,
+                        owner,
+                        id,
+                        "Could not save group icon",
+                    );
+                    return Some(());
+                }
+            }
+            "create" | "rename" | "split" | "merge" => {
+                let result = if op == "create" {
+                    edit_group(world, sender, owner, &mut groups, 1, value, "")
+                } else if let Some(group) = selected {
+                    let name = group.name.clone();
+                    let operation = match op {
+                        "rename" => 2,
+                        "split" => 3,
+                        _ => 4,
+                    };
+                    edit_group(world, sender, owner, &mut groups, operation, &name, value)
+                } else {
+                    Err("Group is unavailable")
+                };
+                match result {
+                    Ok(()) if save(world, &groups) => "Groups saved",
+                    Ok(()) => {
+                        show_editor(player, &load(world)?, owner, id, "Could not save groups");
+                        return Some(());
+                    }
+                    Err(error) => error,
+                }
+            }
+            _ => return None,
+        };
+        show_editor(player, &groups, owner, id, feedback);
+        Some(())
+    });
 }
 
 #[cfg(test)]
@@ -1178,7 +1436,7 @@ mod tests {
     }
 
     #[test]
-    fn saved_formation_and_remount_orders_use_the_movement_slot() {
+    fn saved_formation_resupply_and_remount_orders_use_the_movement_slot() {
         let mut member: Member = serde_json::from_str(
             r#"{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"epoch":7,
                "dimension":"minecraft:overworld","group":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
@@ -1191,6 +1449,7 @@ mod tests {
             follow: true,
             index: Some(3),
             face: None,
+            hold: false,
         };
         member.queue(ArmyOrder::Shield(true));
         member.queue(formation);
@@ -1199,6 +1458,19 @@ mod tests {
         assert_eq!(
             restored.orders,
             [Some(ArmyOrder::Shield(true)), Some(formation), None]
+        );
+        let supply = ArmyOrder::Resupply {
+            commander: [6; 16],
+            commander_epoch: 11,
+            position: [7, 64, -2],
+            entity: Some([8; 16]),
+        };
+        restored.queue(supply);
+        let mut restored: Member =
+            serde_json::from_slice(&serde_json::to_vec(&restored).unwrap()).unwrap();
+        assert_eq!(
+            restored.orders,
+            [Some(ArmyOrder::Shield(true)), Some(supply), None]
         );
         restored.queue(ArmyOrder::Remount);
         assert_eq!(

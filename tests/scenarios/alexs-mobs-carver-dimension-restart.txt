@@ -1,0 +1,48 @@
+# Carve a reciprocal pair to a personal respawn in another dimension.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1028.5 -90 0
+cmd forceload add 1025 1025
+cmd execute in minecraft:the_nether run forceload add 1034 1028
+await-cmd 20 ^Test passed && execute if loaded 1027 104 1028
+await-cmd 20 ^Test passed && execute in minecraft:the_nether if loaded 1034 104 1028
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run spawnpoint tester 1034 104 1028
+await 15 Set spawn point
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver[minecraft:damage=19]
+await-cmd 5 following entity data: "alexsmobs:dimensional_carver" && data get entity tester Inventory[{Slot:0b}].id
+bot look -90 0
+wait 0.5
+bot use-item main
+await-cmd 25 ^Test passed && execute in minecraft:the_nether if entity @e[type=minecraft:interaction,x=1034.5,y=106.5,z=1028.5,distance=..1]
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].id
+bot release-item
+wait 2
+cmd tp tester 1027.9 105 1028.5
+await-cmd 15 ^Test passed && execute as tester at @s if dimension minecraft:the_nether if entity @s[x=1036.5,y=105,z=1028.5,distance=..3]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute as tester at @s if dimension minecraft:the_nether
+await-cmd 10 ^Test passed && execute in minecraft:overworld if entity @e[type=minecraft:interaction,x=1027.9,y=106.5,z=1028.5,distance=..1]
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if entity @e[type=minecraft:interaction,x=1034.5,y=106.5,z=1028.5,distance=..1]
+# The cross-dimension return portal lies horizontal and exits upward.
+cmd execute in minecraft:the_nether run tp tester 1034.5 105.25 1028.5
+await-cmd 15 ^Test passed && execute as tester at @s if dimension minecraft:overworld if entity @s[x=1027.5,y=108.5,z=1028.5,distance=..1.5]
+reject (?i)panic|failed to register|\[bot\] error
+bot quit
+stop

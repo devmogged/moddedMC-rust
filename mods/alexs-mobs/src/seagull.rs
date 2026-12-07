@@ -14,6 +14,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:seagull";
+const STOLEN_FROM: &str = "alexsmobs:seagull_steal";
 pub const TEMPT: u64 = 64701;
 pub const WANDER: u64 = 64702;
 pub const ITEMS: u64 = 64703;
@@ -304,7 +305,7 @@ fn food_index(count: usize, roll: u64) -> usize {
     (roll as usize) % count.saturating_sub(1).max(1)
 }
 fn valid_player(m: mobs::Mobs, e: Entity<'_>) -> bool {
-    e.type_id() == "minecraft:player"
+    e.registry_id() == "minecraft:player"
         && e.flags() & entities::ENTITY_ALIVE != 0
         && !matches!(m.game_mode(e), Some(1 | 3))
 }
@@ -387,6 +388,9 @@ fn steal(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, s: &mut State) -
         }
         s.held.clear();
         return false;
+    }
+    if let Ok(mobs) = mobs::require() {
+        mobs.fire_criterion_trigger(player, STOLEN_FROM, "{}");
     }
     true
 }
@@ -544,7 +548,7 @@ fn steal_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> b
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()
@@ -669,6 +673,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, STOLEN_FROM)?;
     m.add_mob(
         reg,
         &Mob {

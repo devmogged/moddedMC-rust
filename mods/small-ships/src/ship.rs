@@ -209,6 +209,8 @@ pub struct Ship {
     pub hull_damage: Option<f32>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) hull_fire_ticks: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) removal: Option<crate::damage::Removal>,
     #[serde(default)]
     pub upgrades: [bool; 3],
     #[serde(default)]
@@ -252,6 +254,7 @@ impl Ship {
             hull_max: Some(max),
             hull_damage: Some(0.),
             hull_fire_ticks: 0,
+            removal: None,
             upgrades: [false; 3],
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,

@@ -9,7 +9,7 @@ survival crafting recipe upstream.
 
 | Feature / item IDs | Remaining dependency or implementation | Acceptance case |
 | --- | --- | --- |
-| backpack, copper_backpack, iron_backpack, gold_backpack, diamond_backpack, netherite_backpack | Release defaults and per-tier startup configuration (1–144 inventory slots, 0–10 upgrade slots), four storage pages, saved nonshrinking capacity profiles and carrier identity implemented. Armor-slot first initialization uses equipped CAS; native smithing rejects malformed/stacked carriers and preserves identity. Operators can list and recover lost archives across dimensions. Recovery checks live and offline player custody, excludes placed/nested carriers and active views, and rekeys the archive and replacement carrier together. Global custody audit for non-player external storage remains open. | Fill last slot of each tier, upgrade and reopen after restart; retain contents, upgrade state and identity; reject malformed stacked carriers; test netherite fire resistance. |
+| backpack, copper_backpack, iron_backpack, gold_backpack, diamond_backpack, netherite_backpack | Release defaults and per-tier startup configuration (1–144 inventory slots, 0–10 upgrade slots), four storage pages, saved nonshrinking capacity profiles and carrier identity implemented. Armor-slot first initialization uses equipped CAS; native smithing rejects malformed/stacked carriers and preserves identity. Operators can list and recover lost archives across dimensions. Recovery checks live and offline player custody, excludes placed/nested carriers and active views, and rekeys the archive and replacement carrier together. Recovery also audits loaded and saved world entities, block inventories and Ender chests. Opaque external storage remains open. | Fill last slot of each tier, upgrade and reopen after restart; retain contents, upgrade state and identity; reject malformed stacked carriers; test netherite fire resistance. |
 | pickup_upgrade, advanced_pickup_upgrade | Native contact pickup applies persistent basic/advanced filters and commits the exact dropped-item remainder with saved storage. Startup config `config/sophisticated-backpacks/pickup.json` accepts `{"filterSlots":9,"advancedFilterSlots":16}` (both 1–20; Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:175–176). Menu and matching use the configured count; excess saved templates become inactive and are discarded on the next settings save. Each enabled pickup-response upgrade (including magnet) is evaluated separately against current storage, offering only the remaining count and stopping when exhausted; insertion-triggered compaction can free space before the next response (Backpacks CommonEventHandler.java:341–355; Core InventoryHelper.java:117–134, PickupUpgradeWrapper.java:23–36, MagnetUpgradeWrapper.java:93–98). The remaining-count cap prevents overcollection across responses. Configured row widths fit the stock menu. Carrier ownership and live verification remain. | Full player inventory, matching/rejected item, partially filled bag and competing pickup; configure slot 20 and reduce capacity without losing active templates; two eligible upgrades with compaction between responses conserve exact counts. |
 | filter_upgrade, advanced_filter_upgrade | Persistent ghost templates (9/16 by default); startup config `config/sophisticated-backpacks/filter.json` accepts `{"filterSlots":9,"advancedFilterSlots":20}` (both 1–20; Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:171–172). Menus, cursor edits and matching use the configured counts; excess saved templates are inactive and discarded on the next settings save. Direction, allow/block/storage and advanced item/mod/tag/component matching; default enabled blocklist, both directions (Core FilterLogic.java:36–37,136–139; FilterUpgradeWrapper.java:31–32,49–65). Manual storage slots bypass I/O filters (Core StorageInventorySlot.java:16,31–37); direct upgrade processing uses raw storage, and transfers through Inception apply the child's I/O filter (Backpacks InventoryModificationHandler.java:20–35; InceptionInventoryHandler.java:45–54). I/O filter ghost slots reject duplicate effective item resources (including damage and components), even when their serialized patches differ (Core FilterLogic.java:287–293). Configured row widths fit the stock menu. Placed input/output checks the parent filter and each targeted child's filter. The carried storage service applies the same directional filters to the verified held endpoint and its Inception routes. Integration and real-client verification remain. | Configure default and custom template counts including slot 20, reduce capacity, deny then allow, verify manual access and nested directional filtering, compare component variants and restart. |
 | magnet_upgrade, advanced_magnet_upgrade | Native contact and carried remote item pickup use the shared durable item transfer, per-upgrade contents filters and independent persisted item/XP toggles. The same magnet.json startup config accepts filterSlots (9) and advancedFilterSlots (16), both 1–20 (Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:173–174). Menus and matching use the configured count; reducing it disables excess templates, which are discarded on the next settings save. `config/sophisticated-backpacks/magnet.json` accepts `magnetRange` (3) and `advancedMagnetRange` (5), both 1–20. Carried magnets scan the inflated block AABB every ten ticks and compare exact stack, bag archive and carrier inventory before crediting accepted items. Finite pickup delays are permitted; never-pickup items and remote-movement prevention markers (scoreboard tag PreventRemoteMovement or native custom-data key sophisticatedcore:prevent_remote_movement) are excluded. Carried remote item and XP collection journal the exact carrier inventory, cursor and menu custody with the ground debit and archive credit. Placed item and XP collection guard the exact live block state, incarnation and saved block entity in the same transaction, with machine override markers and validated nested storage. XP credits honor the independent XP toggle and whole-point tank capacity. Large stacked orbs with a fractional remainder beyond one vanilla record are collected in whole units. Placed scans respect the independent item/XP toggles and retry at ten ticks after collection or an empty eligible scan, otherwise forty ticks (Core MagnetUpgradeWrapper.java:79–114,124–138,173–194). XP admission checks whole-point tank capacity and stops on the first eligible failed insertion. An idle linked primary can run placed item and XP collection against canonical storage. Carried primary and placed magnets also collect through a single authorized open view. A changed storage page or tank refreshes after the journal commits. Java-compatible persisted prevention markers and live verification remain. | Configure slot 20, reduce capacity and preserve active templates and toggles; put tagged items and XP orbs inside/outside configured range; rejected items remain; no second collection after restart. |
@@ -234,12 +234,15 @@ Overflow tries the first matching tank (or first empty tank); Storage
 Overflow tries every compatible tank before discarding the remainder
 (Backpacks BackpackFluidHandler.java:60–119). Pump input routes share this
 policy for carried buckets, world sources, adjacent bags and sided block
-handlers. External mods can query and transfer component-bearing fluids through a carried backpack. Arbitrary item-container lookup, component-aware ghost resources, and external crash-atomic fluid exchanges remain open. Opaque exclusion templates fail closed for fluid
-voiding.
+handlers. External mods can query and transfer component-bearing fluids through
+a carried backpack. Opted-in block providers journal their exact fluid state
+with the backpack archive and physical carrier. Arbitrary item-container
+lookup and component-aware ghost resources remain open. Opaque exclusion
+templates fail closed for fluid voiding.
 
-Backpack opening, capture and five upgrade-toggle actions use the SDK's
-shared action dispatcher. Toggle keys are rebindable and default to unbound
-because the current action API cannot express Alt+Z/Alt+X. Supported filter
+Backpack opening, container interaction, capture and five upgrade-toggle actions
+use the SDK's shared action dispatcher. The first two upgrade toggles default
+to Alt+Z and Alt+X. Supported filter
 upgrades toggle on the first carried backpack (canonical storage for linked
 endpoints); active menus reject toggles to avoid stale preimages. The looked-at container interaction and advanced manual tool swapping have server dispatch. GUI hover routing and exact interaction matchers remain open.
 
@@ -263,7 +266,8 @@ placed Inception processing skips children with foreign carriers or active
 views. A sole linked endpoint viewing native-sized storage can continue
 cooking through its existing managed projection; competing linked views
 still defer processing, with exclusivity checked again at commit.
-Linked endpoints support placement. Wide linked open processing and fully journaled cross-provider transfers remain open. These changes require live verification.
+Linked endpoints support placement. Wide linked cooking views publish the
+updated projection together with the canonical archive.
 
 Cooking output slots now compare the effective item and components (including
 damage), preserving the existing destination patch when growing an equivalent
@@ -287,8 +291,9 @@ views use the root's validated members and publish the displayed bag's
 projection with the archive update. Conflicting views and stale archive or
 projection preimages reject the update. Conversion menus use the existing
 guarded archive update and reopen path; other specialized pages retain local
-processing. Live verification and journaled player-XP custody remain
-outstanding.
+processing. Managed cooking takes journal the upgrade state, player inventory
+or cursor, and generated native XP together. Legacy background cooking jobs
+still settle XP live.
 
 Item display settings: carried and placed settings menus persist a single selected storage slot, 45-degree rotation, depth (-16 to 16), and selection color across reloads (Core ItemDisplaySettingsCategory.java:191-263; Backpacks BackpackSettingsHandler.java:24-29). Placed carriers project the selected item with native item displays, following facing, rotation and depth; the barrel fallback uses its outer face rather than the source model's recessed pouch. Name/mod sorting resolves effective custom/item name components through host localization, with registry-name fallback. The generic chest equipment catalog already draws all six worn tiers with fallback geometry and saved body/trim colors. The selected archived item still needs a worn projection. The [worn backpack client fixture](../../tests/client/sophisticated-backpacks-worn.txt) is ready for graphical verification.
 
@@ -299,29 +304,58 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 ## Outstanding acceptance
 
-1. Audit carrier conflicts in arbitrary external inventories, loose entities and dormant non-player storage. Verify lost-carrier reissue across dimensions, offline player rejection, and restart or forced crash. Recovery rekeys the archive and rejects live or offline player custody and placed or nested carriers.
-2. Exercise contact pickup and the open carried and placed magnet paths on the integrated server. Java NeoForge persistent prevention markers, simultaneous linked views and oversized fractional orb cases still need parity.
-3. Verify the exact anvil inputs, cursor and both shift-click routes, blocked destination, creative levels and crash replay. Native text entry and split delivery across two partially available destinations remain open.
+1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Server scenarios reject a carrier in a chest, on the ground, or in a dormant Overworld chest while the player is in the Nether. Removing the ground carrier allows reissue with contents intact after restart. Forced recovery and custody inside opaque foreign storage remain open.
+2. Open carried and placed magnet views collected finite-delay drops and preserved the never-pickup control. The placed view reopened with the same six diamonds after restart. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.
+3. Survival repair rejects the level shortfall, settles a cursor take, consumes one material and one level, and keeps the repaired item after restart. The Fabric client renamed an item and shift-clicked it to the player. Verify the backpack-first route, blocked destination, creative levels and crash replay.
 4. Exercise carried item, fluid and energy through an actual external consumer, including linked and Inception order and stale carriers. Active-menu capability access, general item containers and component-aware ghost filters remain open.
-5. Journal both owners in external deposit, restock, fluid and energy exchanges where the other provider has no native checkpoint. Exercise native container operations with competing players and a restart.
+5. Carried and placed pumps journal their archive and an opted-in external fluid provider cell together, guarding the carried inventory or placed carrier. A forced stop immediately after the carried transfer commit recovered an empty Sophisticated Storage tank and one water bucket from the backpack. The placed pump also drained the tank and delivered one bucket after restart. Forced crashes on the placed-provider path, non-checkpointed deposit/restock and other provider types remain open.
 6. Verify refill and block pick across inventory, cursor, offhand and nested bags. Test the group primary and conflicting carrier cases.
-7. Exercise food and alchemy effects, hostile splash, ominous bottles, milk, curing and overflow. Several world-changing or overflow effects still rely on live settlement.
+7. The feeding scenario verifies night vision from suspicious stew and one bowl after restart. Exercise the remaining food and alchemy effects, hostile splash, ominous bottles, milk, curing and overflow. Several world-changing or overflow effects still rely on live settlement.
 8. Complete exact manual tool interaction predicates and configurable Java tool mappings. Verify mining and entity interaction with tools in nested storage.
-9. Run Mob Catcher capture and release with competing viewers, invalid destinations and forced process termination. Verify the captured entity controls in a real client.
+9. The bot captured and released a tagged villager across restart with its exact UUID and 93 experience. Verify release with competing viewers, invalid destinations and forced process termination, and inspect captured entity controls in a real client.
 10. Exercise compaction, memory and infinity seed handling, exclusions after a config reload, stack downgrades, setting persistence and full destinations. The native display cannot show the Java infinity count or all taller tab layouts.
-11. Journal the native XP orb payout from cooking output takes. Verify progress across open and closed views, nested and linked routing, and restarts. Wide linked views still need live cooking projection support.
-12. Run integrated crafting, stonecutting, smithing, anvil and upgrade-recipe scenarios with exact counts, alternative recipes, stack limits, cursor custody and rejected inputs.
-13. Verify tank and battery state, pump access after linking, XP balance transfer and Mending, and the new exact placed-cell journals. Placed pumps still lack playerless world-source transfer and component-aware source selection for non-Backpack handlers.
+11. Managed cooking output takes reserve native XP orbs in the same checkpoint as the upgrade and player slots. A forced stop after the durable commit recovers one ingot and one XP point. Verify open and competing wide linked views. XP from legacy saved cooking jobs still uses live settlement.
+12. Upgrade crafting consumed the exact ingredients and preserved the filter upgrade's custom settings. A copper tier upgrade retained its seven stored diamonds after restart. Verify the other tiers and the remaining crafting, stonecutting, smithing and anvil cases with alternative recipes, stack limits, cursor custody and rejected inputs.
+13. Verify tank and battery state, pump access after linking, XP balance transfer and Mending, and the new exact placed-cell journals. Placed advanced pumps use the same world-source plan as carried pumps and journal it with the placed carrier. Provider rules that expose only a fluid ID still need component-aware source discovery.
 14. Verify placed facing, waterlogged and replaceable-cell placement, admin and creative break, Everlasting immunity and piston or structure rotation. Structure rotation still needs a carrier-ledger transition.
 15. Verify loot and mob equipment through spawn, conversion, death and pickup, including one preserved carrier and no stale audio source. Verify the declared native entity types and drop chances.
-16. Verify key bindings and GUI hover behavior on the companion. Exact combined modifier defaults and more of the Java tab geometry remain open.
-17. In a 26.3 client, inspect main and trim dyes on worn and placed carriers, item-display position and rotation, and moving or placed record audio. Check that audio stops after conversion, pickup, unload and disconnect.
+16. Default bindings match the release for opening (B), container interaction (C), toggling upgrades 1 and 2 (Alt+Z and Alt+X), and the unbound manual tool swap and later toggles. The Fabric scenario verified B and the native anvil editor. Verify the other bindings in the client. Opening a hovered bag with B and more of the Java tab geometry remain open.
+17. Minecraft 26.3 Fabric screenshots show the red/blue leather and green/yellow netherite dyes on worn carriers and removal of the worn model after unequipping. Verify placed dyes, item-display position and rotation, and moving and placed record audio. Check that audio stops after conversion, pickup, unload and disconnect.
 
 ## Verification for this branch
 
-The parent branch recorded passing API and Backpack unit tests and a host
-test-target compile. That evidence applies to the parent commit and its
-engine pin. This branch adds or extends the recovery, magnet custody,
-anvil settlement and crafting result scenarios. The build-slot requests
-timed out before Cargo started. Integrated builds, scenarios, forced
-recovery and real-client checks on this branch are pending.
+The integration merge retains main's PlayerFood v4, archive placement and
+managed-view interfaces. Backpack consumables negotiate PlayerFood v5, and
+archive XP edits negotiate archive item transfer v6. First binding accepts
+both saved mob loot encodings and clears the consumed payload from the
+physical carrier in the same archive transition. The regression test
+covers both encodings.
+
+Targeted checks passed for strict SDK, backpack and host Clippy, 168 SDK
+tests, 316 backpack tests, one doctest, four focused host regression tests
+and the companion's Java 25 Gradle test suite. The mod and the integrated
+server and bot built in isolated targets.
+
+Server scenarios passed for live and dormant chest and ground custody, cooking
+XP and a carried pump exchanging with Sophisticated Storage after forced
+crashes, a placed pump exchanging with Storage across restart, carried and
+placed magnet custody, first key-open and offhand priority, the feeding remainder, villager
+capture and release, survival anvil settlement, the copper tier upgrade and
+advanced filter crafting. In the isolated
+Minecraft 26.3 Fabric client, the native anvil
+name scenario showed the populated editor and confirmed the result's name
+and cost on the server. The worn backpack fixture showed both dye pairs
+and the backpack disappearing after removal.
+
+Run artifacts are under the worktree's `run/backpacks-3-*` and
+`target/client-runs` paths. The backpack archive used for the provider
+crash test and the client runs had SHA-256
+`74817b0f023587c40994ed7d177aef41ed96ee3615236c2f24e3565ad3ef1813`.
+The archive used for the placed scan correction had SHA-256
+`663b7910bf3fb197482612a1ec82f8c1f3b3660995d756ed90b1de0dc77e6b2b`.
+The server artifact used for the provider crash and the client runs had
+SHA-256 `0165cb23ae3947643848e78ba01eea3563bc8a3b5327748c11ac4bf6d5b8f4bd`.
+The placed-provider run used server SHA-256
+`9e893715a3a0bb96fcb50bfc03d4484fd8b34086ef9a18917e3dfe25ae0519ce`
+and mod SHA-256
+`7962834365509985bc7a64ae2eb9038d6cace6558599784fb36ccc1a6edfbc0c`.

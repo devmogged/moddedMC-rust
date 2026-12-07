@@ -117,7 +117,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
-| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`) | actual action/ticks; through normal client input. Hold preserves the mapping across steps until release or disconnect. |
+| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`), and `sneaking` (boolean, for `use` and `attack` taps) | Uses normal client input. Hold preserves the mapping across steps until release or disconnect. A sneaking tap lets the player's sneak state settle for two client ticks, then presses the action with Sneak still down and releases both mappings on completion or cancellation. For server-observed effects, use `client-step` or a live window. |
 | `hotbar_select` | `slot` (0–8) | selected slot |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
@@ -270,6 +270,10 @@ profile or entry setting on exit. Reduced debug information blocks this option.
 intentional menu screens. Isolated test clients disable toasts, tutorial,
 onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
 FOV. Reference adapter capability support must be verified separately.
+For scenarios that exercise optional companion renderers, set
+`MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
+by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
+and the Fabric API for 26.3.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately; unavailable metrics are null, not zero.

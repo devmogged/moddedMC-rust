@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.save_cachalot_whale.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.save_cachalot_whale.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexsmobs:alexsmobs/root",
+  "criteria": {
+    "ambergris": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexsmobs:ambergris"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -162,6 +162,39 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_powder_snow_boot_marker(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                powder_snow_boot_marker
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.powder_snow_boot_marker",
+                version: 1,
+            })
+    }
+
+    /// Give any living wearer's boots native powder-snow footing when their
+    /// custom-data compound contains the given true byte.
+    pub fn powder_snow_boot_marker(
+        self,
+        registry: &mut Registry<'_>,
+        marker: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                powder_snow_boot_marker
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is present and the registry and marker are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).powder_snow_boot_marker).read())(registry.reg, s(marker))
+        })
+    }
+
     pub fn require_player_stack_cooldown(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -832,6 +865,61 @@ impl Equipment {
         };
         // SAFETY: the checked function borrows the player during this call.
         unsafe { ((&raw const (*api).damage_active_shield).read())(player.raw(), amount) }
+    }
+
+    pub fn require_disable_active_shield(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                disable_active_shield
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.disable_active_shield",
+                version: 1,
+            })
+    }
+
+    /// End use of the player's live shield-capable stack in either hand,
+    /// using its native cooldown group and disabled sound.
+    pub fn disable_active_shield(self, player: Entity<'_>, ticks: u32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            disable_active_shield
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the player is borrowed for the call.
+        unsafe { ((&raw const (*api).disable_active_shield).read())(player.raw(), ticks) }
+    }
+
+    pub fn require_held_item_use_recording(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, record_held_item_use))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.record_held_item_use",
+                version: 1,
+            })
+    }
+
+    /// Trigger the consume-item criterion for a matching held stack. Set
+    /// `award_stat` when the native interaction did not already credit item use.
+    pub fn record_held_item_use(self, player: Entity<'_>, item: &str, award_stat: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, record_held_item_use))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the item identifier and player are borrowed.
+        unsafe {
+            ((&raw const (*api).record_held_item_use).read())(
+                player.raw(),
+                crate::s(item),
+                award_stat,
+            )
+        }
     }
 
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {

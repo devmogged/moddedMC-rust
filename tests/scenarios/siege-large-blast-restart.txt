@@ -1,0 +1,50 @@
+# Before starting, put {"catapultCobbleDestruction":1453} into
+# <run dir>/config/siege-weapons/server.json and omit -Fresh.
+# A stone on a blast ray more than 121 blocks from the impact is destroyed after restart.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1028 1028
+cmd forceload add 1150 1020
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1150 293 1020
+cmd gamerule minecraft:mob_griefing true
+cmd setblock 1028 301 1028 minecraft:stone
+await 15 Changed the block
+cmd setblock 1150 293 1020 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1150 293 1020 minecraft:stone
+cmd summon siegeweapons:catapult_projectile 1028.5 303 1028.5
+await 15 Summoned.*siegeweapons:catapult_projectile
+# Acceptance discards the projectile. At this power the queued blast still has
+# hundreds of ticks of bounded ray work before it reaches the distant stone.
+await-cmd 25 ^Test passed$ && execute unless entity @e[type=siegeweapons:catapult_projectile]
+await-cmd 10 ^Test passed$ && execute if block 1150 293 1020 minecraft:stone
+stop
+
+start
+cmd forceload add 1028 1028
+cmd forceload add 1150 1020
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1150 293 1020
+await-cmd 160 ^Test passed$ && execute if block 1150 293 1020 minecraft:air
+stop
+
+# Save the new target first, then stop the process after the second blast is
+# accepted and before it can reach that target. Acceptance itself must survive.
+start
+cmd forceload add 1028 1028
+cmd forceload add 1150 1020
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1150 293 1020
+cmd setblock 1028 301 1028 minecraft:stone
+cmd setblock 1150 293 1020 minecraft:stone
+cmd save-all flush
+await 60 Saved the game
+cmd summon siegeweapons:catapult_projectile 1028.5 303 1028.5
+await 15 Summoned.*siegeweapons:catapult_projectile
+await-cmd 25 ^Test passed$ && execute unless entity @e[type=siegeweapons:catapult_projectile]
+await-cmd 10 ^Test passed$ && execute if block 1150 293 1020 minecraft:stone
+crash
+
+start
+cmd forceload add 1028 1028
+cmd forceload add 1150 1020
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1150 293 1020
+await-cmd 160 ^Test passed$ && execute if block 1150 293 1020 minecraft:air
+stop

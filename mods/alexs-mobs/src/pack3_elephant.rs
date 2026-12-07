@@ -37,7 +37,7 @@ pub fn mount(click: &UseMob<'_>, item: &str) -> UseResult {
     }
 }
 
-fn ridden_input(keys: i32) -> [f64; 3] {
+pub(super) fn ridden_input(keys: i32) -> [f64; 3] {
     let axis = |positive, negative| {
         f64::from(i32::from(keys & positive != 0) - i32::from(keys & negative != 0))
     };
@@ -54,21 +54,32 @@ fn ridden_input(keys: i32) -> [f64; 3] {
 }
 
 pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    rider_movement(world, mob, super::pack3::owner(mob)?, false)
+}
+
+pub(super) fn rider_movement(
+    world: World<'_>,
+    mob: Entity<'_>,
+    owner: [u8; 16],
+    sprint: bool,
+) -> Option<[f64; 3]> {
     let (mobs, entities, ai) = (
         mobs::require().ok()?,
         entities::require().ok()?,
         mob_ai::require().ok()?,
     );
-    let owner = super::pack3::owner(mob)?;
     let rider = *mobs.passengers(mob).first()?;
     entities
         .with_entity(world, rider, |player| {
-            if mobs.uuid(player) != Some(owner) || player.type_id() != "minecraft:player" {
+            if mobs.uuid(player) != Some(owner) || player.registry_id() != "minecraft:player" {
                 return None;
             }
             let keys = mobs.player_input(player)?;
             let input = ridden_input(keys);
             ai.stop(mob);
+            if sprint {
+                ai.set_sprinting(mob, input[2] != 0.);
+            }
             if keys
                 & (mobs::PLAYER_INPUT_FORWARD
                     | mobs::PLAYER_INPUT_BACKWARD

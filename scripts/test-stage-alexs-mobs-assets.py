@@ -60,18 +60,22 @@ class StageAssetsTest(unittest.TestCase):
         prefix = assets.PREFIX
         events = {
             name: {"sounds": [{"name": "alexsmobs:shared"}], "subtitle": name}
-            for name in assets.DESERT_EVENTS
+            for name in assets.SOUND_EVENTS
         }
         events["unrelated"] = {"sounds": ["alexsmobs:unrelated"]}
         if malicious:
-            events[assets.DESERT_EVENTS[0]]["sounds"] = ["alexsmobs:../escape"]
+            events[assets.SOUND_EVENTS[0]]["sounds"] = ["alexsmobs:../escape"]
         with ZipFile(jar, "w") as source:
             source.writestr(prefix + "sounds.json", json.dumps(events))
             if not missing:
                 source.writestr(prefix + "sounds/shared.ogg", b"local fixture")
             source.writestr(prefix + "sounds/unrelated.ogg", b"unrelated")
+            for path in assets.PORTAL_PARTICLE:
+                source.writestr(prefix + path, b"particle fixture")
+            for path in assets.BANNER_TEXTURES:
+                source.writestr(prefix + path, b"banner texture fixture")
             source.writestr(prefix + "lang/en_us.json", json.dumps({
-                assets.DESERT_EVENTS[0]: "subtitle",
+                assets.SOUND_EVENTS[0]: "subtitle",
                 "unrelated": "do not copy",
             }))
         return jar
@@ -87,11 +91,13 @@ class StageAssetsTest(unittest.TestCase):
                 self.assertEqual(set(staged.namelist()), {
                     prefix + "sounds.json", prefix + "sounds/shared.ogg",
                     prefix + "lang/en_us.json",
+                    *(prefix + path for path in assets.PORTAL_PARTICLE),
+                    *(prefix + path for path in assets.BANNER_TEXTURES),
                 })
                 self.assertEqual(set(json.loads(staged.read(prefix + "sounds.json"))),
-                                 set(assets.DESERT_EVENTS))
+                                 set(assets.SOUND_EVENTS))
                 self.assertEqual(json.loads(staged.read(prefix + "lang/en_us.json")),
-                                 {assets.DESERT_EVENTS[0]: "subtitle"})
+                                 {assets.SOUND_EVENTS[0]: "subtitle"})
                 self.assertEqual(staged.read(prefix + "sounds/shared.ogg"), b"local fixture")
 
     def test_failed_stage_preserves_existing_output(self):

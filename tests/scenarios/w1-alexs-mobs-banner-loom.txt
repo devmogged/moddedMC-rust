@@ -1,0 +1,41 @@
+# The native loom applies the registered Bear pattern and returns the pattern item.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 205 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 204 1027
+cmd fill 1024 204 1024 1030 204 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 205 1024 1030 209 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1025 205 1027 minecraft:loom
+await 10 Changed the block
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:white_banner
+cmd item replace entity tester hotbar.1 with minecraft:red_dye
+cmd item replace entity tester hotbar.2 with alexsmobs:banner_pattern_bear
+await-cmd 10 following entity data: "alexsmobs:banner_pattern_bear"$ && data get entity tester Inventory[{Slot:2b}].id
+bot hotbar 0
+wait 0.5
+bot use 1025 205 1027 north
+wait 0.75
+bot inventory-click 31 left
+bot inventory-click 0 left
+bot inventory-click 32 left
+bot inventory-click 1 left
+bot inventory-click 33 left
+bot inventory-click 2 left
+bot inventory-click 3 left
+bot inventory-click 31 left
+wait 0.5
+bot inventory-close
+await-cmd 10 following entity data: "alexsmobs:bear"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:banner_patterns"[0].pattern
+await-cmd 10 following entity data: "red"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:banner_patterns"[0].color
+await-cmd 10 Found 1 matching item && clear tester alexsmobs:banner_pattern_bear 0
+reject \[bot\] error:|panicked
+bot quit
+stop

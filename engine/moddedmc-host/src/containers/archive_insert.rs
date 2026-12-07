@@ -460,7 +460,7 @@ unsafe fn insert_native(
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 #[allow(clippy::needless_pass_by_value)]
-pub(super) fn insert_from(
+pub fn insert_from(
     world: &pumpkin_core::world::World,
     server: &Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,

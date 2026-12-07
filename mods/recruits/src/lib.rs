@@ -16,6 +16,7 @@ mod claim_commands;
 mod claim_protection;
 mod claims;
 mod config;
+mod editor;
 mod eggs;
 pub mod factions;
 mod groups;
@@ -32,6 +33,7 @@ mod routes;
 pub mod shield;
 mod siege;
 mod special;
+mod tactics;
 mod unit_counts;
 pub mod units;
 mod upkeep;
@@ -44,7 +46,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     commands::{self, Argument, Branch, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State, WorldExtension},
-    effects::{self, Effects},
+    effects::{self, Effects, MobSoundProfile},
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension},
     mob_ai::{self, MobAi, MobAiExtension},
@@ -261,6 +263,22 @@ impl Mod for Recruits {
                     ],
                 },
             )?;
+            if let Some(effects) = EFFECTS.get()
+                && effects.require_mob_sound_profile().is_ok()
+            {
+                effects.mob_sound_profile(
+                    reg,
+                    profile.id,
+                    &MobSoundProfile {
+                        ambient: Some(""),
+                        hurt: Some("minecraft:entity.villager.hurt"),
+                        death: Some("minecraft:entity.villager.death"),
+                        step: None,
+                        blocking_hurt: Some("minecraft:item.shield.block"),
+                        voice_volume: 0.4,
+                    },
+                )?;
+            }
             interaction.on_use_mob(reg, profile.id, units::used)?;
             ENTITIES
                 .get()
@@ -571,12 +589,16 @@ impl Mod for Recruits {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
-        routes::map_click(&player, action);
         if action.starts_with("recruits:offer/") {
             noble::menu_click(player, action);
         } else {
             factions::menu_click(&player, action);
         }
+        routes::map_click(&player, action);
+        routes::library_click(&player, action);
+        routes::army_click(&player, action);
+        groups::menu_click(&player, action);
+        special::answer_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {

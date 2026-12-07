@@ -1,7 +1,12 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod advancements;
 mod alligator_snapping_turtle;
+mod anaconda_digestion;
+mod anaconda_water;
 mod anteater;
 mod anthill;
+mod anthill_workers;
+mod anthill_worldgen;
 mod bald_eagle;
 mod banana_slug;
 mod bison;
@@ -33,6 +38,7 @@ mod equipment;
 mod farseer;
 mod fart;
 mod feeder;
+mod fish_bucket;
 mod flutter;
 mod flying_fish;
 mod food;
@@ -42,6 +48,7 @@ mod gelada_monkey;
 mod ghostly_pickaxe;
 mod giant_squid;
 mod grizzly;
+mod grizzly_hive;
 mod gust;
 mod guster;
 mod hemolymph;
@@ -91,6 +98,7 @@ mod pack6n_items;
 mod pack6n_table;
 mod platypus;
 mod potoo;
+mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
 mod rainbow_glass;
@@ -121,9 +129,11 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod transmutation;
 mod triops;
 mod tusklin;
 mod underminer;
+mod vanilla_predators;
 mod void_portal;
 mod void_worm;
 mod warped_mosco;
@@ -131,7 +141,7 @@ mod worm_parts;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
-    content::{self, World, WorldExtension},
+    content::{self, BlockUpdate, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     items::{self, Item},
     mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
@@ -142,10 +152,42 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const GAZELLE: &str = "alexsmobs:gazelle";
 const PANIC: u64 = 1;
 const RUNNING: u64 = 2;
+const PANIC_DESTINATION: &str = "alexsmobs:gazelle_panic_destination";
+const WANDER_DESTINATION: &str = "alexsmobs:gazelle_wander_destination";
 const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
 static RANDOM: AtomicU64 = AtomicU64::new(0x92ed_72da_d3bf_6941);
+
+fn replace_block(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {
+    world.compare_transition(
+        BlockUpdate {
+            position,
+            state,
+            flags: content::UPDATE_ALL,
+        },
+        expected,
+        None,
+    )
+}
+
+fn dimension_environment(world: World<'_>) -> Option<entities::DimensionDestination> {
+    entities::require_dimension_destinations()
+        .ok()?
+        .destination(world.dimension_id()?)
+}
+
+fn raining_on(world: World<'_>, entity: Entity<'_>, position: [f64; 3]) -> bool {
+    let [x, y, z] = position.map(|coordinate| coordinate.floor() as i32);
+    let feet = Pos { x, y, z };
+    world.raining_at(feet) == Some(true)
+        || entity.body().is_some_and(|body| {
+            world.raining_at(Pos {
+                y: body.max[1].floor() as i32,
+                ..feet
+            }) == Some(true)
+        })
+}
 
 fn random(bound: u64) -> u64 {
     let mut old = RANDOM.load(Ordering::Relaxed);
@@ -162,6 +204,30 @@ fn random(bound: u64) -> u64 {
 }
 
 type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn compare_block_entity_fields(
+    world: World<'_>,
+    pos: Pos,
+    snapshot: &content::EntitySnapshot,
+    fields: &impl serde::Serialize,
+) -> bool {
+    block_entity_with_fields(snapshot, fields)
+        .is_some_and(|bytes| world.compare_entity(pos, snapshot, &bytes))
+}
+
+fn block_entity_with_fields(
+    snapshot: &content::EntitySnapshot,
+    fields: &impl serde::Serialize,
+) -> Option<Vec<u8>> {
+    let (Ok(mut current), Ok(fastnbt::Value::Compound(fields))) = (
+        fastnbt::from_bytes::<MobNbt>(&snapshot.nbt),
+        fastnbt::to_value(fields),
+    ) else {
+        return None;
+    };
+    current.extend(fields);
+    fastnbt::to_bytes(&current).ok()
+}
 
 fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
     match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
@@ -287,6 +353,10 @@ fn hurt(
         return;
     }
     match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(pack2::CROW) => {
+            crow::hurt(world, mob);
+            return;
+        }
         Some(seal::KIND) => {
             seal::hurt(world, mob);
             return;
@@ -311,7 +381,6 @@ fn hurt(
     let Some(kind) = mobs.kind(mob) else {
         return;
     };
-    desert::hurt_sound(world, mob, kind);
     pack2::hurt_sound(world, mob, kind);
     if kind == pack2::CROCODILE {
         crocodile::wake(mob);
@@ -368,6 +437,7 @@ fn hurt(
             let state = PanicState::refresh(now, until, threat, previous);
             mobs.set_state(animal, &state.encode());
             health.set_attribute(animal, "minecraft:movement_speed", RUN);
+            ai.set_sprinting(animal, true);
         }
     };
     mark(mob, attacker);
@@ -390,9 +460,12 @@ fn hurt(
 // AnimalAIHerdPanic passes the living attacker to gazelles in a separate
 // 15-block cube. Inherited threats do not grant or renew the running cooldown.
 fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: [f64; 3]) {
-    let (Ok(entities), Ok(mobs), Some(now)) =
-        (entities::require(), mobs::require(), world.game_time())
-    else {
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(now)) = (
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+        world.game_time(),
+    ) else {
         return;
     };
     let [x, y, z] = position;
@@ -412,6 +485,7 @@ fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: 
                 .and_then(|bytes| PanicState::decode(&bytes))
                 .unwrap_or_else(PanicState::empty);
             let next = previous.remember(state.attacker, state.attacker_uuid, now + 101);
+            ai.remember_attacker(animal, Some(state.attacker));
             mobs.set_state(animal, &next.encode());
         });
     }
@@ -470,33 +544,19 @@ fn gazelle_interact(
     }
 }
 
-fn herd_escape_destination(
-    candidates: impl IntoIterator<Item = Pos>,
-    mut score: impl FnMut(Pos) -> Option<moddedmc_api::abi::NavigationScore>,
-    mut reachable: impl FnMut([f64; 3]) -> bool,
-) -> Option<[f64; 3]> {
-    let mut ranked: Vec<_> = candidates
-        .into_iter()
-        .filter_map(|pos| {
-            let score = score(pos)?;
-            (score.malus == 0. && score.preference.is_finite()).then_some((pos, score.preference))
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-    ranked
-        .into_iter()
-        .map(|(pos, _)| {
-            [
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y),
-                f64::from(pos.z) + 0.5,
-            ]
-        })
-        .find(|&target| reachable(target))
+fn save_gazelle_destination(mob: Entity<'_>, key: &str, target: Option<[f64; 3]>) -> bool {
+    target.is_some_and(|target| {
+        let bytes = target.map(f64::to_le_bytes);
+        mob.set_opaque_data(key, bytes.as_flattened())
+    })
 }
 
-fn gazelle_wander_offset(x: u64, y: u64, z: u64) -> [f64; 3] {
-    [x as f64 - 25., y as f64 - 7., z as f64 - 25.]
+fn take_gazelle_destination(mob: Entity<'_>, key: &str) -> Option<[f64; 3]> {
+    let bytes: [u8; 24] = mob.opaque_data(key)?.try_into().ok()?;
+    mob.set_opaque_data(key, &[]);
+    Some(std::array::from_fn(|axis| {
+        f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
+    }))
 }
 
 fn gazelle_tick(mob: Entity<'_>) {
@@ -516,6 +576,12 @@ fn gazelle_tick(mob: Entity<'_>) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(
+        key,
+        anaconda_water::FIND_WATER | anaconda_water::LEAVE_WATER
+    ) {
+        return anaconda_water::goal(phase, key, world, mob);
+    }
     if key == sunbird::FLY {
         return sunbird::goal(phase, world, mob);
     }
@@ -742,6 +808,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
+    if key == insects::FLY_ANNOY {
+        return insects::fly_annoy_goal(phase, world, mob);
+    }
     if key == insects::ROACH_FOOD {
         return insects::roach_food_goal(phase, world, mob);
     }
@@ -808,10 +877,15 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(state) = state {
                 if state.until > 0 && now >= state.until {
                     health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                    ai.set_sprinting(mob, false);
+                    ai.remember_attacker(mob, None);
                     mobs.set_state(mob, &[]);
                 } else if state.until == 0 && !state.has_threat(now) {
                     mobs.set_state(mob, &[]);
                 }
+            }
+            if running {
+                ai.set_sprinting(mob, true);
             }
             if let Ok(presentation) = mobs::require_presentation() {
                 presentation.set(world, mob, if running { "running" } else { "" }, "");
@@ -822,20 +896,32 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == GAZELLE_WANDER {
         return match phase {
             goal_phase::CAN_START => {
-                random(100) == 0 && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                if ai.idle_ticks(mob).is_none_or(|ticks| ticks >= 100)
+                    || random(100) != 0
+                    || !mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                {
+                    return false;
+                }
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let default = || ai.random_ground_position(mob, 10, 7, false);
+                let target = if wet {
+                    ai.sample_land_pos(mob, 25, 7, None).or_else(default)
+                } else if random(1000) == 0 {
+                    default()
+                } else {
+                    ai.sample_land_pos(mob, 25, 7, None)
+                };
+                save_gazelle_destination(mob, WANDER_DESTINATION, target)
             }
             goal_phase::START => {
-                let Some(view) = mob.view() else { return false };
-                for _ in 0..10 {
-                    let offset = gazelle_wander_offset(random(51), random(15), random(51));
-                    let at = std::array::from_fn(|i| view.position[i] + offset[i]);
-                    if ai.walk_to(mob, at, 1.) {
-                        break;
-                    }
+                if let Some(target) = take_gazelle_destination(mob, WANDER_DESTINATION) {
+                    ai.walk_to(mob, target, 1.);
                 }
                 false
             }
-            goal_phase::CONTINUE => ai.navigating(mob),
+            goal_phase::CONTINUE => {
+                ai.navigating(mob) && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+            }
             goal_phase::STOP => {
                 ai.stop(mob);
                 false
@@ -843,16 +929,18 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    if phase == goal_phase::STOP {
-        ai.stop(mob);
-        return false;
-    }
     // The released goal continues until navigation finishes, even if the
     // attacker dies or the running cooldown expires during the current path.
     if phase == goal_phase::CONTINUE {
         return ai.navigating(mob);
     }
-    if !matches!(phase, goal_phase::CAN_START | goal_phase::START) {
+    if phase == goal_phase::START {
+        if let Some(target) = take_gazelle_destination(mob, PANIC_DESTINATION) {
+            ai.walk_to(mob, target, 1.1);
+        }
+        return false;
+    }
+    if phase != goal_phase::CAN_START {
         return false;
     }
     let Some(state) = panic_state(world, mob) else {
@@ -866,65 +954,39 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             .flatten()
         })
         .flatten();
-    match phase {
-        goal_phase::CAN_START => threat.is_some(),
-        goal_phase::START => {
-            let (Some(threat), Some(view)) = (threat, mob.view()) else {
-                return false;
-            };
-            let [x, y, z] = view.position;
-            if burning(mob) {
-                let origin = Pos {
-                    x: x.floor() as i32,
-                    y: y.floor() as i32,
-                    z: z.floor() as i32,
-                };
-                if let Some(water) = closest_water(origin, |at| {
-                    world.fluid_id(at).is_some_and(|id| {
-                        matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
-                    })
-                }) {
-                    ai.walk_to(
-                        mob,
-                        [f64::from(water.x), f64::from(water.y), f64::from(water.z)],
-                        1.1,
-                    );
-                    return false;
-                }
-            }
-            share_threat(world, mob, state, view.position);
-            let dx = x - threat[0];
-            let dz = z - threat[2];
-            let angle = if dx.hypot(dz) > 0.001 {
-                dz.atan2(dx)
-            } else {
-                random(628) as f64 / 100.
-            };
-            // Use the native walk-target preference within the released away search bounds.
-            let candidates = (0..10).map(|attempt| {
-                let a = angle + (random(201) as f64 - 100.) * std::f64::consts::PI / 200.;
-                let distance = 5. + random(12) as f64;
-                let height = if attempt < 3 {
-                    y
-                } else {
-                    y + random(15) as f64 - 7.
-                };
-                Pos {
-                    x: (x + distance * a.cos()).floor() as i32,
-                    y: height.floor() as i32,
-                    z: (z + distance * a.sin()).floor() as i32,
-                }
-            });
-            if let Some(target) = herd_escape_destination(
-                candidates,
-                |pos| ai.navigation_score(mob, pos),
-                |target| ai.navigation_reaches(mob, target, 0.) == Some(true),
-            ) {
-                ai.walk_to(mob, target, 1.1);
-            }
-            false
-        }
-        _ => false,
+    let (Some(threat), Some(view)) = (threat, mob.view()) else {
+        return false;
+    };
+    let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+    let water = burning(mob)
+        .then(|| {
+            closest_water(Pos { x, y, z }, |at| {
+                world.fluid_id(at).is_some_and(|id| {
+                    matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
+                })
+            })
+        })
+        .flatten();
+    let target = if let Some(water) = water {
+        Some([f64::from(water.x), f64::from(water.y), f64::from(water.z)])
+    } else {
+        share_threat(world, mob, state, view.position);
+        ai.sample_land_pos(mob, 16, 7, Some(threat))
+    };
+    save_gazelle_destination(mob, PANIC_DESTINATION, target)
+}
+
+fn register_structure_or_biome_spawn(
+    mobs: mobs::Mobs,
+    reg: &mut Registry<'_>,
+    spawn: &mobs::Spawn<'_>,
+    structures: Option<&str>,
+) -> Result<(), RegistrationError> {
+    match structures {
+        Some(scope) => mobs::require_structure_mobs()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_spawn(reg, spawn, scope, spawn_rule),
+        None => mobs.add_spawn(reg, spawn, spawn_rule),
     }
 }
 
@@ -973,9 +1035,6 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == bison::KIND {
         return bison::spawn_rule(world, check);
-    }
-    if check.kind == mimicube::KIND {
-        return mimicube::spawn_rule(world, check);
     }
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
@@ -1232,7 +1291,9 @@ impl Mod for AlexsMobs {
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs::require_structure_mobs()?.require_natural_spawns()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::Advancements)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
@@ -1249,7 +1310,9 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_idle_ticks()?;
         ai.require_extension(MobAiExtension::NavigatorSelection)?;
+        ai.require_native_panic_state()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -1261,6 +1324,8 @@ impl Mod for AlexsMobs {
         desert::require()?;
         pack3::require()?;
         insects::require()?;
+        anthill::require()?;
+        anthill_worldgen::require()?;
         feeder::require()?;
         jerboa::require()?;
         triops::require()?;
@@ -1339,6 +1404,9 @@ impl Mod for AlexsMobs {
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = |_| RegistrationError::InvalidDefinition;
+        let entities = entities::require().map_err(missing)?;
+        entities.require_registry_id().map_err(missing)?;
+        entities.require_opaque_data().map_err(missing)?;
         items::require().map_err(missing)?.add_item(
             reg,
             &Item {
@@ -1349,9 +1417,6 @@ impl Mod for AlexsMobs {
             },
         )?;
         let mobs = mobs::require().map_err(missing)?;
-        // shortcut: sheep gives the stock client a passive quadruped carrier and
-        // native float/idle behavior. Exact geometry and breeding need
-        // the custom animal interaction/visual slice.
         mobs.add_mob(
             reg,
             &Mob {
@@ -1365,6 +1430,23 @@ impl Mod for AlexsMobs {
                 ],
             },
         )?;
+        entities::require().map_err(missing)?.mob_geometry(
+            reg,
+            GAZELLE,
+            [0.85, 1.25, 1.0625],
+            false,
+            "",
+        )?;
+        moddedmc_api::effects::require()
+            .map_err(missing)?
+            .mob_sounds(
+                reg,
+                GAZELLE,
+                "",
+                "alexsmobs:gazelle_hurt",
+                "alexsmobs:gazelle_hurt",
+                "minecraft:entity.sheep.step",
+            )?;
         for biome in [
             "#minecraft:is_savanna",
             "terralith:arid_highlands",
@@ -1397,6 +1479,7 @@ impl Mod for AlexsMobs {
         pack3::register(reg)?;
         insects::register(reg)?;
         anthill::register(reg)?;
+        anthill_worldgen::register(reg)?;
         feeder::register(reg)?;
         pack5::register(reg)?;
         jerboa::register(reg)?;
@@ -1420,6 +1503,7 @@ impl Mod for AlexsMobs {
             pack6a::SUNBIRD,
             pack6a::SHARK,
             alligator_snapping_turtle::KIND,
+            pack5::SERPENT,
         ] {
             physics.configure(reg, kind, travel_override)?;
         }
@@ -1485,7 +1569,11 @@ impl Mod for AlexsMobs {
         ] {
             ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
         }
-        for kind in [alligator_snapping_turtle::KIND, pack6a::SHARK] {
+        for kind in [
+            alligator_snapping_turtle::KIND,
+            pack5::ANACONDA,
+            pack6a::SHARK,
+        ] {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
@@ -1500,6 +1588,7 @@ impl Mod for AlexsMobs {
         pack6n_discs::register(reg)?;
         pack6n_items::register(reg)?;
         pack6n_table::register(reg)?;
+        transmutation::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
@@ -1519,6 +1608,7 @@ impl Mod for AlexsMobs {
         brewing::register(reg)?;
         dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
+        vanilla_predators::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
@@ -1634,6 +1724,11 @@ impl Mod for AlexsMobs {
         Ok(())
     }
 
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        pack6n_items::menu_click(&player, action);
+        transmutation::menu_click(player, action);
+    }
+
     fn command(&self, tag: u64, cmd: Command<'_>) -> i32 {
         let (kind, name) = match tag {
             1 => (GAZELLE, "Gazelle"),
@@ -1691,6 +1786,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
         Some(pack6a::SHARK) => pack6a_combat::shark_travel(mob, input),
         Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
+        Some(pack5::SERPENT) => bone_serpent::travel(mob),
         _ => false,
     }
 }
@@ -1746,6 +1842,7 @@ mod tests {
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
             insects::ROACH_FOOD,
+            insects::FLY_ANNOY,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,
@@ -2053,34 +2150,6 @@ mod tests {
         assert_eq!(new_threat.until, 249);
         assert_eq!(new_threat.attacker, 10);
         assert_eq!(new_threat.threat_until, 300);
-    }
-
-    #[test]
-    fn herd_escape_skips_hazards_and_tries_the_next_ranked_path() {
-        let candidates = [1, 4, 3, 2].map(|x| Pos { x, y: 64, z: 0 });
-        let mut probed = Vec::new();
-        let target = herd_escape_destination(
-            candidates,
-            |pos| {
-                Some(moddedmc_api::abi::NavigationScore {
-                    preference: pos.x as f32,
-                    malus: if pos.x == 4 { 8. } else { 0. },
-                })
-            },
-            |target| {
-                probed.push(target[0]);
-                target[0] < 3.
-            },
-        );
-        assert_eq!(probed, [3.5, 2.5]);
-        assert_eq!(target, Some([2.5, 64., 0.5]));
-    }
-
-    #[test]
-    fn gazelle_wander_uses_source_horizontal_and_vertical_ranges() {
-        assert_eq!(gazelle_wander_offset(0, 0, 0), [-25., -7., -25.]);
-        assert_eq!(gazelle_wander_offset(50, 14, 50), [25., 7., 25.]);
-        assert_eq!(gazelle_wander_offset(25, 7, 25), [0.; 3]);
     }
 
     #[test]

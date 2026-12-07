@@ -45,7 +45,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         entities.require_extension(extension)?;
     }
-    moddedmc_api::equipment::require()?.require_living_armor()?;
+    let equipment = moddedmc_api::equipment::require()?;
+    equipment.require_living_armor()?;
+    equipment.require_powder_snow_boot_marker()?;
     Ok(())
 }
 
@@ -666,6 +668,9 @@ fn moose_headgear_components() -> Value {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    moddedmc_api::equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .powder_snow_boot_marker(reg, super::special_recipes::BISON_FUR_MARKER)?;
     let moose = fastnbt::to_bytes(&HashMap::from([
         ("id", string("minecraft:paper")),
         ("components", moose_headgear_components()),
@@ -858,6 +863,9 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item == super::pack6f_extras::ENDOLOCATOR {
         return super::pack6f_extras::use_endolocator(context);
     }
+    if context.item == super::pack6n_items::DICTIONARY {
+        return super::pack6n_items::use_item(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
@@ -885,9 +893,6 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
         0.8 + super::random(10000) as f32 * 0.00004,
     );
     context.cooldown(3);
-    if let Ok(mobs) = mobs::require() {
-        let _ = mobs.award_stat(player, "minecraft:used", MARACA, 1);
-    }
     UseResult::Success
 }
 

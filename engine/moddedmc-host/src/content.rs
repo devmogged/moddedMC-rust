@@ -134,6 +134,8 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_content_block_loot,
     on_active_entity_tick_end,
     set_multipart_model,
+    trigger_bred_entities,
+    set_collision_envelope,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -189,6 +191,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
     bind_lava: bind_lava_fish_bucket,
+    preserve_data: preserve_fish_bucket_data,
 };
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
@@ -294,6 +297,10 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     outline_with_fluids,
     raining_at,
     fall_block_upward,
+    clip_colliders,
+    harvest_beehive,
+    noise_column_top,
+    generation_seed,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1347,33 +1354,15 @@ unsafe extern "C" fn raycast(
     block: *mut Pos,
     entity: *mut i32,
 ) -> i32 {
-    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
     };
-    let [x, y, z] = from.0;
-    let [a, b, c] = to.0;
-    if ![x, y, z, a, b, c]
-        .iter()
-        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
-    {
+    let Some((from, hit)) = trace_colliders(world, from, to) else {
         return -1;
-    }
-    let from = Vector3::new(x, y, z);
-    let to = Vector3::new(a, b, c);
-    if (to - from).length() > 256.0 {
-        return -1;
-    }
-    let hit = world.clip(&ClipContext::new(
-        from,
-        to,
-        ClipBlock::Collider,
-        ClipFluid::None,
-    ));
-    let end = if hit.is_miss { to } else { hit.location };
+    };
     let id = world
-        .ray_trace_entities(from, end)
+        .ray_trace_entities(from, hit.location)
         .into_iter()
         .find(|(candidate, _, _)| {
             candidate.get_entity().entity_id != except && candidate.can_be_hit_by_projectile()
@@ -1391,6 +1380,60 @@ unsafe extern "C" fn raycast(
         *out = crate::native::pos(hit.block_pos);
     }
     1
+}
+
+fn trace_colliders(
+    world: &World,
+    from: abi::Vec3,
+    to: abi::Vec3,
+) -> Option<(Vector3<f64>, pumpkin_world::clip::BlockHitResult)> {
+    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+    let [x, y, z] = from.0;
+    let [a, b, c] = to.0;
+    if ![x, y, z, a, b, c]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
+    {
+        return None;
+    }
+    let from = Vector3::new(x, y, z);
+    let to = Vector3::new(a, b, c);
+    if (to - from).length() > 256.0 {
+        return None;
+    }
+    Some((
+        from,
+        world.clip(&ClipContext::new(
+            from,
+            to,
+            ClipBlock::Collider,
+            ClipFluid::None,
+        )),
+    ))
+}
+
+unsafe extern "C" fn clip_colliders(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: the world and output pointer are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some((_, hit)) = trace_colliders(world, from, to) else {
+        return false;
+    };
+    *out = abi::OutlineHit {
+        location: abi::Vec3([hit.location.x, hit.location.y, hit.location.z]),
+        block: crate::native::pos(hit.block_pos),
+        face: hit.direction as u8,
+        hit: !hit.is_miss,
+        inside: hit.is_inside,
+        tagged: false,
+    };
+    true
 }
 
 unsafe extern "C" fn filtered_outline(
@@ -1906,21 +1949,151 @@ mod landing_tests {
     }
 }
 
-unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
-    // SAFETY: the caller borrows the world for this call.
-    let Some(world) = (unsafe { world(raw) }) else {
-        return -1;
-    };
-    let pos = block_pos(pos);
-    if world.get_block_state_id_if_loaded(&pos).is_none() {
-        return -1;
-    }
-    i32::from(world.is_raining_at(&pos))
-}
-
 unsafe extern "C" fn can_see_sky(raw: WorldRef, pos: Pos) -> bool {
     // SAFETY: the world is borrowed for this call.
     unsafe { world(raw) }.is_some_and(|world| world.can_see_sky(&block_pos(pos)))
+}
+
+unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let position = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&position).is_none() {
+        return -1;
+    }
+    i32::from(world.is_raining_at(&position))
+}
+
+unsafe extern "C" fn noise_column_top(
+    raw: WorldRef,
+    x: i32,
+    z: i32,
+    block: Str,
+    output: *mut i32,
+) -> bool {
+    if !(-30_000_000..=30_000_000).contains(&x)
+        || !(-30_000_000..=30_000_000).contains(&z)
+        || block.len == 0
+        || block.len > 256
+        || block.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the world, key and output are borrowed for this synchronous call.
+    let (Some(world), Some(output), name) =
+        (unsafe { world(raw) }, unsafe { output.as_mut() }, unsafe {
+            block.str()
+        })
+    else {
+        return false;
+    };
+    let Some(block) = name.strip_prefix("minecraft:").and_then(Block::from_name) else {
+        return false;
+    };
+    let Some(height) = world.level.world_gen().noise_column_top(x, z, block) else {
+        return false;
+    };
+    *output = height;
+    true
+}
+
+unsafe extern "C" fn generation_seed(raw: WorldRef, output: *mut u64) -> bool {
+    // SAFETY: the world and output are borrowed for this synchronous call.
+    let (Some(world), Some(output)) = (unsafe { world(raw) }, unsafe { output.as_mut() }) else {
+        return false;
+    };
+    *output = world.level.world_gen().seed();
+    true
+}
+
+unsafe extern "C" fn harvest_beehive(
+    raw: WorldRef,
+    position: Pos,
+    expected: u32,
+    raider: abi::EntityRef,
+    radius: f64,
+    anger_ticks: i32,
+    stay_out_ticks: i32,
+) -> i32 {
+    use pumpkin_core::{
+        block::entities::beehive::BeehiveBlockEntity,
+        entity::{
+            mob::{Mob, neutral::NeutralMob},
+            passive::bee::BeeEntity,
+        },
+        plugin::api::events::entity::entity_target::TargetReason,
+    };
+    use pumpkin_data::block_properties::BeeNestLikeProperties;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+    if !(0.0..=32.0).contains(&radius) || anger_ticks < 0 || stay_out_ticks < 0 {
+        return -1;
+    }
+    // SAFETY: both handles are borrowed synchronously from the mod callback.
+    let (Some(world), Some(raider)) = ((unsafe { world(raw) }).and_then(shared), unsafe {
+        entity(raider)
+    }) else {
+        return -1;
+    };
+    if !ptr::eq(raider.get_entity().world.load().as_ref(), world.as_ref())
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return -1;
+    }
+    let position = block_pos(position);
+    let Some(state) = world
+        .get_block_state_id_if_loaded(&position)
+        .filter(|state| state.as_u32() == expected)
+    else {
+        return -1;
+    };
+    let block = state.to_block();
+    if block.id != Block::BEE_NEST.id && block.id != Block::BEEHIVE.id {
+        return -1;
+    }
+    let mut properties = BeeNestLikeProperties::from_state_id(state);
+    let honey = properties.honey_level;
+    if honey == 0 {
+        return -1;
+    }
+    let Some(block_entity) = world.get_block_entity(&position) else {
+        return -1;
+    };
+    let Some(hive) = block_entity.as_any().downcast_ref::<BeehiveBlockEntity>() else {
+        return -1;
+    };
+    properties.honey_level = 0;
+    let drained = properties.to_state_id(block);
+    if world
+        .set_block_state_if(&position, drained, BlockFlags::NOTIFY_ALL, |current| {
+            current == state
+        })
+        .is_none()
+    {
+        return -1;
+    }
+    hive.release_occupants(&world, drained, true, None);
+    world.update_neighbour_for_output_signal(&position, block);
+    if let Some(target) = world.get_entity_by_id(raider.get_entity().entity_id) {
+        let base = position.to_f64();
+        let bounds = BoundingBox::new(
+            base.add_raw(-radius, -radius, -radius),
+            base.add_raw(radius, radius, radius),
+        );
+        for actor in
+            world.get_entities_of_type_at_box(&bounds, |kind| kind.id == EntityType::BEE.id)
+        {
+            if let Some(bee) = actor.cast_any().downcast_ref::<BeeEntity>() {
+                bee.set_time_to_remain_angry(anger_ticks);
+                bee.set_persistent_anger_target(Some(target.get_entity().entity_uuid));
+                bee.set_mob_target(Some(target.clone()), TargetReason::Angry);
+                bee.cannot_enter_hive_ticks
+                    .store(stay_out_ticks, Ordering::Relaxed);
+            }
+        }
+    }
+    i32::from(honey)
 }
 
 unsafe extern "C" fn raw_brightness(raw: WorldRef, position: Pos, sky_darken: u8) -> i32 {
@@ -1992,6 +2165,7 @@ pub struct Registration {
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    land: Option<abi::BlockLandFn>,
     landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
@@ -2010,6 +2184,7 @@ pub struct ItemRegistration {
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     removed_components: Vec<DataComponent>,
     bucket_mob: Option<String>,
+    bucket_data: Option<FishBucketData>,
     fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
@@ -2017,6 +2192,7 @@ pub struct ItemRegistration {
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
 }
 
@@ -2041,6 +2217,7 @@ pub struct RegisteredState {
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
     collision_callback: Option<abi::ContentCollisionShape>,
+    collision_envelope: Option<pumpkin_util::math::boundingbox::BoundingBox>,
     pub(crate) visual: content_pack::StateAssets,
 }
 
@@ -2149,6 +2326,7 @@ struct RuntimeBlock {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    land: Option<abi::BlockLandFn>,
     landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
 }
@@ -2545,6 +2723,37 @@ unsafe extern "C" fn set_state_shapes(
     code::OK
 }
 
+unsafe extern "C" fn set_collision_envelope(
+    reg: Reg,
+    selector: Str,
+    envelope: *const abi::CollisionBox,
+) -> i32 {
+    // SAFETY: the registry, selector and envelope are borrowed for registration.
+    let (staging, selector, Some(envelope)) = (
+        unsafe { native::staging(reg) },
+        unsafe { selector.str() },
+        unsafe { envelope.as_ref() },
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staged_exact_state(&mut staging.content, selector) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.collision_callback.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if state.collision_envelope.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Some(envelope) =
+        fractional_shape(std::slice::from_ref(envelope)).and_then(|mut bounds| bounds.pop())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    state.collision_envelope = Some(envelope);
+    code::OK
+}
+
 fn entity_collision_shape(
     world: &World,
     position: BlockPos,
@@ -2648,6 +2857,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             shape,
             outline_shape: None,
             collision_callback: None,
+            collision_envelope: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
@@ -2704,6 +2914,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sound_profile: None,
         landing_damage_multiplier: None,
         step: None,
+        land: None,
         landing_bounce: None,
         allows_sneak_use: false,
         fire: None,
@@ -3172,6 +3383,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     on_piston_block_entity_policy,
     on_piston_connection_policy,
     set_falling_with_entity,
+    on_land,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -3187,6 +3399,22 @@ unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i
         return code::DUPLICATE_ID;
     }
     block.step = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_land(reg: Reg, id: Str, callback: abi::BlockLandFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.land.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.land = Some(callback);
     code::OK
 }
 
@@ -4338,6 +4566,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         components: Vec::new(),
         removed_components: Vec::new(),
         bucket_mob: None,
+        bucket_data: None,
         fluid_pair: None,
         egg_mob: None,
         arrow: None,
@@ -4345,8 +4574,34 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         ranged: None,
         dispense: None,
         item_tick: None,
+        mining_overflow: None,
         gauge: None,
     });
+    code::OK
+}
+
+pub static MINING_OVERFLOW: abi::MiningOverflowV1 = abi::MiningOverflowV1 {
+    size: size_of::<abi::MiningOverflowV1>(),
+    register: register_mining_overflow,
+};
+
+unsafe extern "C" fn register_mining_overflow(reg: Reg, item: Str, slots: u8) -> i32 {
+    if !(1..=54).contains(&slots) || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and item are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.mining_overflow.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.mining_overflow = Some(slots);
     code::OK
 }
 
@@ -4789,6 +5044,45 @@ unsafe extern "C" fn bind_lava_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32
     unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::LAVA_BUCKET) }
 }
 
+unsafe extern "C" fn preserve_fish_bucket_data(
+    reg: Reg,
+    item: Str,
+    key: Str,
+    restore: unsafe extern "C" fn(abi::EntityRef, Str),
+) -> i32 {
+    // SAFETY: the host owns staging and borrows both identifiers for the call.
+    let (staging, item, key) = unsafe { (native::staging(reg), item.str(), key.str()) };
+    let Some((namespace, path)) = key.split_once(':') else {
+        return code::INVALID_DEFINITION;
+    };
+    if namespace.is_empty()
+        || path.is_empty()
+        || key.len() > 128
+        || !namespace.chars().all(crate::ns_char)
+        || !path.chars().all(|c| crate::ns_char(c) || c == '/')
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging.content_items.iter_mut().find(|entry| {
+        entry.id == item
+            && entry
+                .bucket_mob
+                .as_deref()
+                .and_then(|mob| mob.split_once(':'))
+                .is_some_and(|(mob_namespace, _)| mob_namespace == namespace)
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.bucket_data.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.bucket_data = Some(FishBucketData {
+        key: key.to_owned(),
+        restore,
+    });
+    code::OK
+}
+
 unsafe fn bind_fish_bucket_with_carrier(reg: Reg, item: Str, mob: Str, carrier: &Item) -> i32 {
     // SAFETY: the host owns staging and the identifiers are borrowed for this call.
     let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
@@ -5116,6 +5410,12 @@ fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
 struct FishBucketRegistry {
     by_mob: HashMap<String, &'static Item>,
     by_item: HashMap<u16, (String, bool)>,
+    data: HashMap<u16, FishBucketData>,
+}
+
+struct FishBucketData {
+    key: String,
+    restore: unsafe extern "C" fn(abi::EntityRef, Str),
 }
 
 impl CustomFishBuckets for FishBucketRegistry {
@@ -5129,6 +5429,29 @@ impl CustomFishBuckets for FishBucketRegistry {
 
     fn is_lava(&self, item: &Item) -> bool {
         self.by_item.get(&item.id).is_some_and(|(_, lava)| *lava)
+    }
+
+    fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
+        let data = self.data.get(&item.id)?;
+        lock(&mob.get_entity().custom_data)
+            .get_compound(&data.key)
+            .cloned()
+    }
+
+    fn restore_state(&self, mob: &dyn EntityBase, item: &Item, state: &NbtCompound) {
+        let Some(data) = self.data.get(&item.id) else {
+            return;
+        };
+        if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
+            lock(&mob.get_entity().custom_data).put_compound(&data.key, state.clone());
+            // SAFETY: the mob reference and registered key are borrowed for this callback.
+            unsafe {
+                (data.restore)(
+                    (&raw const mob).cast_mut().cast(),
+                    Str::from(data.key.as_str()),
+                );
+            };
+        }
     }
 
     fn create(
@@ -5208,16 +5531,21 @@ fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
-fn install_fish_buckets(bindings: Vec<(String, String, bool)>) -> io::Result<()> {
+fn install_fish_buckets(
+    bindings: Vec<(String, String, bool, Option<FishBucketData>)>,
+) -> io::Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
     let mut buckets = FishBucketRegistry::default();
-    for (item, mob, lava) in bindings {
+    for (item, mob, lava, data) in bindings {
         let item = Item::from_registry_key(&item)
             .ok_or_else(|| io::Error::other("fish bucket missing after registration"))?;
         buckets.by_mob.insert(mob.clone(), item);
         buckets.by_item.insert(item.id, (mob, lava));
+        if let Some(data) = data {
+            buckets.data.insert(item.id, data);
+        }
     }
     if !install_custom_fish_buckets(Box::new(buckets)) {
         return Err(io::Error::other("fish bucket hooks already installed"));
@@ -6216,6 +6544,9 @@ fn open_registry(
             if let Some(outline) = &definition.outline_shape {
                 registry.set_outline_shape(state.id, outline.clone())?;
             }
+            if let Some(envelope) = &definition.collision_envelope {
+                registry.include_collision_envelope(envelope);
+            }
         }
         if let Some(ids) = &block.copper_ids {
             registry.add_copper_family(ids.each_ref().map(String::as_str))?;
@@ -6333,9 +6664,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let fish_buckets: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
-            item.bucket_mob
-                .take()
-                .map(|mob| (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET))
+            item.bucket_mob.take().map(|mob| {
+                (
+                    item.id.clone(),
+                    mob,
+                    item.carrier == &Item::LAVA_BUCKET,
+                    item.bucket_data.take(),
+                )
+            })
         })
         .collect();
     let spawn_eggs = items
@@ -6365,6 +6701,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let item_ticks: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| item.item_tick.take().map(|hook| (item.id.clone(), hook)))
+        .collect();
+    let mining_overflow: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| {
+            item.mining_overflow
+                .take()
+                .map(|slots| (item.id.clone(), slots))
+        })
         .collect();
     let (item_definitions, item_assets) = split_items(items);
     let fluids: Vec<_> = fluid_identities
@@ -6479,6 +6823,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
+                land: block.land,
                 landing_bounce: block.landing_bounce,
                 allows_sneak_use: block.allows_sneak_use,
             },
@@ -6516,6 +6861,17 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         return Err(io::Error::other(
             "invalid or repeated ranged item registration",
         ));
+    }
+    let mining_overflow = mining_overflow
+        .into_iter()
+        .map(|(id, slots)| {
+            Item::from_registry_key(&id)
+                .map(|item| (item.id, slots))
+                .ok_or_else(|| io::Error::other("mining overflow item missing after registration"))
+        })
+        .collect::<io::Result<BTreeMap<_, _>>>()?;
+    if !pumpkin_core::entity::player::mining_overflow::install(mining_overflow) {
+        return Err(io::Error::other("repeated mining overflow registration"));
     }
     runtime.item_owners = owners
         .into_iter()
@@ -6805,12 +7161,12 @@ unsafe extern "C" fn convert_populated(
     if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
         return -1;
     }
-    // SAFETY: the owner string pointer and length were checked above.
-    let owner_name = unsafe { owner.str() };
-    let Some(owner) = conversion_owner(runtime, owner_name) else {
+    // SAFETY: the borrowed owner descriptor has a checked pointer and length.
+    let owner = unsafe { owner.str() };
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return -1;
     };
-    // SAFETY: a non-null bounds pointer borrows a readable pair for the call.
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let positions = if let Some((lo, hi)) = bounds
         && lo == hi
@@ -6821,17 +7177,17 @@ unsafe extern "C" fn convert_populated(
     };
     let count = positions
         .into_iter()
-        .filter(|pos| populated_at(world, owner, *pos, callback))
+        .filter(|pos| populated_at(world, owner_index, *pos, callback))
         .count();
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
-fn conversion_owner(runtime: &Runtime, id: &str) -> Option<usize> {
+fn conversion_owner(runtime: &Runtime, owner: &str) -> Option<usize> {
     runtime
         .conversion
         .keys()
         .copied()
-        .find(|&owner| crate::module(owner).is_some_and(|module| module.id == id))
+        .find(|&index| crate::module(index).is_some_and(|native| native.id == owner))
 }
 
 fn populated_at(
@@ -6884,23 +7240,23 @@ unsafe extern "C" fn queue_populated(
         return false;
     }
     // SAFETY: both descriptors are checked or nullable and copied for the job.
-    let owner_name = unsafe { owner.str() };
-    let Some(owner) = conversion_owner(runtime, owner_name) else {
+    let owner = unsafe { owner.str() };
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return false;
     };
-    // SAFETY: the optional bounds are borrowed through this call and then copied.
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let Ok(permit) = JOB.try_acquire() else {
         return false;
     };
-    let owner_name = owner_name.to_owned();
+    let owner_name = owner.to_owned();
     let stop = server.stop_token.clone();
     server.spawn_task(async move {
         let _permit = permit;
         let mut converted = 0usize;
         for pos in container_conversion::loaded_positions(&world, bounds) {
             if stop.is_cancelled() { return; }
-            converted += usize::from(populated_at(&world, owner, pos, callback));
+            converted += usize::from(populated_at(&world, owner_index, pos, callback));
             tokio::task::yield_now().await;
         }
         let chunks = match world.level.saved_chunk_positions().await {
@@ -6918,10 +7274,13 @@ unsafe extern "C" fn queue_populated(
             }) {
                 continue;
             }
-            let positions = match world.level.read_chunk_snapshot(chunk, |data, _| {
-                container_conversion::saved_populated_positions(data, bounds)
+            let (positions, needs_neighbors) = match world.level.read_chunk_snapshot(chunk, |data, _| {
+                (
+                    container_conversion::saved_populated_positions(data, bounds),
+                    data.has_pending_post_processing(),
+                )
             }).await {
-                Ok(Some(positions)) if !positions.is_empty() => positions,
+                Ok(Some((positions, needs_neighbors))) if !positions.is_empty() => (positions, needs_neighbors),
                 Ok(_) => continue,
                 Err(error) => {
                     tracing::warn!(owner = %owner_name, ?chunk, %error, "skipping unavailable container conversion chunk");
@@ -6929,6 +7288,20 @@ unsafe extern "C" fn queue_populated(
                 }
             };
             let _ticket = world.chunk_load_ticket(chunk, false);
+            // Generation post-processing waits for a full 3-by-3 neighborhood.
+            let mut neighbor_tickets = Vec::new();
+            if needs_neighbors {
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        if (dx, dz) != (0, 0) {
+                            neighbor_tickets.push(world.chunk_load_ticket(
+                                Vector2::new(chunk.x + dx, chunk.y + dz),
+                                false,
+                            ));
+                        }
+                    }
+                }
+            }
             let ready = async {
                 while !world.level.read_chunk_sync(&chunk, |chunk| !chunk.has_pending_post_processing()).unwrap_or(false) {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -6936,13 +7309,17 @@ unsafe extern "C" fn queue_populated(
             };
             tokio::select! {
                 () = stop.cancelled() => return,
-                result = tokio::time::timeout(std::time::Duration::from_secs(4), ready) => {
-                    if result.is_err() { continue; }
+                result = tokio::time::timeout(std::time::Duration::from_secs(20), ready) => {
+                    if result.is_err() {
+                        tracing::warn!(owner = %owner_name, ?chunk, "populated container conversion chunk did not become ready");
+                        continue;
+                    }
                 }
             }
             for pos in positions {
-                converted += usize::from(populated_at(&world, owner, pos, callback));
+                converted += usize::from(populated_at(&world, owner_index, pos, callback));
             }
+            drop(neighbor_tickets);
             tokio::task::yield_now().await;
         }
         tracing::info!(owner = %owner_name, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
@@ -7277,7 +7654,21 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        let multiplier = runtime_block(args.block.id).and_then(|block| {
+        let block = runtime_block(args.block.id);
+        if let Some(callback) = block.and_then(|block| block.land) {
+            let entity = args.entity;
+            // SAFETY: the world and entity are borrowed for this synchronous callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(args.position),
+                    args.state_id.as_u32(),
+                    ptr::from_ref(&entity).cast(),
+                    args.fall_distance,
+                );
+            }
+        }
+        let multiplier = block.and_then(|block| {
             if block.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
                 None
             } else {
@@ -10842,6 +11233,14 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     notify_arrow_hit: crate::entities::notify_arrow_hit,
     is_simulated_player: crate::entities::is_simulated_player,
     launch_from_vehicle: crate::entities::launch_from_vehicle,
+    item_frame: crate::entities::item_frame,
+    damage_blocking_item: crate::entities::damage_blocking_item,
+    registry_id: entity_registry_id,
+    opaque_data: crate::entities::opaque_data,
+    set_opaque_data: crate::entities::set_opaque_data,
+    set_mob_dimensions: crate::mobs::set_mob_dimensions,
+    fluid_depths: entity_fluid_depths,
+    previous_yaw: crate::entities::previous_yaw,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -10891,6 +11290,30 @@ unsafe extern "C" fn trigger_bred_animals(
         partner_type: partner.to_owned(),
         child_type: (!child.is_empty()).then(|| child.to_owned()),
     });
+    true
+}
+
+unsafe extern "C" fn trigger_bred_entities(
+    player: abi::EntityRef,
+    parent: abi::EntityRef,
+    partner: abi::EntityRef,
+    child: abi::EntityRef,
+) -> bool {
+    // SAFETY: all non-null handles are borrowed for the duration of the call.
+    let (Some(player), Some(parent), Some(partner), child_entity) = (unsafe {
+        (
+            entity(player).and_then(EntityBase::get_player),
+            entity(parent),
+            entity(partner),
+            entity(child),
+        )
+    }) else {
+        return false;
+    };
+    if !child.is_null() && child_entity.is_none() {
+        return false;
+    }
+    player.trigger_bred_animals(parent, partner, child_entity);
     true
 }
 
@@ -11009,6 +11432,16 @@ unsafe extern "C" fn trace_motion(
     }
 }
 
+unsafe extern "C" fn entity_fluid_depths(raw: abi::EntityRef, out: *mut [f64; 2]) -> bool {
+    // SAFETY: the entity and output are borrowed for the synchronous call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let entity = base.get_entity();
+    *out = [entity.water_height.load(), entity.lava_height.load()];
+    true
+}
+
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -11028,6 +11461,38 @@ unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
     // SAFETY: the entity is live for the callback.
     let name =
         unsafe { entity(raw) }.map_or("", |base| base.get_entity().entity_type.resource_name);
+    Str::new(name.as_bytes())
+}
+
+unsafe extern "C" fn entity_registry_id(raw: abi::EntityRef) -> Str {
+    use pumpkin_data::entity::EntityType;
+    use std::sync::LazyLock;
+    static VANILLA_IDS: LazyLock<Vec<String>> = LazyLock::new(|| {
+        let slots = EntityType::ALL
+            .iter()
+            .map(|kind| usize::from(kind.id))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut ids = vec![String::new(); slots];
+        for kind in EntityType::ALL {
+            ids[usize::from(kind.id)] = format!("minecraft:{}", kind.resource_name);
+        }
+        ids
+    });
+    // SAFETY: the entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return Str::EMPTY;
+    };
+    let kind = base.get_entity().entity_type;
+    let name = if kind.resource_name.contains(':') {
+        kind.resource_name
+    } else {
+        VANILLA_IDS
+            .get(usize::from(kind.id))
+            .filter(|key| !key.is_empty())
+            .map_or(kind.resource_name, String::as_str)
+    };
     Str::new(name.as_bytes())
 }
 
@@ -11738,11 +12203,11 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11941,12 +12406,12 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
@@ -13024,6 +13489,7 @@ mod tests {
                     shape: Vec::new(),
                     outline_shape: None,
                     collision_callback: None,
+                    collision_envelope: None,
                     face_support: None,
                     connections: None,
                     predicates: None,
@@ -13072,6 +13538,7 @@ mod tests {
             fire: None,
             landing_damage_multiplier: None,
             step: None,
+            land: None,
             landing_bounce: None,
             allows_sneak_use: false,
             native_placement: None,
@@ -13254,6 +13721,7 @@ mod tests {
         use pumpkin_util::{math::vector3::Vector3, world_seed::Seed};
         use pumpkin_world::{level::Level, world_info::LevelData};
         use std::sync::{Arc, Weak};
+        let position = super::block_pos(moddedmc_api::Pos { x: 0, y: 63, z: 0 });
 
         let folder =
             std::env::temp_dir().join(format!("moddedmc-landing-{}", uuid::Uuid::new_v4()));
@@ -13281,6 +13749,8 @@ mod tests {
                 OnLandedUponArgs {
                     world: &world,
                     block: &Block::STONE,
+                    position,
+                    state_id: Block::STONE.default_state.id,
                     fall_distance: distance,
                     entity: &entity,
                 },
@@ -13310,9 +13780,14 @@ mod tests {
                 Vector3::new(0.5, 64.0, 0.5),
                 &EntityType::ZOMBIE,
             ));
-            world
-                .block_registry
-                .on_landed_upon(block, &world, 13.0, &entity);
+            world.block_registry.on_landed_upon(OnLandedUponArgs {
+                world: &world,
+                block,
+                position,
+                state_id: block.default_state.id,
+                fall_distance: 13.0,
+                entity: &entity,
+            });
             assert!((entity.last_damage_taken.load() - expected).abs() < f32::EPSILON);
         }
         world.level.shutdown().await;
@@ -13382,6 +13857,7 @@ mod tests {
             shape: Vec::new(),
             outline_shape: None,
             collision_callback: None,
+            collision_envelope: None,
             visual: crate::content_pack::StateAssets {
                 model: format!("test:block/cube_{index}"),
                 rotating_model: if index.is_multiple_of(2) {
@@ -13441,6 +13917,7 @@ mod tests {
             sound_profile: None,
             landing_damage_multiplier: None,
             step: None,
+            land: None,
             landing_bounce: None,
             allows_sneak_use: false,
             fire: None,

@@ -242,7 +242,7 @@ fn pickable(m: mobs::Mobs, entity: Entity<'_>) -> bool {
     // shortcut: the host exposes attackability for living entities, but not
     // a general pickability predicate. Include the known pickable vanilla
     // nonliving entities; native interaction actors are deliberately excluded.
-    let kind = entity.type_id();
+    let kind = entity.registry_id();
     entity.is_attackable() == Some(true)
         || kind.ends_with("_boat")
         || kind.ends_with("_raft")

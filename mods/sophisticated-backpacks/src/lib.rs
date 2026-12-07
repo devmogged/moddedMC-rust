@@ -1010,8 +1010,8 @@ impl Store {
         }
         let id = self.next_id()?;
         let mut bag = Bag::new(tier);
-        let carrier = mob_backpacks::bind(raw, &mut bag)?;
-        let replacement = with_new_identity(&carrier, id)?;
+        mob_backpacks::bind(raw, &mut bag)?;
+        let replacement = with_new_identity(raw, id)?;
         if self.reserve(tier)? != id {
             return None;
         }
@@ -1319,6 +1319,96 @@ enum Destination {
     StoneTake(processing::OutputTarget),
     StoneRefill,
 }
+fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
+    let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
+        return;
+    };
+    let (Some(host), Some(index), Some(&key)) =
+        (HOST.get(), processing::anvil_index(ctx.page), KEY.get())
+    else {
+        return;
+    };
+    if !processing::valid_anvil_name(name) {
+        return;
+    }
+    host.entities
+        .with_entity(world, ctx.owner.entity, |entity| {
+            if !ctx.owner.matches(entity) || !active(ctx) || !authorized_context(world, entity, ctx)
+            {
+                return None;
+            }
+            let snapshot = host.transfers.snapshot(entity)?;
+            let _lock = STORE_LOCK.try_lock().ok()?;
+            let before = host.transfers.read(world, key)??;
+            let mut store = Store::decode(&before)?;
+            if !store.valid_context(ctx) || !active(ctx) {
+                return None;
+            }
+            let raw = store.recipe_upgrade_mut(ctx, index)?;
+            let mut state = processing::Anvil::decode(raw)?;
+            state.slots[0].as_ref()?;
+            if state.name.as_deref() == Some(name) {
+                return None;
+            }
+            state.name = Some(name.to_owned());
+            *raw = state.encode(raw)?;
+            let applied = if let Some(session) = ctx.placed {
+                let (id, tier) = ctx.root();
+                let placement = store.placed.get(&id)?;
+                let cell = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    id,
+                    tier,
+                    placement.position,
+                )?;
+                if !placed_transfer::live_session(world, &store, id, tier, session) {
+                    return None;
+                }
+                let [x, y, z] = placement.position;
+                world.compare_entity_archive(
+                    moddedmc_api::Pos { x, y, z },
+                    &cell,
+                    &cell.nbt,
+                    moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(&before),
+                        replacement: &store.encode()?,
+                    },
+                )
+            } else {
+                if !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+                    || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == ctx.root().0)
+                {
+                    return None;
+                }
+                transfers::commit(
+                    world,
+                    entity,
+                    host,
+                    key,
+                    Some(&before),
+                    &store,
+                    &snapshot,
+                    &snapshot.slots,
+                    None,
+                    None,
+                )?
+            };
+            if applied {
+                queue(
+                    world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(ctx.page),
+                    },
+                );
+            }
+            Some(())
+        });
+}
+
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) => placed_page_supported(page),
@@ -2108,29 +2198,13 @@ fn changed(mut event: ManagedChange<'_>) {
         let snapshot = bag.clone();
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
-            && event.change.commit(key, &bytes)
+            && event.change.commit_experience(key, &bytes, xp)
+            && let Ok(mut views) = ACTIVE.lock()
+            && let Some(view) = views.get_mut(&ctx.root().0)
+            && view.context == ctx
         {
-            if let Ok(mut views) = ACTIVE.lock()
-                && let Some(view) = views.get_mut(&ctx.root().0)
-                && view.context == ctx
-            {
-                view.bag = Some(snapshot);
-                view.projection[..3].clone_from_slice(&slots);
-            }
-            drop(_lock);
-            if xp > 0
-                && let Some(host) = HOST.get()
-            {
-                host.entities
-                    .with_entity(world, ctx.owner.entity, |entity| {
-                        if ctx.owner.matches(entity)
-                            && let Some(player) = entity.as_player()
-                        {
-                            let p = player.position();
-                            let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
-                        }
-                    });
-            }
+            view.bag = Some(snapshot);
+            view.projection[..3].clone_from_slice(&slots);
         }
         return;
     }
@@ -2418,10 +2492,15 @@ fn changed(mut event: ManagedChange<'_>) {
         && ctx.link.is_none()
         && (processing::filtered_void(&mut trial)
             | processing::automatic_compaction(world, &mut trial));
+    let upgrades_changed = ctx.page == UPGRADES
+        && before
+            .iter()
+            .zip(&slots)
+            .any(|(old, new)| !same_stack(old, new));
     if let Some(bytes) = store.encode()
         && event.change.commit(key, &bytes)
     {
-        if auto || (ctx.page == UPGRADES && ctx.infinity != snapshot.infinity()) {
+        if auto || upgrades_changed {
             queue(
                 world,
                 ctx.owner,
@@ -4459,6 +4538,14 @@ fn open(
                 ..Default::default()
             },
         );
+        if let (Some(screen), Some(anvil)) = (screen, &anvil_state) {
+            moddedmc_api::native_screen::text_input(
+                &player,
+                screen,
+                anvil.name.as_deref().unwrap_or_default(),
+                rename_from_screen,
+            );
+        }
         if let Ok(mut active) = ACTIVE.lock()
             && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
         {
@@ -5511,7 +5598,7 @@ fn exclusive_linked_cooking_view(
                     && store
                         .bags
                         .get(&link.canonical)
-                        .is_some_and(processing::native_cooking_view)))
+                        .is_some_and(|bag| processing::cooking_upgrade(bag).is_some())))
     }) && matching.next().is_none()
 }
 
@@ -5741,8 +5828,9 @@ fn tick_cooking(
         }
         true
     };
-    let native_projection = processing::cooking_page_kind(context.page).is_some()
-        || (native_view && context.page != UPGRADES);
+    let storage_page = context.page < UPGRADES || context.page == processing::PAGE;
+    let wide_projection = storage_page && (linked.is_some() || !native_view);
+    let native_projection = storage_page || processing::cooking_page_kind(context.page).is_some();
     let committed = if native_projection && let Some(projection) = &projection {
         let Some(&kind) = KIND.get() else { return 0 };
         let ctx = context;
@@ -5760,8 +5848,20 @@ fn tick_cooking(
         if processing::cooking_page_kind(ctx.page).is_some() {
             access[2].insert = false;
         }
-        host.menus
-            .mutate(world, kind, ctx.menu, &access, projection, persist)
+        if wide_projection {
+            host.menus.mutate_wide(
+                world,
+                kind,
+                ctx.menu,
+                &access,
+                projection,
+                &[0; SLOTS],
+                persist,
+            )
+        } else {
+            host.menus
+                .mutate(world, kind, ctx.menu, &access, projection, persist)
+        }
     } else {
         persist()
     };
@@ -6906,7 +7006,7 @@ impl Mod for Backpacks {
                 reg,
                 "sophisticatedbackpacks:capture_mob",
                 "key.sophisticatedbackpacks.capture_mob",
-                "key.keyboard.c",
+                "key.keyboard.unknown",
                 player_actions::ACTION_PRESSED,
                 key_action,
             )?;
@@ -6926,7 +7026,7 @@ impl Mod for Backpacks {
             reg,
             "sophisticatedbackpacks:inventory_interaction",
             "key.sophisticatedbackpacks.inventory_interaction",
-            "key.keyboard.unknown",
+            "key.keyboard.c",
             player_actions::ACTION_PRESSED,
             key_action,
         )?;

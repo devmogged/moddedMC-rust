@@ -129,6 +129,12 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
+cases are covered by [PackCacheTest](../companion/src/test/java/dev/moddedmc/companion/PackCacheTest.java)
+and [ActionKeyMappingsTest](../companion/src/test/java/dev/moddedmc/companion/ActionKeyMappingsTest.java).
+They check eviction with active packs, abandoned-download cleanup, removal
+of old server bindings, and preference restoration on reconnect.
+
 ## Vanilla boat acceleration (version 1)
 
 The play channel `moddedmc:boat_acceleration` sends 25 bytes. It carries the
@@ -785,3 +791,25 @@ every action. Scroll detents use the same action rate limit as key presses.
 The chase and sight camera modes show a fading control guide with the
 player's actual key names. The sight mode hides first-person hands while
 aiming.
+
+## Patterned cloth on item displays
+
+A banner display can carry `moddedmc:patterned_cloth` in the item's
+`minecraft:custom_data`. The stored banner's color and patterns supply the
+textures. Omit `stage` for a staff flag. `wind` is an integer from 0 to 20
+and `rain` is a boolean. The companion bends the flag along connected strips
+and the display transform controls its heading. `stage` from 1 to 4 exposes
+that many rows of a curved sail banner. Both faces retain their pattern UVs.
+Without the metadata, the display uses the usual banner item renderer.
+
+A rig descriptor can also supply a `cloth` object. Set `model` in the banner
+display's metadata to its namespaced ID. The definition has `version: 1`,
+an `id` relative to the descriptor's namespace, a `y_offset` in blocks, and
+ordered `parts`. Part `parent` is an earlier array index or `-1` for the root.
+An `offset` uses model pixels and a `rotation` uses radians in Z-Y-X order.
+A part can add a `strip` with its plane axis, rectangle in model pixels,
+normalized banner UV origin and first visible reefing stage. Staff parts can
+set `wind_pivot` to apply `wind_yaw` from the display metadata in degrees, and
+`bend_weight` to apply a share of the flag wave. The display uses the ship
+rig's heading and position. An unavailable cloth model uses the ordinary
+banner item renderer.

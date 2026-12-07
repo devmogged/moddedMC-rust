@@ -12,7 +12,9 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
-    interaction::{self, BlockUseResult, MobHandTransaction, UseBlock, UseMob, UseResult},
+    interaction::{
+        self, BlockUseResult, MobHandEquipmentEdit, MobHandTransaction, UseBlock, UseMob, UseResult,
+    },
     mob_replacement::{self, MobReplacement},
     mobs::{self, MobStorage},
     native_entity::PayloadEdit,
@@ -388,7 +390,9 @@ static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
-    let _ = MOB_HAND.set(interaction::require_mob_hand_transaction()?);
+    let hands = interaction::require_mob_hand_transaction()?;
+    hands.require_entity_edits()?;
+    let _ = MOB_HAND.set(hands);
     let _ = MOB_REPLACEMENT.set(mob_replacement::require()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
@@ -539,7 +543,9 @@ pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
         return false;
     };
     if count == 1 {
-        state.spare_equipment.remove(index);
+        if crate::inventory::take_supply_stack(state, index).is_none() {
+            return false;
+        }
     } else {
         let Some(left) = crate::model::with_stack_count(item, count - 1) else {
             return false;
@@ -570,8 +576,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             .unwrap_or(0)
     };
     if slot >= 2 {
-        let next_stats = crate::model::armor_piece(&next, slot);
-        let old_stats = crate::model::armor_piece(&old, slot);
+        let next_stats = ai::spare_armor_attributes(candidate, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&next, slot));
+        let old_stats = ai::spare_armor_attributes(current, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&old, slot));
         if next_stats != old_stats {
             return next_stats > old_stats;
         }
@@ -584,8 +592,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             return true;
         }
         if (next_sword && (old_sword || old_axe)) || (next_axe && old_axe) {
-            let next_damage = Recruit::weapon_damage_for(&next);
-            let old_damage = Recruit::weapon_damage_for(&old);
+            let next_damage = ai::spare_attack_damage(candidate)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&next)));
+            let old_damage = ai::spare_attack_damage(current)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&old)));
             if next_damage != old_damage {
                 return next_damage > old_damage;
             }
@@ -1028,11 +1038,41 @@ fn equip(
         return UseResult::Success;
     }
     let previous = state.equipment[slot].replace(item);
-    if !commit_hand(ctx, expected, &state, 1, previous.as_deref(), None) {
+    let equipped = if slot < 2 {
+        let main_hand = slot == 0;
+        let native_before = crate::shield::held_stack(mob, main_hand).unwrap_or_default();
+        let Some(after) = reduced_stack(&bytes, ctx.stack.count(), u32::from(!ctx.creative)) else {
+            return UseResult::Fail;
+        };
+        MOB_HAND.get().is_some_and(|transaction| {
+            transaction.compare_entity(
+                ctx,
+                StackEdit {
+                    expected: &bytes,
+                    replacement: &after,
+                },
+                PayloadEdit {
+                    expected,
+                    replacement: &state.encode(),
+                },
+                previous.as_deref(),
+                Some(MobHandEquipmentEdit {
+                    main_hand,
+                    suppress_drop: true,
+                    stack: StackEdit {
+                        expected: &native_before,
+                        replacement: state.equipment[slot].as_deref().unwrap_or_default(),
+                    },
+                }),
+            )
+        })
+    } else {
+        commit_hand(ctx, expected, &state, 1, previous.as_deref(), None)
+    };
+    if !equipped {
         return UseResult::Fail;
     }
     let _ = sync_equipment_attributes(mob, &state);
-    crate::shield::sync_main_hand(mob, &state, false);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success
@@ -1762,7 +1802,7 @@ pub(crate) fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3]
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
@@ -1784,7 +1824,7 @@ pub(crate) fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     // The explicit destination uses Java follow state 3, not state 2
     // (which captures the recruit's own current position).
@@ -1856,6 +1896,7 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
         let _ = ai.set_target(world, mob, None);
+        let _ = ai.clear_retaliation(mob);
     }
 }
 
@@ -2196,7 +2237,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.order = Order::Return;
             state.move_target = None;
@@ -2217,7 +2258,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.anchor = at;
             state.order = Order::HoldHere;
@@ -2622,8 +2663,10 @@ pub(crate) fn set_formation_post(
     anchor: [f64; 3],
     follow: bool,
     index: Option<u16>,
+    hold: bool,
 ) {
     if follow {
+        state.clear_formation();
         state.route = None;
         state.move_target = None;
         state.order = Order::Follow;
@@ -2631,6 +2674,7 @@ pub(crate) fn set_formation_post(
         state.target_order = None;
     } else {
         set_hold_post(state, anchor);
+        state.hold_formation = hold;
     }
     if index.is_some() {
         state.formation_index = index;
@@ -2817,6 +2861,7 @@ pub(crate) fn formation_command(
                     follow,
                     index: remembers.then(|| u16::try_from(index).ok()).flatten(),
                     face: (mode == FormationMode::Face).then_some(view.yaw),
+                    hold: mode == FormationMode::Hold,
                 };
                 let Some(id) = id else {
                     deferred.push((uuid, order));

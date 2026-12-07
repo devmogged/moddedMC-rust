@@ -2,44 +2,57 @@
 mods target\mods\lootr.mmc
 start
 expect moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1020 299 1020 1031 299 1030 minecraft:stone
+cmd fill 1020 300 1020 1031 305 1030 minecraft:air
+cmd setblock 1025 300 1025 lootr:shulker_box[facing=east]
+cmd setblock 1026 300 1025 minecraft:stone
 botstart alice
-wait 3
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 300 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd gamemode survival alice
-cmd tp alice 1025.5 100 1023.5
-wait 3
-cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
-cmd fill 1020 100 1020 1031 105 1030 minecraft:air
-cmd setblock 1025 100 1025 lootr:shulker_box[facing=east]
-cmd setblock 1026 100 1025 minecraft:stone
 cmd item replace entity alice hotbar.0 with minecraft:diamond 1
 wait 0.5
-bot use 1025 100 1025 north
+bot use 1025 300 1025 north
 wait 0.5
 bot expect slot 36 minecraft:diamond 1
 wait 0.5
 expect expect inventory ok slot 36 diamond 1
 # The denied open must not claim the then-empty container.
-cmd setblock 1026 100 1025 minecraft:air
-cmd setblock 1025 101 1025 minecraft:stone
-cmd data merge block 1025 100 1025 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+cmd setblock 1026 300 1025 minecraft:air
+cmd setblock 1025 301 1025 minecraft:stone
+cmd data merge block 1025 300 1025 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+cmd summon minecraft:pig 1026.46 300 1025.5 {NoAI:1b,NoGravity:1b,Tags:["lid_witness"]}
+await-cmd 5 ^Test passed && execute if entity @e[tag=lid_witness,x=1026.46,y=300,z=1025.5,distance=..0.1]
 wait 0.5
-bot use 1025 100 1025 north
+bot use 1025 300 1025 north
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 wait 0.5
 expect expect inventory ok slot 0 diamond 7
+await-cmd 5 ^Test passed && execute if entity @e[tag=lid_witness,x=1026.96,y=300,z=1025.5,distance=..0.16]
+cmd kill @e[tag=lid_witness]
+# The witness falls beside the anchor, so only the protruding lid can support it.
+cmd summon minecraft:item 1026.29 303 1025.5 {Tags:["lid_collision_witness"],Item:{id:"minecraft:coal",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed && execute if entity @e[tag=lid_collision_witness,x=1026.29,y=301,z=1025.5,distance=..0.12,nbt={OnGround:1b}]
 bot inventory-click 0 shift-left
 wait 0.5
 bot expect slot 0 minecraft:air 0
 wait 0.5
 expect expect inventory ok slot 0 air 0
 bot inventory-close
+await-cmd 20 ^Test passed && execute if entity @e[tag=lid_collision_witness,x=1026.29,y=300,z=1025.5,distance=..0.12,nbt={OnGround:1b}]
+cmd kill @e[tag=lid_collision_witness]
 botstart bob
-wait 3
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 300 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd gamemode survival bob
-cmd tp bob 1025.5 100 1023.5
-wait 1
-bot use 1025 100 1025 north
+bot use 1025 300 1025 north
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 wait 0.5
@@ -51,8 +64,10 @@ bot quit
 stop
 start
 botstart alice
-wait 3
-bot use 1025 100 1025 north
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 300 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot use 1025 300 1025 north
 wait 0.5
 bot expect slot 0 minecraft:air 0
 wait 0.5

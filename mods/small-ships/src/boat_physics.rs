@@ -73,7 +73,7 @@ impl Motion {
             .boat_physics
             .step(world, hull, velocity, self.was_airborne, eye)?;
         Some(Step {
-            wet: placement::in_water(world, ship, at)?,
+            wet: currents.water.is_some(),
             motion: step.motion.0,
             entry: step.entry,
             airborne: step.airborne,

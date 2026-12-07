@@ -304,7 +304,7 @@ fn temptation_player(alive: bool, game_mode: Option<i32>, has_food: bool) -> boo
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && temptation_player(
                 e.flags() & entities::ENTITY_ALIVE != 0,
                 mobs::require().ok().and_then(|m| m.game_mode(e)),

@@ -779,6 +779,92 @@ pub fn settle_placement_with_player(
     )
 }
 
+pub static ARCHIVED_CELL_TRANSITION: abi::ArchivedCellTransitionV1 =
+    abi::ArchivedCellTransitionV1 {
+        size: size_of::<abi::ArchivedCellTransitionV1>(),
+        compare: compare_archived_cell,
+    };
+
+unsafe extern "C" fn compare_archived_cell(
+    raw: abi::WorldRef,
+    source: *const abi::OutputCellGuard,
+    position: abi::Pos,
+    state: u32,
+    replacement: u32,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the caller borrows world and initialized descriptors for this call.
+    let (Some(world), Some(source), Some(archive)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { source.as_ref() },
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    let result = || {
+        let dimension = crate::menu_checkpoint::dimension_key(world)?;
+        let guard = decode_participant(&abi::ContentEntityEdit {
+            position: source.position,
+            state: source.state,
+            incarnation: source.incarnation,
+            expected: source.expected,
+            replacement: source.expected,
+        })?;
+        let archive = crate::block_output::archive_edit(archive)?;
+        let before = BlockStateId::from_runtime_id(state)?;
+        let after = BlockStateId::from_runtime_id(replacement)?;
+        let position = crate::content::block_pos(position);
+        if guard.position == position
+            || before.to_state().has_block_entity()
+            || after.to_state().has_block_entity()
+        {
+            return None;
+        }
+        let mut cells = vec![CellSettlement {
+            position: guard.position,
+            replacement: CellImage {
+                state: guard.expected.state,
+                entity: guard.expected.entity.clone(),
+            },
+            expected: guard.expected,
+        }];
+        let mut edits = vec![archive];
+        if before == after {
+            cells.push(CellSettlement {
+                position,
+                expected: BlockCellSnapshot {
+                    state: before,
+                    incarnation: 0,
+                    entity: None,
+                },
+                replacement: CellImage {
+                    state: before,
+                    entity: None,
+                },
+            });
+        } else {
+            append_placement(
+                &dimension,
+                &mut cells,
+                &mut edits,
+                &[pumpkin_core::block::registry::JournaledPlacementCell {
+                    position,
+                    before,
+                    after,
+                    entity: None,
+                }],
+            )
+            .ok()?;
+        }
+        let changes = settle_cells(world, &dimension, &cells, edits, false, None, || {}).ok()?;
+        for change in changes {
+            change.publish(world);
+        }
+        Some(())
+    };
+    result().is_some()
+}
+
 fn append_placement(
     dimension: &str,
     cells: &mut Vec<CellSettlement>,
@@ -1337,12 +1423,12 @@ mod tests {
             name: "test:settlement_cell".into(),
             display_name: "Settlement cell".into(),
             entity: Some("test:settlement_cell".into()),
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::new(),
                 physical: Block::STONE.default_state,

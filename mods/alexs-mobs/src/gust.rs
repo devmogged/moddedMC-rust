@@ -1,7 +1,11 @@
 //! EntityGust and its sole source, BlockGustmaker (Alex's Mobs 1.22.9).
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, ContentEvent, Placement, State, World, WorldExtension},
+    block_ticks::{self, ScheduledBlock},
+    content::{
+        self, Block, BlockMaterial, BlockUpdate, ContentEvent, Placement, State, UPDATE_CLIENTS,
+        World, WorldExtension,
+    },
     effects,
     entities::{self, Entity, EntityChange},
     mobs,
@@ -10,9 +14,8 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
     hash::{BuildHasher, Hasher, RandomState},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::OnceLock,
 };
 
 const ID: &str = "alexsmobs:gustmaker";
@@ -29,9 +32,6 @@ static KIND: OnceLock<ActorKind> = OnceLock::new();
 pub(super) fn actor_kind() -> Option<ActorKind> {
     KIND.get().copied()
 }
-
-type Makers = HashMap<usize, HashMap<Pos, u64>>;
-static MAKERS: LazyLock<Mutex<Makers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 const PROJECTILE_TYPES: [(&str, f32, f32); 15] = [
     ("alexsmobs:gust", 0.8, 0.8),
@@ -416,16 +416,10 @@ fn tick(world: World<'_>, actor: Entity<'_>, gust: &mut Gust) -> bool {
     };
     let at = view.position;
     gust.age += 1;
-    // shortcut: the ABI has no dimension height accessor; use vanilla limits.
-    let ceiling = if matches!(
-        world.dimension_id(),
-        Some("minecraft:the_nether" | "minecraft:the_end")
-    ) {
-        256.
-    } else {
-        320.
-    };
-    if gust.age > 300 || at[1] > ceiling {
+    if gust.age > 300
+        || super::dimension_environment(world)
+            .is_some_and(|dimension| at[1] > f64::from(dimension.max_y))
+    {
         return false;
     }
     if let Ok(fx) = effects::require() {
@@ -621,12 +615,14 @@ pub(super) fn place(p: Placement<'_>) -> Option<u32> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
+    entities::require_dimension_destinations()?;
     projectile_world::require_named_commands()?;
+    block_ticks::require()?.require_neighbor()?;
     let c = content::require()?;
     c.require_block_material()?;
     for extension in [
         WorldExtension::NeighborSignal,
-        WorldExtension::CompareState,
+        WorldExtension::CompareTransition,
         WorldExtension::CollisionShape,
         WorldExtension::Raycast,
         WorldExtension::FluidId,
@@ -693,69 +689,82 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             hardness: Some(1.5),
             map_color: Some("sand"),
         },
-    )
+    )?;
+    block_ticks::require()
+        .map_err(missing)?
+        .register::<Gustmaker>(reg, ID)
 }
 
-pub fn tick_makers(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    let Ok(c) = content::require() else { return };
-    let mut makers = MAKERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
-    let mut changed = std::collections::HashSet::new();
-    for event in events {
-        if event.reason == content::UNLOADED {
-            makers.remove(&event.position);
-        } else if let Some((_, triggered)) = state(c, event.state) {
-            makers
-                .entry(event.position)
-                .or_insert(if triggered { now + 20 } else { now });
-            if event.reason == content::NEIGHBOR_CHANGED {
-                changed.insert(event.position);
+struct Gustmaker;
+
+impl ScheduledBlock for Gustmaker {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(Self::neighbor_changed);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(Self::neighbor_changed);
+
+    fn tick(world: World<'_>, pos: Pos, current: u32) {
+        Self::update(world, pos, current, true);
+    }
+}
+
+impl Gustmaker {
+    fn neighbor_changed(world: World<'_>, pos: Pos, state: u32) {
+        Self::update(world, pos, state, false);
+    }
+
+    fn update(world: World<'_>, pos: Pos, current: u32, scheduled: bool) {
+        let (Ok(content), Ok(ticks)) = (content::require(), block_ticks::require()) else {
+            return;
+        };
+        let Some((facing, triggered)) = state(content, current) else {
+            return;
+        };
+        let powered = [
+            pos,
+            Pos {
+                y: pos.y - 1,
+                ..pos
+            },
+            Pos {
+                y: pos.y + 1,
+                ..pos
+            },
+        ]
+        .into_iter()
+        .any(|probe| world.has_neighbor_signal(probe));
+        if (triggered && !scheduled) || (!triggered && !powered) {
+            return;
+        }
+        let Some(next) = content.state(&selector(facing, !triggered)) else {
+            return;
+        };
+        if world.compare_transition(
+            BlockUpdate {
+                position: pos,
+                state: next,
+                flags: UPDATE_CLIENTS,
+            },
+            current,
+            None,
+        ) {
+            if !triggered {
+                spawn(world, pos, facing);
             }
+            ticks.schedule(world, pos, 20);
         }
     }
-    makers.retain(|&p, due| {
-        if now < *due && !changed.contains(&p) {
-            return true;
+}
+
+pub fn restore_maker_ticks(world: World<'_>, events: &[ContentEvent]) {
+    let (Ok(content), Ok(ticks)) = (content::require(), block_ticks::require()) else {
+        return;
+    };
+    for event in events
+        .iter()
+        .filter(|event| event.reason == content::LOADED)
+    {
+        if state(content, event.state).is_some() {
+            ticks.schedule(world, event.position, 20);
         }
-        let mut current = [0];
-        if !world.read(&[p], &mut current) {
-            return false;
-        }
-        let Some((facing, triggered)) = state(c, current[0]) else {
-            return false;
-        };
-        if triggered {
-            if now >= *due
-                && let Some(next) = c.state(&selector(facing, false))
-                && world.compare_state(p, current[0], next)
-            {
-                *due = now + 20;
-            }
-        } else if [p, Pos { y: p.y - 1, ..p }, Pos { y: p.y + 1, ..p }]
-            .into_iter()
-            .any(|p| world.has_neighbor_signal(p))
-        {
-            if let Some(next) = c.state(&selector(facing, true))
-                && world.compare_state(p, current[0], next)
-            {
-                spawn(world, p, facing);
-                *due = now + 20;
-            }
-        } else {
-            *due = now;
-        }
-        true
-    });
-    if !makers.is_empty() {
-        MAKERS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(makers);
     }
 }
 

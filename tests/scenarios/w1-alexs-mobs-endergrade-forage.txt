@@ -1,0 +1,27 @@
+# Endergrades take one tagged dropped item and use it to heal.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 194 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_endergrade
+bot hotbar 0
+wait 1
+bot use 1029 184 1029 up
+await-cmd 10 Added tag && tag @e[type=minecraft:pig,nbt={data:{moddedmc:{mob:"alexsmobs:endergrade"}}},limit=1] add foraging_endergrade
+cmd data merge entity @e[tag=foraging_endergrade,limit=1] {Health:10f}
+cmd execute at @e[tag=foraging_endergrade,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:chorus_fruit",count:2},PickupDelay:32767s}
+await-cmd 8 following entity data: "minecraft:chorus_fruit" && data get entity @e[tag=foraging_endergrade,limit=1] equipment.mainhand.id
+await-cmd 5 following entity data: 15(\.0)?f && data get entity @e[tag=foraging_endergrade,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:chorus_fruit",count:1}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

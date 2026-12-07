@@ -1,0 +1,21 @@
+# The merged datapack supplies kit tags, entity tags and the released unlocks.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 20 ^Test passed && execute if entity @a[name=captain,advancements={smallships:recipes/combat/munition=false,smallships:recipes/transportation/dockyard=false}]
+cmd give captain smallships:oak_cog
+await-cmd 15 Found 1 matching item && clear captain #smallships:cogs 0
+await-cmd 15 Found 1 matching item && clear captain #smallships:ships 0
+cmd give captain smallships:oak_brigg
+cmd give captain smallships:oak_drakkar
+cmd give captain smallships:oak_galley
+await-cmd 15 Found 4 matching items && clear captain #smallships:ships 0
+cmd give captain minecraft:gunpowder
+await-cmd 15 ^Test passed && execute if entity @a[name=captain,advancements={smallships:recipes/combat/munition=true,smallships:recipes/transportation/dockyard=false}]
+cmd give captain minecraft:iron_ingot
+await-cmd 15 ^Test passed && execute if entity @a[name=captain,advancements={smallships:recipes/combat/munition=true,smallships:recipes/transportation/dockyard=true}]
+cmd execute at captain run summon minecraft:salmon ~ ~ ~ {NoAI:1b,Tags:["swimmer_fixture"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=#smallships:water_animals,tag=swimmer_fixture]
+bot quit
+stop

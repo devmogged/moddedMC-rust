@@ -549,6 +549,13 @@ impl Archive {
             .map(|r| r.owner.as_str())
     }
 
+    pub(crate) fn visual_owners<'a>(&'a self, container: &'a str) -> impl Iterator<Item = &'a str> {
+        self.records
+            .iter()
+            .filter(move |record| record.container == container && record.visual_opened)
+            .map(|record| record.owner.as_str())
+    }
+
     pub(crate) fn owner_record(&self, container: &str, uuid: [u8; 16]) -> Option<&Record> {
         let owner = owner_key(uuid);
         self.records

@@ -44,7 +44,7 @@ struct ShoreExit {
 pub(crate) struct Anchor {
     pub(crate) id: i32,
     pub(crate) position: Point,
-    center: Point,
+    pub(crate) center: Point,
     pub(crate) width: f64,
     pub(crate) wet: bool,
 }

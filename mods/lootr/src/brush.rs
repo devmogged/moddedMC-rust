@@ -19,12 +19,12 @@ struct Target {
     incarnation: u64,
 }
 
-#[derive(Clone, Copy)]
 struct Progress {
     player: [u8; 16],
     hits: u8,
     last: i64,
     face: u8,
+    reveal: Option<String>,
 }
 
 impl Progress {
@@ -217,7 +217,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
         position: site.position,
         incarnation: snapshot.incarnation,
     };
-    let ready = {
+    let (ready, preview) = {
         let mut progress = PROGRESS.lock().ok()?;
         progress.retain(|key, value| {
             key.dimension != dimension || now.saturating_sub(value.last) <= EXPIRY
@@ -230,6 +230,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
             hits: 0,
             last: now.saturating_sub(INTERVAL),
             face: ctx.face,
+            reveal: None,
         });
         if state.owned_by_other(player, now) {
             return Some(());
@@ -240,6 +241,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
                 hits: 0,
                 last: now.saturating_sub(INTERVAL),
                 face: ctx.face,
+                reveal: None,
             };
         }
         if state.hits == 0 {
@@ -260,9 +262,29 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
                 progress.remove(&target);
                 return Some(());
             }
+            if runtime.api.presentation.is_some() {
+                state.reveal = POLICY
+                    .get()
+                    .and_then(|config| inventory_owner(runtime.api.mobs, actor, config.team_loot))
+                    .and_then(|owner| reveal(runtime, world, ctx.position, owner));
+            }
         }
-        state.advance(now, ctx.face)
+        let ready = state.advance(now, ctx.face);
+        let preview = if ready.is_none() {
+            state.reveal.as_ref().map(|item| {
+                format!(
+                    r#"{{"brush_hits":{},"brush_face":{},"brush_item":"{}"}}"#,
+                    state.hits, state.face, item
+                )
+            })
+        } else {
+            None
+        };
+        (ready, preview)
     };
+    if let (Some(presentation), Some(preview)) = (runtime.api.presentation, preview.as_deref()) {
+        presentation.send(world, ctx.position, actor, preview);
+    }
     dust(runtime.api.effects, ctx, actor);
     if let Some(face) = ready {
         let wear = (!ctx.creative).then_some((&mut ctx.stack, stack));
@@ -280,8 +302,34 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
             wear,
         )?;
         PROGRESS.lock().ok()?.remove(&target);
+        if let Some(presentation) = runtime.api.presentation {
+            presentation.send(world, ctx.position, actor, r#"{"brush_hits":0}"#);
+        }
     }
     Some(())
+}
+
+fn reveal(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    owner: [u8; 16],
+) -> Option<String> {
+    use std::fmt::Write;
+    let _guard = LOCK.lock().ok()?;
+    let snapshot = world.entity_snapshot(pos)?;
+    let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let shard = archive(runtime, world, shards::shard_for(&chest.id)?)?;
+    let slots = shard.archive.owner_record(&chest.id, owner)?.slots();
+    let bytes = slots.first()?.as_ref()?;
+    let mut hex = String::new();
+    if bytes.len() <= 1800 {
+        hex.reserve(bytes.len() * 2);
+        for byte in bytes {
+            write!(hex, "{byte:02x}").ok()?;
+        }
+    }
+    Some(hex)
 }
 
 #[cfg(test)]
@@ -316,6 +364,7 @@ mod tests {
             hits: 8,
             last: 90,
             face: 2,
+            reveal: None,
         };
         assert_eq!(progress.advance(134, 5), None);
         assert_eq!(progress.face, 2);
@@ -349,6 +398,7 @@ mod tests {
                     hits: 0,
                     last: now - INTERVAL,
                     face: 2,
+                    reveal: None,
                 })
                 .advance(now, 2)
                 .is_some()
@@ -372,6 +422,7 @@ mod tests {
             hits: 4,
             last: 10,
             face: 2,
+            reveal: None,
         };
         assert!(!active.owned_by_other([1; 16], 16));
         assert!(active.owned_by_other([2; 16], 16));

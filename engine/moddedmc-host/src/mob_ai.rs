@@ -20,6 +20,7 @@ use pumpkin_core::{
             },
             util::default_random_pos,
         },
+        living::LivingEntity,
         mob::Mob,
         passive::animal::default_walk_target_value,
     },
@@ -176,7 +177,157 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     follow_navigation_route,
     random_ground_position,
     attack_equipped,
+    clear_retaliation,
+    remember_attacker,
+    set_sprinting,
+    sample_land_pos,
+    land_teleport_clear,
+    walk_target_value,
+    move_control_target,
+    add_vanilla_target,
+    idle_ticks,
 };
+
+unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(living) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .map(|mob| &mob.get_mob_entity().living_entity)
+    else {
+        return -1;
+    };
+    living
+        .no_action_time
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+unsafe extern "C" fn walk_target_value(raw: EntityRef, pos: abi::Pos) -> f32 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return f32::NAN;
+    };
+    let pos = crate::content::block_pos(pos);
+    if !mob.get_entity().world.load().is_loaded(&pos) {
+        return f32::NAN;
+    }
+    mob.get_walk_target_value(&pos)
+}
+
+unsafe extern "C" fn move_control_target(raw: EntityRef, target: Vec3, speed: f64) -> bool {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let [x, y, z] = target.0;
+    if !target.0.into_iter().all(f64::is_finite) || !speed.is_finite() || speed < 0.0 {
+        return false;
+    }
+    mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_wanted_position(x, y, z, speed);
+    true
+}
+
+unsafe extern "C" fn land_teleport_clear(raw: EntityRef, position: abi::Pos) -> bool {
+    use pumpkin_core::entity::ai::pathfinder::node::PathType;
+
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(entity) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let base = entity.get_entity();
+    let world = base.world.load_full();
+    let position = crate::content::block_pos(position);
+    if !world.is_loaded(&position) {
+        return false;
+    }
+    let origin = base.block_pos.load();
+    let mut context = PathfindingContext::new(origin.0, world.clone());
+    context.get_land_node_type(position.0) == PathType::Walkable
+        && world.no_collision(
+            entity,
+            base.bounding_box
+                .load()
+                .at_pos(BlockPos(position.0 - origin.0)),
+        )
+}
+
+unsafe extern "C" fn sample_land_pos(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    away_from: Vec3,
+    away: bool,
+    output: *mut Vec3,
+) -> bool {
+    use pumpkin_core::entity::ai::util::land_random_pos;
+    if !(1..=64).contains(&horizontal)
+        || !(0..=32).contains(&vertical)
+        || output.is_null()
+        || !away_from.0.into_iter().all(f64::is_finite)
+    {
+        return false;
+    }
+    // SAFETY: the mob is borrowed for this synchronous call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    let [x, y, z] = away_from.0;
+    let position = if away {
+        land_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
+    } else {
+        land_random_pos::get_pos(mob, horizontal, vertical)
+    };
+    let Some(position) = position else {
+        return false;
+    };
+    // SAFETY: the caller provides storage for the output vector.
+    unsafe { output.write(Vec3([position.x, position.y, position.z])) };
+    true
+}
+
+unsafe extern "C" fn remember_attacker(raw: EntityRef, attacker: i32) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    if attacker == -1 {
+        living.set_last_hurt_by_mob(None);
+        return true;
+    }
+    let Some(target) = base.get_entity().world.load().get_entity_by_id(attacker) else {
+        return false;
+    };
+    if attacker == base.get_entity().entity_id
+        || !target.get_entity().is_alive()
+        || target.get_living_entity().is_none()
+    {
+        return false;
+    }
+    living.set_last_hurt_by_mob(Some(target.as_ref()));
+    true
+}
+
+unsafe extern "C" fn set_sprinting(raw: EntityRef, sprinting: bool) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.get_entity().is_sprinting() != sprinting {
+        if crate::mobs::registered_kind(base).is_none() {
+            return false;
+        }
+        base.set_sprinting(sprinting);
+    }
+    true
+}
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     size: size_of::<abi::MobGoalControlV1>(),
@@ -747,6 +898,7 @@ pub struct TypeAi {
     navigator: Option<abi::MobNavigator>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
+    vanilla_targets: Vec<VanillaTarget>,
     breeding: Option<(u8, f64)>,
     carrier_breeding: bool,
     hurt: Option<abi::HurtCallback>,
@@ -760,6 +912,7 @@ pub struct TypeAi {
     active_target_filter: Option<abi::TargetVetoCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    kill: Option<abi::MobKillFn>,
     death_tick: Option<abi::MobDeathTickFn>,
     death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
@@ -806,6 +959,75 @@ unsafe extern "C" fn add_vanilla_avoid(reg: Reg, def: *const abi::VanillaAvoidDe
             distance: def.distance,
             slow_speed: def.slow_speed,
             fast_speed: def.fast_speed,
+        });
+    code::OK
+}
+
+#[derive(Clone)]
+struct VanillaTarget {
+    target_kind: String,
+    check_interval: u16,
+    priority: u8,
+    check_visibility: bool,
+    check_can_navigate: bool,
+    untamed_only: bool,
+}
+
+impl VanillaTarget {
+    fn goal(self, mob: &dyn Mob) -> Option<Box<ActiveTargetGoal>> {
+        use pumpkin_core::entity::ai::goal::active_target::TargetCondition;
+
+        let (kind, carrier) = mobs::target_carrier(&self.target_kind)?;
+        let goal = ActiveTargetGoal::new(
+            mob.get_mob_entity(),
+            TargetMatch::Type(carrier),
+            i32::from(self.check_interval),
+            self.check_visibility,
+            self.check_can_navigate,
+            None::<fn(&LivingEntity, &World) -> bool>,
+        );
+        let condition = if self.untamed_only {
+            TargetCondition::Untamed
+        } else {
+            TargetCondition::Always
+        };
+        Some(
+            Box::new(goal)
+                .when(condition)
+                .filtering(move |_, candidate, _| mobs::registered_kind(candidate) == Some(kind)),
+        )
+    }
+}
+
+unsafe extern "C" fn add_vanilla_target(reg: Reg, def: *const abi::VanillaTargetDefinition) -> i32 {
+    // SAFETY: the registration and definition are live during this call.
+    let (staging, Some(def)) = (unsafe { native::staging(reg) }, unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: both string slices are borrowed from the caller's definition.
+    let (kind, target_kind) = unsafe { (def.kind.str(), def.target_kind.str()) };
+    let Some(kind) = kind
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !mobs::known(&staging.mobs, target_kind) {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default()
+        .vanilla_targets
+        .push(VanillaTarget {
+            target_kind: target_kind.to_owned(),
+            check_interval: def.check_interval,
+            priority: def.priority,
+            check_visibility: def.check_visibility,
+            check_can_navigate: def.check_can_navigate,
+            untamed_only: def.untamed_only,
         });
     code::OK
 }
@@ -1283,6 +1505,18 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     if ai.death.replace(callback).is_some() {
         return code::DUPLICATE_ID;
     }
+    code::OK
+}
+
+pub unsafe extern "C" fn on_kill(reg: Reg, kind: Str, callback: abi::MobKillFn) -> i32 {
+    // SAFETY: the staged registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.kill.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.kill = Some(callback);
     code::OK
 }
 
@@ -1920,17 +2154,32 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
         event: &'a mut EntityDeathEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if types().values().all(|ai| ai.death.is_none()) {
+            if types()
+                .values()
+                .all(|ai| ai.death.is_none() && ai.kill.is_none())
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
-            let Some(callback) = mobs::registered_kind(entity.as_ref())
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.death))
-            else {
-                return;
+            let killer = event
+                .causing_entity_id
+                .or(event.direct_entity_id)
+                .and_then(|id| world.get_entity_by_id(id));
+            let (death, kill) = {
+                let bindings = types();
+                let death = mobs::registered_kind(entity.as_ref())
+                    .and_then(|kind| bindings.get(kind).and_then(|ai| ai.death));
+                let kill = killer
+                    .as_deref()
+                    .and_then(mobs::registered_kind)
+                    .and_then(|kind| bindings.get(kind).and_then(|ai| ai.kill));
+                (death, kill)
             };
+            if death.is_none() && kill.is_none() {
+                return;
+            }
             let base: &dyn EntityBase = entity.as_ref();
             let _restore =
                 RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
@@ -1941,13 +2190,28 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                         causing: event.causing_entity_id.unwrap_or(-1),
                     }
                 })));
-            // SAFETY: the world and mob outlive this synchronous callback. The
-            // event is dispatched while the dying entity is still indexed.
-            unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&base).cast(),
-                );
+            if let Some(death) = death {
+                // SAFETY: the world and mob outlive this synchronous callback.
+                // The dying entity is still indexed during the event.
+                unsafe {
+                    death(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&base).cast(),
+                    );
+                }
+            }
+            if let (Some(killer), Some(kill)) = (killer.as_deref(), kill) {
+                // SAFETY: the world, killer and victim outlive the synchronous callback.
+                let suppressed = unsafe {
+                    kill(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&killer).cast(),
+                        ptr::from_ref(&base).cast(),
+                    )
+                };
+                if suppressed {
+                    mobs::suppress_native_loot(base);
+                }
             }
         })
     }
@@ -1975,6 +2239,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.navigator = entry.navigator.or(ai.navigator);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
+        entry.vanilla_targets.extend(ai.vanilla_targets);
         entry.breeding = entry.breeding.or(ai.breeding);
         entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
@@ -1988,6 +2253,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.active_target_filter = entry.active_target_filter.or(ai.active_target_filter);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.kill = entry.kill.or(ai.kill);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
         entry.death_drops = entry.death_drops.or(ai.death_drops);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
@@ -2294,7 +2560,7 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
-        let (temptations, goals, avoidance) = {
+        let (temptations, goals, avoidance, targets) = {
             let mut types = types();
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
@@ -2304,7 +2570,12 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 .iter_mut()
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
                 .collect();
-            (temptations, ai.goals.clone(), ai.vanilla_avoid.clone())
+            (
+                temptations,
+                ai.goals.clone(),
+                ai.vanilla_avoid.clone(),
+                ai.vanilla_targets.clone(),
+            )
         };
         let me = mob.get_mob_entity();
         for (priority, goal) in temptations {
@@ -2329,6 +2600,12 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 mobs::registered_kind(candidate) == Some(kind)
             });
             selector.add_managed_goal(avoid.priority, Box::new(goal));
+        }
+        for target in targets {
+            let priority = target.priority;
+            if let Some(goal) = target.goal(mob) {
+                me.target_selector.add_managed_goal(priority, goal);
+            }
         }
         for goal in goals {
             let selector = if goal.controls & goal_control::TARGET == 0 {
@@ -2930,6 +3207,17 @@ unsafe extern "C" fn last_hurt_by(raw: EntityRef, timestamp: *mut i32) -> i32 {
 unsafe extern "C" fn attack(raw_world: WorldRef, raw: EntityRef, target: i32, amount: f32) -> bool {
     // SAFETY: the world and attacker are borrowed for this synchronous call.
     unsafe { mob_attack(raw_world, raw, target, amount, false) }
+}
+
+unsafe extern "C" fn clear_retaliation(raw: EntityRef) -> bool {
+    // SAFETY: the entity handle is borrowed for the synchronous call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .living_entity
+        .set_last_hurt_by_mob(None);
+    true
 }
 
 unsafe extern "C" fn attack_equipped(

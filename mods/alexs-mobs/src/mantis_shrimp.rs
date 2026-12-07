@@ -446,7 +446,7 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && let Some((id, _)) = items::nearest(world, mob, 32., |e| {
             eligible(e, s)
                 && tags::require().is_ok_and(|t| {
-                    t.contains("entity_type", TARGETS, m.kind(e).unwrap_or(e.type_id()))
+                    t.contains("entity_type", TARGETS, m.kind(e).unwrap_or(e.registry_id()))
                 })
         })
     {
@@ -507,18 +507,18 @@ fn punch(world: World<'_>, mob: Entity<'_>, s: &State) {
             m.set_on_fire(e, 40);
         }
         let fish = matches!(
-            e.type_id(),
+            e.registry_id(),
             "minecraft:cod"
                 | "minecraft:salmon"
                 | "minecraft:tropical_fish"
                 | "minecraft:pufferfish"
         );
-        if (fish && s.owner.is_none() || e.type_id() == "minecraft:shulker")
+        if (fish && s.owner.is_none() || e.registry_id() == "minecraft:shulker")
             && let Ok(loot) = mobs::require_loot()
         {
             loot.suppress(e);
         }
-        let shulker = e.type_id() == "minecraft:shulker";
+        let shulker = e.registry_id() == "minecraft:shulker";
         let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(3.) as f32;
         if ai.attack(world, mob, id, damage)
             && shulker
@@ -550,10 +550,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         goals.add(mob, n::LOOK_AT_ENTITY, 8, 6., "minecraft:player");
     }
     let wet = wet(world, mob);
-    // shortcut: sky-exposed global rain approximates local precipitation.
-    let rain =
-        world.weather_state().is_some_and(|w| w.raining) && world.can_see_sky(pos(v.position));
-    if s.moisture_tick(wet || rain) && random(2) == 0 {
+    let hydrated = wet
+        || super::raining_on(world, mob, v.position)
+        || moddedmc_api::equipment::require().is_ok_and(|equipment| {
+            equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
+        });
+    if s.moisture_tick(hydrated) && random(2) == 0 {
         mob.hurt("minecraft:dry_out", 1.);
     }
     if effects::require().is_ok_and(|e| e.has_effect(mob, "minecraft:levitation") == Some(true)) {
@@ -616,6 +618,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             click.stack.shrink(1);
         }
         eat(click.world, mob);
+        if success {
+            m.award_advancement(player, "alexsmobs:alexsmobs/tame_mantis_shrimp", "tame");
+        }
         m.tame_effect(click.world, mob, success);
         return UseResult::Success;
     }
@@ -672,6 +677,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Fail;
             }
             click.stack.shrink(1);
+        }
+        if click.sneaking && item == "minecraft:water_bucket" {
+            m.award_advancement(player, "alexsmobs:alexsmobs/mantis_shrimp_bucket", "tame");
         }
         return UseResult::Success;
     }
@@ -1029,7 +1037,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             let near = items::nearest(world, mob, 10., |p| {
-                p.type_id() == "minecraft:player"
+                p.registry_id() == "minecraft:player"
                     && m.game_mode(p) != Some(3)
                     && [p.player_selected_slot(), Some(40)]
                         .into_iter()
@@ -1064,7 +1072,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     while p.y > 1 && world.fluid_id(p).is_some_and(|f| f != "minecraft:empty") {
         p.y -= 1;
     }
-    if p.y >= 64 || (world.in_biome(check.position, WHITE) == Some(true) && random(2) == 0) {
+    if p.y > world.sea_level().unwrap_or(63)
+        || (world.in_biome(check.position, WHITE) == Some(true) && random(2) == 0)
+    {
         return false;
     }
     let (Ok(c), Ok(t)) = (content::require(), tags::require()) else {
@@ -1115,7 +1125,7 @@ pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amou
         && [source, direct].into_iter().any(|id| {
             es.with_entity(world, id, |e| {
                 matches!(
-                    e.type_id(),
+                    e.registry_id(),
                     "minecraft:shulker" | "minecraft:shulker_bullet"
                 )
             })
@@ -1133,6 +1143,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         content::WorldExtension::Destroy,
         content::WorldExtension::DescribeState,
         content::WorldExtension::CompareState,
+        content::WorldExtension::LocalRain,
     ] {
         content.require_extension(extension)?;
     }

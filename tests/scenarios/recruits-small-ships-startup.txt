@@ -1,0 +1,7 @@
+# Both ports require the shared hand transaction table and must register on one server.
+mods target\mods\recruits.mmc target\mods\small-ships.mmc
+start
+expect moddedmc: loaded recruits
+expect moddedmc: loaded small-ships
+expect moddedmc: registered command /recruits
+stop

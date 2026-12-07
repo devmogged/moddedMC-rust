@@ -1,0 +1,41 @@
+# Rename an item in a carried backpack with the native companion text control.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd experience set TestClient 5 levels
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity TestClient hotbar.2 with minecraft:stick
+client hotbar_select {"slot":0}
+client-step 10 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":10,"button":0}
+client-step 10 slot_click {"slot":83,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Trail Marker"}
+client-step 10 screen_click {"dx":58,"dy":-90}
+tick 5
+client screenshot {"name":"backpack-anvil-name"}
+client-step 10 slot_click {"slot":8,"button":0}
+tick 5
+client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+tick 10
+client-step 5 close_screen
+cmd data get entity TestClient Inventory
+expect Trail Marker
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+client assert_no_render_errors
+stop

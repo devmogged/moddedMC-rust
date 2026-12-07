@@ -1632,18 +1632,34 @@ enum RecoveryKind {
     Milk,
 }
 
-fn recovery_kind(world: World<'_>, ivy: Entity<'_>, threshold: f32) -> Option<RecoveryKind> {
+fn needs_recovery_food(health: f32, max_health: f32, recruited: bool, combat: bool) -> bool {
+    health > 0.0
+        && if combat && !recruited {
+            health <= max_health * 0.45
+        } else {
+            health < if combat { 12.0 } else { 20.0 }
+        }
+}
+
+fn can_recover_with_food(world: World<'_>, ivy: Entity<'_>, combat: bool) -> bool {
+    let recruited = taming::is_tamed(ivy);
+    MOBS.get()
+        .and_then(|mobs| mobs.health(ivy))
+        .is_some_and(|(health, max)| needs_recovery_food(health, max, recruited, combat))
+        && (!recruited || has_recovery_food(world, ivy))
+}
+
+fn recovery_kind(
+    world: World<'_>,
+    ivy: Entity<'_>,
+    food: impl FnOnce() -> bool,
+) -> Option<RecoveryKind> {
     if (!taming::is_tamed(ivy) || has_storage_item(world, ivy, "minecraft:milk_bucket"))
         && !harmful_effects(ivy).is_empty()
     {
         return Some(RecoveryKind::Milk);
     }
-    (MOBS
-        .get()?
-        .health(ivy)
-        .is_some_and(|(health, _)| health > 0.0 && health < threshold)
-        && (!taming::is_tamed(ivy) || has_recovery_food(world, ivy)))
-    .then_some(RecoveryKind::Food)
+    food().then_some(RecoveryKind::Food)
 }
 
 fn consume_recovery(world: World<'_>, ivy: Entity<'_>, kind: RecoveryKind) {
@@ -1675,6 +1691,9 @@ fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
         let Some(state) = states.get(&ivy.id()) else {
             return;
         };
+        if state.recovering() {
+            return;
+        }
         (
             state.recovery_start,
             state.recovery_ready,
@@ -1719,7 +1738,7 @@ fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
             consume_recovery(world, ivy, kind);
         }
     } else if !busy
-        && let Some(kind) = recovery_kind(world, ivy, 20.0)
+        && let Some(kind) = recovery_kind(world, ivy, || can_recover_with_food(world, ivy, false))
         && let Some(state) = FIGHTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -2213,6 +2232,12 @@ struct Fight {
 }
 
 impl Fight {
+    fn recovering(&self) -> bool {
+        self.retreat
+            .as_ref()
+            .is_some_and(|retreat| retreat.start.is_some())
+    }
+
     fn apply_committed_impact(&mut self, hit: impl FnOnce(i32) -> bool) {
         if let Some(target) = self.impact_target
             && !hit(target)
@@ -3162,13 +3187,76 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>, downed: bool) {
 struct Retreat {
     kind: RecoveryKind,
     ticks: u64,
-    backstep_ready: u64,
+    backstep_started: Option<u64>,
+    backstep_cooldown: u8,
     waiting_for_landing: bool,
     start: Option<u64>,
 }
 
+impl Retreat {
+    fn dodging(&self, now: u64) -> bool {
+        self.backstep_started
+            .is_some_and(|start| now.saturating_sub(start) < 9)
+    }
+
+    fn advance_backstep(&mut self, now: u64) -> bool {
+        self.ticks += 1;
+        if self.backstep_cooldown > 0 {
+            self.backstep_cooldown -= 1;
+            return false;
+        }
+        self.backstep_started = Some(now);
+        self.backstep_cooldown = 10;
+        true
+    }
+}
+
 fn retreat_has_space(distance: f64, ticks: u64) -> bool {
     distance >= 5.25 || (ticks >= 28 && distance >= 4.0)
+}
+
+fn advance_combat_recovery(world: World<'_>, ivy: Entity<'_>, state: &mut Fight, now: u64) -> bool {
+    let Some(retreat) = state.retreat.as_ref() else {
+        return false;
+    };
+    let Some(start) = retreat.start else {
+        return false;
+    };
+    let age = now.saturating_sub(start);
+    if age == 42 {
+        consume_recovery(world, ivy, retreat.kind);
+    }
+    if age >= 47 {
+        state.retreat = None;
+    }
+    true
+}
+
+#[test]
+fn wild_ivy_food_threshold_and_combat_backstep_match_release() {
+    assert!(needs_recovery_food(9.0, 20.0, false, true));
+    assert!(!needs_recovery_food(9.1, 20.0, false, true));
+    assert!(needs_recovery_food(11.9, 20.0, true, true));
+    assert!(!needs_recovery_food(12.0, 20.0, true, true));
+    assert!(needs_recovery_food(19.0, 20.0, true, false));
+    let mut retreat = Retreat {
+        kind: RecoveryKind::Food,
+        ticks: 0,
+        backstep_started: None,
+        backstep_cooldown: 0,
+        waiting_for_landing: false,
+        start: None,
+    };
+    assert!(retreat.advance_backstep(100));
+    for now in 101..109 {
+        assert!(retreat.dodging(now));
+    }
+    for now in 109..119 {
+        assert!(!retreat.dodging(now));
+        assert!(!retreat.advance_backstep(now));
+    }
+    assert!(retreat.advance_backstep(119));
+    assert!(retreat.dodging(119));
 }
 
 fn retreat_recovery_tick(
@@ -3183,14 +3271,15 @@ fn retreat_recovery_tick(
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
-    let urgent_food = MOBS
-        .get()
-        .and_then(|mobs| mobs.health(ivy))
-        .is_some_and(|(health, _)| health > 0.0 && health < 12.0)
-        && (!taming::is_tamed(ivy) || has_recovery_food(world, ivy));
+    if advance_combat_recovery(world, ivy, state, now) {
+        ai.stop(ivy);
+        return true;
+    }
+    let urgent_food = state.retreat.is_none() && can_recover_with_food(world, ivy, true);
     if state.retreat.is_none()
-        && (urgent_food || (now >= state.retreat_ready && state.move_.is_none()))
-        && let Some(kind) = recovery_kind(world, ivy, 12.0)
+        && (urgent_food
+            || (now >= state.retreat_ready && now >= state.entering_until && state.move_.is_none()))
+        && let Some(kind) = recovery_kind(world, ivy, || urgent_food)
     {
         // Urgent food overrides an ongoing attack and the retreat cooldown.
         state.move_ = None;
@@ -3198,7 +3287,8 @@ fn retreat_recovery_tick(
         state.retreat = Some(Retreat {
             kind,
             ticks: 0,
-            backstep_ready: 0,
+            backstep_started: None,
+            backstep_cooldown: 0,
             waiting_for_landing: false,
             start: None,
         });
@@ -3208,18 +3298,8 @@ fn retreat_recovery_tick(
         return false;
     };
     ai.stop(ivy);
-    if let Some(start) = retreat.start {
-        let age = now.saturating_sub(start);
-        if age == 42 {
-            consume_recovery(world, ivy, retreat.kind);
-        }
-        if age >= 47 {
-            state.retreat = None;
-        }
-        return true;
-    }
     // Each dodge occupies nine ticks; do not start eating in mid-dodge.
-    if now < retreat.backstep_ready.saturating_sub(1) {
+    if retreat.dodging(now) {
         return true;
     }
     if retreat.waiting_for_landing || retreat_has_space(distance, retreat.ticks) {
@@ -3234,16 +3314,18 @@ fn retreat_recovery_tick(
         }
         return true;
     }
-    retreat.ticks += 1;
-    if now >= retreat.backstep_ready {
-        let away = flight::offset(view.position, at);
+    if retreat.advance_backstep(now) {
+        let mut away = flight::offset(view.position, at);
+        if away[0] * away[0] + away[2] * away[2] < 1.0e-4 {
+            let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
+            away = [-sin, 0.0, cos];
+        }
         let end = flight::add(view.position, away);
         ivy.change(&EntityChange {
             mask: SET_MOTION,
             motion: forward_impulse(view.position, end, view.motion, 1.55, 0.08),
             ..EntityChange::default()
         });
-        retreat.backstep_ready = now + 10;
     }
     true
 }
@@ -4183,7 +4265,15 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
     let target = ai.target(ivy).filter(|_| combat_allowed(world, ivy));
     let located = target.and_then(|id| Some((id, target_position(world, ivy, id)?)));
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => return located.is_some(),
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            return located.is_some()
+                || (FIGHTS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&ivy.id())
+                    .is_some_and(Fight::recovering)
+                    && combat_allowed(world, ivy));
+        }
         goal_phase::STOP => {
             ai.stop(ivy);
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -4201,10 +4291,28 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         goal_phase::TICK => {}
         _ => return false,
     }
+    let now = moddedmc_api::tick_count();
     let (Some((id, at)), Some(view)) = (located, ivy.view()) else {
+        let recovery = {
+            let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            if states.get(&ivy.id()).is_some_and(Fight::recovering) {
+                states.remove(&ivy.id())
+            } else {
+                None
+            }
+        };
+        if let Some(mut state) = recovery {
+            if combat_allowed(world, ivy) {
+                ai.stop(ivy);
+                advance_combat_recovery(world, ivy, &mut state, now);
+            }
+            FIGHTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(ivy.id(), state);
+        }
         return false;
     };
-    let now = moddedmc_api::tick_count();
     ai.look_at(ivy, at);
     let distance = flight::length_squared(flight::offset(at, view.position)).sqrt();
     let mut state = {
@@ -4388,7 +4496,9 @@ pub fn combat_clip(id: i32, moving: bool) -> Option<&'static str> {
     if !state.stance {
         return None;
     }
-    if let Some(retreat) = &state.retreat {
+    if let Some(retreat) = &state.retreat
+        && (retreat.start.is_some() || retreat.dodging(moddedmc_api::tick_count()))
+    {
         return Some(
             match (
                 state.sword_damage.is_some(),

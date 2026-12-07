@@ -333,7 +333,7 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, s: &mut State) 
         "minecraft:mob_attack",
         attack_damage(
             mob.attribute_value("minecraft:attack_damage").unwrap_or(8.) as f32,
-            target.type_id() == "minecraft:wolf",
+            target.registry_id() == "minecraft:wolf",
             charge,
         ),
     );

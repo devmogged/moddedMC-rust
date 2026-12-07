@@ -8,27 +8,31 @@ start
 await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 100 1023.5
-wait 2
-cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
-cmd fill 1020 100 1020 1031 105 1030 minecraft:air
-cmd setblock 1025 100 1025 lootr:chest
-cmd data merge block 1025 100 1025 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LootrTest:1}}}]}
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1020 299 1020 1031 299 1030 minecraft:stone
+cmd fill 1020 300 1020 1031 305 1030 minecraft:air
+cmd setblock 1025 300 1025 lootr:chest
+cmd data merge block 1025 300 1025 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LootrTest:1}}}]}
+cmd tp alice 1025.5 300 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd gamemode survival alice
 cmd item replace entity alice hotbar.0 with minecraft:diamond_axe
 cmd effect give alice minecraft:haste 120 100 true
 bot hotbar 0
 wait 1
-bot dig start 1025 100 1025 north
+bot dig start 1025 300 1025 north
 wait 6
 bot dig finish
-await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 lootr:chest
-await-cmd 8 ^Test passed$ && execute if items entity alice inventory.* minecraft:diamond[minecraft:custom_data={LootrTest:1}]
-bot dig start 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if block 1025 300 1025 lootr:chest
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LootrTest:1}}}]
+bot dig start 1025 300 1025 north
 wait 6
 bot dig finish
 await-cmd 5 Found 7 matching item && clear alice minecraft:diamond 0
-bot use 1025 100 1025 north
+bot use 1025 300 1025 north
 wait 1
 bot expect slot 0 minecraft:air 0
 await 5 expect inventory ok slot 0 air 0
@@ -39,19 +43,20 @@ start
 await 10 moddedmc: loaded lootr
 botstart bob
 await 10 \[bot\] joined as bob
-cmd tp bob 1025.5 100 1023.5
+cmd tp bob 1025.5 300 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd gamemode survival bob
 cmd item replace entity bob hotbar.0 with minecraft:diamond_axe
 cmd effect give bob minecraft:haste 120 100 true
 bot hotbar 0
 wait 1
 bot input sneak
-bot dig start 1025 100 1025 north
+bot dig start 1025 300 1025 north
 wait 6
 bot dig finish
-await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LootrTest:1}}}}]
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:chest",count:1}}]
+await-cmd 8 ^Test passed$ && execute if block 1025 300 1025 minecraft:air
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LootrTest:1}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:chest",count:1}}]
 bot input none
 bot quit
 stop

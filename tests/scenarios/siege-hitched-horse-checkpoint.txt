@@ -20,9 +20,9 @@ await 15 Replaced a slot on tester with \[Small Horse Cart\]
 bot hotbar 0
 bot use 1024 299 1028 up
 await 15 Siege vehicle placed
-await-cmd 15 ^Storage moddedmc:siege_checkpoint/setup_cart has the following contents: && execute if entity @e[type=minecraft:interaction,x=1024.5,y=300,z=1028.5,distance=..0.5] run data get storage moddedmc:siege_checkpoint/setup_cart
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1024.5,y=300,z=1028.5,distance=..0.5]
-cmd tag @e[type=minecraft:interaction,x=1024.5,y=300,z=1028.5,distance=..0.5] add siege_checkpoint_cart
+await-cmd 15 ^Storage moddedmc:siege_checkpoint/setup_cart has the following contents: && execute if entity @e[type=siegeweapons:small_horse_cart,x=1024.5,y=300,z=1028.5,distance=..0.5] run data get storage moddedmc:siege_checkpoint/setup_cart
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:small_horse_cart,x=1024.5,y=300,z=1028.5,distance=..0.5]
+cmd tag @e[type=siegeweapons:small_horse_cart,x=1024.5,y=300,z=1028.5,distance=..0.5] add siege_checkpoint_cart
 cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={SiegeClaim:71}] 7
 await 15 Replaced a slot on tester with \[Diamond\]
 bot input sneak
@@ -41,7 +41,7 @@ cmd summon minecraft:horse 1026.5 300 1030.5 {UUID:[I;2136,1,2,3],Tags:["siege_c
 await-cmd 15 following entity data: 73$ && data get entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,limit=1] equipment.body.components."minecraft:custom_data".SiegeArmor
 bot use-entity interaction 1024.5 300 1028.5 main
 await 15 Horse attached\. Right-click again to drive the cart\.
-await-cmd 15 following entity data: \[I; 2136, 1, 2, 3\]$ && execute as @e[type=minecraft:interaction,tag=siege_checkpoint_cart,limit=1] on passengers run data get entity @s UUID
+await-cmd 15 following entity data: \[I; 2136, 1, 2, 3\]$ && execute as @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit=1] on passengers run data get entity @s UUID
 cmd summon minecraft:pig 1025.5 300 1031.5 {UUID:[I;2136,7,8,9],NoAI:1b}
 cmd summon minecraft:pig 1022.5 300 1031.5 {UUID:[I;2136,10,11,12],NoAI:1b}
 await-cmd 15 ^Storage moddedmc:siege_checkpoint/setup_pig_east has the following contents: && execute if entity @e[type=minecraft:pig,nbt={UUID:[I;2136,7,8,9]}] run data get storage moddedmc:siege_checkpoint/setup_pig_east
@@ -57,9 +57,9 @@ stop
 # The cart stays in chunk [64,64]. The native horse target is x=1023 in [63,64].
 start-crash host_after_transfer_commit
 cmd forceload add 1023 1028 1024 1028
-await-cmd 60 following entity data: \[I; 2136, 1, 2, 3\]$ && execute as @e[type=minecraft:interaction,tag=siege_checkpoint_cart,limit=1] on passengers run data get entity @s UUID
+await-cmd 60 following entity data: \[I; 2136, 1, 2, 3\]$ && execute as @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit=1] on passengers run data get entity @s UUID
 await-cmd 15 ^Test passed$ && execute if loaded 1023 300 1028 if loaded 1024 300 1028
-cmd damage @e[type=minecraft:interaction,tag=siege_checkpoint_cart,limit=1] 1000 minecraft:generic
+cmd damage @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit=1] 1000 minecraft:generic
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_after_passenger_dismount_source
@@ -83,8 +83,8 @@ await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_pig_east has the follow
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1025.5 300 1031.5 if entity @e[type=minecraft:pig,nbt={UUID:[I;2136,7,8,9]},distance=..0.25]
 await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_pig_west has the following contents: && execute positioned 1022.5 300 1031.5 if entity @e[type=minecraft:pig,nbt={UUID:[I;2136,10,11,12]},distance=..0.25] run data get storage moddedmc:siege_checkpoint/recovery_pig_west
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1022.5 300 1031.5 if entity @e[type=minecraft:pig,nbt={UUID:[I;2136,10,11,12]},distance=..0.25]
-await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_cart_absent has the following contents: && execute unless entity @e[type=minecraft:interaction,tag=siege_checkpoint_cart] run data get storage moddedmc:siege_checkpoint/recovery_cart_absent
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=siege_checkpoint_cart]
+await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_cart_absent has the following contents: && execute unless entity @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart] run data get storage moddedmc:siege_checkpoint/recovery_cart_absent
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart]
 await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_claim has the following contents: && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SiegeClaim:71}}}}] run data get storage moddedmc:siege_checkpoint/recovery_claim
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{SiegeClaim:71}}}}]
 await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_exact_stack has the following contents: && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{SiegeClaim:71}}}}] run data get storage moddedmc:siege_checkpoint/recovery_exact_stack

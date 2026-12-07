@@ -292,7 +292,7 @@ impl Column {
 }
 
 #[derive(Default)]
-pub(super) struct FlightSpace {
+pub(crate) struct FlightSpace {
     tick: Option<u64>,
     dimension: Option<&'static str>,
     size: [f64; 3],
@@ -300,6 +300,17 @@ pub(super) struct FlightSpace {
 }
 
 impl FlightSpace {
+    pub(crate) fn floor_at(
+        &mut self,
+        world: World<'_>,
+        destination: [f64; 3],
+        body: EntityBody,
+        origin: [f64; 3],
+        now: u64,
+    ) -> Option<f64> {
+        self.observe(world, destination, body, origin, now)?.floor
+    }
+
     fn observe(
         &mut self,
         world: World<'_>,

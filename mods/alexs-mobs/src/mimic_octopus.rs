@@ -4,10 +4,25 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
+    effects,
     entities::{self, Entity},
+    equipment,
     interaction::{UseMob, UseResult},
     mob_ai, mobs, tags,
 };
+
+pub(super) const STATE: &str = "alexsmobs:mimic_octopus";
+
+pub(super) fn bucket_released(mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    state.air = 300;
+    state.moist = 60000;
+    state.dry_cooldown = 0;
+    state.laser_ticks = 0;
+    state.scare_ticks = 0;
+    state.escape = None;
+    state.save(mob);
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Form {
     #[default]
@@ -67,8 +82,19 @@ struct State {
     fish: i32,
     cream: i32,
     command: i32,
+    sitting: bool,
     moist: i32,
+    air: i32,
+    dry_cooldown: i32,
     flee: bool,
+    attack_cooldown: i32,
+    transition: i32,
+    laser_ticks: i32,
+    scare_ticks: i32,
+    escape: Option<[f64; 3]>,
+    owner_hurt: i64,
+    owner_attack: i64,
+    self_hurt: i64,
 }
 impl Default for State {
     fn default() -> Self {
@@ -84,8 +110,19 @@ impl Default for State {
             fish: 0,
             cream: 0,
             command: 0,
+            sitting: false,
             moist: 60000,
+            air: 300,
+            dry_cooldown: 0,
             flee: false,
+            attack_cooldown: 0,
+            transition: 0,
+            laser_ticks: 0,
+            scare_ticks: 0,
+            escape: None,
+            owner_hurt: -1,
+            owner_attack: -1,
+            self_hurt: -1,
         }
     }
 }
@@ -101,6 +138,10 @@ impl State {
         let s = |k: &str| match n.get(k) {
             Some(Value::String(v)) => Some(v.clone()),
             _ => None,
+        };
+        let stamp = |k: &str| match n.get(k) {
+            Some(Value::Long(v)) => *v,
+            _ => -1,
         };
         Self {
             form: Form::decode(&s("form").unwrap_or_default()),
@@ -122,8 +163,29 @@ impl State {
             fish: i("fish", 0),
             cream: i("cream", 0),
             command: i("command", 0),
+            sitting: i("sitting", i32::from(i("command", 0) == 2)) != 0,
             moist: i("moist", 60000),
+            air: i("air", 300).clamp(-19, 1200),
+            dry_cooldown: i("dry_cooldown", 0).clamp(0, 20),
             flee: i("flee", 0) != 0,
+            attack_cooldown: i("attack_cooldown", 0).clamp(0, 300),
+            transition: i("transition", 0).clamp(0, 5),
+            laser_ticks: i("laser_ticks", 0).clamp(0, 29),
+            scare_ticks: i("scare_ticks", 0).clamp(0, 119),
+            escape: match n.get("escape") {
+                Some(Value::List(at)) => match at.as_slice() {
+                    [Value::Double(x), Value::Double(y), Value::Double(z)]
+                        if x.is_finite() && y.is_finite() && z.is_finite() =>
+                    {
+                        Some([*x, *y, *z])
+                    }
+                    _ => None,
+                },
+                _ => None,
+            },
+            owner_hurt: stamp("owner_hurt"),
+            owner_attack: stamp("owner_attack"),
+            self_hurt: stamp("self_hurt"),
         }
     }
     fn encode(&self) -> Vec<u8> {
@@ -137,10 +199,27 @@ impl State {
             ("fish", self.fish),
             ("cream", self.cream),
             ("command", self.command),
+            ("sitting", i32::from(self.sitting)),
             ("moist", self.moist),
+            ("air", self.air),
+            ("dry_cooldown", self.dry_cooldown),
             ("flee", self.flee as i32),
+            ("attack_cooldown", self.attack_cooldown),
+            ("transition", self.transition),
+            ("laser_ticks", self.laser_ticks),
+            ("scare_ticks", self.scare_ticks),
         ] {
             n.insert(k.into(), Value::Int(v));
+        }
+        for (key, stamp) in [
+            ("owner_hurt", self.owner_hurt),
+            ("owner_attack", self.owner_attack),
+            ("self_hurt", self.self_hurt),
+        ] {
+            n.insert(key.into(), Value::Long(stamp));
+        }
+        if let Some(at) = self.escape {
+            n.insert("escape".into(), Value::List(at.map(Value::Double).into()));
         }
         if let Some(b) = &self.block {
             n.insert("block".into(), Value::String(b.clone()));
@@ -154,27 +233,70 @@ impl State {
         fastnbt::to_bytes(&n).unwrap_or_default()
     }
     fn load(mob: Entity<'_>) -> Self {
-        mob.data("alexsmobs:mimic_octopus")
+        mob.data(STATE)
             .map_or_else(Self::default, |b| Self::decode(&b))
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mob.set_data("alexsmobs:mimic_octopus", &self.encode())
+        mob.set_data(STATE, &self.encode())
     }
     fn change(&mut self, form: Form, duration: i32, cooldown: i32) {
-        self.form = form;
+        self.set_form(form);
         self.block = None;
         self.stop = duration;
         self.mimic = cooldown;
         self.camo = duration;
     }
     fn clear(&mut self) {
-        self.form = Form::Overlay;
+        self.set_form(Form::Overlay);
         self.block = None;
         self.stop = -1;
+    }
+
+    fn set_form(&mut self, form: Form) {
+        if form != self.form {
+            self.form = form;
+            self.transition = 5;
+            self.laser_ticks = 0;
+        }
+    }
+
+    fn breathe(&mut self, immersed: bool, no_ai: bool) -> bool {
+        if no_ai {
+            self.air = 300;
+        } else if immersed {
+            self.air = 1200;
+        } else {
+            self.air -= 1;
+            if self.air == -20 {
+                self.air = 0;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn lose_moisture(&mut self, hydrated: bool) -> bool {
+        if hydrated {
+            self.moist = 60000;
+            return false;
+        }
+        self.moist = self.moist.saturating_sub(1).max(0);
+        if self.moist > 0 {
+            return false;
+        }
+        if self.dry_cooldown > 0 {
+            self.dry_cooldown -= 1;
+            return false;
+        }
+        self.dry_cooldown = 20;
+        self.sitting = false;
+        true
     }
     fn expire(&mut self) {
         self.camo = (self.camo - 1).max(0);
         self.mimic = (self.mimic - 1).max(0);
+        self.attack_cooldown = (self.attack_cooldown - 1).max(0);
+        self.transition = (self.transition - 1).max(0);
         if self.stop > 0 {
             self.stop -= 1;
         }
@@ -198,8 +320,9 @@ fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     };
     let x = v.position[0].floor() as i32;
     let z = v.position[2].floor() as i32;
-    let top = v.position[1].floor() as i32;
-    let bottom = 1.min(top).max(top - 128);
+    let top = (v.position[1] + mob.eye_height().unwrap_or_default()).floor() as i32;
+    let bottom = 1.min(top);
+    s.stop = random(2200) as i32;
     for y in (bottom..=top).rev() {
         let mut state = [0];
         if !world.read(&[Pos { x, y, z }], &mut state) {
@@ -208,42 +331,333 @@ fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         let Some(block) = c.describe_state(state[0]) else {
             break;
         };
-        let id = block.split('[').next().unwrap_or(&block);
-        if matches!(
-            id,
-            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water"
-        ) {
+        let pos = Pos { x, y, z };
+        let air = is_air(&block);
+        if y > bottom && (air || water_at(world, pos)) {
             continue;
         }
-        s.form = Form::Overlay;
-        s.block = Some(block);
-        s.stop = random(2200) as i32;
+        if !air {
+            s.set_form(Form::Overlay);
+            s.block = Some(block);
+        }
         break;
     }
 }
+
+fn is_air(state: &str) -> bool {
+    matches!(
+        state,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    )
+}
+
+fn water_at(world: World<'_>, pos: Pos) -> bool {
+    world
+        .fluid_id(pos)
+        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+}
+
+fn flee_position(
+    world: World<'_>,
+    ai: mob_ai::MobAi,
+    enemy: Entity<'_>,
+    origin: [f64; 3],
+) -> Option<[f64; 3]> {
+    let content = content::require().ok()?;
+    let [x, y, z] = origin.map(|component| component.floor() as i32);
+    for _ in 0..15 {
+        let mut pos = Pos {
+            x: x + random(32) as i32 - 16,
+            y: y + random(16) as i32,
+            z: z + random(32) as i32 - 16,
+        };
+        let mut state = [0];
+        while world.read(&[pos], &mut state) {
+            let air = content
+                .describe_state(state[0])
+                .is_some_and(|block| is_air(&block));
+            if !air || pos.y <= 1 {
+                if ai
+                    .walk_target_value(enemy, pos)
+                    .is_none_or(|value| value >= 0.)
+                {
+                    return Some([pos.x, pos.y, pos.z].map(|component| f64::from(component) + 0.5));
+                }
+                break;
+            }
+            pos.y -= 1;
+        }
+    }
+    None
+}
+
+fn combat_target(world: World<'_>, mob: Entity<'_>, s: &mut State) -> Option<i32> {
+    let (Ok(ai), Ok(mobs), Ok(entities), Some(owner)) = (
+        mob_ai::require(),
+        mobs::require(),
+        entities::require(),
+        s.owner,
+    ) else {
+        return None;
+    };
+    let valid = |id| {
+        id != mob.id()
+            && entities.with_entity(world, id, |other| {
+                other.flags() & entities::ENTITY_ALIVE != 0
+                    && other
+                        .view()
+                        .is_some_and(|v| v.kind & entities::ENTITY_LIVING != 0)
+                    && mobs.uuid(other) != Some(owner)
+                    && mobs.pet_owner(other) != Some(owner)
+                    && !(mobs.kind(other) == Some(OCTOPUS)
+                        && State::load(other).owner == Some(owner))
+                    && !matches!(mobs.game_mode(other), Some(1 | 3))
+            }) == Some(true)
+    };
+    let owner_events = mobs
+        .by_uuid(world, &owner)
+        .and_then(|id| {
+            entities.with_entity(world, id, |player| {
+                [mobs.last_hurt_by_mob(player), mobs.last_hurt_mob(player)]
+            })
+        })
+        .unwrap_or_default();
+    let events = [
+        (owner_events[0], &mut s.owner_hurt),
+        (owner_events[1], &mut s.owner_attack),
+        (mobs.last_hurt_by_mob(mob), &mut s.self_hurt),
+    ];
+    let mut selected = None;
+    for (event, previous) in events {
+        if let Some((id, stamp)) = event
+            && stamp != *previous
+        {
+            *previous = stamp;
+            if selected.is_none() && valid(id) {
+                selected = Some(id);
+            }
+        }
+    }
+    let current = ai.target(mob);
+    let target = selected.or_else(|| current.filter(|&id| valid(id)));
+    if target != current {
+        ai.set_target(world, mob, target);
+        s.laser_ticks = 0;
+        s.scare_ticks = 0;
+        s.escape = None;
+    }
+    target
+}
+
+fn reaches(mob: Entity<'_>, target: Entity<'_>, expansion: [f64; 3]) -> bool {
+    mob.body().zip(target.body()).is_some_and(|(a, b)| {
+        (0..3).all(|i| a.min[i] < b.max[i] && a.max[i] + expansion[i] > b.min[i])
+    })
+}
+
+fn bubbles(world: World<'_>, from: [f64; 3], to: [f64; 3], ticks: i32) {
+    let distance = items::distance(from, to);
+    if distance <= 0. {
+        return;
+    }
+    let Ok(effects) = effects::require() else {
+        return;
+    };
+    let progress = f64::from(ticks) / 30.;
+    let unit_random = || random(1 << 24) as f64 / (1 << 24) as f64;
+    let mut along = unit_random();
+    while along < distance {
+        along += 1.8 - progress + unit_random() * (1.7 - progress);
+        let at = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * along / distance);
+        effects.particles(world, "minecraft:bubble", at, [0.; 3], 0., 1);
+    }
+}
+
+fn attack(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    position: [f64; 3],
+    immersed: bool,
+) -> bool {
+    let Some(target) = combat_target(world, mob, s) else {
+        s.laser_ticks = 0;
+        s.scare_ticks = 0;
+        s.escape = None;
+        return false;
+    };
+    if (s.attack_cooldown > 0 && s.scare_ticks == 0) || s.locked && s.form == Form::Overlay {
+        s.laser_ticks = 0;
+        return false;
+    }
+    let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require()) else {
+        return false;
+    };
+    es.with_entity(world, target, |enemy| {
+        let Some(view) = enemy.view() else {
+            return false;
+        };
+        if s.scare_ticks > 0 {
+            let reached = s.escape.is_none_or(|at| {
+                let width = enemy.body().map_or(0.6, |body| body.max[0] - body.min[0]);
+                items::distance(view.position, at).powi(2) < 2. * width * width
+            });
+            if reached {
+                s.escape = flee_position(world, ai, enemy, view.position);
+            }
+            if let Some(at) = s.escape {
+                ai.walk_to(enemy, at, 1.5);
+                ai.move_control_target(enemy, at, 1.5);
+                ai.set_target(world, enemy, None);
+            }
+            s.camo = s.camo.max(20);
+            s.stop = s.stop.max(20);
+            s.scare_ticks -= 1;
+            if s.scare_ticks == 0 {
+                s.escape = None;
+                s.laser_ticks = 0;
+                if s.upgraded {
+                    s.attack_cooldown = s.attack_cooldown.max(30);
+                } else {
+                    s.attack_cooldown = 100 + random(200) as i32;
+                    ai.remember_attacker(mob, None);
+                    ai.set_target(world, mob, None);
+                }
+                return false;
+            }
+        }
+
+        let distance = items::distance(position, view.position);
+        if distance < 3. {
+            if !s.locked {
+                s.block = None;
+                s.set_form(if !immersed {
+                    Form::Creeper
+                } else if matches!(s.form, Form::Guardian | Form::Pufferfish) {
+                    s.form
+                } else if random(2) == 0 {
+                    Form::Guardian
+                } else {
+                    Form::Pufferfish
+                });
+            }
+            s.mimic = 40;
+            s.stop = s.stop.max(60);
+            s.camo = s.camo.max(20);
+            if s.scare_ticks == 0 {
+                s.scare_ticks = 60 + random(60) as i32;
+                mob.broadcast_event(68);
+            }
+            if s.upgraded && s.transition == 0 && s.attack_cooldown == 0 {
+                match s.form {
+                    Form::Pufferfish if reaches(mob, enemy, [2., 1.3, 2.]) => {
+                        enemy.hurt_by(mob.id(), "minecraft:mob_attack", 4.);
+                        enemy.add_effect("minecraft:poison", 400, 2, false, true);
+                    }
+                    Form::Guardian if reaches(mob, enemy, [1.; 3]) => {
+                        enemy.hurt_by(mob.id(), "minecraft:mob_attack", 1.);
+                    }
+                    Form::Creeper => {
+                        if let Ok(fx) = effects::require() {
+                            fx.entity_explosion_keep(
+                                mob,
+                                position,
+                                1. + random(1 << 24) as f32 / (1 << 24) as f32,
+                                "minecraft:mob_attack",
+                            );
+                            mob.broadcast_event(69);
+                        }
+                        s.attack_cooldown = 300;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut eye = position;
+        eye[1] += mob.eye_height().unwrap_or(0.5);
+        let mut target_eye = view.position;
+        target_eye[1] += enemy.eye_height().unwrap_or(0.5);
+        let aiming = s.upgraded
+            && s.form == Form::Guardian
+            && distance < 7.
+            && world
+                .raycast(eye, target_eye, Some(mob.id()))
+                .is_some_and(|(block, _)| block.is_none());
+        if aiming && immersed {
+            s.laser_ticks += 1;
+            let mut middle = view.position;
+            middle[1] = enemy
+                .body()
+                .map_or(target_eye[1], |body| (body.min[1] + body.max[1]) / 2.);
+            bubbles(world, eye, middle, s.laser_ticks);
+            if s.laser_ticks == 30 {
+                enemy.hurt_by(mob.id(), "minecraft:mob_attack", 5.);
+                s.laser_ticks = 0;
+            }
+        } else {
+            s.laser_ticks = 0;
+        }
+        ai.look_at(mob, target_eye);
+        if aiming || distance <= 2. || !s.upgraded && distance < 3. {
+            ai.stop(mob);
+        } else {
+            ai.walk_to(mob, view.position, 1.2);
+        }
+        true
+    })
+    .unwrap_or(false)
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return;
+    }
     let mut s = State::load(mob);
     s.expire();
-    if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 {
-        s.moist = 60000;
-    } else {
-        s.moist = (s.moist - 1).max(0);
+    let no_ai = mobs::require_lifecycle().is_ok_and(|lifecycle| lifecycle.no_ai(mob) == Some(true));
+    let immersed = mob.water_contact().is_some_and(|(body, _, _)| body);
+    let out_of_air = s.breathe(immersed, no_ai);
+    // Keep the cod carrier from applying a second native dry-out clock.
+    mob.set_air_supply(s.air.max(1));
+    if out_of_air {
+        mob.hurt("minecraft:dry_out", 2.);
     }
-    if s.camo == 0 && random(300) == 0 {
+    if !no_ai {
+        let hydrated = immersed
+            || super::raining_on(world, mob, v.position)
+            || equipment::require().is_ok_and(|equipment| {
+                equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
+            });
+        if s.lose_moisture(hydrated) && random(2) == 0 {
+            mob.hurt("minecraft:dry_out", 1.);
+        }
+    }
+    if mob.age().is_some_and(|age| age > 0 && age % 40 == 0) {
+        mobs.heal(mob, 2.);
+    }
+    if !no_ai && s.camo == 0 && random(300) == 0 {
         camouflage(world, mob, &mut s);
         s.camo = 200 + random(2200) as i32;
     }
-    if s.command == 2 {
+    if no_ai {
+        s.laser_ticks = 0;
+    } else if s.sitting {
         ai.stop(mob);
+        s.laser_ticks = 0;
     } else if s.owner.is_none() {
         let fear = items::nearest(world, mob, if s.flee { 20. } else { 10. }, |e| {
             e.flags() & entities::ENTITY_ALIVE != 0
-                && (e.type_id() == "minecraft:player" && !matches!(mobs.game_mode(e), Some(1 | 3))
+                && (e.registry_id() == "minecraft:player"
+                    && !matches!(mobs.game_mode(e), Some(1 | 3))
                     || tags::require().is_ok_and(|t| {
-                        t.contains("entity_type", "alexsmobs:mimic_octopus_fears", e.type_id())
+                        t.contains(
+                            "entity_type",
+                            "alexsmobs:mimic_octopus_fears",
+                            e.registry_id(),
+                        )
                     }))
         });
         if let Some((_, p)) = fear {
@@ -266,7 +680,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 && !s.locked
                 && s.mimic == 0
                 && let Some((id, p)) = items::nearest(world, mob, 10., |e| {
-                    Form::from_mob(e.type_id()).is_some() && e.flags() & entities::ENTITY_ALIVE != 0
+                    Form::from_mob(e.registry_id()).is_some()
+                        && e.flags() & entities::ENTITY_ALIVE != 0
                 })
             {
                 if items::distance(v.position, p) < 5.
@@ -276,7 +691,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 {
                     if let Ok(api) = entities::require() {
                         api.with_entity(world, id, |e| {
-                            if let Some(form) = Form::from_mob(e.type_id()) {
+                            if let Some(form) = Form::from_mob(e.registry_id()) {
                                 s.change(form, 1200, 40);
                                 s.camo = 1240;
                             }
@@ -298,21 +713,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 );
             }
         }
-    } else if s.command == 1 {
+    } else if !attack(world, mob, &mut s, v.position, immersed) && s.command == 1 {
         items::follow(world, mob, s.owner, 5.);
     }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
             world,
             mob,
-            if s.command == 2 { "sitting" } else { "" },
+            if s.sitting { "sitting" } else { "" },
             s.block.as_deref().unwrap_or(s.form.name()),
         );
     }
     s.save(mob);
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    (State::load(mob).command == 2).then_some([0.; 3])
+    State::load(mob).sitting.then_some([0.; 3])
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
@@ -379,6 +794,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         )
     {
         s.command = (s.command + 1) % 3;
+        s.sitting = s.command == 2;
     } else {
         return UseResult::Pass;
     }
@@ -391,11 +807,38 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    effects::require()
+        .and_then(|fx| fx.require_custom_explosion())
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, OCTOPUS)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dry_out_keeps_air_and_moisture_on_separate_clocks() {
+        let mut s = State {
+            air: -19,
+            moist: 1,
+            command: 2,
+            sitting: true,
+            ..State::default()
+        };
+        assert!(s.breathe(false, false));
+        assert_eq!(s.air, 0);
+        assert!(s.lose_moisture(false));
+        assert!(!s.sitting);
+        assert_eq!(s.command, 2);
+        for _ in 0..20 {
+            assert!(!s.lose_moisture(false));
+        }
+        assert!(s.lose_moisture(false));
+        assert!(!s.breathe(true, false));
+        assert_eq!(s.air, 1200);
+        assert!(!s.lose_moisture(true));
+        assert_eq!(s.moist, 60000);
+    }
     #[test]
     fn camouflage_state_roundtrip_and_expiry() {
         let mut s = State {

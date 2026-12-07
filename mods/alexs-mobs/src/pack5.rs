@@ -677,7 +677,7 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
         && (mobs.kind(mob) != Some(ANACONDA)
-            || target.type_id() != "minecraft:player"
+            || target.registry_id() != "minecraft:player"
             || counter(mob, PASSIVE) == 0
             || mob_ai::require()
                 .ok()
@@ -709,7 +709,9 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
 }
 
 const PET: &str = "alexsmobs:pack5_pet";
+const KOMODO_RIDER_SPEED: &str = "alexsmobs:komodo_rider_speed";
 const BREED: &str = "alexsmobs:komodo_breed";
+const KOMODO_RIDER_BITE: &str = "alexsmobs:komodo_rider_bite";
 const PASSIVE: &str = "alexsmobs:anaconda_passive";
 
 fn counter(mob: Entity<'_>, key: &str) -> u32 {
@@ -793,6 +795,141 @@ pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
     pet(mob).is_some()
 }
 
+fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
+    let stack = super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:saddle".into()),
+        ),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let (Ok(stacks), Ok(bytes), Some(view)) = (
+        moddedmc_api::stacks::require(),
+        fastnbt::to_bytes(&stack),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    stacks
+        .spawn(world, view.position, [0.; 3], &bytes)
+        .is_some()
+}
+
+fn komodo_death(world: World<'_>, mob: Entity<'_>) {
+    if let Some(mut state) = pet(mob).filter(|state| state.saddled) {
+        state.saddled = false;
+        if state.save(mob) && !drop_komodo_saddle(world, mob) {
+            state.saddled = true;
+            state.save(mob);
+        }
+    }
+}
+
+fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(modifiers)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_attribute_modifiers(),
+    ) else {
+        return;
+    };
+    let Some(state) = pet(mob) else { return };
+    mobs.update_native_pet(mob, state.owner, state.command == 2);
+    let has_modifier = mob.opaque_data(KOMODO_RIDER_SPEED).is_some();
+    let rider = mobs.passengers(mob).first().copied().filter(|&id| {
+        entities.with_entity(world, id, |player| {
+            player.as_player().is_some() && mobs.uuid(player) == Some(state.owner)
+        }) == Some(true)
+    });
+    let speed = "minecraft:movement_speed";
+    if rider.is_none() {
+        if has_modifier {
+            modifiers.remove(mob, speed, KOMODO_RIDER_SPEED);
+            ai.set_sprinting(mob, false);
+            mob.set_opaque_data(KOMODO_RIDER_SPEED, &[]);
+        }
+        return;
+    }
+    if (!has_modifier || mob.age() == Some(1))
+        && modifiers.set(
+            mob,
+            speed,
+            KOMODO_RIDER_SPEED,
+            1.,
+            mobs::AttributeOperation::AddMultipliedTotal,
+            false,
+        )
+    {
+        mob.set_opaque_data(KOMODO_RIDER_SPEED, &[1]);
+    }
+    let (Some(rider), Some(now), Some(view), Some(body)) =
+        (rider, world.game_time(), mob.view(), mob.body())
+    else {
+        return;
+    };
+    if let Some([strafe, _, forward]) =
+        super::pack3_elephant::rider_movement(world, mob, state.owner, true)
+        && (strafe != 0. || forward != 0.)
+        && let Some(heading) = mob.view()
+    {
+        // With the navigator stopped the carrier's move control leaves its speed at zero.
+        // Apply the same forward and strafe inputs using the released ridden attribute speed.
+        let (sin, cos) = f64::from(heading.yaw).to_radians().sin_cos();
+        let ridden_speed = mob.attribute_value(speed).unwrap_or(0.46);
+        mob.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [
+                (strafe * cos - forward * sin) * ridden_speed,
+                view.motion[1],
+                (forward * cos + strafe * sin) * ridden_speed,
+            ],
+            ..Default::default()
+        });
+    }
+    let until = mob
+        .opaque_data(KOMODO_RIDER_BITE)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map_or(0, i64::from_le_bytes);
+    if now < until {
+        return;
+    }
+    let victim = entities
+        .with_entity(world, rider, |rider| {
+            mobs.last_hurt_mob(rider).map(|(target, _)| target)
+        })
+        .flatten();
+    if let Some(victim) = victim
+        && entities.with_entity(world, victim, |target| {
+            target.id() != mob.id()
+                && !mobs.allied(mob, target)
+                && mobs.uuid(target) != Some(state.owner)
+                && mobs.pet_owner(target) != Some(state.owner)
+                && pet(target).is_none_or(|other| other.owner != state.owner)
+                && target.is_attackable() == Some(true)
+                && target.view().is_some_and(|v| {
+                    super::pack2_items::distance(view.position, v.position)
+                        < body.max[0] - body.min[0] + 3.
+                })
+        }) == Some(true)
+    {
+        let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
+        if ai.attack(world, mob, victim, damage) {
+            entities.with_entity(world, victim, |target| komodo_poison(world, target));
+        }
+        mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
+    }
+}
+
+pub(super) fn komodo_poison(world: World<'_>, victim: Entity<'_>) {
+    let duration = match world.difficulty() {
+        Some(content::Difficulty::Hard) => 400,
+        Some(content::Difficulty::Normal) => 200,
+        _ => 100,
+    };
+    victim.add_effect("minecraft:poison", duration, 0, false, true);
+}
+
 fn komodo_tames(count: u32, roll: u64) -> bool {
     u64::from(count) > 58 + roll
 }
@@ -868,6 +1005,14 @@ fn use_toad_or_hawk(
         }
         if !click.creative {
             click.stack.shrink(1);
+        }
+        if success {
+            let advancement = if kind == TOAD {
+                "alexsmobs:alexsmobs/tame_warped_toad"
+            } else {
+                "alexsmobs:alexsmobs/tame_tarantula_hawk"
+            };
+            mobs.award_advancement(player, advancement, "tame");
         }
         mobs.tame_effect(click.world, mob, success);
         if kind == HAWK {
@@ -1011,28 +1156,11 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if state.saddled && item == "minecraft:shears" {
-        let stack = super::MobNbt::from([
-            (
-                "id".into(),
-                fastnbt::Value::String("minecraft:saddle".into()),
-            ),
-            ("count".into(), fastnbt::Value::Int(1)),
-        ]);
-        let (Ok(stacks), Ok(bytes), Some(view)) = (
-            moddedmc_api::stacks::require(),
-            fastnbt::to_bytes(&stack),
-            mob.view(),
-        ) else {
-            return UseResult::Fail;
-        };
         state.saddled = false;
         if !state.save(mob) {
             return UseResult::Fail;
         }
-        if stacks
-            .spawn(click.world, view.position, [0.; 3], &bytes)
-            .is_none()
-        {
+        if !drop_komodo_saddle(click.world, mob) {
             state.saddled = true;
             state.save(mob);
             return UseResult::Fail;
@@ -1040,6 +1168,9 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if state.saddled && !click.sneaking && mobs.age(mob).is_some_and(|age| age >= 0) {
+        if let Some(body) = mob.body() {
+            mobs.set_seat_offset(mob, 0, [0., body.max[1] - body.min[1] - 0.2, 0.]);
+        }
         return if player.start_riding(mob.id(), false) {
             UseResult::Success
         } else {
@@ -1515,12 +1646,12 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 0,
             ) {
                 entities.with_entity(world, id, |target| {
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());
                     let prey = if key == HAWK_PREY {
                         matches!(kind, "minecraft:spider" | "minecraft:cave_spider")
                             && ai.can_see(mob, target)
                     } else if key == ANACONDA_PLAYER {
-                        target.type_id() == "minecraft:player"
+                        target.registry_id() == "minecraft:player"
                     } else {
                         tags.contains("entity_type", prey_tag, kind)
                     };
@@ -1763,6 +1894,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             super::worm_parts::ensure_anaconda(world, mob);
+            super::anaconda_digestion::tick(world, mob);
+            super::anaconda_water::tick(mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
                 set_counter(mob, PASSIVE, passive - 1);
@@ -1838,7 +1971,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
-        Some(super::insects::ANT) => super::insects::ant_tick(mob),
+        Some(super::insects::ANT) => super::insects::ant_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),
@@ -1864,6 +1997,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 }
             }
             spit_tick(world, mob);
+            komodo_rider(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
         Some(HAWK) => hawk_tick(world, mob),
@@ -1909,7 +2043,6 @@ pub(super) fn lifecycle_travel(
         super::worm_parts::VOID | super::worm_parts::BONE | super::worm_parts::ANACONDA => {
             Some([0.; 3])
         }
-        SERPENT => super::bone_serpent::travel(world, mob),
         ANACONDA
             if mobs
                 .state(mob)
@@ -1917,6 +2050,7 @@ pub(super) fn lifecycle_travel(
         {
             Some([0.; 3])
         }
+        KOMODO if !mobs.passengers(mob).is_empty() => Some([0.; 3]),
         KOMODO | TOAD | HAWK
             if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() =>
         {
@@ -2135,9 +2269,10 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     let bright = || world.raw_brightness(pos, 0).is_some_and(|light| light > 8);
     match check.kind {
-        // shortcut: vanilla overworld sea level is 63; a dimension-specific
-        // sea-level query is needed for modded dimension generators.
-        ANACONDA => pos.y < 67 && floor_tag(world, floor, "alexsmobs:anaconda_spawns"),
+        ANACONDA => {
+            pos.y < world.sea_level().unwrap_or(63) + 4
+                && floor_tag(world, floor, "alexsmobs:anaconda_spawns")
+        }
         KOMODO => floor_tag(world, floor, "alexsmobs:komodo_dragon_spawns") && bright(),
         TOAD => lava(world, floor) || world.face_sturdy(floor, 1),
         HAWK => {
@@ -2307,6 +2442,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     let ai = mob_ai::require().map_err(missing)?;
+    mobs.on_death(reg, KOMODO, komodo_death)?;
+    mobs::require_loot()
+        .map_err(missing)?
+        .on_kill::<super::anaconda_digestion::Swallow>(reg, ANACONDA)?;
     ai.replace_goals(reg, KOMODO)?;
     ai.replace_goals(reg, SERPENT)?;
     ai.replace_goals(reg, HAWK)?;
@@ -2314,13 +2453,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
-    lifecycle.configure(
-        reg,
-        SERPENT,
-        0,
-        Some(lifecycle_tick),
-        Some(lifecycle_travel),
-    )?;
+    lifecycle.configure(reg, SERPENT, 0, Some(lifecycle_tick), None)?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
@@ -2339,6 +2472,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
+        (
+            super::anaconda_water::FIND_WATER,
+            3,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
+        (
+            super::anaconda_water::LEAVE_WATER,
+            3,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (ANACONDA_PREY, 1, goal_control::TARGET),
         (ANACONDA_PLAYER, 2, goal_control::TARGET),
         (ANACONDA_RETALIATION, 3, goal_control::TARGET),

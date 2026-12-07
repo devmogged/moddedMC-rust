@@ -1,0 +1,24 @@
+# An adult Anaconda on land seeks a pool, then leaves it to shed.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+cmd tp tester 1034.5 189 1033.5
+await-cmd 15 ^Test passed && execute if loaded 1031 184 1031
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 189 1039 minecraft:air
+cmd fill 1024 184 1024 1029 184 1039 minecraft:water
+cmd fill 1024 183 1024 1039 183 1039 minecraft:stone
+cmd alexsmobs anaconda 1031 185 1031
+await-cmd 10 ^Test passed && execute positioned 1031 185 1031 if entity @e[distance=..6,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
+cmd execute positioned 1031 185 1031 run tag @e[distance=..6,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},limit=1] add shore_probe
+await 10 Added tag 'shore_probe' to Ocelot
+await-cmd 55 ^Test passed && execute as @e[tag=shore_probe,limit=1] at @s if block ~ ~ ~ minecraft:water
+cmd data merge entity @e[tag=shore_probe,limit=1] {data:{"alexsmobs:anaconda_digestion":[B;123b,34b,115b,119b,101b,108b,108b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,93b,44b,34b,109b,101b,97b,108b,115b,34b,58b,51b,44b,34b,115b,104b,101b,100b,100b,105b,110b,103b,34b,58b,49b,48b,48b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,125b]}}
+await-cmd 50 ANACONDA_LEFT_POOL && execute as @e[tag=shore_probe,limit=1] at @s if block ~ ~-1 ~ minecraft:stone unless block ~ ~ ~ minecraft:water run say ANACONDA_LEFT_POOL
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

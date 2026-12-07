@@ -27,6 +27,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 pub mod managed;
 pub mod openers;
 pub mod presentation;
+pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -1095,6 +1096,7 @@ mod registration_tests {
             loot_pools: None,
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
+            loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),

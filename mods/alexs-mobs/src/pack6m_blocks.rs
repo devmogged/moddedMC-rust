@@ -213,7 +213,7 @@ fn absorb(w: World<'_>, c: content::Content, start: Pos) {
                 selector((depth + 1).min(7), false)
             };
             if c.state(&target)
-                .is_some_and(|s| w.compare_state(next, state[0], s))
+                .is_some_and(|s| super::replace_block(w, next, state[0], s))
             {
                 fluid = Some(liquid);
                 drained += 1;
@@ -262,7 +262,7 @@ pub fn random_tick(w: World<'_>, p: Pos, state: u32) {
         && nearby_distance(w, c, p) == Some(7)
         && let Some(air) = c.state("minecraft:air")
     {
-        w.compare_state(p, state, air);
+        super::replace_block(w, p, state, air);
     }
 }
 

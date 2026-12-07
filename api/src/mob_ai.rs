@@ -307,6 +307,18 @@ pub struct VanillaAvoid<'a> {
     pub fast_speed: f64,
 }
 
+/// Native nearest-target goal on a vanilla mob, restricted to a logical mod species.
+pub struct VanillaTarget<'a> {
+    pub kind: &'a str,
+    pub target_kind: &'a str,
+    /// Reciprocal search chance in ticks. Zero searches whenever the selector runs.
+    pub check_interval: u16,
+    pub priority: u8,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+    pub untamed_only: bool,
+}
+
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
 static HURT: OnceLock<HurtHandler> = OnceLock::new();
 static HURT_FINAL: OnceLock<HurtFinalHandler> = OnceLock::new();
@@ -405,6 +417,126 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_idle_ticks(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.idle_ticks",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    /// Elapsed native no-action ticks for a mob.
+    pub fn idle_ticks(self, mob: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))?;
+        // SAFETY: the live mob is borrowed for the call.
+        let ticks = unsafe { ((&raw const (*api).idle_ticks).read())(mob.raw()) };
+        (ticks >= 0).then_some(ticks)
+    }
+
+    pub fn require_land_teleport_clear(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, land_teleport_clear))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.land_teleport_clear",
+                version: 1,
+            })
+    }
+
+    /// A loaded walkable ground node with room for the mob's live bounds.
+    pub fn land_teleport_clear(self, mob: Entity<'_>, pos: crate::Pos) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, land_teleport_clear))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).land_teleport_clear).read())(mob.raw(), pos) }
+    }
+
+    /// Native walk-target preference at a loaded block, if the entity is a mob.
+    pub fn walk_target_value(self, mob: Entity<'_>, pos: crate::Pos) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, walk_target_value))?;
+        // SAFETY: the appended slot is present and the mob is borrowed for the call.
+        let score = unsafe { ((&raw const (*api).walk_target_value).read())(mob.raw(), pos) };
+        score.is_finite().then_some(score)
+    }
+
+    /// Set the native movement controller's wanted position and speed modifier.
+    pub fn move_control_target(self, mob: Entity<'_>, to: [f64; 3], speed: f64) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, move_control_target))
+        else {
+            return false;
+        };
+        // SAFETY: the appended slot is present and the mob is borrowed for the call.
+        unsafe { ((&raw const (*api).move_control_target).read())(mob.raw(), abi::Vec3(to), speed) }
+    }
+
+    pub fn require_native_panic_state(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.native_panic_state",
+                version: 1,
+            })
+    }
+
+    pub fn sample_land_pos(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        away: Option<[f64; 3]>,
+    ) -> Option<[f64; 3]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))?;
+        let mut output = abi::Vec3::default();
+        // SAFETY: the field is present and the mob and output are borrowed through the call.
+        unsafe {
+            ((&raw const (*api).sample_land_pos).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                abi::Vec3(away.unwrap_or_default()),
+                away.is_some(),
+                &raw mut output,
+            )
+        }
+        .then_some(output.0)
+    }
+
+    pub fn remember_attacker(self, mob: Entity<'_>, attacker: Option<i32>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, remember_attacker))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed through the call.
+        unsafe { ((&raw const (*api).remember_attacker).read())(mob.raw(), attacker.unwrap_or(-1)) }
+    }
+
+    pub fn set_sprinting(self, mob: Entity<'_>, sprinting: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_sprinting))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed through the call.
+        unsafe { ((&raw const (*api).set_sprinting).read())(mob.raw(), sprinting) }
+    }
     pub fn require_extension(self, extension: MobAiExtension) -> Result<(), InterfaceUnavailable> {
         let (end, name) = match extension {
             MobAiExtension::Combat => (
@@ -565,6 +697,18 @@ impl MobAi {
         let id =
             unsafe { ((&raw const (*api).last_hurt_by).read())(mob.raw(), &raw mut timestamp) };
         (id >= 0).then_some((id, timestamp))
+    }
+
+    /// Clear the native last attacker before starting a new movement order.
+    pub fn clear_retaliation(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, clear_retaliation))
+        else {
+            return false;
+        };
+        // SAFETY: the appended field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).clear_retaliation).read())(mob.raw()) }
     }
 
     /// `mob` hits the loaded entity `target` for `amount` as a mob attack. Needs
@@ -765,6 +909,40 @@ impl MobAi {
                 name: "moddedmc:mob_ai.add_vanilla_avoid",
                 version: 1,
             })
+    }
+
+    pub fn require_vanilla_target(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_target))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_vanilla_target",
+                version: 1,
+            })
+    }
+
+    pub fn add_vanilla_target(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &VanillaTarget<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_target))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let def = abi::VanillaTargetDefinition {
+            kind: s(goal.kind),
+            target_kind: s(goal.target_kind),
+            check_interval: goal.check_interval,
+            priority: goal.priority,
+            check_visibility: goal.check_visibility,
+            check_can_navigate: goal.check_can_navigate,
+            untamed_only: goal.untamed_only,
+        };
+        // SAFETY: the table field is size checked and the registration and definition are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_target).read())(reg.reg, &def)
+        })
     }
 
     pub fn add_vanilla_avoid(

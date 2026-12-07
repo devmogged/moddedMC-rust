@@ -9,7 +9,7 @@ use moddedmc_api::{
     mobs,
 };
 
-const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
+const ANCIENT_DART_LOOT: &str = "alexsmobs:chests/ancient_dart";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
 
@@ -118,7 +118,7 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     };
     if m.kind(rabbit).is_some()
         || rabbit_spore_use(
-            rabbit.type_id(),
+            rabbit.registry_id(),
             &item,
             super::config::bunfungus_transformation(),
             0,
@@ -127,8 +127,13 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let convert = rabbit_spore_use(rabbit.type_id(), &item, true, super::random(FLOAT_ROLLS))
-        .unwrap_or(false);
+    let convert = rabbit_spore_use(
+        rabbit.registry_id(),
+        &item,
+        true,
+        super::random(FLOAT_ROLLS),
+    )
+    .unwrap_or(false);
     let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
         return UseResult::Fail;
     };
@@ -206,7 +211,7 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
     };
     let Some(cure) = chorus_cure(
         view.kind & entities::ENTITY_PLAYER != 0,
-        m.kind(target).unwrap_or_else(|| target.type_id()),
+        m.kind(target).unwrap_or_else(|| target.registry_id()),
         &item,
         fx.effect_instance(target, ENDER_FLU).is_some(),
         || super::random(FLOAT_ROLLS),
@@ -245,15 +250,26 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
-    if key == "minecraft:gameplay/piglin_bartering" {
-        vec![LootTableAppend {
-            table: PIGSHOES_LOOT.into(),
-            inherit_modifiers: false,
-        }]
-    } else {
-        Vec::new()
+fn supplemental_loot_table(key: &str) -> Option<&'static str> {
+    match key {
+        "minecraft:chests/jungle_temple" | "minecraft:chests/jungle_temple_dispenser" => {
+            Some(ANCIENT_DART_LOOT)
+        }
+        _ => None,
     }
+}
+
+fn supplemental_loot(key: &str) -> Vec<LootTableAppend> {
+    let Some(table) = supplemental_loot_table(key) else {
+        return Vec::new();
+    };
+    if !super::config::add_loot_to_chests() {
+        return Vec::new();
+    }
+    vec![LootTableAppend {
+        table: table.into(),
+        inherit_modifiers: false,
+    }]
 }
 
 // Names are the released en_us translations. Models are vanilla placeholders
@@ -392,7 +408,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_pre_use_living(reg, use_special_item)?;
     container_loot::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register_tables(reg, pigshoes_tables)?;
+        .register_tables(reg, supplemental_loot)?;
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, model) in INGREDIENTS {
         items.add_item(
@@ -534,25 +550,15 @@ mod tests {
     }
 
     #[test]
-    fn hogshoes_append_only_to_piglin_bartering() {
-        let tables = pigshoes_tables("minecraft:gameplay/piglin_bartering");
-        assert_eq!(tables.len(), 1);
-        assert_eq!(tables[0].table, PIGSHOES_LOOT);
-        assert!(pigshoes_tables(PIGSHOES_LOOT).is_empty());
-        assert!(pigshoes_tables("minecraft:chests/bastion_treasure").is_empty());
-        let loot: Json = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/gameplay/pigshoes.json"
-        ))
-        .unwrap();
-        assert_eq!(loot["pools"][0]["entries"][0]["name"], "alexsmobs:pigshoes");
-        assert!(
-            (loot["pools"][0]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.025)
-                .abs()
-                < 1e-8
-        );
+    fn supplements_match_the_release_jungle_temple_chests() {
+        for key in [
+            "minecraft:chests/jungle_temple",
+            "minecraft:chests/jungle_temple_dispenser",
+        ] {
+            assert_eq!(supplemental_loot_table(key), Some(ANCIENT_DART_LOOT));
+        }
+        assert!(supplemental_loot_table(ANCIENT_DART_LOOT).is_none());
+        assert!(supplemental_loot_table("minecraft:chests/bastion_treasure").is_none());
     }
 
     #[test]

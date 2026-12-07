@@ -52,7 +52,7 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
-    hopper: Option<abi::ActorHopperFn>,
+    hopper: Option<(abi::ActorHopperFn, bool)>,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
@@ -68,7 +68,7 @@ pub struct Registration {
     item_spawn: Option<ItemSpawn>,
     passenger_seats: Option<abi::NativePassengerSeatsFn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
-    hopper: Option<abi::ActorHopperFn>,
+    hopper: Option<(abi::ActorHopperFn, bool)>,
     pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -79,6 +79,7 @@ struct NamedProjectile {
     height: f32,
     callback: abi::ProjectileFactoryFn,
     summon: Option<abi::ProjectileSummonFn>,
+    physical: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +117,18 @@ pub static NAMED_PROJECTILE_COMMANDS: abi::NamedProjectilesV2 = abi::NamedProjec
     },
     on_summon: stage_projectile_summon,
     set_presentation: crate::mob_presentation::set_projectile_presentation,
+};
+
+pub static NAMED_ACTORS: abi::NamedProjectilesV3 = abi::NamedProjectilesV3 {
+    base: abi::NamedProjectilesV2 {
+        base: abi::NamedProjectilesV1 {
+            size: size_of::<abi::NamedProjectilesV3>(),
+            ..NAMED_PROJECTILES
+        },
+        ..NAMED_PROJECTILE_COMMANDS
+    },
+    register_physical: stage_named_physical_actor,
+    assign: assign_named_actor,
 };
 
 pub static ACTOR_IDENTITY: abi::NativeActorIdentityV1 = abi::NativeActorIdentityV1 {
@@ -530,6 +543,29 @@ unsafe extern "C" fn stage_named_projectile(
     height: f32,
     callback: abi::ProjectileFactoryFn,
 ) -> i32 {
+    // SAFETY: the registration and name are borrowed for this call.
+    unsafe { stage_named_actor(reg, name, width, height, callback, false) }
+}
+
+unsafe extern "C" fn stage_named_physical_actor(
+    reg: Reg,
+    name: Str,
+    width: f32,
+    height: f32,
+    callback: abi::ProjectileFactoryFn,
+) -> i32 {
+    // SAFETY: the registration and name are borrowed for this call.
+    unsafe { stage_named_actor(reg, name, width, height, callback, true) }
+}
+
+unsafe fn stage_named_actor(
+    reg: Reg,
+    name: Str,
+    width: f32,
+    height: f32,
+    callback: abi::ProjectileFactoryFn,
+    physical: bool,
+) -> i32 {
     if name.len == 0
         || name.len > 256
         || name.ptr.is_null()
@@ -560,6 +596,7 @@ unsafe extern "C" fn stage_named_projectile(
             height,
             callback,
             summon: None,
+            physical,
         },
     ));
     code::OK
@@ -646,17 +683,53 @@ fn prepare_named_projectile(
         position: settings.position,
         width: factory.width,
         height: factory.height,
-        physics: false,
+        physics: factory.physical,
         data,
     })?;
-    carrier.set_named_entity_type(name.to_owned());
-    carrier
-        .entity
-        .set_custom_data(DATA_NAMESPACE, TYPE_KEY, NbtTag::from(name));
+    set_carrier_name(&carrier, name);
     if let Some(nbt) = nbt {
         apply_summon_nbt(&carrier, nbt);
     }
     Some((world, carrier))
+}
+
+fn set_carrier_name(carrier: &InteractionEntity, name: &str) {
+    carrier.set_named_entity_type(name.to_owned());
+    carrier
+        .entity
+        .set_custom_data(DATA_NAMESPACE, TYPE_KEY, NbtTag::from(name));
+}
+
+unsafe extern "C" fn assign_named_actor(raw: abi::EntityRef, name: Str) -> bool {
+    if name.len == 0 || name.len > 256 || name.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: actor and name are borrowed for this call.
+    let (entity, name) = unsafe { (content::entity(raw), name.str()) };
+    let Some(carrier) =
+        entity.and_then(|entity| entity.cast_any().downcast_ref::<InteractionEntity>())
+    else {
+        return false;
+    };
+    if let Some(existing) = carrier.named_entity_type() {
+        return existing == name;
+    }
+    let Some(NbtTag::String(owner)) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)
+    else {
+        return false;
+    };
+    let Some(kind) = lock(&KINDS).get(owner.as_ref()).map(|kind| kind.id) else {
+        return false;
+    };
+    let physical = !carrier.entity.no_physics.load(Ordering::Relaxed);
+    if !lock(&PROJECTILES)
+        .get(name)
+        .is_some_and(|factory| factory.kind == kind && factory.physical == physical)
+    {
+        return false;
+    }
+    set_carrier_name(carrier, name);
+    true
 }
 
 unsafe extern "C" fn spawn_named_projectile(settings: *const abi::NamedProjectileSpawn) -> bool {
@@ -951,17 +1024,27 @@ pub fn damageable(entity: &dyn EntityBase) -> bool {
 
 pub unsafe extern "C" fn stage_hopper(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
     // SAFETY: the registry is borrowed for the registration callback.
+    unsafe { stage_automation(reg, callback, false) }
+}
+
+pub unsafe extern "C" fn stage_hopper_v2(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
+    unsafe { stage_automation(reg, callback, true) }
+}
+
+unsafe fn stage_automation(reg: Reg, callback: abi::ActorHopperFn, extended: bool) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
     let Some(registration) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
         return code::INVALID_DEFINITION;
     };
     if registration.hopper.is_some() {
         return code::DUPLICATE_ID;
     }
-    registration.hopper = Some(callback);
+    registration.hopper = Some((callback, extended));
     code::OK
 }
 
-pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
+pub fn hopper_callback(entity: &dyn EntityBase, extended: bool) -> Option<abi::ActorHopperFn> {
     let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
     if !carrier.entity.is_alive() {
         return None;
@@ -969,7 +1052,8 @@ pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
     let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
         return None;
     };
-    lock(&KINDS).get(owner.as_ref())?.hopper
+    let (callback, allows_extended) = lock(&KINDS).get(owner.as_ref())?.hopper?;
+    (!extended || allows_extended).then_some(callback)
 }
 
 pub fn payload_matches(entity: &Entity, expected: &[u8]) -> bool {

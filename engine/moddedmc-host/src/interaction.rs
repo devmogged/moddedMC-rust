@@ -2833,6 +2833,7 @@ unsafe fn compare_hand_block_impl(
 pub static MOB_HAND_TRANSACTION: abi::MobHandTransactionV1 = abi::MobHandTransactionV1 {
     size: size_of::<abi::MobHandTransactionV1>(),
     compare: compare_mob_hand,
+    compare_entity: compare_entity_hand,
 };
 
 unsafe extern "C" fn compare_mob_hand(
@@ -2879,7 +2880,63 @@ unsafe extern "C" fn compare_mob_hand(
         additional_debit,
         archive,
         hand,
+        None,
     )
+}
+
+unsafe extern "C" fn compare_entity_hand(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected: Str,
+    replacement: Str,
+    payload: *const abi::ActorPayloadEdit,
+    credit: Str,
+    equipment: *const abi::MobHandEquipmentEdit,
+) -> bool {
+    // SAFETY: the handles and descriptors are borrowed for this call.
+    let (Some(player), Some(target), Some(payload)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
+        return false;
+    };
+    if crate::mobs::registered_kind(target).is_some() {
+        // SAFETY: a non-null equipment descriptor is borrowed for this call.
+        crate::player_transactions::compare_mob_hand(
+            &world,
+            player,
+            target,
+            expected,
+            replacement,
+            credit,
+            payload,
+            0,
+            None,
+            hand,
+            unsafe { equipment.as_ref() },
+        )
+    } else {
+        equipment.is_null()
+            && credit.len == 0
+            && crate::player_transactions::compare_callback_entity(
+                &world,
+                player,
+                target,
+                hand.slot,
+                expected,
+                replacement,
+                payload,
+                hand,
+            )
+    }
 }
 
 pub fn replacement_hand(

@@ -1,11 +1,15 @@
 //! Alex's Mobs 1.22.9: terrapin.
 use super::random;
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, Block, BlockMaterial, World},
+    content::{self, Block, BlockMaterial, NativeBlockDrop, NativeBlockLootResult, World},
     effects,
     entities::{self, Entity},
-    interaction::{self, UseMob, UseOnBlock, UseResult},
+    interaction::{
+        self, BlockItemPlaced, BlockUseResult, InteractionExtension, UseBlock, UseMob, UseOnBlock,
+        UseResult,
+    },
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -17,6 +21,7 @@ pub const KIND: &str = "alexsmobs:terrapin";
 pub const BUCKET: &str = "alexsmobs:terrapin_bucket";
 pub const EGG: &str = "alexsmobs:terrapin_egg";
 const BREED: &str = "alexsmobs:terrapin_breedables";
+const EGG_PARENTS: &str = "alexsmobs:terrapin_parents";
 pub const WATER: u64 = 0x5445_0001;
 pub const TEMPT: u64 = 0x5445_0002;
 pub const WANDER: u64 = 0x5445_0003;
@@ -46,6 +51,186 @@ fn variant(mut roll: u64) -> usize {
     VARIANTS.len() - 1
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Genes {
+    variant: i32,
+    shell: i32,
+    skin: i32,
+    colors: [i32; 3],
+}
+
+impl Genes {
+    fn read(state: &State) -> Self {
+        Self {
+            variant: state.variant as i32,
+            shell: state.shell as i32,
+            skin: state.skin as i32,
+            colors: state.colors,
+        }
+    }
+
+    fn inherit(self, other: Self, state: &mut State) {
+        let choose = |first, second| if random(2) == 0 { first } else { second };
+        state.variant = choose(self.variant, other.variant).clamp(0, 6) as usize;
+        state.shell = choose(self.shell, other.shell).clamp(0, 6) as u64;
+        state.skin = choose(self.skin, other.skin).clamp(0, 3) as u64;
+        state.colors = std::array::from_fn(|i| {
+            (self.colors[i].clamp(0, 0xffffff) + other.colors[i].clamp(0, 0xffffff)) / 2
+        });
+        if random(100) < 15 {
+            state.variant = VARIANTS.len() - 1;
+            state.colors[random(2) as usize] = random(0xffffff) as i32;
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Parents {
+    first: Genes,
+    second: Genes,
+}
+
+fn carried_parents(item: &super::MobNbt) -> Option<Parents> {
+    let Value::Compound(components) = item.get("components")? else {
+        return None;
+    };
+    let Value::Compound(data) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let parent_data = data.get(EGG_PARENTS)?;
+    fastnbt::from_value(parent_data).ok()
+}
+
+fn egg_loot(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    let Some(description) = content::require()
+        .ok()
+        .and_then(|content| content.describe_state(drop.state))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    if egg_props(&description).is_none() {
+        return NativeBlockLootResult::Keep;
+    }
+    let Some(nbt) = drop.block_entity else {
+        return NativeBlockLootResult::Discard;
+    };
+    let Ok(parents) = fastnbt::from_bytes::<Parents>(nbt) else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Ok(mut item) = fastnbt::from_bytes::<super::MobNbt>(drop.stack) else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Default::default()))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Default::default()))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Ok(saved) = fastnbt::to_value(&parents) else {
+        return NativeBlockLootResult::Keep;
+    };
+    data.insert(EGG_PARENTS.into(), saved);
+    match fastnbt::to_bytes(&item) {
+        Ok(item) => NativeBlockLootResult::Replace(item),
+        Err(_) => NativeBlockLootResult::Keep,
+    }
+}
+
+fn egg_placed(placed: &mut BlockItemPlaced<'_>) {
+    if !content::require()
+        .ok()
+        .and_then(|content| content.describe_state(placed.state))
+        .is_some_and(|state| egg_props(&state).is_some())
+    {
+        return;
+    }
+    let Some(parents) = fastnbt::from_bytes::<super::MobNbt>(placed.original)
+        .ok()
+        .and_then(|stack| carried_parents(&stack))
+    else {
+        return;
+    };
+    if let Some(snapshot) = placed.world.entity_snapshot(placed.position)
+        && snapshot.state == placed.state
+    {
+        super::compare_block_entity_fields(placed.world, placed.position, &snapshot, &parents);
+    }
+}
+
+pub(super) fn stack_eggs(click: &mut UseBlock<'_>, description: &str) -> Option<BlockUseResult> {
+    let (count, hatch) = egg_props(description)?;
+    if count == 4 || !click.with_item {
+        return None;
+    }
+    let held = click.stack.read()?;
+    let mut item: super::MobNbt = fastnbt::from_bytes(&held).ok()?;
+    if !matches!(item.get("id"), Some(Value::String(id)) if id == EGG) {
+        return None;
+    }
+    Some(
+        if add_egg(click, count, hatch, &held, &mut item).is_some() {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        },
+    )
+}
+
+fn add_egg(
+    click: &mut UseBlock<'_>,
+    count: u32,
+    hatch: u32,
+    held: &[u8],
+    item: &mut super::MobNbt,
+) -> Option<()> {
+    let snapshot = click.world.entity_snapshot(click.position)?;
+    if snapshot.state != click.state {
+        return None;
+    }
+    let updated = if let Some(parents) = carried_parents(item) {
+        super::block_entity_with_fields(&snapshot, &parents)?
+    } else {
+        snapshot.nbt.clone()
+    };
+    let state = content::require()
+        .ok()?
+        .state(&format!("{EGG}[eggs={},hatch={hatch}]", count + 1))?;
+    let committed = if click.creative {
+        click
+            .world
+            .compare_replace_entity(click.position, &snapshot, state, Some(&updated))
+    } else {
+        let held_count = click.stack.count();
+        let remainder = if held_count > 1 {
+            item.insert(
+                "count".into(),
+                Value::Int(i32::try_from(held_count).ok()? - 1),
+            );
+            fastnbt::to_bytes(item).ok()?
+        } else if held_count == 1 {
+            Vec::new()
+        } else {
+            return None;
+        };
+        click.compare_hand_block_state(held, &remainder, &snapshot, state, &updated)
+    };
+    if !committed {
+        return None;
+    }
+    let at = center(click.position);
+    click
+        .world
+        .emit_game_event("minecraft:block_place", at, click.player.map(Entity::id));
+    sound(click.world, at, "minecraft:block.metal.place", 1., 0.8);
+    Some(())
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct State {
     variant: usize,
@@ -61,6 +246,8 @@ struct State {
     bounce: u32,
     launcher: Option<i32>,
     egg: bool,
+    #[serde(default)]
+    partner: Option<Genes>,
     from_bucket: bool,
     courtship: u32,
     destination: Option<[f64; 3]>,
@@ -91,6 +278,7 @@ impl Default for State {
             bounce: 0,
             launcher: None,
             egg: false,
+            partner: None,
             from_bucket: false,
             courtship: 0,
             destination: None,
@@ -364,7 +552,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                             if let Some(launcher) = s.launcher
                                 && es
                                     .with_entity(world, launcher, |p| {
-                                        p.type_id() == "minecraft:player"
+                                        p.registry_id() == "minecraft:player"
                                     })
                                     .unwrap_or(false)
                             {
@@ -389,7 +577,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             if let Some(yaw) = es
                 .with_entity(world, id, |other| {
                     let o = other.view()?;
-                    (other.type_id() == "minecraft:player"
+                    (other.registry_id() == "minecraft:player"
                         && !o.on_ground
                         && o.position[1] > v.position[1] + e.eye_height().unwrap_or(0.38))
                     .then_some(o.head_yaw)
@@ -489,7 +677,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
             nearest(world, e, 10., |o| {
-                o.type_id() == "minecraft:player"
+                o.registry_id() == "minecraft:player"
                     && o.flags() & entities::ENTITY_ALIVE != 0
                     && m.game_mode(o) != Some(3)
                     && moddedmc_api::equipment::require().is_ok_and(|eq| {
@@ -529,6 +717,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                                     m.set_age(other, 6000);
                                     m.set_love_ticks(e, 0);
                                     m.set_age(e, 6000);
+                                    s.partner = Some(Genes::read(&State::load(m, other)));
                                     s.egg = true;
                                     m.award_experience(world, v.position, 1 + random(7) as u32);
                                 }
@@ -575,11 +764,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                             && dist(v.position, at) < reach.powi(2)
                             && air(world, pos(at))
                             && habitat(world, pos(at))
-                            && let Ok(c) = content::require()
-                            && let Some(state) = c.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]")
-                            && write(world, pos(at), state)
+                            && lay(world, pos(at), &s)
                         {
                             s.egg = false;
+                            s.partner = None;
                             s.lay_destination = None;
                             m.set_love_ticks(e, 600);
                             sound(
@@ -908,6 +1096,34 @@ pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     );
     UseResult::Success
 }
+fn lay(world: World<'_>, p: Pos, parent: &State) -> bool {
+    let Ok(content) = content::require() else {
+        return false;
+    };
+    let (Some(air), Some(egg)) = (
+        content.state("minecraft:air"),
+        content.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]"),
+    ) else {
+        return false;
+    };
+    let first = Genes::read(parent);
+    let parents = Parents {
+        first,
+        second: parent.partner.unwrap_or(first),
+    };
+    if !super::replace_block(world, p, air, egg) {
+        return false;
+    }
+    if let Some(snapshot) = world.entity_snapshot(p)
+        && snapshot.state == egg
+        && super::compare_block_entity_fields(world, p, &snapshot, &parents)
+    {
+        return true;
+    }
+    super::replace_block(world, p, egg, air);
+    false
+}
+
 fn egg_props(desc: &str) -> Option<(u32, u32)> {
     let props = desc
         .strip_prefix("alexsmobs:terrapin_egg[")?
@@ -947,6 +1163,7 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
         if let Some(next) = c.state(&format!("{EGG}[eggs={eggs},hatch={}]", hatch + 1))
             && world.compare_state(p, state, next)
         {
+            world.emit_game_event("minecraft:block_destroy", center(p), None);
             sound(
                 world,
                 center(p),
@@ -955,9 +1172,20 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
                 1.,
             );
         }
-    } else if let Some(air) = c.state("minecraft:air")
-        && world.compare_state(p, state, air)
-    {
+    } else if let Some(air) = c.state("minecraft:air") {
+        let parents = if let Some(snapshot) = world.entity_snapshot(p) {
+            if snapshot.state != state || !world.compare_replace_entity(p, &snapshot, air, None) {
+                return;
+            }
+            fastnbt::from_bytes::<Parents>(&snapshot.nbt).ok()
+        } else {
+            if !super::replace_block(world, p, state, air) {
+                return;
+            }
+            None
+        };
+        world.emit_game_event("minecraft:block_destroy", center(p), None);
+        super::caiman::egg_fragments(world, p, state, eggs);
         sound(
             world,
             center(p),
@@ -978,12 +1206,14 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
                 es.with_entity(world, id, |e| {
                     m.set_age(e, -24000);
                     m.make_persistent(e);
-                    // shortcut: parent genetics require egg block-entity storage.
-                    State {
+                    let mut state = State {
                         from_bucket: true,
                         ..Default::default()
+                    };
+                    if let Some(parents) = &parents {
+                        parents.first.inherit(parents.second, &mut state);
                     }
-                    .save(m, e);
+                    state.save(m, e);
                 });
             }
         }
@@ -998,6 +1228,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     water(world, check.position)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_native_block_loot()?;
+    interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
+    interaction::require()?.require_extension(InteractionExtension::HandBlockStateTransaction)?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
@@ -1096,6 +1329,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
     let c = content::require().map_err(missing)?;
+    c.on_native_block_loot(reg, egg_loot)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_block_item_placed(reg, egg_placed)?;
     let props: Vec<_> = (1..=4)
         .flat_map(|eggs| (0..=2).map(move |hatch| format!("eggs={eggs},hatch={hatch}")))
         .collect();
@@ -1122,7 +1359,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &Block {
             id: EGG,
             display_name: "Terrapin Egg",
-            entity: "",
+            entity: EGG,
             item_model: "minecraft:item/turtle_egg",
             states: &states,
         },

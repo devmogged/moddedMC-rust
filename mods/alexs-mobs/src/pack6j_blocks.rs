@@ -129,7 +129,7 @@ fn use_stick(ctx: &mut UseOnBlock<'_>) -> UseResult {
     else {
         return UseResult::Pass;
     };
-    if !ctx.world.compare_state(ctx.position, state[0], next) {
+    if !super::replace_block(ctx.world, ctx.position, state[0], next) {
         return UseResult::Pass;
     }
     ctx.cooldown(30);

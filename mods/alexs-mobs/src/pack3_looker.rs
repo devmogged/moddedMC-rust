@@ -13,7 +13,7 @@ const POUND: &str = "alexsmobs:gorilla_pound_start";
 const COOLDOWN: &str = "alexsmobs:gorilla_pound_cooldown";
 
 fn read_time(mob: Entity<'_>, key: &str) -> Option<i64> {
-    mob.data(key)
+    mob.opaque_data(key)
         .and_then(|v| v.try_into().ok())
         .map(i64::from_le_bytes)
 }
@@ -57,10 +57,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         && !super::pack3::ordered_sit(mob)
         && !super::pack3::has_meal(mob)
         && !super::pack3::gorilla_attacking(mob, now)
-        && mob.data(STARER).is_none_or(|bytes| bytes.len() != 16)
+        && mob
+            .opaque_data(STARER)
+            .is_none_or(|bytes| bytes.len() != 16)
         && super::random(800) == 0
     {
-        mob.set_data(POUND, &now.to_le_bytes());
+        mob.set_opaque_data(POUND, &now.to_le_bytes());
     }
 }
 
@@ -76,8 +78,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        mob.set_data(STARER, &[]);
-        mob.set_data(DELAY, &(300 + super::random(200) as i64).to_le_bytes());
+        mob.set_opaque_data(STARER, &[]);
+        mob.set_opaque_data(DELAY, &(300 + super::random(200) as i64).to_le_bytes());
         ai.stop(mob);
         return false;
     }
@@ -87,10 +89,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         let delay = read_time(mob, DELAY).unwrap_or(0);
         if delay > 0 {
-            mob.set_data(DELAY, &(delay - 1).to_le_bytes());
+            mob.set_opaque_data(DELAY, &(delay - 1).to_le_bytes());
             return false;
         }
-        mob.set_data(DELAY, &(100 + super::random(200) as i64).to_le_bytes());
+        mob.set_opaque_data(DELAY, &(100 + super::random(200) as i64).to_le_bytes());
         let Some(eye_height) = mob.eye_height() else {
             return false;
         };
@@ -108,7 +110,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .filter_map(|id| {
                     entities
                         .with_entity(world, id, |player| {
-                            if player.type_id() != "minecraft:player"
+                            if player.registry_id() != "minecraft:player"
                                 || mobs.game_mode(player) == Some(3)
                             {
                                 return None;
@@ -128,9 +130,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .flatten()
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1));
-        return candidate.is_some_and(|(uuid, _)| mob.set_data(STARER, &uuid));
+        return candidate.is_some_and(|(uuid, _)| mob.set_opaque_data(STARER, &uuid));
     }
-    let Some(uuid) = mob.data(STARER).and_then(|b| <[u8; 16]>::try_from(b).ok()) else {
+    let Some(uuid) = mob
+        .opaque_data(STARER)
+        .and_then(|b| <[u8; 16]>::try_from(b).ok())
+    else {
         return false;
     };
     let Some(id) = mobs.by_uuid(world, &uuid) else {
@@ -152,7 +157,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return true;
     }
     super::pack3::clear_gorilla_sit(mob);
-    mob.set_data(COOLDOWN, &now.saturating_add(50).to_le_bytes());
+    mob.set_opaque_data(COOLDOWN, &now.saturating_add(50).to_le_bytes());
     if distance(view.position, position) > (1. + width + body.max[0] - body.min[0]).powi(2) {
         ai.walk_to(mob, position, 1.6);
     } else {
@@ -160,10 +165,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ai.look_at(mob, position);
         match pounding(mob, now) {
             Some(tick) if tick >= 10 => {
-                mob.set_data(STARER, &[]);
+                mob.set_opaque_data(STARER, &[]);
             }
             None if !super::pack3::gorilla_attacking(mob, now) && !super::pack3::has_meal(mob) => {
-                mob.set_data(POUND, &now.to_le_bytes());
+                mob.set_opaque_data(POUND, &now.to_le_bytes());
             }
             _ => {}
         }

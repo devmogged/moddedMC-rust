@@ -1,13 +1,15 @@
 //! Capsid and void worm blocks from the 1.22.9 release.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_output, block_physics,
     content::{
-        self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
+        self, Block, BlockMaterial, ContentEvent, EntitySnapshot, Placement, ShapeBox, State,
+        World, WorldExtension,
     },
     entities::{self, ENTITY_LIVING},
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     item_input::{self, Offer},
+    player_transactions::BlockEntityEdit,
     stacks, tags,
 };
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,15 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::BlockEntities)?;
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
+    c.require_extension(WorldExtension::Random)?;
+    c.require_extension(WorldExtension::CompareTransition)?;
+    c.require_extension(WorldExtension::ContentEntityTransaction)?;
+    interaction::require()?.require_extension(InteractionExtension::HandBlockTransaction)?;
+    block_output::require_positioned()?;
+    moddedmc_api::effects::require()?.require_particle_options()?;
+    let physics = block_physics::require()?;
+    physics.require_step()?;
+    physics.require_land()?;
     item_input::require()?;
     Ok(())
 }
@@ -145,18 +156,53 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_light_blue"),
         },
     )?;
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let reptile_eggs = [
+        super::caiman::EGG,
+        super::pack2::EGG,
+        super::terrapin::EGG,
+        super::platypus::EGG,
+    ];
+    physics.on_step(reg, &reptile_eggs, super::caiman::step_on_egg)?;
+    physics.on_land(
+        reg,
+        &[
+            super::caiman::EGG,
+            super::pack2::EGG,
+            super::terrapin::EGG,
+            super::platypus::EGG,
+            super::anthill::HILL,
+        ],
+        land,
+    )?;
     c.on_random_tick(
         reg,
         &[
             super::platypus::EGG,
             super::terrapin::EGG,
             super::caiman::EGG,
+            super::pack2::EGG,
             super::pack6m_blocks::MUCUS,
             super::skunk_spray::SPRAY,
+            super::anthill::CHAMBER,
             RESIDUE,
         ],
         random_tick,
     )
+}
+
+fn land(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    entity: moddedmc_api::entities::Entity<'_>,
+    distance: f64,
+) {
+    if super::anthill::is_hill(state) {
+        super::anthill::land(world, pos, state, entity, distance);
+    } else {
+        super::caiman::land_on_egg(world, pos, state, entity, distance);
+    }
 }
 
 fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
@@ -188,7 +234,7 @@ fn increment(
     let next = advance_age(age);
     let selector = next.map_or_else(|| "minecraft:air".into(), |age| residue_selector(age, slow));
     c.state(&selector)
-        .is_some_and(|id| world.compare_state(pos, state, id))
+        .is_some_and(|id| super::replace_block(world, pos, state, id))
         && next.is_some()
 }
 
@@ -209,6 +255,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::anthill::CHAMBER) {
+        super::anthill::random_tick(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::skunk_spray::SPRAY) {
         super::skunk_spray::random_tick(world, pos, state);
         return;
@@ -219,6 +269,10 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
     if is_block(c, state, super::caiman::EGG) {
         super::caiman::hatch(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::pack2::EGG) {
+        super::crocodile::hatch(world, pos, state);
         return;
     }
     if is_block(c, state, super::terrapin::EGG) {
@@ -478,6 +532,7 @@ fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Capsid {
+    #[serde(skip_serializing_if = "Option::is_none")]
     stack: Option<super::MobNbt>,
     transform: u16,
 }
@@ -490,6 +545,22 @@ impl Capsid {
     }
     fn save(&self, world: World<'_>, pos: Pos) -> bool {
         fastnbt::to_bytes(self).is_ok_and(|b| world.set_entity(pos, &b))
+    }
+    fn replacement(&self, snapshot: &EntitySnapshot) -> Option<Vec<u8>> {
+        let mut current = fastnbt::from_bytes::<super::MobNbt>(&snapshot.nbt).ok()?;
+        let Value::Compound(fields) = fastnbt::to_value(self).ok()? else {
+            return None;
+        };
+        current.remove("stack");
+        current.extend(fields);
+        fastnbt::to_bytes(&current).ok()
+    }
+    fn stack_limit(&self, stacks: stacks::ItemStacks, incoming_limit: u32) -> u32 {
+        self.stack
+            .as_ref()
+            .and_then(|stack| fastnbt::to_bytes(stack).ok())
+            .and_then(|stack| stacks.info(&stack))
+            .map_or(incoming_limit, |existing| existing.max_count)
     }
     fn insert(&mut self, mut incoming: super::MobNbt, max: u32) -> bool {
         incoming.insert("count".into(), Value::Int(1));
@@ -537,33 +608,65 @@ pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return BlockUseResult::Pass;
     }
-    let mut capsid = Capsid::load(click.world, click.position);
-    if let Some((item, info)) = incoming.zip(raw.as_deref().and_then(|b| st.info(b)))
+    let Some(snapshot) = click.world.entity_snapshot(click.position) else {
+        return BlockUseResult::Fail;
+    };
+    if snapshot.state != click.state {
+        return BlockUseResult::Fail;
+    }
+    let mut capsid: Capsid = fastnbt::from_bytes(&snapshot.nbt).unwrap_or_default();
+    if let Some((mut item, before)) = incoming.zip(raw.as_deref())
+        && let Some(info) = st.info(before)
         && info.count > 0
-        && capsid.insert(item, info.max_count)
     {
-        if !capsid.save(click.world, click.position) {
-            return BlockUseResult::Fail;
+        let maximum = capsid.stack_limit(st, info.max_count);
+        if capsid.insert(item.clone(), maximum) {
+            let Some(after) = capsid.replacement(&snapshot) else {
+                return BlockUseResult::Fail;
+            };
+            let committed = if click.creative {
+                click
+                    .world
+                    .compare_entity(click.position, &snapshot, &after)
+            } else {
+                let remainder = if info.count == 1 {
+                    Vec::new()
+                } else {
+                    item.insert("count".into(), Value::Int(info.count as i32 - 1));
+                    let Ok(remainder) = fastnbt::to_bytes(&item) else {
+                        return BlockUseResult::Fail;
+                    };
+                    remainder
+                };
+                click.compare_hand_block(before, &remainder, &snapshot, &after)
+            };
+            return if committed {
+                BlockUseResult::Success
+            } else {
+                BlockUseResult::Fail
+            };
         }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        return BlockUseResult::Success;
     }
     if let Some(item) = capsid.stack.take() {
-        let Ok(raw) = fastnbt::to_bytes(&item) else {
+        capsid.transform = 0;
+        let (Ok(output), Ok(stack), Some(after)) = (
+            block_output::require_positioned(),
+            fastnbt::to_bytes(&item),
+            capsid.replacement(&snapshot),
+        ) else {
             return BlockUseResult::Fail;
         };
-        capsid.transform = 0;
-        if !capsid.save(click.world, click.position) {
-            return BlockUseResult::Fail;
-        }
-        if st
-            .spawn(click.world, center(click.position), [0.; 3], &raw)
-            .is_none()
-        {
-            capsid.stack = Some(item);
-            capsid.save(click.world, click.position);
+        if !output.item(
+            click.world,
+            BlockEntityEdit {
+                position: click.position,
+                expected: &snapshot,
+                replacement: &after,
+            },
+            &stack,
+            center(click.position),
+            [0.; 3],
+        ) {
             return BlockUseResult::Fail;
         }
     }
@@ -580,10 +683,19 @@ fn receive(offer: Offer<'_>) -> u32 {
     let Some(info) = st.info(offer.stack) else {
         return 0;
     };
-    let mut capsid = Capsid::load(offer.world, offer.position);
+    let Some(snapshot) = offer.world.entity_snapshot(offer.position) else {
+        return 0;
+    };
+    let mut capsid: Capsid = fastnbt::from_bytes(&snapshot.nbt).unwrap_or_default();
+    let maximum = capsid.stack_limit(st, info.max_count);
     u32::from(
-        capsid.insert(item, info.max_count)
-            && (offer.simulate || capsid.save(offer.world, offer.position)),
+        capsid.insert(item, maximum)
+            && (offer.simulate
+                || capsid.replacement(&snapshot).is_some_and(|bytes| {
+                    offer
+                        .world
+                        .compare_entity(offer.position, &snapshot, &bytes)
+                })),
     )
 }
 

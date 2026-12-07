@@ -1,0 +1,43 @@
+# A native blobfish bucket keeps the source's scale and slime across a restart.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_blobfish
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_blobfish" && data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+bot use 1025 104 1027 up
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}}]
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] {NoAI:1b,Health:5f,CustomName:{text:"Bubbles"},data:{"alexsmobs:blobfish":{state:'{"scale":0.8125,"slimed":true,"depressurized":false,"air":2000,"water_destination":null,"bottom_destination":null}'}}}
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 15 following entity data: "alexsmobs:blobfish_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 slimed\\?":true && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".state
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+bot look 0 39
+bot use-item main
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}}]
+await-cmd 5 0\.8125 && attribute @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] minecraft:scale base get
+await-cmd 5 slimed\\?":true && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] data."alexsmobs:blobfish".state
+await-cmd 5 following entity data: 5(\.0)?f && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:blobfish"}}},limit=1] Health
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -112,6 +112,10 @@ const TROPHY_EW: [ShapeBox; 1] = [ShapeBox {
 }];
 
 impl Variant {
+    pub fn chest(self) -> bool {
+        !self.barrel() && !self.single_slot() && !self.shulker()
+    }
+
     pub fn trapped(self) -> bool {
         self.id == "lootr:trapped_chest"
     }
@@ -260,10 +264,17 @@ pub(crate) fn register(
         } else {
             "minecraft:block/chest"
         };
-        let item_model = format!(
-            "minecraft:item/{}",
-            variant.physical.trim_start_matches("minecraft:")
-        );
+        let item_model = if variant.chest() {
+            format!(
+                "minecraft:item/{}",
+                variant
+                    .physical
+                    .trim_start_matches("minecraft:")
+                    .trim_start_matches("waxed_")
+            )
+        } else {
+            model.to_owned()
+        };
         let states: Vec<_> = properties
             .iter()
             .zip(&physical)
@@ -343,9 +354,16 @@ pub(crate) fn register(
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.
         for properties in &properties {
+            let selector = format!("{}[{properties}]", variant.id);
+            if variant.pot() {
+                super::pot::register_shape(content, registry, &selector)?;
+            }
+            if variant.shulker() {
+                super::visual::register_shulker_shape(content, registry, &selector, properties)?;
+            }
             content.set_comparator_output(
                 registry,
-                &format!("{}[{properties}]", variant.id),
+                &selector,
                 u8::from(power_comparators && !variant.brushable()),
             )?;
         }
@@ -580,8 +598,17 @@ fn placed(args: Placement<'_>) -> Option<u32> {
     ))
 }
 
+pub(crate) fn appearance(content: Content, state: u32) -> Option<(Variant, u8)> {
+    let entry = mapping(content)?
+        .iter()
+        .find(|entry| entry.custom == state)?;
+    let face = ["down", "up", "north", "south", "west", "east"]
+        .iter()
+        .position(|&face| face == entry.face)?;
+    Some((entry.variant, face as u8))
+}
+
 /// Closed shulker lid needs half a block of clearance along its facing.
-/// Native entity pushing and animated collision shapes are not exposed.
 pub(crate) fn shulker_lid_clear(
     content: Content,
     world: moddedmc_api::content::World<'_>,

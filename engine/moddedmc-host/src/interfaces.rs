@@ -134,6 +134,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEMS).cast()
         }
+        (abi::MINING_OVERFLOW, 1) => ptr::from_ref(&crate::content::MINING_OVERFLOW).cast(),
         (abi::ITEM_DEFAULTS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()
@@ -159,11 +160,18 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::ARCHIVED_CELL_TRANSITION, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ARCHIVED_CELL_TRANSITION).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 1) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
         }
         (abi::MULTI_ENTITY_CAS, 2) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V2).cast()
+        }
+        (abi::ACTOR_HOPPER, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER_V2).cast()
         }
         (abi::ACTOR_HOPPER, 1) => {
             native::request_pre_world();
@@ -177,6 +185,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 2) => {
+            ptr::from_ref(&crate::fluid_world::FLUID_PROVIDER_PLANS).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
@@ -228,12 +239,16 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::PROJECTILE_CONTEXT).cast()
         }
-        (abi::NAMED_PROJECTILES, 2) => {
-            ptr::from_ref(&crate::native_entity::NAMED_PROJECTILE_COMMANDS).cast()
-        }
         (abi::ACTOR_PROJECTILE_CONTACT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()
+        }
+        (abi::NAMED_PROJECTILES, 3) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::native_entity::NAMED_ACTORS).cast()
+        }
+        (abi::NAMED_PROJECTILES, 2) => {
+            ptr::from_ref(&crate::native_entity::NAMED_PROJECTILE_COMMANDS).cast()
         }
         (abi::NAMED_PROJECTILES, 1) => {
             native::request_pre_world();
@@ -256,6 +271,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LOADED_CELL_REPLACE, 1) => ptr::from_ref(&crate::loaded_volume::CELL_REPLACE).cast(),
         (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
+        (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
@@ -268,6 +284,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
+        (abi::ITEM_CUSTODY_AUDIT, 1) => ptr::from_ref(&crate::item_custody::TABLE).cast(),
         (abi::ARCHIVE_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER).cast()
         }
@@ -313,6 +330,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN_TEXT, 1) => {
+            ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
+        }
         (abi::NATIVE_SCREEN, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
         }
@@ -342,6 +362,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_DAMAGE, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
+        }
+        (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
+            ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
         }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
@@ -384,6 +407,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::mobs::ENTITY_CONTAINER_MOB_EXTRACT).cast()
         }
         (abi::VILLAGER_REPUTATION, 1) => ptr::from_ref(&crate::mobs::VILLAGER_REPUTATION).cast(),
+        (abi::MERCHANT_OFFERS, 1) => ptr::from_ref(&crate::mobs::MERCHANT_OFFERS).cast(),
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }
@@ -400,6 +424,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
+        (abi::ATOMIC_GIVE, 5) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V5).cast(),
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),

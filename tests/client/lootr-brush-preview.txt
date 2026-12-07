@@ -1,0 +1,41 @@
+# A player sees the exact item during a brush stroke and the preview clears on decay.
+seed 20261207
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:suspicious_sand[dusted=0]
+cmd data merge block 0 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:brush
+client assert_item_displays {"pos":[0,149,-1],"model":"minecraft:wooden_sword","count":0}
+client-step 25 use {"phase":"hold","ticks":16}
+client screenshot {"name":"private-brush-preview"}
+client assert_item_displays {"pos":[0,149,-1],"model":"minecraft:wooden_sword","count":1}
+client-step 3 use {"phase":"release"}
+client-step 70 wait_ticks {"ticks":70}
+client assert_item_displays {"pos":[0,149,-1],"model":"minecraft:wooden_sword","count":0}
+cmd setblock 2 149 0 lootr:suspicious_sand[dusted=0]
+cmd data merge block 2 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:52L}
+cmd item replace entity TestClient weapon.mainhand with minecraft:air
+cmd item replace entity TestClient weapon.offhand with minecraft:brush
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 10 wait_ticks {"ticks":10}
+client-step 25 use {"phase":"hold","ticks":16}
+client screenshot {"name":"private-brush-offhand"}
+client assert_item_displays {"pos":[2,149,-1],"model":"minecraft:wooden_sword","count":1}
+client-step 3 use {"phase":"release"}
+client-step 70 wait_ticks {"ticks":70}
+client assert_item_displays {"pos":[2,149,-1],"model":"minecraft:wooden_sword","count":0}
+client assert_no_render_errors
+stop

@@ -1,0 +1,47 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.crimson_mosquito.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.crimson_mosquito.desc"
+    }
+  },
+  "parent": "alexsmobs:alexsmobs/root",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexsmobs:crimson_mosquito"
+        }
+      }
+    },
+    "hurt": {
+      "trigger": "minecraft:player_hurt_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexsmobs:crimson_mosquito"
+        }
+      }
+    },
+    "interact": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexsmobs:crimson_mosquito"
+        }
+      }
+    }
+  },
+  "requirements": [
+    [
+      "killed",
+      "hurt",
+      "interact"
+    ]
+  ]
+}

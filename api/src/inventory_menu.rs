@@ -192,6 +192,21 @@ impl<'a> Change<'a> {
         self.overflow.iter().map(|stack| unsafe { stack.bytes() })
     }
 
+    /// Save the same archive replacement and reserve the XP payout in the menu journal.
+    pub fn commit_experience(&mut self, key: Key, value: &[u8], amount: u32) -> bool {
+        if amount == 0 {
+            return self.commit(key, value);
+        }
+        // SAFETY: this is the complete published experience output v1 table.
+        let Ok(api) = (unsafe {
+            require_interface::<abi::InventoryMenuExperienceV1>(abi::INVENTORY_MENU_EXPERIENCE, 1)
+        }) else {
+            return false;
+        };
+        // SAFETY: the transaction and archive bytes live through this call.
+        unsafe { (api.commit)(self.raw.transaction, key.0, abi::Str::new(value), amount) }
+    }
+
     /// Save the mod's replacement record. Only a successful commit applies the click.
     pub fn commit(&mut self, key: Key, value: &[u8]) -> bool {
         // SAFETY: transaction and bytes live for this synchronous call.

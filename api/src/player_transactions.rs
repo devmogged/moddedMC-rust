@@ -242,6 +242,27 @@ pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 #[derive(Clone, Copy)]
 pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
 
+#[derive(Clone, Copy)]
+pub struct LevelTransfers(ArchiveLevelTransfers);
+
+pub fn require_level_transfers() -> Result<LevelTransfers, InterfaceUnavailable> {
+    require_archive_level_transfers().map(LevelTransfers)
+}
+
+impl LevelTransfers {
+    /// Settle exact slots, the mod archive and the level cost in one journaled
+    /// transfer. Creative can spend down to zero. Zero levels leaves XP alone.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        levels: u32,
+    ) -> bool {
+        i32::try_from(levels).is_ok_and(|levels| self.0.compare(world, player, edit, None, levels))
+    }
+}
+
 pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
     // SAFETY: the entire published v4 table is required.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)
@@ -339,6 +360,45 @@ impl ArchiveLevelTransfers {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ItemCustodyAudit(&'static abi::ItemCustodyAuditV1);
+
+pub fn require_item_custody_audit() -> Result<ItemCustodyAudit, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ITEM_CUSTODY_AUDIT, 1) }.map(ItemCustodyAudit)
+}
+
+impl ItemCustodyAudit {
+    /// Reserve for explicit recovery operations. The predicate only inspects borrowed stack NBT.
+    pub fn clear(self, world: World<'_>, conflicts: impl FnMut(&[u8]) -> bool) -> bool {
+        fn call<F: FnMut(&[u8]) -> bool>(
+            audit: ItemCustodyAudit,
+            world: World<'_>,
+            mut conflicts: F,
+        ) -> bool {
+            // SAFETY: the host borrows the predicate and world until return.
+            unsafe {
+                (audit.0.clear)(
+                    world.raw(),
+                    (&raw mut conflicts).cast(),
+                    custody_conflict::<F>,
+                )
+            }
+        }
+        call(self, world, conflicts)
+    }
+}
+
+unsafe extern "C" fn custody_conflict<F: FnMut(&[u8]) -> bool>(
+    ctx: *mut std::ffi::c_void,
+    raw: abi::Str,
+) -> bool {
+    crate::guard("item custody", true, || {
+        // SAFETY: the host borrows the predicate and stack synchronously.
+        unsafe { (&mut *ctx.cast::<F>())(raw.bytes()) }
+    })
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)
@@ -353,15 +413,6 @@ impl PlayerCustody {
         except: Option<i32>,
         mut conflicts: impl FnMut(&[u8]) -> bool,
     ) -> bool {
-        unsafe extern "C" fn visit<F: FnMut(&[u8]) -> bool>(
-            ctx: *mut std::ffi::c_void,
-            raw: abi::Str,
-        ) -> bool {
-            crate::guard("foreign player custody", true, || {
-                // SAFETY: the host borrows the predicate and stack synchronously.
-                unsafe { (&mut *ctx.cast::<F>())(raw.bytes()) }
-            })
-        }
         fn call<F: FnMut(&[u8]) -> bool>(
             custody: PlayerCustody,
             world: World<'_>,
@@ -374,7 +425,7 @@ impl PlayerCustody {
                     world.raw(),
                     except.unwrap_or(-1),
                     (conflicts as *mut F).cast(),
-                    visit::<F>,
+                    custody_conflict::<F>,
                 )
             }
         }
@@ -601,6 +652,18 @@ mod archive_cell_layout {
         assert_eq!(
             std::mem::offset_of!(crate::abi::ArchiveItemTransferV5, compare_placement),
             std::mem::size_of::<crate::abi::ArchiveItemTransferV4>(),
+        );
+    }
+
+    #[test]
+    fn v6_preserves_the_placement_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_levels),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>()
+        );
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_points),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>() + std::mem::size_of::<usize>()
         );
     }
 
@@ -912,6 +975,56 @@ impl DurableOverflowGive {
 /// Durable give or drop from an exact loaded custom block entity.
 #[derive(Clone, Copy)]
 pub struct DurableBlockOverflowGive(&'static abi::AtomicGiveV4);
+
+#[derive(Clone, Copy)]
+pub struct DurableMobOverflowGive(&'static abi::AtomicGiveV5);
+
+pub fn require_durable_mob_overflow_give() -> Result<DurableMobOverflowGive, InterfaceUnavailable> {
+    // SAFETY: this is the published atomic-give v5 table.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 5) }.map(DurableMobOverflowGive)
+}
+
+impl DurableMobOverflowGive {
+    /// Give the complete stack or durably drop overflow and change the loaded
+    /// mob and optional archive in the same recovery decision. A missing stack
+    /// commits only the mob and archive. Use outside staged hand callbacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn give(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        mob: Entity<'_>,
+        uuid: [u8; 16],
+        stack: Option<&[u8]>,
+        state: crate::native_entity::PayloadEdit<'_>,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(state.expected),
+            replacement: abi::Str::new(state.replacement),
+        };
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: edit.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        // SAFETY: descriptors and all handles are borrowed for this call.
+        unsafe {
+            (self.0.give_mob_or_drop)(
+                world.raw(),
+                player.raw(),
+                stack.map_or(abi::Str::EMPTY, abi::Str::new),
+                mob.raw(),
+                &raw const uuid,
+                &raw const payload,
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
 
 pub fn require_durable_block_overflow_give()
 -> Result<DurableBlockOverflowGive, InterfaceUnavailable> {

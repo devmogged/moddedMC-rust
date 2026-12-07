@@ -1,0 +1,36 @@
+# The next captured meal travels through the linked body, then the shedding timer survives restart.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1034 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 20 ^Test passed && execute if block 1034 184 1028 minecraft:stone
+cmd fill 1024 185 1024 1039 188 1039 minecraft:air
+cmd alexsmobs anaconda 1032 185 1028
+await-cmd 10 ^Test passed && execute if entity @e[x=1032,y=185,z=1028,distance=..4,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
+cmd tag @e[type=minecraft:ocelot,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}},limit=1] add digestion_probe
+await 10 Added tag 'digestion_probe' to Ocelot
+cmd data merge entity @e[tag=digestion_probe,limit=1] {NoAI:1b,Health:8f,data:{"alexsmobs:anaconda_digestion":[B;123b,34b,115b,119b,101b,108b,108b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,93b,44b,34b,109b,101b,97b,108b,115b,34b,58b,50b,44b,34b,115b,104b,101b,100b,100b,105b,110b,103b,34b,58b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,125b]}}
+await-cmd 10 ^Test passed\. Count: 7$ && execute positioned 1032 185 1028 if entity @e[distance=..12,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}]
+cmd execute positioned 1032 185 1028 run tag @e[distance=..12,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda_part"}}}] add digestion_original_part
+await 10 Added tag 'digestion_original_part' to 7 entities
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=digestion_probe,limit=1] Health
+cmd summon minecraft:pig 1033 185 1030 {Tags:["digestion_prey"],NoAI:1b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=digestion_prey]
+cmd damage @e[tag=digestion_prey,limit=1] 100 minecraft:mob_attack by @e[tag=digestion_probe,limit=1]
+await-cmd 20 following entity data: 18f$ && data get entity @e[tag=digestion_probe,limit=1] Health
+await-cmd 5 ^Test passed && execute positioned 1033 185 1030 unless entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:porkchop"}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 7$ && execute positioned 1032 185 1028 if entity @e[tag=digestion_original_part,distance=..12]
+await-cmd 65 ^Test passed\. Count: 1$ && execute positioned 1032 185 1028 if entity @e[type=minecraft:item,distance=..10,nbt={Item:{id:"alexsmobs:shed_snake_skin",count:1}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

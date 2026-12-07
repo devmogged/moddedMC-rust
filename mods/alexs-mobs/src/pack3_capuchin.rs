@@ -112,7 +112,7 @@ pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amou
         && let Some((source, _)) = ai.damage_source()
         && es.with_entity(world, source, |e| {
             !matches!(
-                e.type_id(),
+                e.registry_id(),
                 "minecraft:player"
                     | "minecraft:arrow"
                     | "minecraft:spectral_arrow"
@@ -137,19 +137,19 @@ pub(super) fn head_tilt(world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(now) = world.game_time() else {
         return false;
     };
-    mob.data(HEAD_TILT)
+    mob.opaque_data(HEAD_TILT)
         .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
         .is_some_and(|bytes| tilt_active(now, i64::from_le_bytes(bytes)))
 }
 
 fn start_tilt(world: World<'_>, mob: Entity<'_>) {
     if let Some(now) = world.game_time() {
-        mob.set_data(HEAD_TILT, &now.saturating_add(15).to_le_bytes());
+        mob.set_opaque_data(HEAD_TILT, &now.saturating_add(15).to_le_bytes());
     }
 }
 
 pub(super) fn clear_tilt(mob: Entity<'_>) {
-    mob.set_data(HEAD_TILT, &[]);
+    mob.set_opaque_data(HEAD_TILT, &[]);
 }
 
 pub(super) fn tempted(world: World<'_>, mob: Entity<'_>) {
@@ -159,7 +159,7 @@ pub(super) fn tempted(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn idle_sit_remaining(mob: Entity<'_>) -> u16 {
-    mob.data(IDLE_SIT)
+    mob.opaque_data(IDLE_SIT)
         .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
         .map(u16::from_le_bytes)
         .unwrap_or(0)
@@ -210,7 +210,7 @@ pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
         super::random(250),
     );
     if next != old {
-        mob.set_data(IDLE_SIT, &next.to_le_bytes());
+        mob.set_opaque_data(IDLE_SIT, &next.to_le_bytes());
     }
     if next != 0 {
         ai.stop(mob);
@@ -296,11 +296,11 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
             let Some(now) = click.world.game_time() else {
                 return UseResult::Fail;
             };
-            if !mob.set_data(RIDE, &now.saturating_add(20).to_le_bytes()) {
+            if !mob.set_opaque_data(RIDE, &now.saturating_add(20).to_le_bytes()) {
                 return UseResult::Fail;
             }
             if !mob.start_riding(player.id(), false) {
-                mob.set_data(RIDE, &[]);
+                mob.set_opaque_data(RIDE, &[]);
                 return UseResult::Fail;
             }
             return UseResult::Success;
@@ -309,7 +309,7 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !state.save(mob) {
             return UseResult::Fail;
         }
-        mob.set_data(IDLE_SIT, &[]);
+        mob.set_opaque_data(IDLE_SIT, &[]);
         if state.command == 2
             && let Ok(ai) = mob_ai::require()
         {
@@ -332,7 +332,7 @@ fn should_dismount(now: i64, until: i64, alive: bool, sneaking: bool) -> bool {
 pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.age() == Some(1) {
         super::pack3_capuchin_combat::reset_transient(mob);
-        mob.set_data(RIDE, &[]);
+        mob.set_opaque_data(RIDE, &[]);
     }
     let (Some(vehicle), Some(owner), Some(now), Ok(mobs), Ok(entities)) = (
         mob.vehicle(),
@@ -344,12 +344,12 @@ pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let until = mob
-        .data(RIDE)
+        .opaque_data(RIDE)
         .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
         .map(i64::from_le_bytes)
         .unwrap_or(now);
     entities.with_entity(world, vehicle, |player| {
-        if mobs.uuid(player) != Some(owner) || player.type_id() != "minecraft:player" {
+        if mobs.uuid(player) != Some(owner) || player.registry_id() != "minecraft:player" {
             return;
         }
         let flags = player.flags();
@@ -360,7 +360,7 @@ pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
             flags & entities::ENTITY_SNEAKING != 0,
         ) {
             if mob.stop_riding() {
-                mob.set_data(RIDE, &[]);
+                mob.set_opaque_data(RIDE, &[]);
                 super::pack3_capuchin_combat::set_ranged_decision(mob, false);
             }
             return;
@@ -505,7 +505,7 @@ pub(super) fn follow_owner(
                 goal_phase::CAN_START => distance >= start_distance_squared,
                 goal_phase::CONTINUE => distance > 4. && (!capuchin || ai.navigating(mob)),
                 goal_phase::START if capuchin => {
-                    mob.set_data(FOLLOW_NEXT, &[]);
+                    mob.set_opaque_data(FOLLOW_NEXT, &[]);
                     true
                 }
                 goal_phase::TICK => {
@@ -515,14 +515,14 @@ pub(super) fn follow_owner(
                             return false;
                         };
                         let next = mob
-                            .data(FOLLOW_NEXT)
+                            .opaque_data(FOLLOW_NEXT)
                             .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
                             .map(i64::from_le_bytes)
                             .unwrap_or(now);
                         if now < next {
                             return true;
                         }
-                        mob.set_data(FOLLOW_NEXT, &(now + 10).to_le_bytes());
+                        mob.set_opaque_data(FOLLOW_NEXT, &(now + 10).to_le_bytes());
                         if super::mob_nbt(mob).is_none_or(|nbt| nbt.contains_key("leash")) {
                             return true;
                         }

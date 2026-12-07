@@ -67,6 +67,11 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(1);
 // Serialize flush attempts so an older snapshot cannot overwrite a newer save.
 static FLUSH: Mutex<()> = Mutex::new(());
 
+pub static MENU_EXPERIENCE: abi::InventoryMenuExperienceV1 = abi::InventoryMenuExperienceV1 {
+    size: std::mem::size_of::<abi::InventoryMenuExperienceV1>(),
+    commit: Transaction::commit_experience,
+};
+
 pub struct Transaction {
     world: WorldRef,
     owner: &'static str,
@@ -256,6 +261,38 @@ impl Transaction {
             *out = stack.as_deref().map_or(Str::EMPTY, Str::new);
         }
         true
+    }
+
+    unsafe extern "C" fn commit_experience(
+        raw: *mut c_void,
+        key: u64,
+        value: Str,
+        amount: u32,
+    ) -> bool {
+        // SAFETY: the managed menu lends its current transaction until return.
+        let Some(transaction) = (unsafe { raw.cast::<Self>().as_mut() }) else {
+            return false;
+        };
+        if transaction.committed {
+            return false;
+        }
+        // SAFETY: the transaction borrows this world throughout the callback.
+        let Some(world) = (unsafe { content::world(transaction.world) }) else {
+            return false;
+        };
+        let Some(pending) = transaction.checkpoint.as_mut() else {
+            return false;
+        };
+        let before = pending.drops.len();
+        if pending.add_experience(world, amount).is_none() {
+            return false;
+        }
+        // SAFETY: the transaction and value are still live and exclusively borrowed.
+        let committed = unsafe { Self::commit((&raw mut *transaction).cast(), key, value) };
+        if !committed && let Some(pending) = &mut transaction.checkpoint {
+            pending.drops.truncate(before);
+        }
+        committed
     }
 
     pub unsafe extern "C" fn commit(transaction: *mut c_void, key: u64, value: Str) -> bool {
@@ -797,6 +834,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
     match target {
         Target::Player(id)
         | Target::PlayerExperience(id)
+        | Target::PlayerInventoryExperience(id)
         | Target::PlayerArrival(id)
         | Target::PlayerLiving(id)
         | Target::PlayerVitals(id)
@@ -1091,12 +1129,14 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
         };
         let id = Uuid::parse_str(id).map_err(|_| ReplayError::Stale)?;
         let transfer = Transfer::decode(id, bytes).ok_or(ReplayError::Stale)?;
-        for edit in transfer.edits {
-            if targets.iter().any(|target| target.overlaps(&edit.target)) {
-                return Err(ReplayError::Stale);
-            }
-            targets.push(edit.target);
+        if transfer
+            .edits
+            .iter()
+            .any(|edit| targets.iter().any(|target| target.overlaps(&edit.target)))
+        {
+            return Err(ReplayError::Stale);
         }
+        targets.extend(transfer.edits.into_iter().map(|edit| edit.target));
         ids.push(id);
     }
     for id in ids {

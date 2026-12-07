@@ -246,10 +246,21 @@ public final class DisplayRigs {
     private static Map<Identifier, RigRenderer> load(
             ResourceManager resources, BakedModelCache models, BakedAnimationCache animations) {
         var loaded = new HashMap<Identifier, RigRenderer>();
+        var cloths = new HashMap<Identifier, ClothModels.Model>();
         var hidden = new HashSet<Identifier>();
         FILES.listMatchingResources(resources).forEach((file, resource) -> {
             try (var reader = resource.openAsReader()) {
-                var definition = Definition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
+                var json = JsonParser.parseReader(reader);
+                var definition = Definition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+                var cloth = json.getAsJsonObject().get("cloth");
+                if (cloth != null) {
+                    try {
+                        var model = ClothModels.parse(cloth);
+                        cloths.put(Identifier.fromNamespaceAndPath(file.getNamespace(), model.id()), model);
+                    } catch (RuntimeException error) {
+                        LOGGER.warn("Ignoring invalid cloth on rig {}: {}", file, error.getMessage());
+                    }
+                }
                 var clips = animations.cache().get(definition.animations());
                 if (!models.cache().containsKey(definition.geometry())
                         || clips == null || !clips.animations().containsKey(definition.clip())
@@ -269,6 +280,7 @@ public final class DisplayRigs {
                 LOGGER.warn("Ignoring invalid rig {}: {}", file, error.getMessage());
             }
         });
+        ClothModels.install(cloths);
         hiddenParts = Set.copyOf(hidden);
         return loaded;
     }
@@ -358,6 +370,7 @@ public final class DisplayRigs {
         private final WeakReference<ItemDisplay> owner;
         private final RigRenderer renderer;
         private final boolean preview, still;
+        private Map<Identifier, Integer> soundReady;
         private RawAnimation clip;
         private CompoundTag layerClips;
         private Identifier texture, overlay;
@@ -427,6 +440,12 @@ public final class DisplayRigs {
             var entity = client.level.getEntity(ownerId);
             if (entity == null) entity = client.level.getEntity(mountId);
             if (entity == null) entity = display;
+            if (animationPath.contains("ivy_oleander") && sound.getNamespace().equals("saintsdragons")
+                    && sound.getPath().startsWith("ivy_")) {
+                if (soundReady == null) soundReady = new HashMap<>();
+                if (entity.tickCount < soundReady.getOrDefault(sound, 0)) return;
+                soundReady.put(sound, entity.tickCount + RigSoundKey.ivyCooldown(sound.getPath()));
+            }
             float volume = 1f, pitch = 1f;
             float roll = entity.getRandom().nextFloat();
             float variation = (roll - 0.5f) * 0.1f;

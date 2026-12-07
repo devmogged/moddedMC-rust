@@ -21,9 +21,9 @@ fn reached(position: [f64; 3], target: Pos) -> bool {
     dx * dx + dz * dz < 4. && (position[1] - f64::from(target.y)).abs() <= 3.
 }
 
-fn ring(origin: Pos, radius: i32) -> Vec<Pos> {
+fn ring(origin: Pos, radius: i32, height_offsets: &[i32]) -> Vec<Pos> {
     let mut positions = Vec::new();
-    for y in [-1, 0, -2, 1, -3, 2, 3] {
+    for &y in height_offsets {
         for x in -radius..=radius {
             for z in -radius..=radius {
                 if x.abs().max(z.abs()) == radius {
@@ -48,21 +48,28 @@ fn block_name(content: content::Content, state: u32) -> Option<String> {
         .map(|name| name.split('[').next().unwrap_or(&name).to_owned())
 }
 
-fn find(world: World<'_>, origin: Pos) -> Option<Pos> {
+pub(super) fn find_tagged(
+    world: World<'_>,
+    origin: Pos,
+    tag: &str,
+    height_offsets: &[i32],
+) -> Option<Pos> {
     let (content, tags) = (content::require().ok()?, tags::require().ok()?);
     let mut eligible = HashMap::new();
     for radius in 0..=32 {
-        let positions = ring(origin, radius);
-        let mut states = vec![UNLOADED_STATE; positions.len()];
-        if !world.read(&positions, &mut states) {
-            continue;
-        }
-        for (pos, state) in positions.into_iter().zip(states) {
-            if *eligible.entry(state).or_insert_with(|| {
-                block_name(content, state)
-                    .is_some_and(|name| tags.contains("block", BREAKABLE, &name))
-            }) {
-                return Some(pos);
+        let positions = ring(origin, radius, height_offsets);
+        for batch in positions.chunks(moddedmc_api::abi::MAX_WORLD_BATCH) {
+            let mut states = vec![UNLOADED_STATE; batch.len()];
+            if !world.read(batch, &mut states) {
+                continue;
+            }
+            for (&pos, state) in batch.iter().zip(states) {
+                if *eligible.entry(state).or_insert_with(|| {
+                    block_name(content, state)
+                        .is_some_and(|name| tags.contains("block", tag, &name))
+                }) {
+                    return Some(pos);
+                }
             }
         }
     }
@@ -104,7 +111,7 @@ fn save(mob: Entity<'_>, pos: Pos, ticks: u8) -> bool {
     bytes[4..8].copy_from_slice(&pos.y.to_le_bytes());
     bytes[8..12].copy_from_slice(&pos.z.to_le_bytes());
     bytes[12] = ticks;
-    mob.set_data(TARGET, &bytes)
+    mob.set_opaque_data(TARGET, &bytes)
 }
 
 fn drop_stack(world: World<'_>, pos: Pos, item: &str) {
@@ -134,7 +141,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        mob.set_data(TARGET, &[]);
+        mob.set_opaque_data(TARGET, &[]);
         ai.stop(mob);
         return false;
     }
@@ -148,23 +155,24 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if phase == goal_phase::CAN_START {
         let next = mob
-            .data(NEXT)
+            .opaque_data(NEXT)
             .and_then(|bytes| bytes.try_into().ok())
             .map(i64::from_le_bytes)
             .unwrap_or(0);
         if now < next {
             return false;
         }
-        if !mob.set_data(
+        if !mob.set_opaque_data(
             NEXT,
             &(now.saturating_add(200 + super::random(200) as i64)).to_le_bytes(),
         ) {
             return false;
         }
         let [x, y, z] = view.position.map(|v| v.floor() as i32);
-        return find(world, Pos { x, y, z }).is_some_and(|pos| save(mob, pos, 0));
+        return find_tagged(world, Pos { x, y, z }, BREAKABLE, &[-1, 0, -2, 1, -3, 2, 3])
+            .is_some_and(|pos| save(mob, pos, 0));
     }
-    let Some((pos, ticks)) = mob.data(TARGET).and_then(|bytes| decode(&bytes)) else {
+    let Some((pos, ticks)) = mob.opaque_data(TARGET).and_then(|bytes| decode(&bytes)) else {
         return false;
     };
     let mut state = [UNLOADED_STATE];
@@ -203,7 +211,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             drop_stack(world, pos, "alexsmobs:banana");
         }
     }
-    mob.set_data(TARGET, &[]);
+    mob.set_opaque_data(TARGET, &[]);
     false
 }
 
@@ -213,8 +221,9 @@ mod tests {
     #[test]
     fn forage_search_rings_and_reach_match_source_bounds() {
         let origin = Pos { x: -2, y: 64, z: 1 };
-        assert_eq!(ring(origin, 0).len(), 7);
-        assert_eq!(ring(origin, 32).len(), 32 * 8 * 7);
+        let heights = [-1, 0, -2, 1, -3, 2, 3];
+        assert_eq!(ring(origin, 0, &heights).len(), 7);
+        assert_eq!(ring(origin, 32, &heights).len(), 32 * 8 * 7);
         assert!(reached([-1.1, 67., 1.1], origin));
         assert!(!reached([0., 64., 1.], origin));
         assert!(!reached([-2., 67.01, 1.], origin));

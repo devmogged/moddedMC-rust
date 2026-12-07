@@ -440,7 +440,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     || !tags.contains(
                         "entity_type",
                         PREY,
-                        m.kind(t).unwrap_or_else(|| t.type_id()),
+                        m.kind(t).unwrap_or_else(|| t.registry_id()),
                     )
                 {
                     return None;
@@ -460,7 +460,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 if let Some(tv) = t.view() {
                     s.begin_hunt(
                         dist2(v.position, tv.position).sqrt(),
-                        t.type_id() == "minecraft:player"
+                        t.registry_id() == "minecraft:player"
                             && ai
                                 .last_hurt_by(mob)
                                 .is_some_and(|(attacker, _)| attacker == id),
@@ -490,44 +490,64 @@ fn stable(world: World<'_>, p: Pos) -> bool {
         && world.block_solid(Pos { y: p.y + 1, ..p }) == Some(false)
         && world.fluid_id(p).as_deref() == Some("minecraft:empty")
 }
-// Sample the source's forward semicircle around the prey, favouring high
-// stable destinations more than sqrt(50) blocks from it. The host does not
-// expose Java's walk-target score/path malus, so stability is the proxy.
-fn vantage(world: World<'_>, from: [f64; 3], target: [f64; 3]) -> Option<[f64; 3]> {
-    let base = (target[2] - from[2]).atan2(target[0] - from[0]) - std::f64::consts::FRAC_PI_2;
-    let unit = || super::random(1 << 24) as f64 / (1 << 24) as f64;
-    let mut best: Option<[f64; 3]> = None;
-    for _ in 0..100 {
-        let angle = base + (2. * unit() - 1.) * std::f64::consts::FRAC_PI_2;
-        let r = unit().sqrt() * std::f64::consts::SQRT_2 * 8.;
-        let (x, z) = (-r * angle.sin(), r * angle.cos());
-        if x.abs() > 8. || z.abs() > 8. {
-            continue;
-        }
-        let p = pos([
-            target[0] + x,
-            target[1] + super::random(7) as f64 - 2.,
-            target[2] + z,
-        ]);
-        let at = center(p);
-        if dist2(at, target) > 50. && stable(world, p) && best.is_none_or(|b| at[1] > b[1]) {
-            best = Some(at);
-        }
-    }
-    if best.is_none() {
+fn vantage(
+    world: World<'_>,
+    ai: mob_ai::MobAi,
+    mob: Entity<'_>,
+    prey: Entity<'_>,
+    from: [f64; 3],
+    target: [f64; 3],
+) -> Option<[f64; 3]> {
+    const LIMIT: f64 = std::f32::consts::FRAC_PI_2 as f64;
+    let base = (target[2] - from[2]).atan2(target[0] - from[0]) - LIMIT;
+    let bounded = |bound| {
+        prey.combat_random_int(bound)
+            .unwrap_or_else(|| super::random(bound as u64) as i32)
+    };
+    let mut highest: Option<[f64; 3]> = None;
+    for _ in 0..10 {
+        let mut best_score = f32::NEG_INFINITY;
+        let mut best = None;
         for _ in 0..10 {
+            let angle_roll = prey
+                .combat_random_float()
+                .unwrap_or_else(|| super::random(1 << 24) as f32 / (1 << 24) as f32);
+            let radius_roll = ((u64::from(bounded(1 << 26) as u32) << 27)
+                | u64::from(bounded(1 << 27) as u32)) as f64
+                / (1_u64 << 53) as f64;
+            let angle = base + f64::from(2. * angle_roll - 1.) * LIMIT;
+            let radius = radius_roll.sqrt() * f64::from(std::f32::consts::SQRT_2) * 8.;
+            let (x, z) = (-radius * angle.sin(), radius * angle.cos());
+            if x.abs() > 8. || z.abs() > 8. {
+                continue;
+            }
             let p = pos([
-                from[0] + super::random(21) as f64 - 10.,
-                from[1] + super::random(21) as f64 - 10.,
-                from[2] + super::random(21) as f64 - 10.,
+                target[0] + x.floor(),
+                target[1] + f64::from(bounded(7) - 2),
+                target[2] + z.floor(),
             ]);
-            let at = center(p);
-            if stable(world, p) && dist2(at, target) < dist2(from, target) {
-                return Some(at);
+            if p.y < 0 || !stable(world, p) {
+                continue;
+            }
+            if let Some(score) = ai.navigation_score(mob, p)
+                && score.malus == 0.
+                && score.preference > best_score
+            {
+                best_score = score.preference;
+                best = Some(center(p));
             }
         }
+        if let Some(at) = best
+            && dist2(at, target) > 50.
+            && highest.is_none_or(|previous| at[1] > previous[1])
+        {
+            highest = Some(at);
+        }
     }
-    best
+    highest.or_else(|| {
+        let reflected = std::array::from_fn(|axis| 2. * from[axis] - target[axis]);
+        ai.sample_land_pos(mob, 10, 10, Some(reflected))
+    })
 }
 fn leap_motion(from: [f64; 3], to: [f64; 3], old: [f64; 3]) -> [f64; 3] {
     let x = to[0] - from[0];
@@ -559,7 +579,7 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
     match s.hunt {
         Hunt::Stalk => {
             if s.vantage.is_none_or(|p| dist2(p, tv.position) > 250.) {
-                s.vantage = vantage(world, v.position, tv.position);
+                s.vantage = vantage(world, ai, mob, t, v.position, tv.position);
             } else if let Some(p) = s.vantage {
                 s.sneaking = true;
                 ai.walk_to(mob, p, 1.);
@@ -792,7 +812,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     {
                         s.begin_hunt(
                             dist2(v.position, tv.position).sqrt(),
-                            t.type_id() == "minecraft:player"
+                            t.registry_id() == "minecraft:player"
                                 && ai
                                     .last_hurt_by(mob)
                                     .is_some_and(|(attacker, _)| attacker == id),

@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.NativeContainerPresentation;
 import dev.moddedmc.companion.OpaqueConnectedTextures;
 import dev.moddedmc.companion.ScaffoldingCatalog;
 import dev.moddedmc.companion.ScaffoldingConnectedTextures;
@@ -32,9 +33,13 @@ abstract class ConnectedTexturesMixin {
     @Unique private Identifier moddedmc$opaqueSprite;
     @Unique private final int[] moddedmc$tiles = new int[6];
 
-    @Inject(method = "tesselateBlock", at = @At("HEAD"))
+    @Inject(method = "tesselateBlock", at = @At("HEAD"), cancellable = true)
     private void moddedmc$beginBlock(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
             BlockPos pos, BlockState state, BlockStateModel model, long seed, CallbackInfo callback) {
+        if (NativeContainerPresentation.hideBaked(pos, state)) {
+            callback.cancel();
+            return;
+        }
         moddedmc$scaffold = Companion.scaffold(state);
         moddedmc$sign = state.is(Blocks.SPRUCE_SIGN) || state.is(Blocks.SPRUCE_WALL_SIGN)
                 || state.is(Blocks.SPRUCE_HANGING_SIGN) || state.is(Blocks.SPRUCE_WALL_HANGING_SIGN)

@@ -1,16 +1,19 @@
 # Volitans court only in water and lay a waterlogged egg; Nulljaw give live birth.
 # Run with -Seed 1795250976501016749.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+datapack tests/fixtures/saints-dragons-breeding-context sd-breeding
 start
 botstart tester
-wait 3
+await 15 \[bot\] joined as tester
+bot physics off
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:mob_drops false
 cmd tp tester 1025.5 100 1029.5
-cmd forceload add 1025 1025
-await-cmd 60 Test passed && execute if loaded 1013 99 1013 if loaded 1037 99 1037
+await 15 \[bot\] teleported to Vector3 \{ x: 1025\.5, y: 100\.0, z: 1029\.5
+cmd forceload add 1013 1013 1037 1037
+await-cmd 60 ^Test passed && execute if loaded 1013 99 1013 if loaded 1013 99 1037 if loaded 1037 99 1013 if loaded 1037 99 1037
 cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
 cmd fill 1013 100 1013 1037 110 1037 minecraft:air
 cmd saintsdragons spawn volitans 1023 100 1025
@@ -40,19 +43,18 @@ bot use-entity ravager 1027.5 100 1025.5 off
 wait 0.5
 expect Volitans is ready to breed!
 bot input none
-wait 8
-# They are still in love on land; adding water enables their courtship.
-bot input sneak
-wait 0.5
-bot use-entity ravager 1023.5 100 1025.5 off
-wait 0.5
-expect Volitans is already ready to breed
-bot input none
-cmd fill 1017 100 1017 1033 103 1033 minecraft:water
 cmd data merge entity @e[tag=volitans_female,limit=1] {NoAI:0b}
 cmd data merge entity @e[tag=volitans_male,limit=1] {NoAI:0b}
+# After at least 70 loaded ticks they are still in love on land.
+await-cmd 60 following entity data: (?:[1-4][0-9]{2}|5[0-2][0-9]|530)$ && data get entity @e[tag=volitans_female,limit=1] data."saintsdragons:breeding".love
+await-cmd 15 following entity data: [1-9][0-9]{0,2}$ && data get entity @e[tag=volitans_male,limit=1] data."saintsdragons:breeding".love
+cmd fill 1017 100 1017 1033 103 1033 minecraft:water
+await 15 Successfully filled 1156 block
+cmd tp @e[tag=volitans_female,limit=1] 1023.5 100 1025.5
+cmd tp @e[tag=volitans_male,limit=1] 1027.5 100 1025.5
 cmd gamemode spectator tester
 await-cmd 25 (?i)filled 1 block && fill 1017 100 1017 1033 103 1033 saintsdragons:volitans_egg[hatch=1,waterlogged=true] replace saintsdragons:volitans_egg[hatch=0,waterlogged=true]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={sd_breeding:volitans_pair=true,sd_breeding:volitans_child=false}]
 # Spawn Nulljaw on a separate dry platform.
 cmd fill 1013 109 1013 1037 109 1037 minecraft:stone
 cmd gamemode creative tester
@@ -91,6 +93,10 @@ await-cmd 25 has the following entity data: 23[0-9]{3} && data get entity @e[typ
 cmd data get entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,limit=1] Health
 wait 0.5
 expect has the following entity data: 70f
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,limit=1] add nulljaw_juvenile
+await 10 Added tag
+await-cmd 15 ^Test passed && execute unless entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,tag=!nulljaw_juvenile]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={sd_breeding:nearby_nulljaw=true,sd_breeding:distant_nulljaw=false}]
 cmd execute unless entity @e[type=minecraft:experience_orb,x=1025,y=110,z=1025,distance=..24]
 wait 0.5
 expect Test passed

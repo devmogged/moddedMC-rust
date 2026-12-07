@@ -16,7 +16,7 @@ await 30 Successfully filled|No blocks were filled
 await-cmd 15 ^Test passed$ && execute if block 1024 299 1024 minecraft:stone if block 1034 299 1034 minecraft:stone if block 1029 299 1029 minecraft:stone if block 1029 299 1027 minecraft:stone
 cmd fill 1024 300 1024 1034 306 1034 minecraft:air
 await 30 Successfully filled|No blocks were filled
-await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=siegeweapons:ballista,x=1029.5,y=300,z=1029.5,distance=..0.5]
 cmd tp tester 1029.5 300 1027.5 0 40
 await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1027\.5
 cmd gamemode survival tester
@@ -27,9 +27,9 @@ await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_item 0
 bot use 1029 299 1029 up
 await 15 Siege vehicle placed
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_item 0
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
-cmd tag @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_ballista_probe
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_ballista_probe]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tag @e[type=siegeweapons:ballista,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_ballista_probe
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista,tag=siege_ballista_probe]
 bot use-entity interaction 1029.5 300 1029.5 main
 await 15 Mounted\.
 bot look 0 0

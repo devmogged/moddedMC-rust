@@ -1,0 +1,25 @@
+# A selected overworld breeding chunk is persisted and guides the locator after restart.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await 90 Pupfish spawning chunk: -?\d+, -?\d+
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:pupfish_locator
+bot hotbar 0
+wait 1
+bot use-item main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+wait 1
+bot use-item main
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+reject (?i)Pupfish spawning chunk:|panic|panicked|\[bot\] error
+bot quit
+stop

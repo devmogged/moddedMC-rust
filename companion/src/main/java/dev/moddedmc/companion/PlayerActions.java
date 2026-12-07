@@ -30,7 +30,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -45,6 +44,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -70,14 +70,16 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
-    private static final String ITEM_ATTACK = "moddedmc:attack_click/";
-    private static final Map<Identifier, Definition> itemAttack = new HashMap<>();
+    private static final String ATTACK_CLICK = "moddedmc:attack_click/";
+    private static final Map<Identifier, Definition> attackClicks = new HashMap<>();
+    private static final String ITEM_ATTACK = "moddedmc:item_attack/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
     private static final Identifier CYCLE_TEXTURE =
             Identifier.fromNamespaceAndPath("easy_villagers", "textures/gui/container/arrow_button.png");
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
+    private static final Map<ItemAttack, Definition> passengerAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
@@ -250,19 +252,19 @@ public final class PlayerActions {
 
     record AttackClick(Identifier model) {
         static AttackClick parse(String key, boolean targeted, int phases) {
-            if (!key.startsWith(ITEM_ATTACK) || !targeted || phases != PRESSED) return null;
-            var model = Identifier.tryParse(key.substring(ITEM_ATTACK.length()));
+            if (!key.startsWith(ATTACK_CLICK) || !targeted || phases != PRESSED) return null;
+            var model = Identifier.tryParse(key.substring(ATTACK_CLICK.length()));
             return model == null || model.getNamespace().equals("minecraft") ? null : new AttackClick(model);
         }
     }
 
-    public static boolean attackHeldItem(Minecraft client) {
+    private static boolean attackTargetWithHeldItem(Minecraft client) {
         var player = client.player;
-        if (!enabled || itemAttack.isEmpty() || player == null || !player.isAlive()
+        if (!enabled || attackClicks.isEmpty() || player == null || !player.isAlive()
                 || player.isSpectator() || player.isBlocking() || client.gui.screen() != null
                 || client.getConnection() == null || !(client.hitResult instanceof EntityHitResult)) return false;
         var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
-        var action = model == null ? null : itemAttack.get(model);
+        var action = model == null ? null : attackClicks.get(model);
         if (action == null) return false;
         send(client, action, PRESSED);
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
@@ -294,6 +296,36 @@ public final class PlayerActions {
         if (action == null) return false;
         send(client, action, PRESSED);
         return true;
+    }
+
+    record ItemAttack(Identifier model, Identifier passenger) {
+        static ItemAttack parse(String key, boolean targeted, int phases) {
+            if (!key.startsWith(ITEM_ATTACK) || targeted || phases != PRESSED) return null;
+            String binding = key.substring(ITEM_ATTACK.length());
+            int slash = binding.lastIndexOf('/');
+            if (slash <= 0 || slash == binding.length() - 1) return null;
+            var model = Identifier.tryParse(binding.substring(0, slash));
+            var passenger = Identifier.tryParse(binding.substring(slash + 1));
+            return model == null || passenger == null ? null : new ItemAttack(model, passenger);
+        }
+    }
+
+    public static boolean attackHeldItem(Minecraft client) {
+        if (attackTargetWithHeldItem(client)) return true;
+        var player = client.player;
+        if (!enabled || passengerAttack.isEmpty() || client.getConnection() == null || player == null
+                || client.gui.screen() != null || player.isBlocking() || player.isSpectator() || !player.isAlive() || !player.isVehicle()) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        if (model == null) return false;
+        for (var passenger : player.getPassengers()) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getKey(passenger.getType());
+            var action = passengerAttack.get(new ItemAttack(model, type));
+            if (action != null) {
+                send(client, action, PRESSED);
+                return true;
+            }
+        }
+        return false;
     }
 
     private record SneakAction(Entity vehicle, int tick, String id) {}
@@ -331,9 +363,14 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
-            if (action.key.startsWith(ITEM_ATTACK)) {
+            if (action.key.startsWith(ATTACK_CLICK)) {
                 var binding = AttackClick.parse(action.key, action.targeted, action.phases);
-                if (binding != null) itemAttack.putIfAbsent(binding.model, action);
+                if (binding != null) attackClicks.putIfAbsent(binding.model, action);
+                continue;
+            }
+            if (action.key.startsWith(ITEM_ATTACK)) {
+                var binding = ItemAttack.parse(action.key, action.targeted, action.phases);
+                if (binding != null) passengerAttack.putIfAbsent(binding, action);
                 continue;
             }
             if (action.key.startsWith(ITEM_SCROLL)) {
@@ -390,7 +427,8 @@ public final class PlayerActions {
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
-        itemAttack.clear();
+        passengerAttack.clear();
+        attackClicks.clear();
         mountControls.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));

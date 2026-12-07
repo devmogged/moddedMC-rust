@@ -104,7 +104,7 @@ fn center(e: Entity<'_>) -> Option<[f64; 3]> {
     ])
 }
 fn read_time(e: Entity<'_>, key: &str) -> Option<i64> {
-    e.data(key)
+    e.opaque_data(key)
         .and_then(|v| <[u8; 8]>::try_from(v).ok())
         .map(i64::from_le_bytes)
 }
@@ -124,7 +124,7 @@ pub(super) fn tick_players(world: World<'_>) {
             if read_time(player, SEEN).is_some_and(|seen| seen >= hit) {
                 return;
             }
-            if !player.set_data(SEEN, &hit.to_le_bytes()) {
+            if !player.set_opaque_data(SEEN, &hit.to_le_bytes()) {
                 return;
             }
             if !(0..=1).contains(&now.saturating_sub(hit))
@@ -162,7 +162,7 @@ pub(super) fn tick_players(world: World<'_>) {
                 && player.set_data(ACTIVE, &expires.to_le_bytes())
                 && !super::gust::spawn_projectile(world, "alexsmobs:tendon_segment", from, &data)
             {
-                player.set_data(ACTIVE, &[]);
+                player.set_opaque_data(ACTIVE, &[]);
             }
         });
     }
@@ -215,7 +215,7 @@ fn tick(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, segment: &mut Se
     });
     // Remember our own projectile damage so it cannot launch another chain.
     if let Some((_, hit)) = m.last_hurt_mob(owner) {
-        owner.set_data(SEEN, &hit.to_le_bytes());
+        owner.set_opaque_data(SEEN, &hit.to_le_bytes());
     }
     if segment.targets.len() < MAX_TARGETS {
         let mut nearest: Option<(f64, [u8; 16], [f64; 3])> = None;
@@ -281,7 +281,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
                     es.with_entity(world, id, |owner| {
                         let alive = tick(world, actor, owner, &mut segment);
                         if !alive && read_time(owner, ACTIVE) == Some(segment.expires) {
-                            owner.set_data(ACTIVE, &[]);
+                            owner.set_opaque_data(ACTIVE, &[]);
                         }
                         alive
                     })

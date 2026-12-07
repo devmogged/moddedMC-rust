@@ -1,0 +1,34 @@
+# One private chest claim is shown in the General Statistics list.
+seed 20261207
+area -4 145 -4 4 156 4
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -4 149 -4 4 154 4 minecraft:air
+cmd fill -4 148 -4 4 148 4 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:chest[facing=north]
+cmd data merge block 0 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd gamemode survival TestClient
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client close_screen
+client open_screen {"screen":"pause"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.achievement.StatsScreen"}
+client scroll {"amount":-100}
+client scroll {"amount":-100}
+client scroll {"amount":-100}
+client screenshot {"name":"lootr-general-statistics"}
+client assert_no_render_errors
+stop

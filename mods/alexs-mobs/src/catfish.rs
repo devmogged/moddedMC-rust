@@ -19,8 +19,7 @@ pub const TEMPT: u64 = 0x4341_5403;
 pub const LANTERN: u64 = 0x4341_5404;
 pub const BOTTOM: u64 = 0x4341_5405;
 const BIOMES: &str = "minecraft:swamp|minecraft:river|terralith:orchid_swamp|terralith:ice_marsh|terralith:warm_river";
-const HUGE: &str =
-    "minecraft:swamp|minecraft:mangrove_swamp|terralith:orchid_swamp|terralith:ice_marsh";
+const HUGE: &str = "#alexsmobs:spawns_huge_catfish";
 const BUCKETS: [&str; 3] = [
     "alexsmobs:small_catfish_bucket",
     "alexsmobs:medium_catfish_bucket",
@@ -233,7 +232,13 @@ fn init(world: World<'_>, e: Entity<'_>, s: &mut State, egg: bool, rolls: [u64; 
     apply_size(e, s);
     s.save(e);
 }
+fn refresh_dimensions(e: Entity<'_>, size: usize) {
+    let [width, height] = dimensions(size).map(|value| value as f32);
+    e.set_mob_dimensions([width, height, height * 0.85]);
+}
+
 fn apply_size(e: Entity<'_>, s: &State) {
+    refresh_dimensions(e, s.size);
     if let Ok(h) = mobs::require_health() {
         h.set_attribute(e, "minecraft:max_health", f64::from(health(s.size)));
         h.set(
@@ -326,10 +331,11 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     if !s.initialized {
         init(world, e, &mut s, false, [random(100), random(100)]);
     }
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
+    if e.age() == Some(1) {
+        refresh_dimensions(e, s.size);
+        if let Ok(g) = mob_ai::require_goal_control() {
+            g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
+        }
     }
     s.timers();
     if s.occupied() {
@@ -367,7 +373,6 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
         }
     }
     if let Ok(p) = mobs::require_presentation() {
-        // shortcut: presentation conveys size; the registered carrier collision box is static.
         p.set(
             world,
             e,
@@ -387,7 +392,7 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     if v.kind & entities::ENTITY_LIVING == 0
         || v.kind & entities::ENTITY_PLAYER != 0
         || b.max[1] - b.min[1] > 1.
-        || tagged("entity_type", IGNORE_TAG, e.type_id())
+        || tagged("entity_type", IGNORE_TAG, e.registry_id())
     {
         return false;
     }
@@ -396,7 +401,7 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     mobs::require()
         .ok()
         .and_then(|m| m.kind(e))
-        .map_or(e.type_id() == "minecraft:villager", |kind| {
+        .map_or(e.registry_id() == "minecraft:villager", |kind| {
             kind != KIND && !tagged("entity_type", IGNORE_TAG, kind)
         })
 }
@@ -471,11 +476,9 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
     }
     let mut next = s.clone();
     if s.size == 2 {
-        let Some(kind) = mobs::require()
-            .ok()
-            .and_then(|m| m.kind(prey))
-            .or_else(|| (prey.type_id() == "minecraft:villager").then_some("minecraft:villager"))
-        else {
+        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(prey)).or_else(|| {
+            (prey.registry_id() == "minecraft:villager").then_some("minecraft:villager")
+        }) else {
             return;
         };
         let Some(nbt) = mobs::require_storage().ok().and_then(|st| st.save(prey)) else {

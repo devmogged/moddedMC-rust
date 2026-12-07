@@ -213,10 +213,7 @@ fn invalidate_cave_cache(player: Pos, target: Pos, cave_air: bool) -> bool {
 }
 
 pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
-    let (Some(player), Ok(m), Ok(stacks)) = (ctx.player, mobs::require(), stacks::require()) else {
-        return UseResult::Fail;
-    };
-    let (Some(v), Some(owner), Some(body)) = (player.view(), m.uuid(player), player.body()) else {
+    let Some(v) = ctx.player.and_then(|player| player.view()) else {
         return UseResult::Fail;
     };
     let p = whale::pos(v.position);
@@ -250,53 +247,64 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         if !serde_json::to_vec(&cache).is_ok_and(|data| ctx.stack.set_data(&data)) {
             return UseResult::Fail;
         }
-        if m.game_mode(player) != Some(1) {
-            let Some(after) = ctx.stack.read().and_then(|b| stacks.damage(&b, 1)) else {
-                ctx.stack.write(&before);
-                return UseResult::Fail;
-            };
-            if !ctx.stack.write(&after) {
-                ctx.stack.write(&before);
-                return UseResult::Fail;
-            }
-        }
-        // shortcut: immediate-use callbacks lack hand and dominant-arm information.
-        let yaw = f64::from(v.head_yaw + 90.).to_radians();
-        let half = (body.max[0] - body.min[0]) * 0.5;
-        let from = add(v.position, [-half * yaw.sin(), 1., half * yaw.cos()]);
-        let at = [
-            f64::from(target.x) + 0.5,
-            f64::from(target.y) + 0.5,
-            f64::from(target.z) + 0.5,
-        ];
-        let unit = || (random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.);
-        let gaussian = || (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos();
-        let motion = whale::direction(from, at)
-            .map(|v| (v + gaussian() * 0.0075 * 0.3) * f64::from(0.4_f32));
-        if !spawn(
-            ctx.world,
-            from,
-            &Echo {
-                cachalot_echo_owner: owner,
-                player_launched: true,
-                left_owner: false,
-                returning: false,
-                age: 15,
-                motion,
-            },
-        ) {
-            ctx.stack.write(&before);
+        return launch_locator_echo(ctx, target, &before);
+    }
+    UseResult::Success
+}
+
+pub(super) fn launch_locator_echo(ctx: &mut UseItem<'_>, target: Pos, before: &[u8]) -> UseResult {
+    let (Some(player), Ok(m), Ok(stacks)) = (ctx.player, mobs::require(), stacks::require()) else {
+        return UseResult::Fail;
+    };
+    let (Some(v), Some(owner), Some(body)) = (player.view(), m.uuid(player), player.body()) else {
+        return UseResult::Fail;
+    };
+    if m.game_mode(player) != Some(1) {
+        let Some(after) = ctx.stack.read().and_then(|b| stacks.damage(&b, 1)) else {
+            ctx.stack.write(before);
+            return UseResult::Fail;
+        };
+        if !ctx.stack.write(&after) {
+            ctx.stack.write(before);
             return UseResult::Fail;
         }
-        if let Ok(fx) = effects::require() {
-            fx.play_sound(ctx.world, from, CLICK, effects::SOUND_PLAYERS, 1., 1.);
-            fx.emit_game_event(
-                ctx.world,
-                "minecraft:item_interact_start",
-                v.position,
-                Some(player.id()),
-            );
-        }
+    }
+    // shortcut: immediate-use callbacks lack hand and dominant-arm information.
+    let yaw = f64::from(v.head_yaw + 90.).to_radians();
+    let half = (body.max[0] - body.min[0]) * 0.5;
+    let from = add(v.position, [-half * yaw.sin(), 1., half * yaw.cos()]);
+    let at = [
+        f64::from(target.x) + 0.5,
+        f64::from(target.y) + 0.5,
+        f64::from(target.z) + 0.5,
+    ];
+    let unit = || (random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.);
+    let gaussian = || (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos();
+    let motion =
+        whale::direction(from, at).map(|v| (v + gaussian() * 0.0075 * 0.3) * f64::from(0.4_f32));
+    if !spawn(
+        ctx.world,
+        from,
+        &Echo {
+            cachalot_echo_owner: owner,
+            player_launched: true,
+            left_owner: false,
+            returning: false,
+            age: 15,
+            motion,
+        },
+    ) {
+        ctx.stack.write(before);
+        return UseResult::Fail;
+    }
+    if let Ok(fx) = effects::require() {
+        fx.play_sound(ctx.world, from, CLICK, effects::SOUND_PLAYERS, 1., 1.);
+        fx.emit_game_event(
+            ctx.world,
+            "minecraft:item_interact_start",
+            v.position,
+            Some(player.id()),
+        );
     }
     UseResult::Success
 }

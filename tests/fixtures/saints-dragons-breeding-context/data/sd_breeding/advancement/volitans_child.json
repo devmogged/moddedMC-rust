@@ -1,0 +1,15 @@
+{
+  "criteria": {
+    "bred": {
+      "trigger": "minecraft:bred_animals",
+      "conditions": {
+        "parent": {
+          "type": "saintsdragons:volitans"
+        },
+        "child": {
+          "type": "saintsdragons:volitans"
+        }
+      }
+    }
+  }
+}

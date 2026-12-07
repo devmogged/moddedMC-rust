@@ -1,0 +1,33 @@
+# A toucan eats one fruit from the exact held stack and heals four health.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 10 ^Test passed && execute if block 1030 184 1028 minecraft:stone
+cmd fill 1024 185 1024 1039 188 1039 minecraft:air
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_toucan
+bot hotbar 0
+wait 1
+bot use 1030 184 1028 up
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexsmobs:toucan"}}}]
+cmd tag @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexsmobs:toucan"}}},limit=1] add toucan_food_probe
+await 10 Added tag 'toucan_food_probe'
+cmd data merge entity @e[tag=toucan_food_probe,limit=1] {NoAI:1b,Health:1f}
+cmd tp @e[tag=toucan_food_probe,limit=1] 1030.5 185 1028.5
+await-cmd 5 following entity data: 1f$ && data get entity @e[tag=toucan_food_probe,limit=1] Health
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:apple[minecraft:custom_data={ToucanProbe:37}] 2
+wait 1
+bot use-entity minecraft:cat 1030.5 185 1028.5 main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 37$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".ToucanProbe
+await-cmd 10 following entity data: 5f$ && data get entity @e[tag=toucan_food_probe,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

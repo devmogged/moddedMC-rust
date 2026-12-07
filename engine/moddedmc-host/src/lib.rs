@@ -45,6 +45,7 @@ mod fluid_world;
 mod interaction;
 mod interfaces;
 mod inventory_menu;
+mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
 mod load_order;
@@ -68,6 +69,7 @@ mod player_transactions;
 mod private_container;
 mod private_mesh;
 mod projectile_world;
+mod remote_view;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
@@ -251,6 +253,7 @@ pub struct Staging<'a> {
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
+    loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
     native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
@@ -378,6 +381,10 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
+    server.plugin_manager.register_blocking::<
+        pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
+        _,
+    >(Arc::new(remote_view::InputHandler), EventPriority::Normal, None);
     custom_effects::attach(server);
     inventory_menu::presentation::attach(server);
     let pm = &server.plugin_manager;
@@ -693,6 +700,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 beam_wires::tick(server);
             }
             effects::tick_display(event.tick as u64);
+            remote_view::tick();
             custom_effects::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
@@ -784,6 +792,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_pools,
         loot_tables,
         loot_weighted_entries,
+        loot_result_transforms,
         crafting_finishers,
         native_crafting,
         custom_effects,
@@ -851,6 +860,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_pools: None,
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
+            loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),
@@ -916,6 +926,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_pools,
             staging.loot_tables,
             staging.loot_weighted_entries,
+            staging.loot_result_transforms,
             staging.crafting_finishers,
             staging.native_crafting,
             staging.custom_effects,
@@ -1009,6 +1020,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
     container_loot::commit_weighted_entries(loot_weighted_entries);
+    container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
     crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);

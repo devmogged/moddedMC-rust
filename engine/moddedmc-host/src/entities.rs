@@ -1828,6 +1828,15 @@ pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::V
     true
 }
 
+pub unsafe extern "C" fn previous_yaw(raw: abi::EntityRef, out: *mut f32) -> bool {
+    // SAFETY: the entity is borrowed and the output is caller-owned.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = base.get_entity().last_yaw.load();
+    true
+}
+
 pub unsafe extern "C" fn combat_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
     // SAFETY: the entity is borrowed for the active callback.
     unsafe { entity(raw) }
@@ -2184,6 +2193,104 @@ pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32
         .map(|rider| rider.get_entity())
         .find(|rider| !rider.is_removed() && vehicle.passenger_seat(rider.entity_id) == Some(index))
         .map_or(-1, |rider| rider.entity_id)
+}
+
+pub unsafe extern "C" fn damage_blocking_item(raw: abi::EntityRef, wear: u32) -> bool {
+    use pumpkin_core::entity::player::statistics::StatisticCategory;
+    use pumpkin_data::data_component_impl::EquipmentSlot;
+    use pumpkin_util::Hand;
+    // SAFETY: the entity is borrowed for this call.
+    let (Some(player), Ok(wear)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        i32::try_from(wear),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    if !living.is_blocking() {
+        return false;
+    }
+    let Some(hand) = *crate::lock(&living.active_hand) else {
+        return false;
+    };
+    let held = player.inventory().get_stack_in_hand(hand);
+    if held.is_empty()
+        || !crate::lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| active.are_items_and_components_equal(&held))
+    {
+        return false;
+    }
+    player.increment_stat(StatisticCategory::Used, i32::from(held.item.id), 1);
+    if wear > 0 {
+        let equipment = match hand {
+            Hand::Right => &EquipmentSlot::MAIN_HAND,
+            Hand::Left => &EquipmentSlot::OFF_HAND,
+        };
+        if player.damage_item_in_slot(equipment, wear)
+            && player.inventory().get_stack_in_hand(hand).is_empty()
+        {
+            living.clear_active_hand();
+            let world = player.world();
+            let position = player.get_entity().pos.load();
+            world.play_sound_fine(
+                pumpkin_data::sound::Sound::ItemShieldBreak,
+                pumpkin_data::sound::SoundCategory::Players,
+                &position,
+                0.8,
+                1.0,
+            );
+        }
+    }
+    true
+}
+
+pub unsafe extern "C" fn item_frame(
+    raw: abi::EntityRef,
+    support: *mut abi::Pos,
+    face: *mut u8,
+    out: abi::Sink,
+) -> bool {
+    use pumpkin_core::entity::decoration::item_frame::ItemFrameEntity;
+    // SAFETY: entity and writable outputs are borrowed during the call.
+    let (Some(frame), Some(support), Some(face)) = (
+        unsafe { entity(raw) }.and_then(|base| base.cast_any().downcast_ref::<ItemFrameEntity>()),
+        unsafe { support.as_mut() },
+        unsafe { face.as_mut() },
+    ) else {
+        return false;
+    };
+    let base = frame.get_entity();
+    if base.is_removed() {
+        return false;
+    }
+    let outward = frame.get_facing();
+    let block = base.block_pos.load().offset(outward.opposite().to_offset());
+    let bytes = frame
+        .get_item()
+        .to_nbt()
+        .map(|stack| Nbt::from(stack).write_canonical());
+    if bytes
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+    {
+        return false;
+    }
+    *support = abi::Pos {
+        x: block.0.x,
+        y: block.0.y,
+        z: block.0.z,
+    };
+    *face = outward.to_index();
+    // SAFETY: the output bytes are valid until the synchronous callback returns.
+    unsafe {
+        (out.put)(
+            out.ctx,
+            0,
+            abi::Str::new(bytes.as_deref().unwrap_or_default()),
+        );
+    };
+    true
 }
 
 pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
@@ -3467,6 +3574,54 @@ pub unsafe extern "C" fn may_build(raw: abi::EntityRef) -> bool {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .allow_modify_world
         })
+}
+
+pub unsafe extern "C" fn opaque_data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed during this synchronous read.
+    let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
+        return false;
+    };
+    let saved = crate::lock(&base.get_entity().custom_data)
+        .get(key)
+        .cloned();
+    let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = saved else {
+        return false;
+    };
+    let bytes: Vec<u8> = bytes.iter().map(|&byte| byte as u8).collect();
+    // SAFETY: bytes remain live until the sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub unsafe extern "C" fn set_opaque_data(raw: abi::EntityRef, key: Str, bytes: Str) -> bool {
+    use pumpkin_nbt::tag::NbtTag;
+    // SAFETY: the entity is borrowed during this synchronous mutation.
+    let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
+        return false;
+    };
+    if bytes.len > abi::MAX_ENTITY_DATA_BYTES || (bytes.len != 0 && bytes.ptr.is_null()) {
+        return false;
+    }
+    let value = if bytes.len == 0 {
+        None
+    } else {
+        // SAFETY: the checked nonempty buffer is borrowed for this call.
+        Some(NbtTag::ByteArray(
+            unsafe { bytes.bytes() }
+                .iter()
+                .map(|&byte| byte as i8)
+                .collect(),
+        ))
+    };
+    let base = base.get_entity();
+    let _mutation = base.checkpoint_mutation();
+    let mut saved = crate::lock(&base.custom_data);
+    if let Some(value) = value {
+        saved.child_tags.insert(key.into(), value);
+    } else {
+        saved.child_tags.remove(key);
+    }
+    true
 }
 
 pub unsafe extern "C" fn data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {

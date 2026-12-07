@@ -238,7 +238,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State, wet: bool) {
                 if !valid(e) {
                     return None;
                 }
-                let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+                let kind = m.kind(e).unwrap_or_else(|| e.registry_id());
                 let priority = if guardian
                     && kind == "minecraft:guardian"
                     && g.target_predicates(mob, id) & abi::native_target_predicate::LINE_OF_SIGHT

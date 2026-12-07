@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.BlockDisplayUse;
+import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.MusketPresentation;
@@ -59,7 +60,7 @@ abstract class MountedInputMixin {
             cancellable = true)
     private void moddedmc$useBlockDisplay(CallbackInfo ci) {
         Minecraft client = (Minecraft) (Object) this;
-        if (BlockDisplayUse.use(client)) {
+        if (BlockDisplayUse.use(client) || BlockEntityPresentation.useOffhandBrush(client)) {
             PlayerActions.preUseGesture(client, false);
             ci.cancel();
             return;

@@ -308,7 +308,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let nearest = items::nearest(world, mob, 10., |player| {
-            player.type_id() == "minecraft:player"
+            player.registry_id() == "minecraft:player"
                 && m.game_mode(player) != Some(3)
                 && [player.player_selected_slot(), Some(40)]
                     .into_iter()
@@ -636,7 +636,7 @@ fn controlling_player(world: World<'_>, mob: Entity<'_>, passengers: &[i32]) -> 
             .iter()
             .copied()
             .filter(|&id| {
-                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
+                es.with_entity(world, id, |e| e.registry_id() == "minecraft:player") == Some(true)
             })
             .map(|id| (id, m.stable_passenger_seat(mob, id))),
     )
@@ -667,13 +667,9 @@ fn ridden_input(
     ]
 }
 
-fn fluid_depth(world: World<'_>, position: [f64; 3]) -> f64 {
-    let p = pos(position);
-    let mut top = p.y;
-    while top < p.y + 4 && liquid(world, Pos { y: top, ..p }) {
-        top += 1;
-    }
-    (f64::from(top) - position[1]).max(0.)
+fn fluid_depth(mob: Entity<'_>) -> f64 {
+    let [water, lava] = mob.fluid_depths().unwrap_or_default();
+    water.max(lava)
 }
 
 pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -685,13 +681,13 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
         entities::require().ok()?,
         mob_ai::require().ok()?,
     );
-    let v = mob.view()?;
     let (water, _, lava) = mob.water_contact().unwrap_or_default();
-    let swimming = water || lava || liquid(world, pos(v.position));
+    let depth = fluid_depth(mob);
+    let swimming = water || lava || depth >= f64::from(0.1_f32);
     let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
     let rider = controlling_player(world, mob, &m.passengers(mob))?;
     es.with_entity(world, rider, |player| {
-        if player.type_id() != "minecraft:player" {
+        if player.registry_id() != "minecraft:player" {
             return None;
         }
         let pv = player.view()?;
@@ -710,7 +706,7 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
             input,
             pv.pitch,
             swimming,
-            fluid_depth(world, v.position),
+            depth,
             height,
             mob.horizontal_collision() == Some(true),
         ))
@@ -853,8 +849,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if let Ok(h) = mobs::require_health() {
         h.set_attribute(mob, "minecraft:armor", s.armor());
     }
-    let p = pos(v.position);
-    let swimming = water || in_lava || liquid(world, p);
+    let depth = fluid_depth(mob);
+    let swimming = water || in_lava || depth >= f64::from(0.1_f32);
     let passengers = mobs::require().map_or_else(|_| Vec::new(), |m| m.passengers(mob));
     // shortcut: there is no native passenger-removal callback. Detect a
     // disappeared rider on the next lifecycle tick.
@@ -872,7 +868,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         for &id in &passengers {
             es.with_entity(world, id, |rider| {
-                if rider.type_id() == "minecraft:player" {
+                if rider.registry_id() == "minecraft:player" {
                     m.fire_criterion_trigger(rider, MASS_TRANSIT, "{}");
                 }
             });
@@ -880,9 +876,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.chill_tick(swimming, random(chill_roll_bound(ridden)), random(500));
     if swimming {
-        // shortcut: the ABI exposes fluid cells, not the actual fluid surface height.
-        // Approximate depth using the contiguous column until a height query is available.
-        let depth = fluid_depth(world, v.position);
         let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
         let mut motion = liquid_motion(v.motion, ridden, s.chill > 0 && depth <= height * 0.5);
         if s.should_float(controlled) {
@@ -916,6 +909,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Outline)?;
     entities::require()?.require_extension(EntitiesExtension::PreviousPosition)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    entities::require()?.require_extension(EntitiesExtension::FluidDepths)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
     mobs::require()?.require_extension(MobsExtension::StableSeats)?;

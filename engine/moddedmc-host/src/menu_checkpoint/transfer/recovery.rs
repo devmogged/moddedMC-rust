@@ -21,6 +21,7 @@ impl Storage for StartupStorage<'_> {
         match target {
             Target::Player(_)
             | Target::PlayerExperience(_)
+            | Target::PlayerInventoryExperience(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
             | Target::PlayerVitals(_)
@@ -55,6 +56,7 @@ impl Storage for StartupStorage<'_> {
         match &edit.target {
             Target::Player(_)
             | Target::PlayerExperience(_)
+            | Target::PlayerInventoryExperience(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
             | Target::PlayerVitals(_)

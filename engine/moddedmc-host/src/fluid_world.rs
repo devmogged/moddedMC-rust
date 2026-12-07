@@ -30,6 +30,74 @@ pub static MIXED_FLUID_TRANSFER: abi::MixedFluidTransferV1 = abi::MixedFluidTran
     compare: compare_mixed,
 };
 
+pub static FLUID_PROVIDER_PLANS: abi::MixedFluidTransferV2 = abi::MixedFluidTransferV2 {
+    base: abi::MixedFluidTransferV1 {
+        size: size_of::<abi::MixedFluidTransferV2>(),
+        compare: compare_mixed,
+    },
+    plan: plan_provider_exchange,
+};
+
+unsafe extern "C" fn plan_provider_exchange(
+    raw: WorldRef,
+    edit: *const abi::FluidProviderEdit,
+    out: Sink,
+) -> bool {
+    // SAFETY: these descriptors are borrowed by the caller until return.
+    let (Some(world), Some(edit)) = (unsafe { world(raw) }, unsafe { edit.as_ref() }) else {
+        return false;
+    };
+    if edit.face >= 6
+        || edit.amount == 0
+        || edit.incarnation == 0
+        || edit.expected.len == 0
+        || edit.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || edit.expected.ptr.is_null()
+        || edit.fluid.ptr.is_null()
+        || edit.fluid.len == 0
+        || edit.fluid.len > 1024
+        || edit.components.len > abi::MAX_STACK_BYTES
+        || (edit.components.len != 0 && edit.components.ptr.is_null())
+    {
+        return false;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(edit.position)) else {
+        return false;
+    };
+    if state.as_u32() != edit.state {
+        return false;
+    }
+    let Some(bytes) = provider_postimage(state, edit) else {
+        return false;
+    };
+    // SAFETY: the caller lends this sink and bytes are live until it returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn provider_postimage(state: BlockStateId, edit: &abi::FluidProviderEdit) -> Option<Vec<u8>> {
+    let table = plan_provider(state.to_block())?;
+    let mut plan = crate::containers::PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: crate::containers::collect_plan,
+    };
+    // SAFETY: callers validate the borrowed descriptor lengths and pointers.
+    let accepted = unsafe {
+        (table.plan)(
+            edit.state,
+            edit.face,
+            edit.expected,
+            edit.fluid,
+            edit.components,
+            edit.amount,
+            edit.insert,
+            sink,
+        )
+    };
+    (accepted && !plan.invalid).then_some(plan.bytes).flatten()
+}
+
 fn plan_provider(block: &Block) -> Option<&'static PlanTable> {
     let owner = crate::content::block_owner(block)?;
     let raw = crate::services::lookup(&format!("{owner}:fluid_transfer_plan"), PLAN_VERSION);
@@ -175,31 +243,18 @@ unsafe extern "C" fn compare_mixed(
     if incarnation == 0 || expected_entity.len == 0 {
         return false;
     }
-    let Some(table) = plan_provider(state.to_block()) else {
-        return false;
+    let edit = abi::FluidProviderEdit {
+        position: pos,
+        face,
+        state: expected_state,
+        incarnation,
+        expected: expected_entity,
+        fluid,
+        components,
+        amount,
+        insert,
     };
-    let mut plan = crate::containers::PlannedEntity::default();
-    let sink = Sink {
-        ctx: (&raw mut plan).cast(),
-        put: crate::containers::collect_plan,
-    };
-    // SAFETY: this pure planner receives only borrowed images and a live sink.
-    if !unsafe {
-        (table.plan)(
-            expected_state,
-            face,
-            expected_entity,
-            fluid,
-            components,
-            amount,
-            insert,
-            sink,
-        )
-    } || plan.invalid
-    {
-        return false;
-    }
-    let Some(bytes) = plan.bytes else {
+    let Some(bytes) = provider_postimage(state, &edit) else {
         return false;
     };
     let Some(provider) = decode_participant(&abi::ContentEntityEdit {

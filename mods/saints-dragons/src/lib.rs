@@ -174,7 +174,7 @@ impl Mod for SaintsDragons {
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
-        content.require_bred_animals()?;
+        content.require_bred_entities()?;
         let _ = CONTENT.set(content);
         combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;
@@ -246,6 +246,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs.require_extension(MobsExtension::SpawnContext)?;
         mobs.require_extension(MobsExtension::SpawnPoolWeight)?;
         mobs.require_extension(MobsExtension::Trading)?;
         mobs.require_extension(MobsExtension::MerchantClose)?;

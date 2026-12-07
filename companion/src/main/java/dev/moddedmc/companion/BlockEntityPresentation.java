@@ -1,13 +1,21 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.math.Transformation;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -15,21 +23,30 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.BlockDisplay;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
@@ -51,18 +68,32 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 /** Client-only models for public block entity snapshots. */
 public final class BlockEntityPresentation {
     private static final int MAX_PACKET = 8192;
     private static final Map<BlockPos, View> DISPLAYS = new HashMap<>();
     private static final Map<BlockPos, SignStyle> SIGNS = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, Marker> MARKERS = new HashMap<>();
+    private static final Map<BlockPos, BlockState> BRUSH_TARGETS = new HashMap<>();
+    private static final Map<BlockPos, BrushView> BRUSHING = new HashMap<>();
+    private static Properties visualSettings = new Properties();
     private static ClientLevel level;
     private static int nextId = -1;
 
+    record Marker(boolean claimed, boolean decay, boolean refresh) {}
+    record Brush(int hits, Direction face, String item) {}
+    private record BrushView(Identifier kind, BlockState source, Brush brush, long received, int shown,
+                             List<Entity> displays) {}
+
     record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
     record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
-                 List<Resident> residents, SignStyle sign, boolean shown, boolean curing, boolean golem) {
+                 List<Resident> residents, SignStyle sign, boolean shown, boolean curing, boolean golem,
+                 Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData) {
         String station() {
             return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
         }
@@ -97,6 +128,36 @@ public final class BlockEntityPresentation {
             var pos = state.pos();
             var sign = state.sign();
             boolean loaded = level.hasChunk(state.pos().getX() >> 4, state.pos().getZ() >> 4);
+            if (state.potBreak() != null) {
+                if (loaded) NativeContainerPresentation.breakPot(level, pos, state.potBreak());
+                return;
+            }
+            if (state.brush() != null) {
+                if (loaded) {
+                    var previous = BRUSHING.remove(pos);
+                    if (previous != null) previous.displays().forEach(Entity::discard);
+                    if (state.brush().hits() != 0) {
+                        var view = new BrushView(state.kind(), level.getBlockState(pos), state.brush(),
+                                level.getGameTime(), 0, List.of());
+                        BRUSHING.put(pos, showBrush(pos, view, view.brush().hits()));
+                    }
+                }
+                return;
+            }
+            if (loaded && state.nativeData() != null) {
+                NativeContainerPresentation.update(level, pos, state.kind(), state.nativeData(),
+                        state.marker() != null && state.marker().claimed());
+            } else if (loaded) {
+                NativeContainerPresentation.update(level, pos, state.kind(), null, false);
+            }
+            if (loaded && state.marker() != null) {
+                MARKERS.put(pos, state.marker());
+                if (brushable(state.kind())) BRUSH_TARGETS.put(pos, level.getBlockState(pos));
+                else BRUSH_TARGETS.remove(pos);
+            } else {
+                MARKERS.remove(pos);
+                BRUSH_TARGETS.remove(pos);
+            }
             var before = sign == null || !loaded ? SIGNS.remove(state.pos()) : SIGNS.put(state.pos(), sign);
             if (loaded && !Objects.equals(before, sign)) {
                 level.setSectionDirtyWithNeighbors(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
@@ -148,6 +209,14 @@ public final class BlockEntityPresentation {
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world != level) return;
             SIGNS.keySet().removeIf(pos -> pos.getX() >> 4 == chunk.getPos().x() && pos.getZ() >> 4 == chunk.getPos().z());
+            NativeContainerPresentation.unload(chunk.getPos().x(), chunk.getPos().z());
+            MARKERS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
+            BRUSH_TARGETS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
+            BRUSHING.entrySet().removeIf(entry -> {
+                if (!inChunk(entry.getKey(), chunk.getPos().x(), chunk.getPos().z())) return false;
+                entry.getValue().displays().forEach(Entity::discard);
+                return true;
+            });
             DISPLAYS.entrySet().removeIf(entry -> {
                 var pos = entry.getKey();
                 if (pos.getX() >> 4 != chunk.getPos().x() || pos.getZ() >> 4 != chunk.getPos().z()) return false;
@@ -155,7 +224,10 @@ public final class BlockEntityPresentation {
                 return true;
             });
         });
-        ClientTickEvents.END_CLIENT_TICK.register(BlockEntityPresentation::updateLevel);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            updateLevel(client);
+            if (level != null && Companion.negotiated()) tickOverlays();
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear());
     }
 
@@ -163,6 +235,15 @@ public final class BlockEntityPresentation {
         if (level != client.level) {
             clear();
             level = client.level;
+            visualSettings = new Properties();
+            if (level != null) {
+                var path = FabricLoader.getInstance().getConfigDir().resolve("lootr-client.properties");
+                try (var input = Files.newBufferedReader(path)) {
+                    visualSettings.load(input);
+                } catch (IOException | IllegalArgumentException ignored) {
+                    visualSettings.clear();
+                }
+            }
         }
     }
 
@@ -170,8 +251,128 @@ public final class BlockEntityPresentation {
         DISPLAYS.values().forEach(view -> view.displays().forEach(Entity::discard));
         DISPLAYS.clear();
         SIGNS.clear();
+        NativeContainerPresentation.clear();
+        MARKERS.clear();
+        BRUSH_TARGETS.clear();
+        BRUSHING.values().forEach(view -> view.displays().forEach(Entity::discard));
+        BRUSHING.clear();
         level = null;
         nextId = -1;
+    }
+
+    public static boolean interceptNotice(Component text) {
+        if (!Companion.negotiated()) return false;
+        String insertion = text.getStyle().getInsertion();
+        if (insertion == null || !insertion.startsWith("lootr:notice:")) return false;
+        var client = Minecraft.getInstance();
+        updateLevel(client);
+        try {
+            long seconds = Long.parseLong(insertion.substring("lootr:notice:".length()));
+            int maximum = Integer.parseInt(visualSettings.getProperty("maximum_notification_delay", "600"));
+            if (setting("disable_notifications", false) || (maximum >= 0 && seconds > maximum / 20L)) {
+                return true;
+            }
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+        if (!setting("display_toast", true)) return false;
+        SystemToast.add(client.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                Component.literal("Lootr"), text);
+        return true;
+    }
+
+    private static boolean inChunk(BlockPos pos, int x, int z) {
+        return pos.getX() >> 4 == x && pos.getZ() >> 4 == z;
+    }
+
+    private static boolean setting(String key, boolean fallback) {
+        return Boolean.parseBoolean(visualSettings.getProperty(key, Boolean.toString(fallback)));
+    }
+
+    private static void tickOverlays() {
+        long now = level.getGameTime();
+        for (var entry : MARKERS.entrySet()) {
+            var pos = entry.getKey();
+            if (Math.floorMod(now + pos.hashCode(), 24) != 0) continue;
+            var marker = entry.getValue();
+            var particle = marker.decay() && setting("decay_particles", true) ? ParticleTypes.SMOKE
+                    : marker.refresh() && setting("refresh_particles", true) ? ParticleTypes.END_ROD
+                    : !marker.claimed() && setting("unopened_particles", true) ? ParticleTypes.WAX_ON
+                    : marker.claimed() && !setting("vanilla_textures", false) ? ParticleTypes.WAX_OFF
+                    : null;
+            if (particle != null) {
+                level.addParticle(particle, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, 0, 0.02, 0);
+            }
+        }
+        var iterator = BRUSHING.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            var pos = entry.getKey();
+            var view = entry.getValue();
+            long idle = now - view.received();
+            int remaining = idle < 40 ? view.brush().hits()
+                    : Math.max(0, view.brush().hits() - 2 * (int) Math.min(5, (idle - 40) / 4 + 1));
+            if (remaining == 0 || level.getBlockState(pos) != view.source()) {
+                view.displays().forEach(Entity::discard);
+                iterator.remove();
+            } else if (remaining != view.shown()) {
+                view.displays().forEach(Entity::discard);
+                entry.setValue(showBrush(pos, view, remaining));
+            }
+        }
+    }
+
+    private static boolean brushable(Identifier kind) {
+        return kind.getNamespace().equals("lootr")
+                && (kind.getPath().equals("suspicious_sand") || kind.getPath().equals("suspicious_gravel"));
+    }
+
+    public static boolean useOffhandBrush(Minecraft client) {
+        if (level == null || client.level != level || client.player == null || client.gameMode == null
+                || client.player.isSpectator() || !client.player.getMainHandItem().isEmpty()
+                || !client.player.getOffhandItem().is(Items.BRUSH)
+                || !(client.hitResult instanceof BlockHitResult hit)
+                || hit.getType() != HitResult.Type.BLOCK
+                || BRUSH_TARGETS.get(hit.getBlockPos()) != level.getBlockState(hit.getBlockPos())) {
+            return false;
+        }
+        // The vanilla carrier may consume the empty main-hand action before the brush is tried.
+        client.gameMode.useItemOn(client.player, InteractionHand.OFF_HAND, hit);
+        return true;
+    }
+
+    private static BrushView showBrush(BlockPos pos, BrushView view, int hits) {
+        int stage = hits < 3 ? 1 : hits < 6 ? 2 : 3;
+        var block = view.kind().getPath().equals("suspicious_sand") ? Blocks.SUSPICIOUS_SAND : Blocks.SUSPICIOUS_GRAVEL;
+        var face = view.brush().face();
+        var dust = new PresentationCrop(level,
+                block.defaultBlockState().setValue(BlockStateProperties.DUSTED, stage), pos.relative(face));
+        add(dust, pos, -0.001, -0.001, -0.001);
+        dust.tick();
+        var displays = new ArrayList<Entity>(2);
+        displays.add(dust);
+        var item = brushItem(view.brush().item());
+        if (!item.isEmpty()) {
+            var display = new PresentationDisplay(level, 0.5f);
+            display.getSlot(0).set(item);
+            double extension = 0.46 + stage * 0.09;
+            add(display, pos, 0.5 + face.getStepX() * extension,
+                    0.5 + face.getStepY() * extension, 0.5 + face.getStepZ() * extension);
+            display.tick();
+            displays.add(display);
+        }
+        return new BrushView(view.kind(), view.source(), view.brush(), view.received(), hits, displays);
+    }
+
+    private static ItemStack brushItem(String hex) {
+        if (hex.isEmpty() || hex.length() > 3600) return ItemStack.EMPTY;
+        try (var input = new DataInputStream(new ByteArrayInputStream(HexFormat.of().parseHex(hex)))) {
+            var nbt = NbtIo.read(input, NbtAccounter.create(16_384));
+            var ops = RegistryOps.create(NbtOps.INSTANCE, level.registryAccess());
+            return ItemStack.CODEC.parse(ops, nbt).result().orElse(ItemStack.EMPTY);
+        } catch (IOException | IllegalArgumentException ignored) {
+            return ItemStack.EMPTY;
+        }
     }
 
     private static void add(Entity visual, BlockPos pos, double x, double y, double z) {
@@ -293,6 +494,23 @@ public final class BlockEntityPresentation {
         @Override public void tick() { setYHeadRot(getYRot() + (float) Math.sin(tickCount * 0.09) * 10); }
     }
 
+    private static final class PresentationCrop extends BlockDisplay {
+        private final Vec3 lightProbe;
+
+        PresentationCrop(ClientLevel level, BlockState crop, BlockPos exposedFace) {
+            super(EntityTypes.BLOCK_DISPLAY, level);
+            lightProbe = Vec3.atCenterOf(exposedFace);
+            var data = new CompoundTag();
+            data.put("block_state", NbtUtils.writeBlockState(crop));
+            data.put("transformation", scaled(1.002f, false));
+            readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
+        }
+
+        @Override public Vec3 getLightProbePosition(float partialTick) { return lightProbe; }
+
+        @Override public boolean isPickable() { return false; }
+    }
+
     private static final class StationGolem extends IronGolem {
         StationGolem(ClientLevel level) { super(EntityTypes.IRON_GOLEM, level); }
 
@@ -303,19 +521,10 @@ public final class BlockEntityPresentation {
         @Override public void tick() { hurtTime = tickCount % 20 < 10 ? 1 : 0; }
     }
 
-    private static CompoundTag scaled(float scale, boolean centerBlock) {
-        var transform = new CompoundTag();
-        transform.put("scale", vector(scale, scale, scale));
-        if (centerBlock) transform.put("translation", vector(-scale / 2, 0, -scale / 2));
-        return transform;
-    }
-
-    private static net.minecraft.nbt.ListTag vector(float x, float y, float z) {
-        var list = new net.minecraft.nbt.ListTag();
-        list.add(net.minecraft.nbt.FloatTag.valueOf(x));
-        list.add(net.minecraft.nbt.FloatTag.valueOf(y));
-        list.add(net.minecraft.nbt.FloatTag.valueOf(z));
-        return list;
+    private static net.minecraft.nbt.Tag scaled(float scale, boolean centerBlock) {
+        var offset = centerBlock ? new Vector3f(-scale / 2, 0, -scale / 2) : null;
+        var transform = new Transformation(offset, null, new Vector3f(scale), null);
+        return Transformation.CODEC.encodeStart(NbtOps.INSTANCE, transform).getOrThrow();
     }
 
     private static final class PresentationBlock extends BlockDisplay {
@@ -360,8 +569,33 @@ public final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null, false, false, false);
+            if (snapshot.isJsonNull()) {
+                return new State(pos, kind, null, null, List.of(), null, false, false, false, null, null, null, null);
+            }
             var fields = snapshot.getAsJsonObject();
+            if (data.has("transient") && bool(data.get("transient"))) {
+                if (kind.getNamespace().equals("lootr") && kind.getPath().equals("decorated_pot")) {
+                    return new State(pos, kind, null, null, List.of(), null, false, false, false,
+                            null, null, bool(fields.get("pot_break")), null);
+                }
+                if (!brushable(kind)) {
+                    return null;
+                }
+                int hits = integer(fields.get("brush_hits"));
+                if (hits < 0 || hits > 9) return null;
+                int face = hits == 0 ? 0 : integer(fields.get("brush_face"));
+                if (face < 0 || face > 5) return null;
+                String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
+                return new State(pos, kind, null, null, List.of(), null, false, false, false, null,
+                        new Brush(hits, Direction.from3DDataValue(face), item), null, null);
+            }
+            Marker marker = null;
+            if (fields.has("claim_marker")) {
+                var raw = fields.get("claim_marker").getAsString();
+                if (!raw.equals("available") && !raw.equals("claimed")) return null;
+                marker = new Marker(raw.equals("claimed"), fields.has("decay") && bool(fields.get("decay")),
+                        fields.has("refresh") && bool(fields.get("refresh")));
+            }
             var model = fields.get("item_model");
             var ageField = fields.get("crop_age");
             Integer age = ageField == null || ageField.isJsonNull() ? null : integer(ageField);
@@ -394,7 +628,8 @@ public final class BlockEntityPresentation {
             }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
-                    optionalBool(fields.get("curing")), optionalBool(fields.get("golem")));
+                    optionalBool(fields.get("curing")), optionalBool(fields.get("golem")),
+                    marker, null, null, fields.has("facing") ? fields : null);
         } catch (RuntimeException ignored) {
             return null;
         }

@@ -1,0 +1,40 @@
+# The last guaranteed mantis shrimp feeding grants its taming criterion.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1027
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_mantis_shrimp
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_mantis_shrimp" && data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+bot use 1025 104 1027 up
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:axolotl,nbt={data:{moddedmc:{mob:"alexsmobs:mantis_shrimp"}}}]
+cmd data merge entity @e[type=minecraft:axolotl,nbt={data:{moddedmc:{mob:"alexsmobs:mantis_shrimp"}}},limit=1] {NoAI:1b,data:{moddedmc:{state:[B;123b,34b,111b,119b,110b,101b,114b,34b,58b,110b,117b,108b,108b,44b,34b,99b,111b,109b,109b,97b,110b,100b,34b,58b,48b,44b,34b,102b,101b,101b,100b,105b,110b,103b,115b,34b,58b,51b,48b,44b,34b,109b,111b,105b,115b,116b,117b,114b,101b,34b,58b,54b,48b,48b,48b,48b,44b,34b,100b,114b,121b,95b,100b,101b,108b,97b,121b,34b,58b,48b,44b,34b,118b,97b,114b,105b,97b,110b,116b,34b,58b,48b,44b,34b,104b,101b,108b,100b,34b,58b,110b,117b,108b,108b,44b,34b,112b,117b,110b,99b,104b,34b,58b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,44b,34b,102b,111b,108b,108b,111b,119b,95b,100b,101b,108b,97b,121b,34b,58b,48b,44b,34b,108b,97b,115b,116b,95b,104b,105b,116b,34b,58b,110b,117b,108b,108b,44b,34b,111b,119b,110b,101b,114b,95b,104b,105b,116b,34b,58b,110b,117b,108b,108b,44b,34b,111b,119b,110b,101b,114b,95b,97b,116b,116b,97b,99b,107b,34b,58b,110b,117b,108b,108b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,110b,117b,108b,108b,125b]}}}
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={alexsmobs:alexsmobs/tame_mantis_shrimp=true}]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:tropical_fish
+await-cmd 10 following entity data: "minecraft:tropical_fish" && data get entity tester Inventory[{Slot:0b}].id
+wait 0.5
+bot use-entity axolotl 1025.5 105 1027.5 main
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/tame_mantis_shrimp=true}]
+await-cmd 5 No items were found && clear tester minecraft:tropical_fish 0
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={alexsmobs:alexsmobs/mantis_shrimp_bucket=true}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 5 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot input sneak
+wait 0.5
+bot use-entity axolotl 1025.5 105 1027.5 main
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/mantis_shrimp_bucket=true}]
+await-cmd 5 No items were found && clear tester minecraft:water_bucket 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

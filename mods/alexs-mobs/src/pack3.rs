@@ -636,7 +636,7 @@ fn kangaroo_command(bytes: &[u8]) -> u8 {
 }
 
 fn kangaroo_mode(mob: Entity<'_>) -> u8 {
-    kangaroo_command(&mob.data(KANGAROO_COMMAND).unwrap_or_default())
+    kangaroo_command(&mob.opaque_data(KANGAROO_COMMAND).unwrap_or_default())
 }
 
 fn next_kangaroo_command(command: u8) -> u8 {
@@ -644,7 +644,7 @@ fn next_kangaroo_command(command: u8) -> u8 {
 }
 
 fn kangaroo_idle_remaining(mob: Entity<'_>) -> u16 {
-    mob.data(KANGAROO_IDLE_SIT)
+    mob.opaque_data(KANGAROO_IDLE_SIT)
         .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
         .map(u16::from_le_bytes)
         .unwrap_or(0)
@@ -676,7 +676,9 @@ fn kangaroo_sitting(mob: Entity<'_>) -> bool {
 }
 
 fn kangaroo_timer(mob: Entity<'_>, key: &str) -> u8 {
-    mob.data(key).and_then(|b| b.first().copied()).unwrap_or(0)
+    mob.opaque_data(key)
+        .and_then(|b| b.first().copied())
+        .unwrap_or(0)
 }
 
 fn kangaroo_grass_tick(world: World<'_>, mob: Entity<'_>, busy: bool, hurt: bool) {
@@ -703,7 +705,7 @@ fn kangaroo_grass_tick(world: World<'_>, mob: Entity<'_>, busy: bool, hurt: bool
             && (super::random(180) == 0 || hurt && super::random(40) == 0)
             && grass()
         {
-            mob.set_data(KANGAROO_GRASS, &[1]);
+            mob.set_opaque_data(KANGAROO_GRASS, &[1]);
         }
     } else {
         if frame == 20
@@ -718,7 +720,7 @@ fn kangaroo_grass_tick(world: World<'_>, mob: Entity<'_>, busy: bool, hurt: bool
         {
             mobs.heal(mob, 6.);
         }
-        mob.set_data(KANGAROO_GRASS, &[if frame >= 30 { 0 } else { frame + 1 }]);
+        mob.set_opaque_data(KANGAROO_GRASS, &[if frame >= 30 { 0 } else { frame + 1 }]);
     }
 }
 
@@ -747,7 +749,7 @@ fn kangaroo_tick(world: World<'_>, mob: Entity<'_>) {
         super::random(350),
     );
     if next != old {
-        mob.set_data(KANGAROO_IDLE_SIT, &next.to_le_bytes());
+        mob.set_opaque_data(KANGAROO_IDLE_SIT, &next.to_le_bytes());
     }
     if next != 0 {
         ai.stop(mob);
@@ -760,7 +762,7 @@ fn kangaroo_tick(world: World<'_>, mob: Entity<'_>) {
         0
     };
     if standing != stand {
-        mob.set_data(KANGAROO_STAND, &[standing]);
+        mob.set_opaque_data(KANGAROO_STAND, &[standing]);
     }
     let hurt = mobs.health(mob).is_some_and(|(hp, max)| hp < max);
     kangaroo_grass_tick(
@@ -773,19 +775,19 @@ fn kangaroo_tick(world: World<'_>, mob: Entity<'_>) {
         ai.stop(mob);
     }
     let cooldown = mob
-        .data(KANGAROO_EAT_COOLDOWN)
+        .opaque_data(KANGAROO_EAT_COOLDOWN)
         .and_then(|b| b.first().copied())
         .unwrap_or(0);
     if cooldown > 1 {
-        mob.set_data(KANGAROO_EAT_COOLDOWN, &[cooldown - 1]);
+        mob.set_opaque_data(KANGAROO_EAT_COOLDOWN, &[cooldown - 1]);
     } else if owner(mob).is_some() && hurt {
-        mob.set_data(KANGAROO_EAT_COOLDOWN, &[20 + super::random(40) as u8]);
+        mob.set_opaque_data(KANGAROO_EAT_COOLDOWN, &[20 + super::random(40) as u8]);
         if let Some(nutrition) = super::pack3_pouch::eat_food(mob) {
             mobs.heal(mob, nutrition as f32 * 2.);
             kangaroo_eat_sound(world, mob, "minecraft:entity.generic.eat");
         }
     } else if cooldown == 1 {
-        mob.set_data(KANGAROO_EAT_COOLDOWN, &[]);
+        mob.set_opaque_data(KANGAROO_EAT_COOLDOWN, &[]);
     }
 }
 
@@ -1086,7 +1088,7 @@ pub fn gorilla_hurt(world: World<'_>, mob: Entity<'_>, amount: f32) {
     let reduce = entities
         .with_entity(world, causing, |source| {
             !matches!(
-                source.type_id(),
+                source.registry_id(),
                 "minecraft:player"
                     | "minecraft:arrow"
                     | "minecraft:spectral_arrow"
@@ -1152,6 +1154,14 @@ fn variant(mob: Entity<'_>, key: &str) -> i32 {
         Some(Value::Byte(value)) => i32::from(value),
         _ => 0,
     }
+}
+
+pub(super) fn tusked(mob: Entity<'_>) -> bool {
+    variant(mob, "Tusked") != 0
+}
+
+pub(super) fn caravan_blocked(mob: Entity<'_>) -> bool {
+    meal(mob).is_some() || mob.controlling_passenger().is_some()
 }
 
 pub(super) fn silverback(mob: Entity<'_>) -> bool {
@@ -1487,6 +1497,21 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
                     for passenger in mobs.passengers(mob) {
                         entities.with_entity(world, passenger, |rider| rider.stop_riding());
                     }
+                    if let Some(id) = mobs.by_uuid(world, &thrower) {
+                        entities.with_entity(world, id, |player| {
+                            mobs.fire_criterion_trigger(
+                                player,
+                                super::pack3_pouch::TAME_ELEPHANT,
+                                if tusked { r#"{"tusked":true}"# } else { "{}" },
+                            );
+                        });
+                    }
+                } else if kind == GORILLA {
+                    super::advancements::award_owner(
+                        world,
+                        thrower,
+                        "alexsmobs:alexsmobs/tame_gorilla",
+                    );
                 }
                 mobs.tame_effect(world, mob, true);
             }
@@ -1684,6 +1709,11 @@ fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<
             taming.owner = Some(thrower);
             if taming.save(mob) {
                 mobs.make_persistent(mob);
+                super::advancements::award_owner(
+                    world,
+                    thrower,
+                    "alexsmobs:alexsmobs/tame_capuchin",
+                );
                 mobs.tame_effect(world, mob, true);
             }
         } else {
@@ -1984,10 +2014,10 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         {
             if !click.sneaking {
                 let command = next_kangaroo_command(kangaroo_mode(mob));
-                if !mob.set_data(KANGAROO_COMMAND, &[command]) {
+                if !mob.set_opaque_data(KANGAROO_COMMAND, &[command]) {
                     return UseResult::Fail;
                 }
-                mob.set_data(KANGAROO_IDLE_SIT, &[]);
+                mob.set_opaque_data(KANGAROO_IDLE_SIT, &[]);
                 if command == 2
                     && let Ok(ai) = mob_ai::require()
                 {
@@ -2366,15 +2396,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    ai.add_goal(
-        reg,
-        &Goal {
-            kind: GORILLA,
-            key: super::pack3_caravan::FOLLOW,
-            priority: 2,
-            controls: goal_control::MOVE,
-        },
-    )?;
+    for (kind, priority) in [(GORILLA, 2), (ELEPHANT, 7)] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: super::pack3_caravan::FOLLOW,
+                priority,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
     ai.add_goal(
         reg,
         &Goal {

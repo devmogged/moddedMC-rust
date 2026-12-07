@@ -1,4 +1,9 @@
 //! Persistent linked living parts for the Void Worm, Bone Serpent and Anaconda.
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
@@ -15,18 +20,19 @@ const ANACONDA_CHAIN: &str = "alexsmobs:anaconda_parts";
 
 pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
     let mut chain: Chain = head
-        .data(ANACONDA_CHAIN)
+        .opaque_data(ANACONDA_CHAIN)
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
     if !chain.complete {
         chain.ensure(world, head, ANACONDA);
         if let Ok(data) = serde_json::to_vec(&chain) {
-            head.set_data(ANACONDA_CHAIN, &data);
+            head.set_opaque_data(ANACONDA_CHAIN, &data);
         }
     }
 }
 
 type Uuid = [u8; 16];
+static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,6 +128,101 @@ fn write_part(mob: Entity<'_>, part: &Part) -> bool {
     }
 }
 
+fn bone_transfer_pending(uuid: &Uuid) -> bool {
+    BONE_TRANSFERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(uuid)
+}
+
+fn follow_bone_parent(
+    world: World<'_>,
+    mob: Entity<'_>,
+    parent: Uuid,
+    m: mobs::Mobs,
+    entities: entities::Entities,
+) -> bool {
+    let (Some(here), Some(uuid), Ok(travel)) = (
+        world.dimension_id(),
+        m.uuid(mob),
+        entities::require_dimension_travel(),
+    ) else {
+        return false;
+    };
+    let Some((dimension, view)) = entities
+        .with_entity_uuid(world, parent, |other, parent| {
+            let dimension = other.dimension_id()?;
+            (dimension != here && parent.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| parent.view().map(|view| (dimension, view)))
+                .flatten()
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    let clear = move |_| {
+        BONE_TRANSFERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    };
+    let admitted = BONE_TRANSFERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(uuid);
+    if admitted
+        && !travel.teleport(
+            mob,
+            dimension,
+            behind(view.position, view.yaw, 0.9, 0.),
+            view.yaw,
+            view.pitch,
+            clear,
+        )
+    {
+        clear(false);
+    }
+    true
+}
+
+fn bone_parent_pose(
+    current: [f64; 3],
+    yaw: f32,
+    previous: [f64; 3],
+    previous_yaw: f32,
+) -> ([f64; 3], f32) {
+    // A moved entity can still expose its old-world position before its first destination tick.
+    if (0..3).any(|axis| (current[axis] - previous[axis]).abs() > 16.) {
+        (current, yaw)
+    } else {
+        (previous, previous_yaw)
+    }
+}
+
+#[test]
+fn bone_parts_skip_the_previous_pose_across_teleports() {
+    assert_eq!(
+        bone_parent_pose([4., 32., 0.], 20., [3., 32., 0.], 10.),
+        ([3., 32., 0.], 10.)
+    );
+    assert_eq!(
+        bone_parent_pose([4., 32., 0.], 20., [72., 32., 0.], 10.),
+        ([4., 32., 0.], 20.)
+    );
+}
+
+fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
+    let size = if part.tail {
+        [1.6, 2., 1.7]
+    } else {
+        [1.2, 1.35, 1.]
+    };
+    mob.set_mob_dimensions(size);
+    if let Ok(health) = mobs::require_health() {
+        health.set_attribute(mob, "minecraft:scale", part.scale + 0.5);
+    }
+}
+
 fn configure_part(mob: Entity<'_>, part: &Part, void: bool) -> bool {
     if !write_part(mob, part) {
         return false;
@@ -130,9 +231,8 @@ fn configure_part(mob: Entity<'_>, part: &Part, void: bool) -> bool {
         m.set_no_gravity(mob, true);
         m.make_persistent(mob);
     }
-    if void && let Ok(h) = mobs::require_health() {
-        // shortcut: native uniform scaling cannot reproduce the distinct tail geometry.
-        h.set_attribute(mob, "minecraft:scale", part.scale + 0.5);
+    if void {
+        refresh_void_dimensions(mob, part);
     }
     true
 }
@@ -321,6 +421,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let kind = m.kind(mob).unwrap_or(BONE);
     let void = kind == VOID;
+    let bone = kind == BONE;
     m.set_no_gravity(mob, true);
     if part.emergence_ticks > 0 {
         part.emergence_ticks -= 1;
@@ -349,11 +450,29 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
                 return None;
             }
-            parent.view()
+            let view = parent.view()?;
+            let previous = parent.previous_position().unwrap_or(view.position);
+            let (position, yaw) = if bone {
+                bone_parent_pose(
+                    view.position,
+                    view.yaw,
+                    previous,
+                    parent.previous_yaw().unwrap_or(view.yaw),
+                )
+            } else {
+                (previous, view.yaw)
+            };
+            Some((view, position, yaw))
         })
         .flatten()
     });
-    let Some(parent) = parent else {
+    let Some((parent, previous, previous_yaw)) = parent else {
+        if bone
+            && (bone_transfer_pending(&part.parent)
+                || follow_bone_parent(world, mob, part.parent, m, es))
+        {
+            return;
+        }
         part.missing_ticks = part.missing_ticks.saturating_add(1);
         if part.missing_ticks > 20 {
             mob.discard();
@@ -366,9 +485,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         part.missing_ticks = 0;
         write_part(mob, &part);
     }
+    if part.emergence_ticks > 0 {
+        part.emergence_ticks -= 1;
+        write_part(mob, &part);
+        if part.emergence_ticks > 0 {
+            return;
+        }
+    }
     let r = radius(&part, kind);
     let distance = if void {
-        let motion_sq: f64 = parent.motion.iter().map(|v| v * v).sum();
+        let motion_sq: f64 = parent
+            .position
+            .iter()
+            .zip(previous)
+            .map(|(&coordinate, before)| (coordinate - before).powi(2))
+            .sum();
         (r - motion_sq * 0.25).clamp(r * 0.5, r)
             * if part.index == 0 {
                 if part.tail { 0.8 } else { 0.4 }
@@ -378,22 +509,34 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         r
     };
-    // shortcut: the carrier does not expose the parent's previous pose.
-    let previous = std::array::from_fn(|i| parent.position[i] - parent.motion[i]);
     let at = if void {
         let mut at = parent.position;
-        if parent.motion[1].abs() <= 1.2 * (part.scale + 0.5) {
+        let width = mob.body().map_or(1.2, |body| body.max[0] - body.min[0]);
+        if (at[1] - previous[1]).abs() <= width {
             at[1] = previous[1];
         }
         behind(at, parent.yaw, distance, part.offset_y * part.scale)
     } else {
-        behind(previous, parent.yaw, distance, 0.)
+        behind(previous, previous_yaw, distance, part.offset_y)
     };
-    let delta: [f64; 3] = std::array::from_fn(|i| parent.position[i] - view.position[i]);
-    let yaw = if void && delta[0].hypot(delta[2]) > 1e-6 {
-        delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+    let delta: [f64; 3] = if void {
+        std::array::from_fn(|i| previous[i] - view.position[i])
     } else {
-        parent.yaw
+        std::array::from_fn(|i| parent.position[i] - at[i])
+    };
+    let yaw = if void {
+        if delta[0].hypot(delta[2]) > 1e-6 {
+            delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+        } else {
+            parent.yaw
+        }
+    } else {
+        previous_yaw
+    };
+    let body_yaw = if bone {
+        mob.previous_yaw().unwrap_or(view.yaw)
+    } else {
+        yaw
     };
     let pitch = -delta[1].atan2(delta[0].hypot(delta[2])).to_degrees() as f32;
     mob.set_position(at);
@@ -404,7 +547,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             | entities::SET_HEAD_YAW,
         motion: [0.; 3],
         yaw,
-        body_yaw: yaw,
+        body_yaw,
         head_yaw: yaw,
         ..Default::default()
     });
@@ -470,6 +613,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     let es = entities::require().map_err(missing)?;
+    entities::require_dimension_travel().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for (kind, carrier, geometry, health) in [
