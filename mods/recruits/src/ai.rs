@@ -1484,12 +1484,12 @@ fn protect_needs_move(position: [f64; 3], owner: [f64; 3], horseback: bool) -> b
 }
 
 fn is_boat(entity: Entity<'_>) -> bool {
-    let kind = entity.type_id();
-    crate::captain::vessel(entity).is_some()
-        || kind == "minecraft:boat"
-        || kind
-            .strip_prefix("minecraft:")
-            .is_some_and(|kind| kind.ends_with("_boat") || kind.ends_with("_raft"))
+    crate::captain::vessel(entity).is_some() || vanilla_boat_kind(entity.type_id())
+}
+
+fn vanilla_boat_kind(kind: &str) -> bool {
+    let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
+    !kind.contains(':') && (kind == "boat" || kind.ends_with("_boat") || kind.ends_with("_raft"))
 }
 
 // RecruitProtectEntityGoal.checkMounts: keep the protect order and its UUID
@@ -1523,19 +1523,23 @@ fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Re
             .with_entity(world, *id, |mount| mount.is_equine())
             .unwrap_or(false)
     });
-    let Some(vehicle) = vehicle else {
+    let boat_vehicle = |id| entities.with_entity(world, id, is_boat).unwrap_or(false);
+    if state.class == Class::Captain && own_vehicle.is_some_and(boat_vehicle) {
+        return None;
+    }
+    let Some(vehicle) = vehicle.filter(|id| boat_vehicle(*id)) else {
         if let Some(equine) = equine {
-            let _ = entities.with_entity(world, equine, |mount| mount.stop_riding());
-        } else if own_vehicle.is_some() {
+            let _ = entities.with_entity(world, equine, |mount| {
+                if mount.vehicle().is_some_and(boat_vehicle) {
+                    mount.stop_riding();
+                }
+            });
+        } else if own_vehicle.is_some_and(boat_vehicle) {
             let _ = mob.stop_riding();
         }
         return None;
     };
-    if own_vehicle == Some(vehicle)
-        || (state.class == Class::Captain
-            && own_vehicle
-                .is_some_and(|id| entities.with_entity(world, id, is_boat).unwrap_or(false)))
-    {
+    if own_vehicle == Some(vehicle) {
         return None;
     }
     let uuid = entities.with_entity(world, vehicle, |boat| {

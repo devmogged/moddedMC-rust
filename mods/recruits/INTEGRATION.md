@@ -230,6 +230,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   cooldowns suppress automatic boarding. Collision-triggered jump requests use
   the native mob jump controller during protection. Custom vehicles use their
   native admitted seat and movement rules rather than a Java addon controller.
+  The live protect-boat scenario verifies boarding the free seat in an occupied
+  vanilla boat, automatic disembarking and reboarding, and resumed boarding
+  after a server restart.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
@@ -1036,7 +1039,10 @@ while missing members are still unloaded. Remounting deferred crew after the
 ship has departed uses the persisted commander assignment: after upkeep ends,
 the recruit resumes protection of the captain and the automatic boat transfer
 retries on proximity to the occupied hull. This does not teleport crew to an
-unloaded ship; the crew must reach the vessel. Live restart evidence remains open.
+unloaded ship; the crew must reach the vessel. The protect-boat restart scenario
+verifies the shared automatic boarding path in a vanilla boat; a full Small Ships
+deferred-crew resupply voyage across restart remains unverified. Recruits and
+Small Ships pass joint startup.
 
 
 ## This branch's gameplay checks
