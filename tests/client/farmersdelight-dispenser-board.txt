@@ -24,12 +24,12 @@ expect has the following block data: 2$
 cmd item replace block 0 100 1 container.0 with farmersdelight:flint_knife
 cmd setblock 1 100 1 minecraft:redstone_block
 client-step 20 wait_ticks {"ticks":20}
+client assert_particle {"id":"minecraft:item"}
 cmd data get block 0 100 0 Inventory.Items[0].count
 expect has the following block data: 1$
 cmd data get block 0 100 1 Items[{Slot:0b}].components."minecraft:damage"
 expect has the following block data: 1$
 client assert_sound {"id":"farmersdelight:block.cutting_board.knife_cut","since_tick":0}
-client assert_particle {"id":"minecraft:item","since_tick":0}
 client screenshot {"name":"dispenser-board-cut","hide_hud":true}
 client assert_no_render_errors
 stop

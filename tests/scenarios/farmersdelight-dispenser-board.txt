@@ -56,6 +56,7 @@ cmd setblock 1024 105 1026 minecraft:redstone_block
 wait 1
 await-cmd 5 Test passed && execute if items block 1025 105 1026 container.0 minecraft:arrow
 await-cmd 5 has the following block data: 1$ && data get block 1025 105 1027 Inventory.Items[0].count
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:arrow]
 cmd setblock 1024 105 1026 minecraft:air
 cmd item replace block 1025 105 1026 container.0 with farmersdelight:flint_knife[minecraft:damage=130]
 wait 0.5
@@ -69,5 +70,11 @@ wait 0.5
 cmd setblock 1024 105 1026 minecraft:redstone_block
 await-cmd 5 Test passed && execute unless items block 1025 105 1026 container.0 farmersdelight:flint_knife
 await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:flint_knife"}}]
+cmd setblock 1024 105 1026 minecraft:air
+cmd item replace block 1025 105 1026 container.0 with minecraft:arrow
+wait 0.5
+cmd setblock 1024 105 1026 minecraft:redstone_block
+await-cmd 5 Test passed && execute unless items block 1025 105 1026 container.0 minecraft:arrow
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:arrow]
 bot quit
 stop

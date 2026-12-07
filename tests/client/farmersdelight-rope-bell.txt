@@ -19,7 +19,7 @@ client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 client look_at {"pos":[0.5,102.5,0.5]}
 client-step 10 use {"ticks":1}
-client assert_sound {"id":"minecraft:block.bell.use","since_tick":0}
+client assert_sound {"id":"minecraft:block.bell.use"}
 client screenshot {"name":"rope-bell-ring","hide_hud":true}
 client disconnect
 restart
@@ -30,6 +30,6 @@ client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 client look_at {"pos":[0.5,102.5,0.5]}
 client-step 10 use {"ticks":1}
-client assert_sound {"id":"minecraft:block.bell.use","since_tick":0}
+client assert_sound {"id":"minecraft:block.bell.use"}
 client assert_no_render_errors
 stop
