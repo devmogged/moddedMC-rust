@@ -9,10 +9,21 @@ use moddedmc_api::{
     mobs::{self, Mob, MobsExtension, carrier_behavior},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 pub(super) const KIND: &str = "railways:conductor";
 const CASING: &str = "create:andesite_casing";
 const BLUE: i8 = 11;
+const GOGGLES: &str = "create:goggles";
+pub(super) const LENS: &str = "railways:remote_lens";
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum Job {
+    #[default]
+    RedstoneOperator,
+    Spy,
+}
 
 #[derive(Deserialize)]
 struct ItemId {
@@ -22,11 +33,16 @@ struct ItemId {
 #[derive(Deserialize, Serialize)]
 struct State {
     color: i8,
+    #[serde(default)]
+    job: Job,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { color: BLUE }
+        Self {
+            color: BLUE,
+            job: Job::default(),
+        }
     }
 }
 
@@ -35,6 +51,8 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
     equipment::require()?.require_living_actions()?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
+    interaction::require()?.require_extension(InteractionExtension::HandEntityTransaction)?;
+    moddedmc_api::stacks::require()?;
     mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
     mobs::require_health()?;
     mobs::require_lifecycle()?;
@@ -177,19 +195,24 @@ fn color_index(key: &str) -> Option<i8> {
 }
 
 fn save_color(mob: Entity<'_>, color: i8) -> bool {
-    let (Ok(mobs), Ok(state)) = (mobs::require(), fastnbt::to_bytes(&State { color })) else {
+    let mut state = load(mob);
+    state.color = color;
+    let (Ok(mobs), Ok(state)) = (mobs::require(), fastnbt::to_bytes(&state)) else {
         return false;
     };
     mobs.set_state(mob, &state)
 }
 
 pub(super) fn color(mob: Entity<'_>) -> i8 {
+    load(mob).color
+}
+
+fn load(mob: Entity<'_>) -> State {
     mobs::require()
         .ok()
         .and_then(|mobs| mobs.state(mob))
         .and_then(|bytes| fastnbt::from_bytes::<State>(&bytes).ok())
         .unwrap_or_default()
-        .color
 }
 
 fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -208,6 +231,9 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let Some(raw_item) = context.stack.read() else {
+        if context.sneaking && load(mob).job == Job::Spy {
+            return change_spy_job(context, mob, None);
+        }
         return collect_schedules(context, mob);
     };
     let Ok(item) = fastnbt::from_bytes::<ItemId>(&raw_item) else {
@@ -215,6 +241,12 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     };
     if item.id == super::whistle::ID {
         return super::whistle::bind(context, mob);
+    }
+    if item.id == LENS {
+        return bind_lens(context, mob);
+    }
+    if item.id == GOGGLES && load(mob).job == Job::RedstoneOperator {
+        return change_spy_job(context, mob, Some(&raw_item));
     }
     let changed = if item.id == CASING {
         mobs::require()
@@ -240,6 +272,138 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
+fn goggles_stack() -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&fastnbt::nbt!({"id": GOGGLES, "count": 1i32})).ok()
+}
+
+fn change_spy_job(context: &UseMob<'_>, mob: Entity<'_>, held: Option<&[u8]>) -> UseResult {
+    let Ok(mobs) = mobs::require() else {
+        return UseResult::Fail;
+    };
+    let Some(before) = mobs.state(mob) else {
+        return UseResult::Fail;
+    };
+    let mut state = if before.is_empty() {
+        State::default()
+    } else {
+        let Ok(state) = fastnbt::from_bytes::<State>(&before) else {
+            return UseResult::Fail;
+        };
+        state
+    };
+    let replacement = if let Some(held) = held {
+        if state.job != Job::RedstoneOperator || context.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        state.job = Job::Spy;
+        // The released role assignment consumes one pair even in creative.
+        if context.stack.count() == 1 {
+            Vec::new()
+        } else {
+            let Ok(mut stack) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(held) else {
+                return UseResult::Fail;
+            };
+            stack.insert(
+                "count".into(),
+                fastnbt::Value::Int(context.stack.count() as i32 - 1),
+            );
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+                return UseResult::Fail;
+            };
+            bytes
+        }
+    } else {
+        if state.job != Job::Spy || !context.sneaking || context.stack.count() != 0 {
+            return UseResult::Fail;
+        }
+        state.job = Job::RedstoneOperator;
+        let Some(stack) = goggles_stack() else {
+            return UseResult::Fail;
+        };
+        stack
+    };
+    let Ok(after) = fastnbt::to_bytes(&state) else {
+        return UseResult::Fail;
+    };
+    if context.compare_hand_entity(held.unwrap_or_default(), &replacement, &before, &after) {
+        UseResult::Success
+    } else {
+        UseResult::Fail
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct LensBinding {
+    #[serde(rename = "SelectedConductor")]
+    conductor: fastnbt::IntArray,
+}
+
+fn bind_lens(context: &mut UseMob<'_>, mob: Entity<'_>) -> UseResult {
+    if load(mob).job != Job::Spy {
+        return UseResult::Pass;
+    }
+    let Some(uuid) = mobs::require().ok().and_then(|mobs| mobs.uuid(mob)) else {
+        return UseResult::Fail;
+    };
+    let binding = LensBinding {
+        conductor: fastnbt::IntArray::new(
+            uuid.as_chunks::<4>()
+                .0
+                .iter()
+                .copied()
+                .map(i32::from_be_bytes)
+                .collect(),
+        ),
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&binding) else {
+        return UseResult::Fail;
+    };
+    if !context.stack.set_data(&bytes) {
+        return UseResult::Fail;
+    }
+    if let Some(player) = context.player.and_then(Entity::as_player) {
+        player.action_bar("Remote Lens bound");
+    }
+    if let (Ok(effects), Some(view)) = (effects::require(), mob.view()) {
+        effects.play_sound(
+            context.world,
+            view.position,
+            "create:peculiar_bell_use",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            0.5,
+            1.1,
+        );
+    }
+    UseResult::Success
+}
+
+pub(super) fn clear_lens(
+    world: World<'_>,
+    player: Entity<'_>,
+    stack: &mut moddedmc_api::interaction::Stack<'_>,
+) -> bool {
+    if !stack.data().is_some_and(|bytes| {
+        fastnbt::from_bytes::<LensBinding>(&bytes).is_ok_and(|binding| binding.conductor.len() == 4)
+    }) || !stack.set_data(&[])
+    {
+        return false;
+    }
+    if let Some(player) = player.as_player() {
+        player.action_bar("Remote Lens cleared");
+    }
+    if let (Ok(effects), Some(view)) = (effects::require(), player.view()) {
+        effects.play_sound(
+            world,
+            view.position,
+            "create:controller_click",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            0.5,
+            1.1,
+        );
+    }
+    true
+}
+
 fn collect_schedules(context: &UseMob<'_>, conductor: Entity<'_>) -> UseResult {
     let recipient = context
         .player
@@ -256,5 +420,32 @@ fn collect_schedules(context: &UseMob<'_>, conductor: Entity<'_>) -> UseResult {
 fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
     if let Some(tracks) = super::TRACKS.get() {
         tracks.drop_operator_schedules(world, conductor);
+    }
+    if load(conductor).job == Job::Spy
+        && let (Ok(stacks), Some(view), Some(stack)) = (
+            moddedmc_api::stacks::require(),
+            conductor.view(),
+            goggles_stack(),
+        )
+    {
+        stacks.spawn(world, view.position, [0.0, 0.1, 0.0], &stack);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_conductor_color_defaults_to_operator() {
+        let old = fastnbt::to_bytes(&fastnbt::nbt!({"color": 14i8})).unwrap();
+        let mut state: State = fastnbt::from_bytes(&old).unwrap();
+        assert_eq!(state.color, 14);
+        assert_eq!(state.job, Job::RedstoneOperator);
+        state.job = Job::Spy;
+        let bytes = fastnbt::to_bytes(&state).unwrap();
+        let restored: State = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored.job, Job::Spy);
+        assert_eq!(restored.color, 14);
     }
 }

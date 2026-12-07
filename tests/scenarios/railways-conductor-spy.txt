@@ -1,0 +1,65 @@
+# Goggles change the conductor's job; only a spy accepts Remote Lens binding.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd setblock 2309 100 2316 create:andesite_casing
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:blue_conductor_cap
+await 8 Replaced a slot on tester
+bot use 2309 100 2316 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 minecraft:air
+await-cmd 8 entity data: "railways:blue_conductor_cap"$ && data get entity @e[type=minecraft:iron_golem,x=2309,y=100,z=2316,distance=..2,limit=1] equipment.head.id
+cmd item replace entity tester weapon.mainhand with railways:remote_lens
+wait 1
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 Found no elements matching Inventory.*railways:remote_lens && data get entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Found 1 matching item && clear tester railways:remote_lens 0
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 1
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 No items were found on player tester && clear tester create:goggles 0
+cmd item replace entity tester weapon.mainhand with railways:remote_lens
+wait 1
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+bot input sneak
+wait 0.5
+bot use-item main
+await-cmd 8 Found no elements matching Inventory.*railways:remote_lens && data get entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Found 1 matching item && clear tester railways:remote_lens 0
+bot input none
+wait 0.5
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot input sneak
+wait 0.5
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 ^Found 1 matching item && clear tester create:goggles 0
+bot input none
+cmd item replace entity tester weapon.mainhand with railways:remote_lens
+wait 0.5
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 Found no elements matching Inventory.*railways:remote_lens && data get entity tester Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Found 1 matching item && clear tester railways:remote_lens 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,71 @@
+# Real client: spawn a conductor, assign the spy job and bind/clear a Remote Lens.
+# Full spy presentation and possession movement are separate acceptance items.
+seed 20261207
+area -5 146 -5 5 157 5
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 create:andesite_casing
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:blue_conductor_cap
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 0 minecraft:air
+expect Test passed
+client-step 12 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with railways:remote_lens
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+expect Found no elements matching Inventory.*railways:remote_lens
+cmd clear TestClient railways:remote_lens 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with create:goggles
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:goggles 0
+expect No items were found on player TestClient
+cmd item replace entity TestClient hotbar.0 with railways:remote_lens
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client screenshot {"name":"conductor-lens-bound"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-45}
+client-step 12 use {"ticks":1,"sneaking":true}
+cmd data get entity TestClient Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+expect Found no elements matching Inventory.*railways:remote_lens
+cmd clear TestClient railways:remote_lens 0
+expect Found 1 matching item
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"railways:remote_lens"}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 8 wait_ticks {"ticks":5}
+client-step 12 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:goggles 0
+expect Found 1 matching item
+client screenshot {"name":"conductor-goggles-returned"}
+client assert_no_render_errors
+stop
