@@ -2342,7 +2342,7 @@ struct ArrowRegistration {
 
 pub struct RegisteredState {
     map_color: Option<u8>,
-    pub properties: BTreeMap<String, String>,
+    pub properties: Arc<BTreeMap<String, String>>,
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
@@ -2918,6 +2918,14 @@ unsafe fn read_shape(
     Some(shape)
 }
 
+/// Per-mod lookups for `add_block`: mods repeat the same few selectors and property sets
+/// across thousands of states.
+#[derive(Default)]
+pub struct StateCache {
+    physical: HashMap<String, &'static BlockState>,
+    properties: HashMap<String, Arc<BTreeMap<String, String>>>,
+}
+
 fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
     let pending = lock(&PENDING);
     staging.blocks.iter().any(|b| b.id == id)
@@ -3135,16 +3143,26 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 state.rotating_model.str(),
             )
         };
-        let Some(properties) = properties(props) else {
-            return code::INVALID_DEFINITION;
+        let properties = if let Some(properties) = staging.state_cache.properties.get(props) {
+            Arc::clone(properties)
+        } else {
+            let Some(properties) = properties(props) else {
+                return code::INVALID_DEFINITION;
+            };
+            let properties = Arc::new(properties);
+            staging
+                .state_cache
+                .properties
+                .insert(props.to_owned(), Arc::clone(&properties));
+            properties
         };
-        let physical = if let Some(&state) = staging.physical_states.get(phys) {
+        let physical = if let Some(&state) = staging.state_cache.physical.get(phys) {
             state
         } else {
             let Some(state) = physical(phys) else {
                 return code::INVALID_DEFINITION;
             };
-            staging.physical_states.insert(phys.to_owned(), state);
+            staging.state_cache.physical.insert(phys.to_owned(), state);
             state
         };
         if !content_pack::valid_model(model)
@@ -3704,7 +3722,7 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
     let Some(state) = block
         .states
         .iter_mut()
-        .find(|state| state.properties == props)
+        .find(|state| *state.properties == props)
     else {
         return code::INVALID_DEFINITION;
     };
@@ -4190,7 +4208,7 @@ fn staged_exact_state<'a>(
         .find(|block| block.id == name)?
         .states
         .iter_mut()
-        .find(|state| state.properties == props)
+        .find(|state| *state.properties == props)
 }
 
 unsafe extern "C" fn set_block_fire(
@@ -4238,7 +4256,7 @@ unsafe extern "C" fn set_light_emission(reg: Reg, id: Str, level: u8) -> i32 {
             block
                 .states
                 .iter_mut()
-                .find(|state| state.properties == props)
+                .find(|state| *state.properties == props)
         })
     else {
         return code::INVALID_DEFINITION;
@@ -4606,7 +4624,7 @@ unsafe extern "C" fn set_state_map_color(reg: Reg, id: Str, color: Str) -> i32 {
             block
                 .states
                 .iter_mut()
-                .find(|state| state.properties == properties)
+                .find(|state| *state.properties == properties)
         })
     else {
         return code::INVALID_DEFINITION;
@@ -4850,7 +4868,7 @@ fn register_beacon_color(blocks: &mut [Registration], id: &str, rgb: u32) -> i32
     let Some(block) = blocks.iter_mut().find(|block| block.id == name) else {
         return code::INVALID_DEFINITION;
     };
-    let matches = |state: &RegisteredState| all || state.properties == props;
+    let matches = |state: &RegisteredState| all || *state.properties == props;
     if !block.states.iter().any(matches) {
         return code::INVALID_DEFINITION;
     }
@@ -12496,7 +12514,7 @@ mod tests {
             fire: None,
             item_alias: None,
             states: vec![StateDefinition {
-                properties: super::BTreeMap::new(),
+                properties: std::sync::Arc::default(),
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
@@ -12664,7 +12682,7 @@ mod tests {
             experience: None,
             item_alias: None,
             states: vec![StateDefinition {
-                properties: std::collections::BTreeMap::default(),
+                properties: std::sync::Arc::default(),
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
@@ -12867,7 +12885,7 @@ mod tests {
             fire: None,
             experience: None,
             states: vec![StateDefinition {
-                properties: std::collections::BTreeMap::default(),
+                properties: std::sync::Arc::default(),
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
@@ -13956,9 +13974,10 @@ mod tests {
                             .to_props()
                             .iter()
                             .map(|prop| (prop.key_str().to_owned(), prop.value_str().to_owned()))
-                            .collect()
+                            .collect::<std::collections::BTreeMap<_, _>>()
+                            .into()
                     } else {
-                        std::collections::BTreeMap::default()
+                        std::sync::Arc::default()
                     },
                     comparator_output: None,
                     luminance: None,
@@ -14325,7 +14344,7 @@ mod tests {
     fn overflow_cube_registration(index: usize) -> (usize, super::Registration) {
         let state = super::RegisteredState {
             map_color: None,
-            properties: std::collections::BTreeMap::new(),
+            properties: std::sync::Arc::default(),
             comparator_output: None,
             luminance: None,
             face_support: None,
@@ -14422,7 +14441,8 @@ mod tests {
             state.visual.model = "test:block/glass".into();
             state.visual.rotating_model.clear();
             state.visual.glass_render = Some(crate::content_pack::GlassRender::Cutout);
-            state.properties.insert("variant".into(), index.to_string());
+            std::sync::Arc::make_mut(&mut state.properties)
+                .insert("variant".into(), index.to_string());
             Ok::<_, std::io::Error>(state)
         };
         let pool_size = super::full_cube_carriers().count();
@@ -14430,8 +14450,7 @@ mod tests {
         blocks[0].1.states = (0..=pool_size)
             .map(make_state)
             .collect::<std::io::Result<_>>()?;
-        blocks[0].1.states[pool_size]
-            .properties
+        std::sync::Arc::make_mut(&mut blocks[0].1.states[pool_size].properties)
             .insert("axis".into(), "x".into());
         blocks[1].1.states = vec![make_state(0)?];
 

@@ -214,8 +214,7 @@ pub struct Staging<'a> {
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
-    /// Vanilla physical states by selector text; mods repeat the same few across thousands of states.
-    physical_states: HashMap<String, &'static pumpkin_data::BlockState>,
+    state_cache: content::StateCache,
     mobs: Vec<mobs::Registration>,
     villager_work: Option<abi::VillagerWorkFn>,
     world_lifecycle: Option<abi::WorldLifecycleCallbacks>,
@@ -828,7 +827,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
-            physical_states: HashMap::new(),
+            state_cache: content::StateCache::default(),
             mobs: Vec::new(),
             villager_work: None,
             world_lifecycle: None,
