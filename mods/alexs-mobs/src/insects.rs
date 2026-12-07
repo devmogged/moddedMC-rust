@@ -14,7 +14,10 @@ use moddedmc_api::{
 pub const ROACH_TICK: u64 = 11;
 pub const ROACH_FOOD: u64 = 12;
 pub const FLY_ANNOY: u64 = 672100;
-const ROACH: &str = "alexsmobs:cockroach";
+pub const FLY_WANDER: u64 = 672101;
+pub const BIRD_WANDER: u64 = 672102;
+pub const ANT_MELEE: u64 = 672103;
+pub(super) const ROACH: &str = "alexsmobs:cockroach";
 const ROACH_BREED: &str = "alexsmobs:cockroach_breedables";
 const ROACH_FOOD_TAG: &str = "alexsmobs:cockroach_foodstuffs";
 const ROACH_TARGET: &str = "alexsmobs:cockroach_food_target";
@@ -22,7 +25,7 @@ pub(super) const FLY: &str = "alexsmobs:fly";
 const FLY_TARGET: &str = "alexsmobs:fly_annoy_target";
 const FLY_BITE_COOLDOWN: &str = "alexsmobs:fly_annoy_cooldown";
 const FLY_TARGET_TAG: &str = "alexsmobs:fly_hurt_targets";
-const BIRD: &str = "alexsmobs:hummingbird";
+pub(super) const BIRD: &str = "alexsmobs:hummingbird";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
 
@@ -93,8 +96,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
     let items = items::require().map_err(missing)?;
-    // shortcut: stock carriers supply living actors; released flight, native
-    // goal replacement, geometry and client assets are separate capabilities.
     for &(id, _, carrier, attributes) in SPECIES {
         mobs.add_mob(
             reg,
@@ -104,6 +105,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes,
             },
         )?;
+        let dimensions = match id {
+            FLY => [0.35, 0.35, 0.175],
+            BIRD => [0.45, 0.45, 0.225],
+            MOSQUITO => [1.25, 1.15, 1.15 * 0.85],
+            ROACH => [0.7, 0.3, 0.255],
+            _ => [0.8, 0.5, 0.425],
+        };
+        entities::require()
+            .map_err(missing)?
+            .mob_geometry(reg, id, dimensions, false, "")?;
     }
     for kind in [FLY, BIRD, ROACH, MOSQUITO, ANT] {
         interaction::require()
@@ -111,11 +122,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .on_use_mob(reg, kind, interact)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, ANT)?;
+    for kind in [ANT, FLY, BIRD, MOSQUITO] {
+        ai.replace_goals(reg, kind)?;
+    }
     for kind in [FLY, BIRD] {
         mobs.add_carrier_breeding_goal(reg, kind, 1, 1.)?;
     }
     mobs.on_bred(reg, FLY, fly_bred)?;
+    for (kind, key, priority) in [
+        (FLY, FLY_WANDER, 5),
+        (BIRD, BIRD_WANDER, 5),
+        (ANT, ANT_MELEE, 2),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key,
+                priority,
+                controls: mob_ai::goal_control::MOVE,
+            },
+        )?;
+    }
     ai.add_goal(
         reg,
         &Goal {
@@ -145,13 +173,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: 0,
         },
     )?;
-    for kind in [FLY, MOSQUITO, ANT] {
+    for (kind, suppress) in [
+        (FLY, mobs::carrier_behavior::ROOSTING),
+        (BIRD, 0),
+        (MOSQUITO, 0),
+        (ANT, mobs::carrier_behavior::HOPPING),
+        (ROACH, mobs::carrier_behavior::HOPPING),
+    ] {
         mobs::require_lifecycle().map_err(missing)?.configure(
             reg,
             kind,
-            0,
+            suppress,
             Some(super::pack5::lifecycle_tick),
-            None,
+            (kind == ROACH).then_some(super::pack5::lifecycle_travel),
         )?;
     }
     for kind in [FLY, MOSQUITO, ROACH, ANT] {
@@ -300,6 +334,7 @@ const SPAWNS: &[SpawnPool] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::FlightAndClimbing)?;
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
@@ -322,6 +357,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::BlockSolid,
         WorldExtension::MonsterSpawnDark,
         WorldExtension::Dimension,
+        WorldExtension::PlayingJukebox,
     ] {
         content.require_extension(extension)?;
     }
@@ -364,7 +400,9 @@ pub(super) fn fly_annoy_goal(phase: u32, world: World<'_>, fly: Entity<'_>) -> b
     }
     let position = view.position;
     if phase == goal_phase::CAN_START {
-        if !world.game_time().is_some_and(|time| time % 10 == 0) && super::random(8) != 0 {
+        if !world.game_time().is_some_and(|time| time % 10 == 0)
+            && (ai.idle_ticks(fly).unwrap_or(0) >= 100 || super::random(8) != 0)
+        {
             return false;
         }
         let Ok(tags) = tags::require() else {
@@ -449,6 +487,13 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     mob.reset_fall_distance();
+    if mob.age() == Some(1)
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.set_vanilla_flight_control(mob, 20, true);
+        add_flying_goals(mob, 1.25);
+    }
+    mobs.set_no_gravity(mob, true);
     let in_nether = world.dimension_id() == Some("minecraft:the_nether");
     let no_ai = in_nether
         && mobs::require_lifecycle()
@@ -523,6 +568,188 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
                 }
             });
         }
+    }
+}
+
+fn add_flying_goals(mob: Entity<'_>, parent_speed: f64) {
+    if let Ok(goals) = mob_ai::require_goal_control() {
+        use mob_ai::native_goal_kind as native;
+        goals.add(mob, native::FOLLOW_PARENT, 3, parent_speed, "");
+        goals.add(mob, native::SWIM, 6, 1., "");
+    }
+}
+
+const BIRD_STILL: &str = "alexsmobs:humming_still";
+const BIRD_DEST: &str = "alexsmobs:humming_destination";
+const FLY_DEST: &str = "alexsmobs:fly_wander_destination";
+
+fn air(world: World<'_>, pos: moddedmc_api::Pos) -> Option<bool> {
+    super::pack5::block_at(world, pos).map(|id| {
+        matches!(
+            id.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        )
+    })
+}
+
+fn center(pos: moddedmc_api::Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+fn block_pos(position: [f64; 3]) -> moddedmc_api::Pos {
+    let [x, y, z] = position.map(|axis| axis.floor() as i32);
+    moddedmc_api::Pos { x, y, z }
+}
+
+fn offset_y(pos: moddedmc_api::Pos, dy: i32) -> moddedmc_api::Pos {
+    moddedmc_api::Pos {
+        y: pos.y.saturating_add(dy),
+        ..pos
+    }
+}
+
+fn bird_destination(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
+    let origin = super::feeder::remembered_feeder(mob).unwrap_or_else(|| block_pos(at));
+    let mut eye = at;
+    eye[1] += mob.eye_height().unwrap_or(0.225);
+    let mut result = None;
+    for _ in 0..15 {
+        let mut pos = moddedmc_api::Pos {
+            x: origin.x.saturating_add(super::random(16) as i32 - 8),
+            y: origin.y.saturating_add(1),
+            z: origin.z.saturating_add(super::random(16) as i32 - 8),
+        };
+        while pos.y > 0 && air(world, pos) == Some(true) {
+            pos.y -= 1;
+        }
+        pos = offset_y(pos, 1 + super::random(3) as i32);
+        let target = center(pos);
+        if air(world, pos) == Some(true)
+            && air(world, offset_y(pos, -1)) == Some(true)
+            && air(world, offset_y(pos, -2)) == Some(false)
+            && world
+                .raycast(eye, target, Some(mob.id()))
+                .is_some_and(|(hit, _)| hit.is_none())
+        {
+            result = Some(target);
+        }
+    }
+    result
+}
+
+pub(super) fn bird_tick(mob: Entity<'_>) {
+    let (Ok(mobs), Some(view)) = (mobs::require(), mob.view()) else {
+        return;
+    };
+    if mob.age() == Some(1)
+        && let Ok(ai) = mob_ai::require()
+    {
+        ai.set_acceleration_flight_control(mob, 1.5, true);
+        add_flying_goals(mob, 1.);
+    }
+    mobs.set_no_gravity(mob, true);
+    if !view.on_ground && view.motion[1] < 0. {
+        let [x, y, z] = view.motion;
+        mob.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [x, y * 0.4, z],
+            ..Default::default()
+        });
+    }
+    let still = mob
+        .opaque_data(BIRD_STILL)
+        .and_then(|bytes| bytes.first().copied())
+        .unwrap_or(0);
+    let next = if view.motion.iter().map(|axis| axis * axis).sum::<f64>() < 1e-7 {
+        still.saturating_add(1)
+    } else {
+        0
+    };
+    if still != next {
+        mob.set_opaque_data(BIRD_STILL, &[next]);
+    }
+}
+
+pub(super) fn flying_wander(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Some(view)) = (mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    let bird = key == BIRD_WANDER;
+    let data = if bird { BIRD_DEST } else { FLY_DEST };
+    let target = || {
+        mob.opaque_data(data)
+            .and_then(|bytes| serde_json::from_slice::<[f64; 3]>(&bytes).ok())
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            if mob.vehicle().is_some() || ai.navigating(mob) {
+                return false;
+            }
+            let candidate = if bird {
+                if mob
+                    .opaque_data(BIRD_STILL)
+                    .and_then(|b| b.first().copied())
+                    .unwrap_or(0)
+                    <= 10
+                    || super::random(15) != 0
+                    || ai.move_control_has_wanted(mob) != Some(false)
+                {
+                    return false;
+                }
+                bird_destination(world, mob, view.position)
+            } else {
+                if super::random(3) != 0 {
+                    return false;
+                }
+                // Loaded, forward-biased hover destinations. Native navigation validates the route.
+                let origin = block_pos(view.position);
+                let yaw = f64::from(view.yaw).to_radians();
+                (0..10).find_map(|_| {
+                    let dx = super::random(17) as i32 - 8;
+                    let dz = super::random(17) as i32 - 8;
+                    if -yaw.sin() * f64::from(dx) + yaw.cos() * f64::from(dz) < 0. {
+                        return None;
+                    }
+                    let pos = moddedmc_api::Pos {
+                        x: origin.x.saturating_add(dx),
+                        y: origin.y.saturating_add(super::random(15) as i32 - 7),
+                        z: origin.z.saturating_add(dz),
+                    };
+                    (air(world, pos) == Some(true)).then(|| center(pos))
+                })
+            };
+            candidate.is_some_and(|at| {
+                serde_json::to_vec(&at).is_ok_and(|bytes| mob.set_opaque_data(data, &bytes))
+            })
+        }
+        goal_phase::START => {
+            if let Some(at) = target() {
+                if bird {
+                    ai.move_control_target(mob, at, 1.);
+                } else {
+                    ai.walk_to(mob, at, 1.);
+                }
+            }
+            true
+        }
+        goal_phase::CONTINUE => target().is_some_and(|at| {
+            if bird {
+                super::pack2_items::distance(at, view.position).powi(2) > 0.85
+            } else {
+                ai.navigating(mob)
+            }
+        }),
+        goal_phase::TICK if bird => target().is_some_and(|at| ai.move_control_target(mob, at, 1.)),
+        goal_phase::STOP => {
+            mob.set_opaque_data(data, &[]);
+            ai.stop(mob);
+            false
+        }
+        _ => true,
     }
 }
 
@@ -778,13 +1005,62 @@ pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         state.insert("EggTime".into(), Value::Int(next_egg()));
     }
+    let jukebox = world.playing_jukebox_nearby(block_pos(view.position), 4) == Some(true);
+    let progress = match state.get("DanceProgress") {
+        Some(Value::Int(n)) => (*n).clamp(0, 5),
+        _ => 0,
+    };
+    let next_progress = if flag(&state, "Dancing") || jukebox {
+        (progress + 1).min(5)
+    } else {
+        (progress - 1).max(0)
+    };
+    state.insert("DanceProgress".into(), Value::Int(next_progress));
     if flag(&state, "Dancing")
         && let Ok(ai) = mob_ai::require()
     {
         ai.stop(mob);
     }
+    if let Ok(presentation) = mobs::require_presentation() {
+        presentation.set(
+            world,
+            mob,
+            if next_progress > 0 { "dancing" } else { "" },
+            if flag(&state, "Headless") {
+                "headless"
+            } else {
+                ""
+            },
+        );
+    }
     save_roach(mob, &state);
     false
+}
+
+pub(super) fn roach_geometry(mob: Entity<'_>) {
+    let mode = u8::from(flag(&roach_state(mob), "Dancing"));
+    if mob.age() == Some(1)
+        || mob.opaque_data("alexsmobs:roach_geometry").as_deref() != Some(&[mode])
+    {
+        let height = if mode == 1 { 0.9 } else { 0.3 };
+        if mob.set_mob_dimensions([0.7, height, height * 0.85]) {
+            mob.set_opaque_data("alexsmobs:roach_geometry", &[mode]);
+        }
+    }
+}
+
+pub(super) fn roach_travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let state = roach_state(mob);
+    if flag(&state, "Dancing")
+        || matches!(state.get("DanceProgress"), Some(fastnbt::Value::Int(n)) if *n > 0)
+    {
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+        Some([0.; 3])
+    } else {
+        None
+    }
 }
 
 pub fn roach_hurt(mob: Entity<'_>) {
@@ -859,7 +1135,6 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
         use mob_ai::native_goal_kind as native;
         for (kind, priority, speed, target) in [
             (native::SWIM, 0, 1., ""),
-            (native::MELEE_ATTACK, 2, 1., ""),
             (native::WANDER, 6, 1., ""),
             (native::LOOK_AT_ENTITY, 7, 6., "minecraft:player"),
             (native::LOOK_AROUND, 8, 1., ""),
@@ -870,9 +1145,195 @@ pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
     }
     let queen = flag(&ant_state(mob), "Queen");
     mob.set_step_height(if queen { 1. } else { 0.5 });
-    if !queen {
-        super::anthill_workers::tick(world, mob);
+    let mode = u8::from(queen);
+    if mob.age() == Some(1) || mob.opaque_data("alexsmobs:ant_geometry").as_deref() != Some(&[mode])
+    {
+        let dims = if queen {
+            [1.25, 0.98, 0.98 * 0.85]
+        } else {
+            [0.8, 0.5, 0.425]
+        };
+        if mob.set_mob_dimensions(dims) {
+            mob.set_opaque_data("alexsmobs:ant_geometry", &[mode]);
+        }
     }
+    let face = ant_attachment(world, mob, queen);
+    if let Ok(presentation) = mobs::require_presentation() {
+        let pose = if ant_bite_tick(mob) > 0 {
+            "bite"
+        } else if super::anthill_workers::carrying(mob) {
+            "carrying_leaf"
+        } else {
+            ""
+        };
+        let variant = if queen {
+            "queen"
+        } else {
+            match face {
+                1 => "ceiling",
+                2 => "north",
+                3 => "south",
+                4 => "west",
+                5 => "east",
+                _ => "",
+            }
+        };
+        presentation.set(world, mob, pose, variant);
+    }
+    super::anthill_workers::tick(world, mob, queen);
+}
+
+const ANT_FACE: &str = "alexsmobs:ant_attachment";
+const ANT_BITE: &str = "alexsmobs:ant_bite_tick";
+
+fn ant_attachment(world: World<'_>, mob: Entity<'_>, queen: bool) -> u8 {
+    let (Ok(ai), Ok(mobs), Some(view)) = (mob_ai::require(), mobs::require(), mob.view()) else {
+        return 0;
+    };
+    let horizontal = mob.horizontal_collision() == Some(true);
+    let vertical = mob.vertical_collision() == Some(true);
+    let climbing = !queen && (horizontal || (vertical && !view.on_ground));
+    ai.set_climbing(mob, climbing);
+    let wet = mob
+        .water_contact()
+        .is_some_and(|(water, _, lava)| water || lava);
+    let face = if queen || view.on_ground || wet {
+        0
+    } else if vertical {
+        1
+    } else {
+        let origin = block_pos(view.position);
+        [(2, 0, -1), (3, 0, 1), (4, -1, 0), (5, 1, 0)]
+            .into_iter()
+            .filter_map(|(face, dx, dz)| {
+                let pos = moddedmc_api::Pos {
+                    x: origin.x.saturating_add(dx),
+                    z: origin.z.saturating_add(dz),
+                    ..origin
+                };
+                world.face_sturdy(pos, face ^ 1).then(|| {
+                    (
+                        face,
+                        super::pack2_items::distance(view.position, center(pos)),
+                    )
+                })
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(face, _)| face)
+    };
+    let previous = mob
+        .opaque_data(ANT_FACE)
+        .and_then(|bytes| bytes.first().copied())
+        .unwrap_or(0);
+    if mob.age() == Some(1) || (previous == 1) != (face == 1) {
+        use moddedmc_api::abi::MobNavigator;
+        if face == 1 {
+            ai.set_navigator(mob, MobNavigator::Flying);
+            ai.set_acceleration_flight_control(mob, 0.6, false);
+        } else {
+            ai.set_navigator(mob, MobNavigator::Ground);
+            ai.set_aquatic_control(mob, 0., 0., false);
+        }
+    }
+    if previous != face {
+        mob.set_opaque_data(ANT_FACE, &[face]);
+    }
+    mobs.set_no_gravity(mob, face == 1);
+    let motion = ant_motion(view.motion, face, horizontal, view.on_ground, climbing);
+    if motion != view.motion {
+        mob.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+    face
+}
+
+fn ant_motion(
+    original: [f64; 3],
+    face: u8,
+    horizontal: bool,
+    grounded: bool,
+    climbing: bool,
+) -> [f64; 3] {
+    let [x, y, z] = original;
+    let mut motion = original;
+    if face >= 2 {
+        if !horizontal {
+            match face {
+                2 => motion[2] -= 0.1,
+                3 => motion[2] += 0.1,
+                4 => motion[0] -= 0.1,
+                5 => motion[0] += 0.1,
+                _ => (),
+            }
+        }
+        if !grounded && y < 0. {
+            motion[1] *= 0.5;
+            return motion;
+        }
+    } else if face == 1 {
+        motion = [x * 0.7, y, z * 0.7];
+    }
+    if climbing {
+        motion = [x, y * 0.4, z];
+    }
+    motion
+}
+
+fn ant_bite_tick(mob: Entity<'_>) -> u8 {
+    mob.opaque_data(ANT_BITE)
+        .and_then(|bytes| bytes.first().copied())
+        .unwrap_or(0)
+}
+
+pub(super) fn ant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(es), Some(view)) = (mob_ai::require(), entities::require(), mob.view()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        mob.set_opaque_data(ANT_BITE, &[]);
+        return false;
+    }
+    let Some(target) = ai.target(mob) else {
+        return false;
+    };
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    es.with_entity(world, target, |prey| {
+        let Some(other) = prey.view() else {
+            return false;
+        };
+        if prey.flags() & entities::ENTITY_ALIVE == 0 {
+            return false;
+        }
+        let width = |e: Entity<'_>| e.body().map_or(0.8, |b| b.max[0] - b.min[0]);
+        let distance = super::pack2_items::distance(view.position, other.position);
+        let in_range = distance < width(mob) + width(prey) + 1. && ai.can_see(mob, prey);
+        ai.look_at(mob, other.position);
+        if !in_range {
+            ai.walk_to(mob, other.position, 1.);
+        } else {
+            ai.stop(mob);
+        }
+        let tick = ant_bite_tick(mob);
+        if tick == 6 && in_range {
+            let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(2.) as i32 as f32;
+            ai.attack(world, mob, target, damage);
+        }
+        let next = if tick >= 13 {
+            0
+        } else if tick != 0 || in_range {
+            tick + 1
+        } else {
+            0
+        };
+        mob.set_opaque_data(ANT_BITE, &[next]);
+        true
+    })
+    .unwrap_or(false)
 }
 
 fn feed_ant(click: &mut UseMob<'_>, mob: Entity<'_>, m: mobs::Mobs) -> UseResult {
@@ -1204,6 +1665,21 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
 mod tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn leafcutter_attachment_preserves_released_motion_order() {
+        let original = [1., -0.5, 2.];
+        assert_eq!(
+            ant_motion(original, 1, false, false, false),
+            [0.7, -0.5, 1.4]
+        );
+        assert_eq!(ant_motion(original, 1, false, false, true), [1., -0.2, 2.]);
+        assert_eq!(
+            ant_motion(original, 2, false, false, false),
+            [1., -0.25, 1.9]
+        );
+        assert_eq!(ant_motion(original, 5, true, true, true), [1., -0.2, 2.]);
+    }
 
     #[test]
     fn roach_food_search_uses_offset_nine_block_cube() {

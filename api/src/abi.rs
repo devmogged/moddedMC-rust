@@ -7443,6 +7443,8 @@ pub struct MobsV1 {
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
     /// Remember a living attacker at the current game time.
     pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Override a registered rider's feet offset from its current direct vehicle.
+    pub set_rider_offset: unsafe extern "C" fn(EntityRef, i32, Vec3) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7977,7 +7979,8 @@ pub mod carrier_behavior {
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
     pub const HOPPING: u8 = 8;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
+    pub const ROOSTING: u8 = 16;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING | ROOSTING;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -8373,8 +8376,12 @@ mod mobs_layout {
             offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset),
             offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -8535,6 +8542,12 @@ pub struct MobAiV1 {
     pub request_jump: unsafe extern "C" fn(EntityRef) -> bool,
     /// Initialize a fresh equine as a leashed, optionally cargo-bearing pack animal.
     pub prepare_pack_animal: unsafe extern "C" fn(EntityRef, i32, *const Str, usize) -> bool,
+    /// Select vanilla flight (mode 0) or direct acceleration flight (mode 1).
+    pub set_flight_control: unsafe extern "C" fn(EntityRef, u8, f64, i32, bool) -> bool,
+    /// Whether the native move controller currently has a wanted position.
+    pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Add a transient native climbable state on a registered mob.
+    pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(u8)]
@@ -8658,7 +8671,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 384);
+        assert_eq!(size_of::<MobAiV1>(), 408);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8670,6 +8683,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
         assert_eq!(offset_of!(MobAiV1, request_jump), 368);
         assert_eq!(offset_of!(MobAiV1, prepare_pack_animal), 376);
+        assert_eq!(offset_of!(MobAiV1, set_flight_control), 384);
+        assert_eq!(offset_of!(MobAiV1, move_control_has_wanted), 392);
+        assert_eq!(offset_of!(MobAiV1, set_climbing), 400);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);

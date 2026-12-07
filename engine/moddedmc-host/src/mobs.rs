@@ -162,6 +162,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     native_angry,
     update_native_pet,
     remember_attacker,
+    set_rider_offset,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1317,6 +1318,15 @@ unsafe extern "C" fn set_seat_offset(raw: EntityRef, index: usize, offset: Vec3)
     }
     base.get_entity().set_custom_seat(index, offset.0);
     true
+}
+
+unsafe extern "C" fn set_rider_offset(raw: EntityRef, vehicle: i32, offset: Vec3) -> bool {
+    // SAFETY: the rider is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    base.get_entity().set_rider_offset(vehicle, offset.0)
 }
 
 unsafe extern "C" fn configure_stable_seats(
@@ -2487,6 +2497,7 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
             (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
             (abi::carrier_behavior::CURL, native_flags::CURL),
             (abi::carrier_behavior::HOPPING, native_flags::HOPPING),
+            (abi::carrier_behavior::ROOSTING, native_flags::ROOSTING),
         ] {
             if config.suppress & flag != 0 {
                 flags |= native;
