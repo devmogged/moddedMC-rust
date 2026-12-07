@@ -7335,6 +7335,8 @@ pub struct MobsV1 {
     pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
     /// Synchronize a registered mob with the mod's saved owner and sit command.
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
+    /// Override a registered rider's feet offset from its current direct vehicle.
+    pub set_rider_offset: unsafe extern "C" fn(EntityRef, i32, Vec3) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -8254,8 +8256,12 @@ mod mobs_layout {
             offset_of!(MobsV1, native_angry) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset),
             offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

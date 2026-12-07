@@ -147,12 +147,7 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
             if let Some(state) = DartTarget::read(mob, DART_PENDING)
                 && let Some(id) = m.by_uuid(world, &state.uuid)
             {
-                es.with_entity(world, id, |e| {
-                    if living(e) {
-                        ai.set_target(world, mob, Some(id));
-                    }
-                    state.save(mob, DART_TARGET);
-                });
+                es.with_entity(world, id, |_| state.save(mob, DART_TARGET));
             }
             mob.set_opaque_data(DART_PENDING, &[]);
             false
@@ -161,7 +156,7 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
             let Some(mut state) = DartTarget::read(mob, DART_TARGET) else {
                 return false;
             };
-            let Some(id) = dart_target(world, mob).or_else(|| m.by_uuid(world, &state.uuid)) else {
+            let Some(id) = m.by_uuid(world, &state.uuid) else {
                 return false;
             };
             es.with_entity(world, id, |e| {
@@ -185,13 +180,7 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
             .unwrap_or(false)
         }
         goal_phase::STOP => {
-            if let Some(state) = DartTarget::read(mob, DART_TARGET)
-                && ai
-                    .target(mob)
-                    .is_some_and(|id| m.by_uuid(world, &state.uuid) == Some(id))
-            {
-                ai.set_target(world, mob, None);
-            }
+            ai.set_target(world, mob, None);
             mob.set_opaque_data(DART_TARGET, &[]);
             mob.set_opaque_data(DART_PENDING, &[]);
             false
