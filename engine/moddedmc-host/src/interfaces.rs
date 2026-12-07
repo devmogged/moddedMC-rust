@@ -403,6 +403,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
         }
+        (abi::PLAYER_ACTIONS, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS_V2).cast()
+        }
         (abi::CONTAINER_TRANSFER, 1) => ptr::from_ref(&crate::containers::TRANSFER).cast(),
         (abi::CONTAINER_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::JOURNALED_TRANSFER).cast()

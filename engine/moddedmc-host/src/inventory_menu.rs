@@ -29,6 +29,35 @@ pub mod openers;
 pub mod presentation;
 pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
+/// Resolve a GUI hover to the current server-owned stack. Managed screen
+/// projections are handled separately because their player slots are trials.
+pub(crate) fn hover_slot(player: &Player, sync: u8, slot: u16) -> Option<(u64, u64, u32, Vec<u8>)> {
+    let handler = player.current_screen_handler.try_lock().ok()?.clone();
+    let screen = handler.try_lock().ok()?;
+    if screen.sync_id() != sync || !screen.can_use(player) {
+        return None;
+    }
+    if let Some(target) = managed::hover_slot(&*screen, player, slot) {
+        return Some(target);
+    }
+    let slot = screen.get_behaviour().slots.get(usize::from(slot))?;
+    let inventory: Arc<dyn pumpkin_inventory::inventory::Inventory> = player.inventory().clone();
+    if !Arc::ptr_eq(&slot.get_inventory(), &inventory) {
+        return None;
+    }
+    let index = slot.get_index();
+    if index > 40 {
+        return None;
+    }
+    let stack = slot.get_stack();
+    let bytes = if stack.is_empty() {
+        Vec::new()
+    } else {
+        Nbt::from(stack.to_nbt()?).write_canonical().to_vec()
+    };
+    (bytes.len() <= abi::MAX_STACK_BYTES).then_some((0, 0, index as u32, bytes))
+}
+
 #[derive(Clone, Copy)]
 struct Kind {
     owner: &'static str,

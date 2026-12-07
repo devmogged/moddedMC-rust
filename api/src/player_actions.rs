@@ -22,6 +22,9 @@ pub type TargetAction = fn(World<'_>, Entity<'_>, Entity<'_>, &str, u8);
 static TARGET_CALLBACK: OnceLock<TargetAction> = OnceLock::new();
 pub type MountedPointer = fn(World<'_>, Entity<'_>, &str, [f32; 2], i8);
 static POINTER_CALLBACK: OnceLock<MountedPointer> = OnceLock::new();
+pub type InventoryHover =
+    fn(World<'_>, Entity<'_>, &str, Option<crate::inventory_menu::MenuKind>, u64, u32, &[u8]);
+static HOVER_CALLBACK: OnceLock<InventoryHover> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct PlayerActions(InterfacePrefix<abi::PlayerActionsV1>);
@@ -41,6 +44,45 @@ pub fn require() -> Result<PlayerActions, InterfaceUnavailable> {
 }
 
 impl PlayerActions {
+    /// Add a binding with a server-validated current inventory slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_hover(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        translation: &str,
+        key: &str,
+        phases: u8,
+        action: Action,
+        hover: InventoryHover,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the v2 table is an append-only extension of v1.
+        let api = unsafe {
+            InterfacePrefix::<abi::PlayerActionsV2>::require(
+                abi::PLAYER_ACTIONS,
+                2,
+                size_of::<abi::PlayerActionsV2>(),
+            )
+        }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*CALLBACK.get_or_init(|| action), action)
+            || !std::ptr::fn_addr_eq(*HOVER_CALLBACK.get_or_init(|| hover), hover)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the table and all call arguments are valid for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api.ptr).add_hover).read())(
+                reg.reg,
+                id.into(),
+                translation.into(),
+                key.into(),
+                phases,
+                dispatch,
+                dispatch_hover,
+            )
+        })
+    }
     /// A mounted-view lease for this action may capture mouse movement and wheel input.
     #[allow(clippy::too_many_arguments)]
     pub fn add_mounted_pointer(
@@ -176,6 +218,35 @@ impl PlayerActions {
             ((&raw const (*api).subscribe).read())(reg.reg, id.into(), phases, dispatch)
         })
     }
+}
+
+unsafe extern "C" fn dispatch_hover(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    id: abi::Str,
+    kind: u64,
+    inventory: u64,
+    slot: u32,
+    stack: abi::Str,
+) {
+    guard("inventory hover", (), || {
+        if let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            HOVER_CALLBACK.get(),
+        ) {
+            // SAFETY: the host borrows these bytes for the callback.
+            callback(
+                world,
+                player,
+                unsafe { id.str() },
+                (kind != 0).then_some(crate::inventory_menu::MenuKind(kind)),
+                inventory,
+                slot,
+                unsafe { stack.bytes() },
+            );
+        }
+    });
 }
 
 unsafe extern "C" fn dispatch_pointer(

@@ -10470,6 +10470,10 @@ pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
 pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
+/// kind/inventory are zero for a player inventory slot; otherwise they identify
+/// the current registered managed view. u32::MAX means no hovered slot.
+pub type InventoryHoverCallback =
+    unsafe extern "C" fn(WorldRef, EntityRef, Str, u64, u64, u32, Str);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -10488,6 +10492,21 @@ pub struct PlayerActionsV1 {
         u8,
         PlayerActionCallback,
         MountedPointerCallback,
+    ) -> i32,
+}
+
+#[repr(C)]
+pub struct PlayerActionsV2 {
+    pub base: PlayerActionsV1,
+    /// A normal binding that also receives authenticated inventory hover input.
+    pub add_hover: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        InventoryHoverCallback,
     ) -> i32,
 }
 

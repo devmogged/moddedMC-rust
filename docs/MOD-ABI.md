@@ -225,7 +225,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
-| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
+| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
@@ -3440,6 +3440,16 @@ recent `Effects::mounted_view` lease for the action. The mod must still
 enforce seat authority. Older hosts and companion builds retain ordinary
 action and camera events. SDK `PlayerActions::add_mounted_pointer`.
 See the [companion wire format](COMPANION.md#held-mounted-view-version-1).
+
+`PlayerActionsV2::add_hover` registers an ordinary key action plus a
+screen-slot callback. Negotiated companions send the current screen sync ID
+and hovered protocol slot. The host resolves it to a player inventory slot
+(kind and inventory zero), or a registered managed menu's kind, inventory
+and slot, supplying the current saved stack bytes. A missing hover in a
+managed view uses `u32::MAX`. Stale screen IDs, foreign container slots,
+unregistered actions and unnegotiated packets are rejected. Mods must still
+authorize the selected item and recheck custody before opening or moving it.
+Older companions receive the ordinary key action without the hover flag.
 
 ### Small Ships dockyard factories
 
