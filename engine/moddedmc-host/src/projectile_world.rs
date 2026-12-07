@@ -478,7 +478,7 @@ pub fn dispense_target(
         compare: compare_target,
     };
     // SAFETY: event, stack and transaction are borrowed until the callback returns.
-    unsafe { callback(&event) };
+    unsafe { callback(&raw const event) };
     context.committed
 }
 

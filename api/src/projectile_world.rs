@@ -541,6 +541,7 @@ impl DispenseTarget {
                     world,
                     position: event.position,
                     state: event.state,
+                    // SAFETY: the exact stack bytes remain valid for this synchronous callback.
                     stack: unsafe { event.stack.bytes() },
                     event,
                 });

@@ -834,7 +834,7 @@ mod tests {
         let mut before = NbtCompound::new();
         dispenser.write_internal(&mut before);
         assert!(!dispenser.try_update_inventory(&mut |current, trial| {
-            replace_trial(3, &worn, &ItemStack::EMPTY, &before, current, trial).is_some()
+            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
         }));
         assert!(same_stack(&dispenser.get_stack(3), &tool));
         assert!(dispenser.try_update_inventory(&mut |current, trial| {
@@ -848,7 +848,7 @@ mod tests {
         let mut before = NbtCompound::new();
         dispenser.write_internal(&mut before);
         assert!(dispenser.try_update_inventory(&mut |current, trial| {
-            replace_trial(3, &worn, &ItemStack::EMPTY, &before, current, trial).is_some()
+            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
         }));
         assert!(dispenser.get_stack(3).is_empty());
         assert!(same_stack(&dispenser.get_stack(4), &other));
