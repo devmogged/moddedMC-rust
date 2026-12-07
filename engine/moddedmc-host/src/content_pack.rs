@@ -4885,11 +4885,15 @@ mod sound_volume_tests {
                 )?;
                 assert_eq!(model["parent"], super::PLACEHOLDER);
                 assert_eq!(model["elements"][0]["to"][1], top);
-                let faces = model["elements"][0]["faces"].as_object().unwrap();
+                let faces = model["elements"][0]["faces"]
+                    .as_object()
+                    .ok_or_else(|| std::io::Error::other("generated wall arm has no faces"))?;
                 assert_eq!(faces.len(), 5);
                 for face in faces.values() {
-                    let texture = face["texture"].as_str().unwrap();
-                    let key = texture.strip_prefix('#').unwrap();
+                    let key = face["texture"]
+                        .as_str()
+                        .and_then(|texture| texture.strip_prefix('#'))
+                        .ok_or_else(|| std::io::Error::other("wall face has no texture reference"))?;
                     assert_eq!(placeholder["textures"][key], super::PLACEHOLDER);
                 }
             }
