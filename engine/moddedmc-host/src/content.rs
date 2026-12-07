@@ -2680,7 +2680,7 @@ struct ChunkBlockPos {
 }
 
 impl ChunkBlockPos {
-    fn from_world(pos: BlockPos) -> Self {
+    const fn from_world(pos: BlockPos) -> Self {
         let relative = pos.chunk_relative_position();
         Self {
             x: relative.x as u8,

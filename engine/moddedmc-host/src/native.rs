@@ -242,8 +242,8 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
             })
             .map_err(|e| e.to_string())?;
         std::io::copy(&mut library, &mut temp).map_err(|e| e.to_string())?;
-        temp.persist(&out).map_err(|e| e.to_string())?;
-    }
+        temp.persist(&out).map_err(|e| e.to_string())?
+    };
     extract_resources(&mut zip, &pack)?;
     Ok((out, Some(pack)))
 }
