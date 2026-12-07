@@ -4,6 +4,7 @@
 
 | Target | Starting point | Current | Vanilla 26.3 reference |
 | --- | --- | --- | --- |
+| Server process to ready within 20 ms without mods and 30 ms with BUJA | 173.54 s for a fresh run with 32 BUJA archives and allocation diagnostics | About 161 s elapsed between registry setup and the pack being served. Production cold and restart measurements are in progress. | 9.57 s on the matched exploration run |
 | Full BUJA working set of 200–400 MB, one explorer for ten minutes at view distance 10 | 28 of 33 staged archives loaded. The route timed out after reaching 1.60 GB peak. | 32 archives with companion capabilities negotiated completed the route with 478 MB idle, 948 MB steady and 967 MB peak. Allocation diagnostics were enabled. | 732 MB idle, 1.69 GB steady, 1.70 GB peak over the full route |
 | Wire traffic at 5–10% of starting traffic, by player and packet type | The starting archive set failed to complete exploration. The first completed asset-only run recorded 5.08 MB/min. | 6.35 MB/min with companion capabilities negotiated. Chunk packets account for 70.0% and custom payloads account for 22.1%. | 4.44 MB/min over the full route, with 94.7% from chunk and light packets |
 | World footprint at most 10% of matched Anvil, with lossless import/export | 1.86 MB Pump, 23.7% of Anvil. Existing import/export lost the barrel block state on Java reload. | 2.44 MB lossless Pump import, 31.1% of Anvil. All 1,697 region records matched after export. Stock Java read the saved edits. | 7.85 MB, 1,685 terrain chunks with edits |
