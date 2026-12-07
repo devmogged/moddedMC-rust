@@ -1,5 +1,8 @@
 package dev.moddedmc.companion.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.NativeContainerPresentation;
@@ -31,7 +34,23 @@ abstract class ConnectedTexturesMixin {
     @Unique private BlockEntityPresentation.SignStyle moddedmc$sign;
     @Unique private Set<Identifier> moddedmc$trapdoorTextures = Set.of();
     @Unique private Identifier moddedmc$opaqueSprite;
+    @Unique private int moddedmc$barrelTint = -1;
     @Unique private final int[] moddedmc$tiles = new int[6];
+
+    @ModifyVariable(method = "tesselateBlock", at = @At("HEAD"), argsOnly = true)
+    private BlockStateModel moddedmc$barrelModel(BlockStateModel model,
+            BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
+            BlockPos pos, BlockState state) {
+        return NativeContainerPresentation.barrelModel(pos, state, model);
+    }
+
+    @WrapOperation(method = "putQuadWithTint", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"))
+    private void moddedmc$barrelTint(BlockQuadOutput output, float x, float y, float z, BakedQuad quad,
+            QuadInstance instance, Operation<Void> original) {
+        if (moddedmc$barrelTint != -1) instance.multiplyColor(moddedmc$barrelTint);
+        original.call(output, x, y, z, quad, instance);
+    }
 
     @Inject(method = "tesselateBlock", at = @At("HEAD"), cancellable = true)
     private void moddedmc$beginBlock(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
@@ -40,6 +59,7 @@ abstract class ConnectedTexturesMixin {
             callback.cancel();
             return;
         }
+        moddedmc$barrelTint = NativeContainerPresentation.barrelTint(pos, state);
         moddedmc$scaffold = Companion.scaffold(state);
         moddedmc$sign = state.is(Blocks.SPRUCE_SIGN) || state.is(Blocks.SPRUCE_WALL_SIGN)
                 || state.is(Blocks.SPRUCE_HANGING_SIGN) || state.is(Blocks.SPRUCE_WALL_HANGING_SIGN)

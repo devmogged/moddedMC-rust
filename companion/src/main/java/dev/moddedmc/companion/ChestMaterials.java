@@ -22,6 +22,7 @@ public final class ChestMaterials {
 
     public static final class RenderState extends ChestRenderState {
         public SpriteId variant;
+        public int tint = -1;
     }
 
     static Map<Integer, MultiblockChestResources<SpriteId>> load(Path verifiedPack) {

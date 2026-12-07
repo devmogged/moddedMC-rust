@@ -478,6 +478,13 @@ fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
         Some(Value::Compound(fields)) => fields.clone(),
         _ => return None,
     };
+    fields.insert("count".into(), Value::Int(1));
+    canonical_decoration(fields)
+}
+
+/// Vanilla's saved stack codec permits an omitted count or component patch.
+/// The native journal accepts only the explicit canonical stack form.
+fn canonical_decoration(mut fields: HashMap<String, Value>) -> Option<Vec<u8>> {
     let Some(Value::String(id)) = fields.get_mut("id") else {
         return None;
     };
@@ -487,7 +494,10 @@ fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
     if !id.contains(':') {
         *id = format!("minecraft:{id}");
     }
-    fields.insert("count".into(), Value::Int(1));
+    match fields.entry("count".into()).or_insert(Value::Int(1)) {
+        Value::Int(count) if *count > 0 => {}
+        _ => return None,
+    }
     fields
         .entry("components".into())
         .or_insert_with(|| Value::Compound(HashMap::new()));
@@ -496,22 +506,19 @@ fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
 
 fn decorations(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
     let fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
-    if let Some(Value::List(sides)) = fields.get("LootrDecorations")
-        && sides.len() == 4
-        && let Some(stacks) = sides
+    if let Some(Value::List(sides)) = fields.get("LootrDecorations") {
+        if sides.len() != 4 {
+            return None;
+        }
+        return sides
             .iter()
             .map(|side| {
                 let Value::Compound(stack) = side else {
                     return None;
                 };
-                match stack.get("count") {
-                    Some(Value::Int(count)) if *count > 0 => fastnbt::to_bytes(stack).ok(),
-                    _ => None,
-                }
+                canonical_decoration(stack.clone())
             })
-            .collect()
-    {
-        return Some(stacks);
+            .collect();
     }
     match fields.get("sherds") {
         None => (0..4).map(|_| decoration_stack(None)).collect(),
@@ -634,5 +641,27 @@ mod tests {
         assert_eq!(brick["id"], Value::String("minecraft:brick".into()));
         let invalid = fastnbt::to_bytes(&HashMap::from([("sherds", Value::Int(4))])).unwrap();
         assert!(decorations(&invalid).is_none());
+    }
+
+    #[test]
+    fn release_decoration_omitted_components_are_canonicalized_without_losing_count() {
+        let side = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("angler_pottery_sherd".into())),
+            ("count".into(), Value::Int(2)),
+        ]));
+        let nbt = fastnbt::to_bytes(&HashMap::from([(
+            "LootrDecorations",
+            Value::List(vec![side; 4]),
+        )]))
+        .unwrap();
+        for bytes in decorations(&nbt).unwrap() {
+            let saved: HashMap<String, Value> = fastnbt::from_bytes(&bytes).unwrap();
+            assert_eq!(
+                saved["id"],
+                Value::String("minecraft:angler_pottery_sherd".into())
+            );
+            assert_eq!(saved["count"], Value::Int(2));
+            assert_eq!(saved["components"], Value::Compound(HashMap::new()));
+        }
     }
 }

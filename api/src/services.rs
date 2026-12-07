@@ -42,6 +42,7 @@ pub mod farmersdelight_pot_unpack;
 pub mod fluid_handlers;
 pub mod item_energy;
 pub mod item_fluid;
+pub mod lootr_team;
 pub mod ship_operator;
 pub mod siege_operator;
 pub mod small_ships_factory;
