@@ -403,46 +403,19 @@ fn cruising_swim(speed: f64, in_water: bool) -> bool {
     speed.abs() > f64::from(0.085_f32) && in_water
 }
 
-fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
-    let pr = profile(ship.kind)?;
-    let yaw = f64::from(ship.yaw).to_radians();
-    Some(std::array::from_fn(|i| {
-        let x = (i / 3) as f64 - 1.;
-        let z = (i % 3) as f64 - 1.;
-        let x = x * f64::from(pr.width) * 0.5;
-        let z = z * f64::from(pr.length) * 0.5;
-        [
-            p[0] + x * yaw.cos() - z * yaw.sin(),
-            p[1],
-            p[2] + x * yaw.sin() + z * yaw.cos(),
-        ]
-    }))
-}
-
-// Ship.java:1855-1872: scan the waterline hull footprint plus one block.
+// Ship.java:1855-1878: scan each non-mast part, expanded horizontally
+// by one block, using the part's actual vertical extent.
 fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
-    let Some(samples) = hull_samples(ship, position) else {
-        return Vec::new();
-    };
-    let bounds = |axis: usize| {
-        let min = samples
-            .iter()
-            .map(|p| p[axis])
-            .fold(f64::INFINITY, f64::min);
-        let max = samples
-            .iter()
-            .map(|p| p[axis])
-            .fold(f64::NEG_INFINITY, f64::max);
-        (min - 1.).floor() as i32..=(max + 1.).floor() as i32
-    };
-    let y = position[1].floor() as i32;
+    let mut seen = std::collections::HashSet::new();
     let mut cells = Vec::new();
-    for x in bounds(0) {
-        for z in bounds(2) {
-            // The actor is placed just below the surface; lily pads occupy
-            // the block above water.
-            for y in y..=y.saturating_add(1) {
-                cells.push(Pos { x, y, z });
+    for bounds in placement::parts(ship, position).take(ship.hull_parts().len()) {
+        for x in (bounds.min[0] - 1.).floor() as i32..=(bounds.max[0] + 1.).floor() as i32 {
+            for y in bounds.min[1].floor() as i32..=bounds.max[1].floor() as i32 {
+                for z in (bounds.min[2] - 1.).floor() as i32..=(bounds.max[2] + 1.).floor() as i32 {
+                    if seen.insert([x, y, z]) {
+                        cells.push(Pos { x, y, z });
+                    }
+                }
             }
         }
     }
@@ -485,27 +458,30 @@ fn clear_breakthrough(
         None
     };
     let cells = lily_pad_positions(ship, position);
-    let mut states = vec![0; cells.len()];
-    if !world.read(&cells, &mut states) {
-        return;
-    }
     let mut broke_ice = false;
-    for (pos, state) in cells.into_iter().zip(states) {
-        if state == lily_pad {
-            let _ = world.break_block_as_entity(actor, pos, state, true);
-        } else if let Some(water) = water
-            && breaks_ice(ship.kind, state, &ice)
-            && world.compare_transition(
-                BlockUpdate {
-                    position: pos,
-                    state: water,
-                    flags: UPDATE_ALL,
-                },
-                state,
-                None,
-            )
-        {
-            broke_ice = true;
+    // Custom hulls can exceed the host's maximum 4096-cell read batch.
+    for batch in cells.chunks(4096) {
+        let mut states = vec![0; batch.len()];
+        if !world.read(batch, &mut states) {
+            continue;
+        }
+        for (&pos, state) in batch.iter().zip(states) {
+            if state == lily_pad {
+                let _ = world.break_block_as_entity(actor, pos, state, true);
+            } else if let Some(water) = water
+                && breaks_ice(ship.kind, state, &ice)
+                && world.compare_transition(
+                    BlockUpdate {
+                        position: pos,
+                        state: water,
+                        flags: UPDATE_ALL,
+                    },
+                    state,
+                    None,
+                )
+            {
+                broke_ice = true;
+            }
         }
     }
     if broke_ice {
@@ -2584,16 +2560,18 @@ mod content_tests {
     }
 
     #[test]
-    fn lily_pad_reach_follows_rotated_hull_and_waterline() {
+    fn breakthrough_reach_follows_individual_rotated_hull_parts() {
         let mut ship = Ship::new(0, 0, 0.).expect("cog");
         let position = [0.5, 64.99, -0.5];
         let cells = lily_pad_positions(&ship, position);
         assert!(cells.contains(&Pos { x: 0, y: 65, z: -4 }));
-        assert!(!cells.contains(&Pos { x: 0, y: 65, z: -5 }));
-        assert!(cells.iter().all(|pos| (64..=65).contains(&pos.y)));
+        assert!(cells.contains(&Pos { x: 0, y: 67, z: -5 }));
+        assert!(!cells.contains(&Pos { x: 0, y: 68, z: -5 }));
+        assert!(!cells.contains(&Pos { x: 0, y: 65, z: -8 }));
+        assert!(cells.iter().all(|pos| (64..=67).contains(&pos.y)));
         ship.yaw = 90.;
         let rotated = lily_pad_positions(&ship, position);
-        assert!(rotated.contains(&Pos { x: 4, y: 65, z: -1 }));
+        assert!(rotated.contains(&Pos { x: 5, y: 67, z: -1 }));
         assert!(!rotated.contains(&Pos { x: 0, y: 65, z: -4 }));
     }
 

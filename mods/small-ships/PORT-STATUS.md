@@ -61,8 +61,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Multipart sweeps now clamp to native movement shape faces using the carrier's
   collision context. Translation slides along the larger axis first, and a
   hull already embedded in an obstacle can turn and move out. Turn and drive
-  reuse the same terrain query. The separate native carrier box then resolves
-  vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
+  reuse the same terrain query.
+  Ice and lily-pad breakthrough visits each released hull box, expanded one
+  block horizontally, with its actual vertical extent and deduplicated cells.
+  Custom hulls are scanned in bounded loaded-state batches.
+  The separate native carrier box then resolves vertical movement before
+  horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
   Rain exposure at the carrier clears the remaining fire timer through the
   native biome and shelter checks. A locked or towed hull receives passive
