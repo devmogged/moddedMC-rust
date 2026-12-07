@@ -50,6 +50,8 @@ cmd clear TestClient naturescompass:naturescompass 0
 expect ^Found 1 matching item
 client hotbar_select {"slot":0}
 client look_at {"yaw":180,"pitch":-12}
+client-step 30 wait_ticks {"ticks":30}
+client assert_item_context {"slot":"hand","item":"naturescompass:naturescompass","context":"gui","expected":"minecraft:compass","different":"minecraft:clock"}
 client-step 5 use
 client read_screen
 client assert_result {"pointer":"/title","equals":"Nature's Compass"}
@@ -60,6 +62,8 @@ client assert_result {"pointer":"/handled","equals":true}
 tick 100
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.dimension
 expect following entity data: "minecraft:overworld"
+client-step 30 wait_ticks {"ticks":30}
+client assert_item_context {"slot":"hand","item":"naturescompass:naturescompass","context":"gui","expected":"minecraft:compass","different":"minecraft:clock"}
 client screenshot {"name":"nature-compass-tracking"}
 # Retain the first compass in a different hotbar slot before crafting the second.
 client open_screen {"screen":"inventory"}
@@ -99,6 +103,8 @@ cmd clear TestClient explorerscompass:explorerscompass 0
 expect ^Found 1 matching item
 client hotbar_select {"slot":0}
 client look_at {"yaw":180,"pitch":-12}
+client-step 30 wait_ticks {"ticks":30}
+client assert_item_context {"slot":"hand","item":"explorerscompass:explorerscompass","context":"gui","expected":"minecraft:compass","different":"minecraft:clock"}
 client-step 5 use
 client read_screen
 client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
@@ -112,6 +118,8 @@ client assert_result {"pointer":"/handled","equals":true}
 tick 180
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.dimension
 expect following entity data: "minecraft:overworld"
+client-step 30 wait_ticks {"ticks":30}
+client assert_item_context {"slot":"hand","item":"explorerscompass:explorerscompass","context":"gui","expected":"minecraft:compass","different":"minecraft:clock"}
 client screenshot {"name":"explorer-compass-tracking"}
 client open_screen {"screen":"inventory"}
 client read_screen {"bar_slot":43}

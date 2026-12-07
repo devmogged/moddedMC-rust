@@ -123,9 +123,10 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
+| `assert_chat` | `text` (nonempty substring) | most recent matching message in the client chat history |
 | `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `include_damage`, `include_experience` (booleans), `expected_class` (class name or null) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack; `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
-| `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
-| `screen_click` | `dx` and `dy` in GUI pixels from screen center | dispatches a left click to the current screen and reports `handled` |
+| `screen_key` | `key` (`tab`, `enter`, `escape`, `select_all`) | dispatches to the active screen and returns its current class and title |
+| `screen_click` | `dx` and `dy` in GUI pixels from screen center, or `label` for one visible active widget with exact text and optional `above_slot` index | dispatches a left click to the current screen and reports `handled` |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; returns current screen |
 | `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |

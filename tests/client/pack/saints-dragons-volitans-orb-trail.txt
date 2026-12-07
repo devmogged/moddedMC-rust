@@ -1,0 +1,29 @@
+# Requires the original asset pack, GeckoLib and Fabric API.
+seed 194
+area -12 140 -12 12 164 48
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -10 149 -10 10 149 42 minecraft:stone
+cmd fill -8 150 -8 8 160 40 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn volitans 0 150 0
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1,sort=nearest] add trail_mount
+cmd tp @e[tag=trail_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+client-step 6 use {"ticks":1}
+client-step 6 key_press {"mapping":"key.togglePerspective","ticks":1}
+client-step 4 look_at {"yaw":0,"pitch":-6}
+client-step 24 key_press {"mapping":"key.saintsdragons.ability_primary","ticks":16}
+client-step 50 assert_particle {"id":"saintsdragons:volitans_poison_orb_emitter","since_tick":0}
+client assert_particle {"id":"saintsdragons:volitans_poison_orb_trail","since_tick":0}
+client assert_no_render_errors
+stop

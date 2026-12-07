@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
@@ -33,6 +34,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -48,7 +50,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "jvm_stats", "log_tail", "shutdown");
+        "assert_chat", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -1335,6 +1337,15 @@ public final class Testkit implements FabricClientGameTest {
                 yield result;
             }
             case "read_screen" -> readScreen(a);
+            case "assert_chat" -> {
+                String text = Wire.string(a, "text");
+                if (text.isBlank()) throw new IllegalArgumentException("Empty chat text");
+                String matched = ctx.computeOnClient(mc -> ((ChatComponentAccess) mc.gui.hud.getChat()).testkitMessages()
+                    .stream().map(message -> message.content().getString())
+                    .filter(message -> message.contains(text)).findFirst().orElse(null));
+                if (matched == null) throw fail("ASSERTION", "Chat did not contain " + text);
+                yield Wire.object("message", matched);
+            }
             case "screen_move" -> {
                 ctx.runOnClient(mc -> {
                     Screen screen = mc.gui.screen();
@@ -1353,6 +1364,7 @@ public final class Testkit implements FabricClientGameTest {
                 var event = switch (key) {
                     case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
                     case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
+                    case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
                     case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL);
                     default -> throw new IllegalArgumentException("Unsupported screen key");
                 };
@@ -1381,6 +1393,26 @@ public final class Testkit implements FabricClientGameTest {
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
+                    if (a.has("label")) {
+                        String label = Wire.string(a, "label");
+                        var widgets = screen.children().stream()
+                            .filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast)
+                            .filter(w -> w.visible && w.active && w.getMessage().getString().equals(label))
+                            .toList();
+                        if (widgets.size() != 1) throw fail("ASSERTION", "Expected one visible button labeled " + label);
+                        var widget = widgets.getFirst();
+                        if (a.has("above_slot")) {
+                            if (!(screen instanceof AbstractContainerScreen<?> container))
+                                throw fail("ASSERTION", "Expected a container screen");
+                            var origin = (ContainerScreenAccess) container;
+                            var slot = container.getMenu().getSlot(Wire.integer(a, "above_slot", 0, container.getMenu().slots.size() - 1));
+                            if (widget.getX() != origin.testkitLeft() + slot.x
+                                    || widget.getY() + widget.getHeight() > origin.testkitTop() + slot.y)
+                                throw fail("ASSERTION", "Button " + label + " is not above slot " + slot.index);
+                        }
+                        x = widget.getX() + widget.getWidth() / 2;
+                        y = widget.getY() + widget.getHeight() / 2;
+                    }
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
                     boolean accepted = screen.mouseClicked(event, false);
                     screen.mouseReleased(event);

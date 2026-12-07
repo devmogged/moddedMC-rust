@@ -31,6 +31,7 @@ const LIST: u64 = 1;
 const CHOOSE: u64 = 2;
 const CONFLICTS: u64 = 3;
 const RECIPES: u64 = 4;
+const TRANSFER: u64 = 5;
 const ACTION: &str = "polymorph:choose/";
 const VIEW_LIFETIME: Duration = Duration::from_secs(30);
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
@@ -237,6 +238,33 @@ impl Mod for Polymorph {
                     },
                     op_level: 0,
                 },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "transfer",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: Some(5),
+                        name: "menu",
+                        argument: Argument::Integer { min: 0, max: 255 },
+                        tag: None,
+                    },
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: Some(6),
+                        name: "recipe",
+                        argument: Argument::String,
+                        tag: Some(TRANSFER),
+                    },
+                    op_level: 0,
+                },
             ],
         )
     }
@@ -265,6 +293,21 @@ impl Mod for Polymorph {
         };
         match tag {
             RECIPES => i32::from(show_recipes(crafting, player)),
+            TRANSFER => {
+                let Some(commands) = COMMANDS.get() else {
+                    return 0;
+                };
+                let Some(menu) = commands
+                    .integer(&command, "menu")
+                    .and_then(|menu| u8::try_from(menu).ok())
+                else {
+                    return 0;
+                };
+                let Some(recipe) = commands.string(&command, "recipe") else {
+                    return 0;
+                };
+                i32::from(crafting.select_recipe_id(player, menu, &recipe))
+            }
             LIST => {
                 let Some(choices) = available(crafting, player) else {
                     command.reply("No supported recipe menu is open.");

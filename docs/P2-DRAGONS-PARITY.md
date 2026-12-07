@@ -1245,7 +1245,13 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The [species damage scenario](../tests/scenarios/p2-species-details.txt) confirmed that Nulljaw
    rejects a direct shulker bullet and still takes damage from an arrow with the same shooter.
    It also confirmed Volitans' pufferfish damage veto and Stegonaut's fall damage multiplier.
-   Remaining server work includes exact incoming projectile pre/post-hit handling, owner-reference and ally edge cases,
+   Blast filters include the native alliance check used by DragonEntity.isAlly.
+   Volitans poison orbs end trail emission on the impact tick. Ignivorus ignites
+   terrain before resolving combat learning for the shot.
+   Accepted dragon damage now records the living causing entity, direct living entity, or
+   direct projectile's resolved living owner in that order, independently of native anger flags;
+   a player attacker also receives the encounter advancement (DragonEntity.java:1377–1394).
+   Remaining server work includes exact incoming projectile pre/post-hit handling, unresolved owner references,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
@@ -1261,8 +1267,18 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    hostile Husk attacked from above. Wider-range takeoff remained inconsistent in earlier runs.
    A [solitary Nulljaw](../tests/scenarios/w1-sd-nulljaw-wander.txt) floated, moved from its
    spawn without a pack and approached a player holding chorus fruit in the offhand.
-   Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
-   precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
+   Volitans combat takeoff tries a body-clear forward lane before the vertical fallback,
+   holding position when both lanes are blocked. Volitans melee uses the
+   target body's three-dimensional center. Aerial poison orb and roar begin
+   their own approach on admission and retain their released speed and bob.
+   Ignivorus breath passes brake against the current target position using the
+   configured flight-speed attribute, update thrust between course refreshes,
+   and retain pass-through arrival. Fireball approaches lead the fleeing
+   target's horizontal course and height, with alignment-based thrust capped
+   by the released approach modifier. Alignment feedback uses the preceding
+   ability tick in the Rust goal loop; live verification is pending.
+   Species-specific flight and breach eligibility, approach and recovery transitions,
+   owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
    Cindervane, Raevyx, Volitans, and Ignivorus. Each left the solid platform,
    hit its elevated attacker, and returned to native ground contact after the attacker died.
@@ -1277,7 +1293,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    starting its assessment while a stone wall blocked sight of the player.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
-   exact rescue activation and acceleration. Projectile sensing falls back to the native entity age
+   rescue activation edge cases. Rescue now submits its predicted intercept to the shared
+   braking flight controller and keeps the dragon's momentum on a successful catch.
+   Projectile sensing falls back to the native entity age
    and previous position if the combined snapshot is unavailable. Raevyx recognizes a mounted player
    as its combat source even while pursuing the mount. The [perception scenario](../tests/scenarios/p2-senses.txt)
    passed owner-attack acquisition, loss and reacquisition across a wall and invisibility, and
@@ -1296,7 +1314,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Recruited Ivy also placed water during a fall, cleared the water afterward and retained full health.
    The [species scenario](../tests/scenarios/p2-species-details.txt) confirmed that a controlling
    player advances Nulljaw's hunger counter twice as fast as an empty seat.
-   Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
+   The [rider cargo client fixture](../tests/client/pack/saints-dragons-rider-cargo.txt)
+   covers the inventory binding, chest removal and both screen states. Runtime validation is pending.
 6. **Ivy combat and venom** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Native ammunition and friendly-hit ordering are implemented. The
    [venom and friendly attacks scenario](../tests/scenarios/p21-ivy-final.txt) passed
@@ -1321,7 +1340,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    or its mount, using the current body center for the height advantage. Descending intercepts
    keep six blocks of clearance above a known floor. Remaining work includes animated melee targeting,
    exact Raevyx beam alignment,
-   Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
+   Volitans animation/movement arbitration and projectile recognition.
+   Raevyx's beam sight test now permits a collider at the target contact itself while
+   retaining rejection of earlier obstructions (DragonCombatAim.java:201–205).
+   Varasuchus claw terrain damage now passes the dragon and observed block state
+   to the native break operation, preserving drops and respecting block-change vetoes.
+   The Ignivorus bite sweep is available to the ability-box overlay for both AI and mounted attacks.
    Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
    vertical-input smoothing, and landing. Verify the resulting pose on a client.
 8. **Family, sleep and roosts** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
@@ -1336,8 +1360,21 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    in a representative world.
 9. **Camera, effects and animations** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
    Volitans burrow rumble, Raevyx authoritative beam perspective and dive-exit hold, Cindervane banking,
-   equipment echoes, and the beam fast-line emitter are implemented. Remaining work includes exact camera
+   equipment echoes, and the beam fast-line emitter are implemented.
+   Magma Volley now uses the five released trail particle definitions with their
+   flipbook timing, tint, friction and fade. The [fireball trail fixture](../tests/client/pack/saints-dragons-cindervane-fireball-trail.txt)
+   checks actual client particle creation. Runtime verification is pending. Remaining work includes exact camera
    and rig blending, custom effect renderers, held equipment visuals and live client acceptance.
+   Volitans poison orbs now emit both released trail particles using the original
+   textures, half-tick flipbook frames, quadratic fade, growth and 0.94 friction.
+   Asset-free packs retain the vanilla witch and spore fallback. The
+   [poison orb fixture](../tests/client/pack/saints-dragons-volitans-orb-trail.txt)
+   checks both custom particle IDs; live verification is pending.
+   Atroxiia slither, Stegonaut ground slam and Raevyx ground rend now emit
+   the released dragon dust through the companion. Slam and rend select
+   viewers within the released 56/128-block distance of either the dragon or
+   the particle. The existing private particle distance cap can still force
+   a vanilla fallback at the edge of Raevyx's range. Client verification is pending.
    GeckoLib 5 loaded 49 models and 33 animation resources after the Blood Tempest armor was given a
    static clip to represent the release's empty animation file. Its worn appearance still needs a client check.
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
@@ -1354,7 +1391,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     found a wild Cindervane in jagged peaks with released appearance data. The
     [custom spawner scenario](../tests/scenarios/p2ak-saints-dragons-custom-spawners.txt)
     passed for storm Raevyx, lush-cave Stegonaut and underwater Volitans.
-    Crucible transfers still use the host's one-item transaction.
+    The Crucible accepts stack-sized cross-mod insertions and extractions against
+    its eleven physical slots. Stacked insertion tops up matching stacks before
+    filling empty slots, and the whole change shares the managed menu state
+    commit. Native hoppers retain their one-item transfer. Stack-sized transfers
+    still need integrated verification with the [Create chute scenario](../tests/scenarios/p2-crucible-stack-automation.txt).
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts
@@ -1382,7 +1423,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     confirmed the new trade on the same merchant while retaining the released meal offer and excluding
     the trade with an unknown enchantment.
 14. **Diagnostics and fallback models** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199), [#1936](https://github.com/devmogged/moddedMC-rust/issues/1936)).
-    The companion has the brain, path, vision and ability overlays. Validate tracking and teardown in game.
+    Brain, path and vision snapshots expire individually after 40 ticks without
+    an update. Changing worlds clears the snapshots and boxes while keeping
+    the local ability-box toggle. Validate tracking and teardown in game.
     The asset-free Crucible and Nucleus use the existing 26.3 blast furnace and obsidian block models.
     Both model paths were verified in the vanilla client JAR. In the
     [strict client fixture](../tests/client/pack/saints-dragons-fallback-models.txt),

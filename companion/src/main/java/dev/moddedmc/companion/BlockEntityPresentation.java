@@ -144,11 +144,9 @@ public final class BlockEntityPresentation {
                 }
                 return;
             }
-            if (loaded && state.nativeData() != null) {
+            if (loaded) {
                 NativeContainerPresentation.update(level, pos, state.kind(), state.nativeData(),
                         state.marker() != null && state.marker().claimed());
-            } else if (loaded) {
-                NativeContainerPresentation.update(level, pos, state.kind(), null, false);
             }
             if (loaded && state.marker() != null) {
                 MARKERS.put(pos, state.marker());
@@ -266,8 +264,10 @@ public final class BlockEntityPresentation {
         if (insertion == null || !insertion.startsWith("lootr:notice:")) return false;
         var client = Minecraft.getInstance();
         updateLevel(client);
+        String[] notice = insertion.substring("lootr:notice:".length()).split(":", 2);
+        long seconds;
         try {
-            long seconds = Long.parseLong(insertion.substring("lootr:notice:".length()));
+            seconds = Long.parseLong(notice[0]);
             int maximum = Integer.parseInt(visualSettings.getProperty("maximum_notification_delay", "600"));
             if (setting("disable_notifications", false) || (maximum >= 0 && seconds > maximum / 20L)) {
                 return true;
@@ -276,6 +276,7 @@ public final class BlockEntityPresentation {
             return false;
         }
         if (!setting("display_toast", true)) return false;
+        if (notice.length == 2 && LootrNoticeToast.show(client, notice[1], seconds)) return true;
         SystemToast.add(client.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                 Component.literal("Lootr"), text);
         return true;
@@ -287,6 +288,10 @@ public final class BlockEntityPresentation {
 
     private static boolean setting(String key, boolean fallback) {
         return Boolean.parseBoolean(visualSettings.getProperty(key, Boolean.toString(fallback)));
+    }
+
+    static boolean vanillaLootrTextures() {
+        return setting("vanilla_textures", false);
     }
 
     private static void tickOverlays() {

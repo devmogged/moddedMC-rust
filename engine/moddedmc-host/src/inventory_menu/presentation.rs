@@ -47,6 +47,17 @@ pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
     attach: attach_text,
 };
 
+pub static TEXTURED_TABLE: abi::NativeScreenV2 = abi::NativeScreenV2 {
+    v1: abi::NativeScreenV1 {
+        size: size_of::<abi::NativeScreenV2>(),
+        show,
+        update,
+        available,
+        context,
+    },
+    show_textured,
+};
+
 unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
     open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
 }
@@ -65,6 +76,65 @@ pub(super) struct Layout {
     height: u16,
     inventory: [u16; 3],
     slots: Vec<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    texture: Option<Texture>,
+}
+
+#[derive(Serialize)]
+struct Texture {
+    resource: String,
+    width: u16,
+    height: u16,
+    status_y: u16,
+    regions: Vec<[u16; 6]>,
+}
+
+impl Texture {
+    fn decode(raw: &abi::NativeScreenTexture, layout: &Layout) -> Option<Self> {
+        if !(1..=4096).contains(&raw.width)
+            || !(1..=4096).contains(&raw.height)
+            || raw.status_y > layout.height.saturating_sub(9)
+            || !(1..=8).contains(&raw.count)
+            || raw.regions.is_null()
+            || raw.resource.ptr.is_null()
+            || !(1..=200).contains(&raw.resource.len)
+        {
+            return None;
+        }
+        // SAFETY: the mod borrows a bounded UTF-8 resource and the region array for this call.
+        let resource = std::str::from_utf8(unsafe { raw.resource.bytes() }).ok()?;
+        let (_, path) = resource.split_once(':')?;
+        if !path.starts_with("textures/")
+            || !std::path::Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+            || resource.contains("..")
+            || !crate::content_pack::valid_model(resource)
+        {
+            return None;
+        }
+        // SAFETY: the ABI caller provides count initialized regions.
+        let regions = unsafe { std::slice::from_raw_parts(raw.regions, raw.count) }
+            .iter()
+            .map(|r| {
+                let fits = |origin: u16, size: u16, limit: u16| {
+                    size != 0 && origin.checked_add(size).is_some_and(|end| end <= limit)
+                };
+                (fits(r.x, r.width, layout.width)
+                    && fits(r.y, r.height, layout.height)
+                    && fits(r.u, r.width, raw.width)
+                    && fits(r.v, r.height, raw.height))
+                .then_some([r.x, r.y, r.u, r.v, r.width, r.height])
+            })
+            .collect::<Option<_>>()?;
+        Some(Self {
+            resource: resource.to_owned(),
+            width: raw.width,
+            height: raw.height,
+            status_y: raw.status_y,
+            regions,
+        })
+    }
 }
 
 #[derive(Serialize, PartialEq, Eq)]
@@ -124,6 +194,7 @@ impl Layout {
             height: raw.height,
             inventory: raw.inventory,
             slots,
+            texture: None,
         })
     }
 }
@@ -283,14 +354,33 @@ unsafe extern "C" fn show(
     layout: *const NativeScreenLayout,
     status: *const NativeScreenState,
 ) -> u64 {
+    // SAFETY: the caller supplies the same borrowed descriptors.
+    unsafe { show_textured(player, kind, inventory, layout, status, std::ptr::null()) }
+}
+
+unsafe extern "C" fn show_textured(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    layout: *const NativeScreenLayout,
+    status: *const NativeScreenState,
+    texture: *const abi::NativeScreenTexture,
+) -> u64 {
     // SAFETY: the mod borrows the layout and status for this call.
-    let (Some(player), Some(layout), Some(status)) = (
+    let (Some(player), Some(mut layout), Some(status)) = (
         open_player(player),
         unsafe { layout.as_ref() }.and_then(Layout::decode),
         unsafe { status.as_ref() }.and_then(Status::decode),
     ) else {
         return 0;
     };
+    // SAFETY: the optional texture descriptor is borrowed for this call.
+    if let Some(texture) = unsafe { texture.as_ref() } {
+        let Some(texture) = Texture::decode(texture, &layout) else {
+            return 0;
+        };
+        layout.texture = Some(texture);
+    }
     with_view(player, kind, inventory, |menu| {
         let sync_id = menu.sync_id();
         let Some(presentation) = menu.install_presentation(&layout, status) else {
@@ -581,6 +671,49 @@ mod tests {
     }
 
     #[test]
+    fn texture_regions_are_bounded_on_both_surfaces() {
+        let layout = Layout {
+            width: 176,
+            height: 182,
+            inventory: [8, 100, 158],
+            slots: Vec::new(),
+            texture: None,
+        };
+        let mut region = abi::ScreenTextureRegion {
+            x: 0,
+            y: 0,
+            u: 0,
+            v: 0,
+            width: 176,
+            height: 182,
+        };
+        let texture =
+            |resource: &'static [u8], region: &abi::ScreenTextureRegion| abi::NativeScreenTexture {
+                resource: abi::Str::new(resource),
+                width: 256,
+                height: 256,
+                status_y: 17,
+                regions: std::ptr::from_ref(region),
+                count: 1,
+            };
+        let resource = b"example:textures/gui/screen.png";
+        assert!(Texture::decode(&texture(resource, &region), &layout).is_some());
+        region.u = 81;
+        assert!(Texture::decode(&texture(resource, &region), &layout).is_none());
+        region.u = 0;
+        region.x = 1;
+        assert!(Texture::decode(&texture(resource, &region), &layout).is_none());
+        region.x = 0;
+        assert!(
+            Texture::decode(
+                &texture(b"example:textures/../screen.png", &region),
+                &layout
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
     fn input_has_fixed_length_version_and_no_replay() {
         let mut data = vec![VERSION, 2];
         data.extend_from_slice(&42u64.to_be_bytes());
@@ -618,6 +751,7 @@ mod tests {
     #[test]
     fn result_role_requires_native_take_only_slot() {
         let layout = Layout {
+            texture: None,
             width: 176,
             height: 182,
             inventory: [8, 100, 160],

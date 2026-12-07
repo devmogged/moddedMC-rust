@@ -5,7 +5,7 @@ mods target\mods\easy-villagers.mmc
 start
 expect moddedmc: loaded easy-villagers
 cmd forceload add 1020 1020 1032 1032
-wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1020 100 1032 if loaded 1032 100 1020 if loaded 1032 100 1032
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
 cmd setblock 1026 101 1025 easy_villagers:trader

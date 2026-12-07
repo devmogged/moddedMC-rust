@@ -147,6 +147,10 @@ type OutputLimit = fn(OutputQuery<'_>, u32) -> u32;
 static OUTPUT_PAGE: OnceLock<OutputPage> = OnceLock::new();
 static OUTPUT_LIMIT: OnceLock<OutputLimit> = OnceLock::new();
 
+type StackInsert = fn(OutputQuery<'_>, Option<u32>, &[u8], bool) -> u32;
+type StackExtract = fn(OutputQuery<'_>, u32, u32, bool) -> Option<Vec<u8>>;
+static STACK_ACCESS: OnceLock<(StackInsert, StackExtract)> = OnceLock::new();
+
 pub fn require() -> Result<ItemInput, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:item_input v1.
     unsafe {
@@ -266,6 +270,41 @@ impl ItemInput {
         Ok(())
     }
 
+    pub fn require_stack_access(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_stack_access))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEM_INPUT,
+                version: 1,
+            })
+    }
+
+    pub fn register_stack_access(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        insert: StackInsert,
+        extract: StackExtract,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_stack_access))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        STACK_ACCESS
+            .set((insert, extract))
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and the checked extension are live for this call.
+        RegistrationError::from_code(unsafe {
+            ((*api).add_stack_access)(
+                registry.reg,
+                abi::Str::from(block),
+                insert_stack,
+                extract_stack,
+            )
+        })
+    }
+
     /// Register one callback for the listed blocks after adding them to the registry.
     pub fn register(
         self,
@@ -380,6 +419,71 @@ impl ItemInput {
         }
         Ok(())
     }
+}
+
+unsafe extern "C" fn insert_stack(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    face: u8,
+    slot: u32,
+    stack: abi::Str,
+    simulate: bool,
+) -> u32 {
+    let (Some(world), Some((insert, _))) = (World::borrowed(raw), STACK_ACCESS.get()) else {
+        return 0;
+    };
+    // SAFETY: saved stack bytes are borrowed for this call.
+    let stack = unsafe { stack.bytes() };
+    catch_unwind(|| {
+        insert(
+            OutputQuery {
+                world,
+                position,
+                state,
+                face,
+            },
+            (slot != u32::MAX).then_some(slot),
+            stack,
+            simulate,
+        )
+    })
+    .unwrap_or_default()
+}
+
+unsafe extern "C" fn extract_stack(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    face: u8,
+    slot: u32,
+    amount: u32,
+    simulate: bool,
+    out: abi::Sink,
+) -> bool {
+    let (Some(world), Some((_, extract))) = (World::borrowed(raw), STACK_ACCESS.get()) else {
+        return false;
+    };
+    let Some(stack) = catch_unwind(|| {
+        extract(
+            OutputQuery {
+                world,
+                position,
+                state,
+                face,
+            },
+            slot,
+            amount,
+            simulate,
+        )
+    })
+    .ok()
+    .flatten() else {
+        return false;
+    };
+    // SAFETY: the host consumes the stack synchronously.
+    unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
+    true
 }
 
 unsafe extern "C" fn output_page(
@@ -545,7 +649,8 @@ mod tests {
             std::mem::offset_of!(abi::ItemInputV1, add_hopper_entity_output),
             48
         );
-        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 56);
+        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_stack_access), 56);
+        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 64);
         let old = ItemInput(InterfacePrefix {
             ptr: std::ptr::null(),
             size: 16,

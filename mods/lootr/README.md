@@ -237,7 +237,8 @@ The release names `perform_refresh_while_ticking`,
 `start_refresh_while_ticking`, and their decay equivalents are accepted
 alongside the original port keys. `randomise_seed` in this file overrides
 `randomise_seed.txt`; `pinned_team_resolver` accepts the built-in
-`minecraft:vanilla_default` resolver or the default selector.
+`minecraft:vanilla_default` resolver, a registered native provider's ID,
+or the default selector.
 
 The new source path supports opt-in no-drop decay with
 `replace_when_decayed=true` and requires the host's
@@ -577,7 +578,15 @@ and exact inventory preimage before committing. Concurrent viewers of the
 same claim share one host inventory and receive slot changes on the next
 screen sync. The team-viewers scenario checks simultaneous viewing and
 invalidation when a player leaves the team and passed on the integrated server.
-Support for third-party team resolvers remains open.
+Native add-ons may register third-party team resolvers through
+`moddedmc_api::services::lootr_team` (declare a dependency on `lootr`).
+Set `pinned_team_resolver` to the resolver's resource ID, or leave it
+empty to select by priority. The default scoreboard resolver has priority
+-1000. A missing pin logs a warning and uses priority selection. A
+resolver that declines a player denies access rather than changing
+the claim owner. Resolver selection freezes on first use. The selection
+logic has a unit regression; an independent add-on integration run is
+tracked separately.
 
 ### Comparator configuration (2026-12-02)
 
@@ -665,14 +674,17 @@ generic custom criterion interface. The mod registers the release's native
 on the first new award, and fires the exact score
 criterion after each new successful private claim. The released 10, 25,
 50 and 100-container milestones can therefore work across normal restarts.
-Existing claims do not contribute retroactively. The count is saved
-independently of inventory and advancement progress, so an interrupted
-first open can miss an increment. The counter is stored by resource ID in
-native player data. With the companion, Statistics ? General displays it as
+Existing claims do not contribute retroactively. A new claim records the
+absolute progression target and criterion bits in the same durable shard
+decision as the claim. Projection into native player statistics and
+advancements follows that decision and is replayed on login if interrupted.
+The counter is stored by resource ID in native player data. With the companion,
+Statistics > General displays it as
 **Containers and entities looted**.
 Native advancement completion events fire the released `lootr:advancement`
 criterion with the completed resource ID, including chained milestones.
-Triggers for unsupported container types are not yet wired. Original
+Block and entity container triggers cover the registered chest, barrel,
+shulker, pot, brushable, minecart and frame variants. Original
 background artwork is not included.
 
 ### Centennial Trophy
@@ -711,8 +723,9 @@ the inventory.
 open statistic and the released name-only vanilla shulker drop. The companion
 renders the vanilla animated lid. The server pushes entities along the opening
 lid's swept volume over ten ticks. The port uses the generic chest menu and
-the closed collision shape. The shulker scenario verified the push and
-independent private claims across restart.
+an animated collision shape that expands into the lid's swept volume.
+The shulker scenario verified the push, item support on the extended lid,
+release on closing and independent private claims across restart.
 
 ### Explicit loot container creation
 
@@ -834,12 +847,19 @@ table prefixes.
 9. **Companion.** The Java presentation captures showed the chest, changed
    claim marker, pot decoration, half-height claimed pot and sideways
    shulker lid. The server scenario recorded the opening lid pushing a pig.
-   The port uses vanilla geometry and textures with claim particles.
+   The art-free package uses vanilla geometry with independently authored
+   gold/gray claim coloring for chests, barrels and shulkers, plus claim
+   particles. The optional authorized release-art package uses the original
+   unopened and opened chest, shulker, barrel and archaeology textures,
+   the separate broken-pot model and notification sprites.
+   Barrels use the native open model and opener-count sound transitions.
    The shulker registers the full reach of its moving lid so movement
    searches can find it from beyond the anchor block.
    The resource pack includes 42 advancement title and description strings.
    The client announced **'X' Marks the Spot** when the first chest opened.
-   Release-style skins and two-client visual acceptance remain open.
+   Original artwork is staged from the release JAR only during authorized
+   packaging. No original binary artwork is committed. Two-client visual
+   acceptance of the release-art package must be checked in-game.
 
 The scenario package after the entity-tag fix had SHA-256
 `669d2ee4da23b9b9f4a2f907ffda62b96ae9d4741b489c8ab0578327e524116f`.
@@ -858,12 +878,25 @@ catalog added to the package, SHA-256
 `dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
 The Lootr and SDK tests and the companion suite passed.
 
+#### Authorized release-art packaging
+
+With permission to use Lootr's release assets, run
+`scripts/pack-lootr.ps1 -Authorized -OutDir target/mods`. It stages the
+cached Fabric 1.25.42.124 JAR from `cache/corpus/` into an ignored
+`target/lootr-release-assets.zip`; pass `-ReleaseJar` for a different
+location. The staging script verifies the release ID/version and selects
+only the required PNGs, localization files and generated model descriptors.
+Normal `pack-mod.ps1 -Crate lootr` continues to work without those assets.
+The release JAR does not supply the two textures referenced by its trophy
+model, so the trophy retains the port's authored fallback.
+
 #### Client settings
 
 The companion reads `config/lootr-client.properties` when entering a world.
 `unopened_particles`, `refresh_particles`, `decay_particles` and
 `display_toast` default to `true`. `disable_notifications` and
-`vanilla_textures` default to `false`. The latter suppresses the
+`vanilla_textures` default to `false`. The latter restores uncolored
+vanilla chest, barrel and shulker appearances and suppresses the
 claimed marker particle. `maximum_notification_delay` defaults to 600
 ticks and accepts `-1` for unlimited. Brush previews use vanilla block
 stages and the encoded item stack. An item stack larger than 1800

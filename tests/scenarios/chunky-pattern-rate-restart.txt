@@ -1,6 +1,6 @@
 # Use the same dimension and seed as the worldgen restart fixture.
 mods target/mods/port-chunky.mmc
-datapack mods/chunky/tests/datapack-worldgen chunky-worldgen
+datapack tests/scenarios/chunky-fixtures/worldgen chunky-worldgen
 start
 expect moddedmc: loaded port-chunky
 cmd datapack enable "file/chunky-worldgen" last

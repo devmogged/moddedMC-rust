@@ -301,6 +301,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     harvest_beehive,
     noise_column_top,
     generation_seed,
+    surface_map_colors,
+    replace_for_entity,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1166,6 +1168,55 @@ unsafe extern "C" fn lightning_interact(
     changed
 }
 
+unsafe extern "C" fn replace_for_entity(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    expected: u32,
+    next: u32,
+    allow_same_block: bool,
+) -> bool {
+    // SAFETY: the world and source are borrowed only for this call.
+    let (Some(borrowed), Some(source)) = (unsafe { (world(raw), entity(source)) }) else {
+        return false;
+    };
+    let source_entity = source.get_entity();
+    let world = source_entity.world.load_full();
+    if source.get_player().is_some()
+        || source_entity.is_removed()
+        || !ptr::eq(borrowed, world.as_ref())
+    {
+        return false;
+    }
+    let (Some(expected), Some(next)) = (
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(next),
+    ) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let state = BlockState::from_id(expected);
+    if expected == next
+        || state.has_block_entity()
+        || !(state.replaceable()
+            || allow_same_block && expected.to_block().id == next.to_block().id)
+        || world.get_block_state_id_if_loaded(&pos) != Some(expected)
+        || !pumpkin_core::block::registry::entity_block_placement_allowed(
+            &world,
+            Some(source),
+            pos,
+            next,
+        )
+    {
+        return false;
+    }
+    world
+        .set_block_state_if(&pos, next, BlockFlags::NOTIFY_ALL, |current| {
+            current == expected
+        })
+        .is_some()
+}
+
 unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next: u32) -> bool {
     // SAFETY: the callback borrows the world for this call.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
@@ -1627,6 +1678,49 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     }
     // Pumpkin keeps the top block's y; vanilla answers the free y above it.
     world.get_heightmap_height(kind, x, z) + 1
+}
+
+unsafe extern "C" fn surface_map_colors(
+    raw: WorldRef,
+    columns: *const [i32; 2],
+    colors: *mut i32,
+    count: usize,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if count > abi::MAX_SURFACE_MAP_COLORS || columns.is_null() || colors.is_null() {
+        return false;
+    }
+    // SAFETY: the ABI caller supplies disjoint buffers covering count elements.
+    let (columns, colors) = unsafe {
+        (
+            std::slice::from_raw_parts(columns, count),
+            std::slice::from_raw_parts_mut(colors, count),
+        )
+    };
+    for (&[x, z], color) in columns.iter().zip(colors) {
+        *color = -1;
+        if !(-30_000_000..30_000_000).contains(&x)
+            || !(-30_000_000..30_000_000).contains(&z)
+            || !world
+                .level
+                .loaded_chunks
+                .contains_key(&BlockPos::new(x, 0, z).chunk_position())
+        {
+            continue;
+        }
+        let y = world.get_top_block(Vector2::new(x, z));
+        if let Some(state) = world.get_block_state_id_if_loaded(&BlockPos::new(x, y, z)) {
+            let id = pumpkin_data::content::state_map_color(state)
+                .unwrap_or_else(|| state.to_block().map_color);
+            if let Some(map_color) = MapColor::from_id(id).filter(|color| color.id != 0) {
+                *color = map_color.col as i32;
+            }
+        }
+    }
+    true
 }
 
 // At most one outstanding locator chunk fetch across the host. A timed-out
@@ -2156,6 +2250,7 @@ pub struct Registration {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
+    item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     scheduled_tick: Option<ScheduledBlockCallbacks>,
@@ -2324,6 +2419,7 @@ struct RuntimeBlock {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
+    item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
     land: Option<abi::BlockLandFn>,
@@ -2910,6 +3006,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output: None,
         item_output_candidates: None,
         item_output_view: None,
+        item_stack_access: None,
         physics: None,
         sound_profile: None,
         landing_damage_multiplier: None,
@@ -3055,6 +3152,30 @@ unsafe extern "C" fn add_item_output_view(
     code::OK
 }
 
+unsafe extern "C" fn add_stack_access(
+    reg: Reg,
+    block: Str,
+    insert: abi::ContentStackInsertFn,
+    extract: abi::ContentStackExtractFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and block id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output_view.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_stack_access.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_stack_access = Some((insert, extract));
+    code::OK
+}
+
 unsafe extern "C" fn add_hopper_transfer(
     reg: Reg,
     block: Str,
@@ -3181,6 +3302,7 @@ pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     add_output_view: add_item_output_view,
     add_hopper_transfer,
     add_hopper_entity_output,
+    add_stack_access,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -3194,7 +3316,7 @@ unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _
     }
 }
 
-unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
+pub unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
     // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
     unsafe { *ctx.cast::<Option<ItemStack>>() = crate::stacks::read_stack(stack) };
 }
@@ -6821,6 +6943,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
+                item_stack_access: block.item_stack_access,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
                 land: block.land,
@@ -7519,6 +7642,12 @@ pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
 
 pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
     runtime_block(block.id)?.item_output_view
+}
+
+pub fn item_stack_access(
+    block: &Block,
+) -> Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)> {
+    runtime_block(block.id)?.item_stack_access
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -12599,6 +12728,28 @@ mod tests {
                 Some(state)
             );
         }
+        let place = |x, expected: BlockStateId, next: BlockStateId| {
+            // SAFETY: the entity and world handles outlive each synchronous write.
+            unsafe {
+                super::replace_for_entity(
+                    raw,
+                    ptr::from_ref(&source).cast(),
+                    Pos { x, y: 64, z: 8 },
+                    expected.as_u32(),
+                    next.as_u32(),
+                    false,
+                )
+            }
+        };
+        assert!(!place(8, stone, BlockStateId::AIR));
+        assert!(place(10, BlockStateId::AIR, stone));
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&super::block_pos(Pos { x: 10, y: 64, z: 8 })),
+            Some(stone)
+        );
+        assert!(!place(10, BlockStateId::AIR, Block::GLASS.default_state.id));
+        assert!(!place(30, BlockStateId::AIR, stone));
+
         drop(actor);
         server.shutdown().await;
         drop(world);
@@ -13528,6 +13679,7 @@ mod tests {
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
+            item_stack_access: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,
@@ -13908,6 +14060,7 @@ mod tests {
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
+            item_stack_access: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,

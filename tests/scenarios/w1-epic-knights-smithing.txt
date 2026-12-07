@@ -2,30 +2,45 @@
 # Exercise a source smithing transform with a conventional tag ingredient.
 mods target\mods\epic-knights.mmc
 start
-botstart smith
-wait 3
-expect \[bot\] joined as smith
-cmd tp smith 1025.5 101 1023.5
-wait 3
+cmd forceload add 1020 1020 1031 1030
+await-cmd 30 Test passed && execute if loaded 1020 100 1020 if loaded 1031 100 1030
 cmd fill 1020 100 1020 1031 105 1030 minecraft:air
 cmd fill 1020 100 1020 1031 100 1030 minecraft:quartz_block
 cmd setblock 1025 100 1025 minecraft:smithing_table
-cmd item replace entity smith hotbar.0 with magistuarmory:gilding_template
-cmd item replace entity smith hotbar.1 with magistuarmory:knight_boots
-cmd item replace entity smith hotbar.2 with minecraft:gold_ingot
-wait 1
+await-cmd 8 Test passed && execute if block 1025 100 1025 minecraft:smithing_table
+botstart smith
+await 30 \[bot\] joined as smith
+cmd tp smith 1025.5 101 1023.5
+await-cmd 8 following entity data: 1023\.5d$ && data get entity smith Pos[2]
+cmd item replace entity smith hotbar.1 with magistuarmory:gilding_template
+cmd item replace entity smith hotbar.2 with magistuarmory:knight_boots
+cmd item replace entity smith hotbar.3 with minecraft:gold_ingot
+await-cmd 12 following entity data: "magistuarmory:gilding_template"$ && data get entity smith Inventory[{Slot:1b}].id
+await-cmd 12 following entity data: "magistuarmory:knight_boots"$ && data get entity smith Inventory[{Slot:2b}].id
+await-cmd 12 following entity data: "minecraft:gold_ingot"$ && data get entity smith Inventory[{Slot:3b}].id
 bot use 1025 100 1025
-wait 1
-bot inventory-click 31 shift-left
+cmd tick sprint 10t
+await 15 \[bot\].*commands.tick.sprint.report
+bot expect slot 32 minecraft:paper 1
 bot inventory-click 32 shift-left
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+bot expect slot 0 minecraft:paper 1
 bot inventory-click 33 shift-left
-wait 1
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+bot expect slot 1 minecraft:iron_boots 1
+bot inventory-click 34 shift-left
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+bot expect slot 2 minecraft:gold_ingot 1
+bot expect slot 3 minecraft:iron_boots 1
 bot inventory-click 3 shift-left
-wait 1
+await-cmd 12 Found 1 matching item && clear smith magistuarmory:ceremonial_boots 0
+cmd tick sprint 5t
+await 15 \[bot\].*commands.tick.sprint.report
+bot expect slot 3 minecraft:air 0
 bot inventory-close
-cmd clear smith magistuarmory:ceremonial_boots 0
-wait 1
-expect Found 1 matching item
 cmd clear smith magistuarmory:gilding_template 0
 wait 1
 expect No items were found on player smith

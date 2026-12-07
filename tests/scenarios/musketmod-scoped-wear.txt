@@ -1,15 +1,16 @@
 # Source scoped musket costs two durability per melee hit and mined block.
 mods target\mods\musketmod.mmc
 start
-botstart scope
-wait 3
-cmd gamemode survival scope
-cmd tp scope 1025.5 105 1025.5 0 0
+cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1025 1025
-wait 2
+await-cmd 45 ^Test passed$ && execute if loaded 1025 105 1027
 cmd fill 1024 104 1024 1028 104 1032 minecraft:stone
 cmd fill 1024 105 1024 1028 107 1032 minecraft:air
+botstart scope
+await 30 \[bot\] joined as scope
+cmd gamemode survival scope
 cmd tp scope 1025.5 105 1025.5 0 0
+await 15 \[bot\] teleported to
 cmd item replace entity scope hotbar.0 with musketmod:musket_with_scope
 bot hotbar 0
 cmd summon minecraft:cow 1025.5 105 1027.5 {NoAI:1b,Silent:1b,Tags:["scope_target"]}
@@ -21,8 +22,9 @@ cmd kill @e[tag=scope_target]
 cmd setblock 1025 105 1027 minecraft:dirt
 bot look 0 0
 bot dig start 1025 105 1027 north
-wait 1
+wait 4
 bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1027 minecraft:air
 await-cmd 5 following entity data: 4$ && data get entity scope Inventory[{Slot:0b}].components."minecraft:damage"
 reject (?i)panic|panicked|\[bot\] error
 bot quit

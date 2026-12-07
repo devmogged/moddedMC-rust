@@ -232,8 +232,7 @@ fn fireball_trail_sample(
     at[1] += 0.49;
     let mut velocity = std::array::from_fn(|i| motion[i] * 0.12 + offset[i] * 0.10);
     velocity[1] += 0.025;
-    // shortcut: vanilla particles stand in for the five custom trail sprites
-    // until the companion supports pack-defined moving particles.
+    // Fallback particles allow asset-free packs to show the same trail geometry.
     let particle = match index {
         0 => "minecraft:flame",
         1 => "minecraft:crit",
@@ -364,7 +363,18 @@ impl Fireball {
                     });
                     let (particle, at, velocity) =
                         fireball_trail_sample(position, self.motion, index, random);
-                    effects.particles(world, particle, at, velocity, 1.0, 0);
+                    let released = match index {
+                        0 => "saintsdragons:cindervane_fire_trail",
+                        1 => "saintsdragons:cindervane_spec_trail",
+                        5 => "saintsdragons:cindervane_more_spec_trail",
+                        6 => "saintsdragons:cindervane_dark_fire_trail",
+                        _ => "saintsdragons:cindervane_better_fire_trail",
+                    };
+                    if !cfg!(feature = "original-assets")
+                        || !effects.custom_particles(world, released, at, velocity, 1.0, 0, 32.0)
+                    {
+                        effects.particles(world, particle, at, velocity, 1.0, 0);
+                    }
                 }
             }
         }

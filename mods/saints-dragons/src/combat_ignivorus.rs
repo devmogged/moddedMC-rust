@@ -122,6 +122,7 @@ struct State {
     releasing: bool,
     fireball_alignment_ticks: i32,
     fireball_aligned_ticks: i32,
+    fireball_needs_alignment: bool,
     fireball_lost_ticks: i32,
     fireball_air: bool,
     air_cadence_ready: i64,
@@ -2263,6 +2264,7 @@ fn begin_ai_attack(
         s.releasing = false;
         s.fireball_alignment_ticks = 0;
         s.fireball_aligned_ticks = 0;
+        s.fireball_needs_alignment = false;
         s.fireball_lost_ticks = 0;
         s.fireball_air = !view.on_ground;
         s.fireball_direction = None;
@@ -2379,17 +2381,20 @@ fn tick_attack(
                 .get()
                 .and_then(|ai| ai.target(mob))
                 .or_else(|| (s.rider.is_none() && s.target >= 0).then_some(s.target));
+            let sweep = mob.body().map(|body| {
+                let body_forward = forward(view.body_yaw);
+                let origin = add(
+                    add(at, [0.0, (body.max[1] - body.min[1]) * 0.52, 0.0]),
+                    scale(body_forward, (body.max[0] - body.min[0]) * 0.35 + 5.0),
+                );
+                let end = add(origin, scale(body_forward, range));
+                let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
+                let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+                crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
+                (origin, min, max)
+            });
             let targets = bite_targets(s.rider.is_some(), ai_target, || {
-                if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
-                    let body_forward = forward(view.body_yaw);
-                    let origin = add(
-                        add(at, [0.0, (body.max[1] - body.min[1]) * 0.52, 0.0]),
-                        scale(body_forward, (body.max[0] - body.min[0]) * 0.35 + 5.0),
-                    );
-                    let end = add(origin, scale(body_forward, range));
-                    let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
-                    let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
-                    crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
+                if let (Some((origin, min, max)), Some(entities)) = (sweep, ENTITIES.get()) {
                     // The release visits targets nearest the attack origin first,
                     // measuring to the closest point of each target's bounding box.
                     let mut targets = Vec::new();
@@ -2808,6 +2813,7 @@ fn advance_ai_fireball(
             .as_ref()
             .is_some_and(|wanted| fireball_aligned(direction, wanted.direction));
     }
+    s.fireball_needs_alignment = solution.is_some() && !aligned;
     s.fireball_aligned_ticks = if aligned {
         s.fireball_aligned_ticks + 1
     } else {

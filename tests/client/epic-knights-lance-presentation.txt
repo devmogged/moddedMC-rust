@@ -15,8 +15,9 @@ cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_chivalrylanc
 client assert_item_context {"slot":"hand","item":"magistuarmory:iron_chivalrylance","context":"gui","expected":"magistuarmory:iron_chivalrylance","different":"minecraft:iron_sword"}
 client screenshot {"name":"lance-lowered"}
 client-step 8 use {"ticks":1}
-cmd data get entity TestClient SelectedItem.components."minecraft:custom_model_data".flags[0]
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_model_data".flags[0]
 expect following entity data: 1b$
 client screenshot {"name":"lance-raised"}
 client assert_no_render_errors
+client disconnect
 stop

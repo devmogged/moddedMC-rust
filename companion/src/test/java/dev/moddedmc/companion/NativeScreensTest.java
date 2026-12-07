@@ -31,6 +31,17 @@ final class NativeScreensTest {
         assertNull(packet(1, 1, OPEN.replace("\"menu\":4", "\"menu\":0")));
     }
 
+    @Test void validatesOptionalTextureRegions() {
+        var textured = OPEN.replace("\"slots\":", """
+            "texture":{"resource":"sample:textures/gui/menu.png","width":256,"height":256,
+                       "regions":[[0,0,0,0,176,182]]},"slots":
+            """);
+        assertTrue(packet(1, 1, textured).layout().valid(18));
+        assertFalse(packet(1, 1, textured.replace("0,0,0,0,176,182", "0,0,90,0,176,182")).layout().valid(18));
+        assertFalse(packet(1, 1, textured.replace("0,0,0,0,176,182", "1,0,0,0,176,182")).layout().valid(18));
+        assertFalse(packet(1, 1, textured.replace("gui/menu.png", "../menu.png")).layout().valid(18));
+    }
+
     @Test void validatesSlotBoundsAndRejectsDuplicatePositionsAndUnknownControls() {
         assertFalse(packet(1, 1, OPEN.replace("\"index\":1", "\"index\":0")).layout().valid(18));
         assertFalse(packet(1, 1, OPEN.replace("\"x\":70", "\"x\":-1")).layout().valid(18));

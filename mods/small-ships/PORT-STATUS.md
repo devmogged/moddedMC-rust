@@ -1598,4 +1598,4 @@ require a host-level durable removal record.
 
 ### Hold and cannon display
 
-Cargo holds advertise their managed layouts to the companion. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons. Check the line from both roles, dismount while it is visible, and verify that ordinary cargo transfers still round-trip. The original ammunition picker, cannon view and heraldry rendering still have open parity work.
+Cargo holds and the ground cannon advertise managed layouts with the corresponding release texture loaded from an authorized local Small Ships JAR. The cannon retains its existing single writable ammunition slot; the other eight are display-only. Missing artwork falls back to the generic managed screen. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons. Check the line from both roles, dismount while it is visible, and verify that ordinary cargo transfers still round-trip. The original ammunition picker, additional cannon inventory mechanics, ship sidebar and heraldry rendering still have open parity work.

@@ -18,10 +18,6 @@ try {
     }
     $assetZip = [IO.Compression.ZipFile]::Open($staged, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-            $assetZip, "$PSScriptRoot/../mods/easy-villagers/pack/screens.json",
-            'assets/easy_villagers/moddedmc/screens.json'
-        ) | Out-Null
         foreach ($name in 'arrow_button', 'auto_trader', 'auto_trader_arrows', 'input_output', 'output', 'villager_inventory') {
             $path = "assets/easy_villagers/textures/gui/container/$name.png"
             $source = $jarZip.GetEntry($path)

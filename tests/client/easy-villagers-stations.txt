@@ -48,6 +48,7 @@ cmd clear TestClient easy_villagers:villager 0
 expect Found 1 matching item
 client look_at {"pos":[2.5,150.5,0.5]}
 client use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.villager.celebrate"}
 client wait_ticks {"ticks":5}
 client use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}

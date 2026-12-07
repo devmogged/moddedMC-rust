@@ -2812,7 +2812,6 @@ fn claw_breakable(selector: &str, hardness: f32) -> bool {
 }
 
 /// VarasuchusClawAbility.breakBlocksInPath.
-// shortcut: destroyBlock's causing-entity argument is unavailable.
 fn claw_blocks(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if !crate::config::gameplay("dragonGriefingEnabled")
         || !MOBS
@@ -2861,7 +2860,7 @@ fn claw_blocks(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                         .destroy_speed(pos)
                         .is_some_and(|h| claw_breakable(&selector, h))
                 {
-                    world.destroy(pos, true);
+                    world.break_block_as_entity(mob, pos, state[0], true);
                 }
             }
         }

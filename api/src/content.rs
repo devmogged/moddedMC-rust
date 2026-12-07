@@ -663,6 +663,7 @@ pub enum WorldExtension {
     /// `signal` and `update_neighbors`.
     Signal,
     CompareState,
+    ReplaceForEntity,
     LightningInteraction,
     BlockSolid,
     MonsterSpawnDark,
@@ -842,6 +843,10 @@ impl WorldExtension {
             Self::Signal => (
                 std::mem::offset_of!(abi::BlockWorldV1, update_neighbors),
                 "moddedmc:block_world.update_neighbors",
+            ),
+            Self::ReplaceForEntity => (
+                std::mem::offset_of!(abi::BlockWorldV1, replace_for_entity),
+                "moddedmc:block_world.replace_for_entity",
             ),
             Self::CompareState => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_state),
@@ -2576,6 +2581,36 @@ impl World<'_> {
         }
     }
 
+    /// Replace an exact loaded cell after non-player block placement admission.
+    /// The cell must be replaceable, or of the same block type with
+    /// `allow_same_block` enabled. Uses native neighbor updates.
+    pub fn replace_for_entity(
+        self,
+        source: crate::entities::Entity<'_>,
+        pos: Pos,
+        expected: u32,
+        next: u32,
+        allow_same_block: bool,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, replace_for_entity))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size-checked and both handles are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).replace_for_entity).read())(
+                self.raw,
+                source.raw(),
+                pos,
+                expected,
+                next,
+                allow_same_block,
+            )
+        }
+    }
+
     /// Change properties without replacing the block entity or overwriting a changed block.
     pub fn compare_state(self, pos: Pos, expected: u32, next: u32) -> bool {
         WorldExtension::CompareState.available(self.api)
@@ -3880,6 +3915,28 @@ impl World<'_> {
         // SAFETY: the field is size-checked and the world is borrowed for the call.
         let rgb = unsafe { ((&raw const (*api).biome_water_color).read())(self.raw, pos) };
         u32::try_from(rgb).ok().filter(|rgb| *rgb <= 0xff_ffff)
+    }
+
+    /// Sample loaded columns in input order without loading or generating chunks.
+    /// Each color is packed 0xRRGGBB. Unavailable and transparent columns are -1.
+    pub fn surface_map_colors(self, columns: &[[i32; 2]]) -> Option<Vec<i32>> {
+        if columns.len() > abi::MAX_SURFACE_MAP_COLORS {
+            return None;
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, surface_map_colors))?;
+        let mut colors = vec![-1; columns.len()];
+        // SAFETY: the field is size-checked and both buffers cover the given count.
+        unsafe {
+            ((&raw const (*api).surface_map_colors).read())(
+                self.raw,
+                columns.as_ptr(),
+                colors.as_mut_ptr(),
+                columns.len(),
+            )
+        }
+        .then_some(colors)
     }
 
     /// Vanilla `Level.getHeight` for an [`abi::heightmap`] type; `None` when unloaded.

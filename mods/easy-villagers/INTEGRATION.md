@@ -45,6 +45,41 @@
    the served resource pack, and the host regression
    `namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
 
+### Round 3 continuation (2026-12-07)
+
+Merged main at `77465b068` and aligned the existing Pumpkin checkout to the
+merged gitlink `52929e123`. The ABI index and Git whitespace checks passed.
+The integrated build was requested through the machine-wide build-slot
+wrapper with Cargo limited to one job. Both feature slots remained occupied
+beyond the handoff's acquisition limit, so the queued request was stopped
+before Cargo started. No new server, mod package, or runtime acceptance
+result is claimed for this tree. The older diagnostic binary is not a
+substitute for the merged server.
+
+Both client fixtures now assert the villager celebration sound immediately
+after resident installation. The merchant fixture also opens an untraded
+novice's deliberately non-native offer, clicks the original-art cycle
+button, retrieves and releases the villager, and checks that native offers
+replaced the old offer while the player's inventory was unchanged. These
+are authored assertions awaiting a graphical run, not accepted results.
+The six verification items above remain open, including the sound-volume
+catalog host regression, exact-package survival and crash runs, graphical
+inspection, and the rebindable merchant key and sound-volume behavior.
+
+### Built packages and local checks
+
+Source `165ee6436`, Pumpkin `1ecc24f85`, Easy Villagers release
+`1.1.49+26.3`. Clippy with all targets, all features and warnings denied,
+96 mod tests, 137 companion tests, formatting and the ABI index check
+passed. Both packages contain seven recipes and the source sound volume
+catalog. The optional package contains six textures that match the release
+JAR byte for byte and the port's screen catalog.
+
+| Windows package | SHA-256 |
+| --- | --- |
+| Default | `1064af2ea589cb73ab1519d2fb9457b66904225d472c39f4dcea9bddc5b21a44` |
+| Original screen art | `a07a0047e07665b65c9bcc018470e360ba417d718e2ef21f91a361b082ecea5f` |
+
 ### Original screen pack
 
 Use the Easy Villagers **1.1.49+26.3 NeoForge release JAR** with
@@ -222,6 +257,10 @@ re-establish force-load before any block probes. This prevents false failures
 from unloaded regions or entity readiness races. The `utility-multiplayer-crash`
 fixture saves both deposits first, forcibly kills its server, then checks the
 persisted contents and their one-shot withdrawal after restart.
+
+Fixtures that used a two-second startup delay before their first `fill` now
+wait for all four chunks to load. A focused console run confirmed that the
+readiness condition completed before the 169-block setup fill.
 
 ## Generic host gaps for prime
 
@@ -438,3 +477,5 @@ Creative destruction and replacements that request no loot produce no drops.
 ### Managed station screens
 
 With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.
+
+The Auto Trader and utility banks offer their release layouts through the ordinary resource pack. The layout includes the live offer preview, exhausted-offer overlay and arrow buttons. The villager inventory viewer uses the release inventory layout. Texture files are resolved from the authorized local 1.1.49+26.3 JAR; optional layout titles retain the normal inventory title when the art is absent. The managed callbacks remain the authority for inputs, take-only results and offer selection.

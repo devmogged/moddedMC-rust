@@ -1009,6 +1009,13 @@ pub fn require_archive_slot_transfer() -> Result<ArchiveSlotTransfer, InterfaceU
     unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 2) }.map(ArchiveSlotTransfer)
 }
 
+/// Require an archive slot transfer that can checkpoint native ticking inventories.
+pub fn require_ticking_archive_slot_transfer() -> Result<ArchiveSlotTransfer, InterfaceUnavailable>
+{
+    // SAFETY: v3 has the exact v2 layout and adds ticking inventory admission.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 3) }.map(ArchiveSlotTransfer)
+}
+
 impl ArchiveSlotTransfer {
     pub fn checkpointable(self, container: &Container<'_>, slot: u32) -> bool {
         // SAFETY: the world handle is borrowed for the call.

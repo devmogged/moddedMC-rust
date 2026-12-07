@@ -161,6 +161,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     spawn_pool_weight,
     native_angry,
     update_native_pet,
+    remember_attacker,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1459,6 +1460,22 @@ unsafe extern "C" fn last_hurt_by_mob(raw: EntityRef, timestamp: *mut i64) -> i3
         *out = game_time;
     }
     id
+}
+
+unsafe extern "C" fn remember_attacker(raw: EntityRef, attacker: EntityRef) -> bool {
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(victim), Some(attacker)) = (unsafe { entity(raw) }, unsafe { entity(attacker) })
+    else {
+        return false;
+    };
+    let Some(living) = victim.get_living_entity() else {
+        return false;
+    };
+    if attacker.get_living_entity().is_none() {
+        return false;
+    }
+    living.set_last_hurt_by_mob(Some(attacker));
+    true
 }
 
 unsafe extern "C" fn kill_credit(raw: EntityRef) -> i32 {

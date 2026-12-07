@@ -85,8 +85,8 @@ abstract class MobModelRendererMixin {
         if (((MobModels.Holder) state).moddedmc$mobFrame() != null || !shouldRenderLayers(state)) return;
         if (state instanceof HumanoidRenderState humanoid && model instanceof HumanoidModel<?> armorModel) {
             EquipmentOverlays.humanoid(armorModel, humanoid, pose, collector);
-        } else if (state instanceof HorseRenderState horse && model instanceof HorseModel horseModel) {
-            EquipmentOverlays.horse(horseModel, horse, pose, collector);
+        } else if (state instanceof HorseRenderState horse && model instanceof HorseModel) {
+            EquipmentOverlays.horse(horse, pose, collector);
         }
     }
 

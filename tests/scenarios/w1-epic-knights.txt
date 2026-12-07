@@ -4,13 +4,11 @@ start
 expect registered content item magistuarmory:steel_pike
 expect registered content item magistuarmory:steel_rondache
 botstart tester
-wait 2
+await 30 \[bot\] joined as tester
 cmd recipe give tester magistuarmory:steel_pike
-wait 0.5
-expect Unlocked 1 recipe
+await 8 Unlocked 1 recipe
 cmd recipe give tester magistuarmory:stone_ahlspiess
-wait 0.5
-expect Unlocked 1 recipe
+await 8 Unlocked 1 recipe
 cmd item replace entity tester weapon.mainhand with magistuarmory:steel_pike
 wait 0.5
 cmd attribute tester minecraft:attack_damage get
@@ -38,10 +36,9 @@ cmd attribute tester minecraft:movement_speed get
 wait 0.5
 expect Speed for entity tester is 0\.085
 cmd item replace entity tester weapon.offhand with minecraft:air
-wait 3
-cmd attribute tester minecraft:movement_speed get
-wait 0.5
-expect Speed for entity tester is 0\.100000001
+cmd tick sprint 50t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 12 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
 cmd loot give tester loot magistuarmory:chests/simple_dungeon
 wait 0.5
 bot quit
