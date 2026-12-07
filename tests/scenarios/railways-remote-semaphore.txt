@@ -1,0 +1,65 @@
+# A survival-configured Display Link drives a distant semaphore off its pole.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2445 100 2445 2458 108 2455 minecraft:air
+cmd fill 2445 99 2445 2458 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track
+wait 0.5
+bot use 2448 99 2449
+wait 0.5
+bot use 2454 99 2449
+wait 0.5
+bot use 2448 100 2449
+wait 0.5
+bot use 2454 100 2449
+wait 1
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_signal
+wait 0.5
+bot use 2452 100 2449
+wait 0.5
+bot use 2452 99 2451
+wait 0.5
+cmd trainsignal 2452 100 2451
+expect Train Signal targets 2452 100 2449 Entry Green Powered=false
+cmd setblock 2455 100 2453 create:metal_girder
+cmd setblock 2455 101 2453 railways:semaphore[facing=north,flipped=false,full=false,upside_down=false]
+cmd tp tester 2453.5 100 2454.5
+cmd item replace entity tester weapon.mainhand with create:display_link
+wait 0.5
+bot use 2455 101 2453 north
+wait 0.5
+bot use 2452 100 2451 east
+await-cmd 5 Test passed && execute if block 2453 100 2451 create:display_link
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2453 100 2451 south
+wait 0.5
+bot click-label Train Signal - Distant
+await-cmd 8 following block data: "railways:track_signal_source" && data get block 2453 100 2451 Source.Id
+await-cmd 8 following block data: 1 && data get block 2453 100 2451 TargetLine
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=101.4375,z=2453.9375,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+cmd setblock 2452 100 2452 minecraft:redstone_block
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=101.75,z=2453.875,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/yellow_lamp"}}}]
+bot quit
+stop
+start
+botstart tester
+wait 5
+expect \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=101.75,z=2453.875,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/yellow_lamp"}}}]
+cmd setblock 2452 100 2452 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=101.4375,z=2453.9375,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+# Removing the link must expire the override and restore the isolated arm.
+cmd setblock 2453 100 2451 minecraft:air
+wait 5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=101.5,z=2453.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/red_arm"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

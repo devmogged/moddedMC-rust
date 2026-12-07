@@ -2195,10 +2195,15 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     let Some(base) = (unsafe { entity(raw) }) else {
         return 0;
     };
+    flags_in(base, u32::MAX)
+}
+
+fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
     let entity = base.get_entity();
-    let alive = base
-        .get_living_entity()
-        .map_or_else(|| entity.is_alive(), LivingEntity::is_alive);
+    let alive = mask & (abi::ENTITY_ALIVE | abi::ENTITY_PUSH_IGNORED) != 0
+        && base
+            .get_living_entity()
+            .map_or_else(|| entity.is_alive(), LivingEntity::is_alive);
     let mut flags = 0;
     if alive {
         flags |= abi::ENTITY_ALIVE;
@@ -2226,12 +2231,14 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     if entity.is_in_water() {
         flags |= abi::ENTITY_IN_WATER;
     }
-    if base.on_climbable() {
+    if mask & abi::ENTITY_ON_CLIMBABLE != 0 && base.on_climbable() {
         flags |= abi::ENTITY_ON_CLIMBABLE;
     }
-    if base.get_living_entity().is_some_and(|living| {
-        living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
-    }) {
+    if mask & abi::ENTITY_BLOCKING != 0
+        && base.get_living_entity().is_some_and(|living| {
+            living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
+        })
+    {
         flags |= abi::ENTITY_BLOCKING;
     }
     if base
@@ -2240,10 +2247,10 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     {
         flags |= abi::ENTITY_AGGRESSIVE;
     }
-    if base.is_pushable() {
+    if mask & abi::ENTITY_PUSHABLE != 0 && base.is_pushable() {
         flags |= abi::ENTITY_PUSHABLE;
     }
-    flags
+    flags & mask
 }
 
 pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32 {
@@ -2798,10 +2805,7 @@ pub unsafe extern "C" fn entities_matching(
     let mut count = 0;
     for found in world.get_all_at_box(&BoundingBox::new(min, max)) {
         let id = found.get_entity().entity_id;
-        let base: &dyn EntityBase = found.as_ref();
-        // SAFETY: `base` is live for this call.
-        let excluded = unsafe { flags((&raw const base).cast_mut().cast()) } & exclude != 0;
-        if id == except || excluded {
+        if id == except || (exclude != 0 && flags_in(found.as_ref(), exclude) != 0) {
             continue;
         }
         seen += 1;
