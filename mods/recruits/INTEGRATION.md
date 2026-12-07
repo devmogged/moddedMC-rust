@@ -801,8 +801,14 @@ The focused bed and arrow scenarios passed on the server built from
   saved but `/recruits status` returned zero and no recruit was found.
   The current engine dispatches `save-all flush` to
   `save_all_with_flush(true)` and waits for its result before reporting
-  success. The original immediate-crash scenario is still needed on this
-  branch's build to confirm the recruit and payment both survive.
+  success. Round five's live run of `recruits-recruit-crash-checkpoint.txt`
+  confirmed the recruit, payment and armor survive an immediate crash after
+  the save acknowledgement. Injected crashes before and after the equipment
+  transfer commit preserved the expected ownership of both stacks, including
+  the returned iron chestplate's damage component. The final dismissal still
+  fails: the interaction reports `Cannot dismiss safely at this location`,
+  the recruit remains owned and the original villager is not restored. The
+  dismissal assertions remain in the fixture; the full scenario is not passing.
 
 ### Shield and typed ammunition parity
 
