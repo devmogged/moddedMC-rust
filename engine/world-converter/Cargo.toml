@@ -1,0 +1,19 @@
+[package]
+name = "moddedmc-world-converter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+bytes.workspace = true
+pumpkin-config = { path = "../pumpkin/crates/pumpkin-config", default-features = false }
+pumpkin-nbt.workspace = true
+pumpkin-util.workspace = true
+pumpkin-world.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true
