@@ -1,0 +1,40 @@
+# Check actual client playback for all three release named sounds.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+cmd data merge block 0 150 0 {name:"Shia LaBeouf"}
+cmd setblock 2 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+cmd data merge block 2 150 0 {name:"Joe Biden"}
+cmd setblock 3 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+cmd data merge block 3 150 0 {name:"YUNGNICKYOUNG"}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client assert_sound {"id":"quark:block.potato.do_it","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client look_at {"pos":[2.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 16 use {"ticks":1}
+client assert_sound {"id":"quark:block.potato.soda","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client camera {"pos":[3.5,150,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[3.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,0]}
+client-step 16 use {"ticks":1}
+client assert_sound {"id":"quark:block.potato.yung","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1357,5 +1357,10 @@ are occupied and persists alongside both emeralds and 2240 cobblestone.
 | Minecart journal | `2DFA020894FEDA8C08D3A7407458395E0D4531115C287657B2BCCEFE1EA1D2A2` |
 | Overflow | `53C755D517FD1DC901D6295A9CB5595E94F304920908F5E767F3BD7F919385C6` |
 
-Contributor-only hat eligibility (#2474) and named-sound client acceptance
-remain open. Other Oddities modules and compatibility remain tracked in #2092.
+The isolated Java 26.3 `tiny-potato-sounds.txt` scenario passed all 33 steps,
+including observed playback of the three release named sounds, one occurrence
+each, and no render errors. Report SHA-256:
+`54ACB0888CBDEE3B73D601A1FA74B9F2C4AD1A7025482EA283381868C0129C33`.
+
+Contributor-only hat eligibility (#2474) remains open. Other Oddities modules
+and compatibility remain tracked in #2092.
