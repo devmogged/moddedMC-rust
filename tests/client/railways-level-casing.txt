@@ -16,6 +16,7 @@ cmd data merge block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 4 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 5 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 6 151 5 {RailwaysCasing:"minecraft:oak_slab"}
+cmd fill 3 151 5 6 151 5 create:track[shape=xo,turn=false,waterlogged=false,cased=true]
 cmd data merge block 3 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 4 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 5 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
@@ -23,6 +24,7 @@ cmd data merge block 6 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",Railwa
 client join
 client wait_resource_pack
 client wait_chunks
+cmd gamemode spectator TestClient
 client camera {"pos":[10.5,157.5,8.5],"yaw":180,"pitch":89}
 client-step 30 wait_ticks {"ticks":25}
 cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,0.5f,0.0f]}}]
@@ -51,6 +53,7 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
+cmd gamemode spectator TestClient
 client camera {"pos":[8.5,155,13.5],"yaw":180,"pitch":36}
 client-step 30 wait_ticks {"ticks":25}
 cmd execute if data block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"} if data block 6 151 9 {RailwaysAlternateCasing:1b}

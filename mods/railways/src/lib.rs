@@ -122,7 +122,7 @@ impl Mod for Railways {
         interaction.on_use_block(registry, use_block)?;
         interaction.on_player_will_destroy(registry, player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
-        content.on_tick(registry, tick)?;
+        content.on_tick_with_external_nbt(registry, tick)?;
         content.on_replaced(registry, replaced)?;
         content.on_neighbor_shape(registry, smokestacks::neighbor_shape)?;
         let items = items::require().map_err(unavailable)?;
@@ -276,6 +276,23 @@ fn set_track_properties(
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    // Only casing subscribes to external NBT edits. Preserve the existing
+    // event contract for the other mechanics and the Create service.
+    let casing_events = events;
+    let ordinary;
+    let events = if events
+        .iter()
+        .any(|event| event.reason == content::EXTERNAL_NBT_CHANGED)
+    {
+        ordinary = events
+            .iter()
+            .copied()
+            .filter(|event| event.reason != content::EXTERNAL_NBT_CHANGED)
+            .collect::<Vec<_>>();
+        ordinary.as_slice()
+    } else {
+        events
+    };
     boilers::tick(world, events);
     smokestacks::events(world, events);
     radiator::tick(world, events);
@@ -288,7 +305,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         flywheels.events(world, time, events);
     }
     vertical_connections::tick(world, events);
-    casing::events(world, events);
+    casing::events(world, casing_events);
     copycat::events(world, events);
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);

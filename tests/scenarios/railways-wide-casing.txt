@@ -7,11 +7,12 @@ cmd difficulty peaceful
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
 cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1022 minecraft:stone
 cmd setblock 1025 100 1025 railways:track_create_andesite_wide[shape=cr_o]
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 1025.5 100 1022.5
+cmd tp tester 1025.5 101 1022.5
 await Teleported tester
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1025.5,y=100,z=1025.5,distance=..0.05,nbt={transformation:{translation:[0.0f,0.5f,0.0f]}}]
 cmd item replace entity tester hotbar.0 with minecraft:oak_slab 2
@@ -34,7 +35,10 @@ await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {RailwaysCasing:"minecraft:oak_slab",RailwaysAlternateCasing:0b} if block 1023 100 1023 railways:casing_collision
 botstart tester
 await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1022.5
+await Teleported tester
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1025.5,y=100,z=1025.5,distance=..0.05,nbt={transformation:{translation:[0.0f,1.0f,0.0f]}}]
+cmd item replace entity tester hotbar.1 with minecraft:air
 bot hotbar 1
 bot use 1025 100 1025 north
 await-cmd 10 ^Found no elements matching RailwaysCasing$ && data get block 1025 100 1025 RailwaysCasing

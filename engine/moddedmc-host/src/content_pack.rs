@@ -204,6 +204,7 @@ pub struct StateAssets {
     pub x: i16,
     pub y: i16,
     pub orientation: [f32; 4],
+    /// The carrier allocator moved a complete static model into `rotating_model`.
     pub bounded: bool,
     pub uvlock: bool,
     pub straight_stair_display: bool,
@@ -954,7 +955,10 @@ fn build_pack(
                         orientation,
                         bounded: static_display || assets.bounded,
                         rescaled: pack.half_size_models.contains(display_model),
-                        static_display,
+                        // Exhausted carriers also use a bounded item display for
+                        // the complete static model, even without an oversized
+                        // source model. Its placed carrier is empty as well.
+                        static_display: static_display || assets.bounded,
                         selector: None,
                         body,
                         position_tint,
