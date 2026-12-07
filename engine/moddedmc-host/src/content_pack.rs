@@ -558,7 +558,7 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
 #[cfg(test)]
 mod mesh_tests {
     use super::{Pack, mesh_textures};
-    use std::io::{self, Cursor, Read};
+    use std::io::{self, Read};
     use zip::ZipArchive;
 
     #[test]
