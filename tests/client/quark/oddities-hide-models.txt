@@ -1,7 +1,9 @@
-# Run with config/quark/oddities.json {"enabled":true} and release assets.
+# Supply release assets; opt into Oddities in the isolated server.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
 seed 12345
 area -8 96 -8 9 110 8
 properties gamemode=survival
+properties save-player-data=true
 start
 cmd time set noon
 cmd weather clear
