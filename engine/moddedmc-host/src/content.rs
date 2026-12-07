@@ -3135,8 +3135,17 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 state.rotating_model.str(),
             )
         };
-        let (Some(properties), Some(physical)) = (properties(props), physical(phys)) else {
+        let Some(properties) = properties(props) else {
             return code::INVALID_DEFINITION;
+        };
+        let physical = if let Some(&state) = staging.physical_states.get(phys) {
+            state
+        } else {
+            let Some(state) = physical(phys) else {
+                return code::INVALID_DEFINITION;
+            };
+            staging.physical_states.insert(phys.to_owned(), state);
+            state
         };
         if !content_pack::valid_model(model)
             || !content_pack::valid_model(rotating)
