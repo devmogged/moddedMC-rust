@@ -5800,22 +5800,20 @@ fn read_item_default_patch(
     defaults: Str,
     carrier: &Item,
 ) -> Option<(DefaultComponents, Vec<DataComponent>)> {
-    let stack = crate::stacks::read_stack(defaults)?;
+    let mut stack = crate::stacks::read_stack(defaults)?;
     if stack.item_count != 1 || stack.item != carrier {
         return None;
     }
-    for (index, (id, _)) in stack.patch.iter().enumerate() {
-        if *id == DataComponent::ItemModel
-            || stack.patch[..index]
-                .iter()
-                .any(|(previous, _)| previous == id)
-        {
-            return None;
-        }
-    }
+    // The source NBT compound is unordered. Its defaults also go into the hashed creative catalog.
+    stack.patch.sort_unstable_by_key(|(id, _)| id.to_id());
     let mut components = Vec::new();
     let mut removals = Vec::new();
+    let mut previous = None;
     for (id, value) in stack.patch {
+        if id == DataComponent::ItemModel || previous == Some(id) {
+            return None;
+        }
+        previous = Some(id);
         match value {
             Some(value) => components.push((id, value)),
             None => removals.push(id),
