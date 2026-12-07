@@ -103,6 +103,19 @@ An offline replay of the 9,400 full chunks saved by that Rust run compared secti
 
 The same saved chunks contained 190,322 materialized light arrays, 140,550 of which held one light level throughout. The engine candidate shares those 2,048-byte arrays and gives a section its own copy on mutation. Chunk packets and persistence keep the full light bytes. The memory and tick impact still need a production run.
 
+## Process startup
+
+The production server at `a6fc0a4d27`, engine `317000a59`, had SHA-256 `871b8af743b301a2fe021c4b368117e0d5d8e22fd10036f5196419e7b58e334c`. The timer spans the parent process's launch call to the server readiness line in its output callback. Each pair used a fresh run directory followed by a clean stop and a restart from the same directory. Fresh refers to the directory. The operating system's disk cache was left intact. Each cell is one observation.
+
+| Installed archives | Fresh | Restart | Peak working set, fresh / restart | Raw run |
+| --- | ---: | ---: | ---: | --- |
+| 0 | 59.36 ms | 105.45 ms | 38.1 / 38.3 MB | `moddedmc-20261207-135113-407` |
+| 32 | 132.93 s | 87.34 s | 899.7 / 900.6 MB | `moddedmc-20261207-135119-212` |
+
+Both modded boots registered all 32 staged archives, with 13.15 s and 1.26 s respectively spent loading mods. The two resource ZIPs contained the same 98,995 names in the same order and had identical member timestamps. Only `assets/moddedmc/moddedmc/creative-v1.bin` changed. Of 101 catalog stacks, 34 had reordered components. Comparing components by ID found identical payload bytes, removal sets, stack counts and carrier item IDs. The changed catalog gave the 56.17 MB ZIP a different SHA-1 on restart.
+
+Waystones was excluded from that pair. Running its archive alone against the same executable produced `missing required interface moddedmc:player_pair_slots version 1` and the host rejected it. Raw run `moddedmc-20261207-140554-483`.
+
 ## Matched storage fixture
 
 `perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
