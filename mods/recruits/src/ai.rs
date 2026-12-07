@@ -1491,11 +1491,7 @@ fn vanilla_boat_kind(kind: &str) -> bool {
 // when boarding a protected entity's boat, or disembark when it does.
 // A mounted equine boards and disembarks with its rider still in the saddle.
 fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
-    if state.order != Order::Protect
-        || mob.flags() & ENTITY_ALIVE == 0
-        || state.mission.is_some()
-        || dismount_cooldown_active(mob, state)
-    {
+    if state.order != Order::Protect || mob.flags() & ENTITY_ALIVE == 0 || state.mission.is_some() {
         return None;
     }
     let owner = state.owner?;
@@ -1506,12 +1502,45 @@ fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Re
     };
     let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
     let position = mob.view()?.position;
-    let vehicle = entities.with_entity(world, mobs.by_uuid(world, &protected)?, |target| {
-        (target.flags() & ENTITY_ALIVE != 0
-            && mobs.game_mode(target) != Some(3)
-            && near(position, target.view()?.position, 32.))
-        .then(|| target.vehicle())
-    })??;
+    let (alive, vehicle) =
+        entities.with_entity(world, mobs.by_uuid(world, &protected)?, |target| {
+            let alive = target.flags() & ENTITY_ALIVE != 0;
+            let vehicle = (alive
+                && mobs.game_mode(target) != Some(3)
+                && target
+                    .view()
+                    .is_some_and(|view| near(position, view.position, 32.)))
+            .then(|| target.vehicle());
+            (alive, vehicle)
+        })?;
+    // RecruitProtectEntityGoal.tick clears protection when the observed
+    // target dies. An unloaded or disconnected target is not evidence of death.
+    // Army companions are released by the roster reconciliation path instead.
+    if !alive && state.army_leader.is_none() {
+        let mut next = state.clone();
+        crate::units::set_hold_post(&mut next, position);
+        if !mobs.set_state(mob, &next.encode()) {
+            return None;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        if let Some(id) = mobs.by_uuid(world, &owner) {
+            let name = mob.display_name().unwrap_or_else(|| "Recruit".into());
+            let _ = entities.with_entity(world, id, |player| {
+                mobs.message(
+                    player,
+                    &format!("{name}: The mob under protection has been killed."),
+                    false,
+                )
+            });
+        }
+        return Some(next);
+    }
+    let vehicle = vehicle?;
+    if dismount_cooldown_active(mob, state) {
+        return None;
+    }
     let own_vehicle = mob.vehicle();
     let equine = own_vehicle.filter(|id| {
         entities

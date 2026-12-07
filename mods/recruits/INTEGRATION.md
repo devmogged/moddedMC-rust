@@ -237,6 +237,14 @@ cost is 64 and its initial equipment follows the shieldman table.
   native admitted seat and movement rules rather than a Java addon controller.
   A protected rider entering a non-boat vehicle does not count as disembarking
   on land and therefore does not cause automatic boat dismounting.
+  If a guard observes the protected entity dead while it is loaded, it clears
+  the protection order, holds its current position and notifies the owner.
+  Missing targets remain eligible for protection after reload or reconnect;
+  army companions still use roster reconciliation to release their assignment.
+  `tests/scenarios/recruits-protect-death-and-equine.txt` passed on the rebuilt
+  package: a recruit mounts a native skeleton horse outside the default
+  whitelist, then observes the death of a new protection target and reports
+  it to the owner even during the deliberate-dismount cooldown.
   The live protect-boat scenario verifies boarding the free seat in an occupied
   vanilla boat, automatic disembarking and reboarding, and resumed boarding
   after a server restart.
@@ -451,8 +459,9 @@ The focused bed and arrow scenarios passed on the server built from
   armor, truncated twice movement speed, four for the weapon, ten for an
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
-  saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  saved equipment and class/level speed; native custom modifiers are not
+  reproduced. Earned costs can exceed 1,453 and saturate at the saved u16
+  record's limit. Dismissal of
   standalone recruits now retains the entity, equipment and experience,
   clears ownership, group and active movement, and recalculates the hire
   price using the same saved-state formula. They can be hired again after
@@ -506,8 +515,9 @@ The focused bed and arrow scenarios passed on the server built from
   then journals source retirement and defender or noble publication together.
   Player-created golems keep their native behavior. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
-  Native custom professions, POI/home/meeting memories, and exact entity-tick
-  coverage need host hooks. The pinned
+  Noble conversion inherits native home and meeting-point memories when
+  present; the native replacement transaction releases the old villager's
+  POIs. Custom professions and exact entity-tick coverage remain open. The pinned
   upstream tree contains no recruitment camp structures, loot or generation
   implementation to port; do not invent camp assets. The existing manual
   worksite and noble-trade paths remain available.

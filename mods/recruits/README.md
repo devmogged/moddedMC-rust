@@ -122,8 +122,8 @@ restocks start that cooldown, and sleeping leaves the ten-minute restock
 schedule in place. Trade specialization, stock, level and both countdowns
 persist on restart.
 
-Horsemen and Nomads retain their infantry/ranged fallback behavior; their
-native saddled mounts and mounted attack goals are not yet ported. Nomads
+Horsemen and Nomads use native saddled mounts and mounted movement and
+attack goals, with infantry/ranged fallback behavior while unmounted. Nomads
 are mounted archers in the pinned source, with no separate camp-building goal.
 
 Village conversion runs near loaded players. By default, an adult unemployed
@@ -135,10 +135,10 @@ count reaches `MaxSpawnRecruitsInVillage`, default 1); player-built golems are e
 stay near their spawn, attack monsters and players with sufficiently negative
 nearby villager gossip reputation, and become ordinary recruits if hired.
 Disable these mechanisms separately with `NobleVillagerSpawns` and
-`OverrideIronGolemSpawn` in server.json. Custom profession/POI assignment
-remains unavailable.
-Siege Engineers retain generic recruit behavior until the siege-weapon mod
-and controller integration are available.
+`OverrideIronGolemSpawn` in server.json. Noble conversion inherits the
+villager's native home and meeting point when present; custom profession
+assignment remains unavailable. Siege Engineers use owned catapults and
+ballistas when the Siege Weapons mod and its native controller are loaded.
 
 Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.
@@ -155,8 +155,8 @@ boats and rafts.
 The six tables have stock-client fallback shaped crafting recipes in
 `resources/data/recruits/recipe/`. The pinned source sells these tables
 through custom villager merchant trades (8, 10, 15, 20, 30, 30 emeralds,
-respectively); the current generic server API does not yet permit adding
-vanilla villager trades.
+respectively). Native villager worksite trades are registered when
+`ShouldProfessionBlocksTrade` is enabled.
 
 Right-click an owned recruit with an empty hand to cycle **Follow → Hold
 Here → Wander**. Sneak-click to cycle **Neutral → Aggressive → Raid →
@@ -428,19 +428,22 @@ the creative operator bypass, and supported right-click targets. When
 `ExplosionBreaksBlocksInClaims` is enabled, affected positions inside claims
 are removed from native explosion block effects and fire, including blasts
 originating outside the claim. Entity damage and knockback still occur.
-Bucket use on a resolved block hit also requires claim membership.
-Non-player placement, secondary block mutations, arbitrary container interactions,
-creative operator bypass for right-click interactions and full explosion cancellation
-remain unavailable.
+Bucket use on a resolved block hit also requires claim membership. The native
+final-placement hook covers non-player sources; creative operators bypass the
+right-click checks. Containers exposed through the native container interface
+are included. Secondary block mutations and full explosion cancellation remain
+unavailable.
 Every 15 seconds, loaded hostile faction units can initiate a siege; every
 five seconds an ongoing siege loses three health while the configured
 threshold is met. A qualifying main attacker keeps precedence over a larger
 late arrival. At zero health the claim passes to that faction's leader.
 Dropping below the threshold resets health. Admin claims are immune, and
-the optional online-owner gate checks players in the Overworld. Unloaded
+the optional online-owner gate checks players across dimensions. Unloaded
 claims pause and partially loaded claims count only available entities.
-Do not rely on claims as a complete anti-grief system. Native villager
-takeover, siege overlays, and external siege weapons remain unavailable.
+Do not rely on claims as a complete anti-grief system. Conquest assigns native
+villagers and unowned nobles to the winning faction and drives villager alarms.
+The companion route map displays sampled claim regions. Optional Java-addon
+siege events remain unavailable.
 
 Recruits with an offhand shield can raise it against a threatening mob
 targeting them. Pumpkin handles facing, block delay, damage reduction and

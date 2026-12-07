@@ -1,0 +1,46 @@
+# Native horse eligibility outside the whitelist and protection ends on observed death.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawn_patrols false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+await 10 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 2
+bot hotbar 0
+bot use 1025 101 1025
+await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
+await 15 Added tag 'boat_guard'
+cmd summon minecraft:skeleton_horse 1027.5 101 1025.5 {Tame:1b,NoAI:1b,Tags:["equine_target"]}
+bot cmd recruits mount @e[tag=boat_guard,limit=1] @e[tag=equine_target,limit=1]
+await 20 Updated 1 owned recruits
+await-cmd 45 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=equine_target]
+bot cmd recruits dismount
+await 20 Updated 1 owned recruits
+cmd summon minecraft:cow 1027.5 101 1025.5 {NoAI:1b,Tags:["protect_victim"]}
+bot cmd recruits protect-entity @e[tag=protect_victim,limit=1]
+await 20 Updated 1 owned recruits
+cmd damage @e[tag=protect_victim,limit=1] 40 minecraft:generic
+await 60 The mob under protection has been killed
+await-cmd 30 Test passed && execute if entity @e[tag=boat_guard,limit=1]
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop
