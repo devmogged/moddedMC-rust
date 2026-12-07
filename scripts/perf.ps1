@@ -210,6 +210,14 @@ if ($HarnessExe) {
 $summary = [ordered]@{
     inputs = $manifest; boots = @($samples | Where-Object event -eq 'ready'); joins = $joins
     loaded_mod_counts = $loadedMods
+    resource_pack_sha1 = @($lines | ForEach-Object {
+        if ($_ -match 'serving resource pack on port \d+ \(SHA-1 ([a-f0-9]{40})\)') { $Matches[1] }
+    })
+    resource_pack_timings = @($lines | ForEach-Object {
+        if ($_ -match 'resource pack timing preparation_ms=(\d+) build_ms=(\d+) archive_ms=(\d+) reused=(true|false) total_ms=(\d+)') {
+            @{ preparation_ms = [long]$Matches[1]; build_ms = [long]$Matches[2]; archive_ms = [long]$Matches[3]; reused = $Matches[4] -eq 'true'; total_ms = [long]$Matches[5] }
+        }
+    })
     peak_rss_bytes = ($samples | Where-Object { $null -ne $_.peak_rss_bytes } | Measure-Object peak_rss_bytes -Maximum).Maximum
     timers = @($samples | Where-Object event -eq 'timer' | ForEach-Object {
         if ($_.name -match '^generate-(\d+)-chunks$') {

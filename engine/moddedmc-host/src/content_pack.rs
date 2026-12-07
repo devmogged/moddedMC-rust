@@ -797,12 +797,11 @@ pub fn configure(
         config.sha1
     );
     tracing::info!(
-        preparation_ms = preparation.as_millis(),
-        build_ms = build.as_millis(),
-        archive_ms = archive.as_millis(),
-        reused,
-        total_ms = started.elapsed().as_millis(),
-        "moddedmc: resource pack timing"
+        "moddedmc: resource pack timing preparation_ms={} build_ms={} archive_ms={} reused={reused} total_ms={}",
+        preparation.as_millis(),
+        build.as_millis(),
+        archive.as_millis(),
+        started.elapsed().as_millis(),
     );
     Ok(display_models)
 }
