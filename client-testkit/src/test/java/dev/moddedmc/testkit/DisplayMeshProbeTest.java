@@ -36,4 +36,15 @@ class DisplayMeshProbeTest {
         assertFalse(DisplayMeshProbe.uvChanged(before, sample("b", 11, 0.2, 0xF000F0)));
         assertTrue(DisplayMeshProbe.uvChanged(before, sample("a", 11, 0.2, 0xF000F0)));
     }
+
+    @Test void distinguishesLocalLightingFromFullBrightLayers() {
+        var frame = JsonParser.parseString("""
+            {"meshes":{"a":[{"full_bright":false,"packed_light":15728640}],
+            "b":[{"full_bright":true,"packed_light":15728880}]}}
+            """).getAsJsonObject();
+        assertFalse(DisplayMeshProbe.varyingLight(frame));
+        frame.getAsJsonObject("meshes").getAsJsonArray("b").get(0).getAsJsonObject()
+            .addProperty("full_bright", false);
+        assertTrue(DisplayMeshProbe.varyingLight(frame));
+    }
 }
