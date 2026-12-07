@@ -296,10 +296,20 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   pickup. Charge and release a package in the air, then retrieve it after
   collision and restart. Check the partial/full charge range and short-charge
   cancellation; the released bow animation needs host support (#418).
-  Damage, per-hand selection and entity collision parity remain pending.
+  The [physical package fixture](../tests/client/create-logistics-physical-package.txt)
+  now exercises ordinary client input with an empty main hand and with an
+  occupied main hand plus empty offhand, including the exact addressed stacks,
+  pickup sounds, actor removal and restart. Its current candidate run remains
+  pending; damage and entity collision parity are still open.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
-  and spawn-egg behavior remain pending.
+  and spawn-egg behavior have dedicated pending real-client fixtures:
+  [water destruction](../tests/client/create-logistics-package-water.txt),
+  [sneak-open eggs](../tests/client/create-logistics-package-eggs.txt) and
+  [destruction with eggs](../tests/client/create-logistics-package-destroy-eggs.txt).
+  They check exact particle model, sprite and count, pop sound, successful
+  hatch and Peaceful rejection, remaining stacks and restart. Earlier generic
+  particle evidence did not establish the exact stack appearance.
 
 - **[review]** Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with
@@ -425,7 +435,15 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
   Frogport selection and delivery also pass before/after restart. Verify branch
   selection, skyhook rendering and sound, and third-party rideable items in the
-  real client; these remain pending.
+  real client; these remain pending. The current
+  [riding fixture](../tests/client/create-logistics-chain-riding.txt) also
+  crosses the floating-kick timeout with flight disabled; the
+  [rideable-tool fixture](../tests/client/create-logistics-chain-rideable.txt)
+  checks a third-party wrench, dismount and exact link refund after restart.
+  [Package motion](../tests/client/create-logistics-chain-package-motion.txt)
+  checks intermediate extracted rotation samples for body and rigging during
+  forward and reverse travel. Exact repeated transform interpolation remains
+  dependent on #2469. None of these updated fixtures is accepted until run.
   Direct right-click retrieval of looping and travelling packages, obstruction
   rejection, exact contents, full-inventory overflow and restart are covered
   by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.
