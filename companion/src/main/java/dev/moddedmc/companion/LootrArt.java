@@ -5,12 +5,35 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 /** Optional release artwork from the verified server resource pack. */
 public final class LootrArt {
     private LootrArt() {}
+
+    /** The release's special chest/shulker and barrel models select the vanilla
+     * texture for every display context when the local option is enabled. */
+    static Identifier vanillaItemModel(Identifier model) {
+        if (model == null || !model.getNamespace().equals("lootr")) return null;
+        return switch (model.getPath()) {
+            case "chest", "trapped_chest", "copper_chest", "exposed_copper_chest",
+                    "weathered_copper_chest", "oxidized_copper_chest", "shulker_box", "barrel" ->
+                    Identifier.fromNamespaceAndPath("minecraft", model.getPath());
+            default -> null;
+        };
+    }
+
+    public static ItemStack renderStack(ItemStack stack) {
+        if (!Companion.negotiated() || !BlockEntityPresentation.vanillaLootrTextures()) return stack;
+        var model = vanillaItemModel(stack.get(DataComponents.ITEM_MODEL));
+        if (model == null) return stack;
+        var copy = stack.copy();
+        copy.set(DataComponents.ITEM_MODEL, model);
+        return copy;
+    }
 
     static boolean hasBlockTexture(String path) {
         var id = Identifier.fromNamespaceAndPath("lootr", path);
