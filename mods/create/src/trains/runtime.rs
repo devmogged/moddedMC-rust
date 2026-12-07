@@ -25,6 +25,12 @@ struct TrackDefinition {
     universal: bool,
 }
 
+impl TrackDefinition {
+    fn permits_pathfinding(&self, gauges: u8) -> bool {
+        self.universal || gauges & (1 << self.gauge as u8) != 0
+    }
+}
+
 static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
 
 pub(super) fn declare_universal_material(material: &str) -> bool {
@@ -39,8 +45,7 @@ pub(super) fn declare_universal_material(material: &str) -> bool {
 pub(super) fn permits_pathfinding(content: Content, material: &str, gauges: u8) -> bool {
     let tracks = states(content);
     let track = tracks.by_material.get(material).copied().unwrap_or(BASE);
-    let track = &tracks.definitions[track];
-    gauges != 0 && (track.universal || gauges & (1 << track.gauge as u8) != 0)
+    tracks.definitions[track].permits_pathfinding(gauges)
 }
 const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
     min: [0, 0, 0],
@@ -483,6 +488,22 @@ pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn universal_track_accepts_trains_with_no_common_ordinary_gauge() {
+        let mut track = TrackDefinition {
+            id: "test:track".into(),
+            material: "test:material".into(),
+            gauge: Gauge::Standard,
+            universal: false,
+        };
+        assert!(track.permits_pathfinding(1 << Gauge::Standard as u8));
+        assert!(!track.permits_pathfinding(1 << Gauge::Narrow as u8));
+        assert!(!track.permits_pathfinding(0));
+        track.universal = true;
+        assert!(track.permits_pathfinding(1 << Gauge::Narrow as u8));
+        assert!(track.permits_pathfinding(0));
+    }
 
     #[test]
     fn all_76_create_blockstate_variants_are_unique_and_default_to_zo() {
