@@ -154,7 +154,9 @@ unsafe fn finish_inner(
                 stack,
                 creative,
                 archive,
-                InteractionEntity::queued_consumption_record,
+                |world, target, item| {
+                    InteractionEntity::queued_consumption_record(world, target, &item)
+                },
             )
             .is_some();
     }
@@ -173,7 +175,9 @@ unsafe fn finish_inner(
             stack,
             creative,
             archive,
-            InteractionEntity::queued_consumption_record,
+            |world, target, item| {
+                InteractionEntity::queued_consumption_record(world, target, &item)
+            },
         )
         .is_some();
     }
