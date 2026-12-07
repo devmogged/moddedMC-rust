@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
@@ -35,6 +36,8 @@ import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
+import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
+import dev.moddedmc.testkit.mixin.TooltipTextAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -406,6 +409,30 @@ public final class Testkit implements FabricClientGameTest {
     private static JsonObject stack(ItemStack s) {
         return Wire.object("item", BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "count", s.getCount());
     }
+    private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {
+        for (var child : parent.children()) {
+            if (child instanceof AbstractWidget widget) {
+                if (!widget.visible) continue;
+                if (widget.getMessage().getString().equals(label)) matches.add(widget);
+            }
+            if (child instanceof ContainerEventHandler nested) namedWidgets(nested, label, matches);
+        }
+    }
+    private static List<AbstractWidget> namedWidgets(Screen screen, String label) {
+        if (label.isBlank() || label.length() > 256) throw new IllegalArgumentException("Invalid widget label");
+        List<AbstractWidget> matches = new ArrayList<>();
+        if (screen != null) namedWidgets(screen, label, matches);
+        return matches;
+    }
+    private static boolean reachesWidget(ContainerEventHandler parent, AbstractWidget widget, int x, int y) {
+        var child = parent.getChildAt(x, y).orElse(null);
+        return child == widget || child instanceof ContainerEventHandler nested && reachesWidget(nested, widget, x, y);
+    }
+    private static boolean clickableWidget(Screen screen, AbstractWidget widget) {
+        int x = widget.getX() + widget.getWidth() / 2, y = widget.getY() + widget.getHeight() / 2;
+        return widget.active && x >= 0 && y >= 0 && x < screen.width && y < screen.height
+            && reachesWidget(screen, widget, x, y);
+    }
     private JsonObject readScreen(JsonObject a) {
         return ctx.computeOnClient(mc -> {
             Screen screen = mc.gui.screen();
@@ -414,6 +441,20 @@ public final class Testkit implements FabricClientGameTest {
                 "container_id", null, "slots", null, "cursor", null);
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
+            }
+            if (a.has("button_label")) {
+                String label = Wire.string(a, "button_label");
+                var matches = namedWidgets(screen, label);
+                if (matches.size() > 1) throw fail("ASSERTION", "Ambiguous widget label " + label);
+                if (matches.isEmpty()) {
+                    info.add("button", JsonNull.INSTANCE);
+                } else {
+                    var widget = matches.getFirst();
+                    var tooltip = ((WidgetTooltipAccess) widget).testkitTooltip().get();
+                    info.add("button", Wire.object("label", widget.getMessage().getString(),
+                        "active", widget.active, "clickable", clickableWidget(screen, widget),
+                        "tooltip", tooltip == null ? null : ((TooltipTextAccess) tooltip).testkitMessage().getString()));
+                }
             }
             if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
                 String identity = null;
@@ -1556,9 +1597,8 @@ public final class Testkit implements FabricClientGameTest {
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
                     if (a.has("label")) {
                         String label = Wire.string(a, "label");
-                        var widgets = screen.children().stream()
-                            .filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast)
-                            .filter(w -> w.visible && w.active && w.getMessage().getString().equals(label))
+                        var widgets = namedWidgets(screen, label).stream()
+                            .filter(w -> clickableWidget(screen, w))
                             .toList();
                         if (widgets.size() != 1) throw fail("ASSERTION", "Expected one visible button labeled " + label);
                         var widget = widgets.getFirst();
