@@ -744,6 +744,7 @@ struct PackOutput {
     resource: archive::Archive,
     reused: bool,
     display_models: HashMap<u32, OverlayModel>,
+    visibility_tags: BTreeSet<String>,
     catalog: Option<CatalogFiles>,
     preparation: Duration,
     build: Duration,
@@ -773,11 +774,13 @@ pub fn configure(
         resource,
         reused,
         display_models,
+        visibility_tags,
         catalog,
         preparation,
         build,
         archive,
     } = output;
+    crate::visibility_tags::configure(visibility_tags);
     let zip_sha1 = resource.sha1;
     let hash = hex(&zip_sha1);
     let zip_path = resource.path(cache);
@@ -860,6 +863,7 @@ fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {
         resource: restored.archive,
         reused: true,
         display_models: restored.display_models,
+        visibility_tags: restored.visibility_tags,
         catalog: None,
         preparation: started.elapsed(),
         build: Duration::ZERO,
@@ -898,15 +902,16 @@ fn build_and_snapshot(
         }
         let preparation = started.elapsed();
         let started_build = Instant::now();
-        let (pack, display_models) = build_pack(pack, blocks, items)?;
+        let (pack, display_models, visibility_tags) = build_pack(pack, blocks, items)?;
         io::Result::Ok(Some((
             pack,
             display_models,
+            visibility_tags,
             preparation,
             started_build.elapsed(),
         )))
     });
-    let Some((pack, display_models, preparation, build)) = built? else {
+    let Some((pack, display_models, visibility_tags, preparation, build)) = built? else {
         return Ok(None);
     };
     let started_archive = Instant::now();
@@ -920,12 +925,20 @@ fn build_and_snapshot(
     // A pack small enough for the companion catalog rebuilds quickly and needs its files, so
     // only larger packs are snapshotted.
     if catalog.is_none() {
-        snapshot::save(cache, snapshot_key, &resource, &display_models, &warnings);
+        snapshot::save(
+            cache,
+            snapshot_key,
+            &resource,
+            &display_models,
+            &visibility_tags,
+            &warnings,
+        );
     }
     Ok(Some(PackOutput {
         resource,
         reused,
         display_models,
+        visibility_tags,
         catalog,
         preparation,
         build,
@@ -946,7 +959,7 @@ fn build_pack(
     mut pack: Pack,
     blocks: &[BlockAssets],
     items: &[ItemAssets],
-) -> io::Result<(Pack, HashMap<u32, OverlayModel>)> {
+) -> io::Result<(Pack, HashMap<u32, OverlayModel>, BTreeSet<String>)> {
     pack.json(
         "pack.mcmeta",
         &json!({"pack": {
@@ -1231,9 +1244,6 @@ fn build_pack(
             "assets/moddedmc/moddedmc/display_visibility_tags.json",
             &json!(display_visibility_tags),
         )?;
-        crate::visibility_tags::configure(
-            display_visibility_tags.into_values().flatten().collect(),
-        );
     }
     pack.furnace_animation_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
@@ -1255,7 +1265,11 @@ fn build_pack(
     if pack.missing {
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
-    Ok((pack, display_models))
+    Ok((
+        pack,
+        display_models,
+        display_visibility_tags.into_values().flatten().collect(),
+    ))
 }
 
 /// A wire state alone identifies a profile only when every logical state using

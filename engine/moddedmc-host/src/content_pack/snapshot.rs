@@ -2,7 +2,7 @@
 //! next boot reuses the stored overlay table and archive instead of rebuilding the pack.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fmt,
     fs::{self, File},
     io::{self, Read, Write},
@@ -27,13 +27,14 @@ use super::{
 use crate::content_walls::WallSelector;
 
 const PREFIX: &str = "resource-pack-snapshot-";
-const MAGIC: &[u8; 8] = b"mmcpack1";
+const MAGIC: &[u8; 8] = b"mmcpack2";
 const MAX_SNAPSHOT: u64 = 256 * 1024 * 1024;
 
 /// What a pack build produced besides the archive bytes.
 pub(super) struct Restored {
     pub archive: Archive,
     pub display_models: HashMap<u32, OverlayModel>,
+    pub visibility_tags: BTreeSet<String>,
     pub warnings: Vec<String>,
 }
 
@@ -253,6 +254,7 @@ pub(super) fn load(cache: &Path, key: &str) -> Option<Restored> {
     file.take(MAX_SNAPSHOT).read_to_end(&mut bytes).ok()?;
     let mut input = Input(bytes.strip_prefix(MAGIC)?);
     let archive: Archive = serde_json::from_slice(input.bytes()?).ok()?;
+    let visibility_tags = serde_json::from_slice(input.bytes()?).ok()?;
     let intact = || {
         let zip = File::open(archive.path(cache)).ok()?;
         (zip.metadata().ok()?.len() == archive.size
@@ -265,6 +267,7 @@ pub(super) fn load(cache: &Path, key: &str) -> Option<Restored> {
     Some(Restored {
         archive,
         display_models,
+        visibility_tags,
         warnings,
     })
 }
@@ -275,11 +278,12 @@ pub(super) fn save(
     key: &str,
     archive: &Archive,
     display_models: &HashMap<u32, OverlayModel>,
+    visibility_tags: &BTreeSet<String>,
     warnings: &[String],
 ) {
     let name = file_name(key);
     let write = || -> io::Result<()> {
-        let bytes = encode(archive, display_models, warnings)?;
+        let bytes = encode(archive, display_models, visibility_tags, warnings)?;
         let mut temp = NamedTempFile::new_in(cache)?;
         temp.write_all(&bytes)?;
         temp.persist(cache.join(&name))
@@ -314,16 +318,18 @@ const MULTIPART: u8 = 1 << 5;
 const BODY: u8 = 1 << 6;
 const BODY_RESCALED: u8 = 1 << 7;
 
-/// Layout: magic, archive index JSON, warnings, then a string table and one fixed-size record per
+/// Layout: magic, archive index JSON, visibility tag IDs, warnings, then a string table and one fixed-size record per
 /// state. Model ids repeat across states (74k distinct of 244k with BUJA), so records index the
 /// table instead of storing their text.
 fn encode(
     archive: &Archive,
     display_models: &HashMap<u32, OverlayModel>,
+    visibility_tags: &BTreeSet<String>,
     warnings: &[String],
 ) -> io::Result<Vec<u8>> {
     let mut out = MAGIC.to_vec();
     put_bytes(&mut out, &serde_json::to_vec(archive)?)?;
+    put_bytes(&mut out, &serde_json::to_vec(visibility_tags)?)?;
     put_len(&mut out, warnings.len())?;
     for warning in warnings {
         put_bytes(&mut out, warning.as_bytes())?;
@@ -552,10 +558,13 @@ mod tests {
             ),
         ]);
         let warnings = vec!["missing texture".to_owned()];
-        let bytes = encode(&archive, &models, &warnings)?;
+        let visibility_tags = BTreeSet::from(["railways:phantom_track_revealing".to_owned()]);
+        let bytes = encode(&archive, &models, &visibility_tags, &warnings)?;
         let body = |bytes| -> Option<_> {
             let mut input = Input(bytes);
             input.bytes()?;
+            let tags: BTreeSet<String> = serde_json::from_slice(input.bytes()?).ok()?;
+            assert_eq!(tags, visibility_tags);
             Some(input)
         };
         let after_magic = bytes
@@ -565,7 +574,10 @@ mod tests {
         let (restored, restored_warnings) =
             decode(input).ok_or_else(|| io::Error::other("decode"))?;
         assert_eq!(restored_warnings, warnings);
-        assert_eq!(encode(&archive, &restored, &restored_warnings)?, bytes);
+        assert_eq!(
+            encode(&archive, &restored, &visibility_tags, &restored_warnings)?,
+            bytes
+        );
         for cut in [after_magic.len() / 2, after_magic.len() - 1] {
             assert!(body(&after_magic[..cut]).and_then(decode).is_none());
         }
