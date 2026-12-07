@@ -18,6 +18,7 @@ use std::{
 
 #[derive(Clone, Copy, Default)]
 struct Follow {
+    seen: u64,
     anchor: Option<i32>,
     observed: Option<(u64, Point)>,
     air_since: Option<u64>,
@@ -32,6 +33,8 @@ struct Follow {
     flying: bool,
     landing: bool,
     landing_progress: Option<(u64, Point)>,
+    landing_setup: Option<(Point, Point, u64)>,
+    setup_attempt: usize,
 }
 
 static FOLLOW: LazyLock<Mutex<HashMap<i32, Follow>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -41,13 +44,19 @@ fn with<T>(f: impl FnOnce(&mut HashMap<i32, Follow>) -> T) -> T {
 }
 
 pub(crate) fn landing(id: i32) -> Option<bool> {
-    with(|all| all.get(&id).filter(|s| s.flying).map(|s| s.landing))
+    let now = tick_count();
+    with(|all| {
+        all.get(&id)
+            .filter(|s| s.flying && now.saturating_sub(s.seen) <= 2)
+            .map(|s| s.landing)
+    })
 }
 
 pub(crate) fn taking_off(id: i32) -> bool {
     with(|all| {
         all.get(&id).is_some_and(|s| {
             s.flying
+                && tick_count().saturating_sub(s.seen) <= 2
                 && s.takeoff
                     .is_some_and(|t| tick_count().saturating_sub(t) < 20)
         })
@@ -56,6 +65,12 @@ pub(crate) fn taking_off(id: i32) -> bool {
 
 pub(crate) fn forget(id: i32) {
     with(|all| all.remove(&id));
+}
+
+pub(crate) fn sweep(now: u64) {
+    if now.is_multiple_of(crate::ai::SWEEP_INTERVAL) {
+        with(|all| all.retain(|_, s| now.saturating_sub(s.seen) < crate::ai::STATE_LEASE));
+    }
 }
 
 impl Follow {
@@ -67,6 +82,7 @@ impl Follow {
             self.air_since = None;
             self.ground_since = None;
             self.owner_speed = 0.0;
+            self.landing_setup = None;
         }
         if let Some((seen, last)) = self.observed {
             let elapsed = now.saturating_sub(seen);
@@ -141,6 +157,49 @@ fn anchor_airborne(world: World<'_>, anchor: EntityView, wet: bool, id: i32) -> 
         && (crate::flight::active(id)
             || crate::rider_flight::airborne(id, tick_count())
             || air::above_floor(world, anchor.position, 4.0))
+}
+
+// DragonFollowOwnerBehaviour.chooseLandingSetup: reposition around a
+// grounded owner when a direct touchdown search cannot find a usable site.
+fn setup_target(
+    state: &mut Follow,
+    owner: Point,
+    pose: (Point, f32),
+    width: f64,
+    height: f64,
+    now: u64,
+    mut fit: impl FnMut(Point) -> Option<Point>,
+) {
+    let (position, yaw) = pose;
+    if state.landing_setup.is_some_and(|(point, anchor, start)| {
+        now.saturating_sub(start) < 100
+            && crate::flight::length_squared(offset(owner, anchor)) < 100.0
+            && crate::flight::length_squared(offset(position, point)) > 16.0
+    }) {
+        return;
+    }
+    state.landing_setup = None;
+    let radial = air::horizontal(offset(position, owner), air::scale(air::forward(yaw), -1.0));
+    let radius = (width * 3.0 + 12.0).max(24.0);
+    for i in 0..6 {
+        let angle = ((state.setup_attempt + i) as f64 * 60.0).to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let candidate = add(
+            owner,
+            [
+                (radial[0] * cos - radial[2] * sin) * radius,
+                (height * 1.5).max(6.0),
+                (radial[0] * sin + radial[2] * cos) * radius,
+            ],
+        );
+        if let Some(point) = fit(candidate)
+            && crate::flight::length_squared(offset(position, point)) > 16.0
+        {
+            state.landing_setup = Some((point, owner, now));
+            state.setup_attempt = (state.setup_attempt + i + 1) % 6;
+            break;
+        }
+    }
 }
 
 pub(super) fn follow(
@@ -226,10 +285,25 @@ pub(super) fn follow(
         _ => return false,
     }
     let now = tick_count();
+    state.seen = now;
     state.observe(anchor.id, owner.position, raw_air, now);
+    let controls_locked = match kind {
+        "saintsdragons:raevyx" => crate::combat_raevyx::rescue_state(mob).0,
+        "saintsdragons:ignivorus" => crate::combat_ignivorus::rescue_state(mob).0,
+        "saintsdragons:volitans" => crate::combat_volitans::rescue_state(mob).0,
+        _ => crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
+    };
+    if controls_locked {
+        state.ground_progress = None;
+        state.stalled = 0;
+        state.outpaced = 0;
+        with(|all| all.insert(mob.id(), state));
+        return false;
+    }
     if state.flying && view.on_ground && state.takeoff.is_none_or(|t| now.saturating_sub(t) >= 20) {
         state.flying = false;
         state.landing = false;
+        state.landing_setup = None;
         state.takeoff = None;
         state.takeoff_target = None;
         state.ground_progress = None;
@@ -240,13 +314,13 @@ pub(super) fn follow(
     }
     if !state.flying {
         state.ground_sample(view.position, owner.position, now);
-        let can_launch = !juvenile && air::takeoff_clear(world, mob, view);
-        let launch = can_launch
+        let launch = !juvenile
             && (state.owner_air
                 || distance > stop + 2.0
                     && (state.stalled >= 80
                         || distance > trigger_distance(kind).max(stop + 8.0)
-                            && state.outpaced >= 80));
+                            && state.outpaced >= 80))
+            && air::takeoff_clear(world, mob, view);
         if launch {
             state.flying = true;
             state.takeoff = Some(now);
@@ -285,6 +359,7 @@ pub(super) fn follow(
             }
             if now.saturating_sub(progress.0) <= 100 {
                 state.landing = true;
+                state.landing_setup = None;
                 let motion = crate::landing::motion_to(world, mob, view, point, speed);
                 ai.stop(mob);
                 mobs.set_no_gravity(mob, true);
@@ -298,6 +373,25 @@ pub(super) fn follow(
                 return false;
             }
             crate::landing::forget(mob.id());
+            setup_target(
+                &mut state,
+                owner.position,
+                (view.position, view.yaw),
+                width,
+                height,
+                now,
+                |p| air::fit(world, mob, view, p),
+            );
+        } else if crate::landing::search_exhausted(mob.id()) {
+            setup_target(
+                &mut state,
+                owner.position,
+                (view.position, view.yaw),
+                width,
+                height,
+                now,
+                |p| air::fit(world, mob, view, p),
+            );
         }
     } else if state.landing {
         crate::landing::forget(mob.id());
@@ -305,6 +399,14 @@ pub(super) fn follow(
     }
     state.landing = false;
     state.landing_progress = None;
+    if state.owner_air
+        || state.landing_setup.is_some_and(|(_, anchor, start)| {
+            now.saturating_sub(start) >= 100
+                || crate::flight::length_squared(offset(owner.position, anchor)) > 100.0
+        })
+    {
+        state.landing_setup = None;
+    }
     let heading = air::forward(owner.yaw);
     let destination = if taking_off {
         state.takeoff_target.unwrap_or(view.position)
@@ -319,6 +421,8 @@ pub(super) fn follow(
             y + 2.5 + (now as f64 * 0.2).sin() * 0.3,
             owner.position[2] - heading[2] * 3.0,
         ]
+    } else if let Some((point, _, _)) = state.landing_setup {
+        point
     } else {
         add(
             owner.position,
@@ -364,4 +468,45 @@ fn owner_air_observation_has_distinct_takeoff_and_landing_hysteresis() {
     assert!(state.owner_air);
     state.observe(1, [0.0; 3], false, 32);
     assert!(!state.owner_air);
+}
+
+#[test]
+fn landing_setup_rotates_to_clear_candidate_and_retains_it_until_owner_moves() {
+    let mut state = Follow::default();
+    let mut tried = Vec::new();
+    setup_target(
+        &mut state,
+        [0.0; 3],
+        ([10.0, 0.0, 0.0], 0.0),
+        4.0,
+        6.0,
+        10,
+        |p| {
+            tried.push(p);
+            (tried.len() == 2).then_some(p)
+        },
+    );
+    assert_eq!(tried.len(), 2);
+    assert_eq!(state.setup_attempt, 2);
+    assert_eq!(state.landing_setup.unwrap().0, tried[1]);
+    setup_target(
+        &mut state,
+        [1.0, 0.0, 0.0],
+        ([10.0, 0.0, 0.0], 0.0),
+        4.0,
+        6.0,
+        20,
+        |_| panic!("valid setup must be retained"),
+    );
+    assert_eq!(state.landing_setup.unwrap().0, tried[1]);
+    setup_target(
+        &mut state,
+        [11.0, 0.0, 0.0],
+        ([10.0, 0.0, 0.0], 0.0),
+        4.0,
+        6.0,
+        21,
+        Some,
+    );
+    assert_eq!(state.landing_setup.unwrap().1, [11.0, 0.0, 0.0]);
 }

@@ -2111,7 +2111,11 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
+fn ground_follow_tuning(
+    baby: bool,
+    distance_squared: f64,
+    flying_species: bool,
+) -> (f64, f64, f64) {
     let (base, max): (f64, f64) = if distance_squared > 100.0 {
         (1.1, 1.6)
     } else {
@@ -2120,7 +2124,11 @@ fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
     (
         if baby { 10.0 } else { 20.0 },
         8.0,
-        (base * (1.0 + distance_squared.sqrt() / 50.0)).min(max),
+        if flying_species {
+            (base * (1.0 + distance_squared.sqrt() / 50.0)).min(max)
+        } else {
+            base
+        },
     )
 }
 
@@ -2162,9 +2170,17 @@ mod tests {
 
     #[test]
     fn ground_owner_follow_uses_released_hysteresis_and_speed() {
-        assert_eq!(ground_follow_tuning(false, 2500.0), (20.0, 8.0, 1.6));
-        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7 * 1.2));
-        assert_eq!(ground_follow_tuning(true, 121.0), (10.0, 8.0, 1.1 * 1.22));
+        assert_eq!(ground_follow_tuning(false, 2500.0, true), (20.0, 8.0, 1.6));
+        assert_eq!(
+            ground_follow_tuning(true, 100.0, true),
+            (10.0, 8.0, 0.7 * 1.2)
+        );
+        assert_eq!(
+            ground_follow_tuning(true, 121.0, true),
+            (10.0, 8.0, 1.1 * 1.22)
+        );
+        assert_eq!(ground_follow_tuning(false, 2500.0, false), (20.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(true, 100.0, false), (10.0, 8.0, 0.7));
     }
 
     #[test]

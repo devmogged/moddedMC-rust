@@ -1302,8 +1302,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    stable ground contact and owner speed. The tactical search and Volitans water-entry
    search now use their distinct released bounds and surface requirements. Live acceptance
    of these transitions, remaining approach/recovery details and goal arbitration is pending.
-   Ground owner following scales its walk/run request by distance and caps it at the
-   released 1.0/1.6 modifiers (`DragonFollowOwnerBehaviour.java:468–475`).
+   Flying species walking toward their owners scale the walk/run request by distance
+   and cap it at the released 1.0/1.6 modifiers (`DragonFollowOwnerBehaviour.java:468–475`);
+   ground-only species retain their fixed 0.7/1.1 modifiers. Failed owner landing searches
+   try the released six radial approach positions, retaining a usable approach until it
+   expires or the owner moves. Active abilities pause following and stale flight state expires.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
    Cindervane, Raevyx, Volitans, and Ignivorus. Each left the solid platform,
    hit its elevated attacker, and returned to native ground contact after the attacker died.
