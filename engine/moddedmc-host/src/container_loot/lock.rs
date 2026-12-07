@@ -1,4 +1,4 @@
-use std::{cell::Cell, io::Cursor};
+use std::{cell::Cell, collections::HashSet, io::Cursor};
 
 use moddedmc_api::abi::{self, Str};
 use pumpkin_core::{
@@ -21,7 +21,7 @@ use pumpkin_data::{
     potion::Potion,
     tag::Taggable,
 };
-use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava, tag::NbtTag};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::text::TextComponent;
 
 pub(super) unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
@@ -139,6 +139,89 @@ fn component_id(name: &str) -> Option<DataComponent> {
     DataComponent::try_from_name(name)
         .or_else(|| DataComponent::try_from_name(&format!("minecraft:{name}")))
         .filter(|id| resource_eq(id.to_name(), name))
+}
+
+// Validate nested saved stacks before the permissive persistence codecs can
+// discard malformed children or replace a malformed count with its default.
+fn exact_stack_shape(stack: &NbtCompound, depth: u8, budget: &mut usize) -> bool {
+    *budget = budget.saturating_sub(1);
+    if depth >= 32 || *budget == 0 {
+        return false;
+    }
+    if !stack.get_string("id").is_some_and(|id| {
+        resource_id(id)
+            && Item::from_registry_key(id.strip_prefix("minecraft:").unwrap_or(id))
+                .is_some_and(|item| item != &Item::AIR)
+    }) || !stack
+        .get("count")
+        .is_none_or(|count| integer(count).is_some_and(|count| (1..=99).contains(&count)))
+    {
+        return false;
+    }
+    let Some(components) = stack.get("components") else {
+        return true;
+    };
+    let mut seen = HashSet::new();
+    fields(components, |name, value| {
+        let removed = name.starts_with('!');
+        let name = name.strip_prefix('!').unwrap_or(name);
+        component_id(name).is_some_and(|id| {
+            id.is_persistent()
+                && seen.insert(id)
+                && if removed {
+                    value
+                        .extract_compound()
+                        .is_some_and(|c| c.child_tags.is_empty())
+                } else {
+                    exact_component_shape(id, value, depth + 1, budget)
+                }
+        })
+    })
+}
+
+fn exact_component_shape(
+    id: DataComponent,
+    requirement: &NbtTag,
+    depth: u8,
+    budget: &mut usize,
+) -> bool {
+    let stack = |value: &NbtTag, budget: &mut usize| {
+        value
+            .extract_compound()
+            .is_some_and(|stack| exact_stack_shape(stack, depth, budget))
+    };
+    let template = |value: &NbtTag, budget: &mut usize| {
+        value.extract_string().is_some_and(|id| {
+            resource_id(id)
+                && Item::from_registry_key(id.strip_prefix("minecraft:").unwrap_or(id))
+                    .is_some_and(|item| item != &Item::AIR)
+        }) || stack(value, budget)
+    };
+    match id {
+        DataComponent::Container => {
+            let mut slots = HashSet::new();
+            requirement.extract_list().is_some_and(|entries| {
+                entries.iter().all(|entry| {
+                    entry.extract_compound().is_some_and(|entry| {
+                        entry
+                            .get_int("slot")
+                            .and_then(|slot| u8::try_from(slot).ok())
+                            .is_some_and(|slot| slots.insert(slot))
+                            && entry.get("item").is_some_and(|item| stack(item, budget))
+                    })
+                })
+            })
+        }
+        DataComponent::BundleContents | DataComponent::ChargedProjectiles => requirement
+            .extract_list()
+            .is_some_and(|entries| entries.iter().all(|entry| stack(entry, budget))),
+        DataComponent::PotDecorations => fields(requirement, |side, value| {
+            matches!(side, "back" | "left" | "right" | "front") && template(value, budget)
+        }),
+        DataComponent::UseRemainder => template(requirement, budget),
+        DataComponent::SulfurCubeContent => stack(requirement, budget),
+        _ => depth == 0 || data_component_impl::read_data(id, requirement).is_some(),
+    }
 }
 
 fn holder_shape(
@@ -464,60 +547,8 @@ impl Matcher<'_> {
 
     fn decode_exact(name: &str, requirement: &NbtTag) -> Option<Box<dyn DataComponentImpl>> {
         let id = component_id(name)?;
-        if !id.is_persistent() {
+        if !id.is_persistent() || !exact_component_shape(id, requirement, 0, &mut 8192) {
             return None;
-        }
-        // Container and bundle decoders currently skip malformed entries.
-        // Reject those inputs before comparing, rather than opening a lock
-        // whose requested contents were silently discarded.
-        if matches!(id, DataComponent::Container | DataComponent::BundleContents) {
-            let entries = requirement.extract_list()?;
-            let mut slots = std::collections::HashSet::new();
-            if !entries.iter().all(|entry| {
-                let Some(entry) = entry.extract_compound() else {
-                    return false;
-                };
-                let stack = if id == DataComponent::Container {
-                    let Some(slot) = entry
-                        .get_int("slot")
-                        .and_then(|slot| u8::try_from(slot).ok())
-                    else {
-                        return false;
-                    };
-                    if !slots.insert(slot) {
-                        return false;
-                    }
-                    let Some(stack) = entry.get_compound("item") else {
-                        return false;
-                    };
-                    stack
-                } else {
-                    entry
-                };
-                ItemStack::read_item_stack(stack).is_some()
-            }) {
-                return None;
-            }
-        }
-        if id == DataComponent::PotDecorations {
-            let sides = requirement.extract_compound()?;
-            if !sides.child_tags.iter().all(|(side, value)| {
-                matches!(side.as_ref(), "back" | "left" | "right" | "front")
-                    && ItemStack::read_item_stack_template(value).is_some()
-            }) {
-                return None;
-            }
-        }
-        if id == DataComponent::ChargedProjectiles {
-            let projectiles = requirement.extract_list()?;
-            if !projectiles.iter().all(|entry| {
-                entry
-                    .extract_compound()
-                    .and_then(ItemStack::read_item_stack)
-                    .is_some()
-            }) {
-                return None;
-            }
         }
         data_component_impl::read_data(id, requirement)
     }
@@ -1070,6 +1101,41 @@ mod tests {
             {slot:4,item:{id:"minecraft:stick",count:2}},
             {slot:5,item:{id:"invalid:unknown"}}
         ]}}"#
+        ));
+    }
+
+    #[test]
+    fn exact_nested_components_reject_discarded_malformed_stack_data() {
+        let mut bundle = ItemStack::new(1, &Item::BUNDLE);
+        let mut nested = ItemStack::new(1, &Item::SHULKER_BOX);
+        nested.set_data_component(ContainerImpl { items: vec![] });
+        bundle.set_data_component(BundleContentsImpl::new(vec![nested]));
+        assert!(matches(
+            &bundle,
+            r#"{components:{bundle_contents:[{id:"minecraft:shulker_box",components:{container:[]}}]}}"#
+        ));
+        for malformed in [
+            r#"{components:{bundle_contents:[{id:"minecraft:shulker_box",count:"one",components:{container:[]}}]}}"#,
+            r#"{components:{bundle_contents:[{id:"minecraft:shulker_box",components:{container:[{slot:0,item:{id:"invalid:unknown"}}]}}]}}"#,
+            r#"{components:{bundle_contents:[{id:"minecraft:shulker_box",components:{container:[],"minecraft:container":[]}}]}}"#,
+            r#"{components:{bundle_contents:[{id:"minecraft:shulker_box",components:{container:[],map_post_processing:"scale"}}]}}"#,
+        ] {
+            assert!(!matches(&bundle, malformed));
+        }
+        let mut plain = ItemStack::new(1, &Item::BUNDLE);
+        plain.set_data_component(BundleContentsImpl::new(vec![ItemStack::new(
+            1,
+            &Item::STICK,
+        )]));
+        assert!(!matches(
+            &plain,
+            r#"{components:{bundle_contents:[{id:"minecraft:stick",components:"invalid"}]}}"#
+        ));
+        let mut empty = ItemStack::new(1, &Item::BUNDLE);
+        empty.set_data_component(BundleContentsImpl::EMPTY);
+        assert!(!matches(
+            &empty,
+            r#"{components:{bundle_contents:[{id:"minecraft:stick",components:{damage:"invalid"}}]}}"#
         ));
     }
 
