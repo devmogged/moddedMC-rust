@@ -218,9 +218,15 @@ async fn main() -> Result<(), String> {
                 .particles
                 .check(particle)
                 .map(|count| println!("[bot] expect particle ok {particle} ({count} packets)")),
+            "expect" if let Some(assertion) = rest.strip_prefix("inventory-within ") => {
+                actions::await_inventory(&actions, assertion)
+                    .await
+                    .map(|result| println!("[bot] expect inventory ok {result}"))
+            }
             "expect"
                 if rest.starts_with("slot ")
                     || rest.starts_with("cursor ")
+                    || rest.starts_with("item ")
                     || rest.starts_with("tracker ") =>
             {
                 actions

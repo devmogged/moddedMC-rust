@@ -378,14 +378,24 @@ impl TrainRuntime {
         });
         self.observers.sync(world, content, events);
         let driving = scheduled || !self.drivers.is_empty();
-        if driving || !self.observers.is_empty() {
+        if driving || !self.observers.is_empty() || !trains.is_empty() {
             let revision = railway::revision();
-            if self
-                .network
-                .as_ref()
-                .is_none_or(|(old, _)| *old != revision)
+            if reload
+                || self
+                    .network
+                    .as_ref()
+                    .is_none_or(|(old, _)| *old != revision)
             {
                 self.network = railway::read(&world).ok().map(|data| (revision, data));
+                if let Some((_, network)) = &self.network {
+                    for train in trains.iter_mut() {
+                        if train.reattach_wheels(network) == Some(true) {
+                            dirty.push(train.id);
+                            occupancy_changed = true;
+                            self.schedules.remove(&train.id);
+                        }
+                    }
+                }
             }
         }
         if let Some((revision, network)) = &self.network {

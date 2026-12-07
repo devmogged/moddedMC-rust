@@ -1,0 +1,93 @@
+# Splitting the occupied graph edge must not strand a docked standard train.
+# The periodic node at x=0 and the original node at x=16 delimit both saved
+# wheels. Replacing x=3..5 inserts two material nodes into that same edge.
+seed 20261126
+area -6 150 -3 19 159 7
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 151 -3 19 159 7 minecraft:air
+cmd fill -6 150 -3 19 150 7 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 21 block
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1 Nodes=4 DirectedEdges=6
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,2]}
+client-step 8 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[10.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=10.5,y=152,z=1.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd fill 3 151 1 5 151 1 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 3 block
+tick 20
+cmd railway 4 151 1
+expect Create railway: Graphs=1 Nodes=6 DirectedEdges=10
+# Persist the migrated wheel positions while the train is still docked.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,2]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 360
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":25}
+client screenshot {"name":"edge-migration-arrived"}
+client assert_no_render_errors
+stop

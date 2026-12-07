@@ -1005,6 +1005,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `extract(world, position, face, slot, destination_key, expected)` | During another mod's serial world tick, extract one item from the registered logical output slot. The registered destination key must already durably contain the exact expected saved-stack NBT (empty bytes for an empty stack). The host checks item and component compatibility and capacity, credits exactly one item, and journals the resulting destination and complete source image. False means no decision committed; a failed apply after commitment requires restart recovery. Do not credit the destination again or overwrite the committed stack. Require `containers::require_journaled_extract()` at startup. Legacy extraction retains its live-only behavior. |
 | `moddedmc:block_displays` v1 | `spawn(world, state, display)`, `update`, `set_state`, `remove` | Block displays that are never saved, for blocks that aren't in the world (a moving contraption). The display gives the position, the model translation, a left rotation quaternion, per-axis scale, the transformation blend in ticks (`interpolation_duration`, restarted on each update), the position interpolation (`teleport_duration`) and a brightness override. Content states use their baked model on stock clients. When a placed block hides its carrier under a static display, the host can assign a separate baked carrier for the moving display. |
 | `moddedmc:block_displays` v1 extension | `enable_use(world, id)`, `next_click(world, id)` | Enable bounded transient use events for a live display. Each event contains a server-calculated ray clipped by world blocks, entities and the player's block reach, plus the player's position at the time of use. The owning mod must check the hit against its current local geometry before changing state. A display's queue is removed with the display. The SDK checks the appended fields on older hosts. |
+| `moddedmc:block_displays` v1 static offset extension | `set_static_offset(world, position, expected_state, offset)` | Move a placed block's existing complete static item overlay vertically, in blocks (finite, from -4 to 4). Zero restores its normal pose. The host checks the exact loaded content state and rejects states without a compatible static item overlay. The offset is transient and cleared on state change, replacement or unload; reapply it when restoring the mod's persisted state. No second display or carrier mutation is needed. Require `block_displays::require_static_offsets()` at startup. |
 | `moddedmc:ground_container_insert` v1 | `native(world, position, face, slot, source, expected, receiver, amount)`, `custom(world, position, face, slot, source, expected, amount)` | Atomically debit exactly the requested positive count from a ground item's exact saved stack image and credit a native slot or a registered pure mod insertion plan. A full debit removes the entity. Native insertion requires an exact receiver stack preimage (empty bytes for an empty slot), and supports the same stable native inventory types as archive insertion. Custom insertion applies the existing one-item plan to successive private images; any rejection aborts the entire request. The journal commits both owners before live publication, and recovers partial or full debits after restart. False means no decision committed; do not separately debit the source. Require `containers::require_ground_insert()`. |
 | `moddedmc:ground_container_insert` v1 | `block_entity(world, source, expected_stack, amount, edit)` | Credit an owned custom block entity in the same journal as an exact ground item debit. The edit compares the loaded state, incarnation and complete saved NBT. Call from the owning mod's serial world tick and account for the credited items in the replacement. Require `containers::require_ground_block_entity_insert()`. |
 | `moddedmc:item_stacks` v1 | `entity_stack`, `set_entity_stack` | Read an item entity's stack, or replace it; an empty stack discards the entity. Stacks are vanilla saved `ItemStack` NBT (`id`, `count`, `components`) as Java named-root binary, at most 160 KiB, so mods can keep them in their own block entity data. These legacy calls alone do not journal a separate receiver mutation; use the ground container insert interface for durable transfers. |
@@ -2042,6 +2043,22 @@ to receive typed world and entity handles in callbacks.
   inherit the native Monster class.
   `attribute_base(entity, attribute)` reads the unmodified base value of a
   recognized attribute on a living entity, without serializing its NBT.
+
+The appended table is available through `mobs::require_behavior()`.
+`configure_move_control(reg, kind, callback)` calls the mod after navigation
+and before ordinary steering. The callback receives the selected native
+waypoint and speed, or no waypoint when navigation did not supply one.
+Returning true skips the stock move controller for this tick. Travel,
+collision, and the look and jump controllers still run. The host holds no
+navigation or movement-controller lock across the callback. Mobs with this
+callback use conservative tick reach.
+`set_experience_reward(reg, kind, reward)` sets the species' exact experience
+drop amount, including zero. `carrier_behavior::SLIME` disables native slime
+touch attacks, squish ticks, splitting, and size-based changes on NBT load.
+It is supported for the slime carrier with the appended table. Its flag is
+32; the previously allocated bat roosting flag remains 16.
+Managed goals can use `goal_control::REDUCED_TICK` for the native
+non-urgent goal cadence.
 
 Callbacks and returned data use borrowed handles for the current call only.
 
@@ -4371,6 +4388,14 @@ fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
 callback returning running ticks for one measure of a fluid. Create consumes
 fuel in carriage order, reverses that order when driving backwards, and
 persists remaining running ticks with the train.
+
+The optional `set_bogey_pathfinding_gauges` and `declare_universal_material`
+entries are appended after the portable-train entries. A registered bogey may
+admit additional gauges for scheduled routing while retaining its own gauge;
+the provider rejects unknown bits or masks omitting the bogey's own gauge.
+A universal material admits every gauge, but scheduled routing still requires
+at least one gauge common to all bogeys of the train. Both SDK methods return
+`None` if the provider does not expose the appended entry, or `Some` with its result.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the

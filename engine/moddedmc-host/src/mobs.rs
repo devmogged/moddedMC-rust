@@ -12,10 +12,13 @@ use std::{
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
 use pumpkin_core::{
-    entity::mob::spawn::EntitySpawnReason,
+    entity::mob::{EmbeddedMobProfile, spawn::EntitySpawnReason},
     entity::{
         EntityBase,
-        ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
+        ai::{
+            goal::breed::{EmbedderBreeding, install_embedder_breeding},
+            pathfinder::NavigationTarget,
+        },
         attributes::ModifierOperation,
         sound_overrides::{AlternateMobSounds, MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
@@ -2329,27 +2332,31 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1MonsterCategory = abi::MobLifecycleV1MonsterCategory {
-    base: abi::MobLifecycleV1Classification {
-        base: abi::MobLifecycleV1Physics {
-            base: abi::MobLifecycleV1 {
-                size: size_of::<abi::MobLifecycleV1MonsterCategory>(),
-                configure: configure_lifecycle,
-                age: native_age,
-                name: native_name,
-                attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Control = abi::MobLifecycleV1Control {
+    base: abi::MobLifecycleV1MonsterCategory {
+        base: abi::MobLifecycleV1Classification {
+            base: abi::MobLifecycleV1Physics {
+                base: abi::MobLifecycleV1 {
+                    size: size_of::<abi::MobLifecycleV1Control>(),
+                    configure: configure_lifecycle,
+                    age: native_age,
+                    name: native_name,
+                    attribute_base: native_attribute_base,
+                },
+                configure_physics,
+                set_pose: set_mob_pose,
+                set_no_physics: set_mob_no_physics,
+                move_relative: move_mob_relative,
+                block_slipperiness,
+                travel_state: mob_travel_state,
             },
-            configure_physics,
-            set_pose: set_mob_pose,
-            set_no_physics: set_mob_no_physics,
-            move_relative: move_mob_relative,
-            block_slipperiness,
-            travel_state: mob_travel_state,
+            no_ai: native_no_ai,
+            monster_class: native_monster_class,
         },
-        no_ai: native_no_ai,
-        monster_class: native_monster_class,
+        monster_category: native_monster_category,
     },
-    monster_category: native_monster_category,
+    configure_move_control,
+    set_experience_reward,
 };
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
@@ -2366,6 +2373,8 @@ struct Lifecycle {
     tick: Option<abi::MobTickFn>,
     travel: Option<abi::MobTravelFn>,
     physics: Option<abi::MobTravelOverrideFn>,
+    move_control: Option<abi::MobMoveControlFn>,
+    experience_reward: Option<u32>,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2377,12 +2386,15 @@ unsafe extern "C" fn configure_lifecycle(
 ) -> i32 {
     // SAFETY: staging and kind belong to the registration call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
-    if suppress & !abi::carrier_behavior::ALL != 0 {
+    if suppress & !(abi::carrier_behavior::ALL | abi::carrier_behavior::SLIME) != 0 {
         return code::INVALID_DEFINITION;
     }
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
+    if suppress & abi::carrier_behavior::SLIME != 0 && mob.carrier != &EntityType::SLIME {
+        return code::INVALID_DEFINITION;
+    }
     let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
     if lifecycle.configured {
         return code::DUPLICATE_ID;
@@ -2486,34 +2498,116 @@ unsafe extern "C" fn mob_travel_state(raw: EntityRef, out: *mut abi::MobTravelSt
     true
 }
 
+unsafe extern "C" fn configure_move_control(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MobMoveControlFn,
+) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let slot = &mut mob
+        .lifecycle
+        .get_or_insert_with(Lifecycle::default)
+        .move_control;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn set_experience_reward(reg: Reg, kind: Str, reward: u32) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let slot = &mut mob
+        .lifecycle
+        .get_or_insert_with(Lifecycle::default)
+        .experience_reward;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(reward);
+    code::OK
+}
+
 pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
-    use pumpkin_core::entity::mob::carrier_behavior as native_flags;
     let Some(mob) = base.get_mob() else { return };
-    let lifecycle = types().get(kind).and_then(|entry| entry.lifecycle);
+    let profile = profile_for_kind(kind);
+    mob.get_mob_entity()
+        .set_carrier_overrides(profile.map_or(0, |profile| profile.carrier_overrides));
+}
+
+pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobProfile> {
+    profile_for_kind(registered_native_kind(entity)?)
+}
+
+fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
+    use pumpkin_core::entity::mob::carrier_behavior as native_flags;
+    let config = types().get(kind)?.lifecycle?;
     let mut flags = 0;
-    if let Some(config) = lifecycle {
-        for (flag, native) in [
-            (abi::carrier_behavior::EGG_LAYING, native_flags::EGG_LAYING),
-            (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
-            (abi::carrier_behavior::CURL, native_flags::CURL),
-            (abi::carrier_behavior::HOPPING, native_flags::HOPPING),
-            (abi::carrier_behavior::ROOSTING, native_flags::ROOSTING),
-        ] {
-            if config.suppress & flag != 0 {
-                flags |= native;
-            }
-        }
-        if config.tick.is_some() {
-            flags |= native_flags::TICK;
-        }
-        if config.travel.is_some() {
-            flags |= native_flags::TRAVEL;
-        }
-        if config.physics.is_some() {
-            flags |= native_flags::REPLACE_TRAVEL;
+    for (enabled, native) in [
+        (
+            config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
+            native_flags::EGG_LAYING,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::FLUTTER != 0,
+            native_flags::FLUTTER,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::CURL != 0,
+            native_flags::CURL,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::HOPPING != 0,
+            native_flags::HOPPING,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::ROOSTING != 0,
+            native_flags::ROOSTING,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::SLIME != 0,
+            native_flags::SLIME,
+        ),
+        (config.tick.is_some(), native_flags::TICK),
+        (config.travel.is_some(), native_flags::TRAVEL),
+        (config.physics.is_some(), native_flags::REPLACE_TRAVEL),
+        (config.move_control.is_some(), native_flags::MOVE_CONTROL),
+    ] {
+        if enabled {
+            flags |= native;
         }
     }
-    mob.get_mob_entity().set_carrier_overrides(flags);
+    Some(EmbeddedMobProfile {
+        carrier_overrides: flags,
+        experience_reward: config.experience_reward,
+    })
+}
+
+pub fn lifecycle_move(base: &dyn EntityBase, target: Option<&NavigationTarget>) -> bool {
+    let Some(callback) = lifecycle(base).and_then(|config| config.move_control) else {
+        return false;
+    };
+    let world = base.get_entity().world.load_full();
+    let target = target.map(|target| abi::MobMoveTarget {
+        position: [target.position.x, target.position.y, target.position.z],
+        speed: target.speed_modifier,
+    });
+    // SAFETY: the world, entity and optional target are borrowed for this call.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            target.as_ref().map_or(ptr::null(), ptr::from_ref),
+        )
+    }
 }
 
 fn lifecycle(base: &dyn EntityBase) -> Option<Lifecycle> {
