@@ -1231,3 +1231,33 @@ netherite hoe reaches two blocks away. The optional
 `regularHoeRadius` (default 2) and `highTierHoeRadius` (default 3).
 The radius is the width from center through edge and accepts 1 through 5.
 Right-click harvesting uses the released default of no durability cost.
+
+## Crab shell brewing
+
+Crab shells brew awkward potions into Potions of Stability (Resilience), or
+water bottles into mundane potions. Redstone extends Resilience from 3 to 8
+minutes; glowstone makes it level II for 90 seconds. Gunpowder and dragon's
+breath produce splash and lingering variants. Resilience adds 0.5 knockback
+resistance per level; the server saves the effect and the companion projects
+the released icon. `config/quark/crabs.json` controls `enableBrewing` (true by
+default).
+
+Survival `quark-resilience.txt` and the existing `quark-crab-items.txt` passed
+against server engine tree `62ddeea917e749cf4e463b0de6505bad461e4e13`
+(Pumpkin `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2`), including restart.
+Java 26.3 `tests/client/quark/resilience.txt` passed 47/47 steps: actual
+brewing, the Potion of Stability tooltip, drinking, the 0.5 attribute before
+and after restart, and the released HUD/inventory icon. The report's render
+error assertion passed. Player saving is explicitly enabled in the fixture.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| MMC | `37B3665A2532C80F0CAFBD71F2E2C08D611FDA44A3549883053A97F9FC3ED0B7` |
+| Server | `7F246301C4C4AF4FE93960ECCF20B49617B038784C817A66FF6657D39F906826` |
+| Survival scenario | `8CF05637C1CB6524DAA4556B0B59D0A382336A70FF39422FAEB3D4613EA622A6` |
+| Client scenario | `B4910D9BEFFBC08D3552F9B58FD57810A3D3FA150FE470E11F7A3DA6375D5F6D` |
+| Client report | `21A3B42C177E5A9B2F13AD7B6112F88EEBBC76809DC18D3DB7DA63BE3A21917E` |
+
+Extended and strong potion naming/tooltip parity, actual splash/cloud
+application, effect advancement modifications and crab entity acquisition
+remain follow-ups.

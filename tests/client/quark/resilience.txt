@@ -1,0 +1,54 @@
+# Actual Java client brews a Potion of Stability, drinks it, and sees the
+# projected Resilience effect after reconnect. The server remains authoritative.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 0 100 2 minecraft:brewing_stand
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace block 0 100 2 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace block 0 100 2 container.3 with quark:crab_shell
+cmd item replace block 0 100 2 container.4 with minecraft:blaze_powder
+client look_at {"pos":[0.5,100.4,2.5]}
+client-step 8 use {"ticks":1}
+tick 420
+cmd data get block 0 100 2 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+expect following block data: "quark.resilience"$
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Potion of Stability"}
+client screenshot {"name":"brewed-stability"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"pickup"}
+client close_screen
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,101.6,-4.5]}
+client-step 40 use {"ticks":36}
+cmd attribute TestClient minecraft:knockback_resistance get
+expect is 0\.5$
+client-step 25 wait_ticks {"ticks":25}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"resilience-inventory"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:knockback_resistance get
+expect is 0\.5$
+client-step 25 wait_ticks {"ticks":25}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"resilience-reconnected"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
