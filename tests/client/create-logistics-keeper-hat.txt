@@ -1,0 +1,54 @@
+# Real-client stock keeper hat presence, orientation and restart cleanup.
+seed 12345
+area -8 145 -8 10 156 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 10 149 10 minecraft:smooth_stone
+cmd fill -8 150 -8 10 156 10 minecraft:air
+cmd setblock 0 150 0 create:blaze_burner[blaze=smouldering,facing=south]
+cmd setblock 4 150 0 create:blaze_burner[blaze=none,facing=north]
+cmd setblock 4 150 1 create:stock_ticker[facing=south]
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":12}
+client wait_chunks
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":0}
+client assert_item_displays {"pos":[4,151,0],"model":"create:moddedmc/parts/logistics/keeper_hat","count":0}
+cmd setblock 1 150 0 create:stock_ticker[facing=south]
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+client screenshot {"name":"keeper-hat-single","hide_hud":true}
+cmd setblock -1 150 0 create:stock_ticker[facing=north]
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+cmd setblock 1 150 0 minecraft:air
+cmd setblock 4 150 0 create:blaze_burner[blaze=smouldering,facing=north]
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+client assert_item_displays {"pos":[4,151,0],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+client screenshot {"name":"keeper-hats-opposite","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":12}
+client wait_chunks
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+client assert_item_displays {"pos":[4,151,0],"model":"create:moddedmc/parts/logistics/keeper_hat","count":1,"min_sky_light":15}
+client screenshot {"name":"keeper-hats-restart","hide_hud":true}
+cmd setblock -1 150 0 minecraft:air
+cmd setblock 4 150 0 minecraft:air
+tick 20
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/parts/logistics/keeper_hat","count":0}
+client assert_item_displays {"pos":[4,151,0],"model":"create:moddedmc/parts/logistics/keeper_hat","count":0}
+client screenshot {"name":"keeper-hats-removed","hide_hud":true}
+client assert_no_render_errors
+stop
