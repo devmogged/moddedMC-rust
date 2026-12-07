@@ -309,7 +309,8 @@ and use native effective component, tag, container and entity predicates.
 The release-art packer stages the pinned JAR and converts its custom
 backpack loader to vanilla cuboid item models with two tint channels.
 SDK/backpack strict Clippy and all 317 backpack tests passed for this slice;
-host compilation and actual client rendering are still pending.
+the integrated host now passes strict Clippy. Actual client rendering remains
+pending.
 Recovery now requests the v2 foreign archive custody audit, covering
 canonical saved stacks inside NBT byte arrays and JSON numeric arrays,
 including live custom block data and player container contents. Unknown
@@ -386,7 +387,10 @@ unit tests and the SDK compile-fail doctest. The release-art staging script
 produced 396 resources from the pinned cached release jar. `origin/main`
 was subsequently integrated at `a5f01e093`; the same strict Rust checks,
 500 unit tests and compile-fail doctest passed again. The Java 25 companion
-Gradle offline test build also succeeded. No independent engine submodule
-checkout or build was performed in this worktree. The host integration,
-crash scenarios and graphical client checks for the new paths are not
-covered by these unit-test results.
+Gradle offline test build also succeeded. The follow-up integrated host
+strict Clippy gate passed at `e359cc3f7` using an isolated checkout of the
+pinned engine `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2`. The Java 25
+client testkit build passed all 11 unit tests after the screen keyboard
+input extension. New crash-recovery, same-position facing, and hovered
+backpack client scenarios are committed. Their runtime execution is not
+established by these compilation and unit-test results.

@@ -83,7 +83,7 @@ wait 1
 bot expect slot 0 minecraft:diamond 7
 bot inventory-click 0 shift-left
 bot inventory-close
-await-cmd 10 ^Test passed && execute if items entity tester inventory.* minecraft:diamond[minecraft:custom_data={provider_probe:7},count=7]
+await-cmd 10 Found 7 matching item && clear tester minecraft:diamond[minecraft:custom_data={provider_probe:7}] 0
 reject (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
