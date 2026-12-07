@@ -77,6 +77,7 @@ fn structure_groups(host: &Host, world: World<'_>) -> Vec<group_search::Group> {
 struct Catalog {
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
+    tags: HashMap<String, Vec<String>>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -89,6 +90,7 @@ impl Catalog {
         Self {
             targets,
             dimensions: HashMap::new(),
+            tags: HashMap::new(),
             unavailable: HashSet::new(),
             groups,
             offered_groups,
@@ -135,10 +137,20 @@ impl Catalog {
         let local: HashSet<_> = local.into_iter().collect();
         let mut targets = Vec::new();
         let mut dimensions = HashMap::new();
+        let mut tags = HashMap::new();
         let mut unavailable = HashSet::new();
         for entry in global.visible(&hidden, |id| options.blocked(id)) {
             if !entry.may_generate_in(dimension) || !local.contains(&entry.id) {
                 unavailable.insert(entry.id.clone());
+            }
+            if item == NATURE {
+                let mut memberships = host
+                    .tags
+                    .memberships(registry, &entry.id)
+                    .unwrap_or_default();
+                memberships.sort_unstable();
+                memberships.dedup();
+                tags.insert(entry.id.clone(), memberships);
             }
             targets.push(entry.id.clone());
             dimensions.insert(entry.id.clone(), entry.generating_dimensions.clone());
@@ -157,6 +169,7 @@ impl Catalog {
         Some(Self {
             targets,
             dimensions,
+            tags,
             unavailable,
             groups,
             offered_groups,
@@ -190,6 +203,7 @@ enum TargetSort {
     #[default]
     Name,
     Source,
+    Tags,
     Dimension,
     Cost,
     Group,
@@ -199,7 +213,8 @@ impl TargetSort {
     fn next(self, item: &str) -> Self {
         match self {
             Self::Name => Self::Source,
-            Self::Source => Self::Dimension,
+            Self::Source if item == NATURE => Self::Tags,
+            Self::Source | Self::Tags => Self::Dimension,
             Self::Dimension => Self::Cost,
             Self::Cost if item == EXPLORER => Self::Group,
             Self::Cost | Self::Group => Self::Name,
@@ -210,6 +225,7 @@ impl TargetSort {
         match self {
             Self::Name => "Name",
             Self::Source => "Source",
+            Self::Tags => "Tags",
             Self::Dimension => "Dimension",
             Self::Cost => "XP cost",
             Self::Group => "Group",
@@ -231,6 +247,7 @@ struct Selection {
     expected: Vec<u8>,
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
+    tags: HashMap<String, Vec<String>>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -252,6 +269,10 @@ impl Selection {
                         .dimensions
                         .get(*id)
                         .is_some_and(|dims| dims.iter().any(|dim| matches(dim)))
+                    || self
+                        .tags
+                        .get(*id)
+                        .is_some_and(|tags| tags.iter().any(|tag| matches(tag)))
                     || group_id(id).is_some_and(matches)
             })
             .collect();
@@ -262,6 +283,7 @@ impl Selection {
                 let source = |id: &str| id.find(':').unwrap_or(0);
                 a[..source(a)].cmp(&b[..source(b)])
             }),
+            TargetSort::Tags => targets.sort_by_key(|id| self.tags.get(*id)),
             TargetSort::Dimension => targets.sort_by_key(|id| self.dimensions.get(*id)),
             TargetSort::Cost => targets.sort_by_key(|id| {
                 options(self.item).map_or(0, |opts| {
@@ -301,6 +323,7 @@ impl Selection {
     fn catalog_matches(&self, catalog: &Catalog) -> bool {
         self.targets == catalog.targets
             && self.dimensions == catalog.dimensions
+            && self.tags == catalog.tags
             && self.unavailable == catalog.unavailable
             && self.groups == catalog.groups
             && self.offered_groups == catalog.offered_groups
@@ -581,6 +604,10 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
                 } else {
                     format!("Generates in: {}", dimensions.join(", "))
                 };
+                let generation = match selection.tags.get(id).filter(|tags| !tags.is_empty()) {
+                    Some(tags) => format!("{generation}. Tags: {}", tags.join(", ")),
+                    None => generation,
+                };
                 if selection.unavailable.contains(id) {
                     format!("{generation}. Target is not available in this dimension.")
                 } else {
@@ -854,6 +881,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         expected,
         targets: catalog.targets,
         dimensions: catalog.dimensions,
+        tags: catalog.tags,
         unavailable: catalog.unavailable,
         groups: catalog.groups,
         offered_groups: catalog.offered_groups,
@@ -1672,6 +1700,7 @@ mod dialog_tests {
             state,
             targets: (0..PAGE + 1).map(|i| format!("test:target_{i}")).collect(),
             dimensions: HashMap::new(),
+            tags: HashMap::new(),
             unavailable: HashSet::new(),
             groups: vec![],
             offered_groups: vec![],
@@ -1699,6 +1728,30 @@ mod dialog_tests {
             ]
         );
         assert!(selection.allows("sort", 0));
+        selection.tags.insert(
+            selection.targets[0].clone(),
+            vec!["minecraft:is_forest".into()],
+        );
+        selection.tags.insert(
+            selection.targets[1].clone(),
+            vec!["minecraft:is_overworld".into()],
+        );
+        selection.tags.insert(
+            selection.targets[2].clone(),
+            vec!["minecraft:is_desert".into()],
+        );
+        selection.filter = "is_forest".into();
+        assert_eq!(selection.displayed_targets(), vec![&selection.targets[0]]);
+        selection.filter.clear();
+        selection.sort = TargetSort::Tags;
+        assert_eq!(
+            selection.displayed_targets(),
+            vec![
+                &selection.targets[2],
+                &selection.targets[0],
+                &selection.targets[1]
+            ]
+        );
     }
 
     #[test]

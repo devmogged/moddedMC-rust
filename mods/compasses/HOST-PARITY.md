@@ -182,3 +182,5 @@ this bounded descriptor and resolves every referenced frame. The ordinary
 package retains its vanilla-compass fallback when release assets are absent.
 No release jar or artwork is committed. Live needle animation with the staged
 pack still needs a graphical check.
+
+Nature's Compass also exposes live biome tag memberships in target tooltips, filtering, and its tag sort mode. The exact climate columns (temperature and rainfall) still need an authoritative generic biome metadata interface; no fixed biome values are substituted.
