@@ -5,11 +5,11 @@ use std::{
 };
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    block_displays::{self, BlockDisplay, BlockDisplays},
-    content::{self, Block, Content, ContentEvent, Placement, State, World},
+    Pos,
+    content::{self, Content, ContentEvent, Placement, World},
     interaction::{BlockUseResult, UseBlock},
     services::create_tracks::SignalAspect,
+    stacks::{self, Displays, ItemDisplay},
     tags::{self, Tags},
 };
 use serde::Deserialize;
@@ -25,7 +25,6 @@ const POLES: &str = "railways:semaphore_poles";
 const RANGE: i32 = 16;
 const LAZY_TICK: u64 = 10;
 const FACING: [&str; 4] = ["north", "east", "south", "west"];
-const MODEL_BLOCK: &str = "railways:semaphore_display";
 const MODELS: [&str; 11] = [
     "red_arm",
     "red_arm_flipped",
@@ -70,13 +69,12 @@ impl Mount {
         ))
     }
 
-    fn display(self, position: Pos, pitch: f32, lamp: Option<bool>) -> BlockDisplay {
+    fn display(self, position: Pos, pitch: f32, lamp: Option<bool>) -> ItemDisplay {
         let yaw = -(self.facing as f32) * std::f32::consts::FRAC_PI_2;
         let (sy, cy) = (yaw * 0.5).sin_cos();
         let (sx, cx) = (pitch * 0.5).sin_cos();
         let (sin_y, cos_y) = yaw.sin_cos();
-        let (sin_x, cos_x) = pitch.sin_cos();
-        let translation = if let Some(clear) = lamp {
+        let offset = if let Some(clear) = lamp {
             let y = match (self.upside_down, clear) {
                 (false, false) => 0.75,
                 (false, true) => 0.4375,
@@ -86,21 +84,15 @@ impl Mount {
             let z = if clear { 0.4375 } else { 0.375 };
             [sin_y * z, y - 0.5, cos_y * z]
         } else {
-            let z = (sin_x + cos_x) * -0.5;
-            [
-                -0.5 * cos_y + sin_y * z,
-                (sin_x - cos_x) * 0.5,
-                0.5 * sin_y + cos_y * z,
-            ]
+            [0.0; 3]
         };
-        BlockDisplay {
-            position: [position.x, position.y, position.z].map(|axis| f64::from(axis) + 0.5),
-            translation,
+        let center = [position.x, position.y, position.z];
+        ItemDisplay {
+            position: std::array::from_fn(|i| f64::from(center[i]) + 0.5 + f64::from(offset[i])),
             rotation: [cy * sx, sy * cx, -sy * sx, cy * cx],
-            scale: [1.0; 3],
-            transform_interpolation: 1,
-            position_interpolation: 0,
-            brightness: if lamp.is_some() { 0xF000F0 } else { -1 },
+            scale: if lamp.is_some() { 1.0625 } else { 1.0 },
+            context: 0,
+            interpolation: 1,
         }
     }
 }
@@ -124,13 +116,24 @@ struct Semaphore {
 #[derive(Default)]
 struct Display {
     entity: i32,
-    state: u32,
+    model: usize,
 }
 
 impl Display {
-    fn show(&mut self, world: World<'_>, api: BlockDisplays, state: u32, pose: &BlockDisplay) {
+    fn show(&mut self, world: World<'_>, api: Displays, model: usize, pose: &ItemDisplay) {
+        let stack = || {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": "minecraft:paper", "count": 1i32,
+                "components": {
+                    "minecraft:item_model": format!("railways:moddedmc/parts/semaphore/{}", MODELS[model]),
+                    "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+                }
+            })).ok()
+        };
         if self.entity != 0 {
-            if self.state != state && !api.set_state(world, self.entity, state) {
+            if self.model != model
+                && !stack().is_some_and(|stack| api.set_item(world, self.entity, &stack))
+            {
                 self.remove(world, api);
             }
             if self.entity != 0 && !api.update(world, self.entity, pose) {
@@ -138,12 +141,14 @@ impl Display {
             }
         }
         if self.entity == 0 {
-            self.entity = api.spawn(world, state, pose).unwrap_or_default();
+            self.entity = stack()
+                .and_then(|stack| api.spawn_item(world, &stack, pose))
+                .unwrap_or_default();
         }
-        self.state = state;
+        self.model = model;
     }
 
-    fn remove(&mut self, world: World<'_>, api: BlockDisplays) {
+    fn remove(&mut self, world: World<'_>, api: Displays) {
         if self.entity != 0 {
             api.remove(world, self.entity);
             self.entity = 0;
@@ -152,38 +157,7 @@ impl Display {
 }
 
 static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Semaphore>>>> = Mutex::new(None);
-static DISPLAY_STATES: OnceLock<[Option<u32>; MODELS.len()]> = OnceLock::new();
 static STATES: OnceLock<Vec<(u32, Mount)>> = OnceLock::new();
-
-pub(super) fn register(
-    content: Content,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    let properties = MODELS.map(|model| format!("part={model}"));
-    let models = MODELS.map(|model| format!("railways:block/semaphore/{model}"));
-    let states = std::array::from_fn::<_, { MODELS.len() }, _>(|index| State {
-        properties: &properties[index],
-        physical: "minecraft:stone",
-        model: &models[index],
-        rotating_model: "",
-        x: 0,
-        y: 0,
-        orientation: [0.0, 0.0, 0.0, 1.0],
-        shape: &[],
-    });
-    content.add_block(
-        registry,
-        &Block {
-            id: MODEL_BLOCK,
-            display_name: "Semaphore Display",
-            item_model: "minecraft:item/air",
-            entity: "",
-            states: &states,
-        },
-        None,
-    )?;
-    content.set_block_itemless(registry, MODEL_BLOCK, None)
-}
 
 fn mount(content: Content, state: u32) -> Option<Mount> {
     STATES
@@ -231,6 +205,20 @@ fn block_name(state: &str) -> &str {
     state.split_once('[').map_or(state, |(id, _)| id)
 }
 
+fn distant_search_origin(
+    position: Pos,
+    signal: Pos,
+    up: bool,
+    normal_yellow_order: bool,
+    other_arm: bool,
+) -> Option<Pos> {
+    // On the released mod, a signal above the pole with constant yellow
+    // ordering reverses which of the two arms is the distant signal. Search
+    // back from that signal rather than from the lower semaphore itself.
+    let search_from_signal = up && normal_yellow_order;
+    (other_arm == search_from_signal).then_some(if search_from_signal { signal } else { position })
+}
+
 fn find_signal(
     world: World<'_>,
     content: Content,
@@ -247,20 +235,23 @@ fn find_signal(
         let selector = block_at(world, content, signal)?;
         let id = block_name(&selector);
         if id == SIGNAL {
-            let search_from_signal = up && normal_yellow_order;
-            let distant = !other_arm
-                && !search_from_signal
-                && (1..=RANGE - distance)
-                    .map_while(|away| {
-                        let pos = offset(position, -away * step);
-                        Some((pos, block_at(world, content, pos)?))
-                    })
-                    .take_while(|(pos, selector)| {
-                        let id = block_name(selector);
-                        (id == ID && cached_directions.get(pos).copied().unwrap_or_default() == up)
-                            || tags.contains("block", POLES, id)
-                    })
-                    .any(|(_, selector)| block_name(&selector) == ID);
+            let distant =
+                distant_search_origin(position, signal, up, normal_yellow_order, other_arm)
+                    .is_some_and(|origin| {
+                        (1..=RANGE - distance)
+                            .map_while(|away| {
+                                let pos = offset(origin, -away * step);
+                                Some((pos, block_at(world, content, pos)?))
+                            })
+                            .take_while(|(pos, selector)| {
+                                let id = block_name(selector);
+                                (id == ID
+                                    && cached_directions.get(pos).copied().unwrap_or_default()
+                                        == up)
+                                    || tags.contains("block", POLES, id)
+                            })
+                            .any(|(_, selector)| block_name(&selector) == ID)
+                    });
             return Some(Connection { signal, distant });
         }
         if id == ID {
@@ -275,6 +266,46 @@ fn find_signal(
     None
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distant_arm_order_follows_signal_direction_and_mount_configuration() {
+        let position = Pos { x: 0, y: 10, z: 0 };
+        let above = offset(position, 4);
+        let below = offset(position, -4);
+        // Signal below: the nearest arm searches upwards for its partner.
+        assert_eq!(
+            distant_search_origin(position, below, false, true, false),
+            Some(position)
+        );
+        assert_eq!(
+            distant_search_origin(position, below, false, true, true),
+            None
+        );
+        // Signal above, normal order: the farther arm searches down from
+        // the signal to find the nearer danger arm.
+        assert_eq!(
+            distant_search_origin(position, above, true, true, false),
+            None
+        );
+        assert_eq!(
+            distant_search_origin(position, above, true, true, true),
+            Some(above)
+        );
+        // Signal above, flipped yellow ordering: nearest arm is distant.
+        assert_eq!(
+            distant_search_origin(position, above, true, false, false),
+            Some(position)
+        );
+        assert_eq!(
+            distant_search_origin(position, above, true, false, true),
+            None
+        );
+    }
+}
+
 impl Semaphore {
     fn tick(
         &mut self,
@@ -283,7 +314,7 @@ impl Semaphore {
         mount: Mount,
         time: u64,
         content: Content,
-        runtime: (BlockDisplays, &HashMap<Pos, bool>),
+        runtime: (Displays, &HashMap<Pos, bool>),
     ) {
         let (api, cached_directions) = runtime;
         let Ok(tags) = tags::require() else { return };
@@ -335,15 +366,10 @@ impl Semaphore {
         let arm_index = usize::from(distant) * 4
             + usize::from(mount.upside_down) * 2
             + usize::from(mount.flipped);
-        let states = DISPLAY_STATES.get_or_init(|| {
-            MODELS.map(|model| content.state(&format!("{MODEL_BLOCK}[part={model}]")))
-        });
-        if let Some(state) = states[arm_index]
-            && (old != self.progress || self.arm.entity == 0 || self.arm.state != state)
-        {
+        if old != self.progress || self.arm.entity == 0 || self.arm.model != arm_index {
             let pitch = displayed * if mount.upside_down { -0.78 } else { 0.78 };
             self.arm
-                .show(world, api, state, &mount.display(position, pitch, None));
+                .show(world, api, arm_index, &mount.display(position, pitch, None));
         }
         let lamp = if displayed > 0.8 {
             Some(10)
@@ -352,13 +378,13 @@ impl Semaphore {
         } else {
             None
         };
-        if let Some(state) = lamp.and_then(|index| states[index]) {
-            if self.lamp.entity == 0 || self.lamp.state != state {
+        if let Some(model) = lamp {
+            if self.lamp.entity == 0 || self.lamp.model != model {
                 self.lamp.show(
                     world,
                     api,
-                    state,
-                    &mount.display(position, 0.0, Some(lamp == Some(10))),
+                    model,
+                    &mount.display(position, 0.0, Some(model == 10)),
                 );
             }
         } else {
@@ -368,7 +394,7 @@ impl Semaphore {
 }
 
 pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let (Ok(content), Ok(displays)) = (content::require(), block_displays::require()) else {
+    let (Ok(content), Ok(displays)) = (content::require(), stacks::require_displays()) else {
         return;
     };
     let mut worlds = WORLDS

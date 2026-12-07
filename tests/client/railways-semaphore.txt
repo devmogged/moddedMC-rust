@@ -1,0 +1,107 @@
+# Two real semaphore arms follow a linked Create signal and restore their
+# presentation after reconnect. Compare clear and blocked from one camera.
+seed 20261207
+area -6 145 -5 10 160 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 151 -5 10 160 9 minecraft:air
+cmd fill -6 150 -5 10 150 9 minecraft:smooth_stone
+cmd fill -4 151 1 7 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 12 block
+tick 20
+cmd railway 0 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_signal
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Green Powered=false
+cmd setblock 0 152 2 create:metal_girder
+cmd setblock 0 153 2 railways:semaphore[facing=north,flipped=false,full=false,upside_down=false]
+cmd setblock 0 154 2 create:metal_girder
+cmd setblock 0 155 2 railways:semaphore[facing=north,flipped=false,full=false,upside_down=false]
+cmd gamemode spectator TestClient
+client camera {"pos":[4.5,154,6.5],"yaw":135,"pitch":10}
+client-step 45 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=153.4375,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=155.4375,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0,153,2],"model":"railways:moddedmc/parts/semaphore/yellow_arm","count":1}
+client assert_item_displays {"pos":[0,155,2],"model":"railways:moddedmc/parts/semaphore/red_arm","count":1}
+client screenshot {"name":"semaphore-clear","hide_hud":true}
+cmd setblock 0 151 3 minecraft:redstone_block
+client-step 45 wait_ticks {"ticks":40}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Red Powered=true
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=153.75,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/yellow_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=155.75,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/red_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"semaphore-blocked","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode spectator TestClient
+client camera {"pos":[4.5,154,6.5],"yaw":135,"pitch":10}
+client-step 45 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=153.75,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/yellow_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=155.75,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/red_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"semaphore-blocked-restart","hide_hud":true}
+cmd setblock 0 151 3 minecraft:air
+client-step 45 wait_ticks {"ticks":40}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Green Powered=false
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=153.4375,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=155.4375,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0,153,2],"model":"railways:moddedmc/parts/semaphore/yellow_arm","count":1}
+client assert_item_displays {"pos":[0,155,2],"model":"railways:moddedmc/parts/semaphore/red_arm","count":1}
+client screenshot {"name":"semaphore-clear-restart","hide_hud":true}
+# Hang a second pair beneath the same signal. The danger arm stays nearest
+# the signal, and the distant arm must be yellow even with upward search.
+cmd fill -4 146 -2 5 149 7 minecraft:air
+cmd fill -4 145 -2 5 145 7 minecraft:smooth_stone
+cmd setblock 0 150 2 create:metal_girder
+cmd setblock 0 149 2 railways:semaphore[facing=north,flipped=false,full=false,upside_down=true]
+cmd setblock 0 148 2 create:metal_girder
+cmd setblock 0 147 2 railways:semaphore[facing=north,flipped=false,full=false,upside_down=true]
+client camera {"pos":[4.5,147,6.5],"yaw":135,"pitch":5}
+client-step 50 wait_ticks {"ticks":45}
+client assert_item_displays {"pos":[0,149,2],"model":"railways:moddedmc/parts/semaphore/red_arm_down","count":1}
+client assert_item_displays {"pos":[0,147,2],"model":"railways:moddedmc/parts/semaphore/yellow_arm_down","count":1}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=149.5625,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=147.5625,z=2.9375,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/white_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"semaphore-hanging-clear","hide_hud":true}
+cmd setblock 0 151 3 minecraft:redstone_block
+client-step 45 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=149.25,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/red_lamp"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=147.25,z=2.875,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/semaphore/yellow_lamp"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"semaphore-hanging-blocked","hide_hud":true}
+cmd time set midnight
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"semaphore-hanging-night","hide_hud":true}
+client assert_no_render_errors
+stop

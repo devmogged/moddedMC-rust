@@ -1,0 +1,78 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "lamp": "railways:block/semaphore"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        6,
+        6
+      ],
+      "to": [
+        9,
+        10,
+        10
+      ],
+      "shade": false,
+      "light_emission": 15,
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            4,
+            2.5,
+            5
+          ],
+          "texture": "#lamp"
+        },
+        "east": {
+          "uv": [
+            2,
+            4,
+            3,
+            5
+          ],
+          "texture": "#lamp"
+        },
+        "south": {
+          "uv": [
+            2,
+            4,
+            2.5,
+            5
+          ],
+          "texture": "#lamp"
+        },
+        "west": {
+          "uv": [
+            2,
+            4,
+            3,
+            5
+          ],
+          "texture": "#lamp"
+        },
+        "up": {
+          "uv": [
+            2,
+            4,
+            2.5,
+            5
+          ],
+          "texture": "#lamp"
+        },
+        "down": {
+          "uv": [
+            2,
+            4,
+            2.5,
+            5
+          ],
+          "texture": "#lamp"
+        }
+      }
+    }
+  ]
+}

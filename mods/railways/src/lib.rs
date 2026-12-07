@@ -150,7 +150,6 @@ impl Mod for Railways {
         casing::register(content, registry, *tracks)?;
         smokestacks::register(registry)?;
         radiator::register()?;
-        semaphores::register(content, registry)?;
         fuel::register()?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
