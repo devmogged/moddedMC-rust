@@ -977,6 +977,7 @@ fn model_name(name: &str, angry: bool) -> String {
 }
 
 fn body_stack(potato: &Potato, name: &str) -> Vec<u8> {
+    let glint_name = potato.root.get("name").map(name_text).unwrap_or_default();
     let enchanted = potato
         .root
         .get("name")
@@ -988,7 +989,7 @@ fn body_stack(potato: &Potato, name: &str) -> Vec<u8> {
         "components": {
             "minecraft:item_model": format!("quark:moddedmc/parts/tiny_potato/{model}"),
             "minecraft:enchantment_glint_override": i8::from(enchanted),
-            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8, "quark:potato_glint_name": glint_name}
         }
     }))
     .expect("fixed Tiny Potato display stack")

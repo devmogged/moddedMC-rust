@@ -690,7 +690,19 @@ public final class Testkit implements FabricClientGameTest {
             int minSky = a.has("min_sky_light") ? Wire.integer(a, "min_sky_light", 0, 15) : 0;
             if (lights.stream().anyMatch(light -> light < minSky))
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
-            return Wire.object("model", model, "count", count, "sky_lights", lights);
+            var result = Wire.object("model", model, "count", count, "sky_lights", lights);
+            if (a.has("glint_texture")) {
+                try {
+                    var textures = RenderProbes.displayGlints(mc, pos, model);
+                    String expectedTexture = Wire.string(a, "glint_texture");
+                    if (!textures.equals(Set.of(expectedTexture)))
+                        throw fail("ASSERTION", "Expected glint " + expectedTexture + "; observed " + textures);
+                    result.add("glint_textures", Wire.GSON.toJsonTree(textures));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Item display glint material probe unavailable: " + error);
+                }
+            }
+            return result;
         });
     }
 
@@ -1011,8 +1023,22 @@ public final class Testkit implements FabricClientGameTest {
                 throw fail("ASSERTION", "Reference models are not distinct in " + context);
             if (!match.equals(actual))
                 throw fail("ASSERTION", "Registered item did not resolve to " + expected + " in " + context);
-            return Wire.object("item", original.toString(), "context", context.getSerializedName(),
+            var result = Wire.object("item", original.toString(), "context", context.getSerializedName(),
                     "reference", expected.toString(), "geometry", actual, "distinct", true);
+            if (args.has("glint_texture")) {
+                var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                mc.getItemModelResolver().updateForTopItem(state, stack, context, mc.level, mc.player, 0);
+                try {
+                    var textures = RenderProbes.glintTextures(state);
+                    String expectedTexture = Wire.string(args, "glint_texture");
+                    if (!textures.equals(Set.of(expectedTexture)))
+                        throw fail("ASSERTION", "Expected glint " + expectedTexture + "; observed " + textures);
+                    result.add("glint_textures", Wire.GSON.toJsonTree(textures));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Held item glint material probe unavailable: " + error);
+                }
+            }
+            return result;
         });
     }
 

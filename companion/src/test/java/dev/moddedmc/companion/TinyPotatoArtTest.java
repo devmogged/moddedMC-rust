@@ -14,6 +14,12 @@ class TinyPotatoArtTest {
         var models = Set.of(bob, normal, angry);
         var name = TinyPotatoArt.parse(" §aShiny Blank Bob ");
         assertTrue(name.enchanted());
+        assertEquals("blank", name.rune());
+        assertEquals("light_gray", TinyPotatoArt.parse("Glowy Light Grey Bob").rune());
+        assertEquals("rainbow", TinyPotatoArt.parse("Shiny LGBTQ+ Bob").rune());
+        assertEquals("rainbow", TinyPotatoArt.parse("Shiny Gay Homosexual Bob").rune());
+        assertNull(TinyPotatoArt.parse("Blue Bob").rune());
+        assertNull(TinyPotatoArt.parse("Shiny Bob").rune());
         assertEquals(bob, TinyPotatoArt.model(name, true, models::contains));
         assertEquals(bob, TinyPotatoArt.model(TinyPotatoArt.parse("Glowy Light Grey Bob"), false, models::contains));
         assertEquals(normal, TinyPotatoArt.model(TinyPotatoArt.parse("Blank Bob"), false, models::contains));

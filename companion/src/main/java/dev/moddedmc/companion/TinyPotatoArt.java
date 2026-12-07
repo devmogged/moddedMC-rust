@@ -20,7 +20,7 @@ public final class TinyPotatoArt {
             "blue", "brown", "green", "red", "black", "blank", "rainbow", "gay homosexual",
             "lgbtq+", "lgbtq", "lgbt", "gay"};
 
-    record Name(String model, boolean enchanted) {}
+    record Name(String model, boolean enchanted, String rune) {}
 
     private TinyPotatoArt() {}
 
@@ -31,6 +31,7 @@ public final class TinyPotatoArt {
     static Name parse(String text) {
         String name = text.replaceAll("§.", "").trim().toLowerCase(Locale.ROOT);
         boolean enchanted = false;
+        String rune = null;
         for (String prefix : ENCHANTMENTS) {
             if (!matches(name, prefix)) continue;
             enchanted = true;
@@ -38,12 +39,18 @@ public final class TinyPotatoArt {
             for (String color : COLORS) {
                 if (matches(name, color)) {
                     name = name.substring(color.length()).trim();
+                    rune = switch (color) {
+                        case "gay homosexual", "lgbtq+", "lgbtq", "lgbt", "gay" -> "rainbow";
+                        case "grey" -> "gray";
+                        case "light grey" -> "light_gray";
+                        default -> color.replace(' ', '_');
+                    };
                     break;
                 }
             }
             break;
         }
-        return new Name(name.replaceAll("[^a-z0-9/._-]", "_"), enchanted);
+        return new Name(name.replaceAll("[^a-z0-9/._-]", "_"), enchanted, rune);
     }
 
     static Identifier model(Name name, boolean angry, Predicate<Identifier> available) {
@@ -73,6 +80,17 @@ public final class TinyPotatoArt {
 
     public static boolean isLabel(ItemStack stack) {
         return Companion.negotiated() && LABEL.equals(stack.get(DataComponents.ITEM_MODEL));
+    }
+
+    public static String runeColor(ItemStack stack) {
+        var model = stack.get(DataComponents.ITEM_MODEL);
+        if (!Companion.negotiated() || !stack.hasFoil() || model == null
+                || !model.getNamespace().equals("quark")
+                || !(model.equals(ITEM) || model.getPath().startsWith(PART))) return null;
+        var name = stack.get(DataComponents.CUSTOM_NAME);
+        if (name != null) return parse(name.getString()).rune();
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
+        return custom == null ? null : parse(custom.copyTag().getStringOr("quark:potato_glint_name", "")).rune();
     }
 
     public static Component subtitle(Component name) {

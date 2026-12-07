@@ -1308,9 +1308,13 @@ the release's two-bounce 20-tick pat/random jump drives body and attached
 item transforms together. Standard enchantment glint and release face
 offsets are projected via transient displays; they are refreshed on
 load, external NBT changes, placement and committed inventory changes.
-Colored rune glint, targeted name rendering, item-specific inventory
-behavior and the full visual comparison still require work. No runtime
-result is claimed.
+Named and angry items use the release models in the companion. Named
+placed potatoes carry a transient crosshair-only label, including the
+Pahimar and Soaryn subtitles. The colored rune candidate selects all 18
+released glint textures through the 26.3 item material pipeline, with
+separate colors for simultaneous held and placed potatoes. Item-specific
+inventory behavior and full visual comparison remain open. No runtime
+result is claimed for these candidates.
 The server and client fixtures are `quark-tiny-potato.txt` and
 `quark/tiny-potato.txt`; run with the Oddities opt-in and release asset
 jar after BUILD-HOLD is cleared.

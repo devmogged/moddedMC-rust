@@ -37,6 +37,17 @@ client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"
 client look_at {"pos":[2.5,150.18,0.39]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
 client screenshot {"name":"tiny-potato-targeted-name"}
+cmd data merge block 2 150 0 {name:"Shiny Red Bob"}
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Shiny Blue Bob"]
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1,"glint_texture":"quark:textures/glint/enchanted_item_glint_red.png"}
+client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"gui","expected":"quark:moddedmc/parts/tiny_potato/bob","different":"quark:moddedmc/parts/tiny_potato/default","glint_texture":"quark:textures/glint/enchanted_item_glint_blue.png"}
+client screenshot {"name":"tiny-potato-red-body-blue-item"}
+cmd data merge block 2 150 0 {name:"Shiny Rainbow Bob"}
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1,"glint_texture":"quark:textures/glint/enchanted_item_glint_rainbow.png"}
+client screenshot {"name":"tiny-potato-rainbow-body"}
+cmd data merge block 2 150 0 {name:"Shiny Blank Bob"}
 client look_at {"pos":[0.5,150.18,0.39]}
 client screenshot {"name":"tiny-potato-name-off-target"}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
