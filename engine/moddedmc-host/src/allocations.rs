@@ -68,3 +68,8 @@ pub fn report(ticks: usize) {
         "alloc-stats ticks={ticks} requests={requests} requested_bytes={requested_bytes} live_bytes={live_bytes}"
     );
 }
+
+pub fn stage(name: &str) {
+    let live_bytes = LIVE_BYTES.load(Relaxed);
+    tracing::info!("alloc-stage name={name} live_bytes={live_bytes}");
+}
