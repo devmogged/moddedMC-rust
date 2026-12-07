@@ -395,7 +395,10 @@ mod tests {
         sent?;
         assert_eq!(result?, "item minecraft:oak_planks in slot 44");
         assert_eq!(
-            state.lock().await.check_inventory("slot 44 minecraft:oak_planks 24"),
+            state
+                .lock()
+                .await
+                .check_inventory("slot 44 minecraft:oak_planks 24"),
             Ok("slot 44 oak_planks 24".into())
         );
         Ok(())
