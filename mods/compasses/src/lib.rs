@@ -1,5 +1,5 @@
 //! Partial native ports of Nature's Compass 3.3.1 and Explorer's Compass 3.3.2.
-//! The original releases are CC BY-NC-SA 4.0. No upstream artwork is included.
+//! The original releases are CC BY-NC-SA 4.0; authorized art is staged at pack time.
 pub mod biome_search;
 pub mod biome_spiral;
 mod config;
@@ -1283,7 +1283,7 @@ impl Mod for Compasses {
             ),
         ]))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-        // Use a vanilla compass carrier until the licensed 32-frame models are delivered to clients.
+        // A vanilla carrier remains the fallback when release artwork is not staged.
         for (id, name) in [
             ("naturescompass:naturescompass", "Nature's Compass"),
             ("explorerscompass:explorerscompass", "Explorer's Compass"),

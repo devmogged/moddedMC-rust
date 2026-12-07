@@ -167,3 +167,14 @@ and had no tracker component. `compasses-absent.txt` exhausted Explorer's
 vanilla desert-pyramid search after a datapack placement override, retained
 a 12,500-block radius with no tracker, and then found the namespaced
 pyramid at the expected coordinates.
+
+## Authorized original art
+
+`scripts/pack-compasses.ps1 -Authorized` stages both releases' 32 original
+texture and model frames and language files from the ignored cache. The original
+custom angle predicate is adapted to the stock client's spawn/lodestone
+dispatch using the same frame thresholds and model identities. The host accepts
+this bounded descriptor and resolves every referenced frame. The ordinary
+package retains its vanilla-compass fallback when release assets are absent.
+No release jar or artwork is committed. Live needle animation with the staged
+pack still needs a graphical check.
