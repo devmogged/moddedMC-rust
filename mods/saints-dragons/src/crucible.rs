@@ -98,6 +98,7 @@ static BLOCK_STATES: OnceLock<[u32; 8]> = OnceLock::new();
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static SCREEN_GENERATIONS: Mutex<Option<HashMap<usize, u64>>> = Mutex::new(None);
 static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
 const JAW_DURATION_TICKS: i64 = 20;
 
@@ -317,6 +318,9 @@ struct Crucible {
     reserved_charge: i32,
     reserved_tier: usize,
     job: Option<Job>,
+    // Publish overflow only after the backing inventory mutation commits.
+    #[serde(skip)]
+    overflow: Vec<Stack>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -625,7 +629,13 @@ impl Crucible {
             decrement(&mut self.input[slot]);
         } else {
             for stack in &mut self.input {
-                decrement(stack);
+                if stack.is_empty() {
+                    continue;
+                }
+                let limit = max_count(stack);
+                if let Some(remainder) = consume_shaped_input(stack, limit, crafting_remainder) {
+                    self.overflow.push(remainder);
+                }
             }
         }
         self.job = Some(Job {
@@ -715,6 +725,35 @@ fn set_count(stack: &mut Stack, count: i32) {
 
 fn decrement(stack: &mut Stack) {
     set_count(stack, count(stack).saturating_sub(1));
+}
+
+fn crafting_remainder(stack: &Stack) -> Option<Stack> {
+    let bytes = fastnbt::to_bytes(stack).ok()?;
+    let remainder = STACKS.get()?.crafting_remainder(&bytes)?;
+    let remainder = decode_stack(Some(&remainder))?;
+    (count(&remainder) > 0).then_some(remainder)
+}
+
+// The remainder belongs to the same grid cell after one ingredient is consumed.
+// If a nonmatching ingredient remains in the cell, the excess is dropped.
+fn consume_shaped_input(
+    input: &mut Stack,
+    limit: i32,
+    remainder: impl FnOnce(&Stack) -> Option<Stack>,
+) -> Option<Stack> {
+    let remainder = remainder(input);
+    decrement(input);
+    let mut remainder = remainder?;
+    if input.is_empty() {
+        *input = remainder;
+        return None;
+    }
+    if same_item(input, &remainder) {
+        let transfer = (limit - count(input)).max(0).min(count(&remainder));
+        set_count(input, count(input) + transfer);
+        set_count(&mut remainder, count(&remainder) - transfer);
+    }
+    (!remainder.is_empty()).then_some(remainder)
 }
 
 fn same_item(left: &Stack, right: &Stack) -> bool {
@@ -903,14 +942,27 @@ fn mutate(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, machine: &Cruci
     ) else {
         return false;
     };
-    menus.mutate(
+    let committed = menus.mutate(
         world,
         *kind,
         snapshot.incarnation,
         &machine.access(),
         &slots,
         || world.compare_entity(pos, snapshot, &bytes),
-    )
+    );
+    if committed && let Some(stacks) = STACKS.get() {
+        let at = [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 1.0,
+            f64::from(pos.z) + 0.5,
+        ];
+        for remainder in &machine.overflow {
+            if let Ok(bytes) = fastnbt::to_bytes(remainder) {
+                stacks.spawn(world, at, [0.0; 3], &bytes);
+            }
+        }
+    }
+    committed
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
@@ -1116,18 +1168,28 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         .as_mut()
         .and_then(|worlds| worlds.remove(&world.id()))
         .unwrap_or_default();
+    let generation = crate::RESOURCES
+        .get()
+        .map_or(0, |resources| resources.generation());
+    let reload = SCREEN_GENERATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .insert(world.id(), generation)
+        != Some(generation);
     for pos in positions {
         let Some((before, mut machine)) = snapshot(world, pos) else {
             continue;
         };
-        if !dirty.contains(&pos) && machine.job.is_none() && !machine.has_waiting_fuel() {
+        if !reload && !dirty.contains(&pos) && machine.job.is_none() && !machine.has_waiting_fuel()
+        {
             sync_lit(world, pos, before.state, false);
             continue;
         }
         machine.advance(&recipes(), max_count, smelting::find, fuel_level);
         if mutate(world, pos, &before, &machine) {
             sync_lit(world, pos, before.state, machine.job.is_some());
-        } else if dirty.contains(&pos) {
+        } else if reload || dirty.contains(&pos) {
             mark_screen_dirty(world, pos);
         }
     }
@@ -1356,9 +1418,9 @@ fn action(event: Action<'_>) {
         if machine.job.is_some() {
             return;
         }
-        let charge = machine.charge;
+        let previous = machine.clone();
         let started = machine.start(&recipes(), max_count, smelting::find, fuel_level);
-        if (started || machine.charge != charge) && mutate(event.world, pos, &before, &machine) {
+        if (started || machine != previous) && mutate(event.world, pos, &before, &machine) {
             sync_lit(event.world, pos, before.state, machine.job.is_some());
         }
         return;
@@ -1683,6 +1745,23 @@ mod tests {
         assert!(machine.can_accept_result(&stack("minecraft:iron_ingot", 1), |_| 64));
         assert!(!machine.can_accept_result(&stack("minecraft:iron_ingot", 2), |_| 64));
         assert!(!machine.can_accept_result(&stack("minecraft:gold_ingot", 1), |_| 64));
+    }
+
+    #[test]
+    fn shaped_consumption_restores_container_and_returns_only_excess() {
+        let bucket = |_: &Stack| Some(stack("minecraft:bucket", 1));
+        let mut one = stack("minecraft:milk_bucket", 1);
+        assert!(consume_shaped_input(&mut one, 1, bucket).is_none());
+        assert_eq!(item_id(&one), Some("minecraft:bucket"));
+        let mut stacked = stack("minecraft:milk_bucket", 2);
+        assert_eq!(
+            consume_shaped_input(&mut stacked, 2, bucket),
+            Some(stack("minecraft:bucket", 1))
+        );
+        assert_eq!(count(&stacked), 1);
+        let mut same = stack("minecraft:bucket", 3);
+        assert!(consume_shaped_input(&mut same, 4, bucket).is_none());
+        assert_eq!(count(&same), 3);
     }
 
     #[test]

@@ -1404,6 +1404,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     filling empty slots, and the whole change shares the managed menu state
     commit. Native hoppers retain their one-item transfer. Stack-sized transfers
     still need integrated verification with the [Create chute scenario](../tests/scenarios/p2-crucible-stack-automation.txt).
+    Shaped jobs now restore native crafting remainders in their original slots
+    and publish overflow only after the inventory commit. Idle loaded Crucibles
+    refresh their shared screen state when the datapack generation changes.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts

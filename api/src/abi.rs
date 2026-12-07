@@ -1072,6 +1072,10 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, crafting_remainder),
+            offset_of!(ItemStacksV1Match, registry_name) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -4793,6 +4797,8 @@ pub struct ItemStacksV1Match {
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
     /// Canonical namespaced item identifier for a live numeric registry ID; false if unknown.
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
+    /// Native crafting remainder of a stack, including non-fuel ingredients.
+    pub crafting_remainder: unsafe extern "C" fn(Str, Sink) -> bool,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";

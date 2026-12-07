@@ -946,6 +946,7 @@ impl ItemStacks {
             StacksExtension::Match => offset_of!(Table, in_tag),
             StacksExtension::RegistryId => offset_of!(Table, registry_id),
             StacksExtension::RegistryName => offset_of!(Table, registry_name),
+            StacksExtension::CraftingRemainder => offset_of!(Table, crafting_remainder),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -957,6 +958,7 @@ impl ItemStacks {
                     StacksExtension::Match => "moddedmc:item_stacks.match",
                     StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
                     StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
+                    StacksExtension::CraftingRemainder => "moddedmc:item_stacks.crafting_remainder",
                 },
                 version: 1,
             })
@@ -1076,6 +1078,19 @@ impl ItemStacks {
             .then(|| String::from_utf8(data).ok())
             .flatten()
     }
+
+    /// Native crafting remainder as a saved stack. Empty or unsupported returns None.
+    pub fn crafting_remainder(self, stack: &[u8]) -> Option<Vec<u8>> {
+        let table = self.0.upto(offset_of!(Table, crafting_remainder))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size-checked and the input and sink are borrowed.
+        unsafe { ((&raw const (*table).crafting_remainder).read())(abi::Str::new(stack), sink) }
+            .then_some(data)
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -1086,6 +1101,7 @@ pub enum StacksExtension {
     Match,
     RegistryId,
     RegistryName,
+    CraftingRemainder,
 }
 
 #[cfg(test)]
