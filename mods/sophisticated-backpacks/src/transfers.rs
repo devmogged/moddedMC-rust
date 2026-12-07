@@ -1323,6 +1323,12 @@ struct MagnetJob {
     xp: bool,
 }
 
+// Core uses an independent cooldown per installed magnet. A rejected scan
+// must not keep walking the same ground entities every ten ticks.
+type CarriedMagnetKey = (usize, u64, usize);
+static CARRIED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<CarriedMagnetKey, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
     let raw = bag.upgrades.get(slot)?.as_deref()?;
     let (kind, advanced, _) = filters::kind(raw)?;
@@ -1345,13 +1351,16 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(world, player, &store, &snapshot, CandidateMode::Magnet)?;
     let mut jobs = Vec::new();
-    for id in ids {
+    for &id in &ids {
         if !inception::upgrades_enabled() && store.nested(id) {
             continue;
         }
         let bag = store.bags.get(&id)?;
         for slot in 0..bag.upgrades.len() {
-            if let Some(job) = magnet_job(bag, id, slot) {
+            if let Some(mut job) = magnet_job(bag, id, slot) {
+                job.xp &= inception::ordered(&store, id, &ids, inception::upgrades_enabled())
+                    .iter()
+                    .any(|target| store.bags.get(target).is_some_and(xp::can_fill_orb));
                 jobs.push(job);
             }
         }
@@ -1360,6 +1369,9 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
 }
 
 pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
+    if let Ok(mut cooldowns) = CARRIED_MAGNET_COOLDOWNS.lock() {
+        cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
+    }
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |player| {
             if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
@@ -1371,11 +1383,22 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
             let position = player.view()?.position;
             let mut changed = false;
             for job in jobs {
+                let key = (world.id(), job.bag, job.slot);
+                if CARRIED_MAGNET_COOLDOWNS
+                    .lock()
+                    .map_or(true, |cooldowns| cooldowns.contains_key(&key))
+                {
+                    continue;
+                }
                 let (min, max) = magnet_bounds(position, job.range);
                 let target = (job.bag, job.slot);
+                let mut cooldown = 40;
                 if job.items {
-                    for id in host.ground.query(world, min, max, false) {
-                        changed |= host
+                    let entities = host.ground.query(world, min, max, false);
+                    let empty = entities.is_empty();
+                    let mut collected = false;
+                    for id in entities {
+                        collected |= host
                             .entities
                             .with_entity(world, id, |entity| {
                                 host.stacks.entity_stack(entity).is_some_and(|raw| {
@@ -1385,17 +1408,35 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
                             })
                             .unwrap_or(false);
                     }
+                    changed |= collected;
+                    cooldown = magnet::item_cooldown(true, empty, collected);
                 }
                 if job.xp {
+                    let mut blocked = false;
                     for id in host.ground.query(world, min, max, true) {
-                        changed |= host
+                        blocked = host
                             .entities
                             .with_entity(world, id, |entity| {
-                                magnet_xp_take(world, host, entity, Some(player), None, target)
-                                    == Some(true)
+                                if !remote_allowed(entity)
+                                    || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                {
+                                    return false;
+                                }
+                                let collected =
+                                    magnet_xp_take(world, host, entity, Some(player), None, target)
+                                        == Some(true);
+                                changed |= collected;
+                                !collected
                             })
                             .unwrap_or(false);
+                        if blocked {
+                            break;
+                        }
                     }
+                    cooldown = cooldown.min(magnet::xp_cooldown(true, blocked));
+                }
+                if let Ok(mut cooldowns) = CARRIED_MAGNET_COOLDOWNS.lock() {
+                    cooldowns.insert(key, now.saturating_add(cooldown));
                 }
             }
             if changed {
