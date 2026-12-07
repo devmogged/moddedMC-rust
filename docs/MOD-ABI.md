@@ -2756,6 +2756,14 @@ Map block paths in that namespace to arrays of item IDs. The host renders those
 states with static displays. The companion submits their geometry while the
 viewer holds a listed item in either hand.
 
+`assets/<namespace>/moddedmc/held_item_visibility_tags.json` can instead map
+block paths to arrays of fully qualified item tag IDs. The host projects the
+effective, flattened item tags on client join and when datapacks change; the
+companion shows the display only if either hand matches a member of any tag.
+Missing or empty effective tags hide the display. A literal rule for the same
+block remains the compatibility fallback for older companions; on companions
+that negotiate tag visibility, the tag rule supersedes that literal rule.
+
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 
 Require the interface in `Mod::start` and use `Actors::register` to register

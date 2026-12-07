@@ -82,6 +82,7 @@ mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod visibility_tags;
 mod world_lifecycle;
 mod world_points;
 mod worldgen_biomes;
@@ -390,6 +391,7 @@ pub fn attach(server: &Arc<Server>) {
         _,
     >(Arc::new(remote_view::InputHandler), EventPriority::Normal, None);
     custom_effects::attach(server);
+    visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
@@ -706,6 +708,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             effects::tick_display(event.tick as u64);
             remote_view::tick();
             custom_effects::project(server, event.tick as u64);
+            visibility_tags::project(server);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
