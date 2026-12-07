@@ -342,11 +342,11 @@ def svg(ports):
         f = pct(p)
         label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
         if done is None:
-            note = f"not measured (not on Modrinth) Â· {label}"
+            note = f"not measured (not on Modrinth) · {label}"
         elif total == 0:
-            note = f"nothing to count Â· {label}"
+            note = f"nothing to count · {label}"
         else:
-            note = f"{f:.0%} Â· {done:,} of {total:,}{unit} Â· {label}"
+            note = f"{f:.0%} · {done:,} of {total:,}{unit} · {label}"
         out.append(f'<text x="{NAME_W - 10}" y="{y + 15}" font-size="13" text-anchor="end">{escape(name)}</text>'
                    f'<rect class="track" x="{NAME_W}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
                    + (f'<rect x="{NAME_W}" y="{y + 4}" width="{BAR_W * f:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if f else "")
