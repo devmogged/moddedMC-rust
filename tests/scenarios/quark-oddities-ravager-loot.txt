@@ -26,7 +26,7 @@ cmd damage @e[tag=fortune_ravager,limit=1] 1000 minecraft:player_attack by teste
 await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:ravager_hide"}}]
 cmd tp tester 2712.5 105 2708.5
 wait 3
-await-cmd 10 Found 3 matching items && clear tester quark:ravager_hide 0
+await-cmd 10 Found 3 matching item\(s\) && clear tester quark:ravager_hide 0
 cmd save-all flush
 await 10 Saved the game
 bot quit
@@ -34,7 +34,7 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 10 Found 3 matching items && clear tester quark:ravager_hide 0
+await-cmd 10 Found 3 matching item\(s\) && clear tester quark:ravager_hide 0
 reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
 bot quit
 stop

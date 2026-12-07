@@ -17,7 +17,7 @@ await-cmd 10 ^Test passed$ && execute if block 132 150 132 quark:tiny_potato[fac
 cmd item replace entity tester hotbar.0 with minecraft:diamond 3
 bot use 132 150 132 north
 await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:2b}].id
-await-cmd 10 Found 2 matching items && clear tester minecraft:diamond 0
+await-cmd 10 Found 2 matching item\(s\) && clear tester minecraft:diamond 0
 cmd item replace entity tester hotbar.0 with minecraft:emerald 2
 bot use 132 150 132 north
 await-cmd 10 "minecraft:emerald" && data get block 132 150 132 Items[{Slot:2b}].id
@@ -26,7 +26,7 @@ await-cmd 10 Found 1 matching item && clear tester minecraft:emerald 0
 cmd item replace entity tester hotbar.0 with minecraft:gold_ingot
 bot use 132 150 132 up
 await-cmd 10 "minecraft:gold_ingot" && data get block 132 150 132 Items[{Slot:1b}].id
-await-cmd 10 ^Test passed$ && execute if entity tester[advancements={quark:content/pat_potato=true}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={quark:content/pat_potato=true}]
 cmd save-all flush
 await 15 Saved the game
 bot quit
@@ -40,10 +40,10 @@ await 20 \[bot\] joined as tester
 cmd tp tester 132.5 150 129.5 0 0
 cmd item replace entity tester hotbar.0 with minecraft:air
 bot use 132 150 132 north
-await-cmd 10 "minecraft:emerald" && data get entity tester SelectedItem.id
+await-cmd 10 "minecraft:emerald" && data get entity tester Inventory[{Slot:0b}].id
 cmd setblock 132 150 132 minecraft:air destroy
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato"}}]
 reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
 bot quit
 stop

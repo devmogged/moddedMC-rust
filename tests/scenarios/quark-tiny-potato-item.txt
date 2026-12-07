@@ -13,7 +13,7 @@ cmd summon minecraft:item 135.5 150.1 131.5 {Tags:["unrelated_ground"],Item:{id:
 await-cmd 10 block\.quark\.tiny_potato\.angry && data get entity @e[tag=angry_ground,limit=1] Item.components."minecraft:item_name"
 await-cmd 5 following entity data: 3$ && data get entity @e[tag=angry_ground,limit=1] Item.count
 await-cmd 5 following entity data: 20$ && data get entity @e[tag=angry_ground,limit=1] Item.components."minecraft:custom_data".Marker
-await-cmd 10 ^Test passed && execute unless data entity @e[tag=calm_ground,limit=1] Item.components."minecraft:custom_data"."quark:is_angry"
+await-cmd 10 ^Found no elements matching Item\.components && data get entity @e[tag=calm_ground,limit=1] Item.components."minecraft:custom_data"."quark:is_angry"
 await-cmd 5 following entity data: 2$ && data get entity @e[tag=calm_ground,limit=1] Item.count
 await-cmd 5 following entity data: 21$ && data get entity @e[tag=calm_ground,limit=1] Item.components."minecraft:custom_data".Marker
 await-cmd 5 ^Test passed && execute if data entity @e[tag=unrelated_ground,limit=1] Item.components."minecraft:custom_data"."quark:is_angry"
@@ -24,9 +24,9 @@ cmd tp tester 132.5 150 129.5 0 0
 cmd item replace entity tester hotbar.0 with quark:tiny_potato[minecraft:custom_data={"quark:is_angry":1b,Marker:17}] 3
 await-cmd 10 block\.quark\.tiny_potato\.angry && data get entity tester Inventory[{Slot:0b}].components."minecraft:item_name"
 await-cmd 5 following entity data: 17$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
-await-cmd 5 Found 3 matching items && clear tester quark:tiny_potato 0
+await-cmd 5 Found 3 matching item\(s\) && clear tester quark:tiny_potato 0
 cmd item replace entity tester hotbar.0 with quark:tiny_potato[minecraft:custom_data={"quark:is_angry":0b,Marker:18}]
-await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:is_angry"
+await-cmd 10 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:is_angry"
 await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 cmd item replace entity tester hotbar.0 with quark:tiny_potato[minecraft:custom_name="vaskii",minecraft:custom_data={"quark:ticks":16,Marker:19}]
 await 10 \[bot\] chat: .*quark\.misc\.you_came_to_the_wrong_neighborhood\.16

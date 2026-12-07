@@ -60,7 +60,7 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 16 use {"ticks":1}
 client assert_particle {"id":"minecraft:heart","since_tick":0}
 cmd clear TestClient minecraft:diamond 0
-expect Found 2 matching items
+expect Found 2 matching item\(s\)
 client screenshot {"name":"tiny-potato-with-diamond"}
 client disconnect
 restart
