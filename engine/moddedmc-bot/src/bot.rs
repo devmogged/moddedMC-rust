@@ -8,7 +8,7 @@ use std::{
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     task::{Context, Poll},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bytes::Bytes;
@@ -61,10 +61,38 @@ pub struct Traffic {
     play: Mutex<PlayTraffic>,
 }
 
-#[derive(Clone, Default)]
-pub struct PlayTraffic {
+#[derive(Default)]
+struct PlayTraffic {
+    packets: BTreeMap<i32, (u64, u64)>,
+    custom_payload_channels: BTreeMap<String, (u64, u64)>,
+    window: Option<TrafficWindow>,
+}
+
+struct TrafficWindow {
+    started: Instant,
+    second_bytes: Vec<u64>,
+}
+
+impl TrafficWindow {
+    fn record(&mut self, now: Instant, bytes: u64) {
+        let second = now.duration_since(self.started).as_secs() as usize;
+        if self.second_bytes.len() <= second {
+            self.second_bytes.resize(second + 1, 0);
+        }
+        self.second_bytes[second] += bytes;
+    }
+
+    fn complete_seconds(mut self, now: Instant) -> Vec<u64> {
+        let seconds = now.duration_since(self.started).as_secs() as usize;
+        self.second_bytes.resize(seconds, 0);
+        self.second_bytes
+    }
+}
+
+pub struct PlaySnapshot {
     pub packets: BTreeMap<i32, (u64, u64)>,
     pub custom_payload_channels: BTreeMap<String, (u64, u64)>,
+    pub second_bytes: Vec<u64>,
 }
 
 impl Traffic {
@@ -85,6 +113,9 @@ impl Traffic {
         let (count, bytes) = play.packets.entry(packet.id).or_default();
         *count += 1;
         *bytes += frame_bytes;
+        if let Some(window) = &mut play.window {
+            window.record(Instant::now(), frame_bytes);
+        }
         if packet.id == CUSTOM_PAYLOAD.0
             && let Ok(channel) = packet.payload.as_ref().get_str_borrowed()
         {
@@ -101,11 +132,21 @@ impl Traffic {
         }
     }
 
-    pub fn play_snapshot(&self) -> PlayTraffic {
-        self.play
+    pub fn play_snapshot(&self) -> PlaySnapshot {
+        let mut play = self
+            .play
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = Instant::now();
+        let previous = play.window.replace(TrafficWindow {
+            started: now,
+            second_bytes: Vec::new(),
+        });
+        PlaySnapshot {
+            packets: play.packets.clone(),
+            custom_payload_channels: play.custom_payload_channels.clone(),
+            second_bytes: previous.map_or_else(Vec::new, |window| window.complete_seconds(now)),
+        }
     }
 }
 
@@ -147,6 +188,23 @@ pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
 mod tests {
     use super::*;
     use pumpkin_protocol::PacketDecodeError;
+
+    #[test]
+    fn one_second_samples_keep_idle_buckets_and_exclude_partial_buckets() {
+        let started = Instant::now();
+        let mut window = TrafficWindow {
+            started,
+            second_bytes: Vec::new(),
+        };
+        window.record(started, 100);
+        window.record(started + Duration::from_millis(999), 20);
+        window.record(started + Duration::from_secs(2), 400);
+        window.record(started + Duration::from_secs(3), 5);
+        assert_eq!(
+            window.complete_seconds(started + Duration::from_millis(3100)),
+            vec![120, 0, 400]
+        );
+    }
 
     #[tokio::test]
     async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {

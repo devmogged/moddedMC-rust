@@ -63,9 +63,14 @@ function Get-Traffic($lines, $packetNames) {
         $customPayloads = @(Get-FrameDeltas $first.custom_payload_channels $last.custom_payload_channels $group.Name | ForEach-Object {
             @{ channel = $_.name; frames = $_.frames; wire_bytes = $_.wire_bytes }
         })
+        $secondSamples = @($last.second_wire_bytes | Where-Object { $null -ne $_ })
+        $sortedSeconds = @($secondSamples | Sort-Object)
         @{
             name = $group.Name; seconds = $seconds; wire_bytes = $sum; bytes_per_minute = $sum * 60 / $seconds
             frames_by_packet_id = $frames; custom_payload_channels = $customPayloads
+            second_wire_bytes = $secondSamples
+            p95_bytes_per_second = $(if ($sortedSeconds.Count) { $sortedSeconds[[int][Math]::Ceiling(0.95 * $sortedSeconds.Count) - 1] })
+            peak_bytes_per_second = $(if ($sortedSeconds.Count) { $sortedSeconds[-1] })
         }
     }
 }

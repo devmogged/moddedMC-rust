@@ -138,7 +138,8 @@ async fn main() -> Result<(), String> {
                         serde_json::json!({
                             "name": name, "elapsed_seconds": join_started.elapsed().as_secs_f64(),
                             "play_frames": play.packets,
-                            "custom_payload_channels": play.custom_payload_channels
+                            "custom_payload_channels": play.custom_payload_channels,
+                            "second_wire_bytes": play.second_bytes
                         })
                     );
                     println!("[bot] bytes received: {}", traffic.bytes());
