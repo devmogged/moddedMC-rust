@@ -1,0 +1,53 @@
+# The administrative clear closes the actual client screen and returns its held stack.
+seed 20261207
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:chest[facing=north]
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot 5
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/54/count","equals":5}
+client-step 10 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client screenshot {"name":"held-before-clear"}
+cmd lootr clear TestClient
+expect Cleared stored inventories for TestClient
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 3 matching item
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/36/count","equals":3}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"returned-after-clear"}
+client close_screen
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client assert_no_render_errors
+stop
