@@ -11081,6 +11081,7 @@ pub struct ClientPresentationV1 {
         unsafe extern "C" fn(PlayerRef, i32, u16, *const MountChoice, usize) -> bool,
 }
 
+/// One mounted item-picker choice, including its display count and selected state.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct MountChoice {
