@@ -132,11 +132,13 @@ async fn main() -> Result<(), String> {
             "bytes" => traffic.as_ref().map_or_else(
                 || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
                 |traffic| {
+                    let play = traffic.play_snapshot();
                     println!(
                         "[bot] traffic {}",
                         serde_json::json!({
                             "name": name, "elapsed_seconds": join_started.elapsed().as_secs_f64(),
-                            "play_frames": traffic.play_frames()
+                            "play_frames": play.packets,
+                            "custom_payload_channels": play.custom_payload_channels
                         })
                     );
                     println!("[bot] bytes received: {}", traffic.bytes());
@@ -457,7 +459,7 @@ async fn pump(
             }
         };
         if let Some(traffic) = &traffic {
-            traffic.record_play_frame(packet.id, frame_start);
+            traffic.record_play_frame(&packet, frame_start);
         }
         if let Some(capture) = &mut capture {
             match capture.receive(&packet).await {
