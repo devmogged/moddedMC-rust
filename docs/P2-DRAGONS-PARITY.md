@@ -1354,6 +1354,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Asset-free packs retain the vanilla witch and spore fallback. The
    [poison orb fixture](../tests/client/pack/saints-dragons-volitans-orb-trail.txt)
    checks both custom particle IDs; live verification is pending.
+   Atroxiia slither, Stegonaut ground slam and Raevyx ground rend now emit
+   the released dragon dust through the companion. Slam and rend select
+   viewers within the released 56/128-block distance of either the dragon or
+   the particle. The existing private particle distance cap can still force
+   a vanilla fallback at the edge of Raevyx's range. Client verification is pending.
    GeckoLib 5 loaded 49 models and 33 animation resources after the Blood Tempest armor was given a
    static clip to represent the release's empty animation file. Its worn appearance still needs a client check.
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
