@@ -141,17 +141,7 @@ fn snapshot(world: World<'_>, mob: Entity<'_>) -> Option<Unit> {
     let ranged = is(0, "minecraft:bow") == Some(true) || is(0, "minecraft:crossbow") == Some(true);
     let mounted = mob.vehicle().is_some_and(|id| {
         entities
-            .with_entity(world, id, |mount| {
-                matches!(
-                    mount.type_id(),
-                    "minecraft:horse"
-                        | "minecraft:donkey"
-                        | "minecraft:mule"
-                        | "minecraft:skeleton_horse"
-                        | "minecraft:zombie_horse"
-                        | "minecraft:camel"
-                )
-            })
+            .with_entity(world, id, |mount| mount.is_equine())
             .unwrap_or(false)
     });
     let role = if ranged {
