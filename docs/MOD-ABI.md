@@ -3066,6 +3066,26 @@ mods with an explicit log message. A missing service version also fails `Mod::st
 without starting the consumer. Mods without dependencies retain existing startup order
 and first-tick registration timing unless they request a pre-world content interface.
 
+### Lootr team resolvers v1
+
+Native add-ons with a `lootr` dependency may register a team ownership
+callback using `moddedmc_api::services::lootr_team::register(id, priority, resolve)`
+during their registration. The typed helper supports one callback per native
+library. The callback reads the borrowed player and returns an optional UUID.
+Callbacks must remain callable for the lifetime of the server, must be
+thread-safe, and must not mutate the world or invoke Lootr recursively.
+A declined resolution denies access instead of selecting a different inventory.
+The service is `lootr:team_resolvers` v1. Its registration table contains
+the size and a function accepting a borrowed resource ID, signed priority
+and a process-lifetime C callback.
+
+With `team_loot=true`, an explicitly pinned registered resolver wins;
+otherwise the greatest priority wins (native scoreboard resolver: -1000;
+equal priority external IDs are ordered lexicographically, with the native
+resolver winning its own ties). Missing pins log a warning and fall back
+to priority selection. The registry freezes on first resolution, so a
+late registration cannot move claims between owners during play.
+
 ### Create fan processing v1
 
 Create publishes `create:fan_processing` version 1. An add-on declares a

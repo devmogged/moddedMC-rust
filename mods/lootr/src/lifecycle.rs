@@ -72,6 +72,7 @@ pub(crate) struct Config {
     pub power_comparators: bool,
     pub custom_trapped: bool,
     pub team_loot: bool,
+    pub pinned_team_resolver: Option<String>,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
     pub enable_fake_player_break: bool,
@@ -105,6 +106,7 @@ impl Default for Config {
             power_comparators: true,
             custom_trapped: false,
             team_loot: false,
+            pinned_team_resolver: None,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
             enable_fake_player_break: false,
@@ -361,8 +363,11 @@ impl Config {
                 continue;
             }
             if key == "pinned_team_resolver" {
-                // This port has only the source's vanilla team resolver.
-                if !matches!(value, "" | "lootr:default" | "minecraft:vanilla_default") {
+                if matches!(value, "" | "lootr:default") {
+                    config.pinned_team_resolver = None;
+                } else if crate::team::valid_id(value) {
+                    config.pinned_team_resolver = Some(value.into());
+                } else {
                     return None;
                 }
                 continue;
@@ -700,11 +705,22 @@ mod tests {
         assert_eq!(config.maximum_notification_delay, -1);
         assert_eq!(config.tick_delay, 40);
         assert_eq!(config.randomise_seed, Some(false));
+        assert_eq!(
+            config.pinned_team_resolver.as_deref(),
+            Some("minecraft:vanilla_default")
+        );
+        assert_eq!(
+            Config::parse("pinned_team_resolver=other:resolver")
+                .unwrap()
+                .pinned_team_resolver
+                .as_deref(),
+            Some("other:resolver")
+        );
         assert!(!config.refresh.perform_while_ticking && config.decay.start_while_ticking);
         for invalid in [
             "maximum_notification_delay=-2",
             "tick_delay=-1",
-            "pinned_team_resolver=other:resolver",
+            "pinned_team_resolver=invalid resolver",
             "perform_refresh_while_ticking=false\nrefresh_perform_while_ticking=true",
         ] {
             assert!(Config::parse(invalid).is_none());

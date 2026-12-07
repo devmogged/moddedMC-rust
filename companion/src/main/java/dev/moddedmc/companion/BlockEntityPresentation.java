@@ -289,6 +289,10 @@ public final class BlockEntityPresentation {
         return Boolean.parseBoolean(visualSettings.getProperty(key, Boolean.toString(fallback)));
     }
 
+    static boolean vanillaLootrTextures() {
+        return setting("vanilla_textures", false);
+    }
+
     private static void tickOverlays() {
         long now = level.getGameTime();
         for (var entry : MARKERS.entrySet()) {

@@ -12,6 +12,7 @@ mod scheduler;
 mod shards;
 pub mod state;
 mod structures;
+mod team;
 mod variants;
 mod visual;
 
@@ -200,6 +201,7 @@ impl Mod for Lootr {
             moddedmc_api::data_dir().join("lifecycle.txt"),
         ))?;
         let randomise_seed = policy.randomise_seed.unwrap_or(randomise_seed);
+        team::publish(registry)?;
         if policy.team_loot {
             api.mobs
                 .require_extension(MobsExtension::PetsSeats)
@@ -1587,9 +1589,11 @@ fn owner_for_team(player: [u8; 16], team: Option<&str>) -> [u8; 16] {
 }
 
 fn inventory_owner(mobs: Mobs, entity: Entity<'_>, team_loot: bool) -> Option<[u8; 16]> {
-    let player = mobs.uuid(entity)?;
-    let team = if team_loot { mobs.team(entity) } else { None };
-    Some(owner_for_team(player, team.as_deref()))
+    if team_loot {
+        team::owner(mobs, entity, POLICY.get()?.pinned_team_resolver.as_deref())
+    } else {
+        mobs.uuid(entity)
+    }
 }
 
 fn owner_hex(owner: [u8; 16]) -> String {
@@ -1806,8 +1810,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Success;
         }
         let title = (chest.title(kind), chest.title_component());
-        let tracked =
-            kind.shulker() || kind.chest() || (policy.custom_trapped && chest.reference == 1);
+        let tracked = kind.shulker()
+            || kind.chest()
+            || kind.barrel()
+            || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -2025,7 +2031,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         award.project(runtime, entity);
     }
     if opened {
-        if kind.shulker() || kind.chest() {
+        if kind.shulker() || kind.chest() || kind.barrel() {
             visual::watch_lid(world, pos);
         }
         if kind.shulker() {
@@ -2059,7 +2065,30 @@ fn trapped_signal(query: &RedstoneQuery<'_>) -> u8 {
     if !trapped_connects(query.state, query.direction) || (query.direct && query.direction != 1) {
         return 0;
     }
-    api.openers.count(query.world, query.position).min(15) as u8
+    let count = api.openers.count(query.world, query.position).min(15) as u8;
+    if count == 0 {
+        return 0;
+    }
+    // Every menu now tracks viewers for lid presentation. Only an actual
+    // trapped chest or a configured reference inventory emits power.
+    if variants::kind(api.content, query.state).is_some_and(|kind| kind.trapped()) {
+        return count;
+    }
+    #[derive(serde::Deserialize)]
+    struct Reference {
+        #[serde(rename = "LootrIsCustomInventory", default)]
+        reference: i8,
+    }
+    if query
+        .world
+        .entity_snapshot(query.position)
+        .and_then(|snapshot| fastnbt::from_bytes::<Reference>(&snapshot.nbt).ok())
+        .is_some_and(|data| data.reference == 1)
+    {
+        count
+    } else {
+        0
+    }
 }
 
 fn changed(change: Change<'_>) {
