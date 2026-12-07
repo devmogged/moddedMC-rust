@@ -44,23 +44,15 @@ fn main() -> ExitCode {
 fn cli(args: &[String]) -> Result<u8, String> {
     let mut args = args.iter().map(String::as_str);
     let mode = args.next().ok_or("missing subcommand")?;
-    if matches!(mode, "--help" | "-h" | "help") {
-        print_help();
-        return Ok(0);
-    }
-    if mode == "compare-biomes" {
-        return compare_biomes(args);
-    }
-    if mode == "compare-blocks" {
-        return compare_blocks(args);
-    }
-    if mode == "world-metrics" {
-        return world_metrics_cli(args);
-    }
-    if mode == "client" {
-        return client_cli(args);
-    }
     let path = match mode {
+        "--help" | "-h" | "help" => {
+            print_help();
+            return Ok(0);
+        }
+        "compare-biomes" => return compare_biomes(args),
+        "compare-blocks" => return compare_blocks(args),
+        "world-metrics" => return world_metrics_cli(args),
+        "client" => return client_cli(args),
         "run" | "run-all" => Some(PathBuf::from(
             args.next().ok_or("missing scenario or directory")?,
         )),

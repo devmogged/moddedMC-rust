@@ -119,13 +119,10 @@ impl Traffic {
         if packet.id == CUSTOM_PAYLOAD.0
             && let Ok(channel) = packet.payload.as_ref().get_str_borrowed()
         {
-            let (count, bytes) = if let Some(stats) = play.custom_payload_channels.get_mut(channel)
-            {
-                stats
-            } else {
+            let Some((count, bytes)) = play.custom_payload_channels.get_mut(channel) else {
                 play.custom_payload_channels
-                    .entry(channel.to_owned())
-                    .or_default()
+                    .insert(channel.to_owned(), (1, frame_bytes));
+                return;
             };
             *count += 1;
             *bytes += frame_bytes;
@@ -183,64 +180,6 @@ pub struct HeadlessBot {
 }
 
 pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pumpkin_protocol::PacketDecodeError;
-
-    #[test]
-    fn one_second_samples_keep_idle_buckets_and_exclude_partial_buckets() {
-        let started = Instant::now();
-        let mut window = TrafficWindow {
-            started,
-            second_bytes: Vec::new(),
-        };
-        window.record(started, 100);
-        window.record(started + Duration::from_millis(999), 20);
-        window.record(started + Duration::from_secs(2), 400);
-        window.record(started + Duration::from_secs(3), 5);
-        assert_eq!(
-            window.complete_seconds(started + Duration::from_millis(3100)),
-            vec![120, 0, 400]
-        );
-    }
-
-    #[tokio::test]
-    async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {
-        // The first frame is below threshold. The two compressed frames include a custom payload.
-        const WIRE: &[u8] = &[
-            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66, 35, 26, 120, 156,
-            147, 16, 207, 205, 79, 73, 73, 77, 201, 77, 182, 202, 201, 79, 207, 76, 78, 204, 137,
-            47, 206, 72, 44, 72, 45, 102, 0, 0, 123, 158, 9, 101,
-        ];
-        let traffic = Arc::new(Traffic::default());
-        let reader = CountedRead {
-            inner: BufReader::new(Box::new(WIRE)),
-            traffic: Arc::clone(&traffic),
-        };
-        let mut decoder = TCPNetworkDecoder::new(reader);
-        decoder.set_compression(3);
-        let first = decoder.get_raw_packet().await?;
-        traffic.record_play_frame(&first, 0);
-        assert_eq!(traffic.bytes(), 4);
-        let second = decoder.get_raw_packet().await?;
-        traffic.record_play_frame(&second, 4);
-        let third = decoder.get_raw_packet().await?;
-        traffic.record_play_frame(&third, 17);
-        let play = traffic.play_snapshot();
-        assert_eq!(
-            play.packets,
-            BTreeMap::from([(45, (1, 4)), (46, (1, 13)), (CUSTOM_PAYLOAD.0, (1, 36))])
-        );
-        assert_eq!(
-            play.custom_payload_channels,
-            BTreeMap::from([("moddedmc:logical_shapes".to_owned(), (1, 36))])
-        );
-        assert_eq!(traffic.bytes(), WIRE.len() as u64);
-        Ok(())
-    }
-}
 
 impl HeadlessBot {
     pub async fn send_packet<P: ClientPacket + MultiVersionJavaPacket>(
@@ -617,4 +556,62 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), St
     }
     println!("[bot] fetched content resource pack SHA-1 {hash}");
     Ok((uuid, MAX_PACK_SIZE_BYTES - remaining))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_protocol::PacketDecodeError;
+
+    #[test]
+    fn one_second_samples_keep_idle_buckets_and_exclude_partial_buckets() {
+        let started = Instant::now();
+        let mut window = TrafficWindow {
+            started,
+            second_bytes: Vec::new(),
+        };
+        window.record(started, 100);
+        window.record(started + Duration::from_millis(999), 20);
+        window.record(started + Duration::from_secs(2), 400);
+        window.record(started + Duration::from_secs(3), 5);
+        assert_eq!(
+            window.complete_seconds(started + Duration::from_millis(3100)),
+            vec![120, 0, 400]
+        );
+    }
+
+    #[tokio::test]
+    async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {
+        // The first frame is below threshold. The two compressed frames include a custom payload.
+        const WIRE: &[u8] = &[
+            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66, 35, 26, 120, 156,
+            147, 16, 207, 205, 79, 73, 73, 77, 201, 77, 182, 202, 201, 79, 207, 76, 78, 204, 137,
+            47, 206, 72, 44, 72, 45, 102, 0, 0, 123, 158, 9, 101,
+        ];
+        let traffic = Arc::new(Traffic::default());
+        let reader = CountedRead {
+            inner: BufReader::new(Box::new(WIRE)),
+            traffic: Arc::clone(&traffic),
+        };
+        let mut decoder = TCPNetworkDecoder::new(reader);
+        decoder.set_compression(3);
+        let first = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&first, 0);
+        assert_eq!(traffic.bytes(), 4);
+        let second = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&second, 4);
+        let third = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&third, 17);
+        let play = traffic.play_snapshot();
+        assert_eq!(
+            play.packets,
+            BTreeMap::from([(45, (1, 4)), (46, (1, 13)), (CUSTOM_PAYLOAD.0, (1, 36))])
+        );
+        assert_eq!(
+            play.custom_payload_channels,
+            BTreeMap::from([("moddedmc:logical_shapes".to_owned(), (1, 36))])
+        );
+        assert_eq!(traffic.bytes(), WIRE.len() as u64);
+        Ok(())
+    }
 }
