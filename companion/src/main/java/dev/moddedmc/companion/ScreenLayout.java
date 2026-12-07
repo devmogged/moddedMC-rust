@@ -13,7 +13,8 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            List<Position> slots, Inventory inventory, List<Layer> layers,
                            List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
-                           List<StateLabel> stateLabels, List<ColorBar> colorBars) {
+                           List<StateLabel> stateLabels, List<ColorBar> colorBars,
+                           RotatingPreview rotatingPreview) {
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
@@ -27,6 +28,9 @@ public record ScreenLayout(int version, String title, int width, int height, Str
     public record StateLabel(int x, int y, int color, String key) {}
     public record ColorBar(int x, int y, int width, int height, int background, int foreground,
                            String fill, String visibleWhen) {}
+    public record PreviewChoice(String model, float scale, int offsetX, int offsetY) {}
+    public record RotatingPreview(int slot, int x, int y, int width, int height,
+                                  float degreesPerTick, Map<String, PreviewChoice> choices) {}
 
     Atlas buttonAtlas(Button button) {
         return button.atlas() == null ? new Atlas(texture, textureWidth, textureHeight)
@@ -100,6 +104,19 @@ public record ScreenLayout(int version, String title, int width, int height, Str
         if (colorBars != null && (colorBars.size() > 32 || colorBars.stream().anyMatch(bar ->
                 bar == null || bar.fill == null || !key(bar.fill) || !key(bar.visibleWhen)
                         || !fits(bar.x, bar.y, bar.width, bar.height, width, height)))) return false;
+        if (rotatingPreview != null) {
+            var p = rotatingPreview;
+            if (p.slot < 0 || p.slot >= containerSlots || slots.stream().noneMatch(slot -> slot.index == p.slot)
+                    || !fits(p.x, p.y, p.width, p.height, width, height)
+                    || !Float.isFinite(p.degreesPerTick) || Math.abs(p.degreesPerTick) > 20
+                    || p.choices == null || p.choices.isEmpty() || p.choices.size() > 64
+                    || p.choices.entrySet().stream().anyMatch(entry -> {
+                        var choice = entry.getValue();
+                        return !identifier(entry.getKey()) || choice == null || !identifier(choice.model)
+                                || !Float.isFinite(choice.scale) || choice.scale < 1 || choice.scale > 128
+                                || Math.abs((long) choice.offsetX) > p.width || Math.abs((long) choice.offsetY) > p.height;
+                    })) return false;
+        }
         if (preview != null && (preview.model == null
                 || !preview.model.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                 || preview.scale < 1 || preview.scale > 128
@@ -120,6 +137,10 @@ public record ScreenLayout(int version, String title, int width, int height, Str
 
     private static boolean texturePath(String path) {
         return path != null && path.matches("textures/([a-z0-9_.-]+/)*[a-z0-9_.-]+[.]png") && !path.contains("..");
+    }
+
+    private static boolean identifier(String value) {
+        return value != null && value.length() <= 256 && value.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
     }
 
     private static boolean key(String key) {

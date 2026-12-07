@@ -227,6 +227,24 @@ public final class DisplayRigs {
             return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
         }
 
+        /** Static previews can use the original renderer's origin and scale without a live actor. */
+        public RigFrame extractStatic(Identifier model, float delta) {
+            var frame = extract(model, "", "", delta);
+            if (frame == null) return null;
+            var definition = rig.renderer.definition;
+            return (pose, collector, camera) -> {
+                pose.pushPose();
+                try {
+                    pose.translate(0, definition.yOffset(), 0);
+                    if (definition.yawOffset() != 0) pose.rotate(Axis.YP.rotationDegrees(definition.yawOffset()));
+                    pose.scale(definition.scale(), definition.scale(), definition.scale());
+                    frame.submit(pose, collector, camera);
+                } finally {
+                    pose.popPose();
+                }
+            };
+        }
+
         private static ItemDisplay findDisplay(Identifier model, String id) {
             var level = Minecraft.getInstance().level;
             if (level == null || id.isEmpty()) return null;

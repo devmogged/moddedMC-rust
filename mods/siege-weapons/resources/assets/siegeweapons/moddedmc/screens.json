@@ -60,6 +60,17 @@
     ],
     "labels": [],
     "stateLabels": [{"x": 62, "y": 17, "key": "selection", "color": -12566464}],
+    "rotatingPreview": {
+      "slot": 7, "x": 5, "y": 15, "width": 56, "height": 38, "degreesPerTick": 1,
+      "choices": {
+        "siegeweapons:catapult_item": {"model": "siegeweapons:rig_catapult", "scale": 6.25, "offsetX": 1, "offsetY": -8},
+        "siegeweapons:ballista_item": {"model": "siegeweapons:rig_ballista", "scale": 16.25, "offsetX": -3, "offsetY": -8},
+        "siegeweapons:ballista_projectile_item": {"model": "siegeweapons:rig_ballista_projectile", "scale": 50, "offsetX": 1, "offsetY": -3},
+        "siegeweapons:cobble_cluster_item": {"model": "siegeweapons:rig_cluster_item", "scale": 75, "offsetX": 2, "offsetY": 2},
+        "siegeweapons:fire_pot_item": {"model": "siegeweapons:rig_catapult_fire_pot_projectile", "scale": 75, "offsetX": 2, "offsetY": 2},
+        "siegeweapons:explosion_pot_item": {"model": "siegeweapons:rig_catapult_explosion_pot_projectile", "scale": 75, "offsetX": 2, "offsetY": 2}
+      }
+    },
     "layers": [],
     "colorBars": [
       {"x": 61, "y": 40, "width": 110, "height": 8, "background": -11184811, "foreground": -16711936, "fill": "release_progress", "visibleWhen": "busy"}

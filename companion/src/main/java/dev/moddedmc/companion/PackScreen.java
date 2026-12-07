@@ -43,6 +43,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private final Identifier texture;
     private final Component namedTitle;
     private DisplayRigs.Preview preview;
+    private DisplayRigs.Preview rotatingPreview;
+    private boolean rotatingPreviewShown;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
         var manager = client.getResourceManager();
@@ -84,7 +86,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             final boolean hidden = i < count && position == null;
             var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
                 @Override public boolean isActive() {
-                    return !hidden && (position == null || !flag(position.hideWhen()));
+                    return !hidden && (position == null || !flag(position.hideWhen()))
+                            && !(rotatingPreviewShown && layout.rotatingPreview() != null
+                            && index == layout.rotatingPreview().slot());
                 }
                 @Override public boolean mayPlace(ItemStack stack) { return isActive() && old.mayPlace(stack); }
                 @Override public boolean mayPickup(Player player) { return isActive() && old.mayPickup(player); }
@@ -150,6 +154,32 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             if (fill > 0) graphics.fill(x, y, x + fill, y + bar.height(), bar.foreground());
         }
         if (layout.preview() != null) extractPreview(graphics, state, mx, my, partialTick);
+        rotatingPreviewShown = extractRotatingPreview(graphics, partialTick);
+    }
+
+    private boolean extractRotatingPreview(GuiGraphicsExtractor graphics, float delta) {
+        var definition = layout.rotatingPreview();
+        if (definition == null || minecraft.level == null || !FabricLoader.getInstance().isModLoaded("geckolib"))
+            return false;
+        var item = menu.getSlot(definition.slot()).getItem().get(DataComponents.ITEM_MODEL);
+        var choice = item == null ? null : definition.choices().get(item.toString());
+        if (choice == null) return false;
+        if (rotatingPreview == null) rotatingPreview = new DisplayRigs.Preview();
+        var frame = rotatingPreview.extractStatic(Identifier.parse(choice.model()), delta);
+        if (frame == null) return false;
+        float angle = ((minecraft.level.getGameTime() % 360000L + delta) * definition.degreesPerTick()) % 360f;
+        var rotation = new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
+        int x = leftPos + definition.x(), y = topPos + definition.y();
+        var translation = new Vector3f(choice.offsetX() / choice.scale(),
+                (definition.height() / 2f + choice.offsetY()) / choice.scale(), 0);
+        graphics.enableScissor(x, y, x + definition.width(), y + definition.height());
+        try {
+            graphics.entity(new GuiRigState(frame), choice.scale(), translation, rotation, new Quaternionf(),
+                    x, y, x + definition.width(), y + definition.height());
+        } finally {
+            graphics.disableScissor();
+        }
+        return true;
     }
 
     private void extractPreview(GuiGraphicsExtractor graphics, CompoundTag state, int mx, int my, float delta) {

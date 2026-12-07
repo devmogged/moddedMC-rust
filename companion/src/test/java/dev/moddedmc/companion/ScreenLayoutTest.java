@@ -21,6 +21,10 @@ class ScreenLayoutTest {
         assertTrue(layout.buttons().stream().allMatch(ScreenLayout.Button::vanilla));
         assertEquals(List.of(9, 10, 11, 12, 13, 14, 15), layout.buttons().getLast().requiredSlots());
         assertEquals(110, layout.colorBars().getFirst().width());
+        assertEquals(7, layout.rotatingPreview().slot());
+        assertEquals(6, layout.rotatingPreview().choices().size());
+        assertEquals(6.25f, layout.rotatingPreview().choices().get("siegeweapons:catapult_item").scale());
+        assertNull(ScreenLayout.parse(json.replace("\"degreesPerTick\": 1", "\"degreesPerTick\": 100"), "release_workshop"));
         assertNull(ScreenLayout.parse(json.replace("\"requiredSlots\": [9", "\"requiredSlots\": [8"), "release_workshop"));
         assertNotNull(ScreenLayout.parse(json, "workshop"));
     }
