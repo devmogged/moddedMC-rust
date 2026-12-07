@@ -46,6 +46,14 @@ pub(super) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let variants = std::array::from_fn::<_, 64, _>(properties);
+    let models = std::array::from_fn::<_, 64, _>(|bits| {
+        let geometry = (bits & 15) | ((bits & BELL) >> 1);
+        if geometry == 0 {
+            "farmersdelight:block/rope_post".to_owned()
+        } else {
+            format!("farmersdelight:block/rope_connected_{geometry:02x}")
+        }
+    });
     let states = std::array::from_fn::<_, 64, _>(|bits| State {
         properties: &variants[bits],
         physical: if bits & WET == 0 {
@@ -53,7 +61,7 @@ pub(super) fn register(
         } else {
             "minecraft:glow_lichen[north=true,waterlogged=true]"
         },
-        model: "farmersdelight:block/rope_post",
+        model: &models[bits],
         rotating_model: "",
         x: 0,
         y: 0,
@@ -71,7 +79,6 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    content.set_multipart_model(registry, ID)?;
     content.allow_sneak_use(registry, ID)?;
     for bits in 0..64 {
         let bounds = |min: [f64; 3], max: [f64; 3]| CollisionBox {

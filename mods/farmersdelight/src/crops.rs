@@ -146,7 +146,6 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::CompareState)?;
-    content.require_multipart_model()?;
     content.require_sneak_use()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
