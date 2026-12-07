@@ -1361,6 +1361,25 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "screen_key" -> {
                 String key = Wire.string(a, "key");
+                if (key.startsWith("key.keyboard.")) {
+                    var binding = InputConstants.getKey(key);
+                    if (binding.getType() != InputConstants.Type.KEYSYM || binding.getValue() < 0)
+                        throw new IllegalArgumentException("Unsupported keyboard key");
+                    if (a.has("slot")) {
+                        targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                        waitTicks(r, 2);
+                    }
+                    var event = new KeyEvent(binding.getValue(), 0, 0);
+                    ctx.runOnClient(mc -> {
+                        if (mc.gui.screen() == null) throw fail("ASSERTION", "No active screen");
+                        // Exercise the real keyboard handler, including companion
+                        // screen-scoped bindings, rather than invoking the action.
+                        mc.keyboardHandler.keyPress(mc.getWindow().handle(), 1, event);
+                        mc.keyboardHandler.keyPress(mc.getWindow().handle(), 0, event);
+                    });
+                    waitTicks(r, 1);
+                    yield readScreen(a);
+                }
                 var event = switch (key) {
                     case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
                     case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
