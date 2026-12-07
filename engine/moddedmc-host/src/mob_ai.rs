@@ -250,6 +250,7 @@ unsafe extern "C" fn prepare_pack_animal(
     let input = if count == 0 {
         &[]
     } else {
+        // SAFETY: the caller borrows count stack descriptors for this call; count and null were checked above.
         unsafe { std::slice::from_raw_parts(stacks, count) }
     };
     let Some(cargo) = input
