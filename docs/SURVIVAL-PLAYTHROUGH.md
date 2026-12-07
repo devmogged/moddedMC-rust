@@ -31,7 +31,9 @@ $mods = 'cache/buja/mods'
 & $harness client tests/client/survival-pack-item-icons.txt --subject "$binaries/pack-dev.exe" --subject-mods $mods --port 25651 --run-root run/cl --json
 ```
 
-Require both reports to pass, inspect the crafting and item screenshots, and check the strict renderer assertions without changing their scope. The final source-built combined-pack acceptance remains open until this evidence is recorded on #2465 and #2471.
+Require both reports to pass, inspect the crafting and item screenshots, and check the strict renderer assertions without changing their scope.
+
+The final source-built 30-mod acceptance passed with the scoped Lootr and Recruits corrections in [#2564](https://github.com/devmogged/moddedMC-rust/pull/2564). The crafting scenario passed 90/90 steps and the item icon scenario passed 149/149; all 30 mods loaded on each of the four server boots, and all three strict renderer assertions returned empty error arrays. Four screenshots were inspected, including the crafting outputs and all 18 item icons before and after reconnect. The verified default packages replaced the two diagnostic archives; the other 28 package hashes were unchanged. The exact package and DLL hashes, server hash, run identifiers and reports are recorded in [#2471](https://github.com/devmogged/moddedMC-rust/issues/2471) and [#2465](https://github.com/devmogged/moddedMC-rust/issues/2465). This acceptance covers the selected 30-mod configuration and the specified survival scenarios; it does not certify every mod's mechanics or the optional original-art package.
 
 The `generated-village` stage locates a plains village and verifies that a resident retains its home POI after restart. The `raid-victory` stage loads a small Java 26.3 raid checkpoint with two Easy waves completed. The bot defeats the last wave, including its Ravager, then verifies Hero of the Village before and after restart.
 
