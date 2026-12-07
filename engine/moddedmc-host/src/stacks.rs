@@ -779,11 +779,30 @@ impl Storage for GroundOutputStorage<'_, '_, '_> {
 
 fn commit_live_ground(
     mut transfer: Transfer,
-    mut storage: records::LiveEntityStorage<'_, '_>,
+    storage: records::LiveEntityStorage<'_, '_>,
     placed: Option<PlacedGround<'_>>,
 ) -> Option<()> {
     let world = storage.world;
     let path = saved_data::world_save_path(world);
+    let ids: Vec<_> = transfer
+        .edits
+        .iter()
+        .filter_map(|edit| match edit.target {
+            Target::Publication(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+    let server = storage.server;
+    let gate = storage.gate;
+    let dimension = storage.dimension.clone();
+    let mut storage = GroundOutputStorage {
+        source: storage,
+        outputs: OutputAbsence {
+            server,
+            world,
+            ids: &ids,
+        },
+    };
     let outcome = if let Some(placed) = placed {
         let ContentEntitySettlement {
             position,
@@ -792,47 +811,24 @@ fn commit_live_ground(
         } = placed.cell;
         let state = expected.state;
         let pos = [position.0.x, position.0.y, position.0.z];
-        let dimension = storage.dimension.clone();
-        let (outcome, change) =
-            world.with_block_checkpoint(storage.gate, position, |checkpoint| {
-                let (mut participants, edit) = LiveCellStorage::prepare(
-                    storage.server,
-                    checkpoint,
-                    dimension,
-                    pos,
-                    expected,
-                    state,
-                    Some(replacement),
-                    storage,
-                )?;
-                transfer.edits.extend(edit);
-                Some(commit_ground_take(&path, &transfer, &mut participants))
-            })?;
+        let (outcome, change) = world.with_block_checkpoint(gate, position, |checkpoint| {
+            let (mut participants, edit) = LiveCellStorage::prepare(
+                server,
+                checkpoint,
+                dimension,
+                pos,
+                expected,
+                state,
+                Some(replacement),
+                storage,
+            )?;
+            transfer.edits.extend(edit);
+            Some(commit_ground_take(&path, &transfer, &mut participants))
+        })?;
         debug_assert!(change.is_none());
         outcome
     } else {
-        let ids: Vec<_> = transfer
-            .edits
-            .iter()
-            .filter_map(|edit| match edit.target {
-                Target::Publication(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        if ids.is_empty() {
-            commit_ground_take(&path, &transfer, &mut storage)
-        } else {
-            let outputs = OutputAbsence {
-                server: storage.server,
-                world,
-                ids: &ids,
-            };
-            let mut storage = GroundOutputStorage {
-                source: storage,
-                outputs,
-            };
-            commit_ground_take(&path, &transfer, &mut storage)
-        }
+        commit_ground_take(&path, &transfer, &mut storage)
     };
     match outcome {
         TransferOutcome::Rejected(_) => None,
@@ -1130,9 +1126,12 @@ unsafe extern "C" fn compare_ground_archive(
     .is_some()
 }
 
-/// Preserve the original unit denomination where possible. For a fractional
-/// remainder, use a single orb if its value fits vanilla's signed short.
-fn experience_remainder(snapshot: abi::ExperienceOrbSnapshot, amount: u64) -> Option<(u32, u32)> {
+/// Preserve the original denomination. A large fractional remainder needs
+/// a second durable orb record rather than an overflowing signed short.
+fn experience_remainder(
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+) -> Option<(u32, u32, u32)> {
     let value = u64::from(snapshot.value);
     if value == 0
         || snapshot.count == 0
@@ -1146,25 +1145,25 @@ fn experience_remainder(snapshot: abi::ExperienceOrbSnapshot, amount: u64) -> Op
     }
     let left = snapshot.total - amount;
     if left.is_multiple_of(value) {
-        Some((snapshot.value, (left / value) as u32))
+        Some((snapshot.value, (left / value) as u32, 0))
     } else if i16::try_from(left).is_ok() {
-        Some((left as u32, 1))
+        Some((left as u32, 1, 0))
     } else {
-        None
+        Some((snapshot.value, (left / value) as u32, (left % value) as u32))
     }
 }
 
 #[cfg(test)]
 #[test]
-fn experience_remainder_preserves_total_and_rejects_unrepresentable_records() {
+fn experience_remainder_preserves_total_including_large_fractional_records() {
     let orb = abi::ExperienceOrbSnapshot {
         value: 7,
         count: 3,
         total: 21,
     };
-    assert_eq!(experience_remainder(orb, 7), Some((7, 2)));
-    assert_eq!(experience_remainder(orb, 5), Some((16, 1)));
-    assert_eq!(experience_remainder(orb, 21), Some((7, 0)));
+    assert_eq!(experience_remainder(orb, 7), Some((7, 2, 0)));
+    assert_eq!(experience_remainder(orb, 5), Some((16, 1, 0)));
+    assert_eq!(experience_remainder(orb, 21), Some((7, 0, 0)));
     assert_eq!(experience_remainder(orb, 22), None);
     assert_eq!(experience_remainder(orb, 0), None);
     let large = abi::ExperienceOrbSnapshot {
@@ -1172,8 +1171,8 @@ fn experience_remainder_preserves_total_and_rejects_unrepresentable_records() {
         count: 100,
         total: 247700,
     };
-    assert_eq!(experience_remainder(large, 1), None);
-    assert_eq!(experience_remainder(large, 2477), Some((2477, 99)));
+    assert_eq!(experience_remainder(large, 1), Some((2477, 99, 2476)));
+    assert_eq!(experience_remainder(large, 2477), Some((2477, 99, 0)));
 }
 
 fn journal_experience(
@@ -1204,6 +1203,9 @@ fn journal_experience(
         return None;
     }
     let server = world.server.upgrade()?;
+    if remainder.2 != 0 && server.plugin_manager.has_handlers::<EntitySpawnEvent>() {
+        return None;
+    }
     let root = &world.level.level_folder.root_folder;
     let gate = world.try_entity_checkpoint()?;
     let mutation = base.try_checkpoint_mutation()?;
@@ -1242,14 +1244,21 @@ fn journal_experience(
         return None;
     }
     let dimension = menu_checkpoint::dimension_key(&world)?;
-    let (transfer, after) = experience_transfer(
+    let (mut transfer, after) = experience_transfer(
         &dimension,
         &record,
         owner,
-        remainder,
+        (remainder.0, remainder.1),
         archive,
         custody.map(|(_, edit)| edit),
     )?;
+    if remainder.2 != 0 {
+        transfer.edits.push(experience_fraction_publication(
+            &dimension,
+            &record,
+            remainder.2,
+        )?);
+    }
     let storage = records::LiveEntityStorage {
         server: &server,
         world: &world,
@@ -1270,6 +1279,58 @@ fn journal_experience(
     }
     drop(gate);
     Some(())
+}
+
+fn experience_fraction_publication(
+    dimension: &str,
+    record: &NbtCompound,
+    value: u32,
+) -> Option<Edit> {
+    let value = i16::try_from(value).ok().filter(|&value| value > 0)?;
+    let mut record = record.clone();
+    let id = uuid::Uuid::new_v4();
+    record.put_uuid("UUID", id);
+    record.put_short("Value", value);
+    record.put_int("Count", 1);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    let plan = menu_checkpoint::DropPlan {
+        dimension: dimension.to_owned(),
+        record,
+    };
+    let edit = publication(&plan)?;
+    menu_checkpoint::DropPlan::decode(id, edit.after.as_deref()?)?;
+    Some(edit)
+}
+
+#[cfg(test)]
+#[test]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+fn large_fraction_publication_retains_exact_orb_and_new_identity() {
+    let id = uuid::Uuid::new_v4();
+    let mut record = NbtCompound::new();
+    record.put_uuid("UUID", id);
+    record.put_string("id", "minecraft:experience_orb".to_owned());
+    record.put_short("Health", 5);
+    record.put_short("Value", 2477);
+    record.put_int("Count", 100);
+    record.put_list(
+        "Pos",
+        vec![
+            NbtTag::Double(10.5),
+            NbtTag::Double(100.0),
+            NbtTag::Double(-20.5),
+        ],
+    );
+    let edit = experience_fraction_publication("", &record, 2476).unwrap();
+    let Target::Publication(output) = edit.target else {
+        panic!("expected orb publication");
+    };
+    assert_ne!(id, output);
+    assert!(edit.before.is_none());
+    let plan = menu_checkpoint::DropPlan::decode(output, edit.after.as_deref().unwrap()).unwrap();
+    assert_eq!(plan.record.get_short("Value"), Some(2476));
+    assert_eq!(plan.record.get_int("Count"), Some(1));
+    assert_eq!(plan.record.get_list("Pos"), record.get_list("Pos"));
 }
 
 pub fn experience_transfer(
