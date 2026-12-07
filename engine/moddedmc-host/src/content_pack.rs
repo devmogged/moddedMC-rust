@@ -1571,6 +1571,25 @@ struct CarrierShapeCatalog {
 }
 
 impl CarrierShapeCatalog {
+    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry) {
+        let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+            shape
+                .iter()
+                .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                .collect::<ShapeBoxes>()
+        };
+        let collision = boxes(&entry.shape);
+        let explicit = entry
+            .outline_shape
+            .as_ref()
+            .map(|outline| ExplicitCarrierShape {
+                collision: collision.clone(),
+                outline: boxes(outline),
+            });
+        self.record_explicit(entry.carrier.as_u16(), explicit);
+        self.record(entry.carrier.as_u16(), collision);
+    }
+
     fn record_explicit(&mut self, carrier: u16, shape: Option<ExplicitCarrierShape>) {
         match self.explicit.entry(carrier) {
             Entry::Vacant(entry) => {
@@ -3783,23 +3802,7 @@ impl Pack {
                     continue;
                 }
                 if full_cube {
-                    let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
-                        shape
-                            .iter()
-                            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                            .collect::<ShapeBoxes>()
-                    };
-                    let collision = boxes(&entry.shape);
-                    let explicit =
-                        entry
-                            .outline_shape
-                            .as_ref()
-                            .map(|outline| ExplicitCarrierShape {
-                                collision: collision.clone(),
-                                outline: boxes(outline),
-                            });
-                    shapes.record_explicit(entry.carrier.as_u16(), explicit);
-                    shapes.record(entry.carrier.as_u16(), collision);
+                    shapes.record_full_cube(entry);
                 }
                 if !shape_key.read(state) {
                     continue;
