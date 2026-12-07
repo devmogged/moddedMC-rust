@@ -1,0 +1,40 @@
+# Deterministic release-style pool; verify fresh spawn, difficulty and saved gear.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+config-file fixtures/epic-knights/mobs_equipment.txt epic-knights/mobs_equipment.txt
+start
+cmd difficulty hard
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+cmd summon minecraft:zombie 0.5 150 3.5
+cmd data merge entity @e[type=minecraft:zombie,x=0.5,y=150,z=3.5,distance=..1,limit=1,sort=nearest] {NoAI:1b,PersistenceRequired:1b,Tags:["knights_hard"]}
+cmd data get entity @e[tag=knights_hard,limit=1] equipment.head.id
+expect following entity data: "magistuarmory:armet"$
+cmd data get entity @e[tag=knights_hard,limit=1] equipment.mainhand.id
+expect following entity data: "magistuarmory:iron_pike"$
+cmd item replace entity @e[tag=knights_hard,limit=1] armor.head with minecraft:diamond_helmet
+cmd difficulty normal
+cmd summon minecraft:zombie -3.5 150 3.5
+cmd data merge entity @e[type=minecraft:zombie,x=-3.5,y=150,z=3.5,distance=..1,limit=1,sort=nearest] {NoAI:1b,PersistenceRequired:1b,Tags:["knights_normal"]}
+cmd execute unless data entity @e[tag=knights_normal,limit=1] equipment.head{id:"magistuarmory:armet"}
+expect Test passed
+cmd execute unless data entity @e[tag=knights_normal,limit=1] equipment.mainhand{id:"magistuarmory:iron_pike"}
+expect Test passed
+cmd difficulty hard
+client disconnect
+stop
+start
+client reconnect
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+cmd data get entity @e[tag=knights_hard,limit=1] equipment.head.id
+expect following entity data: "minecraft:diamond_helmet"$
+cmd data get entity @e[tag=knights_hard,limit=1] equipment.mainhand.id
+expect following entity data: "magistuarmory:iron_pike"$
+client assert_no_render_errors
+client disconnect
+stop

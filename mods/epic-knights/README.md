@@ -294,7 +294,11 @@ recipes or additional equipment.
   sampling, as in the release's registry lookup. Disabled items are omitted from new
   shepherd and wandering trader offers.
   One matching pool is selected uniformly per spawn. Restart to apply edits.
-  Live verification remains pending.
+  Pool matching accepts both vanilla resource-name spellings from the host
+  (`zombie` and `minecraft:zombie`), without matching foreign namespaces.
+  The [deterministic spawn scenario](../../tests/client/epic-knights-mob-equipment.txt)
+  checks the Hard-only gate and gear persistence; its fresh-package run remains
+  pending.
 - The native mod data directory's `general.txt` is created with the release
   defaults on first startup. It accepts the original general option names as
   key=value lines: monster equipment enablement, hard-only restriction, default
@@ -399,4 +403,9 @@ equipment's saved banner colors, ordered patterns and decoration tags.
   the updated native capture matches the released caparison silhouette and
   heraldry placement, with the armor stand unchanged. The companion build
   passed all 137 tests, including the local release model import.
-- Exact-engine verification and the full Java client comparison are still open.
+  The corresponding release capture used the same 40-tick equip settling
+  interval and matched the ranseur pose and caparison. The release diagnostics
+  reported six pre-existing missing sprite/texture references unrelated to
+  those captures; native diagnostics and shutdown passed (39/39 steps).
+- Exact-engine verification and the remaining gameplay acceptance checks are
+  still open.
