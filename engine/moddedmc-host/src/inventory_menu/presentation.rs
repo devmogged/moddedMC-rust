@@ -685,16 +685,15 @@ mod tests {
             width: 176,
             height: 182,
         };
-        let texture = |resource: &'static [u8], region: &abi::ScreenTextureRegion| {
-            abi::NativeScreenTexture {
+        let texture =
+            |resource: &'static [u8], region: &abi::ScreenTextureRegion| abi::NativeScreenTexture {
                 resource: abi::Str::new(resource),
                 width: 256,
                 height: 256,
                 status_y: 17,
                 regions: std::ptr::from_ref(region),
                 count: 1,
-            }
-        };
+            };
         let resource = b"example:textures/gui/screen.png";
         assert!(Texture::decode(&texture(resource, &region), &layout).is_some());
         region.u = 81;
