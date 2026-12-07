@@ -1,0 +1,77 @@
+# Physical package destruction hatches one egg per slot, retains rejected eggs and plays the release cue.
+seed 1795489417605656088
+area -5 145 -5 8 156 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 8 149 8 minecraft:smooth_stone
+cmd fill -5 150 -5 8 156 8 minecraft:air
+cmd fill -5 150 -5 8 151 -5 minecraft:barrier
+cmd fill -5 150 8 8 151 8 minecraft:barrier
+cmd fill -5 150 -4 -5 151 7 minecraft:barrier
+cmd fill 8 150 -4 8 151 7 minecraft:barrier
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"WetEggs",package_contents:[{slot:0,item:{id:"minecraft:pig_spawn_egg",count:2}},{slot:1,item:{id:"minecraft:zombie_spawn_egg",count:2}},{slot:3,item:{id:"minecraft:diamond",count:17}}]}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd setblock 0 150 -1 minecraft:glass
+cmd setblock 0 150 1 minecraft:glass
+cmd setblock -1 150 0 minecraft:glass
+cmd setblock 1 150 0 minecraft:glass
+cmd setblock 0 150 0 minecraft:water
+client-step 20 wait_ticks {"ticks":20}
+client assert_sound {"id":"create:package_pop","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:cardboard_package_12x12","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..1]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=150,z=0.5,distance=..2]
+expect ^Test passed\. Count: 3$
+cmd setblock 0 150 0 minecraft:air
+cmd execute if entity @e[type=minecraft:pig,x=-4,y=150,z=-4,dx=11,dy=3,dz=11]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:zombie,x=-4,y=150,z=-4,dx=11,dy=3,dz=11]
+expect ^Test passed$
+client screenshot {"name":"package-destroy-eggs-spill"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd execute if entity @e[type=minecraft:pig,x=-4,y=150,z=-4,dx=11,dy=3,dz=11]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:zombie,x=-4,y=150,z=-4,dx=11,dy=3,dz=11]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=150,z=0.5,distance=..2]
+expect ^Test passed\. Count: 3$
+cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..1]
+expect ^Test passed$
+cmd setblock 0 150 1 minecraft:air
+cmd tp TestClient 0.5 150 0.5
+client-step 30 wait_ticks {"ticks":30}
+cmd clear TestClient minecraft:pig_spawn_egg 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:zombie_spawn_egg 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:diamond 0
+expect Found 17 matching item
+cmd execute unless entity @e[type=minecraft:item,x=0.5,y=150,z=0.5,distance=..2]
+expect ^Test passed$
+client screenshot {"name":"package-destroy-eggs-recovered"}
+client assert_no_render_errors
+stop

@@ -32,7 +32,7 @@ struct Charge {
 type Charges = HashMap<(usize, i32), Charge>;
 static CHARGES: Mutex<Option<Charges>> = Mutex::new(None);
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Data {
     #[serde(rename = "Box", skip_serializing_if = "Option::is_none")]
     box_item: Option<Value>,
@@ -40,6 +40,18 @@ struct Data {
     launch: Option<[f64; 3]>,
     #[serde(rename = "Spill", default, skip_serializing_if = "Vec::is_empty")]
     spill: Vec<Value>,
+    // A spawn-egg stack is attempted only once, even if its remainder must
+    // wait across several ticks or a restart before the item spawn succeeds.
+    #[serde(rename = "SpillEggChecked", default, skip_serializing_if = "is_false")]
+    spill_egg_checked: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -148,6 +160,7 @@ fn spawn(world: World<'_>, item: Value, point: [f64; 3], launch: Option<[f64; 3]
             box_item: Some(item),
             launch,
             spill: Vec::new(),
+            spill_egg_checked: false,
         }),
     ) else {
         return false;
@@ -284,6 +297,7 @@ fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
             box_item: None,
             launch: None,
             spill: Vec::new(),
+            spill_egg_checked: false,
         }),
     ) else {
         return false;
@@ -383,6 +397,7 @@ fn event(event: Event<'_>) -> bool {
                     box_item: None,
                     launch: None,
                     spill: pending,
+                    spill_egg_checked: false,
                 };
                 let Ok(saved) = fastnbt::to_bytes(&next) else {
                     return false;
@@ -390,6 +405,7 @@ fn event(event: Event<'_>) -> bool {
                 if !event.actor.set_data(&saved) {
                     return false;
                 }
+                destroy_effects(&event, item, view.position);
                 remove_visual(&event);
                 if next.spill.is_empty() {
                     event.actor.entity.discard();
@@ -422,6 +438,35 @@ fn event(event: Event<'_>) -> bool {
         render(&event, item, view.position);
     }
     true
+}
+
+fn destroy_effects(event: &Event<'_>, item: &Value, position: [f64; 3]) {
+    let (Some(effects), Ok(stack)) = (crate::EFFECTS.get(), fastnbt::to_bytes(item)) else {
+        return;
+    };
+    let _ = effects.play_sound(
+        event.world,
+        position.map(|coordinate| coordinate.floor() + 0.5),
+        "create:package_pop",
+        moddedmc_api::effects::SOUND_BLOCKS,
+        1.,
+        1.,
+    );
+    let Some(body) = event.actor.entity.body() else {
+        return;
+    };
+    // PackageDestroyPacket uses one item particle at the bounding-box center
+    // plus four times its random velocity, independently on each axis.
+    let motion: [f64; 3] = std::array::from_fn(|_| {
+        let roll = event
+            .actor
+            .entity
+            .world_random_int(1 << 24)
+            .unwrap_or(1 << 23);
+        (f64::from(roll) / f64::from(1 << 24) - 0.5) * 0.25
+    });
+    let origin = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5 + motion[i] * 4.);
+    let _ = effects.item_stack_particles(event.world, &stack, origin, motion, 1., 0, None);
 }
 
 fn inside_water(event: &Event<'_>) -> bool {
@@ -458,7 +503,40 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
     let Ok(bytes) = fastnbt::to_bytes(item) else {
         return false;
     };
+    let mut rejected = None;
+    if !data.spill_egg_checked {
+        // The release attempts one creature spawn per original slot, not per
+        // egg. Claim that one egg before invoking the host and preserve the
+        // remainder as an ordinary drop. Rejected spawns keep the entire stack.
+        let Some(claimed) = claim_spill_egg(data) else {
+            return false;
+        };
+        let Ok(saved) = fastnbt::to_bytes(&claimed) else {
+            return false;
+        };
+        if !event.actor.set_data(&saved) {
+            return false;
+        }
+        let [x, y, z] = view.position.map(|coordinate| coordinate.floor() as i32);
+        if package::spawn_egg(event.world, Pos { x, y, z }, &bytes) {
+            if claimed.spill.is_empty() {
+                event.actor.entity.discard();
+            }
+            return true;
+        }
+        data.spill_egg_checked = true;
+        let Ok(saved) = fastnbt::to_bytes(data) else {
+            let _ = event.actor.set_data(before);
+            return false;
+        };
+        if !event.actor.set_data(&saved) {
+            let _ = event.actor.set_data(before);
+            return false;
+        }
+        rejected = Some(saved);
+    }
     data.spill.remove(0);
+    data.spill_egg_checked = false;
     let Ok(saved) = fastnbt::to_bytes(data) else {
         return false;
     };
@@ -469,7 +547,7 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
         .spawn(event.world, view.position, [0.; 3], &bytes)
         .is_none()
     {
-        let _ = event.actor.set_data(before);
+        let _ = event.actor.set_data(rejected.as_deref().unwrap_or(before));
         return false;
     }
     if data.spill.is_empty() {
@@ -478,9 +556,52 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
     true
 }
 
+fn claim_spill_egg(data: &Data) -> Option<Data> {
+    let mut claimed = data.clone();
+    let first = claimed.spill.first_mut()?;
+    let count = crate::belt_inventory::count(first);
+    if count <= 0 {
+        return None;
+    }
+    if count == 1 {
+        claimed.spill.remove(0);
+        claimed.spill_egg_checked = false;
+    } else {
+        *first = crate::belt_inventory::with_count(first, count - 1);
+        claimed.spill_egg_checked = true;
+    }
+    Some(claimed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destruction_claims_one_egg_and_persists_remainder_as_drop() {
+        let egg = fastnbt::nbt!({"id": "minecraft:pig_spawn_egg", "count": 2i32});
+        let next_slot = fastnbt::nbt!({"id": "minecraft:zombie_spawn_egg", "count": 1i32});
+        let data = Data {
+            box_item: None,
+            launch: None,
+            spill: vec![egg.clone(), next_slot.clone()],
+            spill_egg_checked: false,
+        };
+        let claimed = claim_spill_egg(&data).expect("first egg");
+        assert_eq!(data.spill[0], egg);
+        assert_eq!(claimed.spill[0], crate::belt_inventory::with_count(&egg, 1));
+        assert!(claimed.spill_egg_checked);
+        let bytes = fastnbt::to_bytes(&claimed).expect("save remainder");
+        let mut restored: Data = fastnbt::from_bytes(&bytes).expect("load remainder");
+        assert!(restored.spill_egg_checked);
+        restored.spill.remove(0);
+        restored.spill_egg_checked = false;
+        assert_eq!(restored.spill, vec![next_slot]);
+        let last = claim_spill_egg(&restored).expect("last egg");
+        assert!(last.spill.is_empty());
+        assert!(!last.spill_egg_checked);
+    }
+
     #[test]
     fn release_dimensions_and_face_offsets() {
         assert_eq!(

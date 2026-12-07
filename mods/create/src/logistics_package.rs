@@ -287,6 +287,12 @@ pub(super) fn open_payload(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
         .collect()
 }
 
+pub(super) fn spawn_egg(world: World<'_>, position: Pos, bytes: &[u8]) -> bool {
+    SPAWN_EGGS
+        .get()
+        .is_some_and(|eggs| eggs.spawn(world, position, bytes))
+}
+
 fn unpack_payload(
     payload: Vec<Vec<u8>>,
     package: &[u8],
@@ -339,11 +345,7 @@ fn unpack_payload(
                 .then(|| fastnbt::to_bytes(&with_count(item, count - 1)).ok())
                 .flatten()
         });
-        let spawned = spawn_position.is_some_and(|position| {
-            SPAWN_EGGS
-                .get()
-                .is_some_and(|eggs| eggs.spawn(world, position, &bytes))
-        });
+        let spawned = spawn_position.is_some_and(|position| spawn_egg(world, position, &bytes));
         if spawned {
             if let Some(remainder) = remainder {
                 let _ = give(&remainder);
