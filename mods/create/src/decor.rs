@@ -319,6 +319,16 @@ pub(crate) fn wrench_pickup(context: &UseOnBlock<'_>) -> Option<UseResult> {
     {
         return None;
     }
+    // An opted-in lit block declines the interaction before loot or add-on
+    // preparation, allowing the other hand to be tried. Keep preparation
+    // failures distinct: those hooks may have transactional responsibilities.
+    if TAGS
+        .get()?
+        .contains("block", "create:wrench_pickup_requires_unlit", block)
+        && !unlit_state(&description)
+    {
+        return Some(UseResult::Pass);
+    }
     if sliding && description.contains("half=upper") {
         pos.y -= 1;
         if !world.read(&[pos], &mut state)
@@ -364,6 +374,24 @@ pub(crate) fn wrench_pickup(context: &UseOnBlock<'_>) -> Option<UseResult> {
         }
     }
     Some(UseResult::Success)
+}
+
+fn unlit_state(description: &str) -> bool {
+    description
+        .split_once('[')
+        .and_then(|(_, properties)| properties.strip_suffix(']'))
+        .is_some_and(|properties| properties.split(',').any(|p| p == "lit=false"))
+}
+
+#[cfg(test)]
+#[test]
+fn wrench_requires_explicit_unlit_state() {
+    assert!(unlit_state("addon:rod[axis=z,lit=false]"));
+    assert!(unlit_state("addon:rod[lit=false,axis=x]"));
+    assert!(!unlit_state("addon:rod[axis=z,lit=true]"));
+    assert!(!unlit_state("addon:rod[axis=z]"));
+    assert!(!unlit_state("addon:rod[unlit=false]"));
+    assert!(!unlit_state("addon:rod"));
 }
 
 pub(crate) fn wrench_pitch(coords: [i32; 3]) -> f32 {
