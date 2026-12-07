@@ -1,0 +1,68 @@
+# Water destruction attempts one mob spawn per original egg slot and spills the remainder.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3050.5 104 3054.5
+wait 3
+cmd fill 3046 97 3046 3056 110 3060 minecraft:air
+cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+cmd fill 3046 100 3046 3056 101 3046 minecraft:barrier
+cmd fill 3046 100 3060 3056 101 3060 minecraft:barrier
+cmd fill 3046 100 3047 3046 101 3059 minecraft:barrier
+cmd fill 3056 100 3047 3056 101 3059 minecraft:barrier
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3050.5 100 3052.5 180 45
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"WetEggs",package_contents:[{slot:0,item:{id:"minecraft:pig_spawn_egg",count:2}},{slot:1,item:{id:"minecraft:zombie_spawn_egg",count:2}},{slot:3,item:{id:"minecraft:diamond",count:17}}]}}]
+bot hotbar 0
+wait 1
+bot use 3050 99 3050 up main 0.5 1 0.5
+wait 1
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 1
+cmd setblock 3050 100 3049 minecraft:glass
+cmd setblock 3050 100 3051 minecraft:glass
+cmd setblock 3049 100 3050 minecraft:glass
+cmd setblock 3051 100 3050 minecraft:glass
+cmd setblock 3050 100 3050 minecraft:water
+wait 1
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 0
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 3
+cmd setblock 3050 100 3050 minecraft:air
+cmd execute if entity @e[type=minecraft:pig,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
+wait 0.5
+expect Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:zombie,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
+wait 0.5
+expect Test passed
+cmd save-all
+wait 1
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3050.5 100 3052.5
+wait 2
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 1 count 0
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 3
+cmd execute if entity @e[type=minecraft:pig,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
+wait 0.5
+expect Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:zombie,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
+wait 0.5
+expect Test passed
+cmd setblock 3050 100 3051 minecraft:air
+cmd tp tester 3050.5 100 3050.5
+wait 2
+cmd clear tester minecraft:pig_spawn_egg 0
+cmd clear tester minecraft:zombie_spawn_egg 0
+cmd clear tester minecraft:diamond 0
+wait 0.5
+expect-all Found 1 matching item && Found 2 matching item && Found 17 matching item
+bot expect entity minecraft:item near 3050.5 100 3050.5 within 2 count 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
