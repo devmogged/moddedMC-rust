@@ -6493,12 +6493,28 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .collect();
     // Reserve unique wire identities for connected textures before assigning fallback models.
     // Biome and fixed block tints also need a real block model.
-    // Give ordinary entityless cubes priority so terrain strata travel in chunk packets.
-    // Keep explicit collision and outline shapes on full-cube carriers so the
-    // client can apply the shape catalog even when ordinary models overflow.
+    // Give single-state shapes and terrain priority so state families cannot use
+    // the whole carrier pool before plants and naturally generated cubes register.
     // The roof cubes can supply their carrier to a double slab with the same model.
     order.sort_by_key(|&index| {
         let block = &blocks[index].1;
+        let explicit_outline = block
+            .states
+            .iter()
+            .any(|state| state.outline_shape.is_some());
+        let model_priority = match block.states.as_slice() {
+            [_] if explicit_outline => 0,
+            [state]
+                if block.entity.is_empty()
+                    && state.physical.is_solid_render()
+                    && state.shape.is_empty()
+                    && state.visual.rotating_model.is_empty() =>
+            {
+                1
+            }
+            _ if explicit_outline => 2,
+            _ => 3,
+        };
         (
             block
                 .states
@@ -6509,15 +6525,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .model_tints
                 .values()
                 .all(|tint| tint.position_noise.is_some()),
-            block
-                .states
-                .iter()
-                .all(|state| state.outline_shape.is_none()),
-            !(block.entity.is_empty()
-                && matches!(block.states.as_slice(), [state]
-                    if state.physical.is_solid_render()
-                        && state.shape.is_empty()
-                        && state.visual.rotating_model.is_empty())),
+            model_priority,
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
