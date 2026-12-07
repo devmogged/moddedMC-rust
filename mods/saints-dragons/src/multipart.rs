@@ -672,7 +672,7 @@ impl Rig {
                 pose[i][0][axis] = from + degrees * if axis < 2 { -1.0 } else { 1.0 };
             }
         };
-        let flying = !view.on_ground && !wet;
+        let flying = state.aerial && !wet;
         let neck = [
             "neck1Controller",
             "neck2Controller",
@@ -981,6 +981,7 @@ impl FlightEffort {
 
 #[derive(Default)]
 struct Steering {
+    aerial: bool,
     yaw: f64,
     yaw_velocity: f64,
     deviation: f64,
@@ -1012,6 +1013,7 @@ impl Steering {
         view: EntityView,
         mounted: bool,
         wet: bool,
+        flying: bool,
         aim: Option<Vec3>,
         rider: Option<RiderPitch>,
         landing: bool,
@@ -1034,7 +1036,8 @@ impl Steering {
         let measured: Vec3 = std::array::from_fn(|i| view.position[i] - self.position[i]);
         let velocity = if mounted { measured } else { view.motion };
         self.position = view.position;
-        let flying = !view.on_ground && !wet;
+        let flying = flying && !wet;
+        self.aerial = flying;
         if flying && mounted {
             self.rider_landing_ticks = self.rider_landing_ticks.saturating_sub(1);
             if rider
@@ -1255,7 +1258,8 @@ struct ControllerState {
     base: (&'static str, u64),
     controllers: [Trigger; 5],
     bulldoze: bool,
-    grounded: bool,
+    aerial: bool,
+    taking_off: bool,
     steering: Steering,
     mouth: Option<Vec3>,
     seen: u64,
@@ -1563,6 +1567,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             .as_deref(),
         Some("minecraft:water" | "minecraft:flowing_water")
     );
+    let flight = crate::combat_ignivorus::collision_flight(mob);
     let (base, action, phase_two) = crate::combat_ignivorus::collision_clips(
         world,
         mob,
@@ -1570,6 +1575,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         wet,
         clip,
         rider.as_ref().map(|r| (r.moving, r.sprint)),
+        flight,
     );
     let aim = crate::combat_ignivorus::collision_breath_aim(world, mob, view);
     state
@@ -1592,10 +1598,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             base: (base, now),
             controllers: std::array::from_fn(|_| Trigger::default()),
             bulldoze,
-            grounded: view.on_ground,
+            aerial: false,
+            taking_off: false,
             mouth: None,
             seen: now,
             steering: Steering {
+                aerial: flight.aerial && !wet,
                 yaw: f64::from(view.body_yaw),
                 flight_yaw: f64::from(view.yaw),
                 position: view.position,
@@ -1618,16 +1626,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             "bulldozer_exit"
         });
     }
-    if entry.grounded != view.on_ground && base != "ignivorus_leap" {
-        if view.on_ground {
-            selected[0] = selected[0].or(Some(if phase_two { "phase2_landed" } else { "landed" }));
-        } else if view.motion[1] > 0.08 {
-            selected[1] = selected[1].or(Some(if phase_two {
-                "phase2_takeoff"
-            } else {
-                "takeoff"
-            }));
-        }
+    if entry.aerial && !flight.aerial && view.on_ground && !wet && base != "ignivorus_leap" {
+        selected[0] = selected[0].or(Some(if phase_two { "phase2_landed" } else { "landed" }));
+    }
+    if flight.takeoff && !entry.taking_off {
+        selected[1] = selected[1].or(Some(if phase_two {
+            "phase2_takeoff"
+        } else {
+            "takeoff"
+        }));
     }
     if selected[2].is_none()
         && matches!(
@@ -1638,7 +1645,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         selected[2] = Some("fire_breath_stop");
     }
     entry.bulldoze = bulldoze;
-    entry.grounded = view.on_ground;
+    entry.aerial = flight.aerial;
+    entry.taking_off = flight.takeoff;
     if matches!(base, "stunned" | "die") || now < entry.seen {
         entry.controllers = std::array::from_fn(|_| Trigger::default());
     } else {
@@ -1662,9 +1670,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
             view,
             mounted,
             wet,
+            flight.aerial,
             aim,
             rider,
-            crate::flight::landing(mob.id()) == Some(true),
+            flight.landing,
             locked || matches!(base, "stunned" | "sit" | "die"),
             mobs.movement_collided(mob).unwrap_or(false),
             base,

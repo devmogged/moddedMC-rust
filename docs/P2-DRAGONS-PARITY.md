@@ -1236,8 +1236,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Breath impacts, movement clearance and bulldozing use an entity-attributed native block break.
    Breath aim now turns the head by the released rules and samples the mouth again before testing
    the shot. Moving flyers keep their body's flight heading. The breath sight check accepts a
-   collider at the target's contact point and still rejects an earlier obstruction. Movement and
-   interaction event timing, exact flight effort and general non-projectile part damage still need work.
+   collider at the target's contact point and still rejects an earlier obstruction. Collision
+   takeoff and touchdown now follow the active autonomous, combat and rider controllers instead
+   of treating a jump, knockback or unsupported fall as flight. The released collision selector
+   uses glide/flap during landing rather than the render-only landing blend. Exact flight effort,
+   interaction clock alignment and general non-projectile part damage still need verification.
    The [breath](../tests/scenarios/p21-ignivorus-breath.txt) scenario confirmed retained aim,
    shared breath energy and close-range cancellation. The
    [multipart](../tests/scenarios/p21-multipart-pose.txt) scenario recorded 100 to 66.12 health
@@ -1265,6 +1268,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Atroxiia, Stegonaut and Volitans now reject hits while dying. Taming
    stun and Volitans' invulnerability checks recognize the native bypass tag,
    and Raevyx clears fire for tagged lightning sources as well.
+   Atroxiia's stun-threshold hit bypasses projectile evidence, matching its override before
+   DragonEntity.hurt. Accepted tamed-dragon damage immediately refreshes the Codex record.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Landing searches honor the reference height, first obstruction and source-water footprint.
    Shore exit uses released momentum, lift and the collision-assisted boost.
@@ -1314,6 +1319,7 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Hearing stops for dying dragons, compares recent target observations across source changes,
    and expires seen projectile identities even without subsequent projectile observations.
+   Raevyx taming stun also blocks shared free movement and rescue admission.
    Remaining work includes retained-target lifecycle, movement generation and retry semantics, and
    live rescue activation edge cases. Rescue now submits its predicted intercept to the shared
    braking flight controller and keeps the dragon's momentum on a successful catch.

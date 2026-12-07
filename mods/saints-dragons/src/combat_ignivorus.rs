@@ -1806,6 +1806,33 @@ fn fireball_hitbox_variant_preserves_the_stage_and_released_suffix() {
 }
 
 /// IgnivorusCollisionState.selectBase, independent of the current action.
+/// Collision pose uses the actual flight controllers, including a takeoff
+/// before ground contact is lost. A jump or unsupported fall is not flight.
+#[derive(Clone, Copy)]
+pub(crate) struct CollisionFlight {
+    pub(crate) aerial: bool,
+    pub(crate) takeoff: bool,
+    pub(crate) landing: bool,
+}
+
+pub(crate) fn collision_flight(mob: Entity<'_>) -> CollisionFlight {
+    let id = mob.id();
+    let tick = tick_count();
+    let (combat_air, combat_takeoff, combat_landing) = air::collision_phase(mob);
+    let autonomous = crate::flight::landing(id);
+    let rider = crate::rider_flight::visual_clip(id, tick);
+    CollisionFlight {
+        aerial: combat_air
+            || autonomous.is_some()
+            || crate::senses::rescue_active(id)
+            || crate::rider_flight::airborne(id, tick),
+        takeoff: combat_takeoff
+            || crate::flight::autonomous_takeoff(id)
+            || rider == Some("takeoff"),
+        landing: combat_landing || autonomous == Some(true) || rider == Some("landing"),
+    }
+}
+
 pub(crate) fn collision_clips(
     world: World<'_>,
     mob: Entity<'_>,
@@ -1813,6 +1840,7 @@ pub(crate) fn collision_clips(
     wet: bool,
     selected: &'static str,
     rider_moving: Option<(bool, bool)>,
+    flight: CollisionFlight,
 ) -> (&'static str, Option<&'static str>, bool) {
     let s = State::load(mob);
     let action = if s.attack == Some(Attack::Fireball) {
@@ -1828,7 +1856,9 @@ pub(crate) fn collision_clips(
     let (moving, running) = rider_moving.unwrap_or((speed > 0.035, s.accelerate || speed > 0.32));
     let base = if crate::stun::goal(goal_phase::CAN_START, world, mob) {
         "stunned"
-    } else if s.attack == Some(Attack::Skyfall) && view.on_ground {
+    } else if s.skyfall_idle_until.is_some()
+        || (s.attack == Some(Attack::Skyfall) && view.on_ground)
+    {
         "idle"
     } else if crate::roost::sleep_clip(mob.id()) == Some("sleep") {
         "sleep"
@@ -1841,16 +1871,22 @@ pub(crate) fn collision_clips(
         selected
     } else if s.attack == Some(Attack::Leap) {
         "ignivorus_leap"
-    } else if matches!(selected, "takeoff" | "rider_takeoff" | "phase2_takeoff") {
+    } else if flight.takeoff {
         if s.phase_two {
             "phase2_takeoff"
         } else {
             "take_off"
         }
-    } else if selected == "landing" && !view.on_ground && !wet {
-        "landing"
-    } else if !view.on_ground && !wet {
-        if speed > 1.6 && view.motion[1] >= -0.15 {
+    } else if flight.aerial && !wet {
+        // The released collision selector maps the visual LANDING state to
+        // ordinary glide (or flap during climb), never the render-only blend.
+        if flight.landing {
+            if view.motion[1] > 0.08 {
+                "flap"
+            } else {
+                "glide"
+            }
+        } else if speed > 1.6 && view.motion[1] >= -0.15 {
             "sprint_flap"
         } else if view.motion[1] > 0.1 {
             "flap"
@@ -1886,11 +1922,7 @@ pub(crate) fn collision_clips(
     )
 }
 fn movement_trigger(selected: &'static str) -> Option<&'static str> {
-    matches!(
-        selected,
-        "sit_down" | "sit_up" | "takeoff" | "rider_takeoff" | "drinking"
-    )
-    .then_some(selected)
+    matches!(selected, "sit_down" | "sit_up" | "drinking").then_some(selected)
 }
 
 #[test]
@@ -2368,7 +2400,7 @@ fn tick_attack(
             let (range, push, lift) = bite_profile(
                 s.rider
                     .map(|_| crate::rider_flight::airborne(mob.id(), tick_count())),
-                air::active(mob) || crate::flight::released_active(mob.id()),
+                air::active(mob) || crate::flight::active(mob.id()),
             );
             let direction = look_direction(view.yaw, view.pitch);
             let hit = melee(

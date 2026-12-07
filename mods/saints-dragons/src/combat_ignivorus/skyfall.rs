@@ -122,7 +122,7 @@ pub(super) fn advance_transition(
             return false;
         }
         if !view.on_ground {
-            crate::combat::air::land(world, mob, view, view.position, 0.45);
+            crate::combat::air::land_at(world, mob, view, view.position, 0.0, 0.45);
             return true;
         }
         if s.attack.is_some() || now() < s.locked_until || now() < s.leap.recovery_until {

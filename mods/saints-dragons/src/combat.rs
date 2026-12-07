@@ -468,7 +468,7 @@ fn raevyx_rejects_damage_while_dying() {
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
-pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) {
     if (damage_type == "minecraft:lightning_bolt"
         || damage_tag(damage_type, "minecraft:is_lightning"))
         && let Some(mobs) = MOBS.get()
@@ -480,6 +480,8 @@ pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _am
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
         && mob.flags() & ENTITY_ALIVE != 0
+        && !(kind == "saintsdragons:atroxiia"
+            && crate::stun::hold_threshold(mob, damage_type, amount).is_some())
         && (!current_rider_damage(world, mob)
             || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
     {
@@ -524,6 +526,10 @@ pub fn damage_accepted(
         species_hit_loot(world, mob, kind, damage_type);
     }
     crate::hunger::hit(world, mob, kind);
+    if is_dragon(kind) && crate::taming::is_tamed(mob) {
+        // DragonEntity.hurt refreshes the owner's codex on every accepted hit.
+        crate::codex::track(world, mob, true);
+    }
 }
 
 /// DragonEntity.hurt explicitly records the living attacker after accepted damage,

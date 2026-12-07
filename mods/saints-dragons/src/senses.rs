@@ -1706,6 +1706,7 @@ pub(crate) fn free(mob: Entity<'_>) -> bool {
         && !crate::stun::volitans_stunned(mob)
         && !crate::stun::ignivorus_stunned(mob)
         && !crate::stun::atroxiia_stunned(mob)
+        && !crate::stun::raevyx_stunned(mob)
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
         && taming::order_name(mob) != "stay"

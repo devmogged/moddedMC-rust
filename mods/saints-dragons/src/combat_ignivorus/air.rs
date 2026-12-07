@@ -122,6 +122,17 @@ pub(super) fn active(mob: Entity<'_>) -> bool {
         .is_some_and(|f| f.flying)
 }
 
+pub(super) fn collision_phase(mob: Entity<'_>) -> (bool, bool, bool) {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .map_or((false, false, false), |f| {
+            (f.flying, f.taking_off(now()), f.landing)
+        })
+}
+
 pub(super) fn reset(mob: Entity<'_>) {
     if let Some(all) = FLIGHTS
         .lock()
