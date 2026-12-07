@@ -517,6 +517,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   are not keepers. Clicking the keeper does not collect the payment register;
   clicking the ticker does. Stock editor and shop scenarios pass fresh/restart
   on SHA-256 `B62C140E842FA760C30DD27A09050E5F829157D587DA920FC211676C74B3A74D`.
+  Seated keeper routing through #647 matches the released root-vehicle and
+  unique adjacent ticker check. The real-client fixture passed 109/109 on
+  `0a9a3da1ad`, archive SHA-256
+  `9184D70065F1E5971CC57156BD59261B61DCB8E57A6D7947EB38B69C5B247D79`,
+  server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Natural seating, cart, ambiguous fallback to vanilla trading, exact
+  two-emerald checkout and two-diamond package, restart, raised ticker and
+  ordinary trading after seat removal pass. Four captures inspected. Report:
+  `cache/70-seated-keeper-client-v5/f111c2456193b016cae95b936d1e18e0/run-000001a25125474b-fbce9c583a0d4ae7b773c32bd365ff00/report.json`.
+  Released Stock Ticker GUI and keeper visuals remain open.
   Stock categories retain ordered physical filter items, first-match allocation,
   per-player hidden categories, and exact refunds on replacement, removal and
   block break. Stale dialog actions are rejected; full inventories prevent filter

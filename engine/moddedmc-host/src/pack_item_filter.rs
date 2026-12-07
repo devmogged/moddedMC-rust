@@ -9,6 +9,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use rayon::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -200,36 +201,37 @@ fn write_pack(
             write_file(destination, relative, &bytes)?;
         }
     }
-    for relative in &paths {
+    // Every other file depends only on the finished tag filter, and a large pack has thousands,
+    // so they are written in parallel.
+    paths.par_iter().try_for_each(|relative| {
         let path = resource_path(relative);
         if item_tag(&path).is_some() {
-            continue;
+            return Ok(());
         }
         if is_kind(&path, "recipe") || is_kind(&path, "loot_table") {
             let (bytes, json) = read_json(source, relative)?;
             if let Some(mut value) = json {
                 if is_kind(&path, "recipe") && references_disabled(&value, disabled, &empty_tags) {
-                    continue;
+                    return Ok(());
                 }
                 if is_kind(&path, "loot_table") {
                     filter_loot(&mut value, disabled);
-                    write_file(
+                    return write_file(
                         destination,
                         relative,
                         &serde_json::to_vec(&value).map_err(io::Error::other)?,
-                    )?;
-                    continue;
+                    );
                 }
             }
-            write_file(destination, relative, &bytes)?;
+            write_file(destination, relative, &bytes)
         } else {
             let target = destination.join(relative);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::copy(source.join(relative), target)?;
+            fs::copy(source.join(relative), target).map(drop)
         }
-    }
+    })?;
     fs::write(destination.join(COMPLETE), "")
 }
 

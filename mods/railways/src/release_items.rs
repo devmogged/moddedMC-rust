@@ -76,6 +76,14 @@ fn is_filled_pitcher(id: &str) -> bool {
 }
 
 fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if context.item == super::conductor::LENS && context.phase == ItemUsePhase::Start {
+        if let Some(player) = context.player
+            && player.flags() & entities::ENTITY_SNEAKING != 0
+        {
+            super::conductor::clear_lens(context.world, player, &mut context.stack);
+        }
+        return ItemUseResult::Handled;
+    }
     if context.item == super::handcar::ID {
         return super::handcar::use_item(context);
     }
