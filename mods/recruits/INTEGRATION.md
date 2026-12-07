@@ -222,8 +222,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   2106–2115). Ownership changes clear the old mount selection.
   Deliberate dismounts also prevent incidental riding for the source's 180
   ticks; explicit accepted mount orders cancel this transient cooldown.
-  Custom vehicle controllers, automatic boat transfers and the source's
-  conditional boat jump (requires native jump-control access) remain absent.
+  The protect order checks its target's vehicle every second, approaches and
+  boards eligible boats (including admitted Small Ships seats), and disembarks
+  when the target does. Mounted equines board as a unit with their riders;
+  captains already aboard a boat retain their helm. Deliberate dismount
+  cooldowns suppress automatic boarding. General custom vehicle controllers
+  and the source's conditional boat jump remain absent.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.

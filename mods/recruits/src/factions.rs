@@ -527,7 +527,9 @@ pub(crate) fn tick_team_options(world: World<'_>, time: u64) {
         }
     }
     // Do not publish renamed membership until its authoritative save succeeds.
-    if changed && !serde_json::to_vec(&factions).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+    if changed
+        && !serde_json::to_vec(&factions)
+            .is_ok_and(|bytes| data.commit(&world, *key, &bytes) == Some(true))
     {
         return;
     }
@@ -552,7 +554,9 @@ fn sync_native_teams(world: World<'_>, factions: &mut Factions) {
         for team in &removed {
             factions.retired_teams.remove(team);
         }
-        if !serde_json::to_vec(factions).is_ok_and(|bytes| data.write(&world, *key, &bytes)) {
+        if !serde_json::to_vec(factions)
+            .is_ok_and(|bytes| data.commit(&world, *key, &bytes) == Some(true))
+        {
             factions.retired_teams.extend(removed);
         }
     }
@@ -991,7 +995,7 @@ pub(crate) fn declare_war(
     if state.declare_war(&attacker, &target, now_seconds())
         && let Ok(bytes) = serde_json::to_vec(&state)
     {
-        let _ = data.write(&world, *key, &bytes);
+        let _ = data.commit(&world, *key, &bytes);
     }
 }
 
@@ -1006,7 +1010,8 @@ fn pay_and_save(
     let key = *KEY.get().ok_or("Faction storage unavailable")?;
     if price == 0 || crate::MOBS.get().and_then(|m| m.game_mode(player)) == Some(1) {
         return data
-            .write(&world, key, new)
+            .commit(&world, key, new)
+            .unwrap_or(false)
             .then_some(())
             .ok_or("Could not save faction");
     }
@@ -2035,7 +2040,7 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
             if changed {
                 let bytes =
                     serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
-                if !data.write(&world, key, &bytes) {
+                if data.commit(&world, key, &bytes) != Some(true) {
                     return Err("Could not save faction");
                 }
                 sync_native_teams(world, &mut state);

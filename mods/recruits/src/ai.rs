@@ -123,23 +123,23 @@ pub(crate) fn cancel_dismount(id: i32) {
     }
 }
 
-fn tick_dismount(mob: Entity<'_>, state: &Recruit) {
+fn dismount_cooldown_active(mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(cooldowns) = DISMOUNT_COOLDOWNS.get() else {
-        return;
+        return false;
     };
-    let active = {
-        let mut cooldowns = cooldowns.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(cooldown) = cooldowns.get(&mob.id()) else {
-            return;
-        };
-        if !cooldown.active(state, tick_count()) {
-            cooldowns.remove(&mob.id());
-            false
-        } else {
-            true
-        }
+    let mut cooldowns = cooldowns.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(cooldown) = cooldowns.get(&mob.id()) else {
+        return false;
     };
-    if active && mob.vehicle().is_some() {
+    if !cooldown.active(state, tick_count()) {
+        cooldowns.remove(&mob.id());
+        return false;
+    }
+    true
+}
+
+fn tick_dismount(mob: Entity<'_>, state: &Recruit) {
+    if dismount_cooldown_active(mob, state) && mob.vehicle().is_some() {
         let _ = mob.stop_riding();
     }
 }
@@ -1483,6 +1483,91 @@ fn protect_needs_move(position: [f64; 3], owner: [f64; 3]) -> bool {
     distance_squared(position, owner) > 100.0
 }
 
+fn is_boat(entity: Entity<'_>) -> bool {
+    let kind = entity.type_id();
+    crate::captain::vessel(entity).is_some()
+        || kind == "minecraft:boat"
+        || kind
+            .strip_prefix("minecraft:")
+            .is_some_and(|kind| kind.ends_with("_boat") || kind.ends_with("_raft"))
+}
+
+// RecruitProtectEntityGoal.checkMounts: keep the protect order and its UUID
+// when boarding a protected entity's boat, or disembark when it does.
+// A mounted equine boards and disembarks with its rider still in the saddle.
+fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
+    if state.order != Order::Protect
+        || state.upkeep.is_some()
+        || state.mission.is_some()
+        || dismount_cooldown_active(mob, state)
+    {
+        return None;
+    }
+    let owner = state.owner?;
+    let protected = match state.target_order {
+        Some(crate::orders::TargetOrder::Protect(uuid)) => uuid,
+        None => owner,
+        _ => return None,
+    };
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    let position = mob.view()?.position;
+    let vehicle = entities.with_entity(world, mobs.by_uuid(world, &protected)?, |target| {
+        (target.flags() & ENTITY_ALIVE != 0
+            && mobs.game_mode(target) != Some(3)
+            && near(position, target.view()?.position, 32.))
+        .then(|| target.vehicle())
+    })??;
+    let own_vehicle = mob.vehicle();
+    let equine = own_vehicle.filter(|id| {
+        entities
+            .with_entity(world, *id, |mount| mount.is_equine())
+            .unwrap_or(false)
+    });
+    let Some(vehicle) = vehicle else {
+        if let Some(equine) = equine {
+            let _ = entities.with_entity(world, equine, |mount| mount.stop_riding());
+        } else if own_vehicle.is_some() {
+            let _ = mob.stop_riding();
+        }
+        return None;
+    };
+    if own_vehicle == Some(vehicle)
+        || (state.class == Class::Captain
+            && own_vehicle
+                .is_some_and(|id| entities.with_entity(world, id, is_boat).unwrap_or(false)))
+    {
+        return None;
+    }
+    let uuid = entities.with_entity(world, vehicle, |boat| {
+        if !is_boat(boat) {
+            return None;
+        }
+        mobs.uuid(boat)
+    })??;
+    let (id, destination) = crate::orders::mount_position(world, uuid, owner, state.class)?;
+    if distance_squared(position, destination) >= 50. {
+        if let Some(ai) = MOB_AI.get() {
+            let _ = ai.walk_to(mob, destination, 1.15);
+        }
+        return None;
+    }
+    if let Some(equine) = equine {
+        let _ = entities.with_entity(world, equine, |mount| {
+            if mount.vehicle() != Some(id) {
+                mount.start_riding(id, false);
+            }
+        });
+        // Remember the horse, not the vehicle carrying it.
+        return None;
+    }
+    if !mob.start_riding(id, false) {
+        return None;
+    }
+    let mut next = state.clone();
+    next.remembered_mount = Some(uuid);
+    mobs.set_state(mob, &next.encode()).then_some(next)
+}
+
 // RecruitProtectEntityGoal.java:36–41,59–63: reset the path timer on
 // start and retry every ten ticks while outside the protection radius.
 fn protect_path_due(id: i32, now: u64, starting: bool, needs_move: bool) -> bool {
@@ -2813,6 +2898,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             .wrapping_add(mob.id() as u64)
             .is_multiple_of(20)
     {
+        if let Some(next) = protect_boat(world, mob, &state) {
+            state = next;
+        }
         if crate::groups::needs_reconcile(world, mob, &state) {
             crate::maintenance::enqueue_groups(world, mob, &state);
         }
