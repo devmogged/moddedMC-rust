@@ -613,6 +613,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   pending; this does not establish full release rendering parity.
   Remaining work: released GUI visuals, seated entity interaction (#647),
   generic shared inventory identity and graphical comparator acceptance.
+  The shopping-list hotbar fixture passed 67/67 with persisted player data on
+  candidate `18ae139738` (same archive/server hashes as the requester fixture
+  above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
+  Exact single-list reuse, quantity three, two emeralds and eight source
+  diamonds survived restart; both captures show the added-to-list action bar
+  and correct hotbar items. Released checkout and full shop UI remain open.
   Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
