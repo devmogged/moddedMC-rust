@@ -141,7 +141,8 @@ final class CustomParticles {
 
         Vec3 colorAt(float progress) {
             if (palette.isEmpty()) return color;
-            if (palette.size() == 1) return palette.getFirst();
+            if (palette.size() == 1 || progress <= 0) return palette.getFirst();
+            if (progress >= 1) return palette.getLast();
             float position = Math.clamp(progress, 0, 1) * (palette.size() - 1);
             int index = Math.min(palette.size() - 2, (int)position);
             return palette.get(index).lerp(palette.get(index + 1), position - index);

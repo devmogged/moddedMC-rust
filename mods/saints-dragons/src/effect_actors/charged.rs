@@ -267,7 +267,14 @@ impl Charged {
             Kind::Ignivorus => (crate::vfx::FIREBALL, self.scale / 4.0, 0.0),
             Kind::Volitans { .. } => (crate::vfx::POISON_ORB, 0.9, 0.0),
         };
-        crate::vfx::projectile(world, &mut display, model, add(position, [0.0, lift, 0.0]), self.velocity, scale);
+        crate::vfx::projectile(
+            world,
+            &mut display,
+            model,
+            add(position, [0.0, lift, 0.0]),
+            self.velocity,
+            scale,
+        );
         if let Some(display) = display {
             DISPLAYS
                 .lock()
@@ -483,9 +490,18 @@ fn ignivorus_visual(scale: f32) -> (&'static str, f32) {
 
 #[test]
 fn ignivorus_visual_selects_released_charge_model_and_scale() {
-    assert_eq!(ignivorus_visual(4.0), (crate::vfx::IGNIVORUS_FIREBALL_1, 1.4));
-    assert_eq!(ignivorus_visual(6.0), (crate::vfx::IGNIVORUS_FIREBALL_2, 2.4));
-    assert_eq!(ignivorus_visual(8.0), (crate::vfx::IGNIVORUS_FIREBALL_3, 3.0));
+    assert_eq!(
+        ignivorus_visual(4.0),
+        (crate::vfx::IGNIVORUS_FIREBALL_1, 1.4)
+    );
+    assert_eq!(
+        ignivorus_visual(6.0),
+        (crate::vfx::IGNIVORUS_FIREBALL_2, 2.4)
+    );
+    assert_eq!(
+        ignivorus_visual(8.0),
+        (crate::vfx::IGNIVORUS_FIREBALL_3, 3.0)
+    );
 }
 
 #[test]

@@ -1351,6 +1351,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Volitans animation/movement arbitration and projectile recognition.
    Raevyx's beam sight test now permits a collider at the target contact itself while
    retaining rejection of earlier obstructions (DragonCombatAim.java:201–205).
+   Raevyx retains a chosen water-pass lane, rechecks clearance and breaks away from
+   blocked or overextended passes. Volitans uses the released six-tick aerial breath
+   course, firing-distance braking and recovery leg; its AI aims at the real target
+   box with bounded turn rates and separate alignment and obstruction grace.
+   Poison selection forces water after poison and poison after two water bursts when
+   poison is useful. The new tactics require live combat acceptance.
    Varasuchus claw terrain damage now passes the dragon and observed block state
    to the native break operation, preserving drops and respecting block-change vetoes.
    The Ignivorus bite sweep is available to the ability-box overlay for both AI and mounted attacks.

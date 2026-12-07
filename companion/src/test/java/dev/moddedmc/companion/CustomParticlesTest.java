@@ -39,7 +39,7 @@ class CustomParticlesTest {
         assertEquals(white, trail.colorAt(0));
         assertEquals(white.lerp(purple, .5), trail.colorAt(.5f));
         assertEquals(purple, trail.colorAt(1));
-        assertEquals(0, trail.alphaAt(0, 0, 1, .55f));
+        assertEquals(0f, trail.alphaAt(0, 0, 1, .55f));
         assertEquals(.4f, trail.alphaAt(.5f, .05f, 1, .55f), .00001f);
         assertEquals(.8f, trail.alphaAt(4.5f, .45f, 1, .55f), .00001f);
     }

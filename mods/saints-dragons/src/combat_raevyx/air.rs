@@ -708,7 +708,8 @@ fn tick_course(
         },
     ) >= 0.10;
     let ready_beam = state.active.is_none() && state.ai_beam_ready() && now >= c.next_beam && !prey;
-    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&distance);
+    let beam_distance = f::length(offset(c.last_anchor, view.position));
+    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&beam_distance);
     let facing = f::dot(
         f::forward(view.yaw),
         f::horizontal(delta, f::forward(view.yaw)),
@@ -737,7 +738,10 @@ fn tick_course(
         return None;
     }
     // An already active attack owns its pass even if the target moves outside the orbit.
-    if state.active == Some(Attack::Beam) && c.phase != Phase::BeamPass {
+    if state.active == Some(Attack::Beam)
+        && matches!(c.phase, Phase::Chase | Phase::Orbit | Phase::BeamSetup)
+        && (!surface || c.water_beam.is_some())
+    {
         c.enter(Phase::BeamPass, now);
     } else if state.active.is_none()
         && maneuver > 46.0
@@ -777,6 +781,27 @@ fn tick_course(
     let mut speed = 0.0;
     let flight_speed = f::flight_speed(mob, "raevyx", 0.5);
     let mut closing_beam = false;
+    let water_pass_overextended = |lane: WaterBeamLane| {
+        lane.following(view.motion)
+            && learning::predict(mob, 4.0, 6.0).is_some_and(|predicted| {
+                let clearance = (mob.body().map_or(2.5, |b| b.max[0] - b.min[0])
+                    + crate::ENTITIES
+                        .get()
+                        .and_then(|entities| entities.with_entity(world, id, |t| t.body()))
+                        .flatten()
+                        .map_or(0.6, |b| b.max[0] - b.min[0]))
+                    * 0.5
+                    + 3.0;
+                super::flight_pass_overextended(
+                    super::center(mob).unwrap_or(view.position),
+                    center,
+                    predicted,
+                    view.motion,
+                    f::forward(view.body_yaw),
+                    clearance,
+                )
+            })
+    };
     // Resolve one immediate phase transition per tick; committed waypoints survive target motion.
     match c.phase {
         Phase::Chase => {
@@ -879,20 +904,40 @@ fn tick_course(
         }
         Phase::BeamSetup => {
             if (!beam_open
-                && !(surface && ready_beam && beam_ok && visible && c.water_beam.is_some()))
+                && !(surface
+                    && ready_beam
+                    && beam_ok
+                    && visible
+                    && c.water_beam
+                        .is_some_and(|lane| !lane.entered || !lane.following(view.motion))))
                 || age >= if surface { 100 } else { 60 }
                 || failed
                 || (!target_air && c.route.is_some() && f::length(offset(c.anchor, center)) > 12.0)
             {
                 c.next_beam = now + if surface { 40 } else { 100 };
-                c.enter(
-                    if maneuver <= 32.0 {
-                        Phase::MeleeCommit
-                    } else {
-                        Phase::Chase
-                    },
-                    now,
-                );
+                if surface {
+                    c.run = f::horizontal(view.motion, radial);
+                    c.escape(
+                        world,
+                        mob,
+                        view,
+                        feet,
+                        target_air,
+                        surface,
+                        view.position,
+                        now,
+                    );
+                    speed = 6.5 * 0.5;
+                } else {
+                    c.enter(
+                        if maneuver <= 32.0 {
+                            Phase::MeleeCommit
+                        } else {
+                            Phase::Chase
+                        },
+                        now,
+                    );
+                }
             } else {
                 if surface {
                     if c.water_beam.is_none() {
@@ -910,14 +955,49 @@ fn tick_course(
                         c.anchor = center;
                     }
                     if let Some(lane) = &mut c.water_beam {
+                        c.side = lane.side;
                         if f::length(offset(lane.entry, view.position)) <= 5.0 {
                             lane.entered = true;
                         }
                         c.route = Some(if lane.entered { lane.exit } else { lane.entry });
-                        speed = lane.modifier * 0.5;
+                        speed = if lane.entered { lane.modifier } else { 4.0 } * 0.5;
                     } else {
                         c.next_beam = now + 40;
-                        c.enter(Phase::Chase, now);
+                        c.run = f::horizontal(view.motion, radial);
+                        c.escape(
+                            world,
+                            mob,
+                            view,
+                            feet,
+                            target_air,
+                            surface,
+                            view.position,
+                            now,
+                        );
+                        speed = 6.5 * 0.5;
+                    }
+                    if c.phase == Phase::BeamSetup
+                        && c.water_beam.is_some_and(|lane| {
+                            (lane.entered
+                                && (f::length(offset(lane.exit, view.position)) <= 5.0
+                                    || water_pass_overextended(lane)))
+                                || (now.is_multiple_of(10)
+                                    && !lane.route_clear(world, mob, view, feet[1]))
+                        })
+                    {
+                        c.next_beam = now + 40;
+                        c.run = f::horizontal(view.motion, radial);
+                        c.escape(
+                            world,
+                            mob,
+                            view,
+                            feet,
+                            target_air,
+                            surface,
+                            view.position,
+                            now,
+                        );
+                        speed = 6.5 * 0.5;
                     }
                 } else if target_air {
                     let (destination, modifier, closing) = aerial_beam_setup(
@@ -1051,7 +1131,15 @@ fn tick_course(
         Phase::BeamPass => {
             if (state.active != Some(Attack::Beam) && age >= 8)
                 || age >= 110
-                || (surface && (age >= 60 || reached))
+                || (surface
+                    && (age >= 60
+                        || reached
+                        || failed
+                        || c.water_beam.is_none_or(|lane| {
+                            water_pass_overextended(lane)
+                                || now.is_multiple_of(10)
+                                    && !lane.route_clear(world, mob, view, feet[1])
+                        })))
             {
                 c.run = f::horizontal(view.motion, radial);
                 c.escape(
@@ -1082,7 +1170,7 @@ fn tick_course(
                 if !target_air {
                     target_feet[1] = feet[1] + if surface { 10.0 } else { c.height * 0.75 };
                 }
-                if visible && (c.route.is_none() || age.is_multiple_of(6)) {
+                if visible && (c.route.is_none() || age.is_multiple_of(6) || reached) {
                     let shot = super::aim_angles(f64::from(view.head_yaw), f64::from(view.pitch));
                     let dest = steering_beam_pass(view, target_feet, shot, c.side * 4.0);
                     c.route = f::fit(world, mob, view, dest);
@@ -1221,23 +1309,33 @@ fn tick_course(
             });
         c.aligned = beam_alignment(c.aligned, shot);
         let in_position = !surface
-            || c.water_beam.as_ref().is_some_and(|lane| {
-                lane.entered
-                    && f::dot(
-                        f::unit([view.motion[0], 0.0, view.motion[2]]),
-                        lane.direction,
-                    ) > 0.5
-            });
+            || c.water_beam
+                .as_ref()
+                .is_some_and(|lane| lane.entered && lane.following(view.motion));
         if shot.obstructed() && in_position {
             c.next_beam = now + if surface { 40 } else { 100 };
-            c.enter(
-                if maneuver <= 32.0 {
-                    Phase::MeleeCommit
-                } else {
-                    Phase::Chase
-                },
-                now,
-            );
+            if surface {
+                c.run = f::horizontal(view.motion, radial);
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+            } else {
+                c.enter(
+                    if maneuver <= 32.0 {
+                        Phase::MeleeCommit
+                    } else {
+                        Phase::Chase
+                    },
+                    now,
+                );
+            }
         } else if beam_open && c.aligned >= 3 && in_position {
             c.enter(Phase::BeamPass, now);
             attack = Some(Attack::Beam);
@@ -1252,7 +1350,35 @@ struct WaterBeamLane {
     exit: f::Point,
     direction: f::Point,
     modifier: f64,
+    side: f64,
     entered: bool,
+}
+
+impl WaterBeamLane {
+    fn following(self, motion: f::Point) -> bool {
+        let flat = [motion[0], 0.0, motion[2]];
+        f::dot(flat, flat) > 0.01 && f::dot(f::unit(flat), self.direction) > 0.5
+    }
+
+    fn route_clear(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        surface: f64,
+    ) -> bool {
+        let dest = if self.entered { self.exit } else { self.entry };
+        dest[1] >= surface + 0.75
+            && mob.body().is_some_and(|body| {
+                crate::flight_route::motion_clear(
+                    world,
+                    mob,
+                    body,
+                    view.position,
+                    offset(dest, view.position),
+                )
+            })
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1304,6 +1430,7 @@ fn water_beam_lane(
                 exit,
                 direction,
                 modifier: pass_speed / flight_speed,
+                side,
                 entered: false,
             });
         }
@@ -1372,30 +1499,7 @@ fn steering_beam_pass(
     shot: f::Point,
     side: f64,
 ) -> f::Point {
-    let motion = view.motion[0].hypot(view.motion[2]);
-    let heading = if motion > 0.1 {
-        f::horizontal(view.motion, f::forward(view.body_yaw))
-    } else {
-        f::forward(view.body_yaw)
-    };
-    let ahead = (motion * 16.0).clamp(16.0, 32.0);
-    let delta = offset(target_feet, view.position);
-    let distance = delta[0].hypot(delta[2]);
-    let toward = if shot[0] * shot[0] + shot[2] * shot[2] > 1.0e-6 {
-        f::horizontal(shot, heading)
-    } else {
-        heading
-    };
-    let wanted = f::unit(add(
-        f::scale(toward, ahead.max(distance)),
-        f::scale(f::side(toward), side),
-    ));
-    let course = super::turn_aim(heading, wanted, 72.0);
-    let height = (delta[1] * (ahead / distance.max(1.0)).min(1.0)).clamp(-ahead * 0.5, ahead * 0.5);
-    add(
-        add(view.position, f::scale(course, ahead)),
-        [0.0, height, 0.0],
-    )
+    f::ranged_pass_destination(view, target_feet, shot, side, 72.0)
 }
 
 fn beam_pass_modifier(
@@ -1404,14 +1508,8 @@ fn beam_pass_modifier(
     velocity: f::Point,
     flight_speed: f64,
 ) -> f64 {
-    let delta = offset(target_feet, view.position);
-    let toward = f::horizontal(delta, f::forward(view.body_yaw));
-    let target_speed = f::dot(velocity, toward);
-    let closing = (f::dot(view.motion, toward) - target_speed).max(0.0);
-    let braking = closing * 6.0 + closing * closing / 0.24;
-    let gap = delta[0].hypot(delta[2]) - 26.0 - braking;
     let flight_speed = flight_speed.max(0.01);
-    (flight_speed * 11.0).min((target_speed + gap * 0.1).max(0.2)) / flight_speed
+    f::ranged_pass_speed(view, target_feet, velocity, flight_speed * 11.0, 26.0) / flight_speed
 }
 
 #[test]
