@@ -6935,6 +6935,8 @@ fn open_registry(
     }
     crate::content_ladders::reserve_carriers(&mut registry, &definitions)?;
     assign_block_display_carriers(blocks, &definitions, &mut registry)?;
+    // Freeing the definitions takes about 0.1 s with the full pack, so it leaves the boot thread.
+    rayon::spawn(move || drop(definitions));
     Ok(registry)
 }
 

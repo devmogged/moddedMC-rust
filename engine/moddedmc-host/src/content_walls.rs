@@ -31,13 +31,37 @@ pub fn has_wall_shape(states: &[RegisteredState]) -> bool {
     })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct WallSelector {
     post: bool,
     sides: [&'static str; 4],
 }
 
+const WALL_SIDES: [&str; 3] = ["none", "low", "tall"];
+
 impl WallSelector {
+    /// Two bits per side, north to west, then the post bit.
+    pub fn to_bits(self) -> u16 {
+        self.sides
+            .iter()
+            .enumerate()
+            .fold(u16::from(self.post) << 8, |bits, (index, side)| {
+                let value = WALL_SIDES.iter().position(|name| name == side).unwrap_or(0);
+                bits | (value as u16) << (index * 2)
+            })
+    }
+
+    pub fn from_bits(bits: u16) -> Option<Self> {
+        let mut sides = [WALL_SIDES[0]; 4];
+        for (index, side) in sides.iter_mut().enumerate() {
+            *side = WALL_SIDES.get(usize::from(bits >> (index * 2) & 3))?;
+        }
+        Some(Self {
+            post: bits & 1 << 8 != 0,
+            sides,
+        })
+    }
+
     pub fn from_state(state: BlockStateId) -> Self {
         let props = WallProperties::from_state_id(state);
         Self {
