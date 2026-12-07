@@ -465,11 +465,15 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   captures show the chain above the player, wrench and riding feedback. The
   [rideable-tool fixture](../tests/client/create-logistics-chain-rideable.txt)
   checks a third-party wrench, dismount and exact link refund after restart.
+  It passes 95/95 with Create and Refined Storage loaded: both hands mount
+  and dismount (four exact chain sounds), sneak-use from the settled crouched
+  eye position disconnects the span, refunds two chains and preserves both
+  snowballs and the offhand wrench through restart. The inspected capture
+  shows the disconnect feedback and intact held items.
   [Package motion](../tests/client/create-logistics-chain-package-motion.txt)
   checks intermediate extracted rotation samples for body and rigging during
   forward and reverse travel. Exact repeated transform interpolation remains
-  dependent on #2469; the third-party wrench and interpolation fixtures
-  remain pending.
+  dependent on #2469; the interpolation fixture remains pending.
   Direct right-click retrieval of looping and travelling packages, obstruction
   rejection, exact contents, full-inventory overflow and restart are covered
   by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.

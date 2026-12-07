@@ -542,6 +542,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   sneak dismount, stopped remount after restart and dismount on tool replacement.
   All three captures inspected show the chain, held wrench and riding feedback.
   Report: `cache/70-current-chain-riding-client-v3/72cb0b5612572f7173c67de44a63845b/run-000001a250ab69b6-bc57225ae6e246918bbb505f3966efc7/report.json`.
+  The third-party rideable fixture passes 95/95 with the frozen Create
+  archive `743DBEA33AE29990213E8FF49B9BFEE4CBD34AD6FB99D700727E931BD046AD7E`,
+  Refined Storage archive `9DFB1F3DAB05B62B1B09240DEC108682AD9767A1A91928E3142E5F970110405F`,
+  and server `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Both hands mount and dismount with exactly four chain sounds; crouched
+  aiming disconnects both peers, refunds exactly two chains, keeps the two
+  main-hand snowballs and offhand wrench, and preserves the result on restart.
+  The inspected capture shows the disconnect action bar and intact hotbar.
+  Report: `cache/70-chain-rideable-client-v4/d35dfa2b76130b8710f7eb8c8db55195/run-000001a2514816c5-e0185320441f4eab9952c0e0fae91cca/report.json`.
   Direct package removal now uses the clipped native use ray (#622)
   and exact player/block-entity transfers. Fresh/restart scenario
   `create-logistics-chain-pickup.txt` passed in `run/chain-pickup-70-v2`
