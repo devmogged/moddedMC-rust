@@ -23,7 +23,7 @@ use moddedmc_api::{
         self, Access, Action, Control, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
     item_input::{Offer, Take},
-    native_screen::{Layout, Role, Slot, State as ScreenState},
+    native_screen::{Layout, Role, Slot, State as ScreenState, Texture, TextureRegion},
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
@@ -1539,34 +1539,73 @@ fn open_station(
     }
     let slots: Vec<_> = (0..STATION_SLOTS)
         .filter_map(|index| {
-            let (role, x) = match index {
-                0..4 if input => (Role::Input, 14 + index as u16 * 18),
-                4..8 => (Role::Result, 90 + (index - 4) as u16 * 18),
-                8..=10 if trade => (Role::Control, 62 + (index - 8) as u16 * 18),
+            let (role, x, y) = match index {
+                0..4 if input => (
+                    Role::Input,
+                    (if trade { 53 } else { 52 }) + index as u16 * 18,
+                    if trade { 57 } else { 20 },
+                ),
+                4..8 => (
+                    Role::Result,
+                    (if trade { 53 } else { 52 }) + (index - 4) as u16 * 18,
+                    if trade { 88 } else if input { 51 } else { 20 },
+                ),
+                8 if trade => (Role::Control, 8, 19),
+                9 if trade => (Role::Control, 120, 22),
+                10 if trade => (Role::Control, 152, 19),
                 _ => return None,
             };
             Some(Slot {
                 index: index as u8,
                 role,
                 x,
-                y: if index >= 8 { 49 } else { 27 },
+                y,
             })
         })
         .collect();
-    let state = trade.then(|| trader_status(machine));
-    runtime.screens.show(
+    let (height, inventory_y) = if trade {
+        (202, 120)
+    } else if input {
+        (164, 82)
+    } else {
+        (133, 51)
+    };
+    let layout = Layout {
+        width: 176,
+        height,
+        inventory: [8, inventory_y, inventory_y + 58],
+        slots: &slots,
+    };
+    let resource = if trade {
+        "easy_villagers:textures/gui/container/auto_trader.png"
+    } else if input {
+        "easy_villagers:textures/gui/container/input_output.png"
+    } else {
+        "easy_villagers:textures/gui/container/output.png"
+    };
+    let status = if trade { trader_status(machine) } else { String::new() };
+    runtime.screens.show_textured(
         player,
         menu_kind,
         inventory,
-        Layout {
-            width: 176,
-            height: 164,
-            inventory: [8, 81, 139],
-            slots: &slots,
-        },
+        layout,
         ScreenState {
-            text: state.as_deref().unwrap_or_default(),
+            text: &status,
             ..ScreenState::default()
+        },
+        Texture {
+            resource,
+            width: 256,
+            height: 256,
+            status_y: if trade { 43 } else { 17 },
+            regions: &[TextureRegion {
+                x: 0,
+                y: 0,
+                u: 0,
+                v: 0,
+                width: 176,
+                height,
+            }],
         },
     );
     true
@@ -3224,16 +3263,16 @@ fn open_viewer(
                 roles[index - 8]
             },
             x: 52 + (if index < 8 { index % 4 } else { 11 - index }) as u16 * 18,
-            y: [27, 45, 69][index / 4],
+            y: [20, 38, 69][index / 4],
         });
-        runtime.screens.show(
+        runtime.screens.show_textured(
             &player,
             menu_kind,
             view,
             Layout {
                 width: 176,
                 height: 182,
-                inventory: [8, 101, 159],
+                inventory: [8, 100, 158],
                 slots: &slots,
             },
             ScreenState {
@@ -3243,6 +3282,20 @@ fn open_viewer(
                     ""
                 },
                 ..ScreenState::default()
+            },
+            Texture {
+                resource: "easy_villagers:textures/gui/container/villager_inventory.png",
+                width: 256,
+                height: 256,
+                status_y: 57,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 176,
+                    height: 182,
+                }],
             },
         );
         BlockUseResult::Success

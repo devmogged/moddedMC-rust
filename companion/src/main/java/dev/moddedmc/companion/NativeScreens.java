@@ -21,13 +21,36 @@ final class NativeScreens {
     static final int RESULT = 2, CONTROL = 3, CURSOR_CONTROL = 4, HEAD = 5, FEET = 8, DISPLAY = 9;
 
     record Position(int index, int role, int x, int y) {}
-    record Layout(int width, int height, int[] inventory, Position[] slots) {
+    record Texture(String resource, int width, int height, int status_y, int[][] regions) {
+        boolean valid(int screenWidth, int screenHeight) {
+            if (resource == null || resource.length() > 200 || resource.contains("..")
+                    || !resource.matches("[a-z0-9_.-]+:textures/[a-z0-9_./-]+[.]png")
+                    || width < 1 || width > 4096 || height < 1 || height > 4096
+                    || status_y < 0 || status_y > screenHeight - 9
+                    || regions == null || regions.length < 1 || regions.length > 8) return false;
+            for (var region : regions) {
+                if (region == null || region.length != 6
+                        || !fits(region[0], region[4], screenWidth)
+                        || !fits(region[1], region[5], screenHeight)
+                        || !fits(region[2], region[4], width)
+                        || !fits(region[3], region[5], height)) return false;
+            }
+            return true;
+        }
+
+        private static boolean fits(int origin, int size, int limit) {
+            return origin >= 0 && size > 0 && size <= limit && origin <= limit - size;
+        }
+    }
+
+    record Layout(int width, int height, int[] inventory, Position[] slots, Texture texture) {
         boolean valid(int count) {
             if (width < 176 || width > 512 || height < 100 || height > 512
                     || inventory == null || inventory.length != 3
                     || !fits(inventory[0], inventory[1], 160, 52)
                     || !fits(inventory[0], inventory[2], 160, 16)
-                    || slots == null || slots.length > count) return false;
+                    || slots == null || slots.length > count
+                    || (texture != null && !texture.valid(width, height))) return false;
             long seen = 0;
             for (var slot : slots) {
                 if (slot == null || slot.index < 0 || slot.index >= count

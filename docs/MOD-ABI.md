@@ -215,7 +215,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
-| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
+| [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -4818,6 +4818,15 @@ the normal drop path remains available. No interface layout changes are needed.
 
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.
+
+### Textured managed screens (`moddedmc:native_screen` v2)
+
+`native_screen::Screens::show_textured` accepts a namespaced resource-pack PNG
+and up to eight unscaled atlas regions. Each region must fit both the atlas
+and the managed layout. The companion uses the same inventory slots, control
+policy and session token with plain rendering when the PNG is unavailable.
+`local_client_assets.json` can name PNGs from an authorized release jar so
+the server can offer the art without storing it in the source repository.
 
 ## Companion presentation (`moddedmc:client_presentation` v1)
 

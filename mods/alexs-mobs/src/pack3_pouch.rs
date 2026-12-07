@@ -280,28 +280,55 @@ pub(super) fn open(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) -> boo
         || menu_slots(&load(mob, chest)?),
     );
     if opened && let Ok(screens) = moddedmc_api::native_screen::require() {
-        use moddedmc_api::native_screen::{Layout, Role, Slot, State};
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
 
         let slots: Vec<_> = (0..size)
             .map(|index| Slot {
                 index: index as u8,
                 role: Role::Storage,
                 x: 8 + (index % 9) as u16 * 18,
-                y: 24 + (index / 9) as u16 * 18,
+                y: 18 + (index / 9) as u16 * 18,
             })
             .collect();
-        let inventory_y = 36 + size.div_ceil(9) as u16 * 18;
-        screens.show(
+        // The release elephant opens ChestMenu.sixRows; the pouch likewise
+        // uses ordinary inventory slots. Use the client's vanilla chest art.
+        let seam = 17 + size.div_ceil(9) as u16 * 18;
+        let inventory_y = seam + 14;
+        screens.show_textured(
             &player_ref,
             *menu,
             inventory(mob),
             Layout {
                 width: 176,
-                height: inventory_y + 82,
+                height: seam + 96,
                 inventory: [8, inventory_y, inventory_y + 58],
                 slots: &slots,
             },
             State::default(),
+            Texture {
+                resource: "minecraft:textures/gui/container/generic_54.png",
+                width: 256,
+                height: 256,
+                status_y: 17,
+                regions: &[
+                    TextureRegion {
+                        x: 0,
+                        y: 0,
+                        u: 0,
+                        v: 0,
+                        width: 176,
+                        height: seam,
+                    },
+                    TextureRegion {
+                        x: 0,
+                        y: seam,
+                        u: 0,
+                        v: 126,
+                        width: 176,
+                        height: 96,
+                    },
+                ],
+            },
         );
     }
     if opened && !chest {

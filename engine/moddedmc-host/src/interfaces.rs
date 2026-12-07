@@ -316,6 +316,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN, 2) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::TEXTURED_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
         }

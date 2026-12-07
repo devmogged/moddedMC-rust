@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
@@ -22,6 +23,7 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private final long token;
     private final long controls;
     private final int[] roles;
+    private final Identifier background;
     private NativeScreens.State state;
     private int sequence;
 
@@ -31,6 +33,9 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         state = open.state();
         token = open.token();
         controls = layout.controls();
+        var texture = layout.texture() == null ? null : Identifier.tryParse(layout.texture().resource());
+        background = texture != null && net.minecraft.client.Minecraft.getInstance()
+                .getResourceManager().getResource(texture).isPresent() ? texture : null;
 
         int count = menu.getRowCount() * 9;
         roles = new int[count];
@@ -79,6 +84,29 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
         super.extractBackground(graphics, mx, my, delta);
+        if (background != null) {
+            var texture = layout.texture();
+            for (var r : texture.regions()) {
+                graphics.blit(RenderPipelines.GUI_TEXTURED, background, leftPos + r[0], topPos + r[1],
+                        r[2], r[3], r[4], r[5], texture.width(), texture.height(), 0xffffffff);
+            }
+            for (var slot : menu.slots) {
+                if (slot.index < roles.length && (state.disabled() & (1L << slot.index)) != 0) {
+                    int x = leftPos + slot.x, y = topPos + slot.y;
+                    graphics.fill(x, y, x + 16, y + 16, 0x88737373);
+                }
+            }
+        } else {
+            extractDefaultBackground(graphics);
+        }
+        if (state.progress() >= 0) {
+            int x = leftPos + imageWidth - 58;
+            graphics.fill(x, topPos + 7, x + 50, topPos + 13, 0xff525252);
+            graphics.fill(x + 1, topPos + 8, x + 1 + 48 * state.progress() / 100, topPos + 12, 0xff77a257);
+        }
+    }
+
+    private void extractDefaultBackground(GuiGraphicsExtractor graphics) {
         graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0xff373737);
         graphics.fill(leftPos + 1, topPos + 1, leftPos + imageWidth - 1, topPos + imageHeight - 1, 0xffc6c6c6);
         for (var slot : menu.slots) {
@@ -94,18 +122,18 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             graphics.fill(x - 1, y - 1, x + 17, y + 17, 0xff525252);
             graphics.fill(x, y, x + 17, y + 17, color);
         }
-        if (state.progress() >= 0) {
-            int x = leftPos + imageWidth - 58;
-            graphics.fill(x, topPos + 7, x + 50, topPos + 13, 0xff525252);
-            graphics.fill(x + 1, topPos + 8, x + 1 + 48 * state.progress() / 100, topPos + 12, 0xff77a257);
-        }
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
         int width = imageWidth - (state.progress() < 0 ? 16 : 68);
         graphics.text(font, font.plainSubstrByWidth(title.getString(), width), 8, 6, 0xff404040, false);
+        if (background != null) {
+            graphics.text(font, playerInventoryTitle, layout.inventory()[0], layout.inventory()[1] - 11,
+                    0xff404040, false);
+        }
         if (!state.text().isEmpty()) {
-            graphics.text(font, font.plainSubstrByWidth(state.text(), imageWidth - 16), 8, 17, 0xff404040, false);
+            int y = layout.texture() == null ? 17 : layout.texture().status_y();
+            graphics.text(font, font.plainSubstrByWidth(state.text(), imageWidth - 16), 8, y, 0xff404040, false);
         }
     }
 

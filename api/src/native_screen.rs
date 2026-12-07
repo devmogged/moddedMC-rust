@@ -4,7 +4,21 @@ use std::num::NonZeroU64;
 use crate::{InterfacePrefix, InterfaceUnavailable, Player, abi, inventory_menu::MenuKind};
 
 #[derive(Clone, Copy)]
-pub struct Screens(InterfacePrefix<abi::NativeScreenV1>);
+pub struct Screens(
+    InterfacePrefix<abi::NativeScreenV1>,
+    Option<InterfacePrefix<abi::NativeScreenV2>>,
+);
+
+pub use abi::ScreenTextureRegion as TextureRegion;
+
+pub struct Texture<'a> {
+    pub resource: &'a str,
+    pub width: u16,
+    pub height: u16,
+    /// Vertical position of the status line, measured from the screen top.
+    pub status_y: u16,
+    pub regions: &'a [TextureRegion],
+}
 
 /// Identifies one open managed inventory presentation.
 #[derive(Clone, Copy)]
@@ -23,7 +37,13 @@ pub fn require() -> Result<Screens, InterfaceUnavailable> {
             std::mem::offset_of!(abi::NativeScreenV1, update) + size_of::<usize>(),
         )
     }
-    .map(Screens)
+    .map(|v1| {
+        // SAFETY: v2 appends the textured show operation to the v1 prefix.
+        let v2 = unsafe {
+            InterfacePrefix::require(abi::NATIVE_SCREEN, 2, size_of::<abi::NativeScreenV2>())
+        };
+        Screens(v1, v2.ok())
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -143,6 +163,40 @@ impl Screens {
         layout: Layout<'_>,
         state: State<'_>,
     ) -> Option<View> {
+        self.install(player, kind, inventory, layout, state, None)
+    }
+
+    /// Use resource-pack art when available. The managed slot layout is used
+    /// even on a companion without the texture.
+    pub fn show_textured(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        layout: Layout<'_>,
+        state: State<'_>,
+        texture: Texture<'_>,
+    ) -> Option<View> {
+        self.install(player, kind, inventory, layout, state, Some(texture))
+    }
+
+    fn install(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        layout: Layout<'_>,
+        state: State<'_>,
+        texture: Option<Texture<'_>>,
+    ) -> Option<View> {
+        let texture = texture.map(|texture| abi::NativeScreenTexture {
+            resource: abi::Str::new(texture.resource.as_bytes()),
+            width: texture.width,
+            height: texture.height,
+            status_y: texture.status_y,
+            regions: texture.regions.as_ptr(),
+            count: texture.regions.len(),
+        });
         let layout = abi::NativeScreenLayout {
             width: layout.width,
             height: layout.height,
@@ -153,13 +207,23 @@ impl Screens {
         let state = state.raw();
         // SAFETY: C-layout descriptors and all borrowed fields live through this call.
         let token = unsafe {
-            ((&raw const (*self.0.ptr).show).read())(
-                player.raw,
-                kind.0,
-                inventory,
-                &raw const layout,
-                &raw const state,
-            )
+            match (self.1, texture) {
+                (Some(api), Some(texture)) => ((&raw const (*api.ptr).show_textured).read())(
+                    player.raw,
+                    kind.0,
+                    inventory,
+                    &raw const layout,
+                    &raw const state,
+                    &raw const texture,
+                ),
+                _ => ((&raw const (*self.0.ptr).show).read())(
+                    player.raw,
+                    kind.0,
+                    inventory,
+                    &raw const layout,
+                    &raw const state,
+                ),
+            }
         };
         Some(View {
             kind,

@@ -459,28 +459,53 @@ fn open(
             || Hold::load(ship, page, count)?.encode_slots(),
         ),
         || {
-            use moddedmc_api::native_screen::{Layout, Role, Slot, State};
+            use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
 
             let slots: Vec<_> = (0..count)
                 .map(|index| Slot {
                     index: index as u8,
                     role: Role::Storage,
                     x: 8 + (index % 9) as u16 * 18,
-                    y: 24 + (index / 9) as u16 * 18,
+                    y: 18 + (index / 9) as u16 * 18,
                 })
                 .collect();
-            let inventory_y = 36 + count.div_ceil(9) as u16 * 18;
-            screens.show(
+            let seam = 17 + count.div_ceil(9) as u16 * 18;
+            let inventory_y = seam + 14;
+            screens.show_textured(
                 player,
                 *menu,
                 inventory(ship.id(), page),
                 Layout {
                     width: 176,
-                    height: inventory_y + 82,
+                    height: seam + 96,
                     inventory: [8, inventory_y, inventory_y + 58],
                     slots: &slots,
                 },
                 State::default(),
+                Texture {
+                    resource: "smallships:textures/gui/ship_inventory.png",
+                    width: 256,
+                    height: 256,
+                    status_y: 17,
+                    regions: &[
+                        TextureRegion {
+                            x: 0,
+                            y: 0,
+                            u: 0,
+                            v: 0,
+                            width: 176,
+                            height: seam,
+                        },
+                        TextureRegion {
+                            x: 0,
+                            y: seam,
+                            u: 0,
+                            v: 126,
+                            width: 176,
+                            height: 96,
+                        },
+                    ],
+                },
             );
 
             // ContainerShip.java:138-142 emits CONTAINER_OPEN at the hull,

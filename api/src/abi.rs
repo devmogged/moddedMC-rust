@@ -10428,6 +10428,49 @@ const _: () = {
     assert!(size_of::<NativeScreenV1>() == 40);
 };
 
+/// Unscaled destination and atlas rectangles for a managed screen background.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ScreenTextureRegion {
+    pub x: u16,
+    pub y: u16,
+    pub u: u16,
+    pub v: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+#[repr(C)]
+pub struct NativeScreenTexture {
+    pub resource: Str,
+    pub width: u16,
+    pub height: u16,
+    pub status_y: u16,
+    pub regions: *const ScreenTextureRegion,
+    pub count: usize,
+}
+
+#[repr(C)]
+pub struct NativeScreenV2 {
+    pub v1: NativeScreenV1,
+    pub show_textured: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const NativeScreenLayout,
+        *const NativeScreenState,
+        *const NativeScreenTexture,
+    ) -> u64,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<ScreenTextureRegion>() == 12);
+    assert!(size_of::<NativeScreenTexture>() == 40);
+    assert!(std::mem::offset_of!(NativeScreenV2, show_textured) == 40);
+    assert!(size_of::<NativeScreenV2>() == 48);
+};
+
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 
 /// Local camera, mob overlay and moving-audio controls.
