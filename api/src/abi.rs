@@ -7097,6 +7097,7 @@ pub struct BlockDisplaysV1Use {
     ) -> bool,
 }
 
+/// Block-display interface with an optional static content overlay offset operation.
 #[repr(C)]
 pub struct BlockDisplaysV1Offset {
     pub base: BlockDisplaysV1Use,
