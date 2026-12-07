@@ -10,7 +10,7 @@ All identifiers below are in the siegeweapons namespace.
 
 | Release registration | Native implementation and residual gap |
 | --- | --- |
-| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Items and machines both publish from the exact saved job transition. The companion supports the release workshop background, inventory coordinates, recipe browsing controls, material-dependent craft button and progress bar when the authorized art is packaged. The independently drawn layout remains available without release assets. Live comparison and the rotating entity preview remain open. |
+| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Items and machines both publish from the exact saved job transition. The companion supports the release workshop background, inventory coordinates, recipe browsing controls, material-dependent craft button, progress bar and rotating recipe models when the authorized art is packaged. The independently drawn layout remains available without release assets. Live visual comparison remains open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn at the nearest block or fluid hit plus one vertical block, with release yaw offset and entity-place event. Air use uses the host native outline with any fluid. The hand debit and actor publication share a durable decision. Accepted use increments the item statistic. Exact collision context remains open. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
@@ -23,8 +23,10 @@ The source has no registered cart items, cobble-shot item or repair kit; the fou
 additional native items are stock-client interaction bridges. They are not
 upstream registrations. All nine release actor IDs are available for summon
 and type selectors, including actors loaded from old saves. Entity packets
-still use the compatibility carrier. Native menu and client registry identities
-remain open.
+still use the compatibility carrier. The companion exposes the UUID-bound
+logical actor ID and the original workshop/horse-cart menu IDs; the client
+testkit can inspect these independently of the carrier. Actual Forge registry
+entries and packet-level menu/entity IDs remain open.
 
 ## Recipes, loot and configuration
 
@@ -69,7 +71,7 @@ Acceptance is listed per mechanic.
 | Team friendly fire including 0.2.5 fix, left-owner rules, vanilla explosion and arrow handling, hit/ignite events, portal ignition and large radius | Native scoreboard admission through siege driver seats and native vehicle controllers, persisted owner clearance, Punch I, resistance/exposure/knockback explosions, native adjacent and fixture ignition, and the air-or-snow-tag floor transition are wired. Ballista impacts send the native hit sound, player hit notification and 200 terrain particles. Embedded bolts clear critical and piercing state. Large already-loaded fire pot ignition sweeps resume from a saved cursor. Native actor block contacts now reach target blocks and other projectile-sensitive fixtures with the live owner. Arrow rejection can preserve flight for targets that ignore deflection. Entity damage at blast powers 66 and 1453 is verified. Portal and contextual damage checks remain open. |
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | Native damage and projectile admission, blast exposure, stable driver/horse seats, yaw-relative offsets, NPC input, collision movement, gravity and nearby living-entity push are implemented. Registry-key-based cactus, freezing, hot-floor and thorns immunity and the twenty-tick in-fire/on-fire cadence are applied before actor mutation; other accepted damage is unscaled. Lethal cart damage takes precedence over creative crouch discard; root cart removal and archive disposition use the subsequent tick's durable decision. Repairs are exact-target interactions with wood-hit/place sounds after commit; the registered repair-kit bridge remains a direct-use alternative. Native equine class admission, AI suspension while hitched, gait and release on dismount are wired. Physical actors receive native environmental ticks, and damaged chassis emit smoke below half health. Native block hopper transfers use the same durable archive as player views. Physical carriers also apply the active invulnerability bypass, fire and fall damage tags through native damage admission. Runtime verification remains open. |
 | Cross-save item conservation (held stack, machine, projectile, cart archive, player/cursor, destruction/drop) | Journaled embedded-bolt recovery and near-stopped bolt drops, cart contents drops, managed cart inventory changes, table debit and machine output are wired. Machine launches use actor transaction v3 to consume a loaded round, replace its index record and publish the entire projectile batch together. NPC-mounted launches preserve the exact serialized passenger tree in that same decision. Horse-cart destruction checkpoints serialized passenger dismounts, then uses archive-discard v2 for the root actor, archive and outputs. Held-stack placement and above-table item output use the transfer journal. Crash-injection and concurrent acceptance remain open. |
-| Source models, animation, HUD/menus, mouse-wheel range, smoke/wheel effects, exact sound files/timing, localization and original identity | The companion binds held use to gunner trajectory preview, held-bolt loading, a sight camera with concealed hands and a two-point step per catapult wheel detent. Mount hints show the player's current bindings and fade after ten seconds. Stock display assemblies have moving wheels, draw animations and low-health smoke. The companion shows separate cargo and crafting layouts with independently drawn artwork. The local importer stages release assets. Forge item and entity renderers, client registry IDs and live appearance and audio acceptance remain open. |
+| Source models, animation, HUD/menus, mouse-wheel range, smoke/wheel effects, exact sound files/timing, localization and original identity | The companion binds held use to gunner trajectory preview, held-bolt loading, a sight camera with concealed hands and a two-point step per catapult wheel detent. Mount hints show the player's current bindings and fade after ten seconds. Stock display assemblies have moving wheels, draw animations and low-health smoke. With the optional authorized asset pack and GeckoLib, the companion uses extracted release geometry and server-driven vehicle/projectile poses, original workshop art and rotating previews. Forge inventory/held-item renderers, actual client registry entries and live appearance and audio acceptance remain open. |
 | Gameplay verification | The focused checks passed for block hopper transfer and restart, the power 66 and 1453 damage radii, power 1453 terrain destruction, ballista embedding and restart recovery, and mounted controls in the Fabric client. The broader inventory in `scenarios/siegeweapons.md` includes config, cross-mod damage, crash recovery and audio cases. |
 
 Unit checks cover the state machines, projectiles, collision helpers, carts,
@@ -97,13 +99,17 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
 3. [Release actor identities](../../tests/scenarios/siege-entity-identities.txt)
    checks summon and type selectors for all four physical vehicles before and
    after restart. The five projectile IDs use the same command registry.
-   Client entity and menu identities and unrestricted summon NBT remain open.
+   Companion logical actor and menu identity probes now exist, including late
+   identity publication for restored actors. Native client registry entries
+   and unrestricted summon NBT remain open.
 4. The local release importer stages exact art and language bytes and the
-   released audio. The table and audio still need a 26.3 companion run with
-   an authorized pack. The vehicle and item renderers and the workshop still
-   need the original presentation paths (the release workshop background and
-   controls are now wired; the rotating preview remains open). The optional
-   pack uses the release horse cart's six-row chest layout.
+   released audio. The importer disassembles the release's literal model
+   builders into ten rigs and separate idle-preview geometry, without loading
+   or executing Forge classes. The companion renders the rotating workshop
+   selections and the release vehicle/projectile geometry, with server-driven
+   wheel, arm, load, aim and projectile poses. The optional pack uses the
+   release horse cart's six-row chest layout. Live 26.3 client acceptance,
+   held/inventory item renderers and exact audio/particle comparison remain open.
 5. [Projectile block contacts](../../tests/scenarios/siege-projectile-block-contacts.txt)
    checks the bolt's native target pulse and fire-pot portal creation.
    Placement now uses the native block-and-fluid outline. Run the placement,
