@@ -15,6 +15,7 @@ use super::hardware::{property, state_at};
 
 pub(super) const ID: &str = "railways:smokestack_diesel";
 const MODEL: &str = "railways:moddedmc/parts/radiator/fan";
+const CASING: &str = "railways:moddedmc/parts/radiator/casing";
 const IDLE_RPM: f32 = 32.0;
 
 #[derive(Default)]
@@ -29,7 +30,7 @@ static FANS: Mutex<Option<HashMap<usize, HashMap<Pos, Fan>>>> = Mutex::new(None)
 pub(super) fn register() -> Result<(), RegistrationError> {
     let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     hooks
-        .declare_rotor(ID, MODEL, mounted_pose)
+        .declare_cased_rotor(ID, MODEL, CASING, mounted_pose)
         .then_some(())
         .ok_or(RegistrationError::InvalidDefinition)
 }
