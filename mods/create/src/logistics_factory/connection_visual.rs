@@ -418,7 +418,7 @@ impl PanelConnections {
                             offset[2] + 0.25 + travelled[1] as f32 * 0.5,
                         ],
                     ),
-                    rotation,
+                    rotation: compose(rotation, spin(1, std::f32::consts::PI)),
                     scale: 1.,
                     context: 0,
                     interpolation: 0,
@@ -428,7 +428,7 @@ impl PanelConnections {
                 }
                 // The tint is part of the cache key so a status change also
                 // updates the stack of an existing display.
-                let stack = fastnbt::nbt!({"id": "minecraft:paper", "count": 1i32, "components": {"minecraft:item_model": &model, "minecraft:custom_model_data": {"colors": [style.color as i32]}}});
+                let stack = fastnbt::nbt!({"id": "minecraft:paper", "count": 1i32, "components": {"minecraft:item_model": &model, "minecraft:custom_model_data": {"colors": [style.color as i32]}, "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}}});
                 if let Ok(bytes) = fastnbt::to_bytes(&stack) {
                     self.displays[index].show_stack(world, &key, &bytes, &transform);
                 }

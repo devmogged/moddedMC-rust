@@ -562,10 +562,13 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
   and now asserts reciprocal links and the exact peak colors before capture.
   All eight animated directional models and the animated PNG are present in
-  the generated pack; block PNG animation metadata is still missing (#1383).
-  Fresh/restart bot checks pass with exact tick stepping; the latest graphical
-  attempt was blocked by the occupied client slot, so no visual appearance pass
-  is claimed.
+  the generated pack, including the released two-tick animation metadata (#1383).
+  The corrected panel/connection projection cancels the client's extra Y(180)
+  and uses exterior lighting for transient filter and path stacks. The real-client
+  fixture passed 55/55 on both integrated and isolated landing candidates: six panel/filter
+  models extract skylight 15, and inspected captures show centered filters,
+  aligned paths, blue idle, white/red peak feedback and blue decay.
+  Additive bulb glow, dynamic shapes and exact UV cadence remain open.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
