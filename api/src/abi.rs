@@ -5374,6 +5374,14 @@ pub struct ContainerMobExtractV1Insert {
     pub insert: unsafe extern "C" fn(EntityRef, Pos, u8, u32, Str, Str, Str, Str) -> bool,
 }
 
+/// Atomic single-item transfer from a mod mob to a registered pure content receiver.
+#[repr(C)]
+pub struct ContainerMobExtractV1Planned {
+    pub base: ContainerMobExtractV1Insert,
+    pub planned_receiver: unsafe extern "C" fn(EntityRef, Pos, u8) -> bool,
+    pub insert_planned: unsafe extern "C" fn(EntityRef, Pos, u8, Str, Str, Str) -> bool,
+}
+
 pub const ENTITY_CONTAINER_MOB_EXTRACT: &str = "moddedmc:entity_container_mob_extract";
 
 /// Inspect a loaded entity inventory and journal an exact debit into a registered mob.
