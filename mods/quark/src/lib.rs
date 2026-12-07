@@ -530,11 +530,16 @@ impl Mod for Quark {
         celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
-        content.on_tick(registry, |world, tick, events| {
+        let tick: content::Tick = |world, tick, events| {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
-            oddities::tiny_potato::tick(world, events);
-        })?;
+            oddities::tiny_potato::tick(world, tick, events);
+        };
+        if oddities::tiny_potato::active() {
+            content.on_tick_with_external_nbt(registry, tick)?;
+        } else {
+            content.on_tick(registry, tick)?;
+        }
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
         glass_shards::register(

@@ -7,7 +7,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{self, ItemDisplay, ShapeBox},
+    abi::{self, CollisionBox, ItemDisplay, ShapeBox},
     block_physics::BlockPhysics,
     containers::{self, MixedItemTransfer},
     content::{
@@ -33,6 +33,10 @@ const SHAPE: [ShapeBox; 1] = [ShapeBox {
     min: [6, 0, 6],
     max: [10, 6, 10],
 }];
+const COLLISION: [CollisionBox; 1] = [CollisionBox {
+    min: [6.0 / 16.0, 0.0, 6.0 / 16.0],
+    max: [10.0 / 16.0, 6.0 / 16.0, 10.0 / 16.0],
+}];
 const ANGRY: &str = "quark:is_angry";
 type Compound = HashMap<String, Value>;
 
@@ -45,7 +49,7 @@ struct Host {
     mixed: MixedItemTransfer,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
-type DisplayMap = HashMap<(&'static str, Pos), [Option<i32>; 6]>;
+type DisplayMap = HashMap<(&'static str, Pos), Visual>;
 static DISPLAYS: LazyLock<Mutex<DisplayMap>> = LazyLock::new(Mutex::default);
 static STATES: OnceLock<HashSet<u32>> = OnceLock::new();
 static SOUND_COOLDOWNS: LazyLock<Mutex<HashMap<(&'static str, Pos), u64>>> =
@@ -70,6 +74,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
     content.require_clone_item()?;
     content.require_content_block_loot()?;
+    content.require_state_shapes()?;
+    content.require_external_nbt_events()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
@@ -87,6 +93,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         mixed: containers::require_ticking_mixed_item_transfer()?,
     });
     Ok(())
+}
+
+pub(crate) fn active() -> bool {
+    HOST.get().is_some()
 }
 
 pub(crate) fn register(
@@ -135,11 +145,11 @@ pub(crate) fn register(
         .map(|(i, properties)| State {
             properties,
             physical: if i % 2 == 1 {
-                "minecraft:lantern[hanging=false,waterlogged=true]"
+                "minecraft:stone_slab[type=bottom,waterlogged=true]"
             } else {
-                "minecraft:lantern[hanging=false,waterlogged=false]"
+                "minecraft:stone_slab[type=bottom,waterlogged=false]"
             },
-            model: "quark:block/tiny_potato",
+            model: "quark:block/tiny_potato_carrier",
             rotating_model: "",
             x: 0,
             y: FACINGS[i / 2].1,
@@ -158,6 +168,15 @@ pub(crate) fn register(
         },
         Some(crate::place_block),
     )?;
+    for properties in &properties {
+        content.set_state_shapes(
+            reg,
+            &format!("{ID}[{properties}]"),
+            &COLLISION,
+            &COLLISION,
+            None,
+        )?;
+    }
     content.set_block_material(
         reg,
         ID,
@@ -539,10 +558,12 @@ fn placed(event: &mut BlockItemPlaced<'_>) {
     {
         potato.root.insert("angery".into(), Value::Byte(1));
     }
-    if let Some(bytes) = potato.bytes() {
-        event
+    if let Some(bytes) = potato.bytes()
+        && event
             .world
-            .compare_entity(event.position, &snapshot, &bytes);
+            .compare_entity(event.position, &snapshot, &bytes)
+    {
+        refresh(event.world, event.position, &potato);
     }
 }
 
@@ -726,6 +747,16 @@ fn exchange(event: &UseBlock<'_>) -> Option<Potato> {
 fn pat(event: &UseBlock<'_>, potato: &Potato) {
     let Some(host) = HOST.get() else { return };
     let p = event.position;
+    if let Some(dimension) = event.world.dimension_id() {
+        let mut visuals = DISPLAYS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(visual) = visuals.get_mut(&(dimension, p))
+            && visual.jump == 0
+        {
+            visual.jump = 20;
+        }
+    }
     host.effects.particles(
         event.world,
         "minecraft:heart",
@@ -789,7 +820,7 @@ fn pat(event: &UseBlock<'_>, potato: &Potato) {
     }
 }
 
-fn potato_name(component: &Value) -> String {
+fn name_text(component: &Value) -> String {
     fn append(value: &Value, out: &mut String) {
         match value {
             Value::String(text) => out.push_str(text),
@@ -820,7 +851,11 @@ fn potato_name(component: &Value) -> String {
             plain.push(c);
         }
     }
-    let plain = plain.trim().to_lowercase();
+    plain.trim().to_lowercase()
+}
+
+fn potato_name(component: &Value) -> String {
+    let plain = name_text(component);
     for prefix in ["enchanted", "glowy", "shiny", "gay"] {
         if plain == prefix {
             return String::new();
@@ -886,25 +921,291 @@ fn center(pos: Pos) -> [f64; 3] {
         f64::from(pos.z) + 0.5,
     ]
 }
-fn display(pos: Pos, face: usize) -> ItemDisplay {
-    let mut position = center(pos);
-    let (offset, yaw) = match face {
-        0 => ([0., -0.18, 0.], 0.),
-        1 => ([0., 0.28, 0.], 0.),
-        2 => ([0., 0., -0.18], 0.),
-        3 => ([0., 0., 0.18], std::f32::consts::PI),
-        4 => ([-0.18, 0., 0.], -std::f32::consts::FRAC_PI_2),
-        _ => ([0.18, 0., 0.], std::f32::consts::FRAC_PI_2),
-    };
-    for i in 0..3 {
-        position[i] += offset[i];
+static MODELS: LazyLock<HashMap<String, serde_json::Value>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../resources/assets/quark/moddedmc/display_parts.json"
+    ))
+    .expect("Tiny Potato release model manifest")
+});
+
+fn model_name(name: &str, angry: bool) -> String {
+    let normalized: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '/' | '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if MODELS
+        .get(&format!("tiny_potato/{normalized}"))
+        .is_some_and(serde_json::Value::is_string)
+    {
+        normalized
+    } else if angry {
+        "fallback/angry".into()
+    } else {
+        "fallback/default".into()
     }
+}
+
+fn body_stack(potato: &Potato, name: &str) -> Vec<u8> {
+    let raw = potato.root.get("name").map(name_text).unwrap_or_default();
+    let enchanted = ["enchanted", "glowy", "shiny", "gay"].iter().any(|prefix| {
+        raw == *prefix
+            || raw
+                .strip_prefix(*prefix)
+                .is_some_and(|rest| rest.starts_with(' '))
+    });
+    let model = model_name(name, potato.root.get("angery") == Some(&Value::Byte(1)));
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {
+            "minecraft:item_model": format!("quark:moddedmc/parts/tiny_potato/{model}"),
+            "minecraft:enchantment_glint_override": i8::from(enchanted),
+            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+        }
+    }))
+    .expect("fixed Tiny Potato display stack")
+}
+
+#[derive(Default)]
+struct Visual {
+    body: Option<i32>,
+    body_bytes: Vec<u8>,
+    name: String,
+    facing: usize,
+    jump: u8,
+    slots: [Option<i32>; 6],
+    items: [Option<Attachment>; 6],
+}
+
+fn facing_index(state: u32) -> Option<usize> {
+    let content = CONTENT.get()?;
+    let description = content.describe_state(state)?;
+    let (_, properties) = description.split_once('[')?;
+    let facing = properties
+        .trim_end_matches(']')
+        .split(',')
+        .find_map(|prop| prop.strip_prefix("facing="))?;
+    FACINGS.iter().position(|(value, _)| *value == facing)
+}
+
+fn rotate_y([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+    let (s, c) = angle.sin_cos();
+    [c * x + s * z, y, -s * x + c * z]
+}
+
+fn rotate_z([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+    let (s, c) = angle.sin_cos();
+    [c * x - s * y, s * x + c * y, z]
+}
+
+fn quaternion_mul([x, y, z, w]: [f32; 4], [a, b, c, d]: [f32; 4]) -> [f32; 4] {
+    [
+        w * a + x * d + y * c - z * b,
+        w * b - x * c + y * d + z * a,
+        w * c + x * b - y * a + z * d,
+        w * d - x * a - y * b - z * c,
+    ]
+}
+
+fn jump_wave(ticks: u8) -> f32 {
+    if ticks.is_multiple_of(10) {
+        0.0
+    } else {
+        (f32::from(ticks) / 10.0 * std::f32::consts::PI).sin()
+    }
+}
+
+fn transform(
+    pos: Pos,
+    facing: usize,
+    jump: u8,
+    local: [f32; 3],
+    item_yaw: f32,
+    scale: f32,
+    context: u8,
+) -> ItemDisplay {
+    let yaw = -f32::from(FACINGS[facing].1).to_radians();
+    let wave = jump_wave(jump);
+    let roll = (wave * 2.0).to_radians();
+    let mut local = rotate_z(local, roll);
+    local[0] += wave * 0.05;
+    local[1] += wave.abs() * 0.2;
+    let offset = rotate_y(local, yaw);
+    let (ys, yc) = (yaw * 0.5).sin_cos();
+    let (zs, zc) = (roll * 0.5).sin_cos();
+    let (is, ic) = (item_yaw * 0.5).sin_cos();
     ItemDisplay {
-        position,
-        rotation: [0., (yaw * 0.5).sin(), 0., (yaw * 0.5).cos()],
-        scale: 1.0 / 3.5,
-        context: 7,
-        interpolation: 0,
+        position: [
+            f64::from(pos.x) + 0.5 + f64::from(offset[0]),
+            f64::from(pos.y) + f64::from(offset[1]),
+            f64::from(pos.z) + 0.5 + f64::from(offset[2]),
+        ],
+        rotation: quaternion_mul(
+            quaternion_mul([0., ys, 0., yc], [0., 0., zs, zc]),
+            [0., is, 0., ic],
+        ),
+        scale,
+        context,
+        interpolation: 1,
+    }
+}
+
+struct Attachment {
+    bytes: Vec<u8>,
+    local: [f32; 3],
+    yaw: f32,
+    scale: f32,
+}
+
+fn attachment(host: &Host, facing: usize, face: usize, stack: &Stack) -> Option<Attachment> {
+    // Direction.toYRot order is south, west, north, east. The source
+    // expresses face offsets relative to the potato's own facing.
+    let side = match face {
+        2..=5 => {
+            let side = [2, 0, 1, 3][face - 2];
+            [3, 4, 2, 5][(side + 4 - facing) % 4]
+        }
+        _ => face,
+    };
+    let child = stack.id() == ID;
+    let bytes = stack.bytes()?;
+    let block = child || host.stacks.info(&bytes).is_some_and(|info| info.block);
+    let (mut offset, mut yaw) = match side {
+        0 => ([0., -2.3, -0.88], 0.0),
+        1 => ([0., -0.5, -0.4], 0.0),
+        2 => ([0., -1.9, 0.02], 0.0),
+        3 => ([0., -1.6, -0.89], 0.0),
+        4 => ([-0.3, -1.9, -0.92], 0.0),
+        _ => ([-0.3, -1.9, 0.04], 0.0),
+    };
+    let extra = if child {
+        match side {
+            0 => [0., 1.25, 0.5],
+            1 => [0., -0.375, 0.5],
+            2 => [0., -0.29, 0.6],
+            3 => [0., -0.59, 0.26],
+            4 => {
+                let name = stack
+                    .components()
+                    .and_then(|c| c.get("minecraft:custom_name"))
+                    .map(potato_name);
+                [
+                    0.95 + if name.as_deref() == Some("kingdaddydmac") {
+                        0.55
+                    } else {
+                        0.
+                    },
+                    -0.29,
+                    0.9,
+                ]
+            }
+            _ => [-0.35, -0.29, -0.06],
+        }
+    } else if block {
+        match side {
+            0 | 2 => [0., 1., 0.6],
+            1 => [0., 0.3, 0.5],
+            3 => [0., 1., 0.5],
+            4 => [1., 0.8, 1.],
+            _ => [-0.4, 0.8, 0.],
+        }
+    } else {
+        if matches!(side, 4 | 5) {
+            yaw = -std::f32::consts::FRAC_PI_2;
+            offset = rotate_y(offset, yaw);
+        }
+        [0.; 3]
+    };
+    for axis in 0..3 {
+        offset[axis] += extra[axis];
+    }
+    if block && side == 2 {
+        yaw = std::f32::consts::PI;
+    }
+    let scale = 1.0 / 3.5;
+    let local = [
+        offset[0] * scale,
+        0.5 + offset[1] * scale,
+        offset[2] * scale,
+    ];
+    Some(Attachment {
+        bytes,
+        local,
+        yaw,
+        scale: scale
+            * if child {
+                1.1
+            } else if block {
+                0.5
+            } else {
+                1.
+            },
+    })
+}
+
+fn project(
+    displays: Displays,
+    world: World<'_>,
+    id: &mut Option<i32>,
+    stack: &[u8],
+    pose: &ItemDisplay,
+    changed: bool,
+) {
+    if id.is_some_and(|old| {
+        (!changed || displays.set_item(world, old, stack)) && displays.update(world, old, pose)
+    }) {
+        return;
+    }
+    if let Some(old) = id.take() {
+        displays.remove(world, old);
+    }
+    *id = displays.spawn_item(world, stack, pose);
+}
+
+fn render(host: &Host, world: World<'_>, pos: Pos, visual: &mut Visual, changed: bool) {
+    let visible = !matches!(visual.name.as_str(), "mami" | "soaryn")
+        && (visual.name != "eloraam" || visual.jump == 0);
+    if visible {
+        let pose = transform(pos, visual.facing, visual.jump, [0., 0.5, 0.], 0., 1., 0);
+        project(
+            host.displays,
+            world,
+            &mut visual.body,
+            &visual.body_bytes,
+            &pose,
+            changed,
+        );
+    } else if let Some(old) = visual.body.take() {
+        host.displays.remove(world, old);
+    }
+    for face in 0..6 {
+        if let Some(part) = &visual.items[face] {
+            let pose = transform(
+                pos,
+                visual.facing,
+                visual.jump,
+                part.local,
+                part.yaw,
+                part.scale,
+                5,
+            );
+            project(
+                host.displays,
+                world,
+                &mut visual.slots[face],
+                &part.bytes,
+                &pose,
+                changed,
+            );
+        } else if let Some(old) = visual.slots[face].take() {
+            host.displays.remove(world, old);
+        }
     }
 }
 
@@ -912,20 +1213,23 @@ fn refresh(world: World<'_>, pos: Pos, potato: &Potato) {
     let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
     };
+    let mut state = [abi::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) {
+        return;
+    }
+    let Some(facing) = facing_index(state[0]) else {
+        return;
+    };
     let mut all = DISPLAYS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let ids = all.entry((dimension, pos)).or_default();
-    for (face, (id, stack)) in ids.iter_mut().zip(&potato.slots).enumerate() {
-        if let Some(stack) = stack.as_ref().and_then(Stack::bytes) {
-            if id.is_some_and(|id| host.displays.set_item(world, id, &stack)) {
-                continue;
-            }
-            *id = host.displays.spawn_item(world, &stack, &display(pos, face));
-        } else if let Some(old) = id.take() {
-            host.displays.remove(world, old);
-        }
-    }
+    let visual = all.entry((dimension, pos)).or_default();
+    visual.facing = facing;
+    visual.name = potato.root.get("name").map(potato_name).unwrap_or_default();
+    visual.body_bytes = body_stack(potato, &visual.name);
+    visual.items =
+        std::array::from_fn(|face| attachment(host, facing, face, potato.slots[face].as_ref()?));
+    render(host, world, pos, visual, true);
 }
 
 fn clear_displays(world: World<'_>, pos: Pos) {
@@ -936,28 +1240,33 @@ fn clear_displays(world: World<'_>, pos: Pos) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(&(dimension, pos));
-    if let Some(ids) = DISPLAYS
+    if let Some(visual) = DISPLAYS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(&(dimension, pos))
     {
-        for id in ids.into_iter().flatten() {
+        for id in visual
+            .slots
+            .into_iter()
+            .chain(std::iter::once(visual.body))
+            .flatten()
+        {
             host.displays.remove(world, id);
         }
     }
 }
 
-pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    if HOST.get().is_none() {
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
-    }
+    };
     for event in events {
         if is_potato(event.previous) && (event.reason == abi::UNLOADED || !is_potato(event.state)) {
             clear_displays(world, event.position);
         }
         if matches!(
             event.reason,
-            abi::LOADED | abi::STATE_CHANGED | abi::MOVED_STATE_CHANGED
+            abi::LOADED | abi::STATE_CHANGED | abi::MOVED_STATE_CHANGED | abi::EXTERNAL_NBT_CHANGED
         ) && is_potato(event.state)
         {
             if let Some(potato) = world
@@ -966,6 +1275,22 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             {
                 refresh(world, event.position, &potato);
             }
+        }
+    }
+    let mut all = DISPLAYS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (&(id, pos), visual) in all.iter_mut() {
+        if id != dimension {
+            continue;
+        }
+        let moving = visual.jump != 0;
+        visual.jump = visual.jump.saturating_sub(1);
+        if visual.jump == 0 && rand::random_range(0..100) == 0 {
+            visual.jump = 20;
+        }
+        if moving || visual.jump != 0 || time.is_multiple_of(20) {
+            render(host, world, pos, visual, false);
         }
     }
 }
@@ -994,6 +1319,31 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn named_models_have_release_priority_and_client_local_date_fallback() {
+        assert_eq!(model_name("bob", true), "bob");
+        assert_eq!(model_name("kyle hyde", false), "kyle_hyde");
+        assert_eq!(model_name("unknown", true), "fallback/angry");
+        assert_eq!(model_name("", false), "fallback/default");
+        assert_eq!(model_name("fallback/angry", false), "fallback/default");
+    }
+
+    #[test]
+    fn jump_pose_preserves_pivot_and_two_release_bounces() {
+        let pos = Pos { x: 0, y: 64, z: 0 };
+        let rest = transform(pos, 2, 0, [0., 0.5, 0.], 0., 1., 0);
+        assert_eq!(rest.position, [0.5, 64.5, 0.5]);
+        assert_eq!(jump_wave(20), 0.);
+        assert_eq!(jump_wave(10), 0.);
+        assert!((jump_wave(15) + 1.).abs() < 1e-6);
+        assert!((jump_wave(5) - 1.).abs() < 1e-6);
+        let first = transform(pos, 2, 15, [0., 0.5, 0.], 0., 1., 0);
+        let second = transform(pos, 2, 5, [0., 0.5, 0.], 0., 1., 0);
+        assert!((first.position[1] - 64.7).abs() < 0.001);
+        assert!((first.position[1] - second.position[1]).abs() < 1e-6);
+        assert!((first.position[0] + second.position[0] - 1.).abs() < 1e-6);
+        assert!((first.rotation.iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-6);
+    }
     #[test]
     fn child_names_follow_release_prefixes_and_relations() {
         assert_eq!(

@@ -10,11 +10,18 @@ cmd weather clear
 cmd fill -5 150 -6 8 156 5 minecraft:air
 cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
 cmd setblock 0 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+cmd setblock 2 150 0 quark:tiny_potato[facing=west,waterlogged=false]
+cmd data merge block 2 150 0 {name:"Bob"}
+cmd setblock 3 150 0 quark:tiny_potato[facing=south,waterlogged=false]
+cmd data merge block 3 150 0 {angery:1b}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
 client wait_chunks
-client assert_model {"pos":[0,150,0],"expected":"quark:block/tiny_potato"}
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/default","count":1}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1}
+client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/angry","count":1}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
 client look_at {"pos":[0.5,150.18,0.39]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
@@ -29,13 +36,19 @@ client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
 client wait_chunks
-client assert_model {"pos":[0,150,0],"expected":"quark:block/tiny_potato"}
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/default","count":1}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1}
+client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/angry","count":1}
 client screenshot {"name":"tiny-potato-with-diamond-restart"}
 cmd item replace entity TestClient hotbar.0 with minecraft:air
 client look_at {"pos":[0.5,150.18,0.39]}
 client-step 16 use {"ticks":1}
 cmd clear TestClient minecraft:diamond 0
 expect Found 1 matching item
+cmd setblock 2 150 0 minecraft:air
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":0}
 client assert_no_render_errors
 client disconnect
 stop

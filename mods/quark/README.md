@@ -1301,10 +1301,16 @@ interface; hopper minecarts use the native output planner. The shared
 input dispatcher preserves the chute's existing insertion path.
 The automation scenario is `quark-tiny-potato-automation.txt`.
 
-The current item displays and static body are provisional. Named body
-models, rune glint, jump animation, targeted name rendering and
-item-specific inventory behavior still require
-implementation and real-client comparison. No runtime result is claimed.
+The body candidate uses an invisible, waterloggable carrier with the
+release's exact logical shape and 65 named display models from the local
+jar. Unknown names use a client-local Halloween/default/angry fallback;
+the release's two-bounce 20-tick pat/random jump drives body and attached
+item transforms together. Standard enchantment glint and release face
+offsets are projected via transient displays; they are refreshed on
+load, external NBT changes, placement and committed inventory changes.
+Colored rune glint, targeted name rendering, item-specific inventory
+behavior and the full visual comparison still require work. No runtime
+result is claimed.
 The server and client fixtures are `quark-tiny-potato.txt` and
 `quark/tiny-potato.txt`; run with the Oddities opt-in and release asset
 jar after BUILD-HOLD is cleared.
