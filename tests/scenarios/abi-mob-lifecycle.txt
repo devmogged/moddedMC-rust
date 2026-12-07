@@ -4,7 +4,7 @@ start
 await 15 abi_mob_lifecycle ready
 botstart tester
 await 15 \[bot\] joined
-cmd forceload add 1025 1025
+cmd forceload add 1020 1020 1030 1030
 await-cmd 15 Successfully filled|No blocks were filled && fill 1020 104 1020 1030 104 1030 minecraft:stone
 await-cmd 15 Successfully filled|No blocks were filled && fill 1020 105 1020 1030 110 1030 minecraft:air
 cmd gamemode creative tester
