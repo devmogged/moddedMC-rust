@@ -1,0 +1,92 @@
+# Check Subspace Bubble in the actual advancement screen after crossing the
+# 7000-block boundary, and again after a cold reconnect. Controlled teleports
+# isolate the distance criterion from the already separate portal-travel test.
+# Solid landing platforms keep the Survival player grounded during each client
+# transition and reconnect, without altering flight or fall-damage rules.
+seed 12345
+area -2 299 -2 2 305 2
+properties gamemode=survival
+properties save-player-data=true
+properties simulation-distance=3
+properties view-distance=6
+gamerules deterministic
+start
+cmd forceload add -1 -1 1 1
+cmd forceload add 6998 -1 7000 1
+cmd forceload add 13998 -1 14000 1
+cmd execute in minecraft:the_nether run forceload add -1 -1 1 1
+tick 40
+cmd fill -1 315 -1 1 315 1 minecraft:stone
+cmd fill 6998 315 -1 7000 315 1 minecraft:stone
+cmd fill 13998 315 -1 14000 315 1 minecraft:stone
+cmd execute in minecraft:the_nether run fill -1 129 -1 1 129 1 minecraft:stone
+cmd execute if block 0 315 0 minecraft:stone
+expect ^Test passed
+cmd execute if block 6999 315 0 minecraft:stone
+expect ^Test passed
+cmd execute if block 13999 315 0 minecraft:stone
+expect ^Test passed
+cmd execute in minecraft:the_nether if block 0 129 0 minecraft:stone
+expect ^Test passed
+cmd setworldspawn 0 316 0
+client join
+client wait_chunks
+cmd advancement grant TestClient only minecraft:nether/root
+cmd tp TestClient 0.5 316 0.5
+tick 2
+client wait_position {"pos":[0.5,316,0.5],"tolerance":0.5}
+cmd execute in minecraft:the_nether run tp TestClient 0.5 130 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_position {"pos":[0.5,130,0.5],"tolerance":0.05}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+client disconnect
+restart
+client reconnect
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_position {"pos":[0.5,130,0.5],"tolerance":0.05}
+cmd execute in minecraft:overworld run tp TestClient 6999.5 316 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client wait_position {"pos":[6999.5,316,0.5],"tolerance":0.05}
+cmd execute if entity @a[name=TestClient,advancements={minecraft:nether/fast_travel=false}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client close_screen
+cmd execute in minecraft:the_nether run tp TestClient 0.5 130 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_position {"pos":[0.5,130,0.5],"tolerance":0.05}
+cmd execute in minecraft:overworld run tp TestClient 13999.5 316 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client wait_position {"pos":[13999.5,316,0.5],"tolerance":0.05}
+cmd execute if entity @a[name=TestClient,advancements={minecraft:nether/fast_travel=true}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"subspace-bubble-awarded","wait_chunks":false}
+client close_screen
+client disconnect
+restart
+client reconnect
+client-step 100 wait_chunks
+client wait_position {"pos":[13999.5,316,0.5],"tolerance":0.05}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"subspace-bubble-after-reconnect","wait_chunks":false}
+client assert_no_render_errors
+stop

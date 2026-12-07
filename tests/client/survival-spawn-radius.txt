@@ -1,0 +1,39 @@
+# A real client must land on the only dry column on first join and after death.
+# The water surface is one block below the player's feet so fluid ticks cannot
+# refill the dry landing between the death screen and the respawn request.
+seed 12345
+area -2 300 -2 2 305 2
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -1 300 -1 1 300 1 minecraft:stone
+cmd fill -1 301 -1 1 301 1 minecraft:water
+cmd setblock 1 301 0 minecraft:stone
+cmd setworldspawn 0 302 0
+cmd gamerule minecraft:respawn_radius 1
+cmd gamerule minecraft:immediate_respawn false
+client join
+client wait_resource_pack {"required":false}
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client wait_chunks
+client look_at {"pos":[0.5,301.5,0.5]}
+client screenshot {"name":"shared-spawn-first-join"}
+cmd kill TestClient
+client-step 80 wait_ticks {"ticks":60}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.DeathScreen"}
+cmd execute if block 1 301 0 minecraft:stone
+expect ^Test passed
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+client read_screen {"expected_class":null}
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client look_at {"pos":[0.5,301.5,0.5]}
+client screenshot {"name":"shared-spawn-after-death"}
+client disconnect
+restart
+client reconnect
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client assert_no_render_errors
+stop
