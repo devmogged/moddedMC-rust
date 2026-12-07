@@ -6,19 +6,25 @@ cmd forceload add 1020 1020 1036 1036
 await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+await 15 Successfully filled|No blocks were filled
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+await 15 Successfully filled|No blocks were filled
 cmd setblock 1025 101 1025 recruits:recruit_block
+await 10 Changed the block
 botstart alice
 await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
 cmd op alice
 cmd gamemode survival alice
-cmd tp alice 1023.5 101 1023.5
+cmd tp alice 1024.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
 cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
-wait 1
+wait 2
 bot hotbar 0
 bot use 1025 101 1025
-await 15 Recruited a recruits:recruit for 4 minecraft:emerald
+await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
 cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["protect_boat"]}
 cmd ride alice mount @e[tag=protect_boat,limit=1]

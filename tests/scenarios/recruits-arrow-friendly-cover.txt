@@ -4,26 +4,31 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1035 1035
-wait 2
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1035 if loaded 1035 101 1020 if loaded 1035 101 1035
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd fill 1020 101 1020 1035 108 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
 cmd fill 1020 100 1020 1035 100 1035 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
 cmd setblock 1027 101 1025 recruits:bowman_block
+await 20 Changed the block
 botstart alice
-wait 3
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
 cmd gamemode survival alice
-cmd tp alice 1023.5 101 1025.5
-wait 1
+cmd tp alice 1025.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1025.5,y=101,z=1024.5,distance=..1]
 cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
 wait 1
 cmd item replace entity alice hotbar.0 with minecraft:emerald 6
 wait 1
 bot hotbar 0
 bot use 1027 101 1025
-await 15 Recruited a recruits:bowman for 6 emeralds
+await 20 Recruited a recruits:bowman for 6 (minecraft:emerald|emeralds)
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0

@@ -3480,11 +3480,9 @@ fn start_riding_resolved(
         }
         below = next.get_entity().get_vehicle();
     }
-    // Preserve vanilla single-rider admission unless the vehicle configures a capacity.
-    if !force
-        && (rider.sneaking.load(Ordering::Relaxed)
-            || (vehicle.forced_passenger_limit().is_none() && !riders(target).is_empty()))
-    {
+    // Let native admission enforce each vehicle's actual capacity (for example,
+    // two seats in an ordinary boat and one in a chest boat).
+    if !force && rider.sneaking.load(Ordering::Relaxed) {
         return false;
     }
     target.add_passenger_in_seat(vehicle.clone(), rider_arc, force, seat) && rides_target(rider)
