@@ -73,6 +73,7 @@ public final class DisplayRigs {
     private static final DataTicket<Integer> EQUIPMENT = DataTicket.create("moddedmc_rig_equipment", Integer.class);
     private static final DataTicket<SeatFrame> SEATS = DataTicket.create("moddedmc_rig_seats", SeatFrame.class);
     private static final DataTicket<Boolean> LAYERED = DataTicket.create("moddedmc_rig_layered", Boolean.class);
+    private static final DataTicket<CompoundTag> BONE_POSE = DataTicket.create("moddedmc_rig_bone_pose", CompoundTag.class);
     private static final RigFrame HIDDEN = (pose, collector, camera) -> {};
     private static final Map<ItemDisplay, RigInstance> INSTANCES = new WeakHashMap<>();
     private static BakedModelCache modelCache;
@@ -81,6 +82,10 @@ public final class DisplayRigs {
     private static Set<Identifier> hiddenParts = Set.of();
 
     private DisplayRigs() {}
+
+    private static boolean validAngle(float value) {
+        return Float.isFinite(value) && Math.abs(value) <= 64;
+    }
 
     /** Suppress a carrier only while its released rig is available and tracked. */
     public static boolean hasCarrierRig(Entity carrier) {
@@ -391,6 +396,7 @@ public final class DisplayRigs {
         private Map<Identifier, Integer> soundReady;
         private RawAnimation clip;
         private CompoundTag layerClips;
+        private CompoundTag bonePose;
         private Identifier texture, overlay;
         private CustomData appearanceData;
         private int mountId = -1;
@@ -420,6 +426,7 @@ public final class DisplayRigs {
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
             layerClips = preview ? null : renderer.definition.playback().layerClips(tag);
+            bonePose = preview || tag == null ? null : tag.getCompound("moddedmc:rig_bones").orElse(null);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
                     tag.getStringOr("moddedmc:rig_texture", ""), renderer.definition.texture());
             overlay = tag == null ? null : renderer.textures.get(tag.getStringOr("moddedmc:rig_overlay", ""));
@@ -548,6 +555,7 @@ public final class DisplayRigs {
             state.addGeckolibData(HIDE_GEOMETRY, !rig.preview && rig.hidden);
             state.addGeckolibData(EQUIPMENT, rig.equipment);
             if (rig.layerClips != null) state.addGeckolibData(LAYERED, true);
+            if (rig.bonePose != null) state.addGeckolibData(BONE_POSE, rig.bonePose);
             if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
                     && Minecraft.getInstance().level != null) {
                 Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
@@ -561,11 +569,29 @@ public final class DisplayRigs {
         public void applyAnimationControllers(RenderPassInfo<GeoRenderState> pass, BoneSnapshots bones) {
             if (!pass.getOrDefaultGeckolibData(LAYERED, false)) {
                 super.applyAnimationControllers(pass, bones);
-                return;
+            } else {
+                ControllerState[] states = pass.getGeckolibData(DataTickets.ANIMATION_CONTROLLER_STATES);
+                if (states != null) for (ControllerState state : states) RigAnimationLayers.apply(state, bones);
             }
-            ControllerState[] states = pass.getGeckolibData(DataTickets.ANIMATION_CONTROLLER_STATES);
-            if (states == null) return;
-            for (ControllerState state : states) RigAnimationLayers.apply(state, bones);
+            var pose = pass.getGeckolibData(BONE_POSE);
+            if (pose == null || pose.keySet().size() > 64) return;
+            for (String name : pose.keySet()) {
+                if (name.length() > 64) continue;
+                var bone = bones.get(name).orElse(null);
+                var transform = pose.getCompound(name).orElse(null);
+                if (bone == null || transform == null) continue;
+                // Absolute rotations in the baked rig's coordinate system.
+                transform.getFloat("x").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotX(value - bone.getBone().baseRotX()));
+                transform.getFloat("y").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotY(value - bone.getBone().baseRotY()));
+                transform.getFloat("z").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotZ(value - bone.getBone().baseRotZ()));
+                transform.getBoolean("visible").ifPresent(visible -> {
+                    bone.skipRender(!visible);
+                    bone.skipChildrenRender(!visible);
+                });
+            }
         }
 
         @Override
