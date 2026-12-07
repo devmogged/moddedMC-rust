@@ -56,3 +56,16 @@ Windows 11, Intel Core i9-13900HX, 32 logical CPUs. Mojang 26.3 bundler SHA-256 
 The pinned Rust server SHA-256 was `d29807dc7d0ee9b977ad5d60f8a582a95b25af51a9b4aa7d8776273e42ba32f6`. The benchmark bot SHA-256 was `bca3e016cb7d309220c67172713a67e4a8683766dc72861e8f2b5fba8a695889` for both exploration probes. Rust with no mods passed the same 15-second smoke case.
 
 The first full archive staging attempt loaded 28 of 33 packages. Two Create add-ons started ahead of their dependency, Alex's Mobs and Small Ships failed registration, and the staged Waystones archive requested a host interface absent at the pinned commit. The partial pack became ready in 111.44 s and hit 1,602,707,456 bytes peak working set by 355 seconds of exploration. The server subsequently timed out the bot. This failed attempt is evidence of current load and registration problems. The full-pack comparison remains open.
+
+## Matched storage fixture
+
+`perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
+
+| Format | World bytes |
+| --- | ---: |
+| Original stock Java 26.3 Anvil | 7,847,513 |
+| Existing Pump conversion | 1,857,113 (23.7% of Anvil) |
+
+The existing converter rewrote 448,422 logical bytes of heightmap tags to 273,692. It exported `Name` and `Properties` block-state entries. Java 26.3 expects a registry string or a compound using `id` and `properties`. The stock server opened the round-tripped world and found the armor stand, but read the barrel at `4103 300 4103` as air and rejected its block entity.
+
+The new [world converter](WORLD-CONVERTER.md) imported the same fixture to 2,444,374 bytes (31.1% of Anvil) and exported a 7,851,606-byte Anvil world. An independent Java check found zero decoded-payload SHA-256 differences across 1,697 terrain, entity and POI records. Stock Java 26.3 opened the export and a single command confirmed the barrel's facing, slot 4 with 17 diamonds, and the tagged armor stand. Converter executable SHA-256 `31789c962732062a7f3c848518d0ccbd7631813365d6992ba8c06a5387e6e261`.
