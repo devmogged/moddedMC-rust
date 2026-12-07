@@ -419,6 +419,57 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_request_jump(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, request_jump))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.request_jump",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    pub fn request_jump(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, request_jump))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).request_jump).read())(mob.raw()) }
+    }
+
+    pub fn require_pack_animal(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_pack_animal))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.prepare_pack_animal",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    /// Stock and leash a newly spawned adult horse, mule, or llama.
+    pub fn prepare_pack_animal(self, mob: Entity<'_>, holder: i32, stacks: &[Vec<u8>]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_pack_animal))
+        else {
+            return false;
+        };
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: the table field is size checked; the mob and stack bytes are borrowed.
+        unsafe {
+            ((&raw const (*api).prepare_pack_animal).read())(
+                mob.raw(),
+                holder,
+                stacks.as_ptr(),
+                stacks.len(),
+            )
+        }
+    }
+
     pub fn require_idle_ticks(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))

@@ -35,6 +35,29 @@ class ScreenPresentationTest {
     }
 
     @Test
+    void exploredTerrainPersistsAcrossSessionsAndZoomKeepsCursorPosition(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        var store = new ExploredTerrain.Store(dir);
+        var sample = new ExploredTerrain.Sample(0xff123456, 72);
+        store.put(-257, 255, sample);
+        store.put(29_999_999, -29_999_999, sample);
+        store.flush();
+        var reopened = new ExploredTerrain.Store(dir);
+        assertEquals(sample, reopened.get(-257, 255));
+        assertEquals(sample, reopened.get(29_999_999, -29_999_999));
+        assertNull(reopened.get(-256, 255));
+        assertArrayEquals(new int[] {sample.color(), 0}, reopened.colors(-257, 255, 1, 2, 1));
+        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60, "terrain", true);
+        var terrain = new StandalonePackScreen.PlotTerrain(-40, -24, 4, 20, 12, new int[240]);
+        var zoom = terrain.zoom(75, 45, plot, true);
+        assertEquals(2, zoom.step());
+        assertEquals(terrain.coordinates(75, 45, plot), zoom.coordinates(75, 45, plot));
+        var far = zoom.view(Long.MAX_VALUE, Long.MIN_VALUE, Integer.MAX_VALUE);
+        assertTrue(far.x() + (long) far.columns() * far.step() <= 30_000_000);
+        assertEquals(-29_999_999, far.z());
+    }
+
+    @Test
     void mountHintUsesExactUtf8AndRejectsInvalidPackets() {
         byte[] text = "Ready".getBytes(StandardCharsets.UTF_8);
         byte[] packet = ByteBuffer.allocate(7 + text.length)

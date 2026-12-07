@@ -340,6 +340,8 @@ pub struct ScoreboardV1 {
     pub remove_team: unsafe extern "C" fn(Str) -> bool,
     /// Set only the friendly-fire option; an empty team name selects every existing team.
     pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Persist the native scoreboard before acknowledging a cross-store update.
+    pub flush: unsafe extern "C" fn() -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";
@@ -7880,6 +7882,13 @@ pub struct ArrowRecoveryV1Damage {
     pub modify_arrow_damage: unsafe extern "C" fn(EntityRef, EntityRef, f64) -> f64,
 }
 
+/// Native arrow damage with pre-impact ignition and rejection rollback.
+#[repr(C)]
+pub struct ArrowRecoveryV1Impact {
+    pub base: ArrowRecoveryV1Damage,
+    pub hurt_arrow: unsafe extern "C" fn(EntityRef, EntityRef, EntityRef, f32, u32) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());
@@ -8522,6 +8531,10 @@ pub struct MobAiV1 {
     pub navigation_waypoint: unsafe extern "C" fn(EntityRef, *mut Vec3, *mut f64) -> bool,
     /// Select native aquatic movement control, or restore ground control at multiplier zero.
     pub set_aquatic_control: unsafe extern "C" fn(EntityRef, f32, f32, bool) -> bool,
+    /// Request a jump using the native mob jump controller.
+    pub request_jump: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Initialize a fresh equine as a leashed, optionally cargo-bearing pack animal.
+    pub prepare_pack_animal: unsafe extern "C" fn(EntityRef, i32, *const Str, usize) -> bool,
 }
 
 #[repr(u8)]
@@ -8645,7 +8658,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 368);
+        assert_eq!(size_of::<MobAiV1>(), 384);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8655,6 +8668,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_navigator), 344);
         assert_eq!(offset_of!(MobAiV1, navigation_waypoint), 352);
         assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
+        assert_eq!(offset_of!(MobAiV1, request_jump), 368);
+        assert_eq!(offset_of!(MobAiV1, prepare_pack_animal), 376);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);

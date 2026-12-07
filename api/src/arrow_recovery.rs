@@ -12,6 +12,29 @@ pub struct TypedArrows(&'static abi::ArrowRecoveryV1Typed);
 #[derive(Clone, Copy)]
 pub struct ArrowDamage(&'static abi::ArrowRecoveryV1Damage);
 
+#[derive(Clone, Copy)]
+pub struct ArrowImpact(&'static abi::ArrowRecoveryV1Impact);
+
+pub fn require_impact() -> Result<ArrowImpact, InterfaceUnavailable> {
+    // SAFETY: request the complete appended impact interface.
+    unsafe { require_interface(abi::ARROW_RECOVERY, 1) }.map(ArrowImpact)
+}
+
+impl ArrowImpact {
+    /// Apply attributed native arrow damage, rolling back pre-impact fire on rejection.
+    pub fn hurt(
+        self,
+        arrow: Entity<'_>,
+        victim: Entity<'_>,
+        shooter: Entity<'_>,
+        damage: f32,
+        fire_ticks: u32,
+    ) -> bool {
+        // SAFETY: the three entity references are borrowed for the call.
+        unsafe { (self.0.hurt_arrow)(victim.raw(), arrow.raw(), shooter.raw(), damage, fire_ticks) }
+    }
+}
+
 pub fn require_damage() -> Result<ArrowDamage, InterfaceUnavailable> {
     // SAFETY: this is the complete extension after the typed-arrow functions.
     unsafe { require_interface(abi::ARROW_RECOVERY, 1) }.map(ArrowDamage)

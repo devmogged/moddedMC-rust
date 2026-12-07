@@ -91,6 +91,7 @@
     "plot": {
       "field": "points",
       "terrainField": "terrain",
+      "explored": true,
       "x": 8,
       "y": 25,
       "width": 139,

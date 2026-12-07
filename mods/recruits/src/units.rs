@@ -247,12 +247,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         eye[1] - pitch.sin() * 100.0,
                         eye[2] + yaw.cos() * pitch.cos() * 100.0,
                     ];
-                    let (block, _) = world.raycast(eye, end, Some(owner_entity.id()))?;
-                    let fluid = FLUID_GEOMETRY.get()?;
-                    move_pick(eye, end, block, |pos| {
-                        fluid.clip(world, pos, eye, end).is_some()
-                    })
-                    .map(|pos| [pos.x, pos.y, pos.z])
+                    let hit = world.outline_with_fluids(eye, end)?;
+                    hit.hit.then_some([hit.block.x, hit.block.y, hit.block.z])
                 })
             } else {
                 None

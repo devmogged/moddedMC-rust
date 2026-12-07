@@ -44,6 +44,10 @@ final class StandalonePackScreen extends Screen {
     private JsonObject state;
     private List<PlotPoint> plotPoints = List.of();
     private PlotTerrain terrain;
+    private PlotTerrain serverTerrain;
+    private String plottedRoute = "";
+    private boolean panning;
+    private double panX, panZ;
     private int left, top, page, ticks;
     private boolean waiting;
     private EditBox input;
@@ -79,8 +83,12 @@ final class StandalonePackScreen extends Screen {
         this.state = state;
         if (layout.plot() != null) {
             var plot = layout.plot();
-            terrain = plot.terrainField() == null ? null : PlotTerrain.parse(state.get(plot.terrainField()));
-            plotPoints = projectPlot(state.get(plot.field()), plot, terrain);
+            serverTerrain = plot.terrainField() == null ? null : PlotTerrain.parse(state.get(plot.terrainField()));
+            String route = string(state, "name");
+            if (!plot.explored() || terrain == null || !plottedRoute.equals(route) || !ExploredTerrain.available())
+                terrain = serverTerrain;
+            plottedRoute = route;
+            refreshPlot();
         }
         waiting = false;
         ticks = 0;
@@ -187,6 +195,7 @@ final class StandalonePackScreen extends Screen {
     }
     @Override public void tick() {
         animationTicks++;
+        if (animationTicks % 20 == 0 && layout.plot() != null && layout.plot().explored()) refreshPlot();
         inputVisibility();
         if (waiting || layout.refreshAction() == null || ++ticks < layout.refreshInterval()) return;
         String action = string(state, layout.refreshAction());
@@ -597,11 +606,49 @@ final class StandalonePackScreen extends Screen {
                     (int) Math.round((worldZ - z + 0.5) * plot.height() / (rows * step)));
         }
 
-        String coordinates(double px, double py, StandaloneLayout.Plot plot) {
-            int worldX = x + (int) Math.floor(px / plot.width() * columns * step);
-            int worldZ = z + (int) Math.floor(py / plot.height() * rows * step);
-            return worldX + " " + worldZ;
+        int worldX(double px, StandaloneLayout.Plot plot) {
+            return x + (int) Math.floor(px / plot.width() * columns * step);
         }
+
+        int worldZ(double py, StandaloneLayout.Plot plot) {
+            return z + (int) Math.floor(py / plot.height() * rows * step);
+        }
+
+        String coordinates(double px, double py, StandaloneLayout.Plot plot) {
+            return worldX(px, plot) + " " + worldZ(py, plot);
+        }
+
+        PlotTerrain view(long nextX, long nextZ, int nextStep) {
+            int scale = Math.clamp(nextStep, 1, 59_999_998 / Math.max(columns, rows));
+            int originX = (int) Math.clamp(nextX, -29_999_999L, 30_000_000L - (long) columns * scale);
+            int originZ = (int) Math.clamp(nextZ, -29_999_999L, 30_000_000L - (long) rows * scale);
+            return new PlotTerrain(originX, originZ, scale, columns, rows, new int[columns * rows]);
+        }
+
+        PlotTerrain zoom(double px, double py, StandaloneLayout.Plot plot, boolean inward) {
+            int scale = Math.clamp(inward ? step / 2 : step * 2, 1, 59_999_998 / Math.max(columns, rows));
+            double fx = px / plot.width(), fz = py / plot.height();
+            return view(Math.round(x + fx * columns * (step - scale)),
+                    Math.round(z + fz * rows * (step - scale)), scale);
+        }
+    }
+
+    private void refreshPlot() {
+        var plot = layout.plot();
+        if (plot == null) return;
+        if (plot.explored() && terrain != null && ExploredTerrain.available()) {
+            var t = terrain;
+            int[] colors = ExploredTerrain.colors(t.x(), t.z(), t.step(), t.columns(), t.rows());
+            if (serverTerrain != null && t.x() == serverTerrain.x() && t.z() == serverTerrain.z()
+                    && t.step() == serverTerrain.step() && t.columns() == serverTerrain.columns()
+                    && t.rows() == serverTerrain.rows()) {
+                for (int i = 0; i < colors.length; i++) {
+                    if (serverTerrain.colors()[i] != 0) colors[i] = serverTerrain.colors()[i];
+                }
+            }
+            terrain = new PlotTerrain(t.x(), t.z(), t.step(), t.columns(), t.rows(), colors);
+        }
+        plotPoints = projectPlot(state.get(plot.field()), plot, terrain);
     }
 
     static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot) {
@@ -649,6 +696,8 @@ final class StandalonePackScreen extends Screen {
 
     private void extractPlot(GuiGraphicsExtractor graphics, StandaloneLayout.Plot plot) {
         int x = left + plot.x(), y = top + plot.y();
+        graphics.enableScissor(x, y, x + plot.width(), y + plot.height());
+        try {
         graphics.fill(x, y, x + plot.width(), y + plot.height(), 0xff263331);
         if (terrain != null) {
             for (int row = 0; row < terrain.rows(); row++) {
@@ -686,6 +735,7 @@ final class StandalonePackScreen extends Screen {
             graphics.fill(x + point.x() - size, y + point.y() - size,
                     x + point.x() + size, y + point.y() + size, color);
         }
+        } finally { graphics.disableScissor(); }
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
@@ -852,6 +902,15 @@ final class StandalonePackScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        var map = layout.plot();
+        if (event.button() == 1 && terrain != null && map != null && map.explored()
+                && ExploredTerrain.available()
+                && hit(event.x() - left, event.y() - top, map.x(), map.y(), map.width(), map.height())) {
+            panning = true;
+            panX = terrain.x();
+            panZ = terrain.z();
+            return true;
+        }
         if (event.button() != 0) return super.mouseClicked(event, doubleClick);
         if (advanceDialogue()) return true;
         if (layout.dialogue() != null) {
@@ -873,7 +932,9 @@ final class StandalonePackScreen extends Screen {
         var plot = layout.plot();
         if (terrain != null && plot != null && input != null && input.isVisible()
                 && hit(x, y, plot.x(), plot.y(), plot.width(), plot.height())) {
-            input.setValue(terrain.coordinates(x - plot.x(), y - plot.y(), plot));
+            int wx = terrain.worldX(x - plot.x(), plot), wz = terrain.worldZ(y - plot.y(), plot);
+            var sample = plot.explored() ? ExploredTerrain.at(wx, wz) : null;
+            input.setValue(sample == null ? wx + " " + wz : wx + " " + sample.y() + " " + wz + " 0");
             setFocused(input);
             return true;
         }
@@ -965,6 +1026,26 @@ final class StandalonePackScreen extends Screen {
         return super.keyPressed(event);
     }
 
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (panning && event.button() == 1 && terrain != null && layout.plot() != null) {
+            var plot = layout.plot();
+            panX -= dx * terrain.columns() * terrain.step() / plot.width();
+            panZ -= dy * terrain.rows() * terrain.step() / plot.height();
+            terrain = terrain.view(Math.round(panX), Math.round(panZ), terrain.step());
+            refreshPlot();
+            return true;
+        }
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (panning && event.button() == 1) {
+            panning = false;
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
     @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (!dialogueComplete()) return true;
         if (layout.dialogue() != null) {
@@ -979,6 +1060,13 @@ final class StandalonePackScreen extends Screen {
             return super.mouseScrolled(mx, my, horizontal, vertical);
         }
         if (vertical != 0) {
+            var plot = layout.plot();
+            if (plot != null && plot.explored() && terrain != null && ExploredTerrain.available()
+                    && hit(mx - left, my - top, plot.x(), plot.y(), plot.width(), plot.height())) {
+                terrain = terrain.zoom(mx - left - plot.x(), my - top - plot.y(), plot, vertical > 0);
+                refreshPlot();
+                return true;
+            }
             if (layout.form() != null) {
                 var choice = layout.form().choice();
                 if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {

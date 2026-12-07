@@ -206,7 +206,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2 | `plan` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -241,7 +241,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
@@ -304,6 +304,11 @@ offline or fake score holders; they are not entity handles.
 * `set_friendly_fire` (80) extends the table to 88 bytes. Require
   `Scoreboard::require_friendly_fire()` before using it. An empty team name
   selects every existing native team; only the friendly-fire bit is changed.
+* `flush` (88) extends the table to 96 bytes. It writes the native scoreboard
+  using the server's normal checkpoint path while holding its mutation lock.
+  True acknowledges successful persistence; unavailable older hosts return
+  false through the SDK. Use it for infrequent cross-store reconciliation,
+  not per-tick score updates.
 * `online_statistics` reads an existing vanilla statistic by category and ID,
   for example `minecraft:custom` / `minecraft:deaths`, for each online player
   using their scoreboard name. Unknown IDs and unavailable servers fail; zero
@@ -4387,6 +4392,13 @@ controller with the requested yaw limit and optional lava buoyancy. Zero
 restores ordinary ground control. Use it on movement-mode transitions
 alongside the matching native navigator.
 
+`MobAi::request_jump` at byte 368 (size 376) requests a jump from the native
+jump controller. `prepare_pack_animal` at byte 376 (size 384) initializes a
+fresh adult unowned horse, mule, or llama and leashes it to a nearby live
+entity. Horses receive a saddle; chested pack animals receive up to fifteen
+borrowed stack NBT entries, with llama strength set to five. The SDK exposes
+size-checked availability checks for both entries.
+
 `WorldExtension::NoiseColumnTop` appends `World::noise_column_top` at byte 800.
 It predicts the first Y above the highest matching native block in a noise
 column without loading terrain. The SDK returns `None` when the generator is
@@ -4688,6 +4700,11 @@ accepts damage. The damage entry at byte 32 (table size 40 on x64) computes
 native enchantment damage from the retained weapon before contact multipliers.
 Use the SDK's `arrow_recovery::require_typed()` and
 `arrow_recovery::require_damage()` to check availability.
+
+The impact entry at byte 40 (table size 48 on x64) applies attributed native
+arrow damage to a living target. Optional ignition occurs before damage; a
+rejected hit restores the target's previous fire timer. Use
+`arrow_recovery::require_impact()` before calling it.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 

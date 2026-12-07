@@ -189,7 +189,100 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_navigator,
     navigation_waypoint,
     set_aquatic_control,
+    request_jump,
+    prepare_pack_animal,
 };
+
+unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .jump_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .jump();
+    true
+}
+
+unsafe extern "C" fn prepare_pack_animal(
+    raw: EntityRef,
+    holder: i32,
+    stacks: *const Str,
+    count: usize,
+) -> bool {
+    use pumpkin_inventory::Inventory;
+    use pumpkin_nbt::compound::NbtCompound;
+    if count > 15 || (count != 0 && stacks.is_null()) {
+        return false;
+    }
+    // SAFETY: the entity and bounded stack descriptors are borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    let Some(horse) = mob.as_abstract_horse() else {
+        return false;
+    };
+    let carrier = base.get_entity();
+    let kind = carrier.entity_type;
+    if horse.is_baby()
+        || horse.is_tamed()
+        || horse.has_chest()
+        || carrier.has_leash_data()
+        || (kind != &EntityType::HORSE && kind != &EntityType::MULE && kind != &EntityType::LLAMA)
+        || (kind == &EntityType::HORSE && count != 0)
+    {
+        return false;
+    }
+    let Some(holder) = carrier.world.load().get_entity_by_id(holder) else {
+        return false;
+    };
+    if !pumpkin_core::entity::can_have_a_leash_attached_to(base, holder.as_ref()) {
+        return false;
+    }
+    let input = if count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(stacks, count) }
+    };
+    let Some(cargo) = input
+        .iter()
+        .copied()
+        .map(crate::stacks::read_stack)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !carrier.leash_to_if_free(&holder) {
+        return false;
+    }
+    if kind == &EntityType::HORSE {
+        return horse.tame_and_saddle_for(None);
+    }
+    if kind == &EntityType::LLAMA {
+        // The llama's native mob NBT reader owns its strength/metadata/inventory
+        // update. Preserve its generated variant and other native fields.
+        let mut nbt = NbtCompound::new();
+        mob.mob_write_nbt(&mut nbt);
+        nbt.put_int("Strength", 5);
+        mob.mob_read_nbt(&nbt);
+    }
+    horse.set_tamed(true);
+    horse.set_chest(true);
+    horse.create_inventory();
+    let inventory = horse.inventory();
+    if cargo.len() > inventory.size() {
+        return false;
+    }
+    for (slot, stack) in cargo.into_iter().enumerate() {
+        inventory.set_stack(slot, stack);
+    }
+    true
+}
 
 unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for the duration of the call.
