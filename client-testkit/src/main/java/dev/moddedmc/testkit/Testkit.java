@@ -1366,7 +1366,13 @@ public final class Testkit implements FabricClientGameTest {
                     case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
                     case "escape" -> new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
                     case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL);
-                    default -> throw new IllegalArgumentException("Unsupported screen key");
+                    default -> {
+                        if (!key.startsWith("key.keyboard.")) throw new IllegalArgumentException("Unsupported screen key");
+                        var physical = InputConstants.getKey(key);
+                        if (physical.equals(InputConstants.UNKNOWN))
+                            throw new IllegalArgumentException("Expected a known keyboard key");
+                        yield new KeyEvent(physical.getValue(), 0, 0);
+                    }
                 };
                 ctx.runOnClient(mc -> {
                     var screen = mc.gui.screen();
