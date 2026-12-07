@@ -1,0 +1,63 @@
+# Check Subspace Bubble in the actual advancement screen after crossing the
+# 7000-block boundary, and again after a cold reconnect. Controlled teleports
+# isolate the distance criterion from the already separate portal-travel test.
+seed 12345
+area -2 299 -2 2 305 2
+properties gamemode=survival
+properties save-player-data=true
+properties simulation-distance=3
+properties view-distance=6
+gamerules deterministic
+start
+client join
+client wait_chunks
+cmd effect give TestClient minecraft:slow_falling 3600 0 true
+cmd advancement grant TestClient only minecraft:nether/root
+cmd tp TestClient 0.5 316 0.5
+tick 2
+client wait_position {"pos":[0.5,316,0.5],"tolerance":0.5}
+cmd execute in minecraft:the_nether run tp TestClient 0.5 130 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client disconnect
+restart
+client reconnect
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd execute in minecraft:overworld run tp TestClient 6999.5 316 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+cmd execute if entity @a[name=TestClient,advancements={minecraft:nether/fast_travel=false}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":false}
+client close_screen
+cmd execute in minecraft:the_nether run tp TestClient 0.5 130 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd execute in minecraft:overworld run tp TestClient 13999.5 316 0.5
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+cmd execute if entity @a[name=TestClient,advancements={minecraft:nether/fast_travel=true}]
+expect ^Test passed
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"subspace-bubble-awarded","wait_chunks":false}
+client close_screen
+client disconnect
+restart
+client reconnect
+client-step 100 wait_chunks
+client open_screen {"screen":"advancements","tab":"minecraft:nether/root"}
+client read_screen {"advancement":"minecraft:nether/fast_travel"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"subspace-bubble-after-reconnect","wait_chunks":false}
+client assert_no_render_errors
+stop

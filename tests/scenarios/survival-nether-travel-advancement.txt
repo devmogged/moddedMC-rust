@@ -1,0 +1,40 @@
+# Seed -Seed 12345. Persist the Overworld origin and compare trips of 6999 and 7000 blocks.
+datapack tests/fixtures/survival/dimension-advancements dimension-advancements
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+cmd tp survivor 0.5 316 0.5
+await 30 \[bot\] teleported to .*0\.5.*316\.0.*0\.5
+cmd execute in minecraft:the_nether run tp survivor 0.5 130 0.5
+await 45 \[bot\] teleported to .*0\.5.*130\.0.*0\.5
+await-cmd 30 \[bot\] chat: .*Nether origin recorded$ && execute if data entity survivor entered_nether_pos run tellraw survivor {"text":"Nether origin recorded"}
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+await-cmd 30 \[bot\] chat: .*Nether origin recovered$ && execute if data entity survivor entered_nether_pos run tellraw survivor {"text":"Nether origin recovered"}
+cmd execute in minecraft:overworld run tp survivor 6999.5 316 0.5
+await 45 \[bot\] teleported to .*6999\.5.*316\.0.*0\.5
+await-cmd 30 \[bot\] chat: .*Short trip awarded only the dimension criterion$ && execute if entity @a[name=survivor,advancements={survival:return_from_nether=true,minecraft:nether/fast_travel=false}] run tellraw survivor {"text":"Short trip awarded only the dimension criterion"}
+await-cmd 20 ^Found no elements matching entered_nether_pos$ && data get entity survivor entered_nether_pos
+cmd execute in minecraft:the_nether run tp survivor 0.5 130 0.5
+await 45 \[bot\] teleported to .*0\.5.*130\.0.*0\.5
+cmd execute in minecraft:overworld run tp survivor 13999.5 316 0.5
+await 45 \[bot\] teleported to .*13999\.5.*316\.0.*0\.5
+await-cmd 30 \[bot\] chat: .*Long trip earned Subspace Bubble$ && execute if entity @a[name=survivor,advancements={minecraft:nether/fast_travel=true}] run tellraw survivor {"text":"Long trip earned Subspace Bubble"}
+await-cmd 20 ^Found no elements matching entered_nether_pos$ && data get entity survivor entered_nether_pos
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @a[name=survivor,advancements={survival:return_from_nether=true,minecraft:nether/fast_travel=true}]
+bot quit
+stop

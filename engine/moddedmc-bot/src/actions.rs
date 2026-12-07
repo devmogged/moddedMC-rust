@@ -66,6 +66,12 @@ impl State {
         if let Some(error) = &self.inventory_error {
             return Err(format!("could not decode inventory: {error}"));
         }
+        if let Some(id) = args.strip_prefix("item ") {
+            return self
+                .inventory
+                .find_player_item(id, self.window)
+                .map(|slot| format!("item {id} in slot {slot}"));
+        }
         self.inventory.check(args, self.window)
     }
 
@@ -124,6 +130,31 @@ impl State {
         Ok(SCloseContainer {
             window_id: VarInt(id),
         })
+    }
+}
+
+/// Wait for an observed inventory state, without predicting a server response.
+/// Live servers may be several ticks behind the bot's command stream.
+pub async fn await_inventory(state: &Mutex<State>, args: &str) -> Result<String, String> {
+    use std::time::Duration;
+    use tokio::time::Instant;
+
+    let (seconds, assertion) = args
+        .split_once(' ')
+        .ok_or("inventory-within requires seconds and an inventory assertion")?;
+    let seconds = seconds
+        .parse::<u64>()
+        .ok()
+        .filter(|seconds| (1..=120).contains(seconds))
+        .ok_or("inventory-within requires 1 to 120 seconds")?;
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        let observed = state.lock().await.check_inventory(assertion);
+        match observed {
+            Ok(result) => return Ok(result),
+            Err(error) if Instant::now() >= deadline => return Err(error),
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
     }
 }
 
@@ -330,6 +361,45 @@ fn vector(parts: &[&str]) -> Result<Vector3<f64>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn inventory_wait_observes_delayed_server_slot_update() -> Result<(), String> {
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
+
+        let state = Mutex::new(State::default());
+        // The server has not sent the crafted stack yet. Neither an item lookup
+        // nor the exact slot assertion should succeed on the empty bot cache.
+        assert!(
+            state
+                .lock()
+                .await
+                .check_inventory("item minecraft:oak_planks")
+                .is_err()
+        );
+        let mut payload = vec![8]; // hotbar slot 8 maps to player menu slot 44
+        ItemStackSerializer::from(ItemStack::new(24, &Item::OAK_PLANKS))
+            .write_with_version(&mut payload, &CURRENT_MC_VERSION)
+            .map_err(|error| error.to_string())?;
+        let update = async {
+            tokio::time::sleep(std::time::Duration::from_millis(75)).await;
+            state
+                .lock()
+                .await
+                .observe(p::SET_PLAYER_INVENTORY.0, &payload)
+        };
+        let (result, sent) = tokio::join!(
+            await_inventory(&state, "2 item minecraft:oak_planks"),
+            update,
+        );
+        sent?;
+        assert_eq!(result?, "item minecraft:oak_planks in slot 44");
+        assert_eq!(
+            state.lock().await.check_inventory("slot 44 minecraft:oak_planks 24"),
+            Ok("slot 44 oak_planks 24".into())
+        );
+        Ok(())
+    }
 
     #[test]
     fn click_uses_latest_active_window_revision() -> Result<(), String> {

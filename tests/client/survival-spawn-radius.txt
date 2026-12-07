@@ -1,0 +1,34 @@
+# A real client must land on the only dry column on first join and after death.
+seed 12345
+area -2 300 -2 2 305 2
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -1 301 -1 1 301 1 minecraft:stone
+cmd fill -1 302 -1 1 302 1 minecraft:water
+cmd setblock 1 302 0 minecraft:air
+cmd setworldspawn 0 302 0
+cmd gamerule minecraft:respawn_radius 1
+cmd gamerule minecraft:immediate_respawn false
+client join
+client wait_resource_pack {"required":false}
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client wait_chunks
+client screenshot {"name":"shared-spawn-first-join"}
+cmd kill TestClient
+client-step 80 wait_ticks {"ticks":60}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.DeathScreen"}
+cmd setblock 1 302 0 minecraft:air
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+client read_screen {"expected_class":null}
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client screenshot {"name":"shared-spawn-after-death"}
+client disconnect
+restart
+client reconnect
+client wait_position {"pos":[1.5,302,0.5],"tolerance":0.05}
+client assert_no_render_errors
+stop
