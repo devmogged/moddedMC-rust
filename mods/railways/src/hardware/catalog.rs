@@ -206,7 +206,7 @@ pub(super) static BLOCKS: &[BlockDef] = &[
         Variant { properties: "conductor_visible=true,waterlogged=true", model: "railways:block/hardware/conductor_vent_visible", x: 0, y: 0, shape: CONDUCTOR_VENT_VISIBLE },
     ] },
     BlockDef { id: "railways:conductor_whistle", name: "Conductor Whistle", item: None, kind: Kind::WhistleFlag, states: &[
-        Variant { properties: "", model: "railways:block/hardware/conductor_whistle", x: 0, y: 0, shape: CONDUCTOR_WHISTLE },
+        Variant { properties: "color=red", model: "railways:block/hardware/conductor_whistle", x: 0, y: 0, shape: CONDUCTOR_WHISTLE },
     ] },
     BlockDef { id: "railways:copycat_headstock", name: "Copycat Headstock", item: Some("railways:copycat_headstock"), kind: Kind::Decoration, states: &[
         Variant { properties: "facing=north,style=buffer,upside_down=false,waterlogged=false", model: "railways:block/hardware/copycat_headstock_buffer", x: 0, y: 0, shape: COPYCAT_HEADSTOCK_BUFFER },

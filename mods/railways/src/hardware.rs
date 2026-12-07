@@ -143,21 +143,39 @@ pub(super) fn register(
             .id
             .strip_prefix("railways:")
             .ok_or(RegistrationError::InvalidDefinition)?;
-        let variants = block
-            .states
-            .iter()
-            .flat_map(|variant| {
-                super::smokestacks::properties(block.id, variant.properties)
-                    .into_iter()
-                    .map(move |properties| (properties, variant))
-            })
-            .collect::<Vec<_>>();
+        let flag_models: Vec<_> = if block.kind == Kind::WhistleFlag {
+            super::caps::COLORS
+                .iter()
+                .filter(|&&(color, _)| color != "red")
+                .map(|&(color, _)| {
+                    (
+                        format!("color={color}"),
+                        format!("railways:block/hardware/conductor_whistle_{color}"),
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let variants =
+            block
+                .states
+                .iter()
+                .flat_map(|variant| {
+                    super::smokestacks::properties(block.id, variant.properties)
+                        .into_iter()
+                        .map(move |properties| (properties, variant, variant.model))
+                })
+                .chain(flag_models.iter().map(|(properties, model)| {
+                    (properties.clone(), &block.states[0], model.as_str())
+                }))
+                .collect::<Vec<_>>();
         let states = variants
             .iter()
-            .map(|(properties, variant)| State {
+            .map(|(properties, variant, model)| State {
                 properties,
                 physical: Variant::physical(properties),
-                model: variant.model,
+                model,
                 rotating_model: "",
                 x: variant.rotation_x(block),
                 y: variant.y,
@@ -241,7 +259,7 @@ pub(super) fn register(
         if super::smokestacks::is_stack(block.id) {
             content.allow_sneak_use(registry, block.id)?;
         }
-        for (properties, variant) in &variants {
+        for (properties, variant, _) in &variants {
             let name = selector(block.id, properties);
             if block.id == super::fuel::PORT {
                 content.set_comparator_output(
