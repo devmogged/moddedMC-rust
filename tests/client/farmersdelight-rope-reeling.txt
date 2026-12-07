@@ -1,0 +1,44 @@
+# Real-client sneak-use removes the bottom segment and credits exactly one rope.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 0 104 0 farmersdelight:rope
+cmd setblock 0 103 0 farmersdelight:rope
+cmd setblock 0 102 0 farmersdelight:rope
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":-26}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client assert_model {"pos":[0,102,0],"expected":"farmersdelight:block/rope_post"}
+client look_at {"pos":[0.5,103.5,0.5]}
+client-step 10 use {"ticks":1,"sneaking":true}
+cmd execute if block 0 102 0 minecraft:air
+expect Test passed
+cmd execute if block 0 103 0 farmersdelight:rope
+expect Test passed
+cmd clear TestClient farmersdelight:rope 0
+expect Found 1 matching item
+client screenshot {"name":"rope-reeled","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":-26}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+cmd execute if block 0 102 0 minecraft:air
+expect Test passed
+cmd clear TestClient farmersdelight:rope 0
+expect Found 1 matching item
+client assert_model {"pos":[0,103,0],"expected":"farmersdelight:block/rope_post"}
+client screenshot {"name":"rope-reeled-restarted","hide_hud":true}
+client assert_no_render_errors
+stop

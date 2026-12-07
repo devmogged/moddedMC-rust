@@ -1137,6 +1137,11 @@ mod layout {
             offset_of!(MultiEntityCasV1Archive, compare_archive),
             size_of::<MultiEntityCasV1>()
         );
+        assert_eq!(offset_of!(MultiEntityCasV2Removal, base), 0);
+        assert_eq!(
+            offset_of!(MultiEntityCasV2Removal, remove_player),
+            size_of::<MultiEntityCasV2Replacement>()
+        );
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
             size_of::<JournaledGroundTakeV1ItemCustody>()
@@ -5998,6 +6003,13 @@ pub struct MultiEntityCasV2Placement {
 pub struct MultiEntityCasV2Replacement {
     pub base: MultiEntityCasV2Placement,
     pub replace_player: PlayerCellStateCompare,
+}
+
+/// Adds exact removal of registered blocks, preserving source water.
+#[repr(C)]
+pub struct MultiEntityCasV2Removal {
+    pub base: MultiEntityCasV2Replacement,
+    pub remove_player: PlayerCellStateCompare,
 }
 
 #[repr(C)]

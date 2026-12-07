@@ -1,10 +1,14 @@
 use super::{
-    BlockUseResult, Content, ContentEvent, Crop, FLUIDS, HANGING, Pos, RegistrationError, Registry,
-    States, TAGS, TOMATO, UseBlock, World, at, grow, offset, states, update,
+    BlockUseResult, Content, ContentEvent, Crop, EFFECTS, FLUIDS, HANGING, Pos, RegistrationError,
+    Registry, STACKS, States, TAGS, TOMATO, UseBlock, World, at, grow, offset, states, update,
 };
 use moddedmc_api::{
+    InterfaceUnavailable,
     abi::CollisionBox,
+    block_output::CellEdit,
     content::{Block, NeighborShape, Placement, State},
+    multi_entity_cas,
+    player_transactions::{self, InventorySnapshot, SlotEdit},
 };
 use rand::Rng;
 use serde::Deserialize;
@@ -39,6 +43,13 @@ fn variant(state: u32, ids: &States) -> Option<usize> {
 
 pub(super) fn waterlogged(state: u32, ids: &States) -> bool {
     variant(state, ids).is_some_and(|bits| bits & WET != 0)
+}
+
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    multi_entity_cas::require_player_removal()?;
+    player_transactions::require_archive_transfers()?;
+    moddedmc_api::effects::require()?.require_block_break_sound()?;
+    Ok(())
 }
 
 pub(super) fn register(
@@ -189,7 +200,11 @@ pub(crate) fn neighbor_shape(query: &NeighborShape<'_>) -> Option<u32> {
 
 pub(super) fn extend(args: &mut UseBlock<'_>, ids: &States) -> BlockUseResult {
     if !args.with_item {
-        return BlockUseResult::Pass;
+        return if args.sneaking {
+            reel(args, ids).unwrap_or(BlockUseResult::Pass)
+        } else {
+            BlockUseResult::Pass
+        };
     }
     #[derive(Deserialize)]
     struct Held {
@@ -250,6 +265,113 @@ pub(super) fn extend(args: &mut UseBlock<'_>, ids: &States) -> BlockUseResult {
         }
         return BlockUseResult::Success;
     }
+}
+
+fn reel(args: &UseBlock<'_>, ids: &States) -> Option<BlockUseResult> {
+    let player = args.player.filter(|player| player.may_build())?;
+    let _placement = EXTENDING.lock().unwrap_or_else(PoisonError::into_inner);
+    if at(args.world, args.position) != Some(args.state) {
+        return None;
+    }
+    let min_y = args.world.min_y()?;
+    let mut last = args.position;
+    let mut state = args.state;
+    while last.y > min_y {
+        let below = offset(last, 0, -1, 0);
+        let next = at(args.world, below)?;
+        if !ids.rope.contains(&Some(next)) {
+            break;
+        }
+        last = below;
+        state = next;
+    }
+    let snapshot = args.world.entity_snapshot(last)?;
+    if snapshot.state != state {
+        return None;
+    }
+    let replacement = if waterlogged(state, ids) {
+        super::super::CONTENT
+            .get()?
+            .state("minecraft:water[level=0]")?
+    } else {
+        ids.air
+    };
+    let inventory = player_transactions::require_archive_transfers()
+        .ok()?
+        .snapshot(player)?;
+    let (slot, after) = if args.creative {
+        let slot = usize::from(inventory.selected);
+        (slot, inventory.slots.get(slot)?.clone())
+    } else {
+        reel_slot(&inventory)?
+    };
+    let slots = [SlotEdit {
+        slot: slot as u32,
+        expected: inventory.slots.get(slot)?,
+        replacement: &after,
+    }];
+    let cells = [CellEdit {
+        position: last,
+        state,
+        incarnation: snapshot.incarnation,
+        expected: Some(&snapshot.nbt),
+        replacement_state: replacement,
+        replacement: None,
+    }];
+    if !multi_entity_cas::require_player_removal()
+        .ok()?
+        .remove(args.world, player, &slots, &cells)
+    {
+        return None;
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_block_break_sound(
+            args.world,
+            [
+                last.x as f64 + 0.5,
+                last.y as f64 + 0.5,
+                last.z as f64 + 0.5,
+            ],
+            state,
+            moddedmc_api::abi::SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(BlockUseResult::Success)
+}
+
+fn reel_slot(inventory: &InventorySnapshot) -> Option<(usize, Vec<u8>)> {
+    let stacks = STACKS.get()?;
+    let rope = fastnbt::to_bytes(&serde_json::json!({"id": ID, "count": 1})).ok()?;
+    let selected = usize::from(inventory.selected);
+    let order = [selected, 40]
+        .into_iter()
+        .chain((0..36).filter(|slot| *slot != selected));
+    for slot in order {
+        let bytes = inventory.slots.get(slot)?;
+        if bytes.is_empty() {
+            continue;
+        }
+        let mut stack: std::collections::HashMap<String, fastnbt::Value> =
+            fastnbt::from_bytes(bytes).ok()?;
+        if stack.get("id") != Some(&fastnbt::Value::String(ID.to_owned())) {
+            continue;
+        }
+        let info = stacks.info(bytes)?;
+        if info.count >= info.max_count
+            || stacks.matches_components(bytes, &rope, true, true) != Some(true)
+        {
+            continue;
+        }
+        stack.insert(
+            "count".to_owned(),
+            fastnbt::Value::Int(i32::try_from(info.count + 1).ok()?),
+        );
+        return Some((slot, fastnbt::to_bytes(&stack).ok()?));
+    }
+    let slot = inventory.slots.get(..36)?.iter().position(Vec::is_empty)?;
+    Some((slot, rope))
 }
 
 fn supports_climb(state: u32, ids: &States) -> bool {

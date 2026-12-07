@@ -21,6 +21,9 @@ pub struct MultiCellPlayerPlacement(&'static abi::MultiEntityCasV2Placement);
 #[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
+#[derive(Clone, Copy)]
+pub struct MultiCellPlayerRemoval(&'static abi::MultiEntityCasV2Removal);
+
 pub fn require_player() -> Result<MultiEntityPlayerCas, InterfaceUnavailable> {
     // SAFETY: this is the complete published v2 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiEntityPlayerCas)
@@ -34,6 +37,33 @@ pub fn require_player_placement() -> Result<MultiCellPlayerPlacement, InterfaceU
 pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {
     // SAFETY: request the complete append-only replacement table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerReplacement)
+}
+
+pub fn require_player_removal() -> Result<MultiCellPlayerRemoval, InterfaceUnavailable> {
+    // SAFETY: require the complete append-only removal table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerRemoval)
+}
+
+impl MultiCellPlayerRemoval {
+    /// Journal removal of existing custom blocks and exact player slots.
+    /// The host verifies build permission, protection, and the replacement fluid.
+    /// The caller accounts for all items; no block drops are generated.
+    pub fn remove(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+    ) -> bool {
+        if cells.iter().any(|cell| {
+            (cell.incarnation == 0) != cell.expected.is_none()
+                || cell.replacement.is_some()
+                || cell.state == cell.replacement_state
+        }) {
+            return false;
+        }
+        compare_player_states(self.0.remove_player, world, player, slots, cells, None)
+    }
 }
 
 impl MultiCellPlayerPlacement {
