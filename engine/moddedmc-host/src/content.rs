@@ -11643,6 +11643,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     previous_yaw: crate::entities::previous_yaw,
     projectile_owner_uuid: crate::entities::projectile_owner_uuid,
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
+    reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
