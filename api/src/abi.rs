@@ -8026,7 +8026,24 @@ pub struct MobPresentationV1 {
     /// Publish a transient visual pose and variant for a registered mod mob.
     /// The host sends these to tracking companion clients; gameplay data stays private.
     pub set: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+    /// Replace the complete transient model-part sample. An empty slice clears it.
+    pub set_parts:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MobPartTransform, usize) -> bool,
 }
+
+/// A borrowed, named model-part transform in Citadel pixels and radians.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MobPartTransform {
+    pub name: Str,
+    pub translation: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    pub uv_scale: [f32; 2],
+    pub visible: bool,
+}
+
+pub const MAX_MOB_PART_TRANSFORMS: usize = 64;
 
 #[repr(C)]
 pub struct MobHealthV1 {
@@ -8218,7 +8235,8 @@ mod mobs_layout {
     #[test]
     fn mob_presentation_v1() {
         assert_eq!(offset_of!(MobPresentationV1, set), 8);
-        assert_eq!(size_of::<MobPresentationV1>(), 16);
+        assert_eq!(offset_of!(MobPresentationV1, set_parts), 16);
+        assert_eq!(size_of::<MobPresentationV1>(), 24);
     }
 
     #[test]

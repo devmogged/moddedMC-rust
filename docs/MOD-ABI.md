@@ -212,7 +212,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill` |
-| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
+| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
@@ -2067,7 +2067,7 @@ Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
 
-The standalone size-prefixed table has one operation,
+The standalone size-prefixed table begins with
 `set(world, entity, pose, variant) -> bool`. The Rust SDK exposes it through
 `mobs::require_presentation()`. Publish only transient visual state from the
 mod's authoritative simulation; private saved mob bytes are never sent. Pose
@@ -2079,6 +2079,19 @@ either starts a new presentation. The state is sent to current and newly
 tracking clients and is removed from the host when the entity unloads.
 Mods republish from their simulation after reload. The operation does not
 change movement, collision, damage, persistence or native carrier metadata.
+
+The appended operation at byte 16, `set_parts(world, entity, parts, count)`,
+replaces the complete transient sample (up to 64 unique nonempty part names,
+each using the same name grammar). Every `MobPartTransform` supplies a
+translation in model pixels, rotation in radians, scale multipliers and
+visibility. Translation and rotation are finite within ±4096; scale is finite
+within 0–16. The two UV scale components also accept finite values from 0
+to 16, defaulting to one in the SDK. An empty slice clears the sample. Rejected input changes nothing.
+Part samples do not restart the named pose or affect physics. Current samples
+are replayed to late trackers and republished by the mod after reload. On
+64-bit targets the extended table is 24 bytes; `set` keeps its original
+16-byte prefix. Use `mobs::require_presentation()?.require_parts()?` before
+calling the SDK's `set_parts` with borrowed `MobPart` values.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 
@@ -5131,7 +5144,7 @@ Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
 
-The standalone size-prefixed table has one operation,
+The standalone size-prefixed table begins with
 `set(world, entity, pose, variant) -> bool`. The Rust SDK exposes it through
 `mobs::require_presentation()`. Publish only transient visual state from the
 mod's authoritative simulation; private saved mob bytes are never sent. Pose
@@ -5143,6 +5156,10 @@ either starts a new presentation. The state is sent to current and newly
 tracking clients and is removed from the host when the entity unloads.
 Mods republish from their simulation after reload. The operation does not
 change movement, collision, damage, persistence or native carrier metadata.
+
+The appended operation at byte 16, `set_parts(world, entity, parts, count)`,
+replaces the complete transient sample (up to 64 unique nonempty part names).
+See the first mob presentation section for transform bounds and the SDK.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 

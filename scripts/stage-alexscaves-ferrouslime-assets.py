@@ -1,0 +1,86 @@
+"""Stage the Ferrouslime's local release art and native model definition."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+RELEASE_SHA256 = "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0"
+PREFIX = "assets/alexscaves/"
+HEADS = 55
+SPIKES = 8
+
+
+def cube(uv, origin, size):
+    return dict(uv=uv, origin=origin, size=size, inflate=0, mirror=False)
+
+
+def part(name, cubes=(), faces=()):
+    return dict(name=name, pivot=[0, 0, 0], rotation=[0, 0, 0],
+                cubes=list(cubes), faces=list(faces))
+
+
+def model():
+    # FerrouslimeModel in the pinned release: one head, rendered repeatedly.
+    head_cubes = [
+        cube([0, 0], [-3, -3, -3], [6, 6, 6]),
+        cube([0, 12], [-3.5, 0, -3.5], [2, 2, 2]),
+        cube([0, 12], [1.5, 0, -3.5], [2, 2, 2]),
+        cube([0, 12], [-1, -3.5, -3.5], [2, 2, 2]),
+    ]
+    heads = [f"head_{i}" for i in range(1, HEADS + 1)]
+    spikes = [f"spike_{i}" for i in range(1, SPIKES + 1)]
+    # The release draws six independent textured faces for the gel shell.
+    # Full normalized UVs are scaled by the current gel size on the client.
+    a, b, c, d = [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]
+    e, f, g, h = [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]
+    faces = []
+    for corners in [(d, c, b, a), (e, f, g, h), (a, e, h, d),
+                    (f, b, c, g), (a, b, f, e), (h, g, c, d)]:
+        faces.append([p + uv for p, uv in zip(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], strict=True)])
+    spike = [[0, 0, 2, 0, 0], [0, 2, 0, 1, 1], [0, -2, 0, 0, 1]]
+    textures = [f"alexscaves:textures/entity/ferrouslime{suffix}.png" for suffix in ("", "_eyes", "_gel")]
+    return {
+        "version": 1, "coordinates": "citadel_model_pixels_radians",
+        "texture_size": [32, 32], "textures": textures, "keyframes": {},
+        "parts": [part(name, head_cubes) for name in heads]
+                 + [part("gel", faces=faces)]
+                 + [part(name, faces=[spike]) for name in spikes],
+        "hidden": heads[1:] + spikes,
+        "base_parts": heads,
+        "materials": {
+            "eyes": dict(mode="emissive", texture=textures[1], parts=heads),
+            "gel": dict(mode="translucent", texture=textures[2], parts=["gel"], uv_scale_part="gel"),
+            "spikes": dict(mode="translucent", texture=textures[2], parts=spikes, uv_scale_part="spike_1"),
+        },
+    }
+
+
+def stage(release, output, base_pack=None):
+    with release.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != RELEASE_SHA256:
+            raise ValueError("Expected the original Alex's Caves 2.0.2 JAR")
+    files = {}
+    if base_pack is not None:
+        with ZipFile(base_pack) as base:
+            files.update((name, base.read(name)) for name in base.namelist() if not name.endswith("/"))
+    definition = model()
+    files[PREFIX + "moddedmc/mob_models/ferrouslime.json"] = json.dumps(definition)
+    with ZipFile(release) as source:
+        for texture in definition["textures"]:
+            name = PREFIX + texture.split(":", 1)[1]
+            files[name] = source.read(name)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(output, "x", compression=ZIP_DEFLATED) as pack:
+        for name, data in sorted(files.items()):
+            pack.writestr(name, data)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("release_jar", type=Path)
+    parser.add_argument("local_asset_pack", type=Path)
+    parser.add_argument("--base-pack", type=Path)
+    args = parser.parse_args()
+    stage(args.release_jar, args.local_asset_pack, args.base_pack)

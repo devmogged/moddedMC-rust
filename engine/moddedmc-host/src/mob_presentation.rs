@@ -1,7 +1,7 @@
 //! Transient, public visual state for tracked registered mobs.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{LazyLock, Mutex},
 };
 
@@ -12,6 +12,19 @@ use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
 const REFRESH_TICKS: u64 = 20;
+const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
+const MAX_PACKET: usize = 32768;
+
+#[derive(PartialEq, serde::Serialize)]
+struct PartSample {
+    translation: [f32; 3],
+    rotation: [f32; 3],
+    scale: [f32; 3],
+    uv_scale: [f32; 2],
+    visible: bool,
+}
+
+type Parts = BTreeMap<String, PartSample>;
 
 #[derive(Default)]
 struct Presentation {
@@ -22,6 +35,7 @@ struct Presentation {
     pose: String,
     variant: String,
     overlay: String,
+    parts: Parts,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
 }
@@ -32,6 +46,7 @@ static ACTIVE: LazyLock<Mutex<Presentations>> = LazyLock::new(|| Mutex::new(Hash
 pub static TABLE: abi::MobPresentationV1 = abi::MobPresentationV1 {
     size: size_of::<abi::MobPresentationV1>(),
     set,
+    set_parts,
 };
 
 fn valid_name(name: &str) -> bool {
@@ -48,6 +63,7 @@ impl Presentation {
         }
         if self.entity != id || self.kind != kind {
             self.overlay.clear();
+            self.parts.clear();
         }
         self.entity = id;
         kind.clone_into(&mut self.kind);
@@ -68,7 +84,7 @@ impl Presentation {
     }
 
     fn payload(&self, uuid: Uuid, age: u64) -> Option<Vec<u8>> {
-        serde_json::to_vec(&serde_json::json!({
+        let mut value = serde_json::json!({
             "version": 1,
             "entity": self.entity,
             "uuid": uuid.to_string(),
@@ -78,9 +94,95 @@ impl Presentation {
             "overlay": self.overlay,
             "age": age.min(u64::from(u32::MAX)),
             "fallback": self.fallback.map(|(id, uuid)| (id, uuid.to_string())),
-        }))
-        .ok()
+        });
+        if !self.parts.is_empty() {
+            value["parts"] = serde_json::to_value(&self.parts).ok()?;
+        }
+        let bytes = serde_json::to_vec(&value).ok()?;
+        (bytes.len() <= MAX_PACKET).then_some(bytes)
     }
+}
+
+fn decode_parts(parts: &[abi::MobPartTransform]) -> Option<Parts> {
+    if parts.len() > MAX_PARTS {
+        return None;
+    }
+    let mut result = Parts::new();
+    for part in parts {
+        if part.name.len == 0 || part.name.len > 64 || part.name.ptr.is_null() {
+            return None;
+        }
+        // SAFETY: the caller lends each bounded name with the part slice.
+        let name = unsafe { part.name.str() };
+        if name.is_empty()
+            || !valid_name(name)
+            || part
+                .translation
+                .iter()
+                .chain(&part.rotation)
+                .any(|v| !v.is_finite() || v.abs() > 4096.0)
+            || part
+                .scale
+                .iter()
+                .chain(&part.uv_scale)
+                .any(|v| !v.is_finite() || !(0.0..=16.0).contains(v))
+        {
+            return None;
+        }
+        if result
+            .insert(
+                name.to_owned(),
+                PartSample {
+                    translation: part.translation,
+                    rotation: part.rotation,
+                    scale: part.scale,
+                    uv_scale: part.uv_scale,
+                    visible: part.visible,
+                },
+            )
+            .is_some()
+        {
+            return None;
+        }
+    }
+    Some(result)
+}
+
+unsafe extern "C" fn set_parts(
+    raw: WorldRef,
+    mob: EntityRef,
+    parts: *const abi::MobPartTransform,
+    count: usize,
+) -> bool {
+    if count > MAX_PARTS || (count != 0 && parts.is_null()) {
+        return false;
+    }
+    // SAFETY: the caller supplies valid borrowed world/entity handles and a readable part slice.
+    let (Some(world), Some(mob), parts) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(mob),
+            if count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(parts, count)
+            },
+        )
+    }) else {
+        return false;
+    };
+    let Some(parts) = decode_parts(parts) else {
+        return false;
+    };
+    with_presentation(world, mob, |state, id, kind| {
+        if state.entity != id || state.kind != kind {
+            state.update(id, kind, "", "");
+        }
+        if state.parts != parts {
+            state.parts = parts;
+            state.viewers.clear();
+        }
+    })
 }
 
 unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str) -> bool {
@@ -308,5 +410,60 @@ mod tests {
         assert_eq!(entry.overlay, "markings");
         entry.overlay(42, "example:animal", "");
         assert!(entry.overlay.is_empty());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn dynamic_parts_are_bounded_and_replayed_without_resetting_pose() {
+        let sample = abi::MobPartTransform {
+            name: Str::new(b"head"),
+            translation: [1.0, -3.0, 0.0],
+            rotation: [0.0, 0.5, 0.0],
+            scale: [1.0, 0.5, 2.0],
+            uv_scale: [2.0, 1.0],
+            visible: false,
+        };
+        assert!(decode_parts(&[sample, sample]).is_none());
+        for invalid in [
+            abi::MobPartTransform {
+                name: Str::EMPTY,
+                ..sample
+            },
+            abi::MobPartTransform {
+                translation: [f32::NAN; 3],
+                ..sample
+            },
+            abi::MobPartTransform {
+                rotation: [4097.0; 3],
+                ..sample
+            },
+            abi::MobPartTransform {
+                scale: [-1.0; 3],
+                ..sample
+            },
+        ] {
+            assert!(decode_parts(&[invalid]).is_none());
+        }
+        assert!(decode_parts(&[sample; MAX_PARTS + 1]).is_none());
+        let mut entry = Presentation::default();
+        entry.update(42, "example:animal", "idle", "adult");
+        entry.since = Some(10);
+        entry.parts = decode_parts(&[sample]).unwrap();
+        let uuid = Uuid::new_v4();
+        let packet: serde_json::Value =
+            serde_json::from_slice(&entry.payload(uuid, 6).unwrap()).unwrap();
+        assert_eq!(
+            packet["parts"]["head"]["translation"],
+            serde_json::json!([1.0, -3.0, 0.0])
+        );
+        assert_eq!(packet["parts"]["head"]["visible"], false);
+        assert_eq!(packet["age"], 6);
+        entry.update(42, "example:animal", "bite", "adult");
+        assert_eq!(entry.parts.len(), 1);
+        entry.update(43, "example:animal", "idle", "adult");
+        assert!(entry.parts.is_empty());
+        let packet: serde_json::Value =
+            serde_json::from_slice(&entry.payload(uuid, 0).unwrap()).unwrap();
+        assert!(packet.get("parts").is_none());
     }
 }

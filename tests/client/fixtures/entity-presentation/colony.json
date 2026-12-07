@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [32, 32],
+  "textures": [
+    "entity_presentation_probe:textures/entity/base.png",
+    "entity_presentation_probe:textures/entity/eyes.png",
+    "entity_presentation_probe:textures/entity/gel.png"
+  ],
+  "parts": [
+    {
+      "name": "head_one",
+      "pivot": [0, 16, 0],
+      "rotation": [0, 0, 0],
+      "cubes": [{"uv": [0, 0], "origin": [-3, -3, -3], "size": [6, 6, 6], "inflate": 0, "mirror": false}]
+    },
+    {
+      "name": "head_two",
+      "pivot": [0, 16, 0],
+      "rotation": [0, 0, 0],
+      "cubes": [{"uv": [0, 0], "origin": [-3, -3, -3], "size": [6, 6, 6], "inflate": 0, "mirror": false}]
+    },
+    {
+      "name": "eye_one",
+      "parent": "head_one",
+      "pivot": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "cubes": [
+        {"uv": [0, 0], "origin": [-2, -1, -3.25], "size": [1, 1, 0.5], "inflate": 0, "mirror": false},
+        {"uv": [0, 0], "origin": [1, -1, -3.25], "size": [1, 1, 0.5], "inflate": 0, "mirror": false}
+      ]
+    },
+    {
+      "name": "eye_two",
+      "parent": "head_two",
+      "pivot": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "cubes": [
+        {"uv": [0, 0], "origin": [-2, -1, -3.25], "size": [1, 1, 0.5], "inflate": 0, "mirror": false},
+        {"uv": [0, 0], "origin": [1, -1, -3.25], "size": [1, 1, 0.5], "inflate": 0, "mirror": false}
+      ]
+    },
+    {
+      "name": "gel",
+      "pivot": [0, 16, 0],
+      "rotation": [0, 0, 0],
+      "cubes": [{"uv": [0, 0], "origin": [-6, -6, -6], "size": [12, 12, 12], "inflate": 0, "mirror": false}]
+    }
+  ],
+  "keyframes": {},
+  "hidden": ["head_two"],
+  "base_parts": ["head_one", "head_two"],
+  "materials": {
+    "eyes": {"mode": "emissive", "texture": "entity_presentation_probe:textures/entity/eyes.png", "parts": ["eye_one", "eye_two"]},
+    "gel": {"mode": "translucent", "texture": "entity_presentation_probe:textures/entity/gel.png", "parts": ["gel"], "uv_scale_part": "gel"}
+  }
+}

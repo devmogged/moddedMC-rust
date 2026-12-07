@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "jvm_stats", "log_tail", "shutdown");
@@ -1318,6 +1318,17 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "disconnect" -> { disconnect(); yield state(); }
             case "wait_resource_pack" -> waitResourcePack(r);
+            case "reload_resources" -> {
+                requireConnected();
+                var reload = ctx.computeOnClient(Minecraft::reloadResourcePacks);
+                while (!reload.isDone()) {
+                    checkActive(r);
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Resource reload did not finish");
+                    tick();
+                }
+                reload.join();
+                yield waitResourcePack(r);
+            }
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);

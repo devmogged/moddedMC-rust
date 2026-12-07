@@ -8,6 +8,10 @@ cmd forceload add 1024 1024 1039 1039
 await-cmd 30 Test passed && execute if loaded 1024 104 1024
 cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
 cmd fill 1024 105 1024 1039 119 1039 minecraft:air
+# Keep the randomly flying colony inside the loaded chunk throughout the test.
+# Otherwise a single mob crossing a chunk/selector boundary can look like a merge.
+cmd fill 1024 105 1024 1039 119 1039 minecraft:stone hollow
+cmd fill 1025 106 1025 1038 118 1038 minecraft:air
 cmd setblock 1026 111 1026 minecraft:dispenser[facing=east]
 cmd setblock 1038 111 1026 minecraft:dispenser[facing=west]
 cmd item replace block 1026 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
@@ -27,7 +31,7 @@ cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferr
 cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}},attributes:[{id:"minecraft:max_health",base:20d}]}] run scoreboard players add #expected colony_hp 20
 await-cmd 10 Test passed && execute if score #expected colony_hp matches 20..40
 cmd tick unfreeze
-await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=14,z=1024,dz=6]
+await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
 # The merge animation updates health only after its final tick. Advance a
 # bounded number of ticks before reading the resulting colony attributes.
 cmd tick freeze
