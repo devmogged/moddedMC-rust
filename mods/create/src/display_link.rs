@@ -388,6 +388,9 @@ fn offset(fields: &Compound) -> Option<[i32; 3]> {
     within(offset).then_some(offset)
 }
 fn target_lines(world: World<'_>, states: &StateIds, pos: Pos) -> Option<i32> {
+    if crate::signal_displays::target(world, pos).is_some() {
+        return Some(2);
+    }
     if states.nixies.contains_key(&read(world, pos)) {
         return Some(1);
     }
@@ -445,6 +448,14 @@ fn literal_component(
         }
         _ => {}
     }
+}
+
+fn signal_text_aspect(raw: &str) -> moddedmc_api::services::create_tracks::SignalAspect {
+    let mut text = String::new();
+    if let Ok(value) = serde_json::from_str(raw) {
+        literal_component(&value, &mut text, &mut 8, 0);
+    }
+    crate::signal_displays::parse(&text)
 }
 
 fn set_sign_line(fields: &mut Compound, line: usize, raw: &str) -> bool {
@@ -580,6 +591,9 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
         return Some("create:gauge_status");
     }
     let block_id = desc.split('[').next()?;
+    if block_id == crate::trains::signal::ID && crate::signal_displays::enabled() {
+        return Some(crate::trains::signal::ID);
+    }
     EXTERNAL_SOURCES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -660,6 +674,9 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
         _ => &[],
     };
     let mut choices = static_choices.to_vec();
+    if source == crate::trains::signal::ID {
+        choices.extend(crate::signal_displays::sources());
+    }
     choices.extend(
         EXTERNAL_SOURCES
             .lock()
@@ -1020,7 +1037,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:kinetic_stress"
             | "create:time_of_day"
             | "create:stop_watch"
-    ) || id == "create:nixie_tube" && !nixie_target
+    ) || (id == "create:nixie_tube" || crate::signal_displays::source(id)) && !nixie_target
 }
 
 fn configured_label(fields: &Compound, primary: &str, nixie_target: bool) -> Option<String> {
@@ -1130,7 +1147,9 @@ fn external_board_layout(flags: u32) -> crate::display_board::SingleLayout {
 }
 
 fn progress_width(world: World<'_>, states: &StateIds, dest: Pos) -> (usize, (usize, usize)) {
-    if let Some(width) = crate::nixie_tube::target_width(world, states, dest) {
+    if crate::signal_displays::target(world, dest).is_some() {
+        (2, (1, 1))
+    } else if let Some(width) = crate::nixie_tube::target_width(world, states, dest) {
         (width, (1, 1))
     } else if let Some(width) = crate::display_board::target_width(world, states, dest) {
         (width, (7, 9))
@@ -1343,6 +1362,17 @@ fn source_text(
     if !source_choices(primary).iter().any(|choice| choice.0 == id) {
         return None;
     }
+    let signal_target = crate::signal_displays::target(world, dest).is_some();
+    if primary == crate::trains::signal::ID && crate::signal_displays::source(id) {
+        let aspect = kinetics.signal_updates.aspect_at(pos);
+        let name = crate::signal_displays::name(aspect);
+        if signal_target || states.nixies.contains_key(&read(world, dest)) {
+            return serde_json::to_string(name).ok();
+        }
+        let namespace = id.split_once(':')?.0;
+        let raw = serde_json::json!({"translate": format!("{namespace}.display_source.signal.{}", name.to_ascii_lowercase())}).to_string();
+        return prepend_label(raw, label(source));
+    }
     let mode = match source.get("Mode") {
         Some(Value::Int(mode)) => *mode,
         _ => 0,
@@ -1391,7 +1421,7 @@ fn source_text(
         }
         "create:nixie_tube" => prepend_label(
             crate::nixie_tube::source_text(world, pos)?,
-            if states.nixies.contains_key(&read(world, dest)) {
+            if signal_target || states.nixies.contains_key(&read(world, dest)) {
                 ""
             } else {
                 label(source)
@@ -1574,6 +1604,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         player.action_bar("No supported Display Target");
         return Some(BlockUseResult::Success);
     };
+    let signal_target = crate::signal_displays::target(ctx.world, dest).is_some();
     let Some(source) = source_id(ctx.world, states, shift(ctx.position, link.facing ^ 1)) else {
         player.action_bar("No supported Display Source");
         return Some(BlockUseResult::Success);
@@ -1608,12 +1639,23 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                     .iter()
                     .enumerate()
                     .map(move |(choice, (_, _, name))| MenuButton {
-                        label: if line == 0 {
+                        label: if signal_target {
+                            format!("{name} - {}", if line == 0 { "Normal" } else { "Distant" })
+                        } else if line == 0 {
                             (*name).into()
                         } else {
                             format!("{name} - Line {}", line + 1)
                         },
-                        tooltip: format!("Write to line {}", line + 1),
+                        tooltip: if signal_target {
+                            if line == 0 {
+                                "Normal signal"
+                            } else {
+                                "Distant signal"
+                            }
+                            .into()
+                        } else {
+                            format!("Write to line {}", line + 1)
+                        },
                         action: format!("{PREFIX}{nonce}/{line}/{choice}"),
                     })
             })
@@ -1621,7 +1663,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                 configured_label(
                     &fields,
                     source,
-                    states.nixies.contains_key(&read(ctx.world, dest)),
+                    signal_target || states.nixies.contains_key(&read(ctx.world, dest)),
                 )
                 .map(|_| MenuButton {
                     label: "Edit Label".into(),
@@ -1757,7 +1799,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(lines) = target_lines(world, states, dest) else {
             return;
         };
-        let nixie_target = states.nixies.contains_key(&read(world, dest));
+        let nixie_target = states.nixies.contains_key(&read(world, dest))
+            || crate::signal_displays::target(world, dest).is_some();
         let (line, choice) = match action {
             ConfigAction::Select(line, choice) if (0..lines).contains(&line) => (line, choice),
             ConfigAction::Edit => {
@@ -2107,6 +2150,11 @@ impl Active {
             };
             let id = id.clone();
             let source_pos = shift(pos, link.facing ^ 1);
+            let direct_signal = crate::signal_displays::source(&id)
+                && source_id(world, states, source_pos) == Some(crate::trains::signal::ID);
+            if direct_signal {
+                self.links.insert(pos, time.saturating_add(40));
+            }
             if id == "create:stop_watch" {
                 self.links.insert(pos, time.saturating_add(20));
                 let Some(Value::Compound(source)) = fields.get_mut("Source") else {
@@ -2156,6 +2204,21 @@ impl Active {
                 Some(Value::Int(line)) => *line,
                 _ => 0,
             };
+            let signal_target = crate::signal_displays::target(world, dest);
+            if let Some(receiver) = signal_target
+                && direct_signal
+            {
+                receiver.refresh(
+                    world,
+                    source_pos,
+                    dest,
+                    time,
+                    kinetics.signal_updates.aspect_at(source_pos),
+                    true,
+                    line,
+                );
+                continue;
+            }
             let mode = match source.get("Mode") {
                 Some(Value::Int(mode)) => *mode,
                 _ => 0,
@@ -2233,6 +2296,15 @@ impl Active {
                     (rows, false)
                 };
                 let empty = "\"\"";
+                if let Some(receiver) = signal_target {
+                    let aspect = rows
+                        .first()
+                        .map_or(crate::signal_displays::parse(""), |text| {
+                            signal_text_aspect(text)
+                        });
+                    receiver.refresh(world, source_pos, dest, time, aspect, false, line);
+                    continue;
+                }
                 crate::nixie_tube::display_from_link(
                     world,
                     states,
@@ -2322,6 +2394,18 @@ impl Active {
                 }
                 continue;
             };
+            if let Some(receiver) = signal_target {
+                receiver.refresh(
+                    world,
+                    source_pos,
+                    dest,
+                    time,
+                    signal_text_aspect(&text),
+                    false,
+                    line,
+                );
+                continue;
+            }
             crate::nixie_tube::display_from_link(world, states, dest, &text);
             if crate::display_board::target_width(world, states, dest).is_some() {
                 let board_label = if allows_label(&id, false)

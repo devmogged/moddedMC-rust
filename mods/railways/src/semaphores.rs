@@ -5,10 +5,10 @@ use std::{
 };
 
 use moddedmc_api::{
-    Pos,
+    Pos, RegistrationError, Registry,
     content::{self, Content, ContentEvent, Placement, World},
     interaction::{BlockUseResult, UseBlock},
-    services::create_tracks::SignalAspect,
+    services::{self, create_signal_displays, create_tracks::SignalAspect},
     stacks::{self, Displays, ItemDisplay},
     tags::{self, Tags},
 };
@@ -107,10 +107,83 @@ struct Connection {
 struct Semaphore {
     search_up: bool,
     connection: Option<Connection>,
+    override_signal: Option<RemoteSignal>,
     clear: bool,
     progress: f32,
     arm: Display,
     lamp: Display,
+}
+
+#[derive(Clone, Copy)]
+struct RemoteSignal {
+    signal: Option<Pos>,
+    aspect: SignalAspect,
+    distant: bool,
+    expires: u64,
+}
+
+type RemoteSignals = HashMap<(usize, Pos), RemoteSignal>;
+static REMOTE_SIGNALS: Mutex<Option<RemoteSignals>> = Mutex::new(None);
+
+pub(super) fn register_signal_display(
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    create_signal_displays::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(
+            registry,
+            ID,
+            "railways:track_signal_source",
+            "Train Signal",
+            receive_signal,
+        )
+}
+
+unsafe extern "C" fn receive_signal(raw: *const create_signal_displays::Context) -> bool {
+    std::panic::catch_unwind(|| {
+        // SAFETY: the provider lends a live context for this synchronous callback.
+        let Some(ctx) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        if ctx.size < std::mem::size_of::<create_signal_displays::Context>() || ctx.lifetime == 0 {
+            return false;
+        }
+        // SAFETY: the context contains a world borrowed for this callback only.
+        unsafe {
+            services::with_borrowed_world(ctx.world, |world| {
+                let Ok(content) = content::require() else {
+                    return false;
+                };
+                if state_at(world, ctx.target)
+                    .and_then(|state| mount(content, state))
+                    .is_none()
+                {
+                    return false;
+                }
+                let aspect = match ctx.aspect {
+                    1 => SignalAspect::Red,
+                    2 => SignalAspect::Yellow,
+                    3 => SignalAspect::Green,
+                    _ => SignalAspect::Invalid,
+                };
+                let mut pending = REMOTE_SIGNALS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                pending.get_or_insert_with(HashMap::new).insert(
+                    (world.id(), ctx.target),
+                    RemoteSignal {
+                        signal: ctx.direct.then_some(ctx.source),
+                        aspect,
+                        distant: ctx.distant,
+                        expires: ctx.tick.saturating_add(u64::from(ctx.lifetime)),
+                    },
+                );
+                true
+            })
+        }
+        .unwrap_or(false)
+    })
+    .unwrap_or(false)
 }
 
 #[derive(Default)]
@@ -318,7 +391,16 @@ impl Semaphore {
     ) {
         let (api, cached_directions) = runtime;
         let Ok(tags) = tags::require() else { return };
-        if time.is_multiple_of(LAZY_TICK) || self.connection.is_none() {
+        if self
+            .override_signal
+            .is_some_and(|signal| time >= signal.expires)
+        {
+            self.override_signal = None;
+            self.connection = None;
+        }
+        if self.override_signal.is_none()
+            && (time.is_multiple_of(LAZY_TICK) || self.connection.is_none())
+        {
             for direction in [self.search_up, !self.search_up] {
                 self.connection = find_signal(
                     world,
@@ -335,13 +417,28 @@ impl Semaphore {
                 }
             }
         }
-        let distant = self.connection.is_some_and(|link| link.distant);
-        let aspect = self
-            .connection
-            .zip(super::TRACKS.get())
-            .map_or(SignalAspect::Invalid, |(link, tracks)| {
-                tracks.signal_aspect(world, link.signal)
-            });
+        let (distant, aspect) = if let Some(remote) = self.override_signal.as_mut() {
+            if let Some(signal) = remote.signal
+                && let Some(tracks) = super::TRACKS.get()
+                && state_at(world, signal).is_some_and(|state| {
+                    content
+                        .describe_state(state)
+                        .is_some_and(|desc| desc.split('[').next() == Some(SIGNAL))
+                })
+            {
+                remote.aspect = tracks.signal_aspect(world, signal);
+            }
+            (remote.distant, remote.aspect)
+        } else {
+            (
+                self.connection.is_some_and(|link| link.distant),
+                self.connection
+                    .zip(super::TRACKS.get())
+                    .map_or(SignalAspect::Invalid, |(link, tracks)| {
+                        tracks.signal_aspect(world, link.signal)
+                    }),
+            )
+        };
         let clear = aspect == SignalAspect::Green || (aspect == SignalAspect::Yellow && !distant);
         if clear != self.clear {
             self.progress = f32::from(self.clear);
@@ -427,6 +524,23 @@ pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
             semaphore.arm.remove(world, displays);
             semaphore.lamp.remove(world, displays);
         }
+    }
+    if let Some(pending) = REMOTE_SIGNALS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+    {
+        pending.retain(|&(id, position), remote| {
+            if id != world.id() {
+                return remote.expires > time;
+            }
+            if remote.expires > time
+                && let Some(semaphore) = semaphores.get_mut(&position)
+            {
+                semaphore.override_signal = Some(*remote);
+            }
+            false
+        });
     }
     let directions = semaphores
         .iter()
