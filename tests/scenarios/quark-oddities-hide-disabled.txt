@@ -1,0 +1,13 @@
+# Run without the add-on or with config/quark/backpack.json {"enableRavagerHide":false}.
+mods target/mods/quark.mmc
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd setblock 132 150 131 quark:bonded_ravager_hide
+await 5 Unknown block type 'quark:bonded_ravager_hide'
+cmd setblock 132 150 131 quark:tiny_potato
+await 5 Unknown block type 'quark:tiny_potato'
+reject registered content block quark:bonded_ravager_hide
+reject registered content block quark:tiny_potato
+reject quark failed to register
+stop

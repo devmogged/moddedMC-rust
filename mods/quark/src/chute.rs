@@ -15,7 +15,7 @@ use moddedmc_api::{
 
 use crate::{CONTENT, IDENTITY, module_enabled};
 
-const ID: &str = "quark:chute";
+pub(crate) const ID: &str = "quark:chute";
 const ENABLED: &str = "quark:chute[enabled=true]";
 const DISABLED: &str = "quark:chute[enabled=false]";
 const SHAPE: [CollisionBox; 3] = [
@@ -102,10 +102,11 @@ pub(crate) fn register(
     }
     block_ticks::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register::<Chute>(reg, ID)?;
-    item_input::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register(reg, &[ID], receive)
+        .register::<Chute>(reg, ID)
+}
+
+pub(crate) fn active() -> bool {
+    STACKS.get().is_some()
 }
 
 struct Chute;
@@ -128,7 +129,7 @@ impl ScheduledBlock for Chute {
     }
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+pub(crate) fn receive(offer: Offer<'_>) -> u32 {
     let (Some(content), Some(stacks)) = (CONTENT.get(), STACKS.get()) else {
         return 0;
     };

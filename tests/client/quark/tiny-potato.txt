@@ -1,0 +1,103 @@
+# Supply release assets; opt into Oddities in the isolated server.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+cmd setblock 2 150 0 quark:tiny_potato[facing=west,waterlogged=false]
+cmd data merge block 2 150 0 {name:"Bob"}
+cmd setblock 3 150 0 quark:tiny_potato[facing=south,waterlogged=false]
+cmd data merge block 3 150 0 {angery:1b}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/default","count":1}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1}
+client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/angry","count":1}
+cmd data merge block 2 150 0 {name:"Shiny Blank Bob"}
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1}
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Shiny Blank Bob"]
+tick 5
+client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"gui","expected":"quark:moddedmc/parts/tiny_potato/bob","different":"quark:moddedmc/parts/tiny_potato/default"}
+client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"firstperson_righthand","expected":"quark:moddedmc/parts/tiny_potato/bob","different":"quark:moddedmc/parts/tiny_potato/default"}
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_data={"quark:is_angry":1b}]
+tick 5
+client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"gui","expected":"quark:moddedmc/parts/tiny_potato/fallback/angry","different":"quark:moddedmc/parts/tiny_potato/default"}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Angry Potato"}
+client close_screen
+client look_at {"pos":[2.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client assert_world_text {"text":"Shiny Blank Bob","visible":true}
+client screenshot {"name":"tiny-potato-targeted-name"}
+cmd data merge block 2 150 0 {name:"Soaryn"}
+tick 5
+client assert_world_text {"text":"Soaryn","visible":true}
+client assert_world_text {"text":"(soon)","visible":true}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":0}
+client screenshot {"name":"tiny-potato-soaryn-subtitle"}
+cmd data merge block 2 150 0 {name:"Shiny Red Bob"}
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Shiny Blue Bob"]
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1,"glint_texture":"quark:textures/glint/enchanted_item_glint_red.png"}
+client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"gui","expected":"quark:moddedmc/parts/tiny_potato/bob","different":"quark:moddedmc/parts/tiny_potato/default","glint_texture":"quark:textures/glint/enchanted_item_glint_blue.png"}
+client screenshot {"name":"tiny-potato-red-body-blue-item"}
+cmd data merge block 2 150 0 {name:"Shiny Rainbow Bob"}
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1,"glint_texture":"quark:textures/glint/enchanted_item_glint_rainbow.png"}
+client screenshot {"name":"tiny-potato-rainbow-body"}
+cmd data merge block 2 150 0 {name:"Shiny Blank Bob"}
+client look_at {"pos":[0.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client assert_world_text {"text":"Shiny Blank Bob","visible":false}
+client screenshot {"name":"tiny-potato-name-off-target"}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
+client look_at {"pos":[0.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client assert_particle {"id":"minecraft:heart","since_tick":0}
+cmd clear TestClient minecraft:diamond 0
+expect Found 2 matching item\(s\)
+client screenshot {"name":"tiny-potato-with-diamond"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/default","count":1}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":1}
+client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/parts/tiny_potato/fallback/angry","count":1}
+client screenshot {"name":"tiny-potato-with-diamond-restart"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[0.5,150.18,0.39]}
+client-step 16 use {"ticks":1}
+cmd clear TestClient minecraft:diamond 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Bob"]
+client look_at {"pos":[0.5,150.18,0.39]}
+client-step 16 use {"ticks":1}
+client screenshot {"name":"tiny-potato-child-action-bar"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 16 use {"ticks":1}
+cmd clear TestClient quark:tiny_potato 0
+expect Found 1 matching item
+cmd setblock 2 150 0 minecraft:air
+tick 5
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":0}
+client assert_no_render_errors
+client disconnect
+stop

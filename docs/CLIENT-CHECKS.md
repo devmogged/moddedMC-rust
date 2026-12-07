@@ -299,7 +299,14 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Damage, per-hand selection and entity collision parity remain pending.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
-  and spawn-egg behavior remain pending.
+  and spawn-egg behavior on destruction remain pending. Sneak-opening
+  [real-client scenario](../tests/client/create-logistics-package-eggs.txt)
+  passes 70/70 on the earlier candidate: one pig, rejected zombie spawn,
+  exact retained items, two pop sounds, ten particles of each exact package
+  model/sprite and restart. Three inspected screenshots show the pig and
+  retained eggs and diamonds. Isolated opening slice also passes 70/70 on
+  the same strict fixture with all three captures inspected; exact-archive
+  headless fresh/restart scenario passed after correcting staging (#2533).
 
 - **[review]** Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with

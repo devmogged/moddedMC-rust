@@ -1,0 +1,156 @@
+# Shared pack item presentation regression (#2471). Requires Lootr, Recruits and Siege Weapons.
+# Run with the combined pack to detect cross-mod resource reload errors as well as blank icons.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack {"timeout_ms":120000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with lootr:chest
+cmd clear TestClient lootr:chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.1 with lootr:trapped_chest
+cmd clear TestClient lootr:trapped_chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.2 with lootr:copper_chest
+cmd clear TestClient lootr:copper_chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.3 with lootr:exposed_copper_chest
+cmd clear TestClient lootr:exposed_copper_chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.4 with lootr:weathered_copper_chest
+cmd clear TestClient lootr:weathered_copper_chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.5 with lootr:oxidized_copper_chest
+cmd clear TestClient lootr:oxidized_copper_chest 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.6 with lootr:barrel
+cmd clear TestClient lootr:barrel 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.7 with lootr:suspicious_sand
+cmd clear TestClient lootr:suspicious_sand 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.8 with siegeweapons:siege_table_block
+cmd clear TestClient siegeweapons:siege_table_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.0 with siegeweapons:cobble_shot
+cmd clear TestClient siegeweapons:cobble_shot 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.1 with siegeweapons:cobble_cluster_item
+cmd clear TestClient siegeweapons:cobble_cluster_item 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.2 with siegeweapons:explosion_pot_item
+cmd clear TestClient siegeweapons:explosion_pot_item 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.3 with recruits:bowman_block
+cmd clear TestClient recruits:bowman_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.4 with recruits:crossbowman_block
+cmd clear TestClient recruits:crossbowman_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.5 with recruits:horseman_block
+cmd clear TestClient recruits:horseman_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.6 with recruits:nomad_block
+cmd clear TestClient recruits:nomad_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.7 with recruits:recruit_block
+cmd clear TestClient recruits:recruit_block 0
+expect Found 1 matching item
+cmd item replace entity TestClient inventory.8 with recruits:recruit_shield_block
+cmd clear TestClient recruits:recruit_shield_block 0
+expect Found 1 matching item
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client screenshot {"name":"survival-pack-item-icons"}
+client assert_no_render_errors
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"timeout_ms":120000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+cmd clear TestClient lootr:chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:trapped_chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:copper_chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:exposed_copper_chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:weathered_copper_chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:oxidized_copper_chest 0
+expect Found 1 matching item
+cmd clear TestClient lootr:barrel 0
+expect Found 1 matching item
+cmd clear TestClient lootr:suspicious_sand 0
+expect Found 1 matching item
+cmd clear TestClient siegeweapons:siege_table_block 0
+expect Found 1 matching item
+cmd clear TestClient siegeweapons:cobble_shot 0
+expect Found 1 matching item
+cmd clear TestClient siegeweapons:cobble_cluster_item 0
+expect Found 1 matching item
+cmd clear TestClient siegeweapons:explosion_pot_item 0
+expect Found 1 matching item
+cmd clear TestClient recruits:bowman_block 0
+expect Found 1 matching item
+cmd clear TestClient recruits:crossbowman_block 0
+expect Found 1 matching item
+cmd clear TestClient recruits:horseman_block 0
+expect Found 1 matching item
+cmd clear TestClient recruits:nomad_block 0
+expect Found 1 matching item
+cmd clear TestClient recruits:recruit_block 0
+expect Found 1 matching item
+cmd clear TestClient recruits:recruit_shield_block 0
+expect Found 1 matching item
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/count","equals":1}
+client assert_result {"pointer":"/slots/12/count","equals":1}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/15/count","equals":1}
+client assert_result {"pointer":"/slots/16/count","equals":1}
+client assert_result {"pointer":"/slots/17/count","equals":1}
+client screenshot {"name":"survival-pack-item-icons-reconnected"}
+client assert_no_render_errors
+stop

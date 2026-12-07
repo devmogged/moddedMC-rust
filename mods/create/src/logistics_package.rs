@@ -2,16 +2,19 @@
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    entities::ENTITY_SNEAKING,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::World,
+    effects::SOUND_BLOCKS,
+    entities::{ENTITY_SNEAKING, Entity, EntityView},
     interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
     items::{self, Item, ItemDefaults},
+    mobs::{self, SpawnEggs},
 };
 use std::sync::OnceLock;
 
 use crate::{
     ITEMS, STACKS,
-    belt_inventory::{count, next_int},
+    belt_inventory::{count, next_int, with_count},
     filtering::{compound, same_item, settings, settings_mut},
     processing_recipes::item_id,
 };
@@ -38,9 +41,13 @@ const STYLES: [&str; 14] = [
     "rare_vector_package",
 ];
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static SPAWN_EGGS: OnceLock<SpawnEggs> = OnceLock::new();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = DEFAULTS.set(items::require_defaults()?);
+    let spawn_eggs = mobs::require_spawn_eggs()?;
+    spawn_eggs.require_spawn()?;
+    let _ = SPAWN_EGGS.set(spawn_eggs);
     Ok(())
 }
 
@@ -249,14 +256,19 @@ pub(crate) fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     {
         return crate::logistics_package_entity::charge_use(context);
     }
-    let Some(payload) = context.stack.read().and_then(|bytes| open_payload(&bytes)) else {
+    let Some(bytes) = context.stack.read() else {
+        return ItemUseResult::Pass;
+    };
+    let Some(payload) = open_payload(&bytes) else {
+        return ItemUseResult::Pass;
+    };
+    let Some(player) = context.player else {
         return ItemUseResult::Pass;
     };
     context.stack.shrink(1);
-    for stack in payload {
-        // The host's give callback inserts or drops the stack for a live player.
-        let _ = context.give(&stack);
-    }
+    unpack_payload(payload, &bytes, context.world, player, |stack| {
+        context.give(stack)
+    });
     ItemUseResult::Handled
 }
 
@@ -264,13 +276,10 @@ pub(super) fn open_payload(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
     let item: Value = fastnbt::from_bytes(bytes).ok()?;
     let stacks = STACKS.get()?;
     // Reject the entire box before consuming it if any payload cannot be read
-    // by the host. Spawn eggs need the entity-spawn path before they can open.
+    // by the host. Spawn eggs are handled through the server spawn interface.
     contents(&item)?
         .into_iter()
         .map(|stack| {
-            if item_id(stack)?.ends_with("_spawn_egg") {
-                return None;
-            }
             let bytes = fastnbt::to_bytes(stack).ok()?;
             let info = stacks.info(&bytes)?;
             (info.count > 0 && info.count <= info.max_count).then_some(bytes)
@@ -278,14 +287,109 @@ pub(super) fn open_payload(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
         .collect()
 }
 
+fn unpack_payload(
+    payload: Vec<Vec<u8>>,
+    package: &[u8],
+    world: World<'_>,
+    player: Entity<'_>,
+    mut give: impl FnMut(&[u8]) -> bool,
+) {
+    let view = player.view();
+    let spawn_position = view.map(package_spawn_position);
+    if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), view) {
+        let position = view.position.map(|coordinate| coordinate.floor() + 0.5);
+        let _ = effects.play_sound(
+            world,
+            position,
+            "create:package_pop",
+            SOUND_BLOCKS,
+            1.0,
+            1.0,
+        );
+
+        let yaw = f64::from(view.yaw).to_radians();
+        let pitch = f64::from(view.pitch).to_radians();
+        let horizontal = pitch.cos();
+        let look = [
+            -yaw.sin() * horizontal,
+            -pitch.sin(),
+            yaw.cos() * horizontal,
+        ];
+        let particle_position = [
+            view.position[0] + look[0] * 0.5,
+            view.position[1] + 0.5 + look[1] * 0.5,
+            view.position[2] + look[2] * 0.5,
+        ];
+        let _ = effects.item_stack_particles(
+            world,
+            package,
+            particle_position,
+            [0.125; 3],
+            4.0,
+            10,
+            None,
+        );
+    }
+
+    for bytes in payload {
+        let item = fastnbt::from_bytes::<Value>(&bytes).ok();
+        let remainder = item.as_ref().and_then(|item| {
+            let count = count(item);
+            (count > 1)
+                .then(|| fastnbt::to_bytes(&with_count(item, count - 1)).ok())
+                .flatten()
+        });
+        let spawned = spawn_position.is_some_and(|position| {
+            SPAWN_EGGS
+                .get()
+                .is_some_and(|eggs| eggs.spawn(world, position, &bytes))
+        });
+        if spawned {
+            if let Some(remainder) = remainder {
+                let _ = give(&remainder);
+            }
+            continue;
+        }
+        // The host's give callback inserts the stack or drops it for a live player.
+        let _ = give(&bytes);
+    }
+}
+
+fn package_spawn_position(view: EntityView) -> Pos {
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let horizontal = pitch.cos();
+    let mut x = -yaw.sin() * horizontal;
+    let mut z = yaw.cos() * horizontal;
+    let length = (x * x + z * z).sqrt();
+    if length < 1.0e-4 {
+        x = 0.0;
+        z = 0.0;
+    } else {
+        x /= length;
+        z /= length;
+    }
+    Pos {
+        x: (view.position[0] + x).floor() as i32,
+        y: view.position[1].floor() as i32,
+        z: (view.position[2] + z).floor() as i32,
+    }
+}
+
 pub(super) fn open_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    let Some(payload) = context.stack.read().and_then(|bytes| open_payload(&bytes)) else {
+    let Some(bytes) = context.stack.read() else {
+        return UseResult::Fail;
+    };
+    let Some(payload) = open_payload(&bytes) else {
+        return UseResult::Fail;
+    };
+    let Some(player) = context.player else {
         return UseResult::Fail;
     };
     context.stack.shrink(1);
-    for stack in payload {
-        let _ = context.give(&stack);
-    }
+    unpack_payload(payload, &bytes, context.world, player, |stack| {
+        context.give(stack)
+    });
     UseResult::Success
 }
 
@@ -293,6 +397,37 @@ pub(super) fn open_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 mod tests {
     use super::*;
     use crate::filtering::settings_mut;
+
+    #[test]
+    fn package_spawn_position_uses_horizontal_look_and_vertical_zero_vector() {
+        let view = EntityView {
+            position: [10.5, 64.0, 20.5],
+            yaw: 0.0,
+            pitch: 0.0,
+            ..EntityView::default()
+        };
+        assert_eq!(
+            package_spawn_position(view),
+            Pos {
+                x: 10,
+                y: 64,
+                z: 21
+            }
+        );
+
+        let vertical = EntityView {
+            pitch: 90.0,
+            ..view
+        };
+        assert_eq!(
+            package_spawn_position(vertical),
+            Pos {
+                x: 10,
+                y: 64,
+                z: 20
+            }
+        );
+    }
 
     #[test]
     fn all_release_styles_and_no_impostors() {

@@ -360,6 +360,7 @@ impl Mod for Create {
         effects.require_entity_sound()?;
         effects.require_entity_audio()?;
         effects.require_block_explosion()?;
+        effects.require_item_stack_particles()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
