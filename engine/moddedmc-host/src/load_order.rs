@@ -1,6 +1,11 @@
 //! Deterministic native mod ordering using optional mod.json dependencies.
 
-use std::{collections::HashSet, fs, io::Read, path::PathBuf};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{BufReader, Read},
+    path::PathBuf,
+};
 
 pub struct Candidate {
     pub path: PathBuf,
@@ -16,7 +21,7 @@ pub fn inspect(path: PathBuf) -> Result<Candidate, String> {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("mmc"))
     {
         let file = fs::File::open(&path).map_err(|e| e.to_string())?;
-        let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        let mut zip = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
         let mut text = String::new();
         zip.by_name("mod.json")
             .map_err(|_| "missing mod.json".to_string())?
