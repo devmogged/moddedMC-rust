@@ -414,8 +414,8 @@ static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
 unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed for this call.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    if !staging.content_items.iter().any(|entry| entry.id == item)
-        && !(matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item))
+    if !(staging.content_items.iter().any(|entry| entry.id == item)
+        || matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item))
     {
         return code::INVALID_DEFINITION;
     }
