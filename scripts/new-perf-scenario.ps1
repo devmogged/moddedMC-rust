@@ -139,8 +139,8 @@ if ($Workload -like 'create-*') {
     $lines.Add('measure 60')
     if ($Workload -eq 'tnt') {
         $lines.Add('await-cmd 10 Test passed && execute unless entity @e[type=minecraft:tnt,tag=perf_load]')
-    } elseif ($Workload -eq 'mobs') {
-        $lines.Add("await-cmd 10 count: $Count\b && execute if entity @e[type=minecraft:cow,tag=perf_load]")
+    } elseif ($Workload -in 'items', 'mobs') {
+        $lines.Add("await-cmd 10 count: $Count\b && execute if entity @e[type=minecraft:$type,tag=perf_load]")
     }
 }
 $lines.Add('stop')
