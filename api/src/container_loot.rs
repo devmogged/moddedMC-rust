@@ -66,7 +66,9 @@ unsafe extern "C" fn supply_entity_pools(
             weapon_nbt: unsafe { context.weapon_nbt.bytes() },
             fortune: context.fortune,
         };
-        for pool in callback(unsafe { table.str() }, context) {
+        // SAFETY: the host lends the table identifier until this callback returns.
+        let table = unsafe { table.str() };
+        for pool in callback(table, context) {
             // SAFETY: the item and sink are live for this synchronous call.
             unsafe {
                 (out.put)(
