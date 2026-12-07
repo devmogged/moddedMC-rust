@@ -13,10 +13,18 @@ cmd fill -6 149 -6 6 149 6 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_ferrouslime
+client assert_item_context {"slot":"hand","item":"alexscaves:spawn_egg_ferrouslime","context":"gui","expected":"alexscaves:spawn_egg_ferrouslime","different":"minecraft:pig_spawn_egg"}
+client screenshot {"name":"ferrouslime-spawn-egg"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
 cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1516],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
 client-step 10 wait_ticks {"ticks":10}
 cmd attribute 00000000-0000-0000-0000-0000000005ec minecraft:scale base set 1.2
 client-step 5 wait_ticks {"ticks":5}
+cmd data get entity 00000000-0000-0000-0000-0000000005ec data.moddedmc.mob
+expect following entity data: "alexscaves:ferrouslime"$
+cmd attribute 00000000-0000-0000-0000-0000000005ec minecraft:scale base get
+expect Scale for entity .* is 1\.2$
 client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"pickable":true},"ranges":{"width":[1.019,1.021],"height":[1.019,1.021]}}
 client screenshot {"name":"ferrouslime-carrier-bounds","hide_hud":true,"show_hitboxes":true}
 client disconnect
@@ -24,6 +32,10 @@ restart
 client reconnect
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
 client wait_chunks
+cmd data get entity 00000000-0000-0000-0000-0000000005ec data.moddedmc.mob
+expect following entity data: "alexscaves:ferrouslime"$
+cmd attribute 00000000-0000-0000-0000-0000000005ec minecraft:scale base get
+expect Scale for entity .* is 1\.2$
 client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"pickable":true},"ranges":{"width":[1.019,1.021],"height":[1.019,1.021]}}
 client screenshot {"name":"ferrouslime-carrier-restart","hide_hud":true,"show_hitboxes":true}
 client assert_no_render_errors
