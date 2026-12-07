@@ -13,12 +13,25 @@ class ScreenPresentationTest {
         var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60, null);
         var points = JsonParser.parseString("[[-29999999,-29999999],[0,0],[29999999,29999999]]");
         assertEquals(List.of(
-                new StandalonePackScreen.PlotPoint(26, 6),
-                new StandalonePackScreen.PlotPoint(50, 30),
+                new StandalonePackScreen.PlotPoint(3, 2),
+                new StandalonePackScreen.PlotPoint(53, 32),
                 new StandalonePackScreen.PlotPoint(74, 54)),
                 StandalonePackScreen.projectPlot(points, plot));
         assertTrue(StandalonePackScreen.projectPlot(JsonParser.parseString("[[1.25,0]]"), plot).isEmpty());
         assertTrue(StandalonePackScreen.projectPlot(JsonParser.parseString("[[30000000,0]]"), plot).isEmpty());
+    }
+
+    @Test
+    void terrainAndRouteShareWorldCoordinates() {
+        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60, "terrain");
+        var terrain = StandalonePackScreen.PlotTerrain.parse(JsonParser.parseString(
+                "[-10,-10,10,2,2,[0,-16777216,-16777093,-1]]"));
+        assertNotNull(terrain);
+        assertEquals(List.of(new StandalonePackScreen.PlotPoint(3, 2),
+                        new StandalonePackScreen.PlotPoint(53, 32)),
+                StandalonePackScreen.projectPlot(JsonParser.parseString("[[-10,-10],[0,0]]"), plot, terrain));
+        assertNull(StandalonePackScreen.PlotTerrain.parse(JsonParser.parseString(
+                "[0,0,1,2,2,[0]]")));
     }
 
     @Test

@@ -575,6 +575,7 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
             .is_none_or(|id| factions.teams.contains_key(id))
     });
     let mut changed = claims.territories.len() != before;
+    let mut alarms = Vec::new();
     let cfg = crate::config::claims();
     if cfg.enabled {
         let detection = time.is_multiple_of(300);
@@ -590,6 +591,7 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
             let mut counts = BTreeMap::<String, u32>::new();
             let mut defenders = 0u32;
             let mut audience = Vec::new();
+            let mut villagers = Vec::new();
             let mut loaded = false;
             for chunk in &claim.chunks {
                 let (Some(x), Some(z)) = (chunk.0.checked_mul(16), chunk.1.checked_mul(16)) else {
@@ -636,8 +638,11 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                                     state.class == crate::model::Class::Noble
                                         && state.owner.is_none()
                                 });
-                            if civilian && detection && !claim.under_siege() {
-                                factions::claim_villager(entity, defender);
+                            if civilian {
+                                villagers.push(id);
+                                if detection && !claim.under_siege() {
+                                    factions::claim_villager(entity, defender);
+                                }
                             }
                             let team = if player {
                                 factions.team_of(mobs.uuid(entity)?).map(str::to_owned)
@@ -682,7 +687,11 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                         entity.as_player().is_some()
                     }) == Some(true);
                 changed |= claim.siege_step(cfg, &factions, &counts, owner_online, detection);
-                let result = if claim.under_siege() {
+                let besieged = claim.under_siege();
+                if besieged != active {
+                    alarms.extend(villagers.into_iter().map(|id| (id, besieged)));
+                }
+                let result = if besieged {
                     let ratio = siege_ratio(attackers, defenders);
                     Some(format!(
                         "{} siege ? {} health, {attackers} attackers, {defenders} defenders ({ratio:.2}?)",
@@ -708,8 +717,15 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
             }
         }
     }
-    if changed && let Ok(bytes) = serde_json::to_vec(&claims) {
-        let _ = saved.write(&world, *key, &bytes);
+    if changed
+        && let Ok(bytes) = serde_json::to_vec(&claims)
+        && saved.write(&world, *key, &bytes)
+    {
+        for (id, alarm) in alarms {
+            let _ = entities.with_entity(world, id, |villager| {
+                mobs.set_villager_alarm(villager, alarm)
+            });
+        }
     }
 }
 

@@ -1702,6 +1702,20 @@ pub(crate) fn spawn_natural_replacement(
             if mobs.uuid(source) != Some(source_uuid) {
                 return false;
             }
+            let position = state.anchor;
+            if villager && state.class == Class::Noble {
+                use moddedmc_api::mobs::VillagerPoi;
+                if let Some(meeting) = mobs.villager_poi(source, VillagerPoi::MeetingPoint) {
+                    state.anchor =
+                        [meeting.x, meeting.y, meeting.z].map(|coord| f64::from(coord) + 0.5);
+                }
+                if let Some(home_bed) = mobs.villager_poi(source, VillagerPoi::Home)
+                    && let Some(mut trader) = crate::noble::new_trader(world)
+                {
+                    trader.home_bed = Some(home_bed);
+                    state.noble = Some(trader);
+                }
+            }
             let name = villager
                 .then(|| inherited_villager_name(&snapshot, || source.display_name()))
                 .flatten();
@@ -1712,7 +1726,7 @@ pub(crate) fn spawn_natural_replacement(
                 mob_replacement::Spawn {
                     uuid,
                     kind: state.class.profile().id,
-                    position: state.anchor,
+                    position,
                     state: &state.encode(),
                     name: name.as_deref(),
                 },

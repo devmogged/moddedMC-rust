@@ -2480,7 +2480,14 @@ pub struct BlockWorldV1 {
     pub noise_column_top: unsafe extern "C" fn(WorldRef, i32, i32, Str, *mut i32) -> bool,
     /// Current world's native generation seed.
     pub generation_seed: unsafe extern "C" fn(WorldRef, *mut u64) -> bool,
+    /// Sample unshaded map RGB at loaded surface columns. -1 means unavailable.
+    pub surface_map_colors:
+        unsafe extern "C" fn(WorldRef, *const [i32; 2], *mut i32, usize) -> bool,
+    /// Compare and replace a loaded replaceable cell, with native entity placement admission.
+    pub replace_for_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
 }
+
+pub const MAX_SURFACE_MAP_COLORS: usize = 512;
 
 /// Maximum opaque metadata value, excluding its namespace and key.
 pub const MAX_BLOCK_ENTITY_METADATA_BYTES: usize = 16 * 1024;
@@ -2617,7 +2624,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, generation_seed) + size_of::<usize>()
+            offset_of!(BlockWorldV1, replace_for_entity) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2671,6 +2678,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
         assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
         assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
+        assert_eq!(offset_of!(BlockWorldV1, surface_map_colors), 816);
+        assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5352,6 +5361,27 @@ pub struct ContainerArchiveInsertV2 {
     pub extract:
         unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
 }
+
+/// The v2 layout with native hopper and cooking inventory checkpoints enabled.
+#[repr(C)]
+pub struct ContainerArchiveInsertV3 {
+    pub base: ContainerArchiveInsertV1,
+    pub checkpointable: unsafe extern "C" fn(WorldRef, Pos, u8, u32) -> bool,
+    pub extract:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
+}
+
+const _: () = {
+    assert!(size_of::<ContainerArchiveInsertV2>() == size_of::<ContainerArchiveInsertV3>());
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, checkpointable)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, checkpointable)
+    );
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, extract)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, extract)
+    );
+};
 
 pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";
 

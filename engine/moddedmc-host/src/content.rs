@@ -301,6 +301,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     harvest_beehive,
     noise_column_top,
     generation_seed,
+    surface_map_colors,
+    replace_for_entity,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1166,6 +1168,55 @@ unsafe extern "C" fn lightning_interact(
     changed
 }
 
+unsafe extern "C" fn replace_for_entity(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    expected: u32,
+    next: u32,
+    allow_same_block: bool,
+) -> bool {
+    // SAFETY: the world and source are borrowed only for this call.
+    let (Some(world), Some(source)) = (unsafe { (world(raw).and_then(shared), entity(source)) })
+    else {
+        return false;
+    };
+    let source_entity = source.get_entity();
+    if source.get_player().is_some()
+        || source_entity.is_removed()
+        || !ptr::eq(world.as_ref(), source_entity.world.load().as_ref())
+    {
+        return false;
+    }
+    let (Some(expected), Some(next)) = (
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(next),
+    ) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let state = BlockState::from_id(expected);
+    if expected == next
+        || state.has_block_entity()
+        || !(state.replaceable()
+            || allow_same_block && expected.to_block().id == next.to_block().id)
+        || world.get_block_state_id_if_loaded(&pos) != Some(expected)
+        || !pumpkin_core::block::registry::entity_block_placement_allowed(
+            &world,
+            Some(source),
+            pos,
+            next,
+        )
+    {
+        return false;
+    }
+    world
+        .set_block_state_if(&pos, next, BlockFlags::NOTIFY_ALL, |current| {
+            current == expected
+        })
+        .is_some()
+}
+
 unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next: u32) -> bool {
     // SAFETY: the callback borrows the world for this call.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
@@ -1627,6 +1678,49 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     }
     // Pumpkin keeps the top block's y; vanilla answers the free y above it.
     world.get_heightmap_height(kind, x, z) + 1
+}
+
+unsafe extern "C" fn surface_map_colors(
+    raw: WorldRef,
+    columns: *const [i32; 2],
+    colors: *mut i32,
+    count: usize,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if count > abi::MAX_SURFACE_MAP_COLORS || columns.is_null() || colors.is_null() {
+        return false;
+    }
+    // SAFETY: the ABI caller supplies disjoint buffers covering count elements.
+    let (columns, colors) = unsafe {
+        (
+            std::slice::from_raw_parts(columns, count),
+            std::slice::from_raw_parts_mut(colors, count),
+        )
+    };
+    for (&[x, z], color) in columns.iter().zip(colors) {
+        *color = -1;
+        if !(-30_000_000..30_000_000).contains(&x)
+            || !(-30_000_000..30_000_000).contains(&z)
+            || !world
+                .level
+                .loaded_chunks
+                .contains_key(&BlockPos::new(x, 0, z).chunk_position())
+        {
+            continue;
+        }
+        let y = world.get_top_block(Vector2::new(x, z));
+        if let Some(state) = world.get_block_state_id_if_loaded(&BlockPos::new(x, y, z)) {
+            let id = pumpkin_data::content::state_map_color(state)
+                .unwrap_or_else(|| state.to_block().map_color);
+            if let Some(map_color) = MapColor::from_id(id).filter(|color| color.id != 0) {
+                *color = map_color.col as i32;
+            }
+        }
+    }
+    true
 }
 
 // At most one outstanding locator chunk fetch across the host. A timed-out
@@ -12599,6 +12693,24 @@ mod tests {
                 Some(state)
             );
         }
+        let place = |x, expected: BlockStateId, next: BlockStateId| {
+            // SAFETY: the entity and world handles outlive each synchronous write.
+            unsafe {
+                super::replace_for_entity(
+                    raw,
+                    ptr::from_ref(&source).cast(),
+                    Pos { x, y: 64, z: 8 },
+                    expected.as_u32(),
+                    next.as_u32(),
+                    false,
+                )
+            }
+        };
+        assert!(!place(8, stone, BlockStateId::AIR));
+        assert!(place(10, BlockStateId::AIR, stone));
+        assert!(!place(10, BlockStateId::AIR, Block::GLASS.default_state.id));
+        assert!(!place(30, BlockStateId::AIR, stone));
+
         drop(actor);
         server.shutdown().await;
         drop(world);
