@@ -26,13 +26,18 @@ static HOOKS: OnceLock<HashMap<String, Hooks>> = OnceLock::new();
 static MOVEMENT_DECLARED: LazyLock<Mutex<HashMap<String, MovementCallback>>> =
     LazyLock::new(Mutex::default);
 static MOVEMENT: OnceLock<HashMap<String, MovementCallback>> = OnceLock::new();
-type Rotor = (String, RotorCallback);
+struct Rotor {
+    model: String,
+    casing: Option<String>,
+    callback: RotorCallback,
+}
 static ROTORS: Mutex<Option<HashMap<String, Rotor>>> = Mutex::new(None);
 static TABLE: Table = Table {
     size: size_of::<Table>(),
     declare,
     declare_movement,
     declare_rotor,
+    declare_cased_rotor,
 };
 
 unsafe extern "C" fn declare_rotor(
@@ -40,16 +45,40 @@ unsafe extern "C" fn declare_rotor(
     model: abi::Str,
     callback: RotorCallback,
 ) -> bool {
+    register_rotor(block, model, None, callback)
+}
+
+unsafe extern "C" fn declare_cased_rotor(
+    block: abi::Str,
+    model: abi::Str,
+    casing: abi::Str,
+    callback: RotorCallback,
+) -> bool {
+    register_rotor(block, model, Some(casing), callback)
+}
+
+fn register_rotor(
+    block: abi::Str,
+    model: abi::Str,
+    casing: Option<abi::Str>,
+    callback: RotorCallback,
+) -> bool {
     catch_unwind(|| {
         if [block, model]
-            .iter()
+            .into_iter()
+            .chain(casing)
             .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
         {
             return false;
         }
         // SAFETY: the registering add-on borrows both IDs for the call.
         let (block, model) = unsafe { (block.str(), model.str()) };
-        if !block_id(block) || !crate::display_link::valid_resource_id(model) {
+        // SAFETY: the optional casing ID has the same borrow as the rotor ID.
+        let casing = casing.map(|id| unsafe { id.str() });
+        if !block_id(block)
+            || !crate::display_link::valid_resource_id(model)
+            || casing.is_some_and(|id| !crate::display_link::valid_resource_id(id))
+        {
             return false;
         }
         let mut rotors = ROTORS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -57,7 +86,11 @@ unsafe extern "C" fn declare_rotor(
         let std::collections::hash_map::Entry::Vacant(slot) = specs.entry(block.to_owned()) else {
             return false;
         };
-        slot.insert((model.to_owned(), callback));
+        slot.insert(Rotor {
+            model: model.to_owned(),
+            casing: casing.map(str::to_owned),
+            callback,
+        });
         true
     })
     .unwrap_or(false)
@@ -73,32 +106,45 @@ pub(crate) struct MountedRotor {
     model: String,
     callback: RotorCallback,
     display: crate::display_model::ModelDisplay,
+    casing: Option<(String, crate::display_model::ModelDisplay)>,
 }
 
 impl MountedRotor {
-    pub(crate) fn collect(blocks: &Blocks) -> Vec<Self> {
+    pub(crate) fn collect(blocks: &Blocks) -> HashMap<usize, Self> {
         let rotors = ROTORS.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(rotors) = rotors.as_ref() else {
-            return Vec::new();
+            return HashMap::new();
         };
         blocks
             .block_list
             .iter()
-            .filter_map(|block| {
+            .enumerate()
+            .filter_map(|(index, block)| {
                 let block_state = blocks.palette.get(block.palette_index())?;
-                let (model, callback) = rotors.get(&block_state.name)?;
-                Some(Self {
-                    state: block_state.state()?,
-                    local: block.local_pos().map(|axis| f64::from(axis) + 0.5),
-                    last_position: None,
-                    rpm: None,
-                    angle: 0.0,
-                    model: model.clone(),
-                    callback: *callback,
-                    display: crate::display_model::ModelDisplay::default(),
-                })
+                let rotor = rotors.get(&block_state.name)?;
+                Some((
+                    index,
+                    Self {
+                        state: block_state.state()?,
+                        local: block.local_pos().map(|axis| f64::from(axis) + 0.5),
+                        last_position: None,
+                        rpm: None,
+                        angle: 0.0,
+                        model: rotor.model.clone(),
+                        callback: rotor.callback,
+                        display: crate::display_model::ModelDisplay::default(),
+                        casing: rotor
+                            .casing
+                            .clone()
+                            .map(|model| (model, Default::default())),
+                    },
+                ))
             })
             .collect()
+    }
+
+    pub(crate) fn replaces_block_display(&self) -> bool {
+        self.casing.is_some()
     }
 
     pub(crate) fn show(
@@ -141,13 +187,19 @@ impl MountedRotor {
         *rpm += (rotor.rpm - *rpm) * smoothing;
         self.angle = (self.angle + *rpm * 0.3 * elapsed as f32).rem_euclid(360.0);
         let (sin, cos) = (self.angle.to_radians() * 0.5).sin_cos();
-        let local = crate::steam_engine::compose(rotor.rotation, [0.0, sin, 0.0, cos]);
-        pose.rotation = crate::steam_engine::compose(pose.rotation, local);
+        pose.rotation = crate::steam_engine::compose(pose.rotation, rotor.rotation);
+        if let Some((model, display)) = &mut self.casing {
+            display.show(world, model, &pose);
+        }
+        pose.rotation = crate::steam_engine::compose(pose.rotation, [0.0, sin, 0.0, cos]);
         self.display.show(world, &self.model, &pose);
     }
 
     pub(crate) fn clear(&mut self, world: World<'_>) {
         self.display.clear(world);
+        if let Some((_, display)) = &mut self.casing {
+            display.clear(world);
+        }
         self.last_position = None;
     }
 }

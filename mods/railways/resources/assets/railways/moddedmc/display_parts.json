@@ -3,6 +3,7 @@
   "handcar/axle": "railways:block/handcar/axle",
   "handcar/lever": "railways:block/handcar/lever",
   "radiator/fan": "railways:block/smokestack/block_diesel_fan",
+  "radiator/casing": "railways:block/smokestack/block_diesel_case",
   "crossing/acacia/nd": "railways:block/track/acacia/diag_2",
   "crossing/acacia/pd": "railways:block/track/acacia/diag",
   "crossing/acacia/xo": "railways:block/track/acacia/x_ortho",

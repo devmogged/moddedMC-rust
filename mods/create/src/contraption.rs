@@ -1633,7 +1633,7 @@ pub struct ContraptionDisplays {
     portable_interfaces: Option<Vec<crate::portable_interface::Mounted>>,
     depots: Option<Vec<(usize, crate::depot::MountedDisplay)>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
-    addon_rotors: Option<Vec<crate::addon_contraption::MountedRotor>>,
+    addon_rotors: Option<HashMap<usize, crate::addon_contraption::MountedRotor>>,
     fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
         Vec<(
@@ -2103,7 +2103,7 @@ impl ContraptionDisplays {
         self.frame = None;
         self.windmill_timing = None;
         if let Some(rotors) = self.addon_rotors.take() {
-            for mut rotor in rotors {
+            for mut rotor in rotors.into_values() {
                 rotor.clear(world);
             }
         }
@@ -2220,7 +2220,7 @@ impl ContraptionDisplays {
             let can_interpolate = blocks.breakers.is_empty()
                 && self.clickable.is_empty()
                 && self.shaped.as_ref().is_none_or(HashMap::is_empty)
-                && self.addon_rotors.as_ref().is_none_or(Vec::is_empty)
+                && self.addon_rotors.as_ref().is_none_or(HashMap::is_empty)
                 && self.belts.as_ref().is_none_or(Vec::is_empty);
             let radius = can_interpolate.then(|| {
                 let u = (axis + 1) % 3;
@@ -2288,7 +2288,7 @@ impl ContraptionDisplays {
         if !rotors.is_empty()
             && let Some(time) = world.game_time()
         {
-            for rotor in rotors {
+            for rotor in rotors.values_mut() {
                 rotor.show(world, transform, translation, time);
             }
         }
@@ -2376,6 +2376,14 @@ impl ContraptionDisplays {
         self.blocks.resize(blocks.block_list.len(), 0);
         self.clickable.retain(|&index| index < self.blocks.len());
         for (i, (block, id)) in blocks.block_list.iter().zip(&mut self.blocks).enumerate() {
+            if self
+                .addon_rotors
+                .as_ref()
+                .and_then(|rotors| rotors.get(&i))
+                .is_some_and(crate::addon_contraption::MountedRotor::replaces_block_display)
+            {
+                continue;
+            }
             if let Some(part) = shaped.get_mut(&i) {
                 let mut rotation = part.rotation;
                 if let (Some(axis), Some((assembly, angle))) =
