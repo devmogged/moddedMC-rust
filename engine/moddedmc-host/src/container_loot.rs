@@ -554,14 +554,15 @@ fn pools(
                     use pumpkin_core::entity::projectile::{
                         arrow::ArrowEntity, trident::TridentEntity,
                     };
-                    if let Some(arrow) = direct.cast_any().downcast_ref::<ArrowEntity>() {
-                        arrow.get_weapon_item()
-                    } else {
-                        direct
-                            .cast_any()
-                            .downcast_ref::<TridentEntity>()
-                            .map(|trident| crate::read(&trident.item_stack).clone())
-                    }
+                    direct.cast_any().downcast_ref::<ArrowEntity>().map_or_else(
+                        || {
+                            direct
+                                .cast_any()
+                                .downcast_ref::<TridentEntity>()
+                                .map(|trident| crate::read(&trident.item_stack).clone())
+                        },
+                        ArrowEntity::get_weapon_item,
+                    )
                 });
                 let weapon = projectile_weapon
                     .as_ref()
