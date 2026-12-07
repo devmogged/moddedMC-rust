@@ -64,6 +64,8 @@ The first full archive staging attempt loaded 28 of 33 packages. Two Create add-
 | Stock Java 26.3 | 7.87 s | 1.61 s | 623,104,000 B | 1,412,552,704 B | 1,416,384,512 B | 4,671,431 |
 | Rust with 32 compatible BUJA archives | 77.37 s | 0.32 s | 785,440,768 B | Incomplete | 1,800,945,664 B | Incomplete |
 | Rust with the terrain carrier and registry changes, allocation diagnostics enabled | 89.13 s | 0.33 s | 474,923,008 B | 985,405,440 B | 1,039,638,528 B | 5,075,733 |
+| Rust with 32 BUJA archives and companion capability flags 127, allocation diagnostics enabled | 173.54 s | 0.43 s | 478,220,288 B | 948,221,952 B | 967,401,472 B | 6,349,641 |
+| Stock Java 26.3, repeated immediately after the companion run and a short JVM warmup | 9.57 s | 2.15 s | 732,258,304 B | 1,690,136,576 B | 1,696,555,008 B | 4,439,262 |
 
 Java completed the route at `(10002.53, 270, 4096.5)` and sustained 20.00 TPS. Across 119 measured windows, p99 ranged from 5.7 to 71.4 ms. Of 46,716,110 play bytes, 41,153,196 were `level_chunk_with_light` and 2,995,510 were `light_update`. The run overlapped an instrumented build, so repeat it on an idle machine for head-to-head timing. Java executable SHA-256 `f961fb8db73c7c546821bc6d30fdaa8ce2458da460a5e75e2c39189cd107e6ba`.
 
@@ -90,6 +92,12 @@ The next carrier order prioritized single-state shapes and terrain. The same cav
 The fallback probe moved the chiseled limestone assertion to the item-display layer and added break and replacement checks for display cleanup. The first attempt timed out during resource reload before any of those assertions ran. The same worktree passed 381 host tests and 14 bot tests in the `pack` profile after updating the jukebox fixture to use the streaming pack writer.
 
 The retried official-client probe matched one north-facing chiseled limestone display, zero after replacing the block with air, and one after restoring it. The inspected screenshot shows the textured cube next to amber and underweed. All construction model assertions passed in this run. The final pack-wide render diagnostics assertion still reported missing model references, including `minecraft:item/barrel` and `minecraft:block/hanging_lantern`. The report is under `target/client-runs/5b2f5f06b807bcad10202bbc2ad69af0/run-000001a24fb56b2a-3b05e738cfb44961907a5d8fd7d20334/`.
+
+The successive companion and Java runs used seed `20261126`, view and simulation distance 10, and the same bot SHA-256 `744bd63c9f340eb7a3f08a42059718d45eb4dfa8bd1c028f17bc1076e3482c3e`. The bot reached x=9706.94 on Rust and x=9645.91 on Java, and both averaged 20.00 TPS. Rust p99 ranged from 17.751 to 163.052 ms over 119 windows. Java p99 ranged from 7.4 to 163 ms over the same number of windows. At join, Rust advertised a 56,166,915-byte resource pack, which is separate from play traffic.
+
+Rust sent 63,499,071 play bytes, including 44,448,625 from `level_chunk_with_light` and 14,033,602 from `custom_payload`. Java sent 44,396,606 play bytes, including 39,277,159 from `level_chunk_with_light` and 2,755,529 from `light_update`. This bot build predates per-channel counters, so channel totals require a repeat. The Rust binary used source `d8979c7bc4`, engine `7ebfce9ad` and SHA-256 `d272e9817f710b2987723c6bf83065a85abd01c930f58309fd19b6d8346a941e`. Raw runs `moddedmc-20261207-121239-452` and `vanilla-20261207-122701-933`.
+
+An offline replay of the 9,400 full chunks saved by that Rust run compared section snapshot encodings using protocol framing, compression threshold 256 and zlib level 4. Consecutive-state runs fit 41,459 of 64,970 sections and reduced the snapshot total from 11,506,173 to 7,498,824 bytes (34.8%). This corpus contains saved chunks rather than the exact packets sent to the client. The matched live comparison still needs both capability settings on the current binary.
 
 ## Matched storage fixture
 
