@@ -19,6 +19,9 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":8}
 client wait_chunks
+client-step 25 wait_ticks {"ticks":20}
+cmd execute positioned -2.5 149.5 1.5 if entity @e[type=minecraft:item_display,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+expect ^Test passed\. Count: 1$
 client assert_item_displays {"pos":[-3,149,1],"model":"railways:moddedmc/parts/radiator/fan","count":1}
 client assert_item_displays {"pos":[3,151,0],"model":"railways:moddedmc/parts/radiator/fan","count":1}
 client screenshot {"name":"railways-radiator-stationary","hide_hud":true}
