@@ -87,7 +87,7 @@
       "title": "Create: 64 wet basins",
       "date": "2026-12-04",
       "commit": "067d9c0fa",
-      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665â€¦), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
       "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
       "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
       "rows": [["Before", 3.10, 3.640, 2.877, 7.671, 4.718]]
@@ -97,7 +97,7 @@
       "title": "Create: 64 wet basins",
       "date": "2026-12-04",
       "commit": "883a4532c",
-      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665â€¦), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
       "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
       "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
       "rows": [["After", 2.85, 4.188, 3.869, 6.429, 5.764]]
@@ -192,6 +192,86 @@
           58.34,
           69.17
         ]
+      ]
+    },
+    {
+      "id": "explore-view-distance-10",
+      "title": "One explorer at view distance 10",
+      "date": "2026-12-07",
+      "commit": "3561424072",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, a single bot and a ten-minute fresh-world route. Rust used 32 compatible BUJA archives and timed out after 371 seconds. The Java run overlapped a build.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Ready (s)", "Idle (MB)", "Peak (MB)"],
+      "rows": [
+        ["Stock Java 26.3", 7.87, 623.10, 1416.38],
+        ["Rust, 32 archives (incomplete)", 77.37, 785.44, 1800.95]
+      ]
+    },
+    {
+      "id": "explore-view-distance-10",
+      "title": "One explorer at view distance 10",
+      "date": "2026-12-07",
+      "commit": "1772efebdf",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, one bot, ten minutes. Rust used 32 compatible BUJA archives, terrain carrier and registry changes, and allocation diagnostics. Both runs completed.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Ready (s)", "Idle (MB)", "Steady (MB)", "Peak (MB)", "Play MB/min"],
+      "rows": [
+        ["Stock Java 26.3", 7.87, 623.10, 1412.55, 1416.38, 4.67],
+        ["Rust, 32 archives, diagnostics", 89.13, 474.92, 985.41, 1039.64, 5.08]
+      ]
+    },
+    {
+      "id": "toxic-caves-overlays",
+      "title": "Toxic Caves block overlays",
+      "date": "2026-12-07",
+      "commit": "0d6e84f2d8",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, 32 archives, one bot at view distance 10. Each diagnostic run measured 30 seconds after arriving at the same point.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "TPS", "Steady (MB)", "Peak (MB)"],
+      "rows": [
+        ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
+        ["Indexed rendered blocks", 17.52, 947.25, 1473.06]
+      ]
+    },
+    {
+      "id": "toxic-caves-overlays",
+      "title": "Toxic Caves block overlays",
+      "date": "2026-12-07",
+      "commit": "d8979c7bc4",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, 32 archives, one bot at view distance 10. Both diagnostic runs measured 30 seconds at the same point.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "TPS", "Steady (MB)", "Peak (MB)"],
+      "rows": [
+        ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
+        ["Indexed overlays and carrier priorities", 18.92, 947.97, 1424.34]
+      ]
+    },
+    {
+      "id": "buja-process-startup",
+      "title": "32-archive server startup",
+      "date": "2026-12-07",
+      "commit": "eb835bd161",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, VD/SD 10. One fresh-world start and one restart per Rust build under shared build load.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Build", "Fresh (s)", "Restart (s)"],
+      "rows": [
+        ["a6fc0a4d27", 132.93, 87.34],
+        ["6bd4c4e9766e", 22.99, 18.87],
+        ["eb835bd161", 23.73, 10.19]
+      ]
+    },
+    {
+      "id": "buja-resource-download",
+      "title": "First resource-pack download",
+      "date": "2026-12-07",
+      "commit": "848e0061f4",
+      "setup": "32 archives, same ZIP SHA-1, HTTP response body bytes from the same server.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Request", "HTTP body bytes"],
+      "rows": [
+        ["Identity", 56166772],
+        ["Gzip", 28696395],
+        ["Verified reconnect after restart", 0]
       ]
     }
   ]

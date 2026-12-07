@@ -27,7 +27,7 @@ wait 1
 bot expect entity minecraft:block_display near 2310.5 201.5 2310.5 within 0.05 count 1000
 await 10 \[bot\] expect entity ok .* \(1000 visible\)
 # Skip the startup window, then keep the bot still and the windmill running.
-await 120 tick-stats ticks=1200
+await 120 tick-stats ticks=(100|1200)\b
 bot bytes
 await 5 \[bot\] bytes received: [0-9]+
 measure 60

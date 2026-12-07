@@ -1,0 +1,28 @@
+# Ten minutes of continuous straight-line creative flight in fresh terrain.
+# Use scripts/perf.ps1 at view distance 10 and simulation distance 10.
+start
+wait 15
+measure 5
+botstart explorer
+await 120 \[bot\] joined as explorer
+cmd gamemode creative explorer
+cmd tp explorer 4096.5 270 4096.5 -90 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+wait 5
+bot expect block 4096 270 4096 minecraft:air
+await 10 \[bot\] did: expect block 4096 270 4096 minecraft:air
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 600
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+await-cmd 10 Test passed && execute if entity @a[name=explorer,x=7000,y=260,z=4090,dx=10000,dy=20,dz=20]
+cmd data get entity explorer Pos
+await 10 explorer has the following entity data:
+stop

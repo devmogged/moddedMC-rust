@@ -26,7 +26,7 @@ mod particles;
 mod terrain;
 mod vehicles;
 
-use std::sync::{Arc, atomic::Ordering::Relaxed};
+use std::{sync::Arc, time::Instant};
 
 use pumpkin_data::{
     BlockDirection,
@@ -61,7 +61,7 @@ use tokio::{
     sync::Mutex,
 };
 
-type Writer = Arc<Mutex<TCPNetworkEncoder<BufWriter<pumpkin_core::net::java::JavaWriteHalf>>>>;
+type Writer = Arc<Mutex<TCPNetworkEncoder<BufWriter<bot::JavaWriteHalf>>>>;
 const SCREEN_CHANNEL: &str = "moddedmc:pack_screen";
 #[derive(Default)]
 struct MenuState {
@@ -80,9 +80,19 @@ async fn main() -> Result<(), String> {
     let [_, addr, name] = args.as_slice() else {
         return Err("usage: moddedmc-bot <host:port> <name>".into());
     };
+    let join_started = Instant::now();
     let bot = bot::HeadlessBot::connect_and_join(addr, name).await?;
+    let traffic = bot.traffic;
+    if let Some(traffic) = &traffic {
+        println!(
+            "[bot] join {}",
+            serde_json::json!({
+                "name": name, "seconds": join_started.elapsed().as_secs_f64(),
+                "tcp_bytes": traffic.bytes(), "resource_pack_bytes": traffic.resource_pack_bytes()
+            })
+        );
+    }
     println!("[bot] joined as {name} at {:?}", bot.player.position);
-    let bytes_received = bot.bytes_received;
     let writer: Writer = Arc::new(Mutex::new(bot.writer));
     let player = Arc::new(Mutex::new(bot.player));
     let actions = Arc::new(Mutex::new(bot.actions));
@@ -107,6 +117,7 @@ async fn main() -> Result<(), String> {
         Arc::clone(&actions),
         Arc::clone(&menus),
         bot.name,
+        traffic.clone(),
     ));
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -118,10 +129,20 @@ async fn main() -> Result<(), String> {
             .split_once(char::is_whitespace)
             .map_or((line, ""), |(verb, rest)| (verb, rest.trim_start()));
         let result = match verb {
-            "bytes" => bytes_received.as_ref().map_or_else(
+            "bytes" => traffic.as_ref().map_or_else(
                 || Err("enable MODDEDMC_BOT_BENCH to read the byte count".into()),
-                |bytes| {
-                    println!("[bot] bytes received: {}", bytes.load(Relaxed));
+                |traffic| {
+                    let play = traffic.play_snapshot();
+                    println!(
+                        "[bot] traffic {}",
+                        serde_json::json!({
+                            "name": name, "elapsed_seconds": join_started.elapsed().as_secs_f64(),
+                            "play_frames": play.packets,
+                            "custom_payload_channels": play.custom_payload_channels,
+                            "second_wire_bytes": play.second_bytes
+                        })
+                    );
+                    println!("[bot] bytes received: {}", traffic.bytes());
                     Ok(())
                 },
             ),
@@ -412,9 +433,7 @@ async fn screen_close(writer: &Writer, screen: Option<&serde_json::Value>) -> Re
 #[expect(clippy::too_many_lines, reason = "single packet dispatch loop")]
 #[expect(clippy::too_many_arguments, reason = "owned connection state")]
 async fn pump(
-    mut reader: pumpkin_protocol::java::packet_decoder::TCPNetworkDecoder<
-        BufReader<pumpkin_core::net::java::JavaReadHalf>,
-    >,
+    mut reader: bot::Reader,
     writer: Writer,
     player: Arc<Mutex<movement::Player>>,
     harness: bool,
@@ -422,6 +441,7 @@ async fn pump(
     actions: Arc<Mutex<actions::State>>,
     menus: Arc<Mutex<MenuState>>,
     name: String,
+    traffic: Option<Arc<bot::Traffic>>,
 ) {
     let keep_alive_id = CKeepAlive::to_id(CURRENT_MC_VERSION);
     let position_id = CPlayerPosition::to_id(CURRENT_MC_VERSION);
@@ -431,10 +451,17 @@ async fn pump(
     let trace = std::env::var_os("MODDEDMC_BOT_TRACE").is_some();
     let mut awaiting_load = false;
     loop {
-        let Ok(packet) = reader.get_raw_packet().await else {
-            println!("[bot] disconnected");
-            std::process::exit(2);
+        let frame_start = traffic.as_ref().map_or(0, |traffic| traffic.bytes());
+        let packet = match reader.get_raw_packet().await {
+            Ok(packet) => packet,
+            Err(error) => {
+                println!("[bot] disconnected: {error}");
+                std::process::exit(2);
+            }
         };
+        if let Some(traffic) = &traffic {
+            traffic.record_play_frame(&packet, frame_start);
+        }
         if let Some(capture) = &mut capture {
             match capture.receive(&packet).await {
                 Ok(Some(marker)) => {

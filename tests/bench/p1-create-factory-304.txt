@@ -373,7 +373,7 @@ cmd item replace block 2244 108 2192 container.2 with minecraft:iron_ingot 64
 cmd item replace block 2244 108 2192 container.3 with minecraft:iron_ingot 64
 cmd item replace block 2244 108 2192 container.4 with minecraft:iron_ingot 64
 await-cmd 20 Test passed && execute if data block 2224 108 2198 Items[{id:"minecraft:iron_ingot"}]
-await 180 tick-stats ticks=1200
+await 180 tick-stats ticks=(100|1200)\b
 
 bot bytes
 await 5 \[bot\] bytes received: [0-9]+
