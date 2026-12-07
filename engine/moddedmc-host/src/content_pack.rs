@@ -3,7 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
-    io::{self, Read, Seek, Write},
+    io::{self, BufReader, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -1372,7 +1372,8 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
-    jars: HashMap<String, Option<ZipArchive<File>>>,
+    jars: HashMap<String, Option<AssetJar>>,
+    jar_namespaces: HashMap<PathBuf, HashSet<String>>,
     missing: bool,
     visited: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
@@ -3978,10 +3979,10 @@ impl Pack {
         self.read_jar_asset(namespace, path)
     }
 
-    fn jar(&mut self, namespace: &str) -> Option<&mut ZipArchive<File>> {
+    fn jar(&mut self, namespace: &str) -> Option<&mut AssetJar> {
         self.jars
             .entry(namespace.to_owned())
-            .or_insert_with(|| open_jar(namespace))
+            .or_insert_with(|| open_jar(namespace, &mut self.jar_namespaces))
             .as_mut()
     }
 
@@ -4186,7 +4187,12 @@ pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
         .flatten()
 }
 
-fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
+type AssetJar = ZipArchive<BufReader<File>>;
+
+fn open_jar(
+    namespace: &str,
+    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
+) -> Option<AssetJar> {
     let mut candidates: Vec<PathBuf> = std::env::var_os("MODDEDMC_ASSET_JARS")
         .into_iter()
         .flat_map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
@@ -4222,19 +4228,41 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
         jars.sort();
         candidates.extend(jars.into_iter().rev());
     }
-    let prefix = format!("assets/{namespace}/");
+    select_jar(namespace, candidates, namespaces)
+}
+
+fn select_jar(
+    namespace: &str,
+    candidates: Vec<PathBuf>,
+    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
+) -> Option<AssetJar> {
     for path in candidates {
-        if let Some(mut zip) = File::open(&path)
-            .ok()
-            .and_then(|file| ZipArchive::new(file).ok())
-            && zip
-                .file_names()
-                .flatten()
-                .any(|name| name.starts_with(&prefix))
+        if namespaces
+            .get(&path)
+            .is_some_and(|known| !known.contains(namespace))
         {
-            if namespace == "minecraft" && !matching_client_assets(&mut zip) {
-                continue;
+            continue;
+        }
+        let Some(mut zip) = File::open(&path)
+            .ok()
+            .and_then(|file| AssetJar::new(BufReader::new(file)).ok())
+        else {
+            continue;
+        };
+        let known = namespaces.entry(path.clone()).or_insert_with(|| {
+            let mut known = HashSet::new();
+            for name in zip.file_names().flatten() {
+                if let Some((ns, _)) = name.strip_prefix("assets/").and_then(|p| p.split_once('/'))
+                    && !known.contains(ns)
+                {
+                    known.insert(ns.to_owned());
+                }
             }
+            known
+        });
+        if known.contains(namespace)
+            && (namespace != "minecraft" || matching_client_assets(&mut zip))
+        {
             tracing::info!("moddedmc: using local {} resource assets", path.display());
             return Some(zip);
         }
@@ -4242,7 +4270,7 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
     None
 }
 
-fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
+fn matching_client_assets(zip: &mut AssetJar) -> bool {
     if zip
         .by_name("assets/minecraft/models/block/template_glass_pane_post.json")
         .is_err()
@@ -4260,6 +4288,42 @@ fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
         version["protocol_version"].as_i64()
             == Some(i64::from(CURRENT_MC_VERSION.protocol_version()))
     })
+}
+
+#[test]
+fn jar_namespace_index_keeps_search_order_and_client_version_check() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let first = temp.path().join("first.jar");
+    let second = temp.path().join("second.jar");
+    for path in [&first, &second] {
+        let mut pack = Pack::default();
+        pack.files
+            .insert("assets/shared/example".into(), Vec::new());
+        pack.files
+            .insert("assets/minecraft/example".into(), Vec::new());
+        if path == &first {
+            pack.files.insert("first".into(), Vec::new());
+        } else {
+            pack.files
+                .insert("assets/second/example".into(), Vec::new());
+            pack.files.insert(
+                "assets/minecraft/models/block/template_glass_pane_post.json".into(),
+                Vec::new(),
+            );
+            pack.json(
+                "version.json",
+                &json!({"protocol_version": CURRENT_MC_VERSION.protocol_version()}),
+            )?;
+        }
+        pack.write_zip(File::create(path)?)?;
+    }
+    let mut namespaces = HashMap::new();
+    let mut find = |name| select_jar(name, vec![first.clone(), second.clone()], &mut namespaces);
+    assert!(find("missing").is_none());
+    assert!(find("shared").is_some_and(|mut jar| jar.by_name("first").is_ok()));
+    assert!(find("second").is_some());
+    assert!(find("minecraft").is_some_and(|mut jar| jar.by_name("version.json").is_ok()));
+    Ok(())
 }
 
 // Solid 16x16 fallback sprites preserve the block atlas's four mip levels.
@@ -5090,7 +5154,9 @@ mod sound_volume_tests {
         pack.add_atlas_sprites("chests", vec!["other:entity/chest/custom".into()])?;
         pack.jars.insert(
             namespace.clone(),
-            Some(super::ZipArchive::new(fs::File::open(archive)?)?),
+            Some(super::AssetJar::new(std::io::BufReader::new(
+                fs::File::open(archive)?,
+            ))?),
         );
         add_asset_root(root.clone());
         pack.local_client_assets(&namespace);
