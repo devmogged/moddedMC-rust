@@ -1527,18 +1527,6 @@ impl Mod for AlexsMobs {
         froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
-        let physics = mobs::require_physics().map_err(missing)?;
-        for kind in [
-            pack6a::SUNBIRD,
-            pack6a::SHARK,
-            alligator_snapping_turtle::KIND,
-            pack5::SERPENT,
-            pack2::CROCODILE,
-            caiman::KIND,
-            pack5::TOAD,
-        ] {
-            physics.configure(reg, kind, travel_override)?;
-        }
         mantis_shrimp::register(reg)?;
         mudskipper::register(reg)?;
         guster::register(reg)?;
@@ -1580,6 +1568,18 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         caiman::register(reg)?;
+        let physics = mobs::require_physics().map_err(missing)?;
+        for kind in [
+            pack6a::SUNBIRD,
+            pack6a::SHARK,
+            alligator_snapping_turtle::KIND,
+            pack5::SERPENT,
+            pack2::CROCODILE,
+            caiman::KIND,
+            pack5::TOAD,
+        ] {
+            physics.configure(reg, kind, travel_override)?;
+        }
         sea_bear::register(reg)?;
         skreecher::register(reg)?;
         sugar_glider::register(reg)?;
