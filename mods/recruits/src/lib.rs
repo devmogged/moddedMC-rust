@@ -192,6 +192,8 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::LocalRain)?;
         content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
+        ai.require_request_jump()?;
+        ai.require_pack_animal()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;

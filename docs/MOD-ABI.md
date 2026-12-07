@@ -205,7 +205,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2 | `plan` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `request_jump`, `prepare_pack_animal` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -4355,6 +4355,13 @@ an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 counter for random-stroll gating. The SDK returns `None` for a non-mob or an
 older host.
 
+`MobAi::request_jump` at byte 344 (size 352) requests a jump from the native
+jump controller. `prepare_pack_animal` at byte 352 (size 360) initializes a
+fresh adult unowned horse, mule, or llama and leashes it to a nearby live
+entity. Horses receive a saddle; chested pack animals receive up to fifteen
+borrowed stack NBT entries, with llama strength set to five. The SDK exposes
+size-checked availability checks for both entries.
+
 `WorldExtension::NoiseColumnTop` appends `World::noise_column_top` at byte 800.
 It predicts the first Y above the highest matching native block in a noise
 column without loading terrain. The SDK returns `None` when the generator is
@@ -4652,6 +4659,11 @@ accepts damage. The damage entry at byte 32 (table size 40 on x64) computes
 native enchantment damage from the retained weapon before contact multipliers.
 Use the SDK's `arrow_recovery::require_typed()` and
 `arrow_recovery::require_damage()` to check availability.
+
+The impact entry at byte 40 (table size 48 on x64) applies attributed native
+arrow damage to a living target. Optional ignition occurs before damage; a
+rejected hit restores the target's previous fire timer. Use
+`arrow_recovery::require_impact()` before calling it.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 

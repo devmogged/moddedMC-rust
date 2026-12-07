@@ -7834,6 +7834,13 @@ pub struct ArrowRecoveryV1Damage {
     pub modify_arrow_damage: unsafe extern "C" fn(EntityRef, EntityRef, f64) -> f64,
 }
 
+/// Native arrow damage with pre-impact ignition and rejection rollback.
+#[repr(C)]
+pub struct ArrowRecoveryV1Impact {
+    pub base: ArrowRecoveryV1Damage,
+    pub hurt_arrow: unsafe extern "C" fn(EntityRef, EntityRef, EntityRef, f32, u32) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());
@@ -8470,6 +8477,10 @@ pub struct MobAiV1 {
     pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
     /// Native mob idle ticks used by random-stroll goals, or -1 for a non-mob.
     pub idle_ticks: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Request a jump using the native mob jump controller.
+    pub request_jump: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Initialize a fresh equine as a leashed, optionally cargo-bearing pack animal.
+    pub prepare_pack_animal: unsafe extern "C" fn(EntityRef, i32, *const Str, usize) -> bool,
 }
 
 #[repr(u8)]
@@ -8591,13 +8602,15 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 344);
+        assert_eq!(size_of::<MobAiV1>(), 360);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
         assert_eq!(offset_of!(NavigationRoute, nodes), 24);
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(offset_of!(MobAiV1, idle_ticks), 336);
+        assert_eq!(offset_of!(MobAiV1, request_jump), 344);
+        assert_eq!(offset_of!(MobAiV1, prepare_pack_animal), 352);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);

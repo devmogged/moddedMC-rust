@@ -40,6 +40,7 @@ static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
 
 static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
 static ARROW_DAMAGE: OnceLock<moddedmc_api::arrow_recovery::ArrowDamage> = OnceLock::new();
+static ARROW_IMPACT: OnceLock<moddedmc_api::arrow_recovery::ArrowImpact> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     if crate::config::require_arrows() {
@@ -48,6 +49,7 @@ pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     if let Ok(damage) = moddedmc_api::arrow_recovery::require_damage() {
         let _ = ARROW_DAMAGE.set(damage);
     }
+    let _ = ARROW_IMPACT.set(arrow_recovery::require_impact()?);
     Ok(())
 }
 
@@ -584,21 +586,18 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                         damage.modify(arrow, enemy, shot.base_damage)
                                     })
                                     .unwrap_or(shot.base_damage);
-                                let accepted = mobs.hurt_from(
-                                    enemy,
-                                    arrow,
-                                    shooter,
-                                    "minecraft:arrow",
-                                    impact_damage(base, shot.velocity) * multiplier,
-                                ) == Some(true);
+                                let accepted = ARROW_IMPACT.get().is_some_and(|impact| {
+                                    impact.hurt(
+                                        arrow,
+                                        enemy,
+                                        shooter,
+                                        impact_damage(base, shot.velocity) * multiplier,
+                                        if shot.burning { 100 } else { 0 },
+                                    )
+                                });
                                 if accepted {
                                     if let Some(projectiles) = ammo::PROJECTILES.get() {
                                         let _ = projectiles.arrow_post_hurt(arrow, enemy);
-                                    }
-                                    if shot.burning
-                                        && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                                    {
-                                        let _ = mobs.set_on_fire(enemy, 100);
                                     }
                                 }
                                 (accepted

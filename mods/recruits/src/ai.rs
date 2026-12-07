@@ -1701,6 +1701,9 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 ) {
                     let _ = ai.walk_to(mob, target, 1.15);
                 }
+                if needs_move && mob.horizontal_collision() == Some(true) {
+                    ai.request_jump(mob);
+                }
                 false
             }
             _ => false,
@@ -2827,6 +2830,9 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
                 phase == goal_phase::START,
                 if mob.vehicle().is_some() { 5 } else { 10 },
             );
+            if mob.horizontal_collision() == Some(true) {
+                ai.request_jump(mob);
+            }
             if due {
                 let Some(current) = navigation_position(world, mob) else {
                     return false;

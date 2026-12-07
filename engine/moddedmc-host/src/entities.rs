@@ -1286,17 +1286,60 @@ fn live_controlled_projectile(carrier: &Entity) -> bool {
     !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
-pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Damage = abi::ArrowRecoveryV1Damage {
-    base: abi::ArrowRecoveryV1Typed {
-        base: abi::ArrowRecoveryV1 {
-            size: std::mem::size_of::<abi::ArrowRecoveryV1Damage>(),
-            step_recoverable_arrow,
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Impact = abi::ArrowRecoveryV1Impact {
+    base: abi::ArrowRecoveryV1Damage {
+        base: abi::ArrowRecoveryV1Typed {
+            base: abi::ArrowRecoveryV1 {
+                size: std::mem::size_of::<abi::ArrowRecoveryV1Impact>(),
+                step_recoverable_arrow,
+            },
+            spawn_typed_arrow,
+            apply_arrow_effects,
         },
-        spawn_typed_arrow,
-        apply_arrow_effects,
+        modify_arrow_damage,
     },
-    modify_arrow_damage,
+    hurt_arrow,
 };
+
+unsafe extern "C" fn hurt_arrow(
+    raw: abi::EntityRef,
+    direct: abi::EntityRef,
+    causing: abi::EntityRef,
+    amount: f32,
+    fire_ticks: u32,
+) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    if !amount.is_finite() || amount < 0.0 || fire_ticks > 12000 {
+        return false;
+    }
+    // SAFETY: all three entity references are borrowed for the call.
+    let (Some(target), Some(arrow), Some(shooter)) =
+        (unsafe { entity(raw) }, unsafe { entity(direct) }, unsafe {
+            entity(causing)
+        })
+    else {
+        return false;
+    };
+    let carrier = target.get_entity();
+    let world = carrier.world.load();
+    if arrow.cast_any().downcast_ref::<ArrowEntity>().is_none()
+        || !live_controlled_projectile(arrow.get_entity())
+        || !Arc::ptr_eq(&world, &arrow.get_entity().world.load())
+        || !Arc::ptr_eq(&world, &shooter.get_entity().world.load())
+    {
+        return false;
+    }
+    let previous = carrier.fire_ticks.load(Ordering::Relaxed);
+    if fire_ticks != 0 {
+        target.set_on_fire_for(fire_ticks as f32 / 20.0);
+    }
+    // SAFETY: the references and static damage key are valid for the synchronous call.
+    let accepted = unsafe { hurt_from(raw, direct, causing, Str::from("minecraft:arrow"), amount) };
+    if !accepted && fire_ticks != 0 {
+        carrier.fire_ticks.store(previous, Ordering::Relaxed);
+    }
+    accepted
+}
 
 unsafe extern "C" fn modify_arrow_damage(
     raw: abi::EntityRef,

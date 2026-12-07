@@ -1,0 +1,47 @@
+# Native civilian followers and pack animals must retain their saved data.
+mods target\mods\recruits.mmc
+start
+await 20 moddedmc: loaded recruits
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawn_patrols false
+cmd forceload add 1008 1008 1040 1040
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+cmd op alice
+cmd gamemode spectator alice
+cmd tp alice 1025.5 201 1025.5
+await-cmd 45 ^Test passed$ && execute if loaded 1025 201 1025
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1017 201 1017 1033 207 1033 minecraft:air
+cmd fill 1017 200 1017 1033 200 1033 minecraft:stone
+bot cmd recruits spawn recruitPatrol caravan
+await 15 Patrol spawned
+cmd execute if entity @e[type=minecraft:villager,nbt={data:{"recruits:caravan":{}}}]
+await 10 ^Test passed\. Count: 7$
+cmd execute if entity @e[type=minecraft:wandering_trader,nbt={data:{"recruits:caravan":{}}}]
+await 10 ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5}]
+await 10 ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b}]
+await 10 ^Test passed\. Count: 4$
+cmd execute if entity @e[type=minecraft:horse]
+await 10 ^Test passed
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+await 20 moddedmc: loaded recruits
+cmd forceload add 1008 1008 1040 1040
+await-cmd 45 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:villager,nbt={data:{"recruits:caravan":{}}}]
+cmd execute if entity @e[type=minecraft:wandering_trader,nbt={data:{"recruits:caravan":{}}}]
+await 10 ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:llama,nbt={ChestedHorse:1b,Strength:5}]
+await 10 ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:mule,nbt={ChestedHorse:1b}]
+await 10 ^Test passed\. Count: 4$
+reject (?i)panic|panicked
+stop

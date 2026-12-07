@@ -227,8 +227,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   boards eligible boats (including admitted Small Ships seats), and disembarks
   when the target does. Mounted equines board as a unit with their riders;
   captains already aboard a boat retain their helm. Deliberate dismount
-  cooldowns suppress automatic boarding. General custom vehicle controllers
-  and the source's conditional boat jump remain absent.
+  cooldowns suppress automatic boarding. Collision-triggered jump requests use
+  the native mob jump controller during protection. Custom vehicles use their
+  native admitted seat and movement rules rather than a Java addon controller.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
@@ -251,8 +252,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
   The port uses the host outline-and-fluid ray, including non-colliding solid
   outlines, flowing and waterlogged fluid. Explicit movement yields while
-  an assigned upkeep visit is due and resumes after it. Collision-triggered
-  jumping remains unsupported.
+  an assigned upkeep visit is due and resumes after it. Horizontal collisions
+  request a jump through the native mob controller.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
@@ -467,8 +468,10 @@ The focused bed and arrow scenarios passed on the server built from
   state. Caravan rolls also spawn seven civilian villagers and two wandering
   traders, with a persisted commander UUID and a native follow goal that
   resumes when the commander is loaded. Their villagers are excluded from
-  automatic noble conversion. Pack-animal cargo and leash logistics remain
-  incomplete.
+  automatic noble conversion. Four civilian escorts also lead two pack
+  animals each (llamas, mules, horses, then mules). Native leashes, saddles,
+  chests, strength-five llamas and randomized release cargo persist through
+  vanilla entity saves.
 
 - `villages.rs` ports the automatic conversion paths in VillagerEvents.java
   and VillagerBecomeNobleGoal.java. It scans loaded entities near players
@@ -852,12 +855,12 @@ The focused bed and arrow scenarios passed on the server built from
   reserve. Infinity applies the same consumption exception as before.
 - Bowmen and nomads snapshot Flame from the selected ammunition before
   consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
-  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
-  victims for 100 ticks after accepted damage, using existing host ignition.
+  A Flame shot ignites its carrier for 2,000 ticks and hostile victims for
+  100 ticks before native damage; rejected damage restores the previous fire
+  timer.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight extinguishes the arrow and clears the victim ignition
   when the current block contains water or the host reports local rain.
-  Native pre-damage combustion with rollback remains open.
 - The host's appended typed arrow interface uses native duration, effect
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.

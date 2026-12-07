@@ -98,8 +98,44 @@ pub(crate) fn caravan_goal(
     })
 }
 
-fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16]) {
-    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+fn caravan_cargo(kind: &str, seed: &mut u64) -> Vec<Vec<u8>> {
+    let mut cargo = Vec::new();
+    let groups: &[(&[&str], usize)] = match kind {
+        "minecraft:llama" => &[
+            (&["wheat", "wheat_seeds", "melon_seeds", "potato"], 4),
+            (&["string", "leather", "arrow", "iron_chain"], 4),
+            (&["cobblestone", "white_wool", "oak_wood", "brick"], 4),
+        ],
+        "minecraft:mule" => &[
+            (
+                &["bread", "cooked_beef", "cooked_chicken", "cooked_mutton"],
+                4,
+            ),
+            (
+                &["coal", "iron_ingot", "copper_ingot", "iron_chain", "clay"],
+                4,
+            ),
+            (&["stone", "white_wool", "oak_wood", "brick"], 4),
+            (&["sand", "sandstone", "glass", "barrel"], 3),
+        ],
+        _ => &[],
+    };
+    for (items, count) in groups {
+        for _ in 0..*count {
+            let name = items[random(seed, items.len() as u32) as usize];
+            let quantity = random(seed, 64);
+            if let Some(bytes) = stack(&format!("minecraft:{name}"))
+                .and_then(|s| crate::model::with_stack_count(&s, quantity))
+            {
+                cargo.push(bytes);
+            }
+        }
+    }
+    cargo
+}
+
+fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16], seed: &mut u64) {
+    let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
         return;
     };
     let Ok(data) = fastnbt::to_bytes(&CaravanFollower {
@@ -107,8 +143,9 @@ fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16
     }) else {
         return;
     };
-    for kind in std::iter::repeat_n("minecraft:villager", 7)
+    for (index, kind) in std::iter::repeat_n("minecraft:villager", 7)
         .chain(std::iter::repeat_n("minecraft:wandering_trader", 2))
+        .enumerate()
     {
         let Some(id) = mobs.spawn_with_reason(
             world,
@@ -118,11 +155,39 @@ fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16
         ) else {
             continue;
         };
-        let _ = entities.with_entity(world, id, |mob| {
-            if !mobs.make_persistent(mob) || !mob.set_data(CARAVAN_DATA, &data) {
-                mob.discard();
+        let admitted = entities
+            .with_entity(world, id, |mob| {
+                if !mobs.make_persistent(mob) || !mob.set_data(CARAVAN_DATA, &data) {
+                    mob.discard();
+                    return false;
+                }
+                true
+            })
+            .unwrap_or(false);
+        let animal = match index {
+            1 => Some("minecraft:llama"),
+            2 | 4 => Some("minecraft:mule"),
+            3 => Some("minecraft:horse"),
+            _ => None,
+        };
+        if let Some(animal) = animal.filter(|_| admitted) {
+            for _ in 0..2 {
+                let Some(pack) = mobs.spawn_with_reason(
+                    world,
+                    animal,
+                    position,
+                    moddedmc_api::equipment::vanilla_spawn_reason::PATROL,
+                ) else {
+                    continue;
+                };
+                let cargo = caravan_cargo(animal, seed);
+                let _ = entities.with_entity(world, pack, |mob| {
+                    if !mobs.make_persistent(mob) || !ai.prepare_pack_animal(mob, id, &cargo) {
+                        mob.discard();
+                    }
+                });
             }
-        });
+        }
     }
 }
 
@@ -641,7 +706,7 @@ fn spawn_recruits(
         });
     }
     if roll == 12 {
-        spawn_caravan_civilians(world, position, group);
+        spawn_caravan_civilians(world, position, group, seed);
     }
     true
 }
