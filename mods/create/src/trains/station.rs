@@ -703,6 +703,7 @@ pub(super) fn dispatch_train(
         if let Some(previous) = &mut previous {
             previous.remove_flag(world, content);
         }
+        kinetics.train_runtime.reset_schedule_runner(request.train);
         kinetics.train_runtime.refresh(world);
         Some(())
     })

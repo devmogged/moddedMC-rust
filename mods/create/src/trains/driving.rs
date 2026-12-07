@@ -211,6 +211,10 @@ impl TrainRuntime {
         self.observers.use_filter(context, content)
     }
 
+    pub(super) fn reset_schedule_runner(&mut self, id: i32) {
+        self.schedules.remove(&id);
+    }
+
     pub(super) fn refresh(&mut self, world: World<'_>) {
         if !self.flush_dock_cargo(world) {
             return;
