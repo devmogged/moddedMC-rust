@@ -69,6 +69,13 @@ pub(super) struct Stations {
 }
 
 impl Stations {
+    pub(super) fn append_train(&mut self, mut train: Train) -> Option<()> {
+        self.last_train_id = self.last_train_id.checked_add(1)?;
+        train.id = self.last_train_id;
+        self.trains.push(train);
+        Some(())
+    }
+
     pub(super) fn station_names(
         &self,
         dimension: &str,
@@ -387,7 +394,7 @@ pub(super) fn schedule_save() -> Option<(SavedData, Key)> {
     SAVE.get().copied()
 }
 
-fn write(world: World<'_>, stations: &Stations) -> bool {
+pub(super) fn write(world: World<'_>, stations: &Stations) -> bool {
     let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(stations)) else {
         return false;
     };
@@ -703,6 +710,7 @@ pub(super) fn dispatch_train(
         if let Some(previous) = &mut previous {
             previous.remove_flag(world, content);
         }
+        kinetics.train_runtime.reset_schedule_runner(request.train);
         kinetics.train_runtime.refresh(world);
         Some(())
     })

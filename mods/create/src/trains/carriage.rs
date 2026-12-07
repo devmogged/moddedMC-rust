@@ -56,6 +56,8 @@ pub(super) struct Train {
 pub(super) struct Carriage {
     anchor: [i32; 3],
     pub(super) blocks: Blocks,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    portable: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) wheels: Vec<[TravellingPoint; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +193,7 @@ impl Train {
             carriages.push(Carriage {
                 anchor: coords(anchor),
                 blocks,
+                portable: None,
                 wheels: wheel_points[index..next].to_vec(),
                 frame: None,
                 assembly_direction: Some(direction),
@@ -241,6 +244,9 @@ impl Train {
     }
 
     pub(super) fn cab(&self) -> Option<usize> {
+        if self.portable_definition().is_some() {
+            return Some(0);
+        }
         self.carriages.iter().position(|carriage| {
             carriage
                 .blocks
@@ -248,6 +254,49 @@ impl Train {
                 .iter()
                 .any(|entry| entry.name == controls::ID)
         })
+    }
+
+    pub(super) fn portable(
+        station: Selection,
+        item: &str,
+        owner: [i8; 16],
+        graph: &TrackGraph,
+        wheels: [TravellingPoint; 2],
+    ) -> Option<Self> {
+        let (front, rear) = (wheels[0].location(graph)?, wheels[1].location(graph)?);
+        let center = front.plus(rear).scale(0.5);
+        let direction = front.minus(rear);
+        let yaw = (-direction.z).atan2(direction.x).to_degrees() as f32;
+        let center = [center.x, center.y + 1.5, center.z];
+        let (namespace, path) = item.split_once(':')?;
+        Some(Self {
+            station,
+            id: 0,
+            owner: Some(owner),
+            operator: None,
+            name: serde_json::json!({"translate": format!("block.{namespace}.{path}")}).to_string(),
+            stopped_at: None,
+            fuel_ticks: 0,
+            carriages: vec![Carriage {
+                anchor: center.map(|coordinate| coordinate.floor() as i32),
+                blocks: Blocks::default(),
+                portable: Some(item.to_owned()),
+                wheels: vec![wheels],
+                frame: Some(CarriageFrame { center, yaw }),
+                assembly_direction: None,
+                flywheel_angle: 0.0,
+                previous_dock_frame: None,
+            }],
+            schedule: None,
+        })
+    }
+
+    pub(super) fn portable_definition(&self) -> Option<&'static super::portable::Definition> {
+        self.carriages
+            .first()?
+            .portable
+            .as_deref()
+            .and_then(super::portable::definition)
     }
 
     pub(super) fn move_operator(&self, world: World<'_>) {
@@ -438,6 +487,8 @@ impl Train {
         let mut follow = None;
         let mut travelled = distance;
         let forward = distance >= 0.0;
+        let portable = self.portable_definition();
+        let content = *crate::CONTENT.get()?;
         if !forward {
             wheels.reverse();
         }
@@ -446,17 +497,19 @@ impl Train {
                 graph,
                 travelled,
                 |edge, forward| {
-                    if follow.is_some() {
+                    let next = if follow.is_some() {
                         select_edge(graph, edge, forward, steer, follow)
                     } else {
                         select(edge, forward)
-                    }
+                    }?;
+                    portable
+                        .is_none_or(|definition| definition.can_use(content, next))
+                        .then_some(next)
                 },
                 |edge, from, to| {
                     if follow.is_some() {
                         return None;
                     }
-                    let content = *crate::CONTENT.get()?;
                     let limit = super::buffer::limit(world, content, edge, from, to)?;
                     // Keep a small gap so another tick cannot continue through the stop.
                     Some(if from < to {
@@ -499,9 +552,13 @@ impl Train {
         for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(frames) {
             carriage.wheels = wheels;
             carriage.frame = Some(frame);
-            carriage.flywheel_angle = carriage.assembly_direction.map_or(0.0, |direction| {
-                flywheel_angle(carriage.flywheel_angle, direction, travelled)
-            });
+            carriage.flywheel_angle = if let Some(definition) = portable {
+                definition.wheel_angle(carriage.flywheel_angle, travelled)
+            } else {
+                carriage.assembly_direction.map_or(0.0, |direction| {
+                    flywheel_angle(carriage.flywheel_angle, direction, travelled)
+                })
+            };
         }
         self.stopped_at = None;
         Some(travelled)
@@ -511,6 +568,9 @@ impl Train {
         let Some(first) = self.carriages.first() else {
             return false;
         };
+        if first.portable.is_some() {
+            return false;
+        }
         let (transform, translation) = first.transform();
         let aligned = |angle: f32, shift: [f32; 3]| {
             (angle / 90.0 - (angle / 90.0).round()).abs() < 0.001
@@ -590,6 +650,13 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    pub(super) fn center(&self) -> [f64; 3] {
+        self.frame.map_or_else(
+            || self.anchor.map(|i| f64::from(i) + 0.5),
+            |frame| frame.center,
+        )
+    }
+
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
         if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty)
             && !crate::addon_contraption::has_movement(&mut self.blocks)
@@ -666,6 +733,11 @@ impl Carriage {
 
     pub(super) fn driver_position(&self) -> [f64; 3] {
         let (transform, shift) = self.transform();
+        if self.portable.is_some() {
+            let [x, y, z] = self.center();
+            let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
+            return [x - 0.5 * cos, y - 0.25, z + 0.5 * sin];
+        }
         let local = self
             .blocks
             .block_list
@@ -687,6 +759,7 @@ impl Carriage {
 pub(super) struct CarriageDisplays {
     blocks: ContraptionDisplays,
     bogeys: Option<Vec<BogeyDisplay>>,
+    portable: super::portable::Displays,
 }
 
 struct BogeyDisplay {
@@ -729,13 +802,31 @@ impl CarriageDisplays {
     }
 
     pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
+        self.portable.stop_rumble(world);
         let (frame, translation) = carriage.transform();
         self.blocks
             .animate_docked_doors(world, &carriage.blocks, frame, translation);
     }
 
-    pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage) {
+    pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage, moving: bool) {
         let (frame, translation) = carriage.transform();
+        if let Some(id) = &carriage.portable {
+            if let Some(definition) = super::portable::definition(id) {
+                self.portable.show(
+                    world,
+                    definition,
+                    frame,
+                    translation,
+                    carriage.flywheel_angle,
+                );
+                if moving {
+                    self.portable.play_rumble(world, definition);
+                } else {
+                    self.portable.stop_rumble(world);
+                }
+            }
+            return;
+        }
         if let Some(direction) = carriage.assembly_direction {
             self.blocks
                 .set_carriage_flywheel_angle(face_axis(direction), carriage.flywheel_angle);
@@ -782,6 +873,7 @@ impl CarriageDisplays {
 
     pub(super) fn clear(&mut self, world: World<'_>) {
         self.blocks.clear(world);
+        self.portable.clear(world);
         if let Some(bogeys) = &mut self.bogeys {
             for bogey in bogeys {
                 bogey.shown.clear(world);

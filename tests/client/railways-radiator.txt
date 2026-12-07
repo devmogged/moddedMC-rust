@@ -1,0 +1,36 @@
+# Compare the fan blade inside the stationary housing and on a moving bearing.
+seed 20261126
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 157 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd setblock -3 149 1 railways:smokestack_diesel[facing=up,enabled=true]
+cmd setblock 2 149 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 2 149 0 0
+tick 10
+cmd setblock 2 150 0 create:mechanical_bearing[facing=up]
+cmd setblock 2 151 0 minecraft:slime_block
+cmd setblock 3 151 0 railways:smokestack_diesel[facing=north,enabled=true]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":8}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":20}
+cmd execute positioned -2.5 149.5 1.5 if entity @e[type=minecraft:item_display,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[-3,149,1],"model":"railways:moddedmc/parts/radiator/fan","count":1}
+client assert_item_displays {"pos":[3,151,0],"model":"railways:moddedmc/parts/radiator/fan","count":1}
+client screenshot {"name":"railways-radiator-stationary","hide_hud":true}
+cmd kinetics 2 149 0 24
+tick 30
+cmd execute if block 3 151 0 minecraft:air
+expect ^Test passed$
+cmd execute positioned 2.5 151.5 0.5 if entity @e[type=minecraft:item_display,distance=0.8..1.2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"railways-radiator-mounted","hide_hud":true}
+client assert_no_render_errors
+stop

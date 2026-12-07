@@ -23,6 +23,7 @@ mod copycat;
 mod crossing;
 mod flywheels;
 mod fuel;
+mod handcar;
 mod hardware;
 mod hinged_doors;
 mod ladders;
@@ -30,6 +31,7 @@ mod materials;
 mod paint_fluid;
 mod painting;
 mod palettes;
+mod radiator;
 mod release_hardware;
 mod release_items;
 mod semaphores;
@@ -55,6 +57,7 @@ impl Mod for Railways {
         content.require_replaced()?;
         content.require_random_tick()?;
         moddedmc_api::block_displays::require()?;
+        moddedmc_api::stacks::require_displays()?;
         moddedmc_api::player_transactions::require()?;
         moddedmc_api::block_output::require_positioned()?;
         content.require_neighbor_shape()?;
@@ -75,6 +78,8 @@ impl Mod for Railways {
         block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(interaction::InteractionExtension::BlockUse)?;
+        interaction.require_extension(interaction::InteractionExtension::ItemUse)?;
+        interaction.require_extension(interaction::InteractionExtension::Exhaustion)?;
         interaction.require_extension(interaction::InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
         moddedmc_api::entities::require()?
@@ -137,6 +142,7 @@ impl Mod for Railways {
         )?;
         paint_fluid::publish(registry)?;
         carts::register(registry)?;
+        handcar::register(*tracks)?;
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
@@ -146,6 +152,7 @@ impl Mod for Railways {
         hardware::register(content, physics, items, registry)?;
         casing::register(content, registry, *tracks)?;
         smokestacks::register(registry)?;
+        radiator::register()?;
         semaphores::register(content, registry)?;
         fuel::register()?;
         ladders::register(content, physics, registry)?;
@@ -226,6 +233,7 @@ fn set_track_properties(
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
     smokestacks::events(world, events);
+    radiator::tick(world, events);
     fuel::events(world, time, events);
     semaphores::events(world, time, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
@@ -243,6 +251,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == handcar::ID {
+        return match TRACKS.get().map(|tracks| tracks.use_item(context)) {
+            Some(UseResult::Success) => UseResult::Success,
+            _ => UseResult::Fail,
+        };
+    }
     match hardware::use_on_block(context) {
         UseResult::Pass => {}
         result => return result,

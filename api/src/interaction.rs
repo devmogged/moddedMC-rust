@@ -2258,6 +2258,17 @@ unsafe extern "C" fn melee_damage(item: abi::Str, target_kind: abi::Str, damage:
 }
 
 impl Interaction {
+    /// Apply ordinary food exhaustion to a live player.
+    pub fn add_player_exhaustion(self, player: Entity<'_>, amount: f32) {
+        if let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, add_exhaustion))
+        {
+            // SAFETY: the checked function borrows this entity for the call.
+            unsafe { ((&raw const (*api).add_exhaustion).read())(player.raw(), amount) };
+        }
+    }
+
     /// Add a saved stack to a live player, dropping any remainder.
     pub fn give(self, player: Entity<'_>, stack: &[u8]) -> bool {
         if self
