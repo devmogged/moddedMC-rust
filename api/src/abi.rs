@@ -4941,7 +4941,21 @@ pub struct DisplaysV1ItemBillboard {
     pub set_item_billboard: unsafe extern "C" fn(WorldRef, i32, u8) -> bool,
 }
 
+/// Optional independent transform interpolation for transient item displays.
+#[repr(C)]
+pub struct DisplaysV1ItemInterpolation {
+    pub base: DisplaysV1ItemBillboard,
+    /// Update a live same-world display and restart its transform blend at delay zero.
+    /// Duration is 0..=1200 ticks, independent of position interpolation.
+    pub update_item_interpolated:
+        unsafe extern "C" fn(WorldRef, i32, *const ItemDisplay, i32) -> bool,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(DisplaysV1ItemInterpolation, update_item_interpolated)
+            == size_of::<DisplaysV1ItemBillboard>()
+    );
     assert!(
         std::mem::offset_of!(DisplaysV1ItemBillboard, set_item_billboard)
             == size_of::<DisplaysV1Text>()

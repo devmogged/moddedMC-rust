@@ -15,6 +15,7 @@ use moddedmc_api::{
     },
 };
 use serde::{Deserialize, Serialize};
+mod item_interpolation;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static MODIFIERS: OnceLock<AttributeModifiers> = OnceLock::new();
@@ -352,11 +353,25 @@ impl Mod for Fixture {
             "Resolve a terrain contact and blast",
             7,
         )?;
+        registry.add_command(
+            "abi_item_display_spawn",
+            "Spawn a transient item display",
+            8,
+        )?;
+        registry.add_command(
+            "abi_item_display_update",
+            "Update a transient item display",
+            9,
+        )?;
+        registry.add_command("abi_item_display_remove", "Remove the test display", 10)?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if (8..=10).contains(&tag) {
+            return item_interpolation::command(tag, command);
+        }
         if (2..=4).contains(&tag) {
             let (Some(player), Some(&modifiers)) = (command.player, MODIFIERS.get()) else {
                 return 0;
