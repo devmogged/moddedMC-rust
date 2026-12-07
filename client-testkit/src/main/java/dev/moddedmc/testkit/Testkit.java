@@ -217,7 +217,11 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject result = Observations.eventStats(kind, id, since);
             if (result == null) throw blocked("PREREQUISITE", "Observation history expired");
             if (result.get("count").getAsLong() > 0) return result;
-            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", kind + " not observed: " + id);
+            if (System.nanoTime() >= r.deadline()) {
+                String observed = kind.equals("item_particle")
+                    ? "; observed item particles: " + Observations.observedIds(kind, since) : "";
+                throw fail("ASSERTION", kind + " not observed: " + id + observed);
+            }
             tick();
         }
     }
