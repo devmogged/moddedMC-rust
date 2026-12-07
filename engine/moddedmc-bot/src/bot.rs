@@ -1,9 +1,10 @@
 //! Join flow copied from Pumpkin `tools/pumpkin-tester/src/bot.rs` (GPL-3.0) at the pinned commit.
 
 use std::{
+    collections::BTreeMap,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     task::{Context, Poll},
@@ -11,7 +12,6 @@ use std::{
 };
 
 use bytes::Bytes;
-use pumpkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
 use pumpkin_data::packet::CURRENT_MC_VERSION;
 use pumpkin_protocol::{
     ClientPacket, ConnectionState, RawPacket, ServerPacket,
@@ -49,10 +49,41 @@ use uuid::Uuid;
 
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
+type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
+pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
+
+#[derive(Default)]
+pub struct Traffic {
+    bytes: AtomicU64,
+    play_frames: Mutex<BTreeMap<i32, (u64, u64)>>,
+}
+
+impl Traffic {
+    pub fn bytes(&self) -> u64 {
+        self.bytes.load(Relaxed)
+    }
+
+    pub fn record_play_frame(&self, id: i32, start: u64) {
+        let mut frames = self
+            .play_frames
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (count, bytes) = frames.entry(id).or_default();
+        *count += 1;
+        *bytes += self.bytes() - start;
+    }
+
+    pub fn play_frames(&self) -> BTreeMap<i32, (u64, u64)> {
+        self.play_frames
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
 
 struct CountedRead {
-    inner: JavaReadHalf,
-    bytes: Arc<AtomicU64>,
+    inner: BufReader<JavaReadHalf>,
+    traffic: Arc<Traffic>,
 }
 
 impl AsyncRead for CountedRead {
@@ -64,7 +95,8 @@ impl AsyncRead for CountedRead {
         let before = output.filled().len();
         let result = Pin::new(&mut self.inner).poll_read(cx, output);
         if matches!(result, Poll::Ready(Ok(()))) {
-            self.bytes
+            self.traffic
+                .bytes
                 .fetch_add((output.filled().len() - before) as u64, Relaxed);
         }
         result
@@ -73,12 +105,46 @@ impl AsyncRead for CountedRead {
 
 pub struct HeadlessBot {
     pub name: String,
-    pub reader: TCPNetworkDecoder<BufReader<JavaReadHalf>>,
+    pub reader: Reader,
     pub writer: TCPNetworkEncoder<BufWriter<JavaWriteHalf>>,
     pub player: crate::movement::Player,
     pub capture: Option<crate::capture::Capture>,
     pub actions: crate::actions::State,
-    pub bytes_received: Option<Arc<AtomicU64>>,
+    pub traffic: Option<Arc<Traffic>>,
+}
+
+pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_protocol::PacketDecodeError;
+
+    #[tokio::test]
+    async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {
+        // Compression is negotiated. The first packet is below threshold and the second uses zlib.
+        const WIRE: &[u8] = &[
+            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66,
+        ];
+        let traffic = Arc::new(Traffic::default());
+        let reader = CountedRead {
+            inner: BufReader::new(Box::new(WIRE)),
+            traffic: Arc::clone(&traffic),
+        };
+        let mut decoder = TCPNetworkDecoder::new(reader);
+        decoder.set_compression(3);
+        let first = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(first.id, 0);
+        assert_eq!(traffic.bytes(), 4);
+        let second = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(second.id, 4);
+        assert_eq!(
+            traffic.play_frames(),
+            BTreeMap::from([(45, (1, 4)), (46, (1, 13))])
+        );
+        assert_eq!(traffic.bytes(), WIRE.len() as u64);
+        Ok(())
+    }
 }
 
 impl HeadlessBot {
@@ -127,23 +193,25 @@ impl HeadlessBot {
         port: u16,
         name: &str,
     ) -> Result<Self, String> {
-        let mut read_half = read_half;
-        let bytes_received =
-            std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(AtomicU64::new(0)));
-        if let Some(counter) = &bytes_received {
-            read_half = Box::new(CountedRead {
-                inner: read_half,
-                bytes: counter.clone(),
-            });
-        }
+        let traffic = std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(Traffic::default()));
+        let buffered = BufReader::new(read_half);
+        // Count bytes consumed by the frame decoder without including buffered read-ahead.
+        let read_half: JavaReadHalf = if let Some(traffic) = &traffic {
+            Box::new(CountedRead {
+                inner: buffered,
+                traffic: Arc::clone(traffic),
+            })
+        } else {
+            Box::new(buffered)
+        };
         let mut bot = Self {
             name: name.to_string(),
-            reader: TCPNetworkDecoder::new(BufReader::new(read_half)),
+            reader: TCPNetworkDecoder::new(read_half),
             writer: TCPNetworkEncoder::new(BufWriter::new(write_half)),
             player: crate::movement::Player::default(),
             capture: crate::capture::Capture::start(name),
             actions: crate::actions::State::default(),
-            bytes_received,
+            traffic,
         };
 
         // 1. Handshake -> Login
@@ -215,9 +283,18 @@ impl HeadlessBot {
     }
 
     async fn configure(&mut self, host: &str) -> Result<(), String> {
+        let view_distance = match std::env::var("MODDEDMC_BOT_VIEW_DISTANCE") {
+            Ok(value) => value
+                .parse::<i8>()
+                .ok()
+                .filter(|distance| (3..=32).contains(distance))
+                .ok_or("MODDEDMC_BOT_VIEW_DISTANCE requires a distance from 3 to 32")?,
+            Err(std::env::VarError::NotPresent) => 4,
+            Err(error) => return Err(error.to_string()),
+        };
         self.send_packet(&SClientInformationConfig {
             locale: "en_us",
-            view_distance: 4,
+            view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,
             skin_parts: 0x7F,

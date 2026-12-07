@@ -1,0 +1,13 @@
+# Keep a common world with ordinary block edits, an inventory, and a named persistent entity.
+start
+cmd forceload add 4096 4096 4223 4223
+await-cmd 120 Test passed && execute if loaded 4096 300 4096 if loaded 4223 300 4223
+cmd fill 4100 299 4100 4107 299 4107 minecraft:polished_andesite
+await 10 Successfully filled 64 block
+cmd setblock 4103 300 4103 minecraft:barrel[facing=up]
+await-cmd 10 Test passed && execute if block 4103 300 4103 minecraft:barrel[facing=up]
+cmd item replace block 4103 300 4103 container.4 with minecraft:diamond 17
+cmd summon minecraft:armor_stand 4104.5 300 4104.5 {NoGravity:1b,Tags:["perf_world_edit"]}
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:armor_stand,tag=perf_world_edit]
+measure 10
+stop
