@@ -741,7 +741,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `compare_native_sign_line(world, pos, state, incarnation, front, line, expected_raw, expected_filtered, replacement)` | Byte 640. Atomically compare the live identity, state and both representations of a row before replacing it with literal UTF-8 text (at most 384 UTF-16 units). No component/click-event interpretation. Other rows, opposite face, wax, color, glow and active editor are preserved. Marks the chunk dirty and sends the live entity update to tracking clients. The mod supplies any narrower display length policy. Stale snapshots return false. SDK `World::compare_native_sign_line`. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
-| | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
+| | `fluid_id(world, position, out)` | `FluidState.getType()` registry id for vanilla and registered fluids, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
 | | `read_block_entity(world, position, out)` | Vanilla `saveWithFullMetadata` for any block entity: id, position and fields as Java NBT. During its synchronous replacement callback, also reads the previous entity's pending saved NBT if it has not been instantiated. False when there is none or the position is unloaded. Appended: require `WorldExtension::BlockEntities`. |
 | | `restore_block_entity(world, position, nbt)` | Replaces the entity of an already placed destination block with saved NBT, at the destination position. The saved id must match the entity the destination block made; at most `MAX_BLOCK_ENTITY_BYTES`. Marks the chunk dirty and sends clients the data. False when unloaded or mismatched. |
 | | `block_drops(world, position, tool, out)` | Vanilla `Block.getDrops(state, level, pos, blockEntity, null, tool)`: one saved stack per sink call, without breaking the block or spawning anything. Empty `tool` is an empty hand. False when unloaded or the tool is unreadable. Appended: require `WorldExtension::BlockDrops`. |
@@ -4142,7 +4142,7 @@ persists remaining running ticks with the train.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
@@ -4150,7 +4150,8 @@ radius, and retains the material identifier in saved curves. Call
 `Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
 Station assembly places the small bogey by default and switches the existing
 block between sizes without spending another casing. Narrow and wide gauges
-each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 
 ### Named projectiles (`moddedmc:named_projectiles` v1)
 
@@ -7047,7 +7048,7 @@ Call Tracks::require_mixed_crossing before registering.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
@@ -7055,7 +7056,8 @@ radius, and retains the material identifier in saved curves. Call
 `Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
 Station assembly places the small bogey by default and switches the existing
 block between sizes without spending another casing. Narrow and wide gauges
-each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 

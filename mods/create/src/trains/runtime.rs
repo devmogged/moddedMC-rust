@@ -31,6 +31,10 @@ const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
 }];
 // TrackBlock.getCollisionShape returns Shapes.empty() for ascending tracks.
 const SHAPE_EMPTY: [ShapeBox; 0] = [];
+const SHAPE_CASED: [ShapeBox; 1] = [ShapeBox {
+    min: [0, 0, 0],
+    max: [16, 8, 16],
+}];
 pub(super) const ALL_SHAPES: [TrackShape; 19] = [
     TrackShape::ZOrtho, // Java TrackBlock's defaultState is ZO.
     TrackShape::XOrtho,
@@ -58,6 +62,7 @@ struct TrackState {
     shape: TrackShape,
     has_be: bool,
     wet: bool,
+    cased: bool,
 }
 
 #[derive(Default)]
@@ -97,10 +102,11 @@ fn model(shape: TrackShape) -> (&'static str, i16) {
 
 fn properties(row: TrackState) -> String {
     format!(
-        "shape={},turn={},waterlogged={}",
+        "shape={},turn={},waterlogged={}{}",
         row.shape.serialized(),
         row.has_be,
-        row.wet
+        row.wet,
+        if row.cased { ",cased=true" } else { "" }
     )
 }
 
@@ -109,11 +115,41 @@ fn variants() -> Vec<TrackState> {
     for shape in ALL_SHAPES {
         for has_be in [false, true] {
             for wet in [false, true] {
-                result.push(TrackState { shape, has_be, wet });
+                result.push(TrackState {
+                    shape,
+                    has_be,
+                    wet,
+                    cased: false,
+                });
             }
         }
     }
     result
+}
+
+fn variants_with_casing() -> Vec<TrackState> {
+    let mut rows = variants();
+    rows.extend(variants().into_iter().filter_map(|row| {
+        use TrackShape as T;
+        matches!(
+            row.shape,
+            T::ZOrtho
+                | T::XOrtho
+                | T::PositiveDiagonal
+                | T::NegativeDiagonal
+                | T::AscendingNorth
+                | T::AscendingSouth
+                | T::AscendingEast
+                | T::AscendingWest
+                | T::TeleportNorth
+                | T::TeleportSouth
+                | T::TeleportEast
+                | T::TeleportWest
+                | T::CrossOrtho
+        )
+        .then_some(TrackState { cased: true, ..row })
+    }));
+    rows
 }
 
 pub(crate) fn register(
@@ -176,7 +212,7 @@ fn register_block(
     gauge: Gauge,
     has_collision: bool,
 ) -> Result<(), RegistrationError> {
-    let rows = variants();
+    let rows = variants_with_casing();
     let props: Vec<_> = rows.iter().copied().map(properties).collect();
     let models: Vec<_> = rows
         .iter()
@@ -201,14 +237,17 @@ fn register_block(
             x: 0,
             y: *y,
             orientation: [0.0, 0.0, 0.0, 1.0],
-            shape: if !has_collision
+            shape: if row.cased {
+                &SHAPE_CASED
+            } else if !has_collision
                 || matches!(
                     row.shape,
                     TrackShape::AscendingNorth
                         | TrackShape::AscendingSouth
                         | TrackShape::AscendingEast
                         | TrackShape::AscendingWest
-                ) {
+                )
+            {
                 &SHAPE_EMPTY
             } else {
                 &SHAPE_FLAT
@@ -226,8 +265,8 @@ fn register_block(
         },
         Some(super::super::placed_state),
     )?;
-    if !has_collision || gauge == Gauge::Narrow {
-        for ((row, properties), state) in rows.iter().zip(&props).zip(&states) {
+    for ((row, properties), state) in rows.iter().zip(&props).zip(&states) {
+        if row.cased || !has_collision || gauge == Gauge::Narrow {
             let outline = super::track_outline::outline(row.shape, gauge);
             let collision: Vec<_> = state
                 .shape
@@ -287,7 +326,15 @@ pub(super) fn rail_state(
 ) -> Option<u32> {
     states(content)
         .by_properties
-        .get(&(track, TrackState { shape, has_be, wet }))
+        .get(&(
+            track,
+            TrackState {
+                shape,
+                has_be,
+                wet,
+                cased: false,
+            },
+        ))
         .copied()
 }
 
@@ -345,7 +392,7 @@ fn states(content: Content) -> &'static TrackStates {
         result
             .definitions
             .append(&mut ADDONS.lock().unwrap_or_else(PoisonError::into_inner));
-        let rows = variants();
+        let rows = variants_with_casing();
         for (track, definition) in result.definitions.iter().enumerate() {
             for &row in &rows {
                 let selector = format!("{}[{}]", definition.id, properties(row));

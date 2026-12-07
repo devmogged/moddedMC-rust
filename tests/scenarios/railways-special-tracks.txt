@@ -1,7 +1,7 @@
 # Survival placement, native collision, graph persistence and exact rail drops.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect-all registered content block railways:track_monorail \(76 states\) && registered content block railways:track_phantom \(76 states\) && registered content item railways:track_incomplete_monorail && registered content item railways:track_incomplete_phantom && registered content block railways:track_coupler \(6 states\) && registered content block railways:track_switch_andesite \(8 states\) && registered content block railways:track_switch_brass \(8 states\)
+expect-all registered content block railways:track_monorail \(128 states\) && registered content block railways:track_phantom \(128 states\) && registered content item railways:track_incomplete_monorail && registered content item railways:track_incomplete_phantom && registered content block railways:track_coupler \(6 states\) && registered content block railways:track_switch_andesite \(8 states\) && registered content block railways:track_switch_brass \(8 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful

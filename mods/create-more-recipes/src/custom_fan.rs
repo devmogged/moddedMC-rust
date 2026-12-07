@@ -156,28 +156,36 @@ impl Recipe {
         if !(1..=12).contains(&results.len()) {
             return None;
         }
+        let mut outputs = Vec::with_capacity(results.len());
         for result in results {
-            result.get("id")?.as_str()?;
-            if let Some(count) = result.get("count")
-                && !(1..=99).contains(&count.as_u64()?)
+            let mut output = result.as_object()?.clone();
+            if output.get("id").and_then(Json::as_str).is_none() {
+                // ProcessingOutput's legacy codec also accepts a plain single-item stack.
+                let item = output.remove("item")?;
+                if item.get("components").is_some() {
+                    return None;
+                }
+                let id = item
+                    .as_str()
+                    .or_else(|| item.get("id").and_then(Json::as_str))?;
+                output.insert("id".into(), Json::String(id.to_owned()));
+            }
+            let count = result.get("count").map_or(Some(1), Json::as_u64)?;
+            let chance = result.get("chance").map_or(Some(1.0), Json::as_f64)?;
+            if !(1..=99).contains(&count)
+                || !(0.0..=1.0).contains(&chance)
+                || result.get("amount").is_some()
+                || result.get("components").is_some()
             {
                 return None;
             }
-            if let Some(chance) = result.get("chance")
-                && !(0.0..=1.0).contains(&chance.as_f64()?)
-            {
-                return None;
-            }
-            // The Create result codec currently supports plain item stacks.
-            if result.get("amount").is_some() || result.get("components").is_some() {
-                return None;
-            }
+            outputs.push(Json::Object(output));
         }
         Some(Self {
             inputs: item_inputs.remove(0),
             blocks,
             fluids,
-            results: serde_json::to_vec(results).ok()?,
+            results: serde_json::to_vec(&outputs).ok()?,
         })
     }
 
@@ -345,6 +353,21 @@ mod tests {
             )
             .unwrap(),
             raw["results"]
+        );
+    }
+
+    #[test]
+    fn legacy_item_stack_output_keeps_the_outer_count_and_chance() {
+        let raw = json!({
+            "type": "cmr:custom_fan",
+            "ingredients": ["minecraft:sand", "minecraft:glass"],
+            "results": [{"item": {"id": "minecraft:diamond"}, "count": 3, "chance": 0.25}]
+        });
+        let recipe = Recipe::parse(&raw, &|_, _| vec![], &|id| Some(id.to_owned())).unwrap();
+        let outputs: Json = serde_json::from_slice(&recipe.results).unwrap();
+        assert_eq!(
+            outputs,
+            json!([{"id": "minecraft:diamond", "count": 3, "chance": 0.25}])
         );
     }
 

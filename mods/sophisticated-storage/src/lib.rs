@@ -121,6 +121,7 @@ impl Mod for SophisticatedStorage {
         controller::register(api.content, registry)?;
         connectors::register(api.content, registry)?;
         tanks::register(api.content, registry)?;
+        tanks::held::register(registry)?;
         storage_io::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
         storage_tool::register(registry)?;

@@ -1,0 +1,25 @@
+# Fresh villages in the fixed seed, without placing the crops or the heap by command.
+seed 12345
+area -2552 60 16 -2535 76 32
+properties gamemode=survival
+gamerules deterministic
+start
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd forceload add 176 880 191 895
+cmd forceload add -2552 16 -2535 32
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+client camera {"pos":[-2543.5,71,18.5],"yaw":0,"pitch":35}
+client wait_chunks
+client assert_model {"pos":[-2543,64,25],"expected":"farmersdelight:block/organic_compost_stage0"}
+client look_at {"pos":[-2543.5,63.5,24.5]}
+client screenshot {"name":"natural-village-compost-heap","hide_hud":true}
+client camera {"pos":[184.5,112,884.5],"yaw":0,"pitch":25}
+client wait_chunks
+client assert_model {"pos":[182,110,887],"expected":"farmersdelight:block/cabbages_stage0"}
+client look_at {"pos":[184.5,110.25,889.5]}
+client screenshot {"name":"natural-village-crops","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -40,6 +40,10 @@ const ARRIVAL_EPSILON: f64 = 1.0e-6;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
 static INPUT: OnceLock<Mobs> = OnceLock::new();
 
+pub(super) fn game_mode(player: Entity<'_>) -> Option<i32> {
+    INPUT.get()?.game_mode(player)
+}
+
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
@@ -65,6 +69,7 @@ pub(crate) struct TrainRuntime {
     observers: ObserverRuntime,
     dock_cargo_pending: HashSet<i32>,
     pub(super) pending_station_removals: HashSet<Pos>,
+    pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
 }
 
 struct Driver {
@@ -121,6 +126,10 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(super) fn loaded_trains(&self) -> &[Train] {
+        self.trains.as_deref().unwrap_or_default()
+    }
+
     pub(crate) fn observed_train_name(&self, position: Pos) -> Option<String> {
         let id = self.observers.current_train(position)?;
         let train = self.trains.as_ref()?.iter().find(|train| train.id == id)?;
@@ -208,6 +217,10 @@ impl TrainRuntime {
         content: Content,
     ) -> moddedmc_api::interaction::BlockUseResult {
         self.observers.use_filter(context, content)
+    }
+
+    pub(super) fn reset_schedule_runner(&mut self, id: i32) {
+        self.schedules.remove(&id);
     }
 
     pub(super) fn refresh(&mut self, world: World<'_>) {
@@ -582,7 +595,7 @@ impl TrainRuntime {
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
-                        display.show(world, carriage);
+                        display.show(world, carriage, moving);
                     } else {
                         display.clear(world);
                     }
@@ -650,6 +663,15 @@ fn tick_driver(
         .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()));
     if throttle != 0.0 {
         fuel::burn(train, !forward);
+    }
+    if let Some(vehicle) = train.portable_definition()
+        && driver.seat != 0
+        && driver.speed != 0.0
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, driver.player, |player| {
+            vehicle.exhaust_driver(player, driver.speed);
+        });
     }
     let mut top_speed = if on_turn {
         fuel::speed_limit(train, true, TURN_SPEED)

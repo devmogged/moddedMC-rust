@@ -100,6 +100,11 @@ NON_REGISTRY_TRANSLATIONS = {
     "farmersdelight": {("item", "earthworm")},
     # The actual registered item is musket_upgrade_smithing_template.
     "musketmod": {("item", "musket_upgrade")},
+    # Quark registers crystal_lamp blocks regardless of the recipe theme. The
+    # other keys name a legacy vanilla remap, a retired block and a filled map.
+    "quark": {("block", f"{color}_corundum_lamp") for color in (
+        "black", "blue", "green", "indigo", "orange", "red", "violet", "white", "yellow",
+    )} | {("block", "crafter"), ("block", "weather_sensor"), ("item", "biome_map")},
     # Fabric's ShipRegistry does not register either unused hull in 2.0.2.
     "smallships": {
         ("entity", "rowboat"), ("entity", "war_galley"),
@@ -194,6 +199,12 @@ def port_has(crate, mods=Path("mods")):
             for suffix in suffixes:
                 generated_blocks.add(f"track_{material}{suffix}")
                 generated_items.add(f"track_incomplete_{material}{suffix}")
+    if crate == "quark":
+        # foliage::register constructs each sapling ID before passing it to register_pot.
+        foliage = (root / "src/foliage.rs").read_text(encoding="utf-8")
+        trees = foliage.split("const TREES:", 1)[1].split("];", 1)[0]
+        names = re.findall(r'(?:path:\s*|blossom\()"([a-z_]+)"', trees)
+        generated_blocks.update(f"potted_{name}_sapling" for name in names)
     # JSON catalogs the crate embeds with include_str!, such as {"id": "cataclysm:abyss_eye"}.
     embedded = {m.split(":")[-1] for p in root.glob("src/**/*.json")
                 for m in re.findall(r'"id"\s*:\s*"([a-z0-9_:]+)"', p.read_text(encoding="utf-8", errors="ignore"))}

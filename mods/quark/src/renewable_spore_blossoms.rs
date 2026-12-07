@@ -67,7 +67,10 @@ fn succeeds(chance: f64, roll: f64) -> bool {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_bonemeal(reg, bonemeal)
+        .on_bonemeal(reg, |world, actor, pos, state| {
+            crate::chorus_behavior::bonemeal(world, pos, state)
+                || bonemeal(world, actor, pos, state)
+        })
 }
 
 fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u32) -> bool {

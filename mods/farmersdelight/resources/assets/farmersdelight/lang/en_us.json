@@ -118,5 +118,9 @@
   "advancements.farmersdelight.root.description": "A world of flavor awaits you!",
   "advancements.farmersdelight.root.title": "Farmer's Delight",
   "advancements.farmersdelight.use_skillet.description": "Skillets let you cook on the go. Stand near heat, then hold food in your other hand!",
-  "advancements.farmersdelight.use_skillet.title": "Portable Cooking"
+  "advancements.farmersdelight.use_skillet.title": "Portable Cooking",
+  "advancements.farmersdelight.hit_raider_with_rotten_tomato.title": "Boo! Hiss!",
+  "advancements.farmersdelight.hit_raider_with_rotten_tomato.description": "Throw a Rotten Tomato at one of these pesky raiders!",
+  "subtitles.farmersdelight.entity.rotten_tomato.throw": "Rotten Tomato flies",
+  "subtitles.farmersdelight.entity.rotten_tomato.hit": "Rotten Tomato splatters"
 }
