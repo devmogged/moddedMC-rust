@@ -1262,6 +1262,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Remaining server work includes exact incoming projectile pre/post-hit handling,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
+   Atroxiia, Stegonaut and Volitans now reject hits while dying. Taming
+   stun and Volitans' invulnerability checks recognize the native bypass tag,
+   and Raevyx clears fire for tagged lightning sources as well.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Landing searches honor the reference height, first obstruction and source-water footprint.
    Shore exit uses released momentum, lift and the collision-assisted boost.

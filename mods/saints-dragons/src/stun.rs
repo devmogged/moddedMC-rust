@@ -246,11 +246,7 @@ fn clear_stun(mob: Entity<'_>) {
 /// it at that health and holds it instead. False cancels the hit.
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
     // `DamageTypeTags.BYPASSES_INVULNERABILITY`.
-    if amount <= 0.0
-        || matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+    if amount <= 0.0 || crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
     {
         return true;
     }

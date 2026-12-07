@@ -367,10 +367,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::exit_invulnerable(mob)
     {
         return false;
@@ -384,10 +381,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::reactive_evade(world, mob, amount)
     {
         return false;
@@ -440,6 +434,9 @@ fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
         Some(
             "saintsdragons:ignivorus"
                 | "saintsdragons:raevyx"
+                | "saintsdragons:atroxiia"
+                | "saintsdragons:stegonaut"
+                | "saintsdragons:volitans"
                 | crate::wild::VARASUCHUS
                 | crate::CINDERVANE
         )
@@ -472,7 +469,8 @@ fn raevyx_rejects_damage_while_dying() {
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
 pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
-    if damage_type == "minecraft:lightning_bolt"
+    if (damage_type == "minecraft:lightning_bolt"
+        || damage_tag(damage_type, "minecraft:is_lightning"))
         && let Some(mobs) = MOBS.get()
         && mobs.kind(mob) == Some("saintsdragons:raevyx")
     {
