@@ -1,0 +1,9 @@
+{
+  "settings": {"enableRopeReeling": false},
+  "farming": {
+    "enableTomatoVineClimbingTaggedRopes": false,
+    "defaultTomatoVineRope": "minecraft:iron_bars"
+  },
+  "overrides": {"enableCuttingBoardDispenserBehavior": false},
+  "debug": {"enableTomatoRopePermanence": false}
+}

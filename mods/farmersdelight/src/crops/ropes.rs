@@ -7,6 +7,7 @@ use moddedmc_api::{
     abi::CollisionBox,
     block_output::CellEdit,
     content::{Block, NeighborShape, Placement, State},
+    interaction::PlayerDestroyed,
     multi_entity_cas,
     player_transactions::{self, InventorySnapshot, SlotEdit},
 };
@@ -200,7 +201,7 @@ pub(crate) fn neighbor_shape(query: &NeighborShape<'_>) -> Option<u32> {
 
 pub(super) fn extend(args: &mut UseBlock<'_>, ids: &States) -> BlockUseResult {
     if !args.with_item {
-        return if args.sneaking {
+        return if args.sneaking && crate::config::get().settings.enable_rope_reeling {
             reel(args, ids).unwrap_or(BlockUseResult::Pass)
         } else {
             ring_bell(args, ids)
@@ -413,14 +414,19 @@ fn supports_climb(state: u32, ids: &States) -> bool {
     if state == ids.air {
         return false;
     }
-    ids.rope.contains(&Some(state))
-        || super::super::CONTENT
-            .get()
-            .and_then(|content| content.describe_state(state))
-            .zip(TAGS.get())
-            .is_some_and(|(name, tags)| {
-                tags.contains("block", ROPE_TAG, name.split('[').next().unwrap_or(&name))
-            })
+    if !crate::config::get()
+        .farming
+        .enable_tomato_vine_climbing_tagged_ropes
+    {
+        return ids.rope.contains(&Some(state));
+    }
+    super::super::CONTENT
+        .get()
+        .and_then(|content| content.describe_state(state))
+        .zip(TAGS.get())
+        .is_some_and(|(name, tags)| {
+            tags.contains("block", ROPE_TAG, name.split('[').next().unwrap_or(&name))
+        })
 }
 
 pub(super) fn climb(world: World<'_>, pos: Pos, kind: usize, ids: &States) {
@@ -496,15 +502,49 @@ pub(super) fn feed(world: World<'_>, mut pos: Pos, mut crop: Crop, ids: &States)
 }
 
 pub(super) fn restore_after_break(world: World<'_>, event: &ContentEvent, ids: &States) {
-    // This callback runs after replacement. Leave an already placed block intact.
-    if event.state == ids.air
+    // The release's debug switch also restores rope after commands and other
+    // non-player replacements. The host queues the event: only replace the
+    // exact resulting state, never a different state written since then.
+    if crate::config::get().debug.enable_tomato_rope_permanence
         && ids
             .crops
             .get(&event.previous)
             .is_some_and(|crop| crop.kind == HANGING)
-        && at(world, event.position) == Some(ids.air)
-        && let Some(rope) = placement_state(world, event.position, ids, false)
+        && !ids
+            .crops
+            .get(&event.state)
+            .is_some_and(|crop| crop.kind == HANGING)
     {
-        world.write(&[update(event.position, rope)]);
+        restore(world, event.position, event.state, ids);
+    }
+}
+
+fn restore(world: World<'_>, pos: Pos, expected: u32, ids: &States) {
+    if at(world, pos) != Some(expected) {
+        return;
+    }
+    let configured = &crate::config::get().farming.default_tomato_vine_rope;
+    let rope = if configured == ID {
+        placement_state(world, pos, ids, false)
+    } else {
+        super::super::CONTENT
+            .get()
+            .and_then(|content| content.state(configured))
+            .or_else(|| placement_state(world, pos, ids, false))
+    };
+    if let Some(rope) = rope {
+        world.compare_transition(update(pos, rope), expected, None);
+    }
+}
+
+// The release always returns the configured rope on player harvest,
+// independently of the debug permanence switch for other replacements.
+pub(super) fn player_destroyed(ctx: &PlayerDestroyed<'_>) {
+    if let Some(ids) = states()
+        && ids.crops.get(&ctx.state).is_some_and(|crop| {
+            crop.kind == HANGING || (crop.kind == TOMATO && crop.alternate && !ctx.creative)
+        })
+    {
+        restore(ctx.world, ctx.position, ids.air, ids);
     }
 }

@@ -146,6 +146,7 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::CompareState)?;
+    content.require_extension(WorldExtension::CompareTransition)?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
     content.require_extension(WorldExtension::RingBell)?;
     content.require_sneak_use()?;
@@ -154,6 +155,7 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
+    interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
     let _ = INTERACTION.set(interaction);
     let _ = FLUIDS.set(fluid_world::require()?);
     let _ = TAGS.set(tags::require()?);
@@ -218,6 +220,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         .ok_or(RegistrationError::InvalidDefinition)?;
     interaction.on_use_on_block(registry, plant)?;
     interaction.on_use_block(registry, harvest)?;
+    interaction.on_player_destroyed(registry, ropes::player_destroyed)?;
     interaction.on_vanilla_use_on_block(registry, |args| {
         crate::pies::place_pumpkin_pie(args).unwrap_or_else(|| bonemeal(args))
     })

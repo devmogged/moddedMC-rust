@@ -1,0 +1,123 @@
+# Non-default release settings, exercised through the isolated 26.3 companion.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/farmersdelight-rope-config/common.json farmersdelight/common.json
+world-file ../fixtures/farmersdelight-rope-config/rope-tag/pack.mcmeta datapacks/rope-tag/pack.mcmeta
+world-file ../fixtures/farmersdelight-rope-config/rope-tag/data/farmersdelight/tags/block/ropes.json datapacks/rope-tag/data/farmersdelight/tags/block/ropes.json
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 109 8 minecraft:air
+cmd setblock 0 106 0 minecraft:stone
+cmd setblock 0 105 0 minecraft:bell[attachment=ceiling,facing=north]
+cmd fill 0 102 0 0 104 0 farmersdelight:rope
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,102.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,102,0]}}
+client-step 10 use {"ticks":1,"sneaking":true}
+client assert_sound {"id":"minecraft:block.bell.use"}
+cmd execute if block 0 102 0 farmersdelight:rope
+expect Test passed
+cmd clear TestClient farmersdelight:rope 0
+expect No items were found
+client screenshot {"name":"reeling-disabled-bell","hide_hud":true}
+cmd setblock 4 100 0 minecraft:farmland[moisture=7]
+cmd setblock 4 101 0 farmersdelight:tomatoes[age=3]
+cmd setblock 4 102 0 minecraft:iron_bars
+client camera {"pos":[4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 15 wait_ticks {"ticks":15}
+cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 sneak {"phase":"hold","ticks":4}
+client look_at {"pos":[4.5,101.08,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,101,0]}}
+client-step 10 use {"ticks":1}
+cmd execute if block 4 102 0 minecraft:iron_bars
+expect Test passed
+cmd execute if block 4 101 0 farmersdelight:tomatoes[age=3]
+expect Test passed
+cmd clear TestClient minecraft:bone_meal 0
+expect Found 1 matching item
+cmd setblock 4 102 0 farmersdelight:rope
+client-step 10 wait_ticks {"ticks":10}
+client assert_pick {"expected":{"type":"block","block_pos":[4,101,0]}}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
+cmd execute if block 4 102 0 farmersdelight:tomatoes_on_rope[age=0]
+expect Test passed
+cmd clear TestClient minecraft:bone_meal 0
+expect No items were found
+cmd setblock 4 102 0 minecraft:stone
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 4 102 0 minecraft:stone
+expect Test passed
+cmd setblock 4 102 0 farmersdelight:tomatoes_on_rope[age=0]
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,102.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,102,0]}}
+client-step 10 attack {"ticks":1}
+cmd execute if block 4 102 0 minecraft:iron_bars
+expect Test passed
+client screenshot {"name":"configured-rope-return","hide_hud":true}
+cmd setblock -4 100 0 farmersdelight:cutting_board[facing=north,waterlogged=false]
+cmd setblock -4 100 1 minecraft:dispenser[facing=north]
+client camera {"pos":[-3.5,100,-1.5],"yaw":0,"pitch":38.5}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-4,100,0],"expected":"farmersdelight:block/cutting_board"}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:beef 2
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[-3.5,100.05,0.5]}
+client-step 10 use {"ticks":1}
+cmd data get block -4 100 0 Inventory.Items[0].count
+expect has the following block data: 2$
+client camera {"pos":[-6.5,100,-2.5],"yaw":-45,"pitch":25}
+cmd item replace block -4 100 1 container.0 with farmersdelight:flint_knife
+cmd setblock -3 100 1 minecraft:redstone_block
+client-step 20 wait_ticks {"ticks":20}
+cmd execute unless data block -4 100 1 Items[0]
+expect Found no elements matching Items\[0\]
+cmd execute if entity @e[type=minecraft:item,x=-3.5,y=100,z=0.5,distance=..4,nbt={Item:{id:"farmersdelight:flint_knife"}}]
+expect Test passed
+cmd data get block -4 100 0 Inventory.Items[0].count
+expect has the following block data: 2$
+client screenshot {"name":"dispenser-disabled-board-unchanged","hide_hud":true}
+cmd setblock -3 100 1 minecraft:air
+client camera {"pos":[-3.5,100,-1.5],"yaw":0,"pitch":38.5}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:flint_knife
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[-3.5,100.05,0.5]}
+client-step 10 use {"ticks":1}
+cmd data get block -4 100 0 Inventory.Items[0].count
+expect has the following block data: 1$
+client assert_sound {"id":"farmersdelight:block.cutting_board.knife_cut"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,102.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,102,0]}}
+cmd clear TestClient
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1,"sneaking":true}
+client assert_sound {"id":"minecraft:block.bell.use"}
+cmd execute if block 0 102 0 farmersdelight:rope
+expect Test passed
+cmd execute if block 4 102 0 minecraft:iron_bars
+expect Test passed
+cmd data get block -4 100 0 Inventory.Items[0].count
+expect has the following block data: 1$
+client assert_no_render_errors
+stop
