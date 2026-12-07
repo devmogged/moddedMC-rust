@@ -211,3 +211,20 @@ def stage_rigs(jar_path, files, prefix):
                             (f"geckolib/animations/{name}.animation.json", animation),
                             (f"moddedmc/rigs/{name}.json", descriptor)):
             files[prefix + path] = json.dumps(value, separators=(",", ":")).encode("utf-8")
+
+    # These six release items delegate to entity renderers rather than baked
+    # cuboid models. Preserve their original per-context display transforms.
+    for item, rig, yaw in (
+        ("catapult_item", "catapult", 90),
+        ("ballista_item", "ballista", 90),
+        ("ballista_projectile_item", "ballista_projectile", 0),
+        ("cobble_cluster_item", "cluster_item", 0),
+        ("fire_pot_item", "catapult_fire_pot_projectile", 0),
+        ("explosion_pot_item", "catapult_explosion_pot_projectile", 0),
+    ):
+        source = json.loads(files[prefix + f"models/item/{item}.json"])
+        descriptor = json.loads(files[prefix + f"moddedmc/rigs/rig_{rig}.json"])
+        descriptor["item_display"] = source["display"]
+        descriptor["item_yaw"] = yaw
+        files[prefix + f"moddedmc/rigs/{item}.json"] = json.dumps(
+            descriptor, separators=(",", ":")).encode("utf-8")
