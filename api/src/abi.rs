@@ -7135,6 +7135,17 @@ pub struct BlockDisplaysV1Use {
     ) -> bool,
 }
 
+/// Block-display interface with an optional static content overlay offset operation.
+#[repr(C)]
+pub struct BlockDisplaysV1Offset {
+    pub base: BlockDisplaysV1Use,
+    /// Set the vertical offset in blocks of the host's existing static content
+    /// overlay, guarded by its loaded state. Zero restores its normal pose.
+    /// Returns false for states without a compatible static item overlay.
+    pub set_static_offset:
+        unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32, offset: f32) -> bool,
+}
+
 pub const MOBS: &str = "moddedmc:mobs";
 
 /// A base attribute value for a mod mob, such as `minecraft:max_health` 40.

@@ -10,7 +10,7 @@ use std::{
 };
 
 type DisplayKey = (usize, Pos);
-type Signature = (u32, u32, bool);
+type Signature = (u32, u32, bool, bool);
 
 struct Shown {
     signature: Signature,
@@ -47,6 +47,7 @@ pub(super) fn refresh(
         let (id, shape) = super::track_shape(&name)?;
         Some((id.to_owned(), shape.to_owned()))
     }) else {
+        reset_static_offset(world, pos, track);
         remove(world, pos);
         return;
     };
@@ -54,6 +55,7 @@ pub(super) fn refresh(
         shape.as_str(),
         "xo" | "te" | "tw" | "zo" | "tn" | "ts" | "cr_o"
     ) {
+        reset_static_offset(world, pos, track);
         remove(world, pos);
         return;
     }
@@ -63,14 +65,20 @@ pub(super) fn refresh(
             .map(|state| (state, HALF))
             .or_else(|| content.state(id).map(|state| (state, BLOCK)))
     }) else {
+        reset_static_offset(world, pos, track);
         remove(world, pos);
         return;
     };
     let Ok(api) = block_displays::require() else {
         return;
     };
+    let rail_base = if alternate { THIN } else { HALF };
+    // Oversized track geometry is baked as a fixed item overlay by the host;
+    // its block-display carrier is empty. Move that existing overlay directly.
+    let host_raised = block_displays::require_static_offsets()
+        .is_ok_and(|offsets| offsets.set(world, pos, track, rail_base as f32 / BLOCK as f32));
     let key = (world.id(), pos);
-    let signature = (track, state, alternate);
+    let signature = (track, state, alternate, host_raised);
     if DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -134,22 +142,29 @@ pub(super) fn refresh(
         }
     }
     // Casing raises the track's visible running surface from its uncased position.
-    let rail_base = if alternate { THIN } else { HALF };
-    if let Some(id) = cuboid(
-        api,
-        world,
-        track,
-        pos,
-        [0, rail_base, 0],
-        [BLOCK, rail_base + BLOCK, BLOCK],
-        BLOCK,
-    ) {
+    if !host_raised
+        && let Some(id) = cuboid(
+            api,
+            world,
+            track,
+            pos,
+            [0, rail_base, 0],
+            [BLOCK, rail_base + BLOCK, BLOCK],
+            BLOCK,
+        )
+    {
         handles.push(id);
     }
     DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(key, Shown { signature, handles });
+}
+
+fn reset_static_offset(world: World<'_>, pos: Pos, track: u32) {
+    if let Ok(offsets) = block_displays::require_static_offsets() {
+        offsets.set(world, pos, track, 0.0);
+    }
 }
 
 fn crossing(

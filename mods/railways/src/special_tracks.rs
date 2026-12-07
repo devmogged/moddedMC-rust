@@ -72,6 +72,9 @@ pub(super) fn register(
             register_monorail_shapes(content, registry)?;
         } else {
             tracks.register_without_collision(registry, &track)?;
+            if tracks.declare_universal_material(material) == Some(false) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
         }
         super::set_track_properties(content, physics, registry, id)?;
     }

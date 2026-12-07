@@ -1,6 +1,6 @@
 //! Block displays for blocks that aren't in the world, such as a moving contraption.
 
-use crate::{InterfacePrefix, InterfaceUnavailable, abi, content::World};
+use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{BlockDisplay, BlockDisplayClick, BlockDisplayClickWithPlayer};
 
@@ -11,6 +11,32 @@ pub fn require() -> Result<BlockDisplays, InterfaceUnavailable> {
     // SAFETY: the base table is the ABI 1 prefix. Extensions check their fields separately.
     unsafe { InterfacePrefix::require(abi::BLOCK_DISPLAYS, 1, size_of::<abi::BlockDisplaysV1>()) }
         .map(BlockDisplays)
+}
+
+#[derive(Clone, Copy)]
+pub struct StaticOffsets(&'static abi::BlockDisplaysV1Offset);
+
+pub fn require_static_offsets() -> Result<StaticOffsets, InterfaceUnavailable> {
+    // SAFETY: the complete appended static offset table is required.
+    unsafe { crate::require_interface(abi::BLOCK_DISPLAYS, 1) }.map(StaticOffsets)
+}
+
+impl StaticOffsets {
+    /// Move the existing static overlay instead of spawning a second model.
+    /// The offset is transient, tied to the exact loaded state, and reset on
+    /// unload or replacement. A state without such an overlay returns false.
+    pub fn set(self, world: World<'_>, pos: Pos, state: u32, offset: f32) -> bool {
+        // SAFETY: the world is borrowed for the duration of this call.
+        unsafe { (self.0.set_static_offset)(world.raw(), pos, state, offset) }
+    }
+}
+
+#[test]
+fn static_offset_keeps_the_use_table_prefix() {
+    assert_eq!(
+        std::mem::offset_of!(abi::BlockDisplaysV1Offset, set_static_offset),
+        size_of::<abi::BlockDisplaysV1Use>(),
+    );
 }
 
 impl BlockDisplays {

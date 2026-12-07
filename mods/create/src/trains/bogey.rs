@@ -99,6 +99,7 @@ use moddedmc_api::services::create_tracks::Gauge;
 struct AddonBogey {
     gauge: Gauge,
     spacing: f64,
+    allowed: u8,
 }
 
 struct AddonBogeys {
@@ -123,10 +124,43 @@ pub(super) fn add(id: &str, gauge: Gauge, spacing: f64) -> bool {
     if IDS.contains(&id) || addons.blocks.contains_key(id) {
         return false;
     }
-    addons
-        .blocks
-        .insert(id.into(), AddonBogey { gauge, spacing });
+    addons.blocks.insert(
+        id.into(),
+        AddonBogey {
+            gauge,
+            spacing,
+            allowed: 1 << gauge as u8,
+        },
+    );
     true
+}
+
+pub(super) const ALL_GAUGES: u8 = (1 << (Gauge::Monorail as u8 + 1)) - 1;
+
+pub(super) fn set_pathfinding_gauges(id: &str, allowed: u8) -> bool {
+    let Ok(mut addons) = ADDONS.write() else {
+        return false;
+    };
+    let Some(bogey) = addons.blocks.get_mut(id) else {
+        return false;
+    };
+    if allowed & !ALL_GAUGES != 0 || allowed & (1 << bogey.gauge as u8) == 0 {
+        return false;
+    }
+    bogey.allowed = allowed;
+    true
+}
+
+pub(super) fn pathfinding_gauges(id: &str) -> Option<u8> {
+    if IDS.contains(&id) {
+        return Some(1 << Gauge::Standard as u8);
+    }
+    ADDONS
+        .read()
+        .ok()?
+        .blocks
+        .get(id)
+        .map(|bogey| bogey.allowed)
 }
 
 pub(super) fn add_sizes(gauge: Gauge, small: &str, large: Option<&str>) -> bool {
