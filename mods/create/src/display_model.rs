@@ -1,7 +1,19 @@
 //! A transient display of an item model from the server resource pack.
-use moddedmc_api::{content::World, stacks::ItemDisplay};
+use moddedmc_api::{
+    InterfaceUnavailable,
+    content::World,
+    stacks::{self, ItemDisplay, ItemInterpolation},
+};
+use std::sync::OnceLock;
 
 use crate::DISPLAYS;
+
+static INTERPOLATION: OnceLock<ItemInterpolation> = OnceLock::new();
+
+pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = INTERPOLATION.set(stacks::require_item_interpolation()?);
+    Ok(())
+}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ModelDisplay {
@@ -33,7 +45,24 @@ impl ModelDisplay {
     }
 
     pub(crate) fn show(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
-        self.show_item(world, model, transform, || {
+        self.show_item(world, model, transform, None, || {
+            let stack = fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {"minecraft:item_model": model}
+            });
+            fastnbt::to_bytes(&stack).ok()
+        });
+    }
+
+    pub(crate) fn show_interpolated(
+        &mut self,
+        world: World<'_>,
+        model: &str,
+        transform: &ItemDisplay,
+        duration: i32,
+    ) {
+        self.show_item(world, model, transform, Some(duration), || {
             let stack = fastnbt::nbt!({
                 "id": "minecraft:paper",
                 "count": 1i32,
@@ -46,7 +75,7 @@ impl ModelDisplay {
     /// Exterior machine geometry may be anchored inside an opaque carrier.
     /// Ask the companion to sample neighboring world light, never fullbright.
     pub(crate) fn show_exterior(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
-        self.show_item(world, model, transform, || {
+        self.show_item(world, model, transform, None, || {
             let stack = fastnbt::nbt!({
                 "id": "minecraft:paper",
                 "count": 1i32,
@@ -66,7 +95,7 @@ impl ModelDisplay {
         stack: &[u8],
         transform: &ItemDisplay,
     ) {
-        self.show_item(world, model, transform, || Some(stack));
+        self.show_item(world, model, transform, None, || Some(stack));
     }
 
     fn show_item<B: AsRef<[u8]>>(
@@ -74,14 +103,18 @@ impl ModelDisplay {
         world: World<'_>,
         model: &str,
         transform: &ItemDisplay,
+        duration: Option<i32>,
         stack: impl FnOnce() -> Option<B>,
     ) {
         let Some(displays) = DISPLAYS.get() else {
             return;
         };
-        let live = self
-            .entity
-            .filter(|&entity| displays.update(world, entity, transform));
+        let live = self.entity.filter(|&entity| match duration {
+            Some(duration) => INTERPOLATION
+                .get()
+                .is_some_and(|api| api.update(world, entity, transform, duration)),
+            None => displays.update(world, entity, transform),
+        });
         if live.is_some() && model == self.model {
             return;
         }
