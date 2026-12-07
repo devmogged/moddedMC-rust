@@ -3,7 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
-    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
+    io::{self, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -20,8 +20,7 @@ use pumpkin_protocol::{
     VarInt, codec::item_stack_seralizer::ItemStackSerializer, ser::NetworkWriteExt,
 };
 use serde_json::{Value, json};
-use sha1::{Digest, Sha1};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -29,6 +28,7 @@ use crate::content_walls::{self, WallSelector};
 use crate::{content_multipart, content_panes};
 
 mod advancements;
+mod archive;
 mod jukebox;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -718,33 +718,12 @@ pub fn configure(
     let started_archive = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
     fs::create_dir_all(cache)?;
-    let mut archive = tempfile::NamedTempFile::new_in(cache)?;
-    {
-        let mut writer = BufWriter::new(archive.as_file_mut());
-        pack.write_zip(&mut writer)?;
-        writer.flush()?;
-    }
-    let zip_size = archive.as_file().metadata()?.len();
-    let file = archive.as_file_mut();
-    file.rewind()?;
-    let mut reader = BufReader::new(file);
-    let mut sha1 = Sha1::new();
-    let mut sha256 = Sha256::new();
-    loop {
-        let bytes = reader.fill_buf()?;
-        if bytes.is_empty() {
-            break;
-        }
-        sha1.update(bytes);
-        sha256.update(bytes);
-        let len = bytes.len();
-        reader.consume(len);
-    }
-    let zip_sha1: [u8; 20] = sha1.finalize().into();
-    let pack_version = hex(&sha256.finalize());
+    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let zip_size = resource.size;
+    let zip_sha1 = resource.sha1;
+    let pack_version = hex(&resource.sha256);
     let hash = hex(&zip_sha1);
-    let zip_path = cache.join(format!("resource-pack-{hash}.zip"));
-    archive.persist(&zip_path).map_err(|error| error.error)?;
+    let zip_path = resource.path(cache);
     let archive = started_archive.elapsed();
 
     let default_bind = SocketAddr::new(
@@ -821,6 +800,7 @@ pub fn configure(
         preparation_ms = preparation.as_millis(),
         build_ms = build.as_millis(),
         archive_ms = archive.as_millis(),
+        reused,
         total_ms = started.elapsed().as_millis(),
         "moddedmc: resource pack timing"
     );
