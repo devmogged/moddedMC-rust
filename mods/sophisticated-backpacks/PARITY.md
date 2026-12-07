@@ -398,3 +398,9 @@ backpack client scenarios are committed. Native host test/executable
 generation was stopped under shared-machine build contention after the
 successful host Clippy gate; the focused host custody tests and live
 server/client scenarios were not run.
+
+Both local optimized packages built successfully after this gate:
+Backpacks (including 396 staged release resources) SHA-256
+`5e466cfe943c1a359cee9b682234757096a134910d2a5fa505aca12d1fe8fd27`;
+Storage SHA-256
+`7c2d562209d056fb60f1590b2f58bbc769b80d718d0f1ef133ab788de87e675d`.
