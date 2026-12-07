@@ -205,7 +205,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2 | `plan` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -4344,6 +4344,17 @@ responsible for its movement integration.
 controller with the requested yaw limit and optional lava buoyancy. Zero
 restores ordinary ground control. Use it on movement-mode transitions
 alongside the matching native navigator.
+
+`MobAiExtension::FlightAndClimbing` extends the table to 392 bytes:
+`set_flight_control` (368) selects either native vanilla flying control
+(turn limit and hover flag), or direct body-size-aware acceleration control
+(finite multiplier in 0 through 8, optionally facing the combat target).
+`move_control_has_wanted` (376) reports whether a native controller has a
+destination, with -1 for an unavailable actor. `set_climbing` (384) adds
+a transient climbable state to a registered mob, without replacing ordinary
+climbable blocks. Clear it when attachment ends. The lifecycle suppression
+flag `ROOSTING` (16) disables the bat carrier's native roosting and flight
+tick without disabling the logical mob's own movement controller.
 
 `WorldExtension::NoiseColumnTop` appends `World::noise_column_top` at byte 800.
 It predicts the first Y above the highest matching native block in a noise

@@ -2480,6 +2480,7 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
             (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
             (abi::carrier_behavior::CURL, native_flags::CURL),
             (abi::carrier_behavior::HOPPING, native_flags::HOPPING),
+            (abi::carrier_behavior::ROOSTING, native_flags::ROOSTING),
         ] {
             if config.suppress & flag != 0 {
                 flags |= native;

@@ -189,6 +189,9 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_navigator,
     navigation_waypoint,
     set_aquatic_control,
+    set_flight_control,
+    move_control_has_wanted,
+    set_climbing,
 };
 
 unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
@@ -2974,6 +2977,68 @@ unsafe extern "C" fn set_aquatic_control(
     } else {
         Box::new(AquaticMoveControl::new(multiplier, yaw_limit, lava))
     };
+    true
+}
+
+unsafe extern "C" fn set_flight_control(
+    raw: EntityRef,
+    mode: u8,
+    multiplier: f64,
+    turn: i32,
+    flag: bool,
+) -> bool {
+    use pumpkin_core::entity::ai::control::{
+        MoveControlTrait, acceleration_flight_control::AccelerationFlightControl,
+        flying_move_control::FlyingMoveControl,
+    };
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    let control: Box<dyn MoveControlTrait> = match mode {
+        0 if (0..=180).contains(&turn) => Box::new(FlyingMoveControl::new(turn, flag)),
+        1 if multiplier.is_finite() && (0. ..=8.).contains(&multiplier) => {
+            Box::new(AccelerationFlightControl::new(multiplier, flag))
+        }
+        _ => return false,
+    };
+    *mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = control;
+    true
+}
+
+unsafe extern "C" fn move_control_has_wanted(raw: EntityRef) -> i32 {
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return -1;
+    };
+    i32::from(
+        mob.get_mob_entity()
+            .move_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .has_wanted(),
+    )
+}
+
+unsafe extern "C" fn set_climbing(raw: EntityRef, climbing: bool) -> bool {
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    mob.get_mob_entity().set_forced_climbing(climbing);
     true
 }
 

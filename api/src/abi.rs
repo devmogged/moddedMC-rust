@@ -7864,7 +7864,8 @@ pub mod carrier_behavior {
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
     pub const HOPPING: u8 = 8;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
+    pub const ROOSTING: u8 = 16;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING | ROOSTING;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -8418,6 +8419,12 @@ pub struct MobAiV1 {
     pub navigation_waypoint: unsafe extern "C" fn(EntityRef, *mut Vec3, *mut f64) -> bool,
     /// Select native aquatic movement control, or restore ground control at multiplier zero.
     pub set_aquatic_control: unsafe extern "C" fn(EntityRef, f32, f32, bool) -> bool,
+    /// Select vanilla flight (mode 0) or direct acceleration flight (mode 1).
+    pub set_flight_control: unsafe extern "C" fn(EntityRef, u8, f64, i32, bool) -> bool,
+    /// Whether the native move controller currently has a wanted position.
+    pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Add a transient native climbable state on a registered mob.
+    pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(u8)]
@@ -8541,7 +8548,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 368);
+        assert_eq!(size_of::<MobAiV1>(), 392);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8551,6 +8558,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_navigator), 344);
         assert_eq!(offset_of!(MobAiV1, navigation_waypoint), 352);
         assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
+        assert_eq!(offset_of!(MobAiV1, set_flight_control), 368);
+        assert_eq!(offset_of!(MobAiV1, move_control_has_wanted), 376);
+        assert_eq!(offset_of!(MobAiV1, set_climbing), 384);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
