@@ -236,16 +236,17 @@ impl Matcher<'_> {
                             pumpkin_core::world::loot::matches_nbt_compound(requirement, &data.data)
                         })
                 }),
-            "damage" => held.get_max_damage().is_some_and(|maximum| {
-                let damage = held
-                    .get_data_component::<DamageImpl>()
-                    .map_or(0, |value| value.damage);
-                fields(requirement, |name, value| match name {
-                    "damage" => bounds(damage, value, integer),
-                    "durability" => bounds(maximum.saturating_sub(damage), value, integer),
-                    _ => false,
-                })
-            }),
+            "damage" => held
+                .get_data_component::<DamageImpl>()
+                .is_some_and(|value| {
+                    let damage = value.damage;
+                    let maximum = held.get_max_damage().unwrap_or_default();
+                    fields(requirement, |name, value| match name {
+                        "damage" => bounds(damage, value, integer),
+                        "durability" => bounds(maximum.saturating_sub(damage), value, integer),
+                        _ => false,
+                    })
+                }),
             "bundle_contents" => {
                 held.get_data_component::<BundleContentsImpl>()
                     .is_some_and(|bundle| {
@@ -579,6 +580,23 @@ mod tests {
         assert!(!matches(
             &book,
             r#"{predicates:{writable_book_content:{pages:{contains:["KEY"]}}}}"#
+        ));
+    }
+
+    #[test]
+    fn damage_requires_the_component_and_defaults_only_max_damage() {
+        let mut sword = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        sword.set_data_component(DamageImpl { damage: 7 });
+        assert!(matches(&sword, "{predicates:{damage:{damage:7}}}"));
+        assert!(!matches(&sword, "{predicates:{damage:{damage:8}}}"));
+        sword.remove_data_component(DataComponent::Damage);
+        assert!(!matches(&sword, "{predicates:{damage:{damage:0}}}"));
+
+        let mut stick = ItemStack::new(1, &Item::STICK);
+        stick.set_data_component(DamageImpl { damage: 2 });
+        assert!(matches(
+            &stick,
+            "{predicates:{damage:{damage:2,durability:-2}}}"
         ));
     }
 }
