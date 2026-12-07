@@ -161,6 +161,7 @@ impl Mod for Recruits {
         }
         for extension in [
             EntitiesExtension::Movement,
+            EntitiesExtension::Data,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::Players,
@@ -239,6 +240,7 @@ impl Mod for Recruits {
         ai.on_goal(ai::goal)?;
         eggs::register(reg, interaction)?;
         pillagers::register(ai, reg)?;
+        patrols::register_caravan_ai(ai, reg)?;
         if config::no_damage_immunity() {
             ENTITIES
                 .get()

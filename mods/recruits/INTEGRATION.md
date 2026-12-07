@@ -464,8 +464,11 @@ The focused bed and arrow scenarios passed on the server built from
   progress. Old state versions remain readable. Followers path toward the
   loaded commander, and native combat interrupts movement. Hiring clears
   the patrol state. The patrol guards use existing vanilla carrier equipment
-  state. Naval captain control, mounted cavalry, civilian caravan logistics,
-  group tactics and supplies remain incomplete.
+  state. Caravan rolls also spawn seven civilian villagers and two wandering
+  traders, with a persisted commander UUID and a native follow goal that
+  resumes when the commander is loaded. Their villagers are excluded from
+  automatic noble conversion. Pack-animal cargo and leash logistics remain
+  incomplete.
 
 - `villages.rs` ports the automatic conversion paths in VillagerEvents.java
   and VillagerBecomeNobleGoal.java. It scans loaded entities near players

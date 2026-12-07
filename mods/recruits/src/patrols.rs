@@ -5,15 +5,126 @@ use std::{
 };
 
 use moddedmc_api::{
-    Command, Pos,
+    Command, Pos, RegistrationError, Registry,
     abi::heightmap,
     commands::{Argument, Node},
     content::{ContentEvent, World},
     entities::{ENTITY_ALIVE, Entity},
-    mob_ai::goal_phase,
+    mob_ai::{Goal, MobAi, goal_control, goal_phase},
     mobs::MobsExtension,
     tick_count,
 };
+
+const CARAVAN_FOLLOW: u64 = 103;
+const CARAVAN_DATA: &str = "recruits:caravan";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CaravanFollower {
+    leader: [i8; 16],
+}
+
+pub(crate) fn register_caravan_ai(
+    ai: MobAi,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for kind in ["minecraft:villager", "minecraft:wandering_trader"] {
+        ai.add_vanilla_goal(
+            reg,
+            &Goal {
+                kind,
+                key: CARAVAN_FOLLOW,
+                priority: 0,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn caravan_member(mob: Entity<'_>) -> bool {
+    mob.data(CARAVAN_DATA).is_some()
+}
+
+pub(crate) fn caravan_goal(
+    key: u64,
+    phase: u32,
+    world: World<'_>,
+    mob: Entity<'_>,
+) -> Option<bool> {
+    if key != CARAVAN_FOLLOW {
+        return None;
+    }
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+        return Some(false);
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return Some(false);
+    }
+    let target = (|| {
+        let follower: CaravanFollower = fastnbt::from_bytes(&mob.data(CARAVAN_DATA)?).ok()?;
+        let uuid = follower.leader.map(|v| v as u8);
+        let id = mobs.by_uuid(world, &uuid)?;
+        entities
+            .with_entity(world, id, |leader| {
+                let state = crate::ai::state(leader)?;
+                if state.owner.is_some()
+                    || !state.patrol.as_ref().is_some_and(|p| p.leader)
+                    || leader.flags() & ENTITY_ALIVE == 0
+                {
+                    return None;
+                }
+                leader.view().map(|v| v.position)
+            })
+            .flatten()
+    })();
+    let Some(target) = target else {
+        return Some(false);
+    };
+    let Some(at) = mob.view().map(|v| v.position) else {
+        return Some(false);
+    };
+    let separation = distance(at, target);
+    let moving = separation > 64. && separation <= 128. * 128.;
+    Some(match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => moving,
+        goal_phase::START | goal_phase::TICK => {
+            if moving && (phase == goal_phase::START || tick_count().is_multiple_of(20)) {
+                let _ = ai.walk_to(mob, target, 1.05);
+            }
+            false
+        }
+        _ => false,
+    })
+}
+
+fn spawn_caravan_civilians(world: World<'_>, position: [f64; 3], leader: [u8; 16]) {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Ok(data) = fastnbt::to_bytes(&CaravanFollower {
+        leader: leader.map(|v| v as i8),
+    }) else {
+        return;
+    };
+    for kind in std::iter::repeat_n("minecraft:villager", 7)
+        .chain(std::iter::repeat_n("minecraft:wandering_trader", 2))
+    {
+        let Some(id) = mobs.spawn_with_reason(
+            world,
+            kind,
+            position,
+            moddedmc_api::equipment::vanilla_spawn_reason::PATROL,
+        ) else {
+            continue;
+        };
+        let _ = entities.with_entity(world, id, |mob| {
+            if !mobs.make_persistent(mob) || !mob.set_data(CARAVAN_DATA, &data) {
+                mob.discard();
+            }
+        });
+    }
+}
 
 use crate::{
     ENTITIES, MOB_AI, MOBS,
@@ -528,6 +639,9 @@ fn spawn_recruits(
                 mob.discard();
             }
         });
+    }
+    if roll == 12 {
+        spawn_caravan_civilians(world, position, group);
     }
     true
 }
