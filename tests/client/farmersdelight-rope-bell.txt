@@ -11,7 +11,8 @@ cmd fill -8 100 -8 8 129 8 minecraft:air
 cmd setblock 0 106 0 minecraft:stone
 cmd setblock 0 105 0 minecraft:bell[attachment=ceiling,facing=north]
 cmd fill 0 102 0 0 104 0 farmersdelight:rope
-cmd setblock 0 104 0 farmersdelight:rope[tied_to_bell=true]
+cmd execute if block 0 104 0 farmersdelight:rope[tied_to_bell=true]
+expect Test passed
 client join
 client wait_resource_pack
 client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}

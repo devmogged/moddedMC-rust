@@ -2,6 +2,7 @@
 seed 12345
 area -8 96 -8 8 110 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd time set noon
@@ -17,6 +18,7 @@ client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/cutting_board"}
 cmd item replace entity TestClient hotbar.0 with minecraft:beef 2
+client-step 10 wait_ticks {"ticks":10}
 client look_at {"pos":[0.5,100.05,0.5]}
 client-step 8 use {"ticks":1}
 cmd data get block 0 100 0 Inventory.Items[0].count
