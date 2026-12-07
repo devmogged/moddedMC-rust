@@ -2053,7 +2053,8 @@ callback use conservative tick reach.
 `set_experience_reward(reg, kind, reward)` sets the species' exact experience
 drop amount, including zero. `carrier_behavior::SLIME` disables native slime
 touch attacks, squish ticks, splitting, and size-based changes on NBT load.
-It is supported for slime and magma cube carriers with the appended table.
+It is supported for the slime carrier with the appended table. Its flag is
+32; the previously allocated bat roosting flag remains 16.
 Managed goals can use `goal_control::REDUCED_TICK` for the native
 non-urgent goal cadence.
 
