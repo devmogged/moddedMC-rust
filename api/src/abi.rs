@@ -4787,6 +4787,9 @@ pub struct ItemStacksV1Match {
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
     /// Canonical namespaced item identifier for a live numeric registry ID; false if unknown.
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
+    /// Whether the effective component map is empty, not just its serialized patch.
+    /// Returns -1 for an invalid stack.
+    pub components_empty: unsafe extern "C" fn(Str) -> i32,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";

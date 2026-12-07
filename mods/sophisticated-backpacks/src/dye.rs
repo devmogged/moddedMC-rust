@@ -164,14 +164,30 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
         .iter()
         .filter_map(|&(col, rgb)| (col >= column).then_some(rgb))
         .collect();
-    data.insert(
-        MAIN.into(),
-        Value::Int(blend(main, DEFAULT_MAIN, &main_dyes) as i32),
-    );
-    data.insert(
-        ACCENT.into(),
-        Value::Int(blend(accent, DEFAULT_ACCENT, &accent_dyes) as i32),
-    );
+    let main = blend(main, DEFAULT_MAIN, &main_dyes) as i32;
+    let accent = blend(accent, DEFAULT_ACCENT, &accent_dyes) as i32;
+    data.insert(MAIN.into(), Value::Int(main));
+    data.insert(ACCENT.into(), Value::Int(accent));
+    // Vanilla item-model tint sources consume these two independent colors.
+    // Preserve any unrelated custom-model-data fields.
+    components.remove("!minecraft:custom_model_data");
+    let Value::Compound(model) = components
+        .entry("minecraft:custom_model_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let Value::List(colors) = model
+        .entry("colors".into())
+        .or_insert_with(|| Value::List(Vec::new()))
+    else {
+        return None;
+    };
+    if colors.len() < 2 {
+        colors.resize(2, Value::Int(0));
+    }
+    colors[0] = Value::Int(main);
+    colors[1] = Value::Int(accent);
     fastnbt::to_bytes(&fields).ok()
 }
 

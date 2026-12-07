@@ -11,6 +11,7 @@ param(
     [string[]] $Dependencies = @(),
     [string] $AssetPack,
     [switch] $IncludeStructureTemplates,
+    [switch] $IncludeRegistryMappings,
     [hashtable] $ServerAssetCopies = @{},
     [string[]] $Features = @(),
     [string[]] $ReplaceSoundDefinitions = @(),
@@ -106,7 +107,8 @@ try {
                 $name = $entry.FullName
                 $isAsset = $name.StartsWith('assets/', [StringComparison]::Ordinal)
                 $isTemplate = $IncludeStructureTemplates -and $name -cmatch '^data/[a-z0-9_.-]+/structure/([a-z0-9_.-]+/)*[a-z0-9_.-]+\.nbt$'
-                if ((!$isAsset -and !$isTemplate) -or !$entry.Name) { continue }
+                $isMapping = $IncludeRegistryMappings -and $name -cmatch '^data/[a-z0-9_.-]+/registry/([a-z0-9_.-]+/)*[a-z0-9_.-]+\.json$'
+                if ((!$isAsset -and !$isTemplate -and !$isMapping) -or !$entry.Name) { continue }
                 if (($isAsset -and $name -cnotmatch '^assets/[a-z0-9_.-]+(/[a-z0-9_.-]+)+$') -or
                     ($name -split '/') -contains '..' -or ($name -split '/') -contains '.') {
                     throw "Invalid resource path in AssetPack: $name"

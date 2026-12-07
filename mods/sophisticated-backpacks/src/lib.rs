@@ -31,6 +31,7 @@ mod storage_config;
 mod tank;
 mod tier_config;
 pub mod tool_swapper;
+mod tool_mappings;
 mod transfers;
 mod xp;
 use fastnbt::Value;

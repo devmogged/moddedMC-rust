@@ -946,6 +946,7 @@ impl ItemStacks {
             StacksExtension::Match => offset_of!(Table, in_tag),
             StacksExtension::RegistryId => offset_of!(Table, registry_id),
             StacksExtension::RegistryName => offset_of!(Table, registry_name),
+            StacksExtension::ComponentsEmpty => offset_of!(Table, components_empty),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -957,6 +958,7 @@ impl ItemStacks {
                     StacksExtension::Match => "moddedmc:item_stacks.match",
                     StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
                     StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
+                    StacksExtension::ComponentsEmpty => "moddedmc:item_stacks.components_empty",
                 },
                 version: 1,
             })
@@ -1076,6 +1078,17 @@ impl ItemStacks {
             .then(|| String::from_utf8(data).ok())
             .flatten()
     }
+
+    /// Test the effective component map, including item defaults and removals.
+    pub fn components_empty(self, stack: &[u8]) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, components_empty))?;
+        // SAFETY: the appended field is size-checked and the stack is borrowed.
+        match unsafe { ((&raw const (*table).components_empty).read())(abi::Str::new(stack)) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -1086,6 +1099,7 @@ pub enum StacksExtension {
     Match,
     RegistryId,
     RegistryName,
+    ComponentsEmpty,
 }
 
 #[cfg(test)]

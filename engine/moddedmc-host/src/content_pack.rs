@@ -327,14 +327,20 @@ fn visit_item_definition<'a>(
             }
             if object.len() == 3 {
                 let tints = object.get("tints")?.as_array()?;
-                if tints.len() != 1
-                    || tints[0].as_object()?.len() != 2
-                    || tints[0]["type"] != "minecraft:dye"
-                    || tints[0]["default"]
-                        .as_i64()
-                        .is_none_or(|n| i32::try_from(n).is_err())
-                {
+                if tints.is_empty() || tints.len() > 16 {
                     return None;
+                }
+                for tint in tints {
+                    let tint = tint.as_object()?;
+                    if tint.get("default")?.as_i64().is_none_or(|n| i32::try_from(n).is_err()) {
+                        return None;
+                    }
+                    match tint.get("type")?.as_str()? {
+                        "minecraft:dye" if tint.len() == 2 => {}
+                        "minecraft:custom_model_data" if tint.len() == 3
+                            && tint.get("index")?.as_u64()? < 64 => {}
+                        _ => return None,
+                    }
                 }
             }
             models.push(id);
