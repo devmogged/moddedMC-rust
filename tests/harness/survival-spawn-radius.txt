@@ -22,7 +22,6 @@ bot survivor await-teleport
 cmd worldborder center 0.5 0.5
 cmd worldborder set 4
 cmd gamerule minecraft:respawn_radius 0
-cmd setblock 1 302 0 minecraft:air
 bot join bordercheck
 bot bordercheck expect pos 1.5 302 0.5 within 0.01
 stop
