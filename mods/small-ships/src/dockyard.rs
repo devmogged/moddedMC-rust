@@ -435,23 +435,7 @@ fn plan_hull_discard(
     drops: bool,
 ) -> Option<RemovalArchive> {
     use fastnbt::Value;
-    let root: Compound = fastnbt::from_bytes(record).ok()?;
-    let Value::Compound(data) = root.get("data")? else {
-        return None;
-    };
-    let Value::Compound(native) = data.get("moddedmc")? else {
-        return None;
-    };
-    let Value::ByteArray(payload) = native.get("native_actor_data")? else {
-        return None;
-    };
-    if !payload
-        .iter()
-        .map(|&byte| byte.cast_unsigned())
-        .eq(expected_payload.iter().copied())
-    {
-        return None;
-    }
+    let data = discard_record(record, expected_payload)?;
     if let Some(saved) = data.get(CLAIM_KEY) {
         let claim: Reservation = fastnbt::from_bytes(&fastnbt::to_bytes(saved).ok()?).ok()?;
         if !claim.valid() {
@@ -470,7 +454,7 @@ fn plan_hull_discard(
         archive.add_drops(dimension, [x, y + 4., z], vec![stack]);
     }
     if drops {
-        archive.add_drops(dimension, position, cargo::wreck_stacks(data, ship.kind)?);
+        archive.add_drops(dimension, position, cargo::wreck_stacks(&data, ship.kind)?);
         let mut guns: crate::ammo::CannonData = match data.get(crate::CANNON_DATA) {
             Some(saved) => fastnbt::from_bytes(&fastnbt::to_bytes(saved).ok()?).ok()?,
             None => Default::default(),
@@ -490,6 +474,70 @@ fn plan_hull_discard(
         );
     }
     // The host requires a changed archive even for an empty creative discard.
+    archive.revision = archive.revision.wrapping_add(1);
+    Some(archive)
+}
+
+fn discard_record(record: &[u8], expected_payload: &[u8]) -> Option<Compound> {
+    use fastnbt::Value;
+    let mut root: Compound = fastnbt::from_bytes(record).ok()?;
+    let Value::Compound(data) = root.remove("data")? else {
+        return None;
+    };
+    let Value::Compound(native) = data.get("moddedmc")? else {
+        return None;
+    };
+    let Value::ByteArray(payload) = native.get("native_actor_data")? else {
+        return None;
+    };
+    payload
+        .iter()
+        .map(|&byte| byte.cast_unsigned())
+        .eq(expected_payload.iter().copied())
+        .then_some(data)
+}
+
+/// Transfer the one-slot ground cannon inventory to the same durable drop
+/// archive as ship wrecks, in the decision that removes the source actor.
+pub(crate) fn discard_ground_cannon(
+    world: World<'_>,
+    actor: Entity<'_>,
+    expected_payload: &[u8],
+    drops: bool,
+) -> Option<bool> {
+    let api = API.get()?;
+    let key = *REMOVALS_KEY.get()?;
+    let dimension = world.dimension_id()?;
+    let position = actor.view()?.position;
+    let _archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
+    let before = api.saved_data.read(&world, key);
+    Some(
+        api.hull_discard
+            .discard(world, actor, key, before.as_deref(), |record| {
+                let archive = plan_ground_discard(
+                    RemovalArchive::read(before.as_deref())?,
+                    record,
+                    expected_payload,
+                    (dimension, position),
+                    drops,
+                )?;
+                Some((archive.encode()?, Vec::new()))
+            }),
+    )
+}
+
+fn plan_ground_discard(
+    mut archive: RemovalArchive,
+    record: &[u8],
+    expected_payload: &[u8],
+    (dimension, position): (&str, [f64; 3]),
+    drops: bool,
+) -> Option<RemovalArchive> {
+    let data = discard_record(record, expected_payload)?;
+    if drops && let Some(slot) = data.get(crate::ground_cannon::INVENTORY) {
+        let bytes = fastnbt::to_bytes(slot).ok()?;
+        archive.add_drops(dimension, position, vec![bytes]);
+    }
     archive.revision = archive.revision.wrapping_add(1);
     Some(archive)
 }
@@ -3760,6 +3808,60 @@ mod tests {
         assert!(committed.contains(&removed));
         let fields: Compound = fastnbt::from_bytes(&finished).unwrap();
         assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_some());
+    }
+
+    #[test]
+    fn ground_cannon_removal_archives_the_exact_slot_only_on_destruction() {
+        use fastnbt::{ByteArray, Value};
+        let payload = b"cannon pending removal";
+        let stack = Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(7)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("manifest".into(), Value::Byte(1))])),
+                )])),
+            ),
+        ]);
+        let save = fastnbt::to_bytes(&Compound::from([(
+            "data".into(),
+            Value::Compound(Compound::from([
+                (
+                    crate::ground_cannon::INVENTORY.into(),
+                    Value::Compound(stack.clone()),
+                ),
+                (
+                    "moddedmc".into(),
+                    Value::Compound(Compound::from([(
+                        "native_actor_data".into(),
+                        Value::ByteArray(ByteArray::new(
+                            payload.iter().copied().map(u8::cast_signed).collect(),
+                        )),
+                    )])),
+                ),
+            ])),
+        )]))
+        .unwrap();
+        let location = ("minecraft:overworld", [1., 2., 3.]);
+        assert!(
+            plan_ground_discard(RemovalArchive::default(), &save, b"stale", location, true)
+                .is_none()
+        );
+        let archive =
+            plan_ground_discard(RemovalArchive::default(), &save, payload, location, true).unwrap();
+        let mut recovered = RemovalArchive::read(archive.encode().as_deref()).unwrap();
+        assert_eq!(recovered.drops[0].position, location.1);
+        let drops = recovered.take_drops(0);
+        assert_eq!(drops.len(), 1);
+        assert_eq!(fastnbt::from_bytes::<Compound>(&drops[0]).unwrap(), stack);
+        assert!(recovered.drops.is_empty());
+        let creative =
+            plan_ground_discard(RemovalArchive::default(), &save, payload, location, false)
+                .unwrap();
+        assert!(creative.drops.is_empty());
+        assert_eq!(creative.revision, 1);
     }
 
     #[test]

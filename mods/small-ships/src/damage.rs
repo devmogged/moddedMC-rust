@@ -1158,9 +1158,8 @@ pub fn grounding_hit(
 }
 
 // Ship.java:2345-2349 excludes damage tagged IS_PROJECTILE from the heavy
-// hull hit cue. The host supplies the damage key, not its runtime tags.
-// Match the target's vanilla projectile damage types; retain the indirect
-// source fallback for custom or unavailable keys.
+// hull hit cue. When the tag registry is unavailable, use the target's
+// vanilla projectile types and the indirect-source fallback.
 fn projectile_damage(key: Option<&str>, indirect: bool) -> bool {
     match key.and_then(|key| key.strip_prefix("minecraft:")) {
         Some(
@@ -1215,7 +1214,14 @@ pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let indirect = event
         .source
         .is_some_and(|source| event.cause.is_some_and(|cause| source.id() != cause.id()));
-    let projectile = projectile_damage(event.registry_key, indirect);
+    let projectile = event
+        .registry_key
+        .and_then(|key| {
+            api.tags
+                .values("damage_type", "minecraft:is_projectile")
+                .map(|ids| ids.iter().any(|id| id == key))
+        })
+        .unwrap_or_else(|| projectile_damage(event.registry_key, indirect));
     apply_hull_hit(
         api,
         event.world,

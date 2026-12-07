@@ -60,7 +60,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:brewing](docs/MOD-ABI.md#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
-| [moddedmc:client_presentation](docs/MOD-ABI.md#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint` |
+| [moddedmc:client_presentation](docs/MOD-ABI.md#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid`, `cached_player_uuid`, `origin`, `cached_player_name` |
 | `moddedmc:compostability` | v1 | `register` |
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |

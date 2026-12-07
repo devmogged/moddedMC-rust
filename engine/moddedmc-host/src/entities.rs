@@ -2229,6 +2229,9 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     {
         flags |= abi::ENTITY_AGGRESSIVE;
     }
+    if base.is_pushable() {
+        flags |= abi::ENTITY_PUSHABLE;
+    }
     flags
 }
 

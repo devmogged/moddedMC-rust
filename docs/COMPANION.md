@@ -589,6 +589,15 @@ entity ID, an unsigned big-endian u16 duration and up to 128 bytes of plain
 UTF-8. The companion clears the line on dismount, world change, death,
 disconnect or lease expiry. Duration zero clears it immediately.
 
+`moddedmc:mount_choices` starts with version byte 1, signed big-endian i32
+mount entity ID, unsigned big-endian u16 duration, and u8 row count (0–8).
+Each row has u8 model identifier length (1–128), big-endian u32 item count
+(0–99999), u8 selected flag (0 or 1), and the identifier's ASCII bytes.
+At most one row is selected. Empty rows or duration zero clear the lease.
+The companion binds the display to the current mount and world; while the
+mounted pointer is active, an all-zero stock display leaves scrolling to
+ordinary controls.
+
 `moddedmc:entity_audio` sends JSON version 1. A start pairs an entity ID and
 UUID, sound key, category, pitch, volume, duration, loop flag and playback
 UUID with the next matching native entity-sound packet. A stop names

@@ -8,6 +8,7 @@ pub static TABLE: abi::ClientPresentationV1 = abi::ClientPresentationV1 {
     set_mob_overlay: crate::mob_presentation::set_overlay,
     update_moving_audio: crate::effects::update_entity_audio,
     set_mount_hint,
+    set_mount_choices,
 };
 
 fn fov_payload(entity: i32, scale: f32, ticks: u16) -> Option<[u8; 11]> {
@@ -71,6 +72,81 @@ unsafe extern "C" fn set_mount_hint(
     true
 }
 
+fn valid_model(model: &str) -> bool {
+    let Some((namespace, path)) = model.split_once(':') else {
+        return false;
+    };
+    let ordinary =
+        |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-' | b'.');
+    !namespace.is_empty()
+        && !path.is_empty()
+        && model.len() <= 128
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
+
+fn mount_choices_payload<'a>(
+    mount: i32,
+    ticks: u16,
+    choices: impl ExactSizeIterator<Item = (&'a str, u32, bool)>,
+) -> Option<Vec<u8>> {
+    if mount < 0 || ticks > 300 || choices.len() > 8 {
+        return None;
+    }
+    let mut payload = vec![1];
+    payload.extend_from_slice(&mount.to_be_bytes());
+    payload.extend_from_slice(&ticks.to_be_bytes());
+    payload.push(choices.len() as u8);
+    let mut selected = false;
+    for (model, count, choice) in choices {
+        if !valid_model(model) || count > 99999 || (choice && selected) {
+            return None;
+        }
+        selected |= choice;
+        payload.push(model.len() as u8);
+        payload.extend_from_slice(&count.to_be_bytes());
+        payload.push(u8::from(choice));
+        payload.extend_from_slice(model.as_bytes());
+    }
+    Some(payload)
+}
+
+unsafe extern "C" fn set_mount_choices(
+    player: PlayerRef,
+    mount: i32,
+    ticks: u16,
+    choices: *const abi::MountChoice,
+    count: usize,
+) -> bool {
+    // SAFETY: player, bounded choices and their strings are borrowed during the call.
+    let Some(player) = (unsafe { player.0.cast::<Player>().as_ref() }) else {
+        return false;
+    };
+    if count > 8 || player.as_java().is_none() || (count != 0 && choices.is_null()) {
+        return false;
+    }
+    let rows = if count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(choices, count) }
+    };
+    let Some(rows) = rows
+        .iter()
+        .map(|row| {
+            let model = std::str::from_utf8(unsafe { row.model.bytes() }).ok()?;
+            Some((model, row.count, row.selected))
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let Some(payload) = mount_choices_payload(mount, ticks, rows.into_iter()) else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mount_choices", &payload));
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +160,24 @@ mod tests {
         assert!(mount_hint_payload(12, 301, "").is_none());
         assert!(mount_hint_payload(12, 8, "Control\nReady").is_none());
         assert!(mount_hint_payload(12, 8, &"x".repeat(129)).is_none());
+    }
+
+    #[test]
+    fn mount_choices_wire_is_bounded_and_has_at_most_one_selection() {
+        assert_eq!(
+            mount_choices_payload(12, 8, [("test:item", 7, true)].into_iter()),
+            Some(b"\x01\x00\x00\x00\x0c\x00\x08\x01\x09\x00\x00\x00\x07\x01test:item".to_vec())
+        );
+        assert!(
+            mount_choices_payload(
+                12,
+                8,
+                [("test:item", 1, true), ("test:other", 2, true)].into_iter()
+            )
+            .is_none()
+        );
+        assert!(mount_choices_payload(12, 8, [("Invalid:model", 1, true)].into_iter()).is_none());
+        assert!(mount_choices_payload(12, 8, [("test:item", 100000, true)].into_iter()).is_none());
     }
 
     #[test]
