@@ -165,7 +165,7 @@ impl Charged {
                     .get()
                     .and_then(|entities| {
                         entities.with_entity(world, id, |mob| {
-                            crate::allies::is_ally(world, mob, target)
+                            abilities::impact_ally(world, mob, target)
                         })
                     })
                     .unwrap_or(false)
@@ -233,7 +233,7 @@ impl Charged {
             };
             let travel = offset(at, position);
             self.travelled += length_squared(travel).sqrt();
-            if matches!(self.kind, Kind::Volitans { .. }) {
+            if !impact && matches!(self.kind, Kind::Volitans { .. }) {
                 orb_trail(world, position, travel, self.scale);
             }
             position = at;
@@ -409,6 +409,7 @@ impl Charged {
         }
         match self.kind {
             Kind::Ignivorus => {
+                abilities::terrain::ignivorus_ignite(world, point, self.scale);
                 if let Some(id) = owner {
                     entities.with_entity(world, id, |mob| {
                         learning::settle(
@@ -422,7 +423,6 @@ impl Charged {
                         )
                     });
                 }
-                abilities::terrain::ignivorus_ignite(world, point, self.scale);
             }
             Kind::Volitans { .. } => {
                 let visual = add(point, [0.0, 0.35 * f64::from(self.scale), 0.0]);
@@ -485,17 +485,20 @@ fn orb_trail(world: World<'_>, previous: Vec3, travel: Vec3, scale: f32) {
     let samples = orb_trail_samples(travel);
     let random = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
     let spread = 0.18 * f64::from(scale);
-    // shortcut: the companion does not register the release's custom particle providers.
-    // Use the vanilla witch and spore sprites with the release's sample positions and motion.
+    let emit = |particle, fallback, at, motion| {
+        if !cfg!(feature = "original-assets")
+            || !effects.custom_particles(world, particle, at, motion, 1.0, 0, 32.0)
+        {
+            effects.particles(world, fallback, at, motion, 1.0, 0);
+        }
+    };
     for i in 0..samples {
-        let point = add(
-            previous,
-            travel.map(|v| v * (f64::from(i) + random()) / f64::from(samples)),
-        );
+        let along = (f64::from(i) + random()) / f64::from(samples);
+        let point = add(previous, travel.map(|v| v * along));
         let jittered = || add(point, std::array::from_fn(|_| (random() - 0.5) * spread));
         if i % 2 == 0 {
-            effects.particles(
-                world,
+            emit(
+                "saintsdragons:volitans_poison_orb_emitter",
                 "minecraft:witch",
                 jittered(),
                 [
@@ -503,17 +506,13 @@ fn orb_trail(world: World<'_>, previous: Vec3, travel: Vec3, scale: f32) {
                     random() * 0.1,
                     (random() - 0.5) * 0.15,
                 ],
-                1.0,
-                0,
             );
         }
-        effects.particles(
-            world,
+        emit(
+            "saintsdragons:volitans_poison_orb_trail",
             "minecraft:spore_blossom_air",
             jittered(),
             [(random() - 0.5) * 0.04, 0.025, (random() - 0.5) * 0.04],
-            1.0,
-            0,
         );
     }
 }

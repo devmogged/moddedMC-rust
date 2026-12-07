@@ -509,6 +509,7 @@ pub fn damage_accepted(
         crate::ivy::damage_accepted(world, mob);
     }
     if is_dragon(kind) {
+        remember_successful_attacker(world, mob);
         crate::family::damage_accepted(world, mob);
         crate::roost::wake(mob, false, 600);
     }
@@ -525,6 +526,46 @@ pub fn damage_accepted(
         species_hit_loot(world, mob, kind, damage_type);
     }
     crate::hunger::hit(world, mob, kind);
+}
+
+/// DragonEntity.hurt explicitly records the living attacker after accepted damage,
+/// including a projectile owner when the damage source has no living cause.
+fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return;
+    };
+    let Some((causing, direct)) = ai.damage_source() else {
+        return;
+    };
+    let record = |attacker: Entity<'_>| {
+        let Some(view) = attacker.view() else {
+            return false;
+        };
+        if view.kind & (ENTITY_LIVING | moddedmc_api::entities::ENTITY_PLAYER) == 0 {
+            return false;
+        }
+        if view.kind & moddedmc_api::entities::ENTITY_PLAYER != 0 {
+            crate::advancements::award(attacker, "encounter_dragon", "encounter_dragon");
+        }
+        mobs.remember_attacker(mob, attacker);
+        true
+    };
+    for id in [causing, direct] {
+        if id >= 0 && entities.with_entity(world, id, record) == Some(true) {
+            return;
+        }
+    }
+    if direct >= 0
+        && let Some(owner) = entities
+            .with_entity(world, direct, |projectile| {
+                (projectile.is_projectile() == Some(true))
+                    .then(|| projectile.projectile_owner())
+                    .flatten()
+            })
+            .flatten()
+    {
+        entities.with_entity(world, owner, record);
+    }
 }
 
 static HIT_LOOT_COOLDOWN: Mutex<Option<HashMap<(usize, i32), u64>>> = Mutex::new(None);

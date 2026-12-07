@@ -1250,6 +1250,7 @@ pub enum MobsExtension {
     WorkstationProfession,
     CurrentVillagerOffers,
     SpawnPoolWeight,
+    RememberAttacker,
 }
 
 /// A native villager's remembered point of interest.
@@ -1638,6 +1639,22 @@ mod combat_history_tests {
             });
             assert_eq!(
                 mobs.require_extension(MobsExtension::StableSeats).is_ok(),
+                size >= end
+            );
+        }
+    }
+
+    #[test]
+    fn remember_attacker_requires_complete_prefix() {
+        let end = std::mem::offset_of!(abi::MobsV1, remember_attacker) + size_of::<usize>();
+        for size in [end - size_of::<usize>(), end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RememberAttacker)
+                    .is_ok(),
                 size >= end
             );
         }
@@ -2181,6 +2198,10 @@ impl Mobs {
             MobsExtension::SpawnContext => (
                 std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
                 "moddedmc:mobs.spawn_context",
+            ),
+            MobsExtension::RememberAttacker => (
+                std::mem::offset_of!(abi::MobsV1, remember_attacker),
+                "moddedmc:mobs.remember_attacker",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -3252,6 +3273,15 @@ impl Mobs {
         let id =
             unsafe { ((&raw const (*api).last_hurt_by_mob).read())(mob.raw(), &raw mut timestamp) };
         (id >= 0).then_some((id, timestamp))
+    }
+
+    /// Record a living attacker without applying damage or changing the attacker's history.
+    pub fn remember_attacker(self, mob: Entity<'_>, attacker: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, remember_attacker))?;
+        // SAFETY: both handles are borrowed for the call and the field is present.
+        Some(unsafe { ((&raw const (*api).remember_attacker).read())(mob.raw(), attacker.raw()) })
     }
 
     /// Vanilla kill credit, including the remembered attacker during its timeout.

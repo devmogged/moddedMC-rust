@@ -2,8 +2,17 @@ package dev.moddedmc.companion;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DragonDebugTest {
+    @Test
+    void snapshotsExpireByTheirOwnLastUpdate() {
+        assertFalse(DragonDebug.snapshotExpired(140, 100));
+        assertTrue(DragonDebug.snapshotExpired(141, 100));
+        assertFalse(DragonDebug.snapshotExpired(141, 110));
+    }
+
     @Test
     void pathColorsDistinguishModesAndProgress() {
         int ground = DragonDebug.pathColor("ground", false);

@@ -1313,7 +1313,9 @@ fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f
 
 /// DragonEntity.isAlly protects village defenders from targeting and impacts.
 pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
-    crate::allies::is_ally(world, mob, target) || village_defender(target.type_id())
+    crate::allies::is_ally(world, mob, target)
+        || village_defender(target.type_id())
+        || MOBS.get().is_some_and(|mobs| mobs.allied(mob, target))
 }
 
 pub(crate) fn village_defender(kind: &str) -> bool {

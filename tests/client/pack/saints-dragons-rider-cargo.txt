@@ -1,0 +1,33 @@
+# Open the released cargo screen and exercise the chest attachment transition.
+seed 201
+area -8 145 -8 8 160 8
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":3}
+cmd saintsdragons spawn cindervane 0 150 0
+cmd tag @e[type=minecraft:ravager,limit=1,sort=nearest] add cargo_mount
+cmd data merge entity @e[tag=cargo_mount,limit=1] {NoAI:1b}
+cmd tp @e[tag=cargo_mount,limit=1] 0.5 150 0.5 0 0
+cmd item replace entity TestClient weapon.offhand with saintsdragons:creative_dragon_tame_meal
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:saddle
+client-step 6 use {"ticks":1}
+cmd item replace entity TestClient weapon.mainhand with minecraft:chest
+client-step 6 use {"ticks":1}
+client-step 6 use {"ticks":1}
+client-step 12 key_press {"mapping":"key.saintsdragons.open_inventory","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client screenshot {"name":"rider-cargo-attached","wait_chunks":false}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen","tooltip_slot":1}
+client screenshot {"name":"rider-cargo-detached","wait_chunks":false}
+client assert_no_render_errors
+stop

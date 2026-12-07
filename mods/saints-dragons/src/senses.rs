@@ -3033,11 +3033,6 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         ..Default::default()
                     });
                     mob.reset_fall_distance();
-                    mob.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: [0.0; 3],
-                        ..Default::default()
-                    });
                     ai.stop(mob);
                     stop_rescue(mob);
                     return false;
@@ -3062,7 +3057,29 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     at
                 });
                 ai.look_at(mob, p.position);
-                fly_towards(world, mob, intercept, speed);
+                // AUTO becomes an arrival-braking flight request once the rescue sets flying.
+                let (motion, _) = crate::combat::air::route_motion(
+                    world,
+                    mob,
+                    view,
+                    intercept,
+                    speed
+                        * mob
+                            .attribute_value("minecraft:flying_speed")
+                            .unwrap_or(0.25),
+                    true,
+                    false,
+                    0.0,
+                    crate::flight_route::AirPurpose::Track,
+                );
+                mobs.set_no_gravity(mob, true);
+                mob.reset_fall_distance();
+                mob.change(&EntityChange {
+                    mask: SET_MOTION | SET_ON_GROUND,
+                    on_ground: false,
+                    motion,
+                    ..Default::default()
+                });
             }
             false
         })

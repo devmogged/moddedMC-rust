@@ -1056,9 +1056,22 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]
 
 /// Collider ray, ignoring fluids and other entities for line of sight.
 fn clear_line(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    world
-        .raycast(from, to, Some(mob.id()))
-        .is_some_and(|(block, _)| block.is_none())
+    let distance_squared = flight::length_squared(flight::offset(to, from));
+    if distance_squared < 1.0e-8 {
+        return true;
+    }
+    let Some((block, _)) = world.raycast(from, to, Some(mob.id())) else {
+        return false;
+    };
+    let Some(block) = block else {
+        return true;
+    };
+    let origin = [block.x, block.y, block.z].map(f64::from);
+    world.collision_shape(block).is_some_and(|shapes| {
+        beam_collider_entry(from, to, origin, &shapes).is_some_and(|hit| {
+            flight::length_squared(flight::offset(hit, from)) + 1.0e-6 >= distance_squared
+        })
+    })
 }
 
 fn damage_after_armor(damage: f32, armor: f32, toughness: f32) -> f32 {

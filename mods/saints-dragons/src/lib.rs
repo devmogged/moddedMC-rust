@@ -245,6 +245,7 @@ impl Mod for SaintsDragons {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;
+        mobs.require_extension(MobsExtension::RememberAttacker)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::SpawnContext)?;
         mobs.require_extension(MobsExtension::SpawnPoolWeight)?;
