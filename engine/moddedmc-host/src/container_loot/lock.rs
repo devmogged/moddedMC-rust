@@ -9,12 +9,12 @@ use pumpkin_core::{
 use pumpkin_data::{
     data_component::DataComponent,
     data_component_impl::{
-        self, AttributeModifiersImpl, BundleContentsImpl, ContainerImpl, CustomDataImpl,
-        DamageImpl, DataComponentImpl, EnchantmentsImpl, FireworkExplosionImpl, FireworksImpl,
-        JukeboxPlayableImpl, LockImpl, Operation, PotDecorationsImpl, PotionContentsImpl,
-        StatusEffectInstance, StoredEnchantmentsImpl, SulfurCubeContentImpl, TrimImpl,
-        UseRemainderImpl, VillagerVariantImpl, WritableBookContentImpl, WrittenBookContentImpl,
-        slot_from_name,
+        self, AttributeModifiersImpl, BundleContentsImpl, ChargedProjectilesImpl, ContainerImpl,
+        CustomDataImpl, DamageImpl, DataComponentImpl, EnchantmentsImpl, FireworkExplosionImpl,
+        FireworksImpl, JukeboxPlayableImpl, LockImpl, Operation, PotDecorationsImpl,
+        PotionContentsImpl, StatusEffectInstance, StoredEnchantmentsImpl, SulfurCubeContentImpl,
+        TrimImpl, UseRemainderImpl, VillagerVariantImpl, WritableBookContentImpl,
+        WrittenBookContentImpl, slot_from_name,
     },
     item::Item,
     item_stack::ItemStack,
@@ -56,7 +56,7 @@ pub(super) unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool
     ["lock", "Lock"].into_iter().all(|key| {
         locks.root_tag.get(key).is_none_or(|lock| {
             matches!(lock, NbtTag::String(key) if key.is_empty())
-                || LockImpl::read_data(lock).is_some_and(|lock| matcher.item(&lock, &held, 0))
+                || LockImpl::read_data(lock).is_some_and(|lock| matcher.matches(&lock, &held))
         })
     }) && matcher.budget.get() != 0
 }
@@ -98,6 +98,99 @@ fn number(tag: &NbtTag) -> Option<f64> {
         .or_else(|| integer(tag).map(f64::from))
         .or_else(|| tag.extract_long().map(|value| value as f64))
         .filter(|value| value.is_finite())
+}
+
+fn valid_bounds<T: PartialOrd + Copy>(tag: &NbtTag, read: fn(&NbtTag) -> Option<T>) -> bool {
+    if read(tag).is_some() {
+        return true;
+    }
+    let Some(bounds) = tag.extract_compound() else {
+        return false;
+    };
+    if !bounds
+        .child_tags
+        .iter()
+        .all(|(name, value)| matches!(name.as_ref(), "min" | "max") && read(value).is_some())
+    {
+        return false;
+    }
+    match (
+        bounds.get("min").and_then(read),
+        bounds.get("max").and_then(read),
+    ) {
+        (Some(min), Some(max)) => min <= max,
+        _ => true,
+    }
+}
+
+fn resource_id(name: &str) -> bool {
+    let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+}
+
+fn component_id(name: &str) -> Option<DataComponent> {
+    DataComponent::try_from_name(name)
+        .or_else(|| DataComponent::try_from_name(&format!("minecraft:{name}")))
+        .filter(|id| resource_eq(id.to_name(), name))
+}
+
+fn holder_shape(
+    tag: &NbtTag,
+    valid: impl Fn(&str) -> bool,
+    valid_tag: impl Fn(&str) -> bool,
+) -> bool {
+    match tag {
+        NbtTag::String(name) => name.strip_prefix('#').map_or_else(
+            || resource_id(name) && valid(name),
+            |name| resource_id(name) && valid_tag(name),
+        ),
+        NbtTag::List(names) => names.iter().all(|name| {
+            name.extract_string()
+                .is_some_and(|name| resource_id(name) && valid(name))
+        }),
+        _ => false,
+    }
+}
+
+fn collection_shape(requirement: &NbtTag, validate: impl Fn(&NbtTag) -> bool) -> bool {
+    fields(requirement, |field, value| match field {
+        "size" => valid_bounds(value, integer),
+        "contains" => value
+            .extract_list()
+            .is_some_and(|entries| entries.iter().all(&validate)),
+        "count" => value.extract_list().is_some_and(|entries| {
+            entries.iter().all(|entry| {
+                entry.extract_compound().is_some_and(|entry| {
+                    entry.child_tags.len() == 2
+                        && entry.get("test").is_some_and(&validate)
+                        && entry
+                            .get("count")
+                            .is_some_and(|count| valid_bounds(count, integer))
+                })
+            })
+        }),
+        _ => false,
+    })
+}
+
+fn firework_shape(tag: &NbtTag) -> bool {
+    fields(tag, |name, value| match name {
+        "shape" => value.extract_string().is_some_and(|name| {
+            matches!(
+                name,
+                "small_ball" | "large_ball" | "star" | "creeper" | "burst"
+            )
+        }),
+        "has_twinkle" | "has_trail" => value.extract_bool().is_some(),
+        _ => false,
+    })
 }
 
 fn bounds<T: PartialOrd + Copy>(
@@ -143,6 +236,160 @@ fn collection<T>(items: &[T], requirement: &NbtTag, matches: impl Fn(&T, &NbtTag
 }
 
 impl Matcher<'_> {
+    fn matches(&self, lock: &LockImpl, held: &ItemStack) -> bool {
+        self.validate_item(lock, 0) && self.item(lock, held, 0) && self.budget.get() != 0
+    }
+
+    fn validate_item(&self, lock: &LockImpl, depth: u8) -> bool {
+        self.budget.set(self.budget.get().saturating_sub(1));
+        if depth >= 32 || self.budget.get() == 0 {
+            self.budget.set(0);
+            return false;
+        }
+        // Decode the whole predicate before evaluating any branch. In
+        // particular, an invalid nested test must not be interpreted as a
+        // legitimate non-match by a count:0 collection predicate.
+        lock.predicate
+            .child_tags
+            .iter()
+            .all(|(name, value)| match name.as_ref() {
+                "items" => holder_shape(
+                    value,
+                    |id| Item::from_registry_key(id).is_some(),
+                    |tag| {
+                        self.datapacks
+                            .is_some_and(|packs| packs.get_tag("item", tag).is_some())
+                            || pumpkin_data::tag::get_tag_values(
+                                pumpkin_data::tag::RegistryKey::Item,
+                                &if tag.contains(':') {
+                                    tag.to_owned()
+                                } else {
+                                    format!("minecraft:{tag}")
+                                },
+                            )
+                            .is_some()
+                    },
+                ),
+                "count" => valid_bounds(value, integer),
+                "components" => fields(value, |name, value| {
+                    Self::decode_exact(name, value).is_some()
+                }),
+                "predicates" => fields(value, |name, value| {
+                    self.validate_component(name, value, depth)
+                }),
+                _ => false,
+            })
+    }
+
+    fn validate_component(&self, name: &str, value: &NbtTag, depth: u8) -> bool {
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        let holders = |value: &NbtTag| holder_shape(value, |_| true, |_| true);
+        match name {
+            "custom_data" => {
+                value.extract_compound().is_some()
+                    || value
+                        .extract_string()
+                        .and_then(parse_snbt)
+                        .is_some_and(|v| v.extract_compound().is_some())
+            }
+            "damage" => fields(value, |name, v| {
+                matches!(name, "damage" | "durability") && valid_bounds(v, integer)
+            }),
+            "container" | "bundle_contents" => fields(value, |name, v| {
+                name == "items"
+                    && collection_shape(v, |test| {
+                        let Some(predicate) = test.extract_compound() else {
+                            return false;
+                        };
+                        self.validate_item(
+                            &LockImpl {
+                                predicate: predicate.clone(),
+                            },
+                            depth + 1,
+                        )
+                    })
+            }),
+            "enchantments" | "stored_enchantments" => value.extract_list().is_some_and(|entries| {
+                entries.iter().all(|test| {
+                    fields(test, |name, value| match name {
+                        "levels" => valid_bounds(value, integer),
+                        "enchantments" => holder_shape(
+                            value,
+                            |id| pumpkin_data::enchantment::Enchantment::from_name(id).is_some(),
+                            |_| true,
+                        ),
+                        _ => false,
+                    })
+                })
+            }),
+            "firework_explosion" => firework_shape(value),
+            "fireworks" => fields(value, |name, v| match name {
+                "flight_duration" => valid_bounds(v, integer),
+                "explosions" => collection_shape(v, firework_shape),
+                _ => false,
+            }),
+            "writable_book_content" => fields(value, |name, v| {
+                name == "pages" && collection_shape(v, |page| page.extract_string().is_some())
+            }),
+            "written_book_content" => fields(value, |name, v| match name {
+                "pages" => collection_shape(v, |page| {
+                    matches!(
+                        page,
+                        NbtTag::String(_) | NbtTag::Compound(_) | NbtTag::List(_)
+                    )
+                }),
+                "author" | "title" => v.extract_string().is_some(),
+                "generation" => valid_bounds(v, integer),
+                "resolved" => v.extract_bool().is_some(),
+                _ => false,
+            }),
+            "attribute_modifiers" => fields(value, |name, v| {
+                name == "modifiers"
+                    && collection_shape(v, |test| {
+                        fields(test, |name, v| match name {
+                            "attribute" => holders(v),
+                            "id" => v.extract_string().is_some_and(resource_id),
+                            "amount" => valid_bounds(v, number),
+                            "operation" => {
+                                v.extract_string().and_then(Operation::from_name).is_some()
+                            }
+                            "slot" => v.extract_string().and_then(slot_from_name).is_some(),
+                            _ => false,
+                        })
+                    })
+            }),
+            "trim" => fields(value, |name, v| {
+                matches!(name, "material" | "pattern") && holders(v)
+            }),
+            "jukebox_playable" => fields(value, |name, v| name == "song" && holders(v)),
+            "villager/variant" => holders(value),
+            "potion_contents" => fields(value, |name, v| match name {
+                "potions" => holder_shape(
+                    v,
+                    |id| Potion::from_name(id.strip_prefix("minecraft:").unwrap_or(id)).is_some(),
+                    |_| true,
+                ),
+                "effects" => collection_shape(v, |test| {
+                    fields(test, |effect, v| {
+                        resource_id(effect)
+                            && fields(v, |name, v| match name {
+                                "amplifier" | "duration" => valid_bounds(v, integer),
+                                "ambient" | "visible" => v.extract_bool().is_some(),
+                                _ => false,
+                            })
+                    })
+                }),
+                _ => false,
+            }),
+            _ => {
+                value
+                    .extract_compound()
+                    .is_some_and(|c| c.child_tags.is_empty())
+                    && component_id(name).is_some()
+            }
+        }
+    }
+
     fn holders(
         &self,
         category: &str,
@@ -211,28 +458,20 @@ impl Matcher<'_> {
             })
     }
 
-    fn exact_component(
-        &self,
-        name: &str,
-        requirement: &NbtTag,
-        held: &ItemStack,
-        depth: u8,
-    ) -> bool {
-        let Some(id) = DataComponent::try_from_name(name) else {
-            return false;
-        };
-        if held.is_empty() {
-            return false;
+    fn decode_exact(name: &str, requirement: &NbtTag) -> Option<Box<dyn DataComponentImpl>> {
+        let id = component_id(name)?;
+        if !id.is_persistent()
+            // Pumpkin currently discards the payload of map_decorations.
+            || id == DataComponent::MapDecorations
+        {
+            return None;
         }
-        let Some(actual) = held.get_data_component_by_id(id) else {
-            return false;
-        };
         // Container and bundle decoders currently skip malformed entries.
         // Reject those inputs before comparing, rather than opening a lock
         // whose requested contents were silently discarded.
         if matches!(id, DataComponent::Container | DataComponent::BundleContents) {
             let Some(entries) = requirement.extract_list() else {
-                return false;
+                return None;
             };
             let mut slots = std::collections::HashSet::new();
             if !entries.iter().all(|entry| {
@@ -258,11 +497,47 @@ impl Matcher<'_> {
                 };
                 ItemStack::read_item_stack(stack).is_some()
             }) {
-                return false;
+                return None;
+            }
+        }
+        if id == DataComponent::PotDecorations {
+            let sides = requirement.extract_compound()?;
+            if !sides.child_tags.iter().all(|(side, value)| {
+                matches!(side.as_ref(), "back" | "left" | "right" | "front")
+                    && ItemStack::read_item_stack_template(value).is_some()
+            }) {
+                return None;
+            }
+        }
+        if id == DataComponent::ChargedProjectiles {
+            let projectiles = requirement.extract_list()?;
+            if !projectiles.iter().all(|entry| {
+                entry
+                    .extract_compound()
+                    .and_then(ItemStack::read_item_stack)
+                    .is_some()
+            }) {
+                return None;
             }
         }
         data_component_impl::read_data(id, requirement)
-            .is_some_and(|expected| self.component_equal(actual, expected.as_ref(), depth))
+    }
+
+    fn exact_component(
+        &self,
+        name: &str,
+        requirement: &NbtTag,
+        held: &ItemStack,
+        depth: u8,
+    ) -> bool {
+        if held.is_empty() {
+            return false;
+        }
+        let Some(expected) = Self::decode_exact(name, requirement) else {
+            return false;
+        };
+        held.get_data_component_by_id(expected.get_self_enum())
+            .is_some_and(|actual| self.component_equal(actual, expected.as_ref(), depth))
     }
 
     fn stack_equal(&self, a: &ItemStack, b: &ItemStack, depth: u8) -> bool {
@@ -313,6 +588,21 @@ impl Matcher<'_> {
             _ => false,
         };
         match a.get_self_enum() {
+            DataComponent::Enchantments | DataComponent::StoredEnchantments => {
+                // The Java component is an unordered holder-to-level map.
+                a.write_data() == b.write_data()
+            }
+            DataComponent::ChargedProjectiles => {
+                let a = &data_component_impl::get::<ChargedProjectilesImpl>(a).projectiles;
+                let b = &data_component_impl::get::<ChargedProjectilesImpl>(b).projectiles;
+                a.len() == b.len()
+                    && a.iter().zip(b).all(|(a, b)| {
+                        ItemStack::read_item_stack(a)
+                            .zip(ItemStack::read_item_stack(b))
+                            .is_some_and(|(a, b)| equal_stack(&a, &b))
+                    })
+            }
+            DataComponent::MapDecorations => false,
             DataComponent::Container => {
                 let a = &data_component_impl::get::<ContainerImpl>(a).items;
                 let b = &data_component_impl::get::<ContainerImpl>(b).items;
@@ -430,7 +720,7 @@ impl Matcher<'_> {
                 requirement
                     .extract_compound()
                     .is_some_and(|tag| tag.child_tags.is_empty())
-                    && DataComponent::try_from_name(name)
+                    && component_id(name)
                         .is_some_and(|component| held.get_data_component_by_id(component).is_some())
             }
         }
@@ -633,7 +923,7 @@ mod tests {
             datapacks: None,
             budget: Cell::new(8192),
         }
-        .item(&lock, stack, 0)
+        .matches(&lock, stack)
     }
 
     #[test]
@@ -782,6 +1072,67 @@ mod tests {
             {slot:4,item:{id:"minecraft:stick",count:2}},
             {slot:5,item:{id:"invalid:unknown"}}
         ]}}"#
+        ));
+    }
+
+    #[test]
+    fn malformed_nested_tests_cannot_satisfy_a_zero_count() {
+        let mut bundle = ItemStack::new(1, &Item::BUNDLE);
+        bundle.set_data_component(BundleContentsImpl::new(vec![ItemStack::new(
+            1,
+            &Item::STICK,
+        )]));
+        assert!(matches(
+            &bundle,
+            r#"{predicates:{bundle_contents:{items:{
+            count:[{test:{items:"minecraft:diamond"},count:0}]
+        }}}}"#
+        ));
+        for malformed in [
+            r#"{predicates:{bundle_contents:{items:{count:[{test:{items:"nope:missing"},count:0}]}}}}"#,
+            r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"#,
+            r#"{predicates:{bundle_contents:{items:{count:[{test:{count:{min:5,max:1}},count:0}]}}}}"#,
+            r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{damage:{damage:"bad"}}},count:0}]}}}}"#,
+        ] {
+            assert!(!matches(&bundle, malformed));
+        }
+        bundle.set_data_component(BundleContentsImpl::EMPTY);
+        assert!(!matches(
+            &bundle,
+            r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"#
+        ));
+    }
+
+    #[test]
+    fn exact_enchantment_maps_are_unordered_and_projectiles_use_stack_values() {
+        use pumpkin_data::enchantment::Enchantment;
+        let mut sword = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        sword.set_data_component(EnchantmentsImpl {
+            enchantment: std::borrow::Cow::Owned(vec![
+                (&Enchantment::SHARPNESS, 3),
+                (&Enchantment::UNBREAKING, 2),
+            ]),
+        });
+        assert!(matches(
+            &sword,
+            r#"{components:{enchantments:{"minecraft:unbreaking":2,"minecraft:sharpness":3}}}"#
+        ));
+        assert!(!matches(
+            &sword,
+            r#"{components:{enchantments:{"minecraft:unbreaking":2,"minecraft:sharpness":4}}}"#
+        ));
+        let mut crossbow = ItemStack::new(1, &Item::CROSSBOW);
+        let arrow = ItemStack::new(1, &Item::ARROW).to_nbt().unwrap();
+        crossbow.set_data_component(ChargedProjectilesImpl {
+            projectiles: vec![arrow],
+        });
+        assert!(matches(
+            &crossbow,
+            r#"{components:{charged_projectiles:[{id:"minecraft:arrow"}]}}"#
+        ));
+        assert!(!matches(
+            &crossbow,
+            r#"{components:{charged_projectiles:[{id:"minecraft:arrow",count:2}]}}"#
         ));
     }
 }
