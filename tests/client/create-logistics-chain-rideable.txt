@@ -49,7 +49,7 @@ client assert_result {"pointer":"/target","equals":null}
 client-step 4 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
 client assert_result {"pointer":"/count","equals":1}
-client-step 4 sneak {"ticks":1}
+client-step 16 sneak {"ticks":8}
 client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
 client assert_result {"pointer":"/count","equals":2}
 cmd item replace entity TestClient hotbar.0 with minecraft:snowball 2
@@ -60,15 +60,18 @@ client assert_result {"pointer":"/target","equals":null}
 client-step 4 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
 client assert_result {"pointer":"/count","equals":3}
-client-step 4 sneak {"ticks":1}
+client-step 16 sneak {"ticks":8}
 client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
 client assert_result {"pointer":"/count","equals":4}
 client camera {"pos":[3.5,152,2.7],"yaw":180,"pitch":-24}
+# Aim after the sneak pose lowers the eyes; the original standing-eye ray
+# misses the narrow suspended strand once the player crouches.
+client-step 8 sneak {"phase":"hold","ticks":1}
+client-step 8 wait_ticks {"ticks":8}
 client look_at {"pos":[3.5,154.375,1.217]}
 client assert_result {"pointer":"/target","equals":null}
-client sneak {"phase":"hold","ticks":1}
 client-step 8 use {"ticks":1}
-client sneak {"phase":"release"}
+client-step 8 sneak {"phase":"release"}
 client-step 10 wait_ticks {"ticks":10}
 cmd data get block 0 154 0 Connections
 expect block data: \[\]
@@ -80,8 +83,8 @@ cmd clear TestClient minecraft:iron_chain 0
 expect Found 2 matching item
 cmd data get entity TestClient equipment.offhand.id
 expect following entity data: "refinedstorage:wrench"
-cmd execute if entity @e[type=minecraft:snowball]
-expect ^Test passed\. Count: 0$
+cmd execute unless entity @e[type=minecraft:snowball]
+expect ^Test passed$
 client screenshot {"name":"chain-rideable-offhand-disconnect"}
 client disconnect
 restart
