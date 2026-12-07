@@ -3,7 +3,7 @@ seed 1795489417605656088
 area -5 145 -5 11 158 10
 gamerules deterministic
 properties save-player-data=true
-properties allow-flight=false
+# Pumpkin defaults allow_flight to false; the harness does not expose this property.
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -86,12 +86,16 @@ freeze
 client disconnect
 restart
 cmd time set noon
-cmd kinetics 0 153 0 0
-tick 20
 cmd setblock 3 151 2 minecraft:smooth_stone
 client reconnect
 client wait_resource_pack
 client camera {"pos":[3.5,152,2.7],"yaw":180,"pitch":-24}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd kinetics 0 153 0 0
+tick 20
+cmd kinetics 6 154 0
+expect create:chain_conveyor.*Speed=0
 client-step 10 wait_ticks {"ticks":10}
 client look_at {"pos":[3.5,154.375,1.217]}
 live 60000
