@@ -494,9 +494,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   empty cage has none. Remove one ticker, then the last, and restart with a
   keeper present. Server display counts and restart reconstruction pass
   [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
-  Verify model orientation, placement, occlusion and texture on a real client;
-  released head bob, heat-render override, dynamic tracking and lighting
-  remain incomplete.
+  [Real-client scenario](../tests/client/create-logistics-keeper-hat.txt)
+  passes 50/50 after correcting the floating-hat offset. Four inspected
+  captures show centered hats, opposite facings, restart and removal, with
+  extracted skylight 15 and no renderer errors. Released head bob,
+  heat-render override, dynamic tracking and fullbright lighting remain open.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and
