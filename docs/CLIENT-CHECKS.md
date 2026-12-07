@@ -484,7 +484,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   [stock scenario](../tests/scenarios/create-logistics-stock.txt) verifies these
   outputs and exact package quantities. Dedicated real-client fixture
   [requester comparator](../tests/client/create-logistics-requester-comparator.txt)
-  covers the same transitions; its first attempt was blocked before execution.
+  covers the same transitions and passes 76/76 on candidate `18ae139738`.
+  Four inspected screenshots show the comparator, dust and lamp off during
+  shortage, lit on success and after restart, and off after removing input.
+  The two retained packages are visible after success and restart.
 - **[review]** Connect comparators to a Packager, Re-Packager, Frogport and dyed
   Postbox. Expect strength 15 while the machines animate or hold a box, zero
   when empty and idle. The 18-slot ports should give 0, 1, 8 and 15 for empty,
@@ -536,8 +539,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 - **[review]** Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Storage
-  satisfaction plays the two confirmation sound packets, without replay
+  backend multi-network shortage/debit/promise scenario passes. The
+  [stock baseline client scenario](../tests/client/create-logistics-stock-baselines.txt)
+  passes 82/82, covering restart, observer loss, retained promise and later
+  observed arrival. The resolved lit diamond filter and three inspected
+  captures show the visible package and colored paths.
+  Storage satisfaction plays the two confirmation sound packets, without replay
   at zero demand, steady satisfaction or restart. The real-client fixture
   observes exactly one of each event before and after restart, then exactly
   two of each after replenishment (64/64 steps passed). Subjective pitch and
@@ -621,15 +628,21 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   diamond display. Inspected screenshots show the red cloth, diamond and gold
   price item; the oversized carrier selection outline is still visible.
   The [hotbar basket client fixture](../tests/client/create-logistics-shop-hotbar.txt)
-  reaches the shop but the host rejects the guarded transaction because the
-  isolated harness disables player-data saving (#1517). Retry with persisted
-  player data; verify creation, hotbar reuse, conservation and restart.
+  passes 67/67 with player-data saving enabled on candidate `18ae139738`.
+  Ordinary client input creates and reuses a single list across hotbar slots,
+  increments its purchase count to three, retains both emeralds and all eight
+  source diamonds, and preserves the list across restart. Two inspected
+  screenshots show the held list, hotbar and added-to-list action bar.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
   package, and consume the list. Restart, then collect the payment from the
-  ticker. The bot scenario verifies these server-side actions; actual keeper
-  entity interaction and release-style checkout feedback still need checking.
+  ticker. The [real-client checkout fixture](../tests/client/create-logistics-shop-checkout.txt)
+  passes 88/88 on candidate `18ae139738`, with ordinary ticker and Blaze Burner
+  interactions, failed payment and stale stock, exact split-stack payment,
+  single addressed dispatch and restart-safe payment collection. All four
+  inspected screenshots show the appropriate action-bar feedback, with the
+  package visible on success and after restart. The released full GUI remains open.
 - **[review]** Feed a ticker's payment register through a hopper and a chute; restart,
   extract both inventories and confirm exact quantities. Feed a Packager
   through a chute and verify unpacking. A Postbox must retain outbound
