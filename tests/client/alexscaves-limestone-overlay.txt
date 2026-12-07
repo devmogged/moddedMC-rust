@@ -23,4 +23,12 @@ client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/displ
 cmd setblock -1 150 3 alexscaves:limestone_chiseled[facing=north]
 client-step 10 wait_ticks {"ticks":10}
 client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/display/limestone_chiseled/0","count":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":13}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/display/limestone_chiseled/0","count":1}
 stop
