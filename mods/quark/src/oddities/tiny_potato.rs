@@ -27,6 +27,8 @@ use moddedmc_api::{
 use super::{config, flag};
 use crate::{CONTENT, IDENTITY};
 
+mod item;
+
 pub(crate) const ID: &str = "quark:tiny_potato";
 const FACINGS: [(&str, i16); 4] = [("south", 180), ("west", 270), ("north", 0), ("east", 90)];
 const SHAPE: [ShapeBox; 1] = [ShapeBox {
@@ -67,6 +69,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     let transactions = player_transactions::require()?;
     transactions.require_block_drop()?;
+    item::require(transactions)?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::Dimension)?;
     content.require_extension(WorldExtension::FluidId)?;
@@ -365,6 +368,7 @@ impl Potato {
             };
             custom.insert(ANGRY.into(), Value::Byte(1));
         }
+        item::normalize(&mut stack);
         stack.bytes()
     }
 }
@@ -554,8 +558,7 @@ fn placed(event: &mut BlockItemPlaced<'_>) {
     if let Some(name) = components.get("minecraft:custom_name") {
         potato.root.insert("name".into(), name.clone());
     }
-    if matches!(components.get("minecraft:custom_data"),Some(Value::Compound(data)) if data.get(ANGRY)==Some(&Value::Byte(1)))
-    {
+    if item::is_angry(&stack) {
         potato.root.insert("angery".into(), Value::Byte(1));
     }
     if let Some(bytes) = potato.bytes()
@@ -820,7 +823,7 @@ fn pat(event: &UseBlock<'_>, potato: &Potato) {
     }
 }
 
-fn name_text(component: &Value) -> String {
+fn component_text(component: &Value) -> String {
     fn append(value: &Value, out: &mut String) {
         match value {
             Value::String(text) => out.push_str(text),
@@ -851,7 +854,11 @@ fn name_text(component: &Value) -> String {
             plain.push(c);
         }
     }
-    plain.trim().to_lowercase()
+    plain
+}
+
+fn name_text(component: &Value) -> String {
+    component_text(component).trim().to_lowercase()
 }
 
 fn potato_name(component: &Value) -> String {
@@ -1318,6 +1325,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
     };
+    item::tick_players(world);
     for event in events {
         if is_potato(event.previous) && (event.reason == abi::UNLOADED || !is_potato(event.state)) {
             clear_displays(world, event.position);

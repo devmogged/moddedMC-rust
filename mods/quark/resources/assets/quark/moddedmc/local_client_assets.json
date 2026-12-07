@@ -25,6 +25,26 @@
     "textures/entity/signs/blossom.png",
     "textures/gui/hanging_signs/blossom.png"
   ],
+  "translations": [
+    "block.quark.tiny_potato.angry",
+    "quark.misc.you_came_to_the_wrong_neighborhood.0",
+    "quark.misc.you_came_to_the_wrong_neighborhood.1",
+    "quark.misc.you_came_to_the_wrong_neighborhood.2",
+    "quark.misc.you_came_to_the_wrong_neighborhood.3",
+    "quark.misc.you_came_to_the_wrong_neighborhood.4",
+    "quark.misc.you_came_to_the_wrong_neighborhood.5",
+    "quark.misc.you_came_to_the_wrong_neighborhood.6",
+    "quark.misc.you_came_to_the_wrong_neighborhood.7",
+    "quark.misc.you_came_to_the_wrong_neighborhood.8",
+    "quark.misc.you_came_to_the_wrong_neighborhood.9",
+    "quark.misc.you_came_to_the_wrong_neighborhood.10",
+    "quark.misc.you_came_to_the_wrong_neighborhood.11",
+    "quark.misc.you_came_to_the_wrong_neighborhood.12",
+    "quark.misc.you_came_to_the_wrong_neighborhood.13",
+    "quark.misc.you_came_to_the_wrong_neighborhood.14",
+    "quark.misc.you_came_to_the_wrong_neighborhood.15",
+    "quark.misc.you_came_to_the_wrong_neighborhood.16"
+  ],
   "texture_aliases": {
     "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
     "textures/block/moddedmc/signs/hanging/ancient.png": "textures/entity/signs/hanging/ancient.png",
