@@ -232,6 +232,19 @@
         ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
         ["Indexed rendered blocks", 17.52, 947.25, 1473.06]
       ]
+    },
+    {
+      "id": "toxic-caves-overlays",
+      "title": "Toxic Caves block overlays",
+      "date": "2026-12-07",
+      "commit": "d8979c7bc4",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, 32 archives, one bot at view distance 10. Both diagnostic runs measured 30 seconds at the same point.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "TPS", "Steady (MB)", "Peak (MB)"],
+      "rows": [
+        ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
+        ["Indexed overlays and carrier priorities", 18.92, 947.97, 1424.34]
+      ]
     }
   ]
 }
