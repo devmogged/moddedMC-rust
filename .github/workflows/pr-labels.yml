@@ -48,7 +48,7 @@ jobs:
             const nonTests = eligible.filter((f) => !isTest(f.filename));
             const counted = nonTests.length ? nonTests : eligible;
             const lines = counted.reduce((n, f) => n + f.additions + f.deletions, 0);
-            const sizes = [[1000, "XXL"], [500, "XL"], [100, "L"], [30, "M"], [10, "S"], [0, "XS"]];
+            const sizes = [[10001, "XXXL"], [1000, "XXL"], [500, "XL"], [100, "L"], [30, "M"], [10, "S"], [0, "XS"]];
             const want = `size:${sizes.find(([min]) => lines >= min)[1]}`;
             // Read live labels: the event payload may predate another labeling run.
             const { data: latest } = await github.rest.pulls.get({ ...repo, pull_number: pr.number });
