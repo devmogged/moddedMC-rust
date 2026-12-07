@@ -3456,10 +3456,22 @@ pub fn install_natural_spawns() -> bool {
     }
     install_embedder_spawns(EmbedderSpawns {
         entries: spawn_entries,
+        category: natural_spawn_category,
         check: spawn_check,
         create: |world, spawn, position| create(spawn.id, world, position),
         spawned: successful_spawn,
     })
+}
+
+fn natural_spawn_category(mob: &dyn EntityBase) -> Option<&'static MobCategory> {
+    let NbtTag::String(kind) = mob.get_entity().get_custom_data(NAMESPACE, TYPE_KEY)? else {
+        return None;
+    };
+    let types = types();
+    let (first, rest) = types.get(&*kind)?.spawns.split_first()?;
+    rest.iter()
+        .all(|spawn| spawn.category == first.category)
+        .then_some(first.category)
 }
 
 pub fn install_breeding() -> bool {

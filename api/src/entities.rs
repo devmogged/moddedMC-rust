@@ -1451,27 +1451,30 @@ impl Entities {
         else {
             return Vec::new();
         };
-        let mut ids = Vec::new();
-        let mut page = vec![0; MAX_QUERY];
+        let mut ids = vec![0; MAX_QUERY];
+        let mut written = 0;
         loop {
-            // SAFETY: the field is size checked and `page` has the capacity passed.
-            let left = unsafe {
+            let tail = &mut ids[written..];
+            let capacity = tail.len();
+            // SAFETY: the field is size checked and `tail` has the capacity passed.
+            let remaining = unsafe {
                 ((&raw const (*api).entities_matching).read())(
                     world.raw(),
                     abi::Vec3(min),
                     abi::Vec3(max),
                     except,
                     exclude,
-                    ids.len(),
-                    page.as_mut_ptr(),
-                    page.len(),
+                    written,
+                    tail.as_mut_ptr(),
+                    capacity,
                 )
             };
-            let taken = left.min(page.len());
-            ids.extend_from_slice(&page[..taken]);
-            if left <= page.len() {
+            if remaining <= capacity {
+                ids.truncate(written + remaining);
                 return ids;
             }
+            ids.resize(written + remaining, 0);
+            written += capacity;
         }
     }
 
