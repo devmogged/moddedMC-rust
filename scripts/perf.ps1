@@ -34,6 +34,18 @@ function Save-Json($path, $value) {
     [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Depth 12))
 }
 
+function Get-FrameDeltas($first, $last, $botName) {
+    foreach ($entry in $last.PSObject.Properties) {
+        $before = @(0L, 0L)
+        $previous = $first.PSObject.Properties[$entry.Name]
+        if ($previous) { $before = $previous.Value }
+        $count = $entry.Value[0] - $before[0]
+        $bytes = $entry.Value[1] - $before[1]
+        if ($count -lt 0 -or $bytes -lt 0) { throw "Traffic reset for $botName" }
+        if ($count) { @{ name = $entry.Name; frames = $count; wire_bytes = $bytes } }
+    }
+}
+
 function Get-Traffic($lines, $packetNames) {
     $snapshots = foreach ($line in $lines) {
         if ($line -match '^\[bot\] traffic (\{.*\})$') { $Matches[1] | ConvertFrom-Json }
@@ -43,18 +55,18 @@ function Get-Traffic($lines, $packetNames) {
         $first, $last = $group.Group
         $seconds = $last.elapsed_seconds - $first.elapsed_seconds
         if ($seconds -le 0) { throw "Reversed traffic snapshots for $($group.Name)" }
-        $sum = 0L
-        $frames = foreach ($entry in $last.play_frames.PSObject.Properties) {
-            $before = @(0L, 0L)
-            $previous = $first.play_frames.PSObject.Properties[$entry.Name]
-            if ($previous) { $before = $previous.Value }
-            $count = $entry.Value[0] - $before[0]
-            $bytes = $entry.Value[1] - $before[1]
-            if ($count -lt 0 -or $bytes -lt 0) { throw "Traffic reset for $($group.Name)" }
-            $sum += $bytes
-            if ($count) { @{ packet_id = [int]$entry.Name; packet = $packetNames[[int]$entry.Name]; frames = $count; wire_bytes = $bytes } }
+        $frames = @(Get-FrameDeltas $first.play_frames $last.play_frames $group.Name | ForEach-Object {
+            $id = [int]$_.name
+            @{ packet_id = $id; packet = $packetNames[$id]; frames = $_.frames; wire_bytes = $_.wire_bytes }
+        })
+        $sum = [long]($frames | ForEach-Object { $_.wire_bytes } | Measure-Object -Sum).Sum
+        $customPayloads = @(Get-FrameDeltas $first.custom_payload_channels $last.custom_payload_channels $group.Name | ForEach-Object {
+            @{ channel = $_.name; frames = $_.frames; wire_bytes = $_.wire_bytes }
+        })
+        @{
+            name = $group.Name; seconds = $seconds; wire_bytes = $sum; bytes_per_minute = $sum * 60 / $seconds
+            frames_by_packet_id = $frames; custom_payload_channels = $customPayloads
         }
-        @{ name = $group.Name; seconds = $seconds; wire_bytes = $sum; bytes_per_minute = $sum * 60 / $seconds; frames_by_packet_id = @($frames) }
     }
 }
 

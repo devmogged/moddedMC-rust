@@ -12,7 +12,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::CUSTOM_PAYLOAD};
 use pumpkin_protocol::{
     ClientPacket, ConnectionState, RawPacket, ServerPacket,
     codec::var_int::VarInt,
@@ -58,7 +58,13 @@ pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 pub struct Traffic {
     bytes: AtomicU64,
     resource_pack_bytes: AtomicU64,
-    play_frames: Mutex<BTreeMap<i32, (u64, u64)>>,
+    play: Mutex<PlayTraffic>,
+}
+
+#[derive(Clone, Default)]
+pub struct PlayTraffic {
+    pub packets: BTreeMap<i32, (u64, u64)>,
+    pub custom_payload_channels: BTreeMap<String, (u64, u64)>,
 }
 
 impl Traffic {
@@ -70,18 +76,33 @@ impl Traffic {
         self.resource_pack_bytes.load(Relaxed)
     }
 
-    pub fn record_play_frame(&self, id: i32, start: u64) {
-        let mut frames = self
-            .play_frames
+    pub fn record_play_frame(&self, packet: &RawPacket, start: u64) {
+        let frame_bytes = self.bytes() - start;
+        let mut play = self
+            .play
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (count, bytes) = frames.entry(id).or_default();
+        let (count, bytes) = play.packets.entry(packet.id).or_default();
         *count += 1;
-        *bytes += self.bytes() - start;
+        *bytes += frame_bytes;
+        if packet.id == CUSTOM_PAYLOAD.0
+            && let Ok(channel) = packet.payload.as_ref().get_str_borrowed()
+        {
+            let (count, bytes) = if let Some(stats) = play.custom_payload_channels.get_mut(channel)
+            {
+                stats
+            } else {
+                play.custom_payload_channels
+                    .entry(channel.to_owned())
+                    .or_default()
+            };
+            *count += 1;
+            *bytes += frame_bytes;
+        }
     }
 
-    pub fn play_frames(&self) -> BTreeMap<i32, (u64, u64)> {
-        self.play_frames
+    pub fn play_snapshot(&self) -> PlayTraffic {
+        self.play
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -129,9 +150,11 @@ mod tests {
 
     #[tokio::test]
     async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {
-        // Compression is negotiated. The first packet is below threshold and the second uses zlib.
+        // The first frame is below threshold. The two compressed frames include a custom payload.
         const WIRE: &[u8] = &[
-            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66,
+            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66, 35, 26, 120, 156,
+            147, 16, 207, 205, 79, 73, 73, 77, 201, 77, 182, 202, 201, 79, 207, 76, 78, 204, 137,
+            47, 206, 72, 44, 72, 45, 102, 0, 0, 123, 158, 9, 101,
         ];
         let traffic = Arc::new(Traffic::default());
         let reader = CountedRead {
@@ -141,13 +164,20 @@ mod tests {
         let mut decoder = TCPNetworkDecoder::new(reader);
         decoder.set_compression(3);
         let first = decoder.get_raw_packet().await?;
-        traffic.record_play_frame(first.id, 0);
+        traffic.record_play_frame(&first, 0);
         assert_eq!(traffic.bytes(), 4);
         let second = decoder.get_raw_packet().await?;
-        traffic.record_play_frame(second.id, 4);
+        traffic.record_play_frame(&second, 4);
+        let third = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&third, 17);
+        let play = traffic.play_snapshot();
         assert_eq!(
-            traffic.play_frames(),
-            BTreeMap::from([(45, (1, 4)), (46, (1, 13))])
+            play.packets,
+            BTreeMap::from([(45, (1, 4)), (46, (1, 13)), (CUSTOM_PAYLOAD.0, (1, 36))])
+        );
+        assert_eq!(
+            play.custom_payload_channels,
+            BTreeMap::from([("moddedmc:logical_shapes".to_owned(), (1, 36))])
         );
         assert_eq!(traffic.bytes(), WIRE.len() as u64);
         Ok(())
