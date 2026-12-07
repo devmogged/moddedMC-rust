@@ -1,0 +1,27 @@
+# Only the dry column east of the shared spawn is a valid landing in radius one.
+seed 12345
+area -2 300 -2 2 305 2
+start
+cmd fill -1 301 -1 1 301 1 minecraft:stone
+cmd fill -1 302 -1 1 302 1 minecraft:water
+cmd setblock 1 302 0 minecraft:air
+cmd setworldspawn 0 302 0
+cmd gamerule minecraft:respawn_radius 1
+bot join survivor
+bot survivor expect pos 1.5 302 0.5 within 0.01
+cmd damage survivor 100 minecraft:generic_kill
+tick 20
+cmd setblock 1 302 0 minecraft:air
+bot survivor respawn
+bot survivor await-teleport
+bot survivor expect pos 1.5 302 0.5 within 0.01
+# Java forces radius one when the floored distance to the border is one,
+# even when the configured radius is zero.
+cmd tp survivor 0.5 310 0.5
+bot survivor await-teleport
+cmd worldborder center 0.5 0.5
+cmd worldborder set 4
+cmd gamerule minecraft:respawn_radius 0
+bot join bordercheck
+bot bordercheck expect pos 1.5 302 0.5 within 0.01
+stop
