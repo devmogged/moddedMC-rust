@@ -1,0 +1,35 @@
+# Pulling a hanging rope reaches a ceiling bell through connected vertical ropes.
+seed 12345
+area -8 96 -8 8 130 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 129 8 minecraft:air
+cmd setblock 0 106 0 minecraft:stone
+cmd setblock 0 105 0 minecraft:bell[attachment=ceiling,facing=north]
+cmd fill 0 102 0 0 104 0 farmersdelight:rope
+cmd setblock 0 104 0 farmersdelight:rope[tied_to_bell=true]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,102.5,0.5]}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.bell.use","since_tick":0}
+client screenshot {"name":"rope-bell-ring","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,102.5,0.5]}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.bell.use","since_tick":0}
+client assert_no_render_errors
+stop
