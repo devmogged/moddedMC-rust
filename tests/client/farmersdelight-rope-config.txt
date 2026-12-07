@@ -37,9 +37,10 @@ client camera {"pos":[4.5,100,-2.5],"yaw":0,"pitch":0}
 client-step 15 wait_ticks {"ticks":15}
 cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal
 client-step 10 wait_ticks {"ticks":10}
+client-step 10 sneak {"phase":"hold","ticks":4}
 client look_at {"pos":[4.5,101.08,0.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[4,101,0]}}
-client-step 10 use {"ticks":1,"sneaking":true}
+client-step 10 use {"ticks":1}
 cmd execute if block 4 102 0 minecraft:iron_bars
 expect Test passed
 cmd execute if block 4 101 0 farmersdelight:tomatoes[age=3]
@@ -48,7 +49,9 @@ cmd clear TestClient minecraft:bone_meal 0
 expect Found 1 matching item
 cmd setblock 4 102 0 farmersdelight:rope
 client-step 10 wait_ticks {"ticks":10}
-client-step 10 use {"ticks":1,"sneaking":true}
+client assert_pick {"expected":{"type":"block","block_pos":[4,101,0]}}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
 cmd execute if block 4 102 0 farmersdelight:tomatoes_on_rope[age=0]
 expect Test passed
 cmd clear TestClient minecraft:bone_meal 0

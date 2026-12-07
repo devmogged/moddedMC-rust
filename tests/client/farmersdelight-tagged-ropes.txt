@@ -21,9 +21,11 @@ client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal
 client-step 10 wait_ticks {"ticks":10}
+client-step 10 sneak {"phase":"hold","ticks":4}
 client look_at {"pos":[0.5,101.08,0.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[0,101,0]}}
-client-step 10 use {"ticks":1,"sneaking":true}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
 cmd execute if block 0 102 0 farmersdelight:tomatoes_on_rope[age=0]
 expect Test passed
 cmd clear TestClient minecraft:bone_meal 0
