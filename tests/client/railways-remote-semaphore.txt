@@ -50,7 +50,8 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Display Link"}
 client screenshot {"name":"remote-semaphore-menu"}
-client-step 8 screen_click {"label":"Train Signal - Distant"}
+# Vanilla dialog buttons are nested widgets; use the visible right-hand button.
+client-step 8 screen_click {"dx":76,"dy":-80}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
 cmd data get block 0 152 2 Source.Id
