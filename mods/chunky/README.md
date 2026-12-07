@@ -94,8 +94,9 @@ changing how often checkpoints are saved. `reload config` applies a valid
 file, and `reload tasks` clears confirmations and re-reads tasks from disk.
 The embedded host supports a dedicated server process lifecycle.
 Running generation tasks publish a progress bar with the dimension, percentage
-and estimated time. Pausing or finishing a task, or toggling silent mode,
-expires the bar.
+and estimated time to players with gamemaster permission (operator level 2 or
+higher), matching the release's default. Losing permission removes the bar.
+Pausing, cancelling or finishing a task, or toggling silent mode, expires it.
 
 `/chunky debug map` scans the saved terrain in the current selection and
 writes a PNG under `config/port-chunky/debug/`. The map uses the host's full,
@@ -117,9 +118,10 @@ chunks in the same region have timestamps.
 The Pump format smoke check reopened a region containing a v1 chunk and
 two chunks saved at distinct times. It verified the legacy timestamp was
 absent, decoded all three payloads, and removed one stamped chunk while
-preserving its neighbor. `chunky-trim-pump.txt` reproduced the missing
-age-filter deletion on the previous server. The pass against a server
-built with the timestamp change is pending.
+preserving its neighbor. On the server built with the timestamp change,
+`chunky-trim-pump.txt` passes: the one-hour age filter preserves fresh chunks,
+the zero-age filter removes the selected uninhabited chunk, and after restart
+the removed chunk stays absent while the neighboring chunk can be trimmed.
 
 The optimized server and native package passed `chunky-selection.txt`
 (live border and spawn, unit suffixes, and a 35-position ellipse),

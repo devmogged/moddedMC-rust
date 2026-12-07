@@ -1499,8 +1499,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Chunky 1.5.66 (#160)
 
-- **[auto]** [Chunky client progress](../tests/client/chunky-progress.txt) drives the 26.3 command input and checks the non-operator denial, chat progress, pause, restart, continue and cancellation in a datapack dimension. Review the running-task screenshot for the progress bar.
-- **[review]** During pregeneration in the Overworld and a datapack dimension, inspect the progress bar's text, color, percentage and disappearance on pause, silence and completion.
+- **[auto]** [Chunky client progress](../tests/client/chunky-progress.txt) drives the 26.3 command input and checks non-operator denial, chat progress, silence, pause, restart, continue, cancellation and completion. Ten screenshots capture the datapack and Overworld progress bars, removal and restoration on permission changes and silence, and removal on pause, cancellation and completion. Inspect the captured HUD for text, color and progress; the scenario does not have a structured boss-bar assertion.
 
 ## Polymorph 1.1.0+1.21.1 (#63)
 
