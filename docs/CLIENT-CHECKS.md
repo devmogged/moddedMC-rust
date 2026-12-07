@@ -511,7 +511,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   [stock scenario](../tests/scenarios/create-logistics-stock.txt) verifies these
   outputs and exact package quantities. Dedicated real-client fixture
   [requester comparator](../tests/client/create-logistics-requester-comparator.txt)
-  covers the same transitions; its first attempt was blocked before execution.
+  covers the same transitions and passes 76/76 on candidate `18ae139738`.
+  Four inspected screenshots show the comparator, dust and lamp off during
+  shortage, lit on success and after restart, and off after removing input.
+  The two retained packages are visible after success and restart.
 - **[review]** Connect comparators to a Packager, Re-Packager, Frogport and dyed
   Postbox. Expect strength 15 while the machines animate or hold a box, zero
   when empty and idle. The 18-slot ports should give 0, 1, 8 and 15 for empty,

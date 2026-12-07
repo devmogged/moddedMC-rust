@@ -612,9 +612,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `37095B893419DA91ECA497FC560ED821C0B9DB3CBBB81D73AC9B36E2114EAB06`.
   Initial real-client lamp scenario passed 59/59; inspected screenshots
   confirm both lamps off/on/on after restart/off after extraction.
-  Extended model-presence checks and requester lamp fixture were blocked
-  by the occupied graphical slot before execution. Packager moving parts
-  and inconsistent Frogport lighting remain visual gaps.
+  The requester comparator fixture subsequently passed 76/76 on candidate
+  `18ae139738`, Create archive SHA-256
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server SHA-256 `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Report: `cache/70-current-requester-comparator-client-v1/9a111988451a50df8b94afccb665c72c/run-000001a250f22b79-551084a690084607827dffa4d9a07a5f/report.json`.
+  Four inspected captures show the comparator, dust and lamp off on shortage,
+  lit after success and restart, and off when input is removed. Both packages
+  are visible after success and restart. Extended model-presence checks remain
+  pending; this does not establish full release rendering parity.
   Remaining work: released GUI visuals, seated entity interaction (#647),
   generic shared inventory identity and graphical comparator acceptance.
   Shop checkout is implemented below.
