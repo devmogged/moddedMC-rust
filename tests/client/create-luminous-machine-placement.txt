@@ -1,0 +1,91 @@
+# Nonreplaceable luminous machine blocks keep their own cell during ordinary placement.
+# Exact release emission is independent of the physical template.
+seed 2500
+area -18 145 -6 18 157 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd weather clear
+cmd fill -17 149 -5 17 155 5 minecraft:air
+cmd fill -17 148 -5 17 148 5 minecraft:smooth_stone
+cmd setblock -12 150 0 create_new_age:heater[blaze=none]
+# Separate the heater from the brighter sources; each measured value is dominated by its own machine.
+cmd setblock 5 150 0 create_new_age:street_light[light_level=0,mode=inert]
+cmd setblock 10 150 0 create:lit_blaze_burner[flame_type=regular]
+cmd setblock 15 150 0 create:lit_blaze_burner[flame_type=soul]
+cmd setblock -12 150 1 minecraft:glass
+cmd data merge block -12 150 0 {heat:9000.0f}
+cmd data merge block 5 150 0 {energy:10000L,ScrollValue:15}
+tick 20
+cmd execute if block -12 150 0 create_new_age:heater[blaze=seething]
+expect Test passed
+cmd execute if block 5 150 0 create_new_age:street_light[light_level=15,mode=inert]
+expect Test passed
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:dirt 4
+client hotbar_select {"slot":0}
+client camera {"pos":[-11.5,149,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-11.5,150.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-12,150,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+# The full Create/New Age pack renders the heater via its static item display.
+client assert_item_displays {"pos":[-12,150,0],"model":"create_new_age:moddedmc/display/heater/4","count":1}
+client assert_model {"pos":[-12,150,1],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":3}
+client screenshot {"name":"heater-lit-before-placement","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block -12 150 0 create_new_age:heater[blaze=seething] if block -12 150 -1 minecraft:dirt
+expect Test passed
+client screenshot {"name":"heater-adjacent-placement","hide_hud":false}
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[5.5,150.5,0.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client assert_model {"pos":[5,150,0],"expected":"create_new_age:street_light/lit_15","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client screenshot {"name":"street-light-lit-before-placement","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block 5 150 0 create_new_age:street_light if block 5 150 -1 minecraft:dirt
+expect Test passed
+client screenshot {"name":"street-light-adjacent-placement","hide_hud":false}
+client camera {"pos":[10.5,149,-2.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+cmd execute if block 10 150 0 create:lit_blaze_burner[flame_type=regular]
+expect Test passed
+client assert_model {"pos":[10,150,0],"expected":"create:block/moddedmc/lit_burner_regular","lighting":true}
+client assert_result {"pointer":"/block_light","equals":12}
+# The stock daylight-detector carrier has a shorter client outline (#2532).
+# Click the lower cage face, which is also within the registered server shape.
+client look_at {"pos":[10.5,150.2,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client screenshot {"name":"regular-burner-lit-before-placement","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block 10 150 0 create:lit_blaze_burner[flame_type=regular] if block 10 150 -1 minecraft:dirt
+expect Test passed
+client screenshot {"name":"regular-burner-adjacent-placement","hide_hud":false}
+client camera {"pos":[15.5,149,-2.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+cmd execute if block 15 150 0 create:lit_blaze_burner[flame_type=soul]
+expect Test passed
+client assert_model {"pos":[15,150,0],"expected":"create:block/moddedmc/lit_burner_soul","lighting":true}
+client assert_result {"pointer":"/block_light","equals":9}
+client look_at {"pos":[15.5,150.2,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,150,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client screenshot {"name":"soul-burner-lit-before-placement","hide_hud":false}
+client-step 8 use {"ticks":1}
+cmd execute if block 15 150 0 create:lit_blaze_burner[flame_type=soul] if block 15 150 -1 minecraft:dirt
+expect Test passed
+cmd clear TestClient minecraft:dirt 0
+expect No items were found
+client screenshot {"name":"soul-burner-adjacent-placement","hide_hud":false}
+client assert_no_render_errors
+stop
