@@ -1,0 +1,18 @@
+# Build with tests/fixtures/abi-mob-lifecycle/pack.ps1.
+mods target\mods\abi-mob-lifecycle.mmc
+start
+await 15 abi_mob_lifecycle ready
+botstart tester
+await 15 \[bot\] joined
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed && execute if loaded 1025 104 1025
+await-cmd 15 Successfully filled|No blocks were filled && fill 1024 104 1024 1039 110 1039 minecraft:stone
+await-cmd 15 Successfully filled|No blocks were filled && fill 1025 105 1025 1038 110 1038 minecraft:water
+cmd gamemode creative tester
+cmd tp tester 1025.5 112 1027.5
+bot cmd abi_swim_spawn
+await 15 abi_swim spawned
+await 15 abi_swim requested route
+await 30 abi_swim reached underwater destination
+bot quit
+stop
