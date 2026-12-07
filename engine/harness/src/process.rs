@@ -306,6 +306,7 @@ impl Server {
             port,
             advertised_java.is_some(),
             requested_port.is_none(),
+            subject_mods.is_some(),
         )?;
         if let ServerProgram::Oracle(oracle) = program {
             oracle.mount(&dir)?;
@@ -716,6 +717,7 @@ fn configure(
     port: u16,
     vanilla: bool,
     persist_player_data: bool,
+    compression: bool,
 ) -> Result<(), String> {
     let get = |key: &str, fallback: &'static str| {
         scenario
@@ -762,7 +764,7 @@ hardcore = {hardcore}\nspawn_protection = {protection}\nwhite_list = false\nenfo
 [world]\nautosave_ticks = 0\n[world.chunk]\ntype = \"anvil\"\n\
 [networking.java]\naddress = \"127.0.0.1:{port}\"\nonline_mode = false\nencryption = false\n\
 view_distance = {view}\nsimulation_distance = {simulation}\nmax_players = {players}\n\
-[networking.java.compression]\nenabled = false\n[networking.bedrock]\nenabled = false\n\
+[networking.java.compression]\nenabled = {compression}\n[networking.bedrock]\nenabled = false\n\
 [telemetry]\nenabled = false\n\
 [player_data]\nsave_player_data = {persist_player_data}\n"
             ),
@@ -914,7 +916,7 @@ mod tests {
                 "area 0 149 0 1 155 1\n{property}\nstart\nprobe time query gametime\nstop\n"
             ))?;
             let dir = tempfile::tempdir()?;
-            configure(&scenario, dir.path(), 25660, false, headless)?;
+            configure(&scenario, dir.path(), 25660, false, headless, false)?;
             let config = std::fs::read_to_string(dir.path().join("pumpkin.toml"))?;
             assert!(config.contains(&format!("[player_data]\nsave_player_data = {expected}\n")));
         }

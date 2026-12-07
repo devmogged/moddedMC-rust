@@ -22,7 +22,7 @@ use pumpkin_protocol::{
                 CConfigAddResourcePack, CConfigDisconnect, CConfigPing, CFinishConfig, CKnownPacks,
                 CPluginMessage,
             },
-            login::CLoginSuccess,
+            login::{CLoginSuccess, CSetCompression},
             play::{CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
@@ -162,10 +162,22 @@ impl HeadlessBot {
         .await?;
 
         let login_success_id = CLoginSuccess::to_id(CURRENT_MC_VERSION);
+        let compression_id = CSetCompression::to_id(CURRENT_MC_VERSION);
         loop {
             let pkt = bot.next_packet().await?;
             if pkt.id == login_success_id {
                 break;
+            }
+            if pkt.id == compression_id {
+                let mut payload = &pkt.payload[..];
+                let threshold = CSetCompression::read(&mut payload, &CURRENT_MC_VERSION)
+                    .map_err(|error| format!("Failed to read login compression: {error}"))?
+                    .threshold
+                    .0;
+                if let Ok(threshold) = usize::try_from(threshold) {
+                    bot.reader.set_compression(threshold);
+                    bot.writer.set_compression((threshold, 4));
+                }
             }
         }
 
