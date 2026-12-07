@@ -633,8 +633,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
   package, and consume the list. Restart, then collect the payment from the
-  ticker. The bot scenario verifies these server-side actions; actual keeper
-  entity interaction and release-style checkout feedback still need checking.
+  ticker. The [real-client checkout fixture](../tests/client/create-logistics-shop-checkout.txt)
+  passes 88/88 on candidate `18ae139738`, with ordinary ticker and Blaze Burner
+  interactions, failed payment and stale stock, exact split-stack payment,
+  single addressed dispatch and restart-safe payment collection. All four
+  inspected screenshots show the appropriate action-bar feedback, with the
+  package visible on success and after restart. The released full GUI remains open.
 - **[review]** Feed a ticker's payment register through a hopper and a chute; restart,
   extract both inventories and confirm exact quantities. Feed a Packager
   through a chute and verify unpacking. A Postbox must retain outbound
