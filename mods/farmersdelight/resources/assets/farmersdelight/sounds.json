@@ -84,5 +84,23 @@
       }
     ],
     "subtitle": "subtitles.farmersdelight.block.food.slice"
+  },
+  "entity.rotten_tomato.hit": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "entity.slime.attack"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.entity.rotten_tomato.hit"
+  },
+  "entity.rotten_tomato.throw": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "entity.snowball.throw"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.entity.rotten_tomato.throw"
   }
 }

@@ -1,0 +1,30 @@
+# Straw and rice bales preserve the signal-fire state and let native campfires clear it.
+# -Seed 1795489417605656088
+mods target\mods\farmersdelight.mmc
+start
+expect loaded farmersdelight
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1026.5 107 1026.5
+await-cmd 30 Test passed && execute if loaded 1024 105 1024 if loaded 1028 111 1028
+cmd fill 1024 106 1024 1028 111 1028 minecraft:air
+cmd fill 1024 105 1024 1028 105 1028 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1025 106 1025 farmersdelight:straw_bale
+cmd setblock 1025 107 1025 minecraft:campfire[facing=east,lit=true,signal_fire=false]
+cmd setblock 1027 107 1025 minecraft:soul_campfire[facing=west,lit=false,signal_fire=false]
+cmd setblock 1027 106 1025 farmersdelight:rice_bale
+await-cmd 8 Test passed && execute if block 1025 107 1025 minecraft:campfire[facing=east,lit=true,signal_fire=true] if block 1027 107 1025 minecraft:soul_campfire[facing=west,lit=false,signal_fire=true]
+bot quit
+stop
+start
+expect loaded farmersdelight
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if block 1025 107 1025 minecraft:campfire[signal_fire=true] if block 1027 107 1025 minecraft:soul_campfire[signal_fire=true]
+cmd setblock 1025 106 1025 minecraft:stone
+cmd setblock 1027 106 1025 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 107 1025 minecraft:campfire[facing=east,lit=true,signal_fire=false] if block 1027 107 1025 minecraft:soul_campfire[facing=west,lit=false,signal_fire=false]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

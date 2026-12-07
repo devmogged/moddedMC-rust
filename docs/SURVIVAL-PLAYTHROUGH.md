@@ -13,6 +13,8 @@ $env:MMC_CLIENT_WAIT = 'block'
 
 Client worlds and screenshots use the short `run/cl` directory for Windows save paths. Each report records the location of its screenshots. Use `-ClientRunRoot` to select a shorter absolute directory if your checkout is deeply nested.
 
+With `-Mods`, the subject uses Java packet compression for large recipe books. Use a bot built from the same checkout. The differential and client harnesses allow up to ten minutes for the subject server to assemble the resource pack and boot.
+
 The fresh-spawn scenario mines an oak log placed within the generated spawn area and checks that the bot still has it after restart. The headless suite covers spawn protection on fresh and administered servers, mining, crafting, sleeping, food and smelting, zombie melee, cow behavior around wheat, natural light and biome spawn checks, villager professions, trading and breeding, the first raid wave after reloading Raid Omen, basic redstone, respawning, smithing, the grindstone, the anvil, and brewing. With Corpse staged, the respawn stage exercises corpse recovery and retained history. The vanilla baseline checks ordinary inventory drops.
 
 The `generated-village` stage locates a plains village and verifies that a resident retains its home POI after restart. The `raid-victory` stage loads a small Java 26.3 raid checkpoint with two Easy waves completed. The bot defeats the last wave, including its Ravager, then verifies Hero of the Village before and after restart.

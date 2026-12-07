@@ -35,6 +35,7 @@ param(
     [string]$Exe = 'engine\target\pack\pack-dev.exe',
     [string]$BotExe = 'engine\target\pack\moddedmc-bot.exe',
     [string]$ExeArgs = '',  # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
+    [switch]$Compression,  # use Java packet compression with a current moddedmc-bot
     [switch]$NoCache        # rerun even if this exact experiment already passed (see Get-ScenarioKey)
 )
 $ErrorActionPreference = 'Stop'
@@ -97,6 +98,7 @@ function Get-ScenarioKey {
     $repoPath = { param($p) if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $root $p } }
     $parts.Add("exe $(& $fileHash (& $repoPath $Exe)) $ExeArgs seed $Seed")
     $parts.Add("bot $(& $fileHash (& $repoPath $BotExe))")
+    if ($Compression) { $parts.Add('Java packet compression enabled') }
     $parts.Add("scenario $(& $fileHash $Scenario)")
     foreach ($line in Get-Content -LiteralPath $Scenario) {
         $words = -split $line
@@ -207,9 +209,10 @@ public static class ScenarioCrashErrorMode {
 }
 
 # Test settings, written before the first start; Pumpkin merges in the remaining defaults.
-# Offline mode without encryption/compression lets moddedmc-bot join; telemetry stays off.
+# Offline mode without encryption lets moddedmc-bot join; telemetry stays off.
 # The bot can hold its scripted position in the air when its physics is disabled.
 $config = Join-Path $RunDir 'pumpkin.toml'
+$compressionSetting = $Compression.IsPresent.ToString().ToLowerInvariant()
 if (-not (Test-Path $config)) {
     # Coordinate-based scenarios document their required seed in the header.
     # Preserve an explicit override, but use the fixture seed when omitted.
@@ -237,7 +240,7 @@ encryption = false
 view_distance = 4
 
 [networking.java.compression]
-enabled = false
+enabled = $compressionSetting
 
 [networking.bedrock]
 enabled = false
@@ -251,6 +254,10 @@ allowed_permissions = ["fs.read.data", "fs.write.data"]
     $text = [IO.File]::ReadAllText($config)
     $java = [regex]::new('(?ms)(^\[networking\.java\][ \t\r]*$.*?^address\s*=\s*")[^"]*(")')
     if (-not $java.IsMatch($text)) { throw "$config has no [networking.java] address" }
+    if ($Compression) {
+        $compression = [regex]::new('(?m)(^\[networking\.java\.compression\][ \t]*\r?\n[^\[]*?^enabled[ \t]*=[ \t]*)false\b')
+        $text = $compression.Replace($text, '${1}true', 1)
+    }
     [IO.File]::WriteAllText($config, $java.Replace($text, "`${1}127.0.0.1:$Port`${2}", 1))
 }
 $script:bot = $null

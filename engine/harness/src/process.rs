@@ -16,6 +16,7 @@ use crate::{
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
+const PACK_BOOT_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL: Duration = Duration::from_millis(25);
 const STORAGE: &str = "moddedmc_harness:sync";
 
@@ -247,6 +248,7 @@ fn hide_window(command: &mut Command) {
 }
 
 pub struct Server {
+    boot_timeout: Duration,
     process: Process,
     vanilla: bool,
     legacy_commands: bool,
@@ -304,6 +306,7 @@ impl Server {
             port,
             advertised_java.is_some(),
             requested_port.is_none(),
+            subject_mods.is_some(),
         )?;
         if let ServerProgram::Oracle(oracle) = program {
             oracle.mount(&dir)?;
@@ -340,7 +343,12 @@ impl Server {
             };
         drop(socket);
         drop(pack_socket);
-        Self::boot(program, dir, port, requested_port.is_some())
+        let boot_timeout = if subject_mods.is_some() {
+            PACK_BOOT_TIMEOUT
+        } else {
+            BOOT_TIMEOUT
+        };
+        Self::boot(program, dir, port, requested_port.is_some(), boot_timeout)
     }
 
     pub fn restart_client(mut self, program: &ServerProgram, index: usize) -> Result<Self, String> {
@@ -348,13 +356,14 @@ impl Server {
         self.finish_stop()?;
         let dir = self.dir.clone();
         let port = self.port;
+        let boot_timeout = self.boot_timeout;
         drop(self);
         fs::rename(
             dir.join("console.log"),
             dir.join(format!("console-{index}.log")),
         )
         .map_err(|error| error.to_string())?;
-        Self::boot(program, dir, port, true)
+        Self::boot(program, dir, port, true, boot_timeout)
     }
 
     fn boot(
@@ -362,6 +371,7 @@ impl Server {
         dir: PathBuf,
         port: u16,
         isolated_client: bool,
+        boot_timeout: Duration,
     ) -> Result<Self, String> {
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.3"),
@@ -384,6 +394,7 @@ impl Server {
         }
         let process = Process::spawn(command, &dir, "console")?;
         let mut server = Self {
+            boot_timeout,
             process,
             vanilla: advertised_java.is_some(),
             legacy_console: advertised_java.is_some_and(|version| version.starts_with("1.")),
@@ -396,7 +407,7 @@ impl Server {
             expect_cursor: 0,
         };
         let vanilla = server.vanilla;
-        server.history = server.process.until("server ready", BOOT_TIMEOUT, |line| {
+        server.history = server.process.until("server ready", boot_timeout, |line| {
             if vanilla {
                 line.contains("Done (") && line.contains("For help")
             } else {
@@ -706,6 +717,7 @@ fn configure(
     port: u16,
     vanilla: bool,
     persist_player_data: bool,
+    compression: bool,
 ) -> Result<(), String> {
     let get = |key: &str, fallback: &'static str| {
         scenario
@@ -752,7 +764,7 @@ hardcore = {hardcore}\nspawn_protection = {protection}\nwhite_list = false\nenfo
 [world]\nautosave_ticks = 0\n[world.chunk]\ntype = \"anvil\"\n\
 [networking.java]\naddress = \"127.0.0.1:{port}\"\nonline_mode = false\nencryption = false\n\
 view_distance = {view}\nsimulation_distance = {simulation}\nmax_players = {players}\n\
-[networking.java.compression]\nenabled = false\n[networking.bedrock]\nenabled = false\n\
+[networking.java.compression]\nenabled = {compression}\n[networking.bedrock]\nenabled = false\n\
 [telemetry]\nenabled = false\n\
 [player_data]\nsave_player_data = {persist_player_data}\n"
             ),
@@ -904,7 +916,7 @@ mod tests {
                 "area 0 149 0 1 155 1\n{property}\nstart\nprobe time query gametime\nstop\n"
             ))?;
             let dir = tempfile::tempdir()?;
-            configure(&scenario, dir.path(), 25660, false, headless)?;
+            configure(&scenario, dir.path(), 25660, false, headless, false)?;
             let config = std::fs::read_to_string(dir.path().join("pumpkin.toml"))?;
             assert!(config.contains(&format!("[player_data]\nsave_player_data = {expected}\n")));
         }

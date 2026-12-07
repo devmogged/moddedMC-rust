@@ -3,10 +3,10 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{NEIGHBOR_CHANGED, UNLOADED_STATE},
+    abi::UNLOADED_STATE,
     block_physics::BlockPhysics,
-    block_ticks::{self, BlockTicks, ScheduledBlock},
-    content::{Block, Content, ContentEvent, Placement, State, World, WorldExtension},
+    block_ticks::{self, BlockTicks, Priority, ScheduledBlock},
+    content::{Block, Content, Placement, State, World, WorldExtension},
     interaction::{self, InteractionExtension, RedstoneQuery},
     resources,
 };
@@ -97,8 +97,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::CompareState)?;
     content.require_extension(WorldExtension::FaceSturdy)?;
     if module_enabled("redstone-randomizer.json") {
-        let _ = TICKS.set(block_ticks::require()?);
-        interaction::require()?.require_extension(InteractionExtension::Redstone)?;
+        let ticks = block_ticks::require()?;
+        ticks.require_neighbor()?;
+        ticks.require_priority()?;
+        let _ = TICKS.set(ticks);
     }
     Ok(())
 }
@@ -136,10 +138,21 @@ pub(crate) fn register(
     )?;
     content.set_block_entityless(reg, ID)?;
     physics.set(reg, ID, 0.0, 0.0, false, "minecraft:stone")?;
-    ticks.register::<Randomizer>(reg, ID)?;
+    ticks.register::<Randomizer>(reg, ID)
+}
+
+pub(crate) fn require_redstone() -> Result<(), InterfaceUnavailable> {
+    interaction::require()?.require_extension(InteractionExtension::Redstone)
+}
+
+pub(crate) fn register_redstone(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_redstone(reg, signal, |state, _| state_at(state).is_some())
+        .on_redstone(
+            reg,
+            |query| crate::ender_watcher::output(query.state).unwrap_or_else(|| signal(query)),
+            |state, _| state_at(state).is_some() || crate::ender_watcher::output(state).is_some(),
+        )
 }
 
 fn state_at(state: u32) -> Option<(usize, Power)> {
@@ -232,32 +245,27 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
         )
 }
 
-pub(crate) fn on_tick(world: World<'_>, events: &[ContentEvent]) {
-    let Some(ticks) = TICKS.get().copied() else {
+fn neighbor_changed(world: World<'_>, pos: Pos, state: u32) {
+    let (Some(ticks), Some((direction, power))) = (TICKS.get().copied(), state_at(state)) else {
         return;
     };
-    for event in events
-        .iter()
-        .filter(|event| event.reason == NEIGHBOR_CHANGED)
-    {
-        let Some((direction, power)) = state_at(event.state) else {
-            continue;
+    if !can_survive(world, pos, state) {
+        world.destroy(pos, true);
+    } else if powered(world, pos, direction) != (power != Power::Off) {
+        let priority = if power == Power::Off {
+            Priority::High
+        } else {
+            Priority::VeryHigh
         };
-        let mut current = [UNLOADED_STATE];
-        if !world.read(&[event.position], &mut current) || current[0] != event.state {
-            continue;
-        }
-        if !can_survive(world, event.position, event.state) {
-            world.destroy(event.position, true);
-        } else if powered(world, event.position, direction) != (power != Power::Off) {
-            ticks.schedule(world, event.position, 2);
-        }
+        ticks.schedule_with_priority(world, pos, 2, priority);
     }
 }
 
 struct Randomizer;
 
 impl ScheduledBlock for Randomizer {
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(neighbor_changed);
+
     const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(|world, pos, state| {
         if let (Some((direction, _)), Some(ticks)) = (state_at(state), TICKS.get())
             && powered(world, pos, direction)

@@ -1548,7 +1548,13 @@ fn open_station(
                 4..8 => (
                     Role::Result,
                     (if trade { 53 } else { 52 }) + (index - 4) as u16 * 18,
-                    if trade { 88 } else if input { 51 } else { 20 },
+                    if trade {
+                        88
+                    } else if input {
+                        51
+                    } else {
+                        20
+                    },
                 ),
                 8 if trade => (Role::Control, 8, 19),
                 9 if trade => (Role::Control, 120, 22),
@@ -1583,7 +1589,11 @@ fn open_station(
     } else {
         "easy_villagers:textures/gui/container/output.png"
     };
-    let status = if trade { trader_status(machine) } else { String::new() };
+    let status = if trade {
+        trader_status(machine)
+    } else {
+        String::new()
+    };
     runtime.screens.show_textured(
         player,
         menu_kind,

@@ -662,6 +662,7 @@ pub enum WorldExtension {
     BlastResistance,
     TntExplosion,
     FallingBlock,
+    FallingBlockUpward,
     FilteredOutline,
     BiomeWaterColor,
     MobExplosion,
@@ -872,6 +873,10 @@ impl WorldExtension {
             Self::FallingBlock => (
                 std::mem::offset_of!(abi::BlockWorldV1, fall_block),
                 "moddedmc:block_world.fall_block",
+            ),
+            Self::FallingBlockUpward => (
+                std::mem::offset_of!(abi::BlockWorldV1, fall_block_upward),
+                "moddedmc:block_world.fall_block_upward",
             ),
             Self::FilteredOutline => (
                 std::mem::offset_of!(abi::BlockWorldV1, filtered_outline),
@@ -2806,8 +2811,8 @@ impl World<'_> {
         }
     }
 
-    /// Vanilla `FluidState.getType()` id, such as `minecraft:water` for a waterlogged block or
-    /// `minecraft:empty`. `None` when unloaded or on a server without it.
+    /// Fluid type registry ID, including registered fluids, `minecraft:water` for waterlogged
+    /// blocks, and `minecraft:empty` for dry cells. `None` when unloaded or unavailable.
     pub fn fluid_id(self, pos: Pos) -> Option<String> {
         if !WorldExtension::FluidId.available(self.api) {
             return None;
@@ -3533,6 +3538,16 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, fall_block))?;
         // SAFETY: the appended field is size checked; world is borrowed.
         let id = unsafe { ((&raw const (*api).fall_block).read())(self.raw, pos, expected) };
+        (id >= 0).then_some(id)
+    }
+
+    /// As `fall_block`, but the entity falls toward the ceiling.
+    pub fn fall_block_upward(self, pos: Pos, expected: u32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, fall_block_upward))?;
+        // SAFETY: the appended field is present and world is borrowed for the call.
+        let id = unsafe { ((&raw const (*api).fall_block_upward).read())(self.raw, pos, expected) };
         (id >= 0).then_some(id)
     }
 

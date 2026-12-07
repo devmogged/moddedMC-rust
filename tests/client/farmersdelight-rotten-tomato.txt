@@ -1,0 +1,34 @@
+# Throw at a raider and inspect the named projectile model and release effects.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 105 8 minecraft:air
+cmd summon minecraft:pillager 0.5 100 3.0 {Tags:["tomato_raider"],NoAI:1b,PersistenceRequired:1b}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 30 wait_ticks {"ticks":30}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:rotten_tomato 2
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=true}]
+expect ^Test passed
+client assert_sound {"id":"farmersdelight:entity.rotten_tomato.throw","since_tick":0}
+client assert_sound {"id":"farmersdelight:entity.rotten_tomato.hit","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0}
+cmd execute if entity @e[tag=tomato_raider,nbt={Health:24.0f}]
+expect ^Test passed
+cmd summon farmersdelight:rotten_tomato 0 101 0
+client look_at {"pos":[0.5,101,0.5]}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"farmersdelight-rotten-tomato-flight"}
+client assert_no_render_errors
+stop

@@ -16,7 +16,7 @@ use crate::{
     belt_tunnel::read,
     fluids::{
         boiler::{Attachment, Attachments, Controllers},
-        runtime::is_tank,
+        runtime::is_boiler_tank,
         tank_runtime,
     },
     kinetics::{FACES, Kind, Kinetics, Level, face_axis, offset, positive},
@@ -223,7 +223,7 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
         connection
     };
     let block = EngineBlock { connection, facing };
-    if !is_tank(read(args.world, block.tank(args.position))) {
+    if !is_boiler_tank(read(args.world, block.tank(args.position))) {
         return None;
     }
     let wet = args.world.fluid_id(args.position)? == "minecraft:water";

@@ -2,7 +2,7 @@
 use std::{
     collections::HashMap,
     panic::catch_unwind,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 use fastnbt::Value;
@@ -12,7 +12,10 @@ use moddedmc_api::{
     services::{self, create_contraption::*},
 };
 
-use crate::contraption::{PaletteEntry, StructureTransform};
+use crate::{
+    collider::Frame,
+    contraption::{Blocks, PaletteEntry, StructureTransform},
+};
 
 type Tag = HashMap<String, Value>;
 type Hooks = (TransformCallback, SettledCallback);
@@ -20,10 +23,186 @@ type Hooks = (TransformCallback, SettledCallback);
 const MAX_NATIVE_NBT: usize = 64 << 10;
 static DECLARED: Mutex<Option<HashMap<String, Hooks>>> = Mutex::new(None);
 static HOOKS: OnceLock<HashMap<String, Hooks>> = OnceLock::new();
+static MOVEMENT_DECLARED: LazyLock<Mutex<HashMap<String, MovementCallback>>> =
+    LazyLock::new(Mutex::default);
+static MOVEMENT: OnceLock<HashMap<String, MovementCallback>> = OnceLock::new();
+struct Rotor {
+    model: String,
+    casing: Option<String>,
+    callback: RotorCallback,
+}
+static ROTORS: Mutex<Option<HashMap<String, Rotor>>> = Mutex::new(None);
 static TABLE: Table = Table {
     size: size_of::<Table>(),
     declare,
+    declare_movement,
+    declare_rotor,
+    declare_cased_rotor,
 };
+
+unsafe extern "C" fn declare_rotor(
+    block: abi::Str,
+    model: abi::Str,
+    callback: RotorCallback,
+) -> bool {
+    register_rotor(block, model, None, callback)
+}
+
+unsafe extern "C" fn declare_cased_rotor(
+    block: abi::Str,
+    model: abi::Str,
+    casing: abi::Str,
+    callback: RotorCallback,
+) -> bool {
+    register_rotor(block, model, Some(casing), callback)
+}
+
+fn register_rotor(
+    block: abi::Str,
+    model: abi::Str,
+    casing: Option<abi::Str>,
+    callback: RotorCallback,
+) -> bool {
+    catch_unwind(|| {
+        if [block, model]
+            .into_iter()
+            .chain(casing)
+            .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the registering add-on borrows both IDs for the call.
+        let (block, model) = unsafe { (block.str(), model.str()) };
+        // SAFETY: the optional casing ID has the same borrow as the rotor ID.
+        let casing = casing.map(|id| unsafe { id.str() });
+        if !block_id(block)
+            || !crate::display_link::valid_resource_id(model)
+            || casing.is_some_and(|id| !crate::display_link::valid_resource_id(id))
+        {
+            return false;
+        }
+        let mut rotors = ROTORS.lock().unwrap_or_else(PoisonError::into_inner);
+        let specs = rotors.get_or_insert_with(HashMap::new);
+        let std::collections::hash_map::Entry::Vacant(slot) = specs.entry(block.to_owned()) else {
+            return false;
+        };
+        slot.insert(Rotor {
+            model: model.to_owned(),
+            casing: casing.map(str::to_owned),
+            callback,
+        });
+        true
+    })
+    .unwrap_or(false)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MountedRotor {
+    state: u32,
+    local: [f64; 3],
+    last_position: Option<([f64; 3], i64)>,
+    rpm: Option<f32>,
+    angle: f32,
+    model: String,
+    callback: RotorCallback,
+    display: crate::display_model::ModelDisplay,
+    casing: Option<(String, crate::display_model::ModelDisplay)>,
+}
+
+impl MountedRotor {
+    pub(crate) fn collect(blocks: &Blocks) -> HashMap<usize, Self> {
+        let rotors = ROTORS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(rotors) = rotors.as_ref() else {
+            return HashMap::new();
+        };
+        blocks
+            .block_list
+            .iter()
+            .enumerate()
+            .filter_map(|(index, block)| {
+                let block_state = blocks.palette.get(block.palette_index())?;
+                let rotor = rotors.get(&block_state.name)?;
+                Some((
+                    index,
+                    Self {
+                        state: block_state.state()?,
+                        local: block.local_pos().map(|axis| f64::from(axis) + 0.5),
+                        last_position: None,
+                        rpm: None,
+                        angle: 0.0,
+                        model: rotor.model.clone(),
+                        callback: rotor.callback,
+                        display: crate::display_model::ModelDisplay::default(),
+                        casing: rotor
+                            .casing
+                            .clone()
+                            .map(|model| (model, Default::default())),
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    pub(crate) fn replaces_block_display(&self) -> bool {
+        self.casing.is_some()
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        frame: StructureTransform,
+        shift: [f32; 3],
+        time: i64,
+    ) {
+        let mut pose = frame.item_display(
+            moddedmc_api::stacks::ItemDisplay {
+                position: self.local,
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: 1.0,
+                context: 0,
+                interpolation: 1,
+            },
+            shift,
+        );
+        let (speed, elapsed) = self.last_position.map_or((0.0, 0), |(last, tick)| {
+            let delta = time.saturating_sub(tick);
+            let distance = pose
+                .position
+                .into_iter()
+                .zip(last)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            (distance / delta.max(1) as f64, delta.clamp(0, 20))
+        });
+        let mut rotor = RotorPose::default();
+        // SAFETY: the declaration owns the callback while loaded and borrows this output.
+        if !unsafe { (self.callback)(self.state, speed, &raw mut rotor) } {
+            self.clear(world);
+            return;
+        }
+        self.last_position = Some((pose.position, time));
+        let rpm = self.rpm.get_or_insert(rotor.rpm);
+        let smoothing = 1.0 - 0.95_f32.powi(elapsed as i32);
+        *rpm += (rotor.rpm - *rpm) * smoothing;
+        self.angle = (self.angle + *rpm * 0.3 * elapsed as f32).rem_euclid(360.0);
+        let (sin, cos) = (self.angle.to_radians() * 0.5).sin_cos();
+        pose.rotation = crate::steam_engine::compose(pose.rotation, rotor.rotation);
+        if let Some((model, display)) = &mut self.casing {
+            display.show(world, model, &pose);
+        }
+        pose.rotation = crate::steam_engine::compose(pose.rotation, [0.0, sin, 0.0, cos]);
+        self.display.show(world, &self.model, &pose);
+    }
+
+    pub(crate) fn clear(&mut self, world: World<'_>) {
+        self.display.clear(world);
+        if let Some((_, display)) = &mut self.casing {
+            display.clear(world);
+        }
+        self.last_position = None;
+    }
+}
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -42,20 +221,7 @@ unsafe extern "C" fn declare(
         }
         // SAFETY: registration lends the block ID synchronously.
         let id = unsafe { id.str() };
-        let Some((namespace, path)) = id.split_once(':') else {
-            return false;
-        };
-        if namespace.is_empty()
-            || path.is_empty()
-            || namespace == "minecraft"
-            || namespace == "create"
-            || !namespace
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
-            || !path
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
-        {
+        if !block_id(id) {
             return false;
         }
         let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -171,5 +337,121 @@ pub(crate) fn settled(world: World<'_>, id: &str, position: Pos, positions: &[Po
                 positions.len(),
             )
         };
+    }
+}
+
+fn block_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    !namespace.is_empty()
+        && !path.is_empty()
+        && !matches!(namespace, "minecraft" | "create")
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+}
+
+unsafe extern "C" fn declare_movement(id: abi::Str, callback: MovementCallback) -> bool {
+    catch_unwind(|| {
+        if id.len > 256 {
+            return false;
+        }
+        // SAFETY: the provider lends the block ID for this call.
+        let id = unsafe { id.str() };
+        let mut declared = MOVEMENT_DECLARED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !block_id(id) || MOVEMENT.get().is_some() {
+            return false;
+        }
+        if let Some(&old) = declared.get(id) {
+            return std::ptr::fn_addr_eq(old, callback);
+        }
+        declared.insert(id.to_owned(), callback);
+        true
+    })
+    .unwrap_or(false)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MovingBlock {
+    index: usize,
+    state: u32,
+    nbt: Vec<u8>,
+    callback: MovementCallback,
+}
+
+pub(crate) fn has_movement(blocks: &mut Blocks) -> bool {
+    !blocks
+        .movement_effects
+        .get_or_insert_with(|| {
+            let effects = MOVEMENT.get_or_init(|| {
+                std::mem::take(
+                    &mut *MOVEMENT_DECLARED
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner),
+                )
+            });
+            if effects.is_empty() {
+                return Vec::new();
+            }
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    let entry = blocks.palette.get(block.palette_index())?;
+                    let callback = *effects.get(&entry.name)?;
+                    let nbt = block
+                        .nbt
+                        .as_ref()
+                        .map(fastnbt::to_bytes)
+                        .transpose()
+                        .ok()?
+                        .unwrap_or_default();
+                    let state = entry.state()?;
+                    Some(MovingBlock {
+                        index,
+                        state,
+                        nbt,
+                        callback,
+                    })
+                })
+                .collect()
+        })
+        .is_empty()
+}
+
+pub(crate) fn movement_effects(blocks: &mut Blocks, world: World<'_>, before: Frame, after: Frame) {
+    if !has_movement(blocks) {
+        return;
+    }
+    for actor in blocks.movement_effects.iter().flatten() {
+        let Some(block) = blocks.block_list.get(actor.index) else {
+            continue;
+        };
+        let Some(entry) = blocks.palette.get(block.palette_index()) else {
+            continue;
+        };
+        if blocks.disabled_actors.disables(&entry.name) {
+            continue;
+        }
+        let [x, y, z] = block.local_pos().map(|axis| f64::from(axis) + 0.5);
+        let old = before.to_world([x, y, z]);
+        let center = after.to_world([x, y, z]);
+        let above = after.to_world([x, y + 1.0, z]);
+        let input = MovementInput {
+            state: actor.state,
+            center,
+            up: std::array::from_fn(|axis| above[axis] - center[axis]),
+            displacement: std::array::from_fn(|axis| center[axis] - old[axis]),
+            nbt: abi::Str::new(&actor.nbt),
+        };
+        // SAFETY: the input, NBT and world are borrowed for this call.
+        unsafe { (actor.callback)(world.as_raw(), &raw const input) };
     }
 }

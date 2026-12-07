@@ -293,6 +293,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_gaussian,
     outline_with_fluids,
     raining_at,
+    fall_block_upward,
     surface_map_colors,
     replace_for_entity,
 };
@@ -3928,6 +3929,7 @@ pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
     register: register_scheduled_block_tick,
     schedule: schedule_content_block_tick,
     register_neighbor: register_scheduled_block_neighbor,
+    schedule_with_priority: schedule_content_block_tick_with_priority,
 };
 
 unsafe extern "C" fn register_scheduled_block_tick(
@@ -3984,8 +3986,22 @@ unsafe extern "C" fn register_scheduled_block_neighbor(
 }
 
 unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay: u32) -> bool {
+    // SAFETY: both callbacks borrow the same synchronous world handle.
+    unsafe { schedule_content_block_tick_with_priority(raw, pos, delay, 0) }
+}
+
+unsafe extern "C" fn schedule_content_block_tick_with_priority(
+    raw: WorldRef,
+    pos: Pos,
+    delay: u32,
+    priority: i32,
+) -> bool {
     // SAFETY: the world is borrowed until this synchronous call returns.
-    let (Some(world), Ok(delay)) = (unsafe { world(raw) }, i32::try_from(delay)) else {
+    let (Some(world), Ok(delay), Ok(priority)) = (
+        unsafe { world(raw) },
+        i32::try_from(delay),
+        pumpkin_world::tick::TickPriority::try_from(priority),
+    ) else {
         return false;
     };
     let pos = block_pos(pos);
@@ -3996,12 +4012,7 @@ unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay:
     if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
         return false;
     }
-    world.schedule_block_tick_with_delay(
-        block,
-        pos,
-        delay,
-        pumpkin_world::tick::TickPriority::Normal,
-    )
+    world.schedule_block_tick_with_delay(block, pos, delay, priority)
 }
 
 unsafe extern "C" fn set_multipart_model(reg: Reg, id: Str) -> i32 {
@@ -5767,6 +5778,49 @@ pub fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)
         .chain(records)
 }
 
+fn glass_carrier_slots(blocks: &[(usize, Registration)]) -> (usize, Vec<Vec<Option<usize>>>) {
+    use content_pack::GlassRender;
+
+    let mut count = 0;
+    let mut allocate = || {
+        let slot = count;
+        count += 1;
+        slot
+    };
+    let by_block = blocks
+        .iter()
+        .map(|(_, block)| {
+            // The client uses one cull group for each block. Its visually
+            // identical states can share a carrier within that group.
+            let mut models = HashMap::new();
+            block
+                .states
+                .iter()
+                .map(|state| {
+                    let visual = &state.visual;
+                    let render = visual.glass_render?;
+                    if render == GlassRender::Fluid {
+                        return Some(allocate());
+                    }
+                    let look = (
+                        visual.model.as_str(),
+                        visual.x.rem_euclid(360),
+                        visual.y.rem_euclid(360),
+                        visual.uvlock,
+                        render == GlassRender::Translucent,
+                        visual.beacon_color,
+                        state.luminance,
+                        state.properties.get("axis"),
+                        state.physical.id.is_waterlogged(),
+                    );
+                    Some(*models.entry(look).or_insert_with(&mut allocate))
+                })
+                .collect()
+        })
+        .collect();
+    (count, by_block)
+}
+
 /// Engine definitions for the staged blocks. States with the same model and rotation share a
 /// carrier, since the carrier only decides what a stock client draws.
 #[expect(
@@ -5813,16 +5867,14 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
     // Only the initial pool consists of full cubes. Reserve glass identities from
     // its tail so adding glass does not shift the existing ordinary carrier order.
-    let glass_count = blocks
-        .iter()
-        .flat_map(|(_, block)| &block.states)
-        .filter(|state| state.visual.glass_render.is_some())
-        .count();
-    let split = carriers
-        .len()
-        .checked_sub(glass_count)
-        .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?;
-    let mut glass_carriers = carriers.split_off(split).into_iter();
+    let (glass_count, glass_slots) = glass_carrier_slots(blocks);
+    let split = carriers.len().checked_sub(glass_count).ok_or_else(|| {
+        io::Error::other(format!(
+            "custom glass requires {glass_count} carrier slots, {} available",
+            carriers.len()
+        ))
+    })?;
+    let glass_carriers = carriers.split_off(split);
     let mut carriers = carriers
         .into_iter()
         .chain(tripwire)
@@ -5895,6 +5947,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         })
         .collect();
     // Reserve unique wire identities for connected textures before assigning fallback models.
+    // Biome and fixed block tints also need a real block model.
     // Keep explicit collision and outline shapes on full-cube carriers so the
     // client can apply the shape catalog even when ordinary models overflow.
     // The roof cubes can supply their carrier to a double slab with the same model.
@@ -5906,6 +5959,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .iter()
                 .all(|state| state.visual.beacon_color.is_none()),
             !connected.contains(&index),
+            block
+                .model_tints
+                .values()
+                .all(|tint| tint.position_noise.is_some()),
             block
                 .states
                 .iter()
@@ -5971,7 +6028,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             _ => None,
         };
         let mut states = Vec::with_capacity(block.states.len());
-        for state in &mut block.states {
+        for (state_index, state) in block.states.iter_mut().enumerate() {
             let shape_key = state.outline_shape.as_ref().map(|outline| {
                 let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
                     boxes
@@ -6016,11 +6073,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     )
                     .unwrap_or(block.default_state.id);
                 (carrier, carrier)
-            } else if visual.glass_render.is_some() {
-                // Each native state retains its own model even when its faces cull as a group.
-                glass_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
+            } else if let Some(slot) = glass_slots[index][state_index] {
+                glass_carriers[slot]
             } else if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state, carrier)
             } else if let Some(carrier) = scaffold_carrier {
@@ -10658,6 +10712,19 @@ unsafe extern "C" fn fall_block(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
         .map_or(-1, |entity| entity.get_entity().entity_id)
 }
 
+unsafe extern "C" fn fall_block_upward(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
+    use pumpkin_core::entity::falling::FallingEntity;
+    // SAFETY: the callback borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    FallingEntity::fall_exact_upward(&world, block_pos(pos), expected)
+        .map_or(-1, |entity| entity.get_entity().entity_id)
+}
+
 unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -10741,6 +10808,12 @@ unsafe extern "C" fn fluid_id(raw: WorldRef, pos: Pos, out: Sink) -> bool {
             "minecraft:lava"
         } else {
             "minecraft:flowing_lava"
+        }
+    } else if let Some(family) = content::fluid_family(fluid.id) {
+        if state.is_source {
+            family.source.name
+        } else {
+            family.flowing.name
         }
     } else {
         "minecraft:empty"
@@ -11508,8 +11581,13 @@ pub fn dispatch_bonemeal(
     let Some(runtime) = RUNTIME.get() else {
         return false;
     };
-    if runtime.bonemeal.is_empty() || content::state(state.as_u32()).is_some() {
+    if runtime.bonemeal.is_empty() {
         return false;
+    }
+    if let Some(block) = runtime_block(state.to_block().id) {
+        return runtime.bonemeal.get(&block.owner).is_some_and(|&callback| {
+            dispatch_bonemeal_callbacks(std::iter::once(callback), world, actor, pos, state)
+        });
     }
     dispatch_bonemeal_callbacks(runtime.bonemeal.values().copied(), world, actor, pos, state)
 }
@@ -13483,6 +13561,69 @@ mod tests {
             model_tints: std::collections::BTreeMap::new(),
         };
         (0, registration)
+    }
+
+    #[test]
+    fn identical_glass_states_share_slots_without_merging_cull_groups() -> std::io::Result<()> {
+        let make_state = |index: usize| {
+            let mut state = overflow_cube_registration(index)
+                .1
+                .states
+                .pop()
+                .ok_or_else(|| std::io::Error::other("missing glass fixture state"))?;
+            state.physical = Block::GLASS.default_state;
+            state.visual.model = "test:block/glass".into();
+            state.visual.rotating_model.clear();
+            state.visual.glass_render = Some(crate::content_pack::GlassRender::Cutout);
+            state.properties.insert("variant".into(), index.to_string());
+            Ok::<_, std::io::Error>(state)
+        };
+        let pool_size = super::full_cube_carriers().count();
+        let mut blocks = [overflow_cube_registration(0), overflow_cube_registration(1)];
+        blocks[0].1.states = (0..=pool_size)
+            .map(make_state)
+            .collect::<std::io::Result<_>>()?;
+        blocks[0].1.states[pool_size]
+            .properties
+            .insert("axis".into(), "x".into());
+        blocks[1].1.states = vec![make_state(0)?];
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let shared = definitions[0].states[0].carrier;
+        assert!(
+            definitions[0].states[..pool_size]
+                .iter()
+                .all(|state| state.carrier == shared)
+        );
+        assert_ne!(definitions[0].states[pool_size].carrier, shared);
+        assert_ne!(definitions[1].states[0].carrier, shared);
+        Ok(())
+    }
+
+    #[test]
+    fn biome_tinted_block_retains_a_carrier_when_the_pool_overflows() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
+        let (_, tinted) = blocks
+            .last_mut()
+            .ok_or_else(|| std::io::Error::other("missing tint fixture"))?;
+        tinted.states[0].visual.rotating_model.clear();
+        tinted.model_tints.insert(
+            0,
+            crate::content_pack::ModelTint {
+                kind: 2,
+                rgb: 0,
+                item_rgb: 0,
+                position_noise: None,
+            },
+        );
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let tinted = definitions
+            .iter()
+            .find(|block| block.name == "test:cube_1999")
+            .ok_or_else(|| std::io::Error::other("tinted block did not register"))?;
+        assert!(tinted.states[0].carrier_replacement.is_some());
+        Ok(())
     }
 
     /// More distinct cube looks than the stock pool holds still register (#170): the first looks

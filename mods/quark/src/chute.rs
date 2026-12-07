@@ -3,10 +3,11 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CollisionBox, NEIGHBOR_CHANGED, STATE_CHANGED, UNLOADED_STATE},
+    abi::{CollisionBox, UNLOADED_STATE},
     block_fire,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, ContentEvent, State, World, WorldExtension},
+    block_ticks::{self, ScheduledBlock},
+    content::{Block, BlockMaterial, Content, State, World, WorldExtension},
     item_input::{self, Offer},
     resources,
     stacks::{self, ItemStacks},
@@ -43,6 +44,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::CompareState)?;
+        block_ticks::require()?.require_neighbor()?;
         item_input::require()?;
         block_fire::require()?;
         let _ = STACKS.set(stacks::require()?);
@@ -98,31 +100,30 @@ pub(crate) fn register(
     for selector in [ENABLED, DISABLED] {
         content.set_state_shapes(reg, selector, &SHAPE, &SHAPE, None)?;
     }
+    block_ticks::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<Chute>(reg, ID)?;
     item_input::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register(reg, &[ID], receive)
 }
 
-pub(crate) fn on_tick(world: World<'_>, events: &[ContentEvent]) {
-    let Some((enabled, disabled)) = CONTENT
-        .get()
-        .and_then(|content| content.state(ENABLED).zip(content.state(DISABLED)))
-    else {
-        return;
-    };
-    for event in events {
-        if !matches!(event.reason, NEIGHBOR_CHANGED | STATE_CHANGED)
-            || (event.state != enabled && event.state != disabled)
-        {
-            continue;
-        }
-        let next = if world.has_neighbor_signal(event.position) {
-            disabled
+struct Chute;
+
+impl ScheduledBlock for Chute {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        let selector = if world.has_neighbor_signal(pos) {
+            DISABLED
         } else {
-            enabled
+            ENABLED
         };
-        if event.state != next {
-            world.compare_state(event.position, event.state, next);
+        if let Some(next) = CONTENT.get().and_then(|content| content.state(selector))
+            && state != next
+        {
+            world.compare_state(pos, state, next);
         }
     }
 }

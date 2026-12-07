@@ -270,6 +270,14 @@ pub(crate) fn is_tank(state: u32) -> bool {
     index().is_some_and(|ids| ids.endpoints.get(&state) == Some(&EndpointKind::Tank))
 }
 
+pub(crate) fn is_boiler_tank(state: u32) -> bool {
+    is_tank(state)
+        && CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state))
+            .is_some_and(|selector| selector.starts_with("create:"))
+}
+
 pub(super) fn endpoint_kind(state: u32) -> Option<EndpointKind> {
     index()?.endpoints.get(&state).copied()
 }
