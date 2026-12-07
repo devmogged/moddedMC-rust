@@ -408,6 +408,7 @@ impl Mod for Create {
         addon_stationary_item_output::publish(registry)?;
         fluids::addon_exchange::publish(registry)?;
         addon_transport::publish(registry)?;
+        belt_inventory::publish(registry)?;
         addon_assembly::publish(registry)?;
         addon_wrench::publish(registry)?;
         addon_stationary_energy::publish(registry)?;

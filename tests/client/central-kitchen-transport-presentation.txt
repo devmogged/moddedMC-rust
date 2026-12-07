@@ -28,11 +28,14 @@ cmd execute if block 5 150 6 create:belt[part=middle,slope=horizontal]
 expect ^Test passed
 cmd kinetics 4 150 4 0
 cmd summon minecraft:item 5.5 151.5 5.5 {Item:{id:"minecraft:pumpkin_pie",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 5.5 151.5 6.5 {Item:{id:"farmersdelight:beef_stew",count:1},PickupDelay:32767s}
 cmd summon minecraft:item 5.5 151.5 7.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
 tick 30
 cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=5.5,distance=..1,nbt={billboard:"vertical",item:{id:"minecraft:pumpkin_pie"}}]
 expect ^Test passed\. Count: 1
 cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=7.5,distance=..1,nbt={billboard:"fixed",item:{id:"minecraft:iron_ingot"}}]
+expect ^Test passed\. Count: 1
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=6.5,distance=..1,nbt={billboard:"vertical",item:{id:"farmersdelight:beef_stew"}}]
 expect ^Test passed\. Count: 1
 client camera {"pos":[7.5,150,7.5],"yaw":90,"pitch":20}
 client look_at {"pos":[5.5,151,6.5]}
@@ -59,6 +62,8 @@ tick 10
 cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife"}}]
 expect ^Test passed\. Count: 1
 cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=5.5,distance=..1,nbt={billboard:"vertical",item:{id:"minecraft:pumpkin_pie"}}]
+expect ^Test passed\. Count: 1
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=6.5,distance=..1,nbt={billboard:"vertical",item:{id:"farmersdelight:beef_stew"}}]
 expect ^Test passed\. Count: 1
 cmd setblock 9 152 5 minecraft:air
 tick 5
