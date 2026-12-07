@@ -86,8 +86,13 @@ if ($Workload -like 'create-*') {
     if ($Count -gt $limit) { throw "$Workload fixture supports up to $limit units" }
     $xEnd = $x0 + $width - 1
     $zEnd = $z0 + $width - 1
+    $border = [int]($Workload -eq 'mobs')
+    $loadX0 = $x0 - $border
+    $loadZ0 = $z0 - $border
+    $loadXEnd = $xEnd + $border
+    $loadZEnd = $zEnd + $border
     foreach ($line in @("datapack $relative/fixture perf", 'start', 'cmd gamerule minecraft:spawn_mobs false',
-        "cmd forceload add $x0 $z0 $xEnd $zEnd", "await-cmd 120 Test passed && execute if loaded $x0 $y $z0 if loaded $xEnd $y $z0 if loaded $x0 $y $zEnd if loaded $xEnd $y $zEnd",
+        "cmd forceload add $loadX0 $loadZ0 $loadXEnd $loadZEnd", "await-cmd 120 Test passed && execute if loaded $loadX0 $y $loadZ0 if loaded $loadXEnd $y $loadZ0 if loaded $loadX0 $y $loadZEnd if loaded $loadXEnd $y $loadZEnd",
         "cmd fill $x0 299 $z0 $xEnd 299 $zEnd minecraft:bedrock", 'await 60 Successfully filled',
         'cmd function perf:setup', 'await 180 \[.*\] perf-fixture-ready')) { $lines.Add($line) }
 
@@ -99,6 +104,11 @@ if ($Workload -like 'create-*') {
         }
         if ($Workload -eq 'mobs') {
             $setup.Add('gamerule minecraft:max_entity_cramming 0')
+            $wallTop = $y + 2
+            $setup.Add("fill $loadX0 $y $loadZ0 $loadXEnd $wallTop $loadZ0 minecraft:barrier")
+            $setup.Add("fill $loadX0 $y $loadZEnd $loadXEnd $wallTop $loadZEnd minecraft:barrier")
+            $setup.Add("fill $loadX0 $y $z0 $loadX0 $wallTop $zEnd minecraft:barrier")
+            $setup.Add("fill $loadXEnd $y $z0 $loadXEnd $wallTop $zEnd minecraft:barrier")
         }
         for ($i = 0; $i -lt $Count; $i++) {
             $x = $x0 + 0.5 + ($i % $width)
@@ -129,6 +139,8 @@ if ($Workload -like 'create-*') {
     $lines.Add('measure 60')
     if ($Workload -eq 'tnt') {
         $lines.Add('await-cmd 10 Test passed && execute unless entity @e[type=minecraft:tnt,tag=perf_load]')
+    } elseif ($Workload -eq 'mobs') {
+        $lines.Add("await-cmd 10 count: $Count\b && execute if entity @e[type=minecraft:cow,tag=perf_load]")
     }
 }
 $lines.Add('stop')
