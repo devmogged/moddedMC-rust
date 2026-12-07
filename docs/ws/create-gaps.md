@@ -342,7 +342,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `72B78116433262612BA49E5A4B3BA6B6C8EAB183E9BBBE65819FF77DF5E9B17C`:
   two viewers, exact 17-diamond package retention, closing after restart and
   replacement isolation. Both barrel sound packets were observed; the
-  graphical-client appearance remains pending. Managed package-port clicks
+  single-viewer real-client fixture `tests/client/create-logistics-postbox-manual.txt`
+  passes 96/96 on candidate `18ae139738`, archive SHA-256
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server SHA-256 `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Ordinary shift-click rejects stone, recovers the exact 17-diamond Depot
+  package after restart, and observes the open/close and flag sounds.
+  The exterior-lighting regression passes 111/111 on `993b4f8692`, archive
+  SHA-256 `2784CF964BB332C803E9F3B8D26E786E46629E35EFC09C6B2AB92A416AA02C97`,
+  server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Extracted flag skylight is 15 outdoors, zero enclosed, and 15 with the roof
+  removed; all six captures inspected. Report:
+  `cache/70-postbox-light-client-v1/40542b552214c0c81bd75113fa55c5c4/run-000001a25119f93d-73e9f53aaba34f12af87ff5c287a99b6/report.json`.
+  Exact animation, train particles and multi-viewer client acceptance remain
+  open. Managed package-port clicks
   now explicitly compare all 18 slot preimages (including complete package
   components) before committing. The fresh/restart
   `create-logistics-port-menu-preimage.txt` scenario passed on SHA-256
@@ -525,9 +538,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cages, cleanup on removal and reconstruction after restart.
   Fresh/restart `create-logistics-keeper-hat.txt` passes (baseline fails all five
   presence assertions); the generated resource pack contains the hat model,
-  parent and textures. The head follows the stationary burner facing; released
-  head bob, heat-render override, dynamic tracking and lighting are not yet
-  matched. Actual client appearance remains unverified.
+  parent and textures. The real-client baseline passed display counts but
+  screenshots exposed a floating hat beside the burner. Corrected the model
+  origin for the implicit item-renderer Y(180) and retained the brim facing.
+  At `9b6048e87d` the Create unit suite passed 434/434, strict Clippy and
+  packaging passed, and the revised real-client fixture passed 50/50.
+  Four screenshots show centered hats with opposite facings, restart
+  reconstruction and removal; each live display samples skylight 15.
+  Archive SHA-256 `88C9D06460FBC1D60C30253B1C61485C8C02EBC4659B3B8B4D1F34F226B68587`,
+  compatible server `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Report: `cache/70-keeper-hat-landing-client-v1/31c245cf65ff97bc44fbfea7b7d06399/run-000001a251a68523-cbb6a0a02db5458a8ece21cab1dc8199/report.json`.
+  Fresh/restart headless regression also passed (`run/70-keeper-hat-landing-v1/scenario.log`).
+  Released head bob, heat-render override, dynamic tracking and fullbright
+  hat lighting remain open; this verifies stationary alignment and lifecycle.
   The Redstone Requester exposes its saved success flag to native comparators
   (#349), invalidating neighbors when the flag changes. The stock scenario checks
   zero on strict shortage, 15 on success, persistence and normal comparator

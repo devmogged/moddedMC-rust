@@ -647,6 +647,25 @@ public final class Testkit implements FabricClientGameTest {
             }
             var result = Wire.object("block", block, "models", identities, "particle_sprite", particle,
                 "quad_sprites", sprites, "quads", quads, "missing", false);
+            if (bool(a, "lighting", false)) {
+                // Probe the same tessellator as the terrain renderer, including
+                // its sampled light coordinates rather than just block emission.
+                int[] particleLight = {15, 0};
+                new net.minecraft.client.renderer.block.ModelBlockRenderer(true, true, mc.getBlockColors())
+                    .tesselateBlock((x, y, z, quad, instance) -> {
+                        if (!quad.materialInfo().sprite().contents().name().toString().equals(particle)) return;
+                        for (int vertex = 0; vertex < 4; vertex++) {
+                            particleLight[0] = Math.min(particleLight[0], (instance.getLightCoords(vertex) >> 20) & 15);
+                            particleLight[1]++;
+                        }
+                    }, 0, 0, 0, mc.level, pos, state, model, state.getSeed(pos));
+                if (particleLight[1] == 0) throw blocked("UNSUPPORTED", "No tessellated faces using the model particle sprite");
+                result.addProperty("particle_min_sky_light", particleLight[0]);
+                result.addProperty("sky_light", mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos));
+                result.addProperty("block_light", mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos));
+                result.addProperty("solid_render", state.isSolidRender());
+                result.addProperty("light_dampening", state.getLightDampening());
+            }
             if (a.has("expected_rgb")) {
                 int index = integer(a, "tint_index", 0, 255, 0);
                 int expected = Wire.integer(a, "expected_rgb", 0, 0xffffff);
