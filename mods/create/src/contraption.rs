@@ -1633,6 +1633,7 @@ pub struct ContraptionDisplays {
     portable_interfaces: Option<Vec<crate::portable_interface::Mounted>>,
     depots: Option<Vec<(usize, crate::depot::MountedDisplay)>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
+    addon_rotors: Option<Vec<crate::addon_contraption::MountedRotor>>,
     fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
         Vec<(
@@ -2101,6 +2102,11 @@ impl ContraptionDisplays {
         self.clickable.clear();
         self.frame = None;
         self.windmill_timing = None;
+        if let Some(rotors) = self.addon_rotors.take() {
+            for mut rotor in rotors {
+                rotor.clear(world);
+            }
+        }
         if let Some(doors) = self.door_panels.take() {
             for mut door in doors {
                 door.panels.clear(world);
@@ -2214,6 +2220,7 @@ impl ContraptionDisplays {
             let can_interpolate = blocks.breakers.is_empty()
                 && self.clickable.is_empty()
                 && self.shaped.as_ref().is_none_or(HashMap::is_empty)
+                && self.addon_rotors.as_ref().is_none_or(Vec::is_empty)
                 && self.belts.as_ref().is_none_or(Vec::is_empty);
             let radius = can_interpolate.then(|| {
                 let u = (axis + 1) % 3;
@@ -2258,12 +2265,32 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
+        self.show_addon_rotors(world, blocks, transform, translation);
         if self
             .door_panels
             .as_ref()
             .is_some_and(|doors| !doors.is_empty())
         {
             self.show_door_panels(world, blocks, transform, translation, false);
+        }
+    }
+
+    fn show_addon_rotors(
+        &mut self,
+        world: World<'_>,
+        blocks: &Blocks,
+        transform: StructureTransform,
+        translation: [f32; 3],
+    ) {
+        let rotors = self
+            .addon_rotors
+            .get_or_insert_with(|| crate::addon_contraption::MountedRotor::collect(blocks));
+        if !rotors.is_empty()
+            && let Some(time) = world.game_time()
+        {
+            for rotor in rotors {
+                rotor.show(world, transform, translation, time);
+            }
         }
     }
 
@@ -2331,6 +2358,7 @@ impl ContraptionDisplays {
         let Some(displays) = BLOCK_DISPLAYS.get() else {
             return;
         };
+        self.show_addon_rotors(world, blocks, transform, translation);
         let shaped = self.shaped.get_or_insert_with(|| {
             blocks
                 .block_list

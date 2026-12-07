@@ -16,6 +16,7 @@ mod math;
 pub(crate) mod observer;
 mod operator_schedules;
 mod placement;
+pub(crate) mod portable;
 mod propagate;
 mod railway;
 mod reconcile;

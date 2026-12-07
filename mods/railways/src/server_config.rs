@@ -2,11 +2,22 @@ use std::{fs, io::Read, sync::LazyLock};
 
 use serde::Deserialize;
 
-#[derive(Default, Deserialize)]
-#[serde(default)]
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(super) struct ServerConfig {
     pub(super) semaphores: Semaphores,
     pub(super) realism: Realism,
+    pub(super) handcar_hunger_multiplier: f32,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            semaphores: Semaphores::default(),
+            realism: Realism::default(),
+            handcar_hunger_multiplier: 0.01,
+        }
+    }
 }
 
 #[derive(Deserialize)]
