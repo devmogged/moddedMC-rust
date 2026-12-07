@@ -783,7 +783,13 @@ impl Pet {
         bytes[..16].copy_from_slice(&self.owner);
         bytes[16] = self.command;
         bytes[17] = u8::from(self.saddled);
-        write_bytes(mob, PET, &bytes)
+        if !write_bytes(mob, PET, &bytes) {
+            return false;
+        }
+        if let Ok(mobs) = mobs::require() {
+            mobs.update_native_pet(mob, self.owner, self.command == 2);
+        }
+        true
     }
 }
 
@@ -2000,10 +2006,24 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             spit_tick(world, mob);
             komodo_rider(world, mob);
         }
-        Some(TOAD) => mob.set_step_height(1.),
+        Some(TOAD) => {
+            mob.set_step_height(1.);
+            let wet = mob
+                .water_contact()
+                .is_some_and(|(water, _, lava)| water || lava);
+            super::semi_aquatic::switch(mob, wet, 1.2, true);
+            if let Some(state) = pet(mob) {
+                mobs.update_native_pet(mob, state.owner, state.command == 2);
+            }
+        }
         Some(HAWK) => hawk_tick(world, mob),
         _ => super::pack3::lifecycle_tick(world, mob),
     }
+}
+
+pub(super) fn toad_water_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let sitting = pet(mob).is_some_and(|state| state.command == 2);
+    super::semi_aquatic::travel(mob, input, sitting, false, true)
 }
 
 pub(super) fn lifecycle_travel(

@@ -188,6 +188,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     idle_ticks,
     set_navigator,
     navigation_waypoint,
+    set_aquatic_control,
 };
 
 unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
@@ -2936,6 +2937,43 @@ unsafe extern "C" fn navigation_waypoint(raw: EntityRef, out: *mut Vec3, speed: 
     };
     *out = Vec3([position.x, position.y, position.z]);
     *speed = nav.get_speed_modifier();
+    true
+}
+
+unsafe extern "C" fn set_aquatic_control(
+    raw: EntityRef,
+    multiplier: f32,
+    yaw_limit: f32,
+    lava: bool,
+) -> bool {
+    use pumpkin_core::entity::ai::control::{
+        aquatic_move_control::AquaticMoveControl, move_control::MoveControl,
+    };
+    if !multiplier.is_finite()
+        || !(0. ..=8.).contains(&multiplier)
+        || !yaw_limit.is_finite()
+        || !(0. ..=180.).contains(&yaw_limit)
+    {
+        return false;
+    }
+    // SAFETY: the entity handle is borrowed for this synchronous callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if crate::mobs::registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    *mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = if multiplier == 0. {
+        Box::new(MoveControl::default())
+    } else {
+        Box::new(AquaticMoveControl::new(multiplier, yaw_limit, lava))
+    };
     true
 }
 

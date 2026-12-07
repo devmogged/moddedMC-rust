@@ -282,6 +282,7 @@ pub enum MobAiExtension {
     BoundedRoutes,
     RandomGroundPosition,
     RuntimeNavigator,
+    AquaticControl,
 }
 
 #[derive(Clone, Copy)]
@@ -603,6 +604,10 @@ impl MobAi {
             MobAiExtension::RuntimeNavigator => (
                 std::mem::offset_of!(abi::MobAiV1, navigation_waypoint),
                 "moddedmc:mob_ai.runtime_navigator",
+            ),
+            MobAiExtension::AquaticControl => (
+                std::mem::offset_of!(abi::MobAiV1, set_aquatic_control),
+                "moddedmc:mob_ai.aquatic_control",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1086,6 +1091,27 @@ impl MobAi {
             )
         }
         .then_some((position.0, speed))
+    }
+
+    /// Switch a registered mob's native movement controller. A zero multiplier
+    /// restores ordinary ground control; positive values select aquatic control.
+    pub fn set_aquatic_control(
+        self,
+        mob: Entity<'_>,
+        multiplier: f32,
+        yaw_limit: f32,
+        lava: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_aquatic_control))
+        else {
+            return false;
+        };
+        // SAFETY: the size-checked callback borrows the entity synchronously.
+        unsafe {
+            ((&raw const (*api).set_aquatic_control).read())(mob.raw(), multiplier, yaw_limit, lava)
+        }
     }
 
     /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.
