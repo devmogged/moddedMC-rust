@@ -1273,7 +1273,10 @@ defaulting to true within enabled Oddities.
 
 The source registers rare ravager hide and bonded ravager hide, with the
 release's nine-to-one compression and reverse recipes, block loot, material
-and fire properties. Natural ravager drops (including the release's Fortune
-calculation), backpacks and other Oddities mechanics remain unfinished.
-The catalogue, disabled-module and real-client restart fixtures are staged
-but have not been run during the disk build hold.
+and fire properties. Natural ravager drops use additive entity-context pools
+and the release's Fortune calculation (not Looting), with configurable
+`baseRavagerHideDrop` (default 1) and `extraChancePerLooting` (default 0.5).
+The native pool limit bounds the total at 4096 items. Backpacks and the other
+Oddities mechanics remain unfinished. Catalogue, acquisition, disabled-module
+and real-client restart fixtures are staged but have not been run during the
+disk build hold.

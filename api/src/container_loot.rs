@@ -39,6 +39,47 @@ pub struct LootContext<'a> {
 pub type ContextLootPools = fn(&str, LootContext<'_>) -> Vec<LootPool>;
 static CONTEXT_POOLS: std::sync::OnceLock<ContextLootPools> = std::sync::OnceLock::new();
 
+pub struct EntityLootContext<'a> {
+    pub entity_type: &'a str,
+    pub weapon_nbt: &'a [u8],
+    pub fortune: i32,
+}
+pub type EntityLootPools = fn(&str, EntityLootContext<'_>) -> Vec<LootPool>;
+static ENTITY_POOLS: std::sync::OnceLock<EntityLootPools> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn supply_entity_pools(
+    table: abi::Str,
+    context: *const abi::LootEntityContext,
+    out: abi::LootPoolSink,
+) {
+    crate::guard("entity loot pools", (), || {
+        // SAFETY: the host borrows the context and its fields for this call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return;
+        };
+        let Some(callback) = ENTITY_POOLS.get() else {
+            return;
+        };
+        // SAFETY: all strings and bytes are valid until the callback returns.
+        let context = EntityLootContext {
+            entity_type: unsafe { context.entity_type.str() },
+            weapon_nbt: unsafe { context.weapon_nbt.bytes() },
+            fortune: context.fortune,
+        };
+        for pool in callback(unsafe { table.str() }, context) {
+            // SAFETY: the item and sink are live for this synchronous call.
+            unsafe {
+                (out.put)(
+                    out.ctx,
+                    abi::Str::from(pool.item.as_str()),
+                    pool.count,
+                    pool.chance,
+                )
+            };
+        }
+    });
+}
+
 pub struct LootTableAppend {
     pub table: String,
     pub inherit_modifiers: bool,
@@ -576,6 +617,41 @@ impl ContainerLoot {
             })
     }
 
+    pub fn require_entity_pools(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_entity_pools
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Register the mod's sole additive pool supplier, for entity loot rolls only.
+    pub fn register_entity_pools(
+        self,
+        reg: &mut Registry<'_>,
+        callback: EntityLootPools,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_entity_pools
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*ENTITY_POOLS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration handle and table extension are live.
+        RegistrationError::from_code(unsafe {
+            ((*table).register_entity_pools)(reg.reg, supply_entity_pools)
+        })
+    }
+
     pub fn register_pools(
         self,
         reg: &mut Registry<'_>,
@@ -663,7 +739,12 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck),
         120
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 128);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_entity_pools),
+        128
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 136);
+    assert_eq!(std::mem::size_of::<abi::LootEntityContext>(), 40);
     assert_eq!(std::mem::size_of::<abi::LootResultContext>(), 56);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

@@ -10179,6 +10179,8 @@ pub struct ContainerLootV1 {
     pub register_result_transform: unsafe extern "C" fn(Reg, Str, LootResultTransformFn) -> i32,
     /// Roll a named table with world and luck, without an actor, position or tool.
     pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
+    /// Supply additive pools for entity loot rolls, including the direct damage weapon.
+    pub register_entity_pools: unsafe extern "C" fn(Reg, LootEntityPoolsFn) -> i32,
 }
 
 pub const MAX_LOOT_RESULT_STACKS: usize = 256;
@@ -10235,6 +10237,16 @@ pub struct LootPoolContext {
     pub luck: f32,
 }
 pub type LootContextPoolsFn = unsafe extern "C" fn(Str, *const LootPoolContext, LootPoolSink);
+
+/// Borrowed for a synchronous entity loot callback. The weapon is the direct
+/// damage source's weapon, not the currently held item of its owner.
+#[repr(C)]
+pub struct LootEntityContext {
+    pub entity_type: Str,
+    pub weapon_nbt: Str,
+    pub fortune: i32,
+}
+pub type LootEntityPoolsFn = unsafe extern "C" fn(Str, *const LootEntityContext, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 /// Native entity containers whose immutable source is reserved by a mod.

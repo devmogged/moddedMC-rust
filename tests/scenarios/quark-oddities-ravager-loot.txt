@@ -1,0 +1,40 @@
+# Run with config/quark/oddities.json {"enabled":true} and default backpack settings.
+mods target/mods/quark.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5
+wait 3
+cmd fill 2706 104 2701 2717 104 2715 minecraft:stone
+cmd fill 2706 105 2701 2717 110 2715 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":3}]
+cmd summon minecraft:ravager 2712.5 105 2708.5 {NoAI:1b,PersistenceRequired:1b,Tags:["plain_ravager"]}
+cmd damage @e[tag=plain_ravager,limit=1] 1000 minecraft:player_attack by tester
+await-cmd 10 following entity data: "quark:ravager_hide"$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"quark:ravager_hide"}},limit=1] Item.id
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}}]
+cmd tp tester 2712.5 105 2708.5
+wait 3
+await-cmd 10 Found 1 matching item && clear tester quark:ravager_hide 0
+cmd tp tester 2710.5 105 2705.5
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_axe[minecraft:enchantments={"minecraft:fortune":2}]
+cmd summon minecraft:ravager 2712.5 105 2708.5 {NoAI:1b,PersistenceRequired:1b,Tags:["fortune_ravager"]}
+cmd damage @e[tag=fortune_ravager,limit=1] 1000 minecraft:player_attack by tester
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:ravager_hide"}}]
+cmd tp tester 2712.5 105 2708.5
+wait 3
+await-cmd 10 Found 3 matching items && clear tester quark:ravager_hide 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 3 matching items && clear tester quark:ravager_hide 0
+reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
+bot quit
+stop
