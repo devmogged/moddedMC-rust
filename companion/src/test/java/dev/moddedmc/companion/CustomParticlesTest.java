@@ -30,6 +30,21 @@ class CustomParticlesTest {
     }
 
     @Test
+    void chargedTrailInterpolatesPaletteAndSmoothlyFadesIn() {
+        var white = new net.minecraft.world.phys.Vec3(1, 1, 1);
+        var purple = new net.minecraft.world.phys.Vec3(.5, .2, .8);
+        var trail = new CustomParticles.Trail(.5f, white, .8f, .92f, .8f, .4f,
+                false, java.util.List.of(white, purple), true, false, false);
+        assertTrue(trail.valid());
+        assertEquals(white, trail.colorAt(0));
+        assertEquals(white.lerp(purple, .5), trail.colorAt(.5f));
+        assertEquals(purple, trail.colorAt(1));
+        assertEquals(0, trail.alphaAt(0, 0, 1, .55f));
+        assertEquals(.4f, trail.alphaAt(.5f, .05f, 1, .55f), .00001f);
+        assertEquals(.8f, trail.alphaAt(4.5f, .45f, 1, .55f), .00001f);
+    }
+
+    @Test
     void upwardBurstUsesReleasedRiseSpeedAndSmoothFade() {
         var burst = new CustomParticles.Burst(13, new net.minecraft.world.phys.Vec3(1, .72, .16),
                 .9f, .35f, .93f, .22, .50, .1, .85);

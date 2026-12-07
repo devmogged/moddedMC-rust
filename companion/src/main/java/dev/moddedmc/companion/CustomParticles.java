@@ -72,6 +72,15 @@ final class CustomParticles {
                 }
             } catch (IOException | RuntimeException ignored) {}
         });
+        DisplayParticleTrails.register();
+    }
+
+    static void emitLocal(Minecraft client, Identifier id, Vec3 at, Vec3 velocity, float size) {
+        if (client.level == null || !at.isFinite() || !velocity.isFinite()) return;
+        try {
+            var profile = profile(client, id);
+            if (profile != null) client.particleEngine.add(new Animated(client.level, at, velocity, profile, size));
+        } catch (IOException | RuntimeException ignored) {}
     }
 
     private static Vec3 vector(JsonElement value) {
@@ -98,12 +107,19 @@ final class CustomParticles {
     }
 
     record Trail(float ticksPerFrame, Vec3 color, float alpha, float friction,
-                 float startScale, float growth, boolean quadraticFade) {
+                 float startScale, float growth, boolean quadraticFade,
+                 List<Vec3> palette, boolean smoothFadeIn, boolean shrinkWithFade, boolean pulse) {
+        Trail(float ticksPerFrame, Vec3 color, float alpha, float friction,
+              float startScale, float growth, boolean quadraticFade) {
+            this(ticksPerFrame, color, alpha, friction, startScale, growth, quadraticFade,
+                    List.of(), false, false, false);
+        }
         boolean valid() {
             return Float.isFinite(ticksPerFrame) && ticksPerFrame > 0
                     && color != null && unit(color.x) && unit(color.y) && unit(color.z)
                     && unit(alpha) && unit(friction)
-                    && startScale > 0 && startScale <= 1 && unit(growth);
+                    && startScale > 0 && startScale <= 1 && unit(growth)
+                    && palette.size() <= 32 && palette.stream().allMatch(c -> c != null && unit(c.x) && unit(c.y) && unit(c.z));
         }
 
         int frameAt(float time, int frames) {
@@ -115,7 +131,20 @@ final class CustomParticles {
             if (quadraticFade) {
                 return alpha * Math.min(1, time / fadeIn) * fade * fade;
             }
-            return alpha * fade * fade * (3 - 2 * fade);
+            float result = alpha * smooth(fade);
+            if (smoothFadeIn) result *= smooth(Math.clamp(time / fadeIn, 0, 1));
+            if (pulse) result *= .65f + .35f * (float)Math.sin(progress * Math.PI * 4);
+            return result;
+        }
+
+        private static float smooth(float t) { return t * t * (3 - 2 * t); }
+
+        Vec3 colorAt(float progress) {
+            if (palette.isEmpty()) return color;
+            if (palette.size() == 1) return palette.getFirst();
+            float position = Math.clamp(progress, 0, 1) * (palette.size() - 1);
+            int index = Math.min(palette.size() - 2, (int)position);
+            return palette.get(index).lerp(palette.get(index + 1), position - index);
         }
     }
 
@@ -232,11 +261,23 @@ final class CustomParticles {
         Trail trail = null;
         if (entry.has("trail")) {
             var motion = entry.getAsJsonObject("trail");
+            var palette = new ArrayList<Vec3>();
+            if (motion.has("palette")) {
+                for (var color : motion.getAsJsonArray("palette")) {
+                    var parsed = vector(color);
+                    if (parsed == null) return null;
+                    palette.add(parsed);
+                }
+            }
             trail = new Trail(motion.get("ticks_per_frame").getAsFloat(), vector(motion.get("color")),
                     motion.get("alpha").getAsFloat(), motion.get("friction").getAsFloat(),
                     motion.has("start_scale") ? motion.get("start_scale").getAsFloat() : 1,
                     motion.has("growth") ? motion.get("growth").getAsFloat() : 0.35f,
-                    motion.has("quadratic_fade") && motion.get("quadratic_fade").getAsBoolean());
+                    motion.has("quadratic_fade") && motion.get("quadratic_fade").getAsBoolean(),
+                    List.copyOf(palette),
+                    motion.has("smooth_fade_in") && motion.get("smooth_fade_in").getAsBoolean(),
+                    motion.has("shrink_with_fade") && motion.get("shrink_with_fade").getAsBoolean(),
+                    motion.has("pulse") && motion.get("pulse").getAsBoolean());
             if (!trail.valid() || flat || radialQuads != 0 || smoke != null || burst != null || spin != null || endSize < startSize) {
                 return null;
             }
@@ -278,6 +319,10 @@ final class CustomParticles {
         }
 
         Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile) {
+            this(level, at, velocity, profile, 1);
+        }
+
+        Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile, float size) {
             super(level, at.x, at.y, at.z, profile.frames.getFirst());
             this.profile = profile;
             int lifetimeVariation = profile.smoke != null ? profile.smoke.lifetimeVariation
@@ -302,14 +347,14 @@ final class CustomParticles {
                 setParticleSpeed(velocity.x, velocity.y, velocity.z);
             }
             if (profile.smoke != null) {
-                quadSize = profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize);
+                quadSize = size * (profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize));
                 alpha = profile.smoke.alphaAt(0, baseLifetime);
                 roll = oRoll = angle;
                 yd += profile.smoke.verticalBoost;
                 if (profile.smoke.randomSprite) setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
             randomizedSize = profile.burst == null && profile.trail == null ? 0
-                    : profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize);
+                    : size * (profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize));
             if (profile.trail != null) {
                 var color = profile.trail.color;
                 setColor((float) color.x, (float) color.y, (float) color.z);
@@ -319,7 +364,7 @@ final class CustomParticles {
                 setColor((float) color.x, (float) color.y, (float) color.z);
                 setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
-            double radius = Math.max(profile.startSize, profile.endSize) * 1.5;
+            double radius = Math.max(profile.startSize, profile.endSize) * 1.5 * size;
             double height = profile.flat && radialRotation == null ? 1 : radius;
             setBoundingBox(new AABB(x - radius, y - height, z - radius, x + radius, y + height, z + radius));
         }
@@ -396,8 +441,13 @@ final class CustomParticles {
             if (profile.trail != null) {
                 float progress = Math.clamp(time / lifetime, 0, 1);
                 setSprite(profile.frames.get(profile.trail.frameAt(time, profile.frames.size())));
-                setAlpha(profile.trail.alphaAt(time, progress, profile.fadeIn, profile.fadeOut));
-                quadSize = randomizedSize * (profile.trail.startScale + progress * profile.trail.growth);
+                float opacity = profile.trail.alphaAt(time, progress, profile.fadeIn, profile.fadeOut);
+                setAlpha(opacity);
+                var color = profile.trail.colorAt(progress);
+                setColor((float)color.x, (float)color.y, (float)color.z);
+                quadSize = randomizedSize * (profile.trail.shrinkWithFade
+                        ? opacity / Math.max(.001f, profile.trail.alpha)
+                        : profile.trail.startScale + progress * profile.trail.growth);
                 super.extract(state, camera, partial);
                 return;
             }

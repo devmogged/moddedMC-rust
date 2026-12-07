@@ -1378,6 +1378,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Asset-free packs retain the vanilla witch and spore fallback. The
    [poison orb fixture](../tests/client/pack/saints-dragons-volitans-orb-trail.txt)
    checks both custom particle IDs; live verification is pending.
+   Ignivorus uses all three released fireball geometries, their original
+   scale/center offsets, full-bright translucent rendering, and two-frame texture
+   cycling. The companion emits the ordinary and charged trails locally from
+   tracked display motion using the released particle textures and charge palettes.
+   Volitans' cloud and secondary ground impact texture sequences are also staged.
+   Live verification, exact ember aspect ratios and the stage-three star flash remain.
    Atroxiia slither, Stegonaut ground slam and Raevyx ground rend now emit
    the released dragon dust through the companion. Slam and rend select
    viewers within the released 56/128-block distance of either the dragon or

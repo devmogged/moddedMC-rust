@@ -252,18 +252,22 @@ impl Charged {
             if matches!(self.kind, Kind::Volitans { .. }) {
                 self.velocity = self.velocity.map(|v| v * 0.99);
             }
-            if matches!(self.kind, Kind::Ignivorus)
+            if !cfg!(feature = "original-assets")
+                && matches!(self.kind, Kind::Ignivorus)
                 && let Some(effects) = EFFECTS.get()
             {
                 effects.particles(world, "minecraft:flame", at, [0.2; 3], 0.03, 4);
             }
         }
-        // shortcut: use the existing projectile display rig until the exact renderer is ported.
-        let (model, scale) = match self.kind {
-            Kind::Ignivorus => (crate::vfx::FIREBALL, self.scale / 4.0),
-            Kind::Volitans { .. } => (crate::vfx::POISON_ORB, 0.9),
+        let (model, scale, lift) = match self.kind {
+            Kind::Ignivorus if cfg!(feature = "original-assets") => {
+                let (model, scale) = ignivorus_visual(self.scale);
+                (model, scale, f64::from(self.size()) * 0.5)
+            }
+            Kind::Ignivorus => (crate::vfx::FIREBALL, self.scale / 4.0, 0.0),
+            Kind::Volitans { .. } => (crate::vfx::POISON_ORB, 0.9, 0.0),
         };
-        crate::vfx::projectile(world, &mut display, model, position, self.velocity, scale);
+        crate::vfx::projectile(world, &mut display, model, add(position, [0.0, lift, 0.0]), self.velocity, scale);
         if let Some(display) = display {
             DISPLAYS
                 .lock()
@@ -464,6 +468,24 @@ impl Charged {
 fn orb_impact_sound_position(point: Vec3) -> Vec3 {
     // VolitansPoisonOrbEntity.java:229 plays the sound at blockPosition().
     point.map(|v| v.floor() + 0.5)
+}
+
+// IgnivorusFireballRenderer.applyRotations and IgnivorusFireballModel.
+fn ignivorus_visual(scale: f32) -> (&'static str, f32) {
+    if scale >= 8.0 {
+        (crate::vfx::IGNIVORUS_FIREBALL_3, 3.0)
+    } else if scale >= 6.0 {
+        (crate::vfx::IGNIVORUS_FIREBALL_2, 2.4)
+    } else {
+        (crate::vfx::IGNIVORUS_FIREBALL_1, scale * 0.35)
+    }
+}
+
+#[test]
+fn ignivorus_visual_selects_released_charge_model_and_scale() {
+    assert_eq!(ignivorus_visual(4.0), (crate::vfx::IGNIVORUS_FIREBALL_1, 1.4));
+    assert_eq!(ignivorus_visual(6.0), (crate::vfx::IGNIVORUS_FIREBALL_2, 2.4));
+    assert_eq!(ignivorus_visual(8.0), (crate::vfx::IGNIVORUS_FIREBALL_3, 3.0));
 }
 
 #[test]

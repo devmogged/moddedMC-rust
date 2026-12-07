@@ -25,6 +25,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RigAnimationLayersTest {
+    @org.junit.jupiter.api.Test
+    void textureCycleUsesTwoTickFramesAndKeepsLegacyTexture() {
+        var playback = new DisplayRigs.Playback(0, java.util.List.of(), true,
+                java.util.List.of("frame0", "frame1"), 2);
+        org.junit.jupiter.api.Assertions.assertEquals("frame0", playback.textureFrame(1.99));
+        org.junit.jupiter.api.Assertions.assertEquals("frame1", playback.textureFrame(2));
+        org.junit.jupiter.api.Assertions.assertEquals("frame0", playback.textureFrame(4));
+        org.junit.jupiter.api.Assertions.assertEquals("", new DisplayRigs.Playback(0,
+                java.util.List.of()).textureFrame(20));
+    }
     @Test
     void legacyAndNamedControllerDescriptorsDecode() {
         var codec = DisplayRigs.Playback.CODEC.codec();
