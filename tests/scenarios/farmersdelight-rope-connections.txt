@@ -12,12 +12,17 @@ cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
 cmd fill 1024 300 1024 1030 306 1030 minecraft:air
 cmd setblock 1027 303 1025 minecraft:stone
 cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 1
 cmd item replace entity tester hotbar.0 with farmersdelight:rope 4
+await-cmd 5 Found 4 matching item && clear tester farmersdelight:rope 0
+wait 0.5
 bot use 1027 303 1025 down
 await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[north=false,east=false,south=false,west=false,tied_to_bell=false,waterlogged=false]
 bot input sneak
 wait 0.25
 bot use 1027 302 1025 east
+wait 0.25
 bot input none
 await-cmd 5 Test passed && execute if block 1028 302 1025 farmersdelight:rope[west=true]
 await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[east=true]
