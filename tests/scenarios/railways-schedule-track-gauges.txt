@@ -1,7 +1,7 @@
 # A standard bogey rejects a scheduled route through narrow rail and accepts the same route through phantom rail.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect registered content block create:track_station
+expect-all registered content block create:track_station && registered content block railways:track_oak_narrow && registered content block railways:track_oak_wide && registered content block railways:track_phantom
 botstart tester
 wait 3
 expect \[bot\] joined as tester
@@ -90,6 +90,7 @@ wait 0.75
 # A short stretch of narrow gauge joins the same graph but cannot carry this train.
 cmd fill 2443 100 2449 2445 100 2449 railways:track_oak_narrow[shape=xo,turn=false,waterlogged=false]
 wait 1
+expect Successfully filled 3 block
 await-cmd 10 Graphs=1 && railway 2444 100 2449
 bot use 2451 100 2450
 await 10 The train has no route to that station
@@ -98,6 +99,7 @@ await-cmd 10 Found 1 matching item && clear tester create:schedule 0
 # Wide track must also reject the same standard-gauge train without taking its schedule.
 cmd fill 2443 100 2449 2445 100 2449 railways:track_oak_wide[shape=xo,turn=false,waterlogged=false]
 wait 1
+expect Successfully filled 3 block
 await-cmd 10 Graphs=1 && railway 2444 100 2449
 bot use 2451 100 2450
 await 10 The train has no route to that station
@@ -107,6 +109,7 @@ await-cmd 10 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=
 # Phantom track is universal and the same station pair becomes reachable.
 cmd fill 2443 100 2449 2445 100 2449 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
 wait 1
+expect Successfully filled 3 block
 await-cmd 10 Graphs=1 && railway 2444 100 2449
 bot use 2451 100 2450
 await 10 One-way schedule
