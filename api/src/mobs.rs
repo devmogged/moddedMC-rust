@@ -1436,6 +1436,22 @@ mod combat_history_tests {
             );
         }
     }
+
+    #[test]
+    fn remember_attacker_requires_complete_prefix() {
+        let end = std::mem::offset_of!(abi::MobsV1, remember_attacker) + size_of::<usize>();
+        for size in [end - size_of::<usize>(), end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RememberAttacker)
+                    .is_ok(),
+                size >= end
+            );
+        }
+    }
 }
 
 /// Where a spawn entry's mob can appear (vanilla `SpawnPlacementTypes`).

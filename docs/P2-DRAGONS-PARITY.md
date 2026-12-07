@@ -1336,6 +1336,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    keep six blocks of clearance above a known floor. Remaining work includes animated melee targeting,
    exact Raevyx beam alignment,
    Volitans animation/movement arbitration and projectile recognition.
+   Raevyx's beam sight test now permits a collider at the target contact itself while
+   retaining rejection of earlier obstructions (DragonCombatAim.java:201–205).
    Varasuchus claw terrain damage now passes the dragon and observed block state
    to the native break operation, preserving drops and respecting block-change vetoes.
    The Ignivorus bite sweep is available to the ability-box overlay for both AI and mounted attacks.
