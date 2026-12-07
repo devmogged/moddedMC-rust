@@ -39,10 +39,15 @@ display the saved canvas and labels.
 
 Mods can declare PNG paths and localization keys in
 `assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
-`translations` arrays accept up to 256 entries each. Texture paths start with
-`textures/` and are relative to the mod namespace. Translation keys use the
-`<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
-matching local release JAR.
+`translations` arrays accept up to 2048 textures and 256 translation keys.
+Texture paths start with `textures/` and are relative to the mod namespace.
+Translation keys use the `<kind>.<namespace>.<name>` or
+`<namespace>.<name>` form. Optional `atlas_sprites` maps a supported atlas
+name (`blocks`, `chests`, `shulker_boxes`, `decorated_pot`, or `gui`)
+to up to 256 sprite paths per atlas. Each path must have a corresponding
+declared `textures/<path>.png`. The host adds sources for available PNGs
+and merges them with other registered sources in the same atlas. Shipped
+resources take precedence over the matching local release JAR.
 
 Native equipment can use vanilla layered definitions. List same-namespace
 equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
@@ -63,6 +68,9 @@ supplies the hand and GUI transforms. The renderer uses the supplied model
 parts for the handle and plate and reads banner components from the stack at
 render time. Use a vanilla `using_item` condition to supply separate
 resting and blocking definitions.
+Block items and standalone items also accept an explicit vanilla
+`minecraft:chest` or `minecraft:shulker_box` special model with a texture
+resource ID; the accompanying texture must be supplied in the proper atlas.
 
 ## Native item gauges
 

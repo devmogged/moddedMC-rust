@@ -342,14 +342,16 @@ fn visit_item_definition<'a>(
         "minecraft:special" if object.len() == 3 => {
             let base = object.get("base")?.as_str()?;
             let model = object.get("model")?.as_object()?;
-            if base.is_empty()
-                || base.len() > 256
-                || !valid_model(base)
-                || model.len() != 2
-                || model.get("type")?.as_str()? != "moddedmc:layered_shield"
-                || !model.get("definition")?.is_object()
-            {
+            if base.is_empty() || base.len() > 256 || !valid_model(base) {
                 return None;
+            }
+            match model.get("type")?.as_str()? {
+                "moddedmc:layered_shield"
+                    if model.len() == 2 && model.get("definition")?.is_object() => {}
+                "minecraft:chest" | "minecraft:shulker_box"
+                    if model.len() == 2
+                        && model.get("texture")?.as_str().is_some_and(valid_model) => {}
+                _ => return None,
             }
             models.push(base);
         }
@@ -717,11 +719,10 @@ fn build_pack(
             .get(path)
             .filter(|items| !items.is_empty() && items.iter().all(|item| valid_model(item)));
         if block.has_item {
-            pack.tinted_item(
-                &format!("assets/{namespace}/items/{path}.json"),
-                &block.item_model,
-                &block.model_tints,
-            )?;
+            let item_path = format!("assets/{namespace}/items/{path}.json");
+            if !pack.standalone_item_definition(namespace, path, &item_path)? {
+                pack.tinted_item(&item_path, &block.item_model, &block.model_tints)?;
+            }
         }
         if let Some(first) = block.states.first().filter(|assets| assets.multipart) {
             let (id, multipart) =
@@ -1538,9 +1539,13 @@ impl Pack {
                 }
             }
             if assets.has_item {
+                let item_path = format!("assets/{namespace}/items/{path}.json");
+                if self.standalone_item_definition(namespace, path, &item_path)? {
+                    continue;
+                }
                 let base = self.model(&assets.item_model);
                 self.json(
-                    &format!("assets/{namespace}/items/{path}.json"),
+                    &item_path,
                     &json!({"model": {
                         "type": "minecraft:special",
                         "base": base,
@@ -1554,12 +1559,7 @@ impl Pack {
                 "assets/moddedmc/moddedmc/chest_materials.json",
                 &serde_json::to_value(catalog)?,
             )?;
-            self.json(
-                "assets/minecraft/atlases/chests.json",
-                &json!({"sources": sprites.iter().map(|texture| {
-                    json!({"type": "minecraft:single", "resource": texture})
-                }).collect::<Vec<_>>()}),
-            )?;
+            self.add_atlas_sprites("chests", sprites)?;
         }
         Ok(())
     }
@@ -1835,6 +1835,27 @@ impl Pack {
         self.files
             .insert(path.to_owned(), serde_json::to_vec(value)?);
         Ok(())
+    }
+
+    fn add_atlas_sprites(
+        &mut self,
+        atlas: &str,
+        sprites: impl IntoIterator<Item = String>,
+    ) -> io::Result<()> {
+        let path = format!("assets/minecraft/atlases/{atlas}.json");
+        let mut sources: Vec<Value> = self
+            .files
+            .get(&path)
+            .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            .and_then(|value| value.get("sources").and_then(Value::as_array).cloned())
+            .unwrap_or_default();
+        for sprite in sprites {
+            let source = json!({"type": "minecraft:single", "resource": sprite});
+            if !sources.contains(&source) {
+                sources.push(source);
+            }
+        }
+        self.json(&path, &json!({"sources": sources}))
     }
 
     fn action_assets(&mut self) {
@@ -2184,6 +2205,8 @@ impl Pack {
             #[serde(default)]
             texture_aliases: BTreeMap<String, String>,
             #[serde(default)]
+            atlas_sprites: BTreeMap<String, BTreeSet<String>>,
+            #[serde(default)]
             translations: BTreeSet<String>,
             #[serde(default)]
             equipment_overlays: bool,
@@ -2196,6 +2219,7 @@ impl Pack {
         let Ok(LocalAssets {
             textures,
             texture_aliases,
+            atlas_sprites,
             translations,
             equipment_overlays,
         }) = serde_json::from_slice(&bytes)
@@ -2217,9 +2241,21 @@ impl Pack {
             || texture_aliases
                 .iter()
                 .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
-            || translations
-                .iter()
-                .any(|key| key.len() > 128 || key.split('.').nth(1) != Some(namespace))
+            || atlas_sprites.iter().any(|(atlas, sprites)| {
+                !matches!(
+                    atlas.as_str(),
+                    "blocks" | "chests" | "shulker_boxes" | "decorated_pot" | "gui"
+                ) || sprites.len() > 256
+                    || sprites.iter().any(|sprite| {
+                        !valid_model(&format!("{namespace}:{sprite}"))
+                            || !textures.contains(&format!("textures/{sprite}.png"))
+                    })
+            })
+            || translations.iter().any(|key| {
+                key.len() > 128
+                    || (key.split('.').nth(1) != Some(namespace)
+                        && key.split('.').next() != Some(namespace))
+            })
         {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
@@ -2235,6 +2271,21 @@ impl Pack {
             if let Some(bytes) = self.read_asset(namespace, &key) {
                 self.files
                     .insert(format!("assets/{namespace}/{target}"), bytes);
+            }
+        }
+        for (atlas, sprites) in atlas_sprites {
+            let available = sprites
+                .into_iter()
+                .filter_map(|sprite| {
+                    self.files
+                        .contains_key(&format!("assets/{namespace}/textures/{sprite}.png"))
+                        .then(|| format!("{namespace}:{sprite}"))
+                })
+                .collect::<Vec<_>>();
+            if !available.is_empty()
+                && let Err(error) = self.add_atlas_sprites(&atlas, available)
+            {
+                tracing::warn!("moddedmc: could not register local sprites for {atlas}: {error}");
             }
         }
         if equipment_overlays {
@@ -4636,6 +4687,7 @@ mod sound_volume_tests {
             serde_json::to_vec(&super::json!({
                 "textures": ["textures/misc/tile.png"],
                 "texture_aliases": {"textures/block/tile.png": "textures/misc/tile.png"},
+                "atlas_sprites": {"chests": ["misc/tile"]},
                 "translations": [&biome],
                 "equipment_overlays": true,
             }))?,
@@ -4643,6 +4695,7 @@ mod sound_volume_tests {
         let overlays = format!("{prefix}/moddedmc/equipment_overlays.json");
         fs::write(root.join(&overlays), b"{}")?;
         let mut pack = Pack::default();
+        pack.add_atlas_sprites("chests", vec!["other:entity/chest/custom".into()])?;
         pack.jars.insert(
             namespace.clone(),
             Some(super::ZipArchive::new(fs::File::open(archive)?)?),
@@ -4656,6 +4709,19 @@ mod sound_volume_tests {
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
+        let atlas: serde_json::Value =
+            serde_json::from_slice(&pack.files["assets/minecraft/atlases/chests.json"])?;
+        let sources = atlas["sources"].as_array().expect("atlas sources");
+        assert!(
+            sources
+                .iter()
+                .any(|source| source["resource"] == format!("{namespace}:misc/tile"))
+        );
+        assert!(
+            sources
+                .iter()
+                .any(|source| source["resource"] == "other:entity/chest/custom")
+        );
         assert_eq!(pack.files[&overlays], b"{}");
         assert_eq!(
             pack.files[&format!("{prefix}/textures/block/tile.png")],

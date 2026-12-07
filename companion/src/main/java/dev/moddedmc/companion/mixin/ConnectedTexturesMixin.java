@@ -74,6 +74,8 @@ abstract class ConnectedTexturesMixin {
     @ModifyVariable(method = "putQuadWithTint", at = @At("HEAD"), argsOnly = true)
     private BakedQuad moddedmc$replaceSprite(BakedQuad quad, BlockQuadOutput output, float x, float y, float z,
             BlockAndTintGetter level, BlockState state, BlockPos pos) {
+        var lootr = NativeContainerPresentation.terrainSkin(pos, state, quad);
+        if (lootr != quad) return lootr;
         if (moddedmc$sign != null) return BlockEntityPresentation.canvasQuad(quad, moddedmc$sign);
         var layer = Companion.glassLayer(state);
         if (layer != null) {
