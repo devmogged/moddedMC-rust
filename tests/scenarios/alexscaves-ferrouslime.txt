@@ -9,33 +9,59 @@ await-cmd 30 Test passed && execute if loaded 1024 104 1024
 cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
 cmd fill 1024 105 1024 1039 119 1039 minecraft:air
 cmd setblock 1026 111 1026 minecraft:dispenser[facing=east]
-cmd setblock 1034 111 1026 minecraft:dispenser[facing=west]
+cmd setblock 1038 111 1026 minecraft:dispenser[facing=west]
 cmd item replace block 1026 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
-cmd item replace block 1034 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
-# Allow dispenser block ticks, but stop before the flying mobs can meet.
+cmd item replace block 1038 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
+# Allow dispenser block ticks and the six-tick initial head update, but stop
+# before the flying mobs can meet. The wider spacing gives them room to settle.
 cmd tick freeze
 await 10 The game is frozen
 cmd setblock 1026 112 1026 minecraft:redstone_block
-cmd setblock 1034 112 1026 minecraft:redstone_block
-cmd tick step 8
+cmd setblock 1038 112 1026 minecraft:redstone_block
+cmd tick step 16
 wait 2
-await-cmd 12 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=12,z=1024,dz=6]
+await-cmd 12 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=14,z=1024,dz=6]
+cmd scoreboard objectives add colony_hp dummy
+cmd scoreboard players set #expected colony_hp 0
+cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}},attributes:[{id:"minecraft:max_health",base:10d}]}] run scoreboard players add #expected colony_hp 10
+cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}},attributes:[{id:"minecraft:max_health",base:20d}]}] run scoreboard players add #expected colony_hp 20
+await-cmd 10 Test passed && execute if score #expected colony_hp matches 20..40
 cmd tick unfreeze
-await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=12,z=1024,dz=6]
-await-cmd 10 Max Health for entity .* is (20|30|40)(\.0+)?$ && attribute @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] minecraft:max_health base get
+await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=14,z=1024,dz=6]
+# The merge animation updates health only after its final tick. Advance a
+# bounded number of ticks before reading the resulting colony attributes.
+cmd tick freeze
+await 10 The game is frozen
+cmd tick step 12
+wait 2
 cmd data merge entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] {PersistenceRequired:1b,Tags:["ferrouslime_colony"]}
 await-cmd 10 Test passed && execute if entity @e[tag=ferrouslime_colony]
-# Each egg can spawn one or two heads. Record the actual merged health, not a fixed seed assumption.
-cmd tag @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:20d}]}] add colony_health_20
-cmd tag @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:30d}]}] add colony_health_30
-cmd tag @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:40d}]}] add colony_health_40
-await-cmd 10 Test passed && execute if entity @e[tag=ferrouslime_colony] unless entity @e[tag=ferrouslime_colony,tag=!colony_health_20,tag=!colony_health_30,tag=!colony_health_40]
+cmd scoreboard players set #merged colony_hp 0
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:20d}]}] run scoreboard players add #merged colony_hp 20
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:30d}]}] run scoreboard players add #merged colony_hp 30
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:40d}]}] run scoreboard players add #merged colony_hp 40
+await-cmd 10 Test passed && execute if score #merged colony_hp = #expected colony_hp
+cmd tick unfreeze
 stop
 
 start
-await-cmd 30 Test passed && execute if entity @e[tag=ferrouslime_colony] unless entity @e[tag=ferrouslime_colony,tag=!colony_health_20,tag=!colony_health_30,tag=!colony_health_40] unless entity @e[tag=colony_health_20,nbt=!{attributes:[{id:"minecraft:max_health",base:20d}]}] unless entity @e[tag=colony_health_30,nbt=!{attributes:[{id:"minecraft:max_health",base:30d}]}] unless entity @e[tag=colony_health_40,nbt=!{attributes:[{id:"minecraft:max_health",base:40d}]}]
+await-cmd 30 Test passed.*Count: 1 && execute if entity @e[tag=ferrouslime_colony]
+cmd scoreboard players set #restored colony_hp 0
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:20d}]}] run scoreboard players add #restored colony_hp 20
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:30d}]}] run scoreboard players add #restored colony_hp 30
+cmd execute if entity @e[tag=ferrouslime_colony,nbt={attributes:[{id:"minecraft:max_health",base:40d}]}] run scoreboard players add #restored colony_hp 40
+await-cmd 10 Test passed && execute if score #restored colony_hp = #expected colony_hp
 cmd kill @e[tag=ferrouslime_colony,limit=1]
 await-cmd 20 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
+cmd tick freeze
+await 10 The game is frozen
+cmd tick step 12
+wait 2
+cmd scoreboard players set #split colony_hp 0
+cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}},attributes:[{id:"minecraft:max_health",base:10d}]}] run scoreboard players add #split colony_hp 10
+cmd execute as @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}},attributes:[{id:"minecraft:max_health",base:20d}]}] run scoreboard players add #split colony_hp 20
+await-cmd 10 Test passed && execute if score #split colony_hp = #expected colony_hp
+await-cmd 10 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
 await-cmd 10 Test passed && execute unless entity @e[type=minecraft:slime,nbt=!{data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
 reject (?i)panicked|failed to load loot table|failed to register
 stop

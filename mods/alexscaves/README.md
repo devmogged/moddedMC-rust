@@ -26,3 +26,5 @@ The original release's spawn eggs use the removed 1.20.1 two-layer vanilla egg t
 py -3 scripts/stage-alexscaves-legacy-assets.py $releaseJar $legacyClientJar cache/alexscaves-legacy.zip --base-pack cache/alexscaves-fixtures.zip
 scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-legacy.zip
 ```
+
+Ferrouslime uses native flying navigation and the slime carrier. `tests/scenarios/alexscaves-ferrouslime.txt` checks dispenser spawning, airborne colony formation, conservation of head-derived maximum health through merge, restart and split, and absence of vanilla slime offspring. `tests/client/alexscaves-ferrouslime-carrier.txt` checks the local release egg model and pickable scaled carrier bounds before and after restart. The actual layered Ferrouslime renderer remains #2148; the carrier check does not establish model or animation parity. `tests/client/alexscaves-discs.txt` checks both records' playback and retained jukebox content after reconnect.
