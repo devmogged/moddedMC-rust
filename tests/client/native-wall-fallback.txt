@@ -1,0 +1,54 @@
+# #2479: run with the Quark, Alex's Caves and Legendary Monsters packages.
+# Run once without the wall source models and once with the pinned release assets.
+# The fallback must bake without unresolved texture variables; the asset-backed
+# run must retain the released joined-wall geometry and directional textures.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -5 150 0 -3 150 0 quark:cobblestone_bricks_wall
+cmd fill -1 150 0 1 150 0 alexscaves:wafer_cookie_wall
+cmd fill 3 150 0 5 150 0 legendary_monsters:enderstone_wall
+cmd fill -1 150 3 1 150 3 alexscaves:cinder_block_wall
+tick 20
+cmd execute if block -4 150 0 quark:cobblestone_bricks_wall[east=low,west=low,up=false] if block 0 150 0 alexscaves:wafer_cookie_wall[east=low,west=low,up=false] if block 4 150 0 legendary_monsters:enderstone_wall[east=low,west=low,up=false]
+expect ^Test passed$
+cmd setblock 0 151 3 minecraft:stone_slab[type=bottom]
+tick 10
+cmd execute if block 0 150 3 alexscaves:cinder_block_wall[east=tall,west=tall,up=false]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,153,-7.5],"yaw":0,"pitch":25}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-4,150,0],"expected":"quark:moddedmc/wall/cobblestone_bricks_wall"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:moddedmc/wall/wafer_cookie_wall"}
+client assert_model {"pos":[4,150,0],"expected":"legendary_monsters:moddedmc/wall/enderstone_wall"}
+client assert_model {"pos":[0,150,3],"expected":"alexscaves:moddedmc/wall/cinder_block_wall"}
+client screenshot {"name":"joined-native-walls","hide_hud":true}
+client camera {"pos":[0.5,152,6.5],"yaw":180,"pitch":24}
+client wait_chunks
+client screenshot {"name":"directional-native-wall","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,153,-7.5],"yaw":0,"pitch":25}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-4,150,0],"expected":"quark:moddedmc/wall/cobblestone_bricks_wall"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:moddedmc/wall/wafer_cookie_wall"}
+client assert_model {"pos":[4,150,0],"expected":"legendary_monsters:moddedmc/wall/enderstone_wall"}
+client assert_model {"pos":[0,150,3],"expected":"alexscaves:moddedmc/wall/cinder_block_wall"}
+client screenshot {"name":"joined-native-walls-restart","hide_hud":true}
+client assert_no_render_errors
+stop

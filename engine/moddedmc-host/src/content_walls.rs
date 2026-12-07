@@ -77,7 +77,13 @@ impl WallSelector {
     }
 }
 
-pub fn arm_model(parent: &str, side: usize, top: u8, tint_index: Option<u8>) -> Value {
+pub fn arm_model(
+    parent: &str,
+    texture: &str,
+    side: usize,
+    top: u8,
+    tint_index: Option<u8>,
+) -> Value {
     // Preorient the boxes so the model's default UVs preserve the multipart model's UV lock.
     let (from, to, inner) = [
         ([5, 0, 0], [11, top, 8], "south"),
@@ -90,7 +96,7 @@ pub fn arm_model(parent: &str, side: usize, top: u8, tint_index: Option<u8>) -> 
         .chain(["up", "down"])
         .filter(|&face| face != inner)
         .map(|face| {
-            let mut model = json!({"texture": "#wall"});
+            let mut model = json!({"texture": texture});
             if let Some(index) = tint_index {
                 model["tintindex"] = json!(index);
             }

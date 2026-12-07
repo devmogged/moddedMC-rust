@@ -1830,6 +1830,8 @@ impl Pack {
         tints: &BTreeMap<u8, ModelTint>,
     ) -> io::Result<String> {
         let post = self.model(post);
+        // The missing-model cube defines #all; ordinary wall posts define #wall.
+        let texture = if post == PLACEHOLDER { "#all" } else { "#wall" };
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
         for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
             // Models with explicit geometry can define separate textures for each wall face.
@@ -1859,6 +1861,7 @@ impl Pack {
                     .unwrap_or_else(|| {
                         content_walls::arm_model(
                             post,
+                            texture,
                             index,
                             top,
                             tints.first_key_value().map(|(&layer, _)| layer),
@@ -4857,6 +4860,47 @@ mod sound_volume_tests {
         );
         assert!(pack.files.contains_key(&sprite));
         assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn wall_arms_resolve_the_placeholder_texture_when_the_post_is_missing() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        pack.fallback_models()?;
+        let post = "missing_wall_test:block/example_wall_post";
+        pack.wall_item(
+            "missing_wall_test",
+            "example_wall",
+            post,
+            &super::BTreeMap::new(),
+        )?;
+        let placeholder: super::Value =
+            serde_json::from_slice(&pack.files["assets/moddedmc/models/block/placeholder.json"])?;
+        for (shape, top) in [("low", 14), ("tall", 16)] {
+            for side in crate::content_walls::SIDES {
+                let model: super::Value = serde_json::from_slice(
+                    &pack.files[&format!(
+                        "assets/missing_wall_test/models/moddedmc/wall/example_wall_{side}_{shape}.json"
+                    )],
+                )?;
+                assert_eq!(model["parent"], super::PLACEHOLDER);
+                assert_eq!(model["elements"][0]["to"][1], top);
+                let faces = model["elements"][0]["faces"]
+                    .as_object()
+                    .ok_or_else(|| std::io::Error::other("generated wall arm has no faces"))?;
+                assert_eq!(faces.len(), 5);
+                for face in faces.values() {
+                    let key = face["texture"]
+                        .as_str()
+                        .and_then(|texture| texture.strip_prefix('#'))
+                        .ok_or_else(|| {
+                            std::io::Error::other("wall face has no texture reference")
+                        })?;
+                    assert_eq!(placeholder["textures"][key], super::PLACEHOLDER);
+                }
+            }
+        }
+        assert!(pack.missing);
         Ok(())
     }
 
