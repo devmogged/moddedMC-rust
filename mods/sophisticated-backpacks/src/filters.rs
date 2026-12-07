@@ -258,6 +258,22 @@ impl VoidMode {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct VoidFluid {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<u8>,
+}
+
+impl VoidFluid {
+    fn valid(&self) -> bool {
+        !self.id.is_empty()
+            && self.id.len() <= 256
+            && self.components.len()
+                <= moddedmc_api::services::carried_storage::MAX_FLUID_COMPONENTS
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Filter {
     pub enabled: bool,
     pub allow: bool,
@@ -280,6 +296,8 @@ pub(super) struct Filter {
     pub void_mode: VoidMode,
     #[serde(default, skip_serializing_if = "is_false")]
     pub void_in_gui: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub void_fluids: Vec<Option<VoidFluid>>,
     #[serde(
         default,
         skip_serializing_if = "super::player_upgrades::Feeding::is_default"
@@ -477,6 +495,7 @@ impl Filter {
             compact_in_gui: false,
             void_mode: VoidMode::Always,
             void_in_gui: false,
+            void_fluids: Vec::new(),
             feeding: Default::default(),
             magnet: Default::default(),
             tool_swapper: Default::default(),
@@ -521,6 +540,7 @@ impl Filter {
                 compact_in_gui: false,
                 void_mode: VoidMode::Always,
                 void_in_gui: false,
+                void_fluids: Vec::new(),
                 feeding: Default::default(),
                 magnet: Default::default(),
                 tool_swapper: Default::default(),
@@ -530,6 +550,8 @@ impl Filter {
         // Configurable filters may have been saved with a larger slot count.
         // Retain the active prefix; excess ghost templates are not physical items.
         if settings.templates.len() > 20
+            || settings.void_fluids.len() > 20
+            || settings.void_fluids.iter().flatten().any(|f| !f.valid())
             || kind == Kind::Alchemy && !settings.alchemy.valid()
             || settings.targets.len() > 20
             || settings.targets.iter().any(|&t| t > 11)
@@ -565,6 +587,7 @@ impl Filter {
             settings.storage = false;
         }
         if kind == Kind::Void {
+            settings.void_fluids.resize(slots, None);
             settings.void_mode = settings.void_mode.allowed(
                 VOID_CONFIG
                     .get()
@@ -572,8 +595,33 @@ impl Filter {
                     .unwrap_or_default()
                     .always_enabled(advanced),
             );
+        } else {
+            settings.void_fluids.clear();
         }
         Some(settings)
+    }
+
+    pub fn set_void_fluid(&mut self, slot: usize, cursor: &[u8]) -> bool {
+        let Some(target) = self.void_fluids.get_mut(slot) else {
+            return false;
+        };
+        let replacement = if cursor.is_empty() {
+            None
+        } else {
+            let Some(resource) = super::tank::filter_resource(cursor) else {
+                return false;
+            };
+            let fluid = VoidFluid {
+                id: resource.id,
+                components: resource.components,
+            };
+            if !fluid.valid() {
+                return false;
+            }
+            Some(fluid)
+        };
+        *target = replacement;
+        true
     }
 
     pub fn write(&self, raw: &[u8]) -> Option<Vec<u8>> {

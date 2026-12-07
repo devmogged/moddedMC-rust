@@ -69,6 +69,23 @@ const MAX_UPGRADES: u8 = tier_config::MAX_UPGRADES;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
+const VOID_FLUID_PAGE: u8 = 200;
+const VOID_FLUID_TOGGLE: u64 = 7400;
+
+fn void_fluid_slot(page: u8) -> Option<usize> {
+    (VOID_FLUID_PAGE..VOID_FLUID_PAGE + MAX_UPGRADES)
+        .contains(&page)
+        .then(|| usize::from(page - VOID_FLUID_PAGE))
+}
+
+fn filter_page_slot(page: u8) -> Option<usize> {
+    (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
+        .contains(&page)
+        .then(|| usize::from(page - FILTER_PAGE))
+        .or_else(|| alchemy::extra_filter_slot(page))
+        .or_else(|| void_fluid_slot(page))
+}
+
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
         || mob_catcher::menu_page(page).is_some()
@@ -76,8 +93,7 @@ fn placed_page_supported(page: u8) -> bool {
         || page == processing::PAGE
         || processing::is_choice_page(page)
         || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
-        || (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
-        || alchemy::extra_filter_slot(page).is_some()
+        || filter_page_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
         || (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page)
         || processing::craft_index(page).is_some()
@@ -1232,10 +1248,7 @@ impl Context {
             .or_else(|| (self.page < UPGRADES).then_some(self.page))
     }
     fn filter_slot(self) -> Option<usize> {
-        (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
-            .contains(&self.page)
-            .then(|| usize::from(self.page - FILTER_PAGE))
-            .or_else(|| alchemy::extra_filter_slot(self.page))
+        filter_page_slot(self.page)
     }
     fn settings_page(self) -> Option<(bool, u8)> {
         if (MEMORY_PAGE..MEMORY_PAGE + UPGRADES).contains(&self.page) {
@@ -1490,6 +1503,54 @@ enum OpenRequest {
 }
 type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+type CapabilityRefresh = HashMap<(usize, i32), Context>;
+static CAPABILITY_REFRESH: LazyLock<Mutex<CapabilityRefresh>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn queue_capability_refresh(world: World<'_>, context: Context) {
+    if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
+        pending.insert((world.id(), context.owner.entity), context);
+    }
+}
+
+fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
+    let contexts = if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
+        let keys: Vec<_> = pending
+            .keys()
+            .filter(|k| k.0 == world.id())
+            .copied()
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| pending.remove(&key))
+            .collect::<Vec<_>>()
+    } else {
+        return;
+    };
+    let Some(&kind) = KIND.get() else { return };
+    for context in contexts {
+        // Never reopen a closed or replaced menu. Run outside STORE_LOCK and
+        // after explicit navigation requests to preserve the native lock order.
+        host.entities
+            .with_entity(world, context.owner.entity, |entity| {
+                if let Some(player) = entity.as_player()
+                    && context.owner.matches(entity)
+                    && active(context)
+                    && host.cursor.get(&player, kind, context.menu).is_some()
+                {
+                    open(
+                        world,
+                        entity,
+                        context.owner,
+                        OpenRequest::From {
+                            context,
+                            destination: Destination::Page(context.page),
+                        },
+                        now,
+                    );
+                }
+            });
+    }
+}
 
 fn tier(id: &str) -> Option<u8> {
     TIERS
@@ -3168,10 +3229,7 @@ fn open(
     let battery_slot = battery::index(page);
     let xp_slot = xp::index(page);
     let pump_slot = pump::index(page);
-    let filter_slot = (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
-        .contains(&page)
-        .then(|| usize::from(page - FILTER_PAGE))
-        .or_else(|| alchemy::extra_filter_slot(page));
+    let filter_slot = filter_page_slot(page);
     let storage_page = if selector {
         page - SELECTOR
     } else if page == processing::PAGE || choice_page || catcher_page.is_some() {
@@ -3380,6 +3438,9 @@ fn open(
         let Some(kind) = filters::kind(raw) else {
             return false;
         };
+        if void_fluid_slot(page).is_some() && kind.0 != filters::Kind::Void {
+            return false;
+        }
         if alchemy::page_start(page) > 0
             && (kind.0 != filters::Kind::Alchemy
                 || alchemy::page_start(page) >= settings.templates.len())
@@ -3442,9 +3503,19 @@ fn open(
                 }
             }
             let slot = filters::menu_slot(*kind, *advanced, settings.templates.len(), index, false);
-            stacks[slot] = template
-                .clone()
-                .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+            stacks[slot] = if void_fluid_slot(page).is_some() {
+                settings.void_fluids[index].as_ref().and_then(|fluid| {
+                    let label = if fluid.components.is_empty() {
+                        fluid.id.clone()
+                    } else {
+                        format!("{} (component-specific)", fluid.id)
+                    };
+                    linked::control_icon("minecraft:water_bucket", &label)
+                })
+            } else {
+                template.clone()
+            }
+            .or_else(|| marker("minecraft:gray_stained_glass_pane"));
             if *kind != filters::Kind::Deposit || !settings.storage {
                 controls.push(Control {
                     slot: slot as u8,
@@ -3540,6 +3611,14 @@ fn open(
             linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
             linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
             linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            VOID_FLUID_TOGGLE => linked::control_icon(
+                icon,
+                if void_fluid_slot(page).is_some() {
+                    "Item filters"
+                } else {
+                    "Fluid filters"
+                },
+            ),
             DISPLAY_ROTATE_LEFT => linked::control_icon(icon, "Rotate display counterclockwise"),
             DISPLAY_ROTATE_RIGHT => linked::control_icon(icon, "Rotate display clockwise"),
             DISPLAY_DEPTH_DOWN => linked::control_icon(icon, "Decrease display depth"),
@@ -3637,6 +3716,7 @@ fn open(
             );
         }
         if *kind == filters::Kind::Void {
+            control(53, VOID_FLUID_TOGGLE, "minecraft:water_bucket");
             control(
                 48,
                 VOID_MODE,
@@ -4285,6 +4365,15 @@ fn open(
             alchemy::page_start(page) / alchemy::PAGE_SLOTS + 1,
             settings.templates.len().div_ceil(alchemy::PAGE_SLOTS)
         )
+    } else if void_fluid_slot(page).is_some() {
+        format!(
+            "Void fluid filters: {}",
+            if filter.as_ref().is_some_and(|(_, f, _)| f.allow) {
+                "Allow"
+            } else {
+                "Block"
+            }
+        )
     } else if let Some((raw, settings, _)) = &filter {
         format!(
             "{}: {} / {:?}",
@@ -4861,6 +4950,20 @@ fn action(event: Action<'_>) {
                     destination: Destination::Page(UPGRADES),
                 },
             );
+        } else if event.tag == VOID_FLUID_TOGGLE {
+            let page = if void_fluid_slot(ctx.page).is_some() {
+                FILTER_PAGE
+            } else {
+                VOID_FLUID_PAGE
+            };
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(page + slot as u8),
+                },
+            );
         } else if matches!(event.tag, alchemy::PREVIOUS | alchemy::NEXT) {
             let start = alchemy::page_start(ctx.page);
             let next = if event.tag == alchemy::PREVIOUS {
@@ -5357,6 +5460,18 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     use filters::{Direction, Kind, Primary};
     match event.tag {
+        tag if kind == Kind::Void
+            && void_fluid_slot(ctx.page).is_some()
+            && (GHOST..FILTER_MODE).contains(&tag) =>
+        {
+            if !cursor
+                .as_deref()
+                .is_some_and(|cursor| filter.set_void_fluid((tag - GHOST) as usize, cursor))
+            {
+                event.player.action_bar("Select a fluid container.");
+                return;
+            }
+        }
         tag if kind == Kind::Alchemy => {
             let changed = if (GHOST..FILTER_MODE).contains(&tag) {
                 cursor.as_deref().is_some_and(|cursor| {
@@ -6356,6 +6471,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                 open(world, e, owner, request, now)
             });
         }
+        refresh_capability_views(world, host, now);
         alchemy::finish_due(world, now);
         nerfs::tick(world, host, now);
         if now.is_multiple_of(5) {
