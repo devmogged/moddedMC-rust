@@ -4109,20 +4109,34 @@ impl Pack {
     }
 
     fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
+        // Deflating ~100k entries is CPU bound. Contiguous slices are compressed into separate
+        // archives in parallel, then merged in order without recompressing.
+        let files: Vec<_> = self.files.iter().collect();
+        let chunk = files.len().div_ceil(rayon::current_num_threads()).max(1);
+        let parts = files
+            .par_chunks(chunk)
+            .map(|files| -> io::Result<Vec<u8>> {
+                let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
+                let options = SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated);
+                for (name, bytes) in files {
+                    let options = if std::path::Path::new(name)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("ogg"))
+                    {
+                        options.compression_method(zip::CompressionMethod::Stored)
+                    } else {
+                        options
+                    };
+                    zip.start_file(*name, options)?;
+                    zip.write_all(bytes)?;
+                }
+                Ok(zip.finish()?.into_inner())
+            })
+            .collect::<io::Result<Vec<_>>>()?;
         let mut zip = ZipWriter::new(writer);
-        let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-        for (name, bytes) in &self.files {
-            let options = if std::path::Path::new(name)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("ogg"))
-            {
-                options.compression_method(zip::CompressionMethod::Stored)
-            } else {
-                options
-            };
-            zip.start_file(name, options)?;
-            zip.write_all(bytes)?;
+        for part in parts {
+            zip.merge_archive(ZipArchive::new(io::Cursor::new(part))?)?;
         }
         Ok(zip.finish()?)
     }
