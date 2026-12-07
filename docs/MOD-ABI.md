@@ -4881,7 +4881,8 @@ claims, a failed write, keepInventory and saved data after a restart.
 
 `native_screen::Screens::show_textured` accepts a namespaced resource-pack PNG
 and up to eight unscaled atlas regions. Each region must fit both the atlas
-and the managed layout. The companion uses the same inventory slots, control
+and the managed layout. The descriptor also sets the vertical position of
+the status line. The companion uses the same inventory slots, control
 policy and session token with plain rendering when the PNG is unavailable.
 `local_client_assets.json` can name PNGs from an authorized release jar so
 the server can offer the art without storing it in the source repository.

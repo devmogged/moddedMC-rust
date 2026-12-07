@@ -438,3 +438,5 @@ Creative destruction and replacements that request no loot produce no drops.
 ### Managed station screens
 
 With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.
+
+The Auto Trader and utility banks offer their release layouts through the ordinary resource pack. The layout includes the live offer preview, exhausted-offer overlay and arrow buttons. The villager inventory viewer uses the release inventory layout. Texture files are resolved from the authorized local 1.1.49+26.3 JAR; optional layout titles retain the normal inventory title when the art is absent. The managed callbacks remain the authority for inputs, take-only results and offer selection.

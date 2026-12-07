@@ -3250,11 +3250,10 @@ fn open_viewer(
         &player,
         menu_kind,
         view,
-        if cfg!(feature = "original-screen-art") {
-            "moddedmc:screen/easy_villagers:inventory_viewer"
-        } else {
-            "Villager Inventory"
-        },
+        &moddedmc_api::inventory_menu::layout_title(
+            "easy_villagers:inventory_viewer",
+            "Villager Inventory",
+        ),
         ManagedSlots {
             world: ctx.world,
             access: &access,

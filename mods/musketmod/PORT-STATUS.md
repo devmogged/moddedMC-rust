@@ -69,4 +69,4 @@ The headless musket scenarios cover reload, firing, native mob guns and projecti
 
 ### Scoped camera
 
-Hold the rebindable Aim through scope key (default Z) with a loaded scoped musket in the main hand to apply the configured zoom. Releasing the key clears the lease. The companion applies the lease only in first person. This port uses a separate aim key and still needs the release's combined use/attack gesture, recoil and item posing. Check the lease by switching weapons, opening a screen and changing perspectives.
+The rebindable Aim through scope key (default Z) remains available for the server's scoped-camera lease. The companion also implements the release's hold-Use and press-Attack gesture, first-person FOV and recoil. Check the lease by switching weapons, opening a screen and changing perspectives; review the remaining item poses and visual acceptance against the release.

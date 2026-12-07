@@ -2,6 +2,7 @@
   "textures": [
     "textures/gui/container/arrow_button.png",
     "textures/gui/container/auto_trader.png",
+    "textures/gui/container/auto_trader_arrows.png",
     "textures/gui/container/input_output.png",
     "textures/gui/container/output.png",
     "textures/gui/container/villager_inventory.png"
