@@ -602,12 +602,31 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `37095B893419DA91ECA497FC560ED821C0B9DB3CBBB81D73AC9B36E2114EAB06`.
   Initial real-client lamp scenario passed 59/59; inspected screenshots
   confirm both lamps off/on/on after restart/off after extraction.
-  Extended model-presence checks and requester lamp fixture were blocked
-  by the occupied graphical slot before execution. Packager moving parts
-  and inconsistent Frogport lighting remain visual gaps.
-  Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory identity and graphical comparator acceptance.
-  Shop checkout is implemented below.
+  The requester comparator fixture subsequently passed 76/76 on candidate
+  `18ae139738`, Create archive SHA-256
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server SHA-256 `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Report: `cache/70-current-requester-comparator-client-v1/9a111988451a50df8b94afccb665c72c/run-000001a250f22b79-551084a690084607827dffa4d9a07a5f/report.json`.
+  Four inspected captures show the comparator, dust and lamp off on shortage,
+  lit after success and restart, and off when input is removed. Both packages
+  are visible after success and restart. Extended model-presence checks remain
+  pending; this does not establish full release rendering parity.
+  Remaining work: released GUI visuals, generic shared inventory identity,
+  and extended graphical comparator model-presence checks. Seated keeper
+  interaction has the separate acceptance evidence above.
+  The shopping-list hotbar fixture passed 67/67 with persisted player data on
+  candidate `18ae139738` (same archive/server hashes as the requester fixture
+  above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
+  Exact single-list reuse, quantity three, two emeralds and eight source
+  diamonds survived restart; both captures show the added-to-list action bar
+  and correct hotbar items. The real-client checkout fixture also passes
+  88/88 on the same frozen candidate, including insufficient payment, stale
+  stock, exact payment from two slots (five custom emeralds untouched), a
+  two-diamond Depot package, six diamonds retained, and restart-safe payment
+  collection. All four screenshots show the corresponding action-bar messages,
+  retained inventory and dispatched package. Report:
+  `cache/70-current-shop-checkout-client-v1/a9033aad67ae20646d078324ff8ce9c6/run-000001a2510985a1-33af021f0a0f4f4290f9e7f37036e5d6/report.json`.
+  The full released shop UI remains open.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
@@ -629,6 +648,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `DDA669AB8AFADA902A259FEFC5F6374D1CBC7F56AE1A44CB8AF350EB790DBEB9`
   with cached server `18db4d6bd2b4` (`run/70-observation-rebased-retain-link-v7/scenario.log`).
   The rebased root workspace gate passed, including the observer lifecycle unit test.
+  The real-client stock-baselines fixture passes 82/82 on Create archive
+  `743DBEA33AE29990213E8FF49B9BFEE4CBD34AD6FB99D700727E931BD046AD7E`
+  and server `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  It verifies the promised count survives restart and stock insertion while
+  the observer is absent, the next live arrival clears it, and the centered
+  diamond filter resolves with exterior skylight before and after restart.
+  All three screenshots inspected: visible packages, turquoise promised
+  paths before restart and green satisfied paths in the subsequent captures.
+  Report: `cache/70-stock-baselines-aligned-client-v3/537815b22dd5f1b95d2d5aecb52d93d6/run-000001a251558028-898b43d5e4e7402d8f5f8b2be061e2e9/report.json`.
 - Factory panel lifecycle and restocking: survival tuning/placement into individual
   slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
   The editor scenario consumes three tuned items, retains both connection ends on

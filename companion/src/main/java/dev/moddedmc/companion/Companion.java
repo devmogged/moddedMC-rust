@@ -59,6 +59,7 @@ public final class Companion implements ClientModInitializer {
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
+        private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
@@ -229,6 +230,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.logicalShapes.get(id);
     }
 
+    static Map<Integer, BlockState> hiddenCarriers() {
+        var current = session;
+        return current == null ? Map.of() : current.hiddenCarriers;
+    }
+
     public static SpriteId chestMaterial(ClientLevel level, BlockPos pos, ChestType type) {
         var current = session;
         if (current == null || current.chestMaterials.isEmpty()) return null;
@@ -361,7 +367,9 @@ public final class Companion implements ClientModInitializer {
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
         current.displayVisibility = DisplayVisibility.load(local);
-        current.logicalShapes = LogicalBlockShapes.load(local);
+        var logical = LogicalBlockShapes.load(local);
+        current.logicalShapes = logical.shapes();
+        current.hiddenCarriers = logical.hiddenCarriers();
         current.chestMaterials = ChestMaterials.load(local);
         current.furnaceAnimations = FurnaceAnimations.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);

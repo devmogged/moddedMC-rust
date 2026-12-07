@@ -616,8 +616,13 @@ public final class Testkit implements FabricClientGameTest {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
-                var display = RenderProbes.displayModel(mc, pos, expected);
-                if (display != null) return display;
+                boolean edges = bool(a, "display_edges", false);
+                var display = RenderProbes.displayModel(mc, pos, expected, edges);
+                if (display != null) {
+                    if (edges && !display.has("display_edges")) throw blocked("UNSUPPORTED", "Fixed display geometry unavailable");
+                    return display;
+                }
+                if (edges) throw fail("ASSERTION", "Expected fixed item display " + expected);
             }
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();
@@ -651,6 +656,18 @@ public final class Testkit implements FabricClientGameTest {
             }
             var result = Wire.object("block", block, "models", identities, "particle_sprite", particle,
                 "quad_sprites", sprites, "quads", quads, "missing", false);
+            if (bool(a, "terrain_quads", false)) {
+                // Observe emitted terrain quads, including companion suppression,
+                // instead of merely inspecting the carrier's baked model.
+                int[] emitted = {0};
+                new net.minecraft.client.renderer.block.ModelBlockRenderer(true, true, mc.getBlockColors())
+                    .tesselateBlock((x, y, z, quad, instance) -> emitted[0]++,
+                        0, 0, 0, mc.level, pos, state, model, state.getSeed(pos));
+                result.addProperty("terrain_visible", emitted[0] != 0);
+                result.addProperty("terrain_quads", emitted[0]);
+                result.addProperty("waterlogged", !state.getFluidState().isEmpty());
+                result.addProperty("has_collision", !state.getCollisionShape(mc.level, pos).isEmpty());
+            }
             if (bool(a, "lighting", false)) {
                 // Probe the same tessellator as the terrain renderer, including
                 // its sampled light coordinates rather than just block emission.
