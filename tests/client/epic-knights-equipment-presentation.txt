@@ -26,6 +26,7 @@ client screenshot {"name":"heater-shield-offhand-block"}
 client-step 3 use {"phase":"release"}
 cmd item replace entity TestClient weapon.offhand with minecraft:air
 cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_ranseur
+client-step 40 wait_ticks {"ticks":40}
 client-step 12 use {"phase":"hold","ticks":8}
 client screenshot {"name":"ranseur-parry"}
 client-step 3 use {"phase":"release"}
@@ -39,4 +40,5 @@ cmd item replace entity @e[tag=barding,limit=1] armor.body with magistuarmory:ba
 client-step 12 wait_ticks {"ticks":12}
 client screenshot {"name":"worn-decorations-surcoat-and-caparison"}
 client assert_no_render_errors
+client disconnect
 stop

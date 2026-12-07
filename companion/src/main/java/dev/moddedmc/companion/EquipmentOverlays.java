@@ -43,7 +43,7 @@ public final class EquipmentOverlays {
 
     private record Decoration(List<Part> parts, Identifier texture, Identifier overlay) {}
     private record Garment(List<Part> parts, LayeredModel.Surfaces surfaces) {}
-    private record HorseGarment(ModelPart geometry, LayeredModel.Surfaces surfaces) {}
+    private record HorseGarment(HorseModel model, LayeredModel.Surfaces surfaces) {}
     private record Part(String name, ModelPart geometry) {}
     private record Catalog(String decorationKey, Map<String, Decoration> decorations,
                            Garment humanoid, HorseGarment horse, Map<Identifier, HumanoidModel<?>> armor,
@@ -116,14 +116,8 @@ public final class EquipmentOverlays {
         return new Catalog(key, Map.copyOf(decorations),
                 humanoid == null ? null : new Garment(parts(meshes.getAsJsonObject(humanoid.get("mesh").getAsString())),
                         LayeredModel.Surfaces.read(humanoid)),
-                horse == null ? null : new HorseGarment(neutralBody(meshes.getAsJsonObject(horse.get("mesh").getAsString())),
+                horse == null ? null : new HorseGarment(new HorseModel(LayeredModel.bake(meshes.getAsJsonObject(horse.get("mesh").getAsString()))),
                         LayeredModel.Surfaces.read(horse)), Map.copyOf(armor), Set.copyOf(modelBlockingPose), Map.copyOf(rangedDrawTicks));
-    }
-
-    private static ModelPart neutralBody(JsonObject mesh) {
-        var body = LayeredModel.bake(mesh).getChild("body");
-        body.loadPose(PartPose.ZERO);
-        return body;
     }
 
     public static boolean hasBlockingPose(ItemStack stack) {
@@ -307,18 +301,16 @@ public final class EquipmentOverlays {
         }
     }
 
-    public static void horse(HorseModel source, HorseRenderState state, PoseStack pose, SubmitNodeCollector collector) {
+    public static void horse(HorseRenderState state, PoseStack pose, SubmitNodeCollector collector) {
         if (catalogs.isEmpty() || !hasHeraldry(state.bodyArmorItem)) return;
         for (var catalog : catalogs) {
             var garment = catalog.horse();
             if (garment == null) continue;
-            source.setupAnim(state);
-            pose.pushPose();
-            source.root().translateAndRotate(pose);
-            source.root().getChild("body").translateAndRotate(pose);
-            garment.surfaces().submit(garment.geometry(), true, state.bodyArmorItem, pose, collector,
+            // The garment owns its equine model and pose; the carrier's baked
+            // scale and body transform would distort the exported geometry.
+            garment.model().setupAnim(state);
+            garment.surfaces().submit(garment.model().root().getChild("body"), true, state.bodyArmorItem, pose, collector,
                     state.lightCoords, OverlayTexture.NO_OVERLAY);
-            pose.popPose();
         }
     }
 }

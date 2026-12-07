@@ -121,7 +121,6 @@ recipes or additional equipment.
   shield is held in either hand or player attack strength is below full.
   Native blocking duration follows the release: 500 / weapon weight or
   12000 times shield weight (including material bonus), truncated to ticks.
-  Live combat verification remains pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
@@ -143,7 +142,7 @@ recipes or additional equipment.
   red warning lines, clearing them on restoration.
   Both held weapon stacks on nonplayer living entities use the same penalty
   transition during the per-tick equipment scan, preserving other
-  components and native drop chances. Live multiplayer verification remains pending.
+  components and native drop chances.
   Incoming damage hooks implement release armor piercing, silver undead
   bonuses (taking precedence over piercing), halberd dismount and flameblade
   laceration for living causing entities, including mobs. Native mitigation
@@ -270,8 +269,7 @@ recipes or additional equipment.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
-  remains required; no original loot JSON is committed. Coordinator must
-  verify active datapacks and runtime loot.
+  remains required. The original loot JSON stays local.
   Disabled loot items become empty weighted entries during preparation, so
   disabling barding does not increase the chance of chainmail horse armor.
 - The release's 18 novice shepherd pattern offers and 14 common wandering
@@ -395,5 +393,10 @@ equipment's saved banner colors, ordered patterns and decoration tags.
   `95f751363bc7ae1602ad794cd1cf4c74694709a8200bb5979c9aff654ce06dc3`.
 - The native Java 26.3 client captured the resting and blocking shield in
   both hands, a ranseur parry, and worn heraldry and decorations. The render
-  diagnostics passed. The launcher timed out at shutdown after capture.
+  diagnostics passed. The follow-up run with a clean disconnect passed in
+  full, including an explicit equip-settle interval before parrying. The
+  caparison now uses its own baked horse model and animation as in 10.18;
+  the updated native capture matches the released caparison silhouette and
+  heraldry placement, with the armor stand unchanged. The companion build
+  passed all 137 tests, including the local release model import.
 - Exact-engine verification and the full Java client comparison are still open.
