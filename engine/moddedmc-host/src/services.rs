@@ -33,7 +33,9 @@ fn valid_service_name(name: &str, owner: &str) -> bool {
     let Some((namespace, path)) = name.split_once(':') else {
         return false;
     };
-    namespace == owner
+    // The Small Ships service ABI uses the mod's registry namespace.
+    let namespace_owner = if namespace == "smallships" { "small-ships" } else { namespace };
+    namespace_owner == owner
         && !path.is_empty()
         && path.len() <= 128
         && path
@@ -114,5 +116,7 @@ mod tests {
         assert!(!valid_service_name("create:UPPER", "create"));
         assert!(!valid_service_name("create:", "create"));
         assert!(!valid_service_name("create:bad space", "create"));
+        assert!(valid_service_name("smallships:operator", "small-ships"));
+        assert!(!valid_service_name("smallships:operator", "smallships"));
     }
 }
