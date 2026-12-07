@@ -275,8 +275,10 @@ recipes or additional equipment.
 - The release's 18 novice shepherd pattern offers and 14 common wandering
   trader decoration offers are appended through native merchant pools, with
   release emerald prices, use limits, experience and reputation discount.
-  Native offer sampling and existing saved offers are preserved; live merchant
-  verification remains pending.
+  Native offer sampling and existing saved offers are preserved. The
+  deterministic merchant scenario exposes both pools, verifies representative
+  release prices and limits alongside a vanilla control, and checks saved
+  offers after a server restart.
 - New zombies and skeletons in the Overworld, piglin brutes, zombified
   piglins and wither skeletons receive the release's default equipment pools
   on Hard difficulty. Each slot rolls separately, with half chance for
@@ -407,5 +409,11 @@ equipment's saved banner colors, ordered patterns and decoration tags.
   interval and matched the ranseur pose and caparison. The release diagnostics
   reported six pre-existing missing sprite/texture references unrelated to
   those captures; native diagnostics and shutdown passed (39/39 steps).
+- The native lance presentation passed 18/18 steps, including the held model
+  context, lowered and raised captures, the persisted raise flag after use,
+  render diagnostics and clean shutdown.
+- The diagnostic server passed `epic-knights-merchant-offers`, including
+  shepherd patterns, the three tested wandering trader decoration prices,
+  vanilla control offers and offer persistence after restart.
 - Exact-engine verification and the remaining gameplay acceptance checks are
   still open.
