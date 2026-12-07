@@ -2560,7 +2560,7 @@ impl Interaction {
         })
     }
 
-    /// Register one callback for bone meal applied to vanilla blocks. True handles the
+    /// Register a bone meal callback for vanilla blocks and this mod's own content. True handles the
     /// application; the server consumes one item and emits the normal growth feedback.
     /// The actor is absent for dispensers (and when the entities interface is unavailable).
     pub fn on_bonemeal(

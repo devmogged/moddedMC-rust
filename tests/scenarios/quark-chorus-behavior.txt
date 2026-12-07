@@ -1,0 +1,45 @@
+# Two independent beds make each teleport destination valid without fixing its random coordinates.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 128 128 159 143
+await-cmd 30 ^Test passed$ && execute if loaded 135 150 135 if loaded 152 150 135
+cmd fill 129 149 129 141 149 141 minecraft:end_stone
+cmd fill 129 150 129 141 161 141 minecraft:air
+cmd fill 146 149 129 158 149 141 minecraft:end_stone
+cmd fill 146 150 129 158 161 141 minecraft:air
+cmd setblock 135 150 135 quark:chorus_weeds
+cmd setblock 152 150 135 quark:chorus_twist
+cmd setblock 135 151 135 minecraft:water
+await-cmd 8 ^Test passed$ && execute if block 135 150 135 minecraft:air
+cmd setblock 135 151 135 minecraft:air
+cmd clone 129 150 129 141 150 141 129 165 129 filtered quark:chorus_weeds
+await 8 Successfully cloned 1 block\(s\)
+
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 152.5 150 132.5 0 12
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 2
+wait 0.5
+bot hotbar 0
+bot use 152 150 135 north
+await-cmd 8 Found 1 matching item && clear tester minecraft:bone_meal 0
+cmd clone 146 150 129 158 150 141 146 165 129 filtered quark:chorus_twist
+await 8 Successfully cloned [2-6] block\(s\)
+bot quit
+stop
+
+start
+expect moddedmc: loaded quark
+await-cmd 30 ^Test passed$ && execute if loaded 135 150 135 if loaded 152 150 135 if block 135 150 135 minecraft:air
+cmd fill 129 165 129 158 165 141 minecraft:air
+cmd clone 129 150 129 141 150 141 129 165 129 filtered quark:chorus_weeds
+await 8 Successfully cloned 1 block\(s\)
+cmd clone 146 150 129 158 150 141 146 165 129 filtered quark:chorus_twist
+await 8 Successfully cloned [2-6] block\(s\)
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -17,6 +17,7 @@ mod bookshelves;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
+mod chorus_behavior;
 mod chorus_generation;
 mod chute;
 mod compressed_properties;
@@ -421,6 +422,7 @@ impl Mod for Quark {
         wooden_posts::require(content)?;
         foliage::require(content)?;
         ancient_sapling_loot::require()?;
+        chorus_behavior::require(content)?;
         chorus_generation::require()?;
         wood_signs::require(content)?;
         cut_vine::require(content)?;
@@ -494,6 +496,7 @@ impl Mod for Quark {
         redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
+        chorus_behavior::register(content, registry)?;
         chorus_generation::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
