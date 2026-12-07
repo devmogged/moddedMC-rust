@@ -616,7 +616,7 @@ pub(crate) fn open_ground(
     let (Some(menus), Some(menu)) = (MENUS.get(), MENU.get()) else {
         return false;
     };
-    menus.open(
+    let opened = menus.open(
         player,
         *menu,
         actor.id() as u64,
@@ -632,7 +632,54 @@ pub(crate) fn open_ground(
             stacks[0] = crate::ground_cannon::inventory(actor);
             Some(stacks)
         },
-    )
+    );
+    notify_open(opened, || {
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+
+        let Some(screens) = SCREENS.get() else {
+            return;
+        };
+        let slots: Vec<_> = crate::ground_cannon::SLOTS
+            .iter()
+            .enumerate()
+            .map(|(index, access)| Slot {
+                index: index as u8,
+                role: if access.insert {
+                    Role::Storage
+                } else {
+                    Role::Display
+                },
+                x: 8 + (index % 3) as u16 * 18,
+                y: 17 + (index / 3) as u16 * 18,
+            })
+            .collect();
+        screens.show_textured(
+            player,
+            *menu,
+            actor.id() as u64,
+            Layout {
+                width: 176,
+                height: 166,
+                inventory: [8, 84, 142],
+                slots: &slots,
+            },
+            State::default(),
+            Texture {
+                resource: "smallships:textures/gui/cannon_inventory.png",
+                width: 256,
+                height: 256,
+                status_y: 72,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 176,
+                    height: 166,
+                }],
+            },
+        );
+    })
 }
 
 fn valid(view: Validity<'_>) -> bool {

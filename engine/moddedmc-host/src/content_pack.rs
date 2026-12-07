@@ -3864,6 +3864,7 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
                 .collect::<Vec<_>>()
         },
     );
+    let hyphenated = namespace.replace('_', "-");
     for directory in directories {
         let mut jars: Vec<_> = fs::read_dir(directory)
             .into_iter()
@@ -3874,11 +3875,12 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
                 path.file_name()
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| {
-                        name.starts_with(namespace)
-                            && name.as_bytes().get(namespace.len()) == Some(&b'-')
-                            && path
-                                .extension()
-                                .is_some_and(|ext| ext.eq_ignore_ascii_case("jar"))
+                        [namespace, hyphenated.as_str()].into_iter().any(|prefix| {
+                            name.starts_with(prefix)
+                                && name.as_bytes().get(prefix.len()) == Some(&b'-')
+                        }) && path
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("jar"))
                     })
             })
             .collect();
