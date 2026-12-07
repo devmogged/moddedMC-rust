@@ -5520,6 +5520,15 @@ pub struct ItemCustodyAuditV1 {
     pub clear: unsafe extern "C" fn(WorldRef, *mut c_void, ItemCustodyConflictFn) -> bool,
 }
 
+/// Includes foreign save-global archives in the physical custody audit.
+#[repr(C)]
+pub struct ItemCustodyAuditV2 {
+    pub base: ItemCustodyAuditV1,
+    /// Exclude the caller's own archive key, whose references it audits itself.
+    pub clear_external:
+        unsafe extern "C" fn(WorldRef, u64, *mut c_void, ItemCustodyConflictFn) -> bool,
+}
+
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
 
 pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transaction";

@@ -304,6 +304,18 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 ## Outstanding acceptance
 
+Worktree batch 4: tool registry mappings now load release and datapack rules
+and use native effective component, tag, container and entity predicates.
+The release-art packer stages the pinned JAR and converts its custom
+backpack loader to vanilla cuboid item models with two tint channels.
+SDK/backpack strict Clippy and all 317 backpack tests passed for this slice;
+host compilation and actual client rendering are still pending.
+Recovery now requests the v2 foreign archive custody audit, covering
+canonical saved stacks inside NBT byte arrays and JSON numeric arrays,
+including live custom block data and player container contents. Unknown
+top-level archive formats reject recovery. Host audit and restart scenarios
+still need to be run; custom binary encodings may require an explicit provider.
+
 1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Server scenarios reject a carrier in a chest, on the ground, or in a dormant Overworld chest while the player is in the Nether. Removing the ground carrier allows reissue with contents intact after restart. Forced recovery and custody inside opaque foreign storage remain open.
 2. Open carried and placed magnet views collected finite-delay drops and preserved the never-pickup control. The placed view reopened with the same six diamonds after restart. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.
 3. Survival repair rejects the level shortfall, settles a cursor take, consumes one material and one level, and keeps the repaired item after restart. The Fabric client renamed an item and shift-clicked it to the player. Verify the backpack-first route, blocked destination, creative levels and crash replay.

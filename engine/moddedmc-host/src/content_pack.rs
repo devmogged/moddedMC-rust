@@ -332,13 +332,17 @@ fn visit_item_definition<'a>(
                 }
                 for tint in tints {
                     let tint = tint.as_object()?;
-                    if tint.get("default")?.as_i64().is_none_or(|n| i32::try_from(n).is_err()) {
+                    if tint
+                        .get("default")?
+                        .as_i64()
+                        .is_none_or(|n| i32::try_from(n).is_err())
+                    {
                         return None;
                     }
                     match tint.get("type")?.as_str()? {
                         "minecraft:dye" if tint.len() == 2 => {}
-                        "minecraft:custom_model_data" if tint.len() == 3
-                            && tint.get("index")?.as_u64()? < 64 => {}
+                        "minecraft:custom_model_data"
+                            if tint.len() == 3 && tint.get("index")?.as_u64()? < 64 => {}
                         _ => return None,
                     }
                 }

@@ -1560,13 +1560,21 @@ unsafe extern "C" fn match_components(a: Str, b: Str, components: bool, damage: 
 }
 
 unsafe extern "C" fn components_empty(raw: Str) -> i32 {
-    let Some(stack) = read_stack(raw) else { return -1 };
+    let Some(stack) = read_stack(raw) else {
+        return -1;
+    };
     if stack.is_empty() {
         return -1;
     }
-    i32::from(stack.item.components.iter().map(|(id, _)| *id)
-        .chain(stack.patch.iter().map(|(id, _)| *id))
-        .all(|id| stack.get_data_component_by_id(id).is_none()))
+    i32::from(
+        stack
+            .item
+            .components
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(stack.patch.iter().map(|(id, _)| *id))
+            .all(|id| stack.get_data_component_by_id(id).is_none()),
+    )
 }
 
 unsafe extern "C" fn in_tag(stack: Str, tag: Str) -> i32 {
