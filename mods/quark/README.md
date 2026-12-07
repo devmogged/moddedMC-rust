@@ -1362,5 +1362,28 @@ including observed playback of the three release named sounds, one occurrence
 each, and no render errors. Report SHA-256:
 `54ACB0888CBDEE3B73D601A1FA74B9F2C4AD1A7025482EA283381868C0129C33`.
 
-Contributor-only hat eligibility (#2474) remains open. Other Oddities modules
-and compatibility remain tracked in #2092.
+Contributor hats use the authoritative profile and the server's
+`config/quark/contributors.properties` snapshot, read at registration and on
+login. Positive tiers permit only the head slot. Missing/zero/negative tiers
+do not permit equipment; the potato remains usable as a normal block item.
+Automatic refresh of the release's official HTTPS contributor list remains
+open in #2474; the local snapshot is the deterministic offline path.
+
+The two-profile survival scenario passed on source `7c73634db2` / engine
+`090361a78`: refused air-use, number-key swap and shift-click for the zero-tier
+player, preserved both marked potatoes, equipped one of two potatoes for the
+positive-tier player, and retained its exact component across restart. The
+isolated Java 26.3 positive-tier scenario passed 41/41 steps, including the
+named Bob head model and blue glint; the screenshot shows the potato above
+the player's head with the remaining potato in hand. The denied-profile
+scenario passed 27/27 steps, including client prediction correction.
+
+| Hat acceptance artifact | SHA-256 |
+| --- | --- |
+| Server | `BB48043AEB94B64A63FF6E7005FF1C72FC079BD9269FF66A73B4DB0197C772FD` |
+| Quark MMC | `0794C814EB1B6EFD94514BC46A3D89A3BB57651019B2CBE84C6370F8852E3498` |
+| Two-profile survival log | `72F02F696114C24785A81B8A2CBF44C10B7E18BDE66D99D7954FA4B6FCF1ACD9` |
+| Eligible client report | `4917493943E3A93B78D5335C4FE465C63AE21ABBD2162BCA86FA52037C3B0A17` |
+| Denied client report | `FB88692E900FBC84FD3AB4D01564067FB0F8A6905CF758319EF07635D15A1531` |
+
+Other Oddities modules and compatibility remain tracked in #2092.
