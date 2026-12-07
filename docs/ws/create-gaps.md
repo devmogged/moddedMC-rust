@@ -628,8 +628,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
   Exact single-list reuse, quantity three, two emeralds and eight source
   diamonds survived restart; both captures show the added-to-list action bar
-  and correct hotbar items. Released checkout and full shop UI remain open.
-  Shop checkout is implemented below.
+  and correct hotbar items. The real-client checkout fixture now also passes
+  88/88 on the same frozen candidate, including insufficient payment, stale
+  stock, exact payment from two slots (five custom emeralds untouched), a
+  two-diamond Depot package, six diamonds retained, and restart-safe payment
+  collection. All four screenshots show the corresponding action-bar messages,
+  retained inventory and dispatched package. Report:
+  `cache/70-current-shop-checkout-client-v1/a9033aad67ae20646d078324ff8ce9c6/run-000001a2510985a1-33af021f0a0f4f4290f9e7f37036e5d6/report.json`.
+  The full released shop UI remains open.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
@@ -776,8 +782,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   A fixed-camera real-client pulse capture is defined in
   `tests/client/create-logistics-factory-pulse.txt`; the revised capture checks
-  reciprocal paths, both pulse colors and decay. The latest attempt was blocked
-  by the occupied graphical client slot; no client appearance pass is claimed.
+  reciprocal paths, both pulse colors and decay. The retried real-client run
+  passes 44/44 on frozen candidate `18ae139738` (archive and server hashes above).
+  All three screenshots were inspected: the initial capture precedes model
+  delivery, and subsequent panels are dark, with blue paths rather than a
+  clearly visible peak pulse. Report:
+  `cache/70-current-factory-pulse-client-v2/1f1430ea852efbbef787f7c0ca48783b/run-000001a251052def-536c9c8a133247f390ceb49e6b03b1aa/report.json`.
+  The panel and bulb now request exterior world light; the strengthened client
+  fixture checks extracted light and model presence before capture. Its rebuilt
+  artifact has not yet been validated.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network

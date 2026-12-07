@@ -607,9 +607,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   and now asserts reciprocal links and the exact peak colors before capture.
   All eight animated directional models and the animated PNG are present in
   the generated pack; block PNG animation metadata is still missing (#1383).
-  Fresh/restart bot checks pass with exact tick stepping; the latest graphical
-  attempt was blocked by the occupied client slot, so no visual appearance pass
-  is claimed.
+  Fresh/restart bot checks pass with exact tick stepping. The real-client retry
+  passes 44/44 on candidate `18ae139738`, but the three inspected screenshots
+  show late model delivery, dark panel bodies and blue rather than clearly
+  pulsing paths. Exterior lighting is now requested for panel bodies and bulbs;
+  the stricter fixture requires model presence and daylight before capture.
+  Rebuilt visual verification remains pending.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
@@ -650,8 +653,13 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
   package, and consume the list. Restart, then collect the payment from the
-  ticker. The bot scenario verifies these server-side actions; actual keeper
-  entity interaction and release-style checkout feedback still need checking.
+  ticker. The [real-client checkout fixture](../tests/client/create-logistics-shop-checkout.txt)
+  passes 88/88 on candidate `18ae139738`, with ordinary ticker and Blaze Burner
+  interactions, failed payment and stale stock, exact split-stack payment,
+  single addressed dispatch and restart-safe payment collection. All four
+  inspected screenshots show the appropriate action-bar feedback, with the
+  package visible on success and after restart. Seated keeper entity interaction
+  and the released full GUI remain open.
 - **[review]** Feed a ticker's payment register through a hopper and a chute; restart,
   extract both inventories and confirm exact quantities. Feed a Packager
   through a chute and verify unpacking. A Postbox must retain outbound
