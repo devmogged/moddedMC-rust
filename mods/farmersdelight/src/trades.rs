@@ -12,6 +12,17 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let settings = &crate::config::get().settings;
+    if settings.enable_farmer_fd_trades {
+        register_farmers(registry)?;
+    }
+    if settings.enable_wandering_trader_fd_trades {
+        register_wanderers(registry)?;
+    }
+    Ok(())
+}
+
+fn register_farmers(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let farmers = villager_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (crop, count, level, xp) in [
         ("farmersdelight:onion", 26, 1, 2),
@@ -35,6 +46,10 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
     }
 
+    Ok(())
+}
+
+fn register_wanderers(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let wanderers =
         wandering_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for plant in [

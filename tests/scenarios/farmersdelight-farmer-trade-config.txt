@@ -1,0 +1,66 @@
+# Before boot, copy tests/fixtures/farmersdelight-trade-soil-config/farmer-off.json
+# to RunDir/config/farmersdelight/common.json.
+# Isolate the configured trade pools and rich-soil boost from normal crop growth.
+mods target\mods\farmersdelight.mmc
+datapack tests\fixtures\farmersdelight-trades deterministic-crop-trades
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1023 1024 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1031 110 1031 minecraft:air
+cmd fill 1020 104 1020 1031 104 1031 minecraft:smooth_stone
+cmd summon minecraft:villager 1025.5 105 1027.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Tags:["fd_novice"]}
+cmd summon minecraft:villager 1027.5 105 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Tags:["fd_apprentice"]}
+cmd summon minecraft:wandering_trader 1023.5 105 1025.5 {NoAI:1b,DespawnDelay:48000,Tags:["fd_wanderer"]}
+wait 1
+bot use-entity villager 1025.5 105 1027.5 main
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_novice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 5 Found no elements matching Offers\.Recipes && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}]
+await-cmd 5 Found no elements matching Offers\.Recipes && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:tomato"}}]
+bot inventory-close
+bot use-entity villager 1027.5 105 1025.5 main
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 5 Found no elements matching Offers\.Recipes && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:cabbage"}}]
+await-cmd 5 Found no elements matching Offers\.Recipes && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:rice"}}]
+bot inventory-close
+bot use-entity wandering_trader 1023.5 105 1025.5 main
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:cabbage_seeds"}}]
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:tomato_seeds"}}]
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:rice"}}]
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:onion"}}]
+bot inventory-close
+cmd fill 1033 104 1024 1039 109 1030 minecraft:stone
+cmd fill 1034 105 1025 1038 108 1029 minecraft:air
+cmd setblock 1036 105 1027 farmersdelight:rich_soil_farmland[moisture=7]
+cmd setblock 1037 105 1027 minecraft:water
+cmd setblock 1035 105 1027 farmersdelight:rich_soil
+cmd setblock 1035 106 1027 minecraft:brown_mushroom
+# Light 8 at the cabbage keeps it alive without allowing ordinary random growth.
+cmd setblock 1037 106 1027 minecraft:light[level=9]
+wait 2
+cmd setblock 1036 106 1027 farmersdelight:cabbages[age=0]
+wait 1
+await-cmd 5 Test passed && execute if block 1036 106 1027 farmersdelight:cabbages[age=0]
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 80
+wait 12
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 8 Test passed && execute if block 1036 106 1027 farmersdelight:cabbages[age=0]
+await-cmd 8 Test passed && execute if block 1035 106 1027 farmersdelight:brown_mushroom_colony
+bot quit
+stop
+start
+cmd forceload add 1023 1024 1024 1024
+await-cmd 15 Test passed && execute if block 1036 106 1027 farmersdelight:cabbages[age=0]
+await-cmd 8 Test passed && execute if data entity @e[tag=fd_novice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 8 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+await-cmd 5 Found no elements matching Offers\.Recipes && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}]
+await-cmd 5 Test passed && execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:cabbage_seeds"}}]
+reject (?i)panicked|trapped|invalid definition
+stop
