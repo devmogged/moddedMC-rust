@@ -3,7 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
-    io::{self, BufReader, Read, Seek, Write},
+    io::{self, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -4079,16 +4079,41 @@ impl Pack {
                 keys.insert(format!("assets/{namespace}/models/{path}.json"));
             }
         }
-        let files: Vec<_> = {
+        let mut files = Vec::new();
+        let mut unshipped = BTreeMap::<String, Vec<String>>::new();
+        {
             let mut roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
-            keys.into_iter()
-                .filter_map(|key| Some((roots.find(&key)?, key)))
-                .collect()
-        };
+            for key in keys {
+                if let Some(file) = roots.find(&key) {
+                    files.push((file, key));
+                } else if let Some((namespace, _)) = key
+                    .strip_prefix("assets/")
+                    .and_then(|path| path.split_once('/'))
+                {
+                    unshipped.entry(namespace.to_owned()).or_default().push(key);
+                }
+            }
+        }
         self.prefetched = files
             .into_par_iter()
             .filter_map(|(file, key)| Some((key, read_shipped_asset(&file)?)))
             .collect();
+        for (namespace, keys) in unshipped {
+            let Some(jar) = self.jar(&namespace) else {
+                continue;
+            };
+            let jar = &*jar;
+            let read: Vec<_> = keys
+                .into_par_iter()
+                .map_init(
+                    || jar.clone(),
+                    |jar, key| Some((read_jar_entry(jar, &key)?, key)),
+                )
+                .flatten()
+                .collect();
+            self.prefetched
+                .extend(read.into_iter().map(|(bytes, key)| (key, bytes)));
+        }
     }
 
     fn jar(&mut self, namespace: &str) -> Option<&mut AssetJar> {
@@ -4099,13 +4124,7 @@ impl Pack {
     }
 
     fn read_jar_asset(&mut self, namespace: &str, path: &str) -> Option<Vec<u8>> {
-        let file = self.jar(namespace)?.by_name(path).ok()?;
-        if file.size() > MAX_ASSET {
-            return None;
-        }
-        let mut bytes = Vec::with_capacity(file.size() as usize);
-        file.take(MAX_ASSET + 1).read_to_end(&mut bytes).ok()?;
-        (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
+        read_jar_entry(self.jar(namespace)?, path)
     }
 
     fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
@@ -4317,7 +4336,24 @@ pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-type AssetJar = ZipArchive<BufReader<File>>;
+/// A local jar held in memory: the pack build reads thousands of its entries, and reading
+/// each one through a file handle costs a seek and a read call.
+type AssetJar = ZipArchive<io::Cursor<Arc<[u8]>>>;
+
+fn open_asset_jar(path: &FilePath) -> Option<AssetJar> {
+    let bytes: Arc<[u8]> = fs::read(path).ok()?.into();
+    AssetJar::new(io::Cursor::new(bytes)).ok()
+}
+
+fn read_jar_entry(jar: &mut AssetJar, path: &str) -> Option<Vec<u8>> {
+    let file = jar.by_name(path).ok()?;
+    if file.size() > MAX_ASSET {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(file.size()).ok()?);
+    file.take(MAX_ASSET + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
+}
 
 fn open_jar(
     namespace: &str,
@@ -4373,10 +4409,7 @@ fn select_jar(
         {
             continue;
         }
-        let Some(mut zip) = File::open(&path)
-            .ok()
-            .and_then(|file| AssetJar::new(BufReader::new(file)).ok())
-        else {
+        let Some(mut zip) = open_asset_jar(&path) else {
             continue;
         };
         let known = namespaces.entry(path.clone()).or_insert_with(|| {
@@ -5307,8 +5340,8 @@ mod sound_volume_tests {
         pack.add_atlas_sprites("chests", vec!["other:entity/chest/custom".into()])?;
         pack.jars.insert(
             namespace.clone(),
-            Some(super::AssetJar::new(std::io::BufReader::new(
-                fs::File::open(archive)?,
+            Some(super::AssetJar::new(std::io::Cursor::new(
+                std::sync::Arc::from(fs::read(archive)?),
             ))?),
         );
         add_asset_root(root.clone());

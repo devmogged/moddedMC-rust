@@ -209,7 +209,9 @@ mod tests {
         for namespace in ["disc_fixture", "disc_audio"] {
             pack.jars.insert(
                 namespace.into(),
-                Some(ZipArchive::new(std::io::BufReader::new(File::open(&jar)?))?),
+                Some(ZipArchive::new(std::io::Cursor::new(
+                    std::sync::Arc::from(fs::read(&jar)?),
+                ))?),
             );
         }
         add_asset_root(root.clone());
