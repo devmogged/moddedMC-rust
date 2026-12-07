@@ -93,6 +93,13 @@ public final class Observations {
         }
         return Wire.object("count", count, "tick", last < 0 ? null : last);
     }
+    static synchronized List<String> observedIds(String kind, long since) {
+        return events.tailMap(since, true).values().stream()
+            .flatMap(entries -> entries.keySet().stream())
+            .filter(key -> key.kind().equals(kind))
+            .map(EventKey::id).distinct().sorted().limit(8)
+            .map(id -> id.substring(0, Math.min(id.length(), 512))).toList();
+    }
     public static synchronized void baked(Object part, String id) {
         bakedModels.computeIfAbsent(part, ignored -> new TreeSet<>()).add(id);
     }

@@ -198,7 +198,7 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the loaded actor/display reappear after restart, and exact package contents
   return once to the selected slot. The actor is not yet a full living package:
   dropped item conversion, damage, stacking collision,
-  per-hand pickup, spawn-egg opening, transport centering and real-client
+  per-hand pickup, transport centering and real-client
   visual parity remain. The actor/player transaction is not crash-atomic.
   Charged throwing uses the release's charge curve, 0.1 cutoff and initial
   position/motion; survival consumes one package only after successful spawn.
@@ -217,7 +217,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   recovery passed for a waterlogged open trapdoor in
   `create-logistics-package-waterlogged.txt` on artifact
   `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`.
-  Spawn-egg cases still need acceptance; spill is not crash-atomic.
+  Spawn-egg destruction still needs separate acceptance; spill is not crash-atomic.
+  Sneak-opening a package attempts one spawn per contained spawn-egg stack
+  at the release horizontal-look position, returns one fewer egg on success,
+  and preserves the full rejected stack. The corrected fresh/restart
+  `create-logistics-package-eggs.txt` scenario passes with one surviving pig,
+  one pig egg, 17 diamonds and one rejected zombie egg. The actual 26.3
+  client passes 70/70, with two pop sounds and ten exact-model particles
+  of each package style; three captures inspected. Candidate `18ae139738`,
+  archive `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Report: `cache/70-current-eggs-client-v2/d59d1838b6822a9bef1d9ce0a7720bc9/run-000001a2509549c1-678c4c40aaf040ce8faf61b7920729f9/report.json`.
+  This evidence is for the candidate containing additional logistics fixes;
+  the isolated opening slice needs current-base validation.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart
