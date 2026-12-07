@@ -92,7 +92,7 @@ final-use knife broke. The client observed the cut sound, five item particles
 and the minced beef output. Ordinary dispenser behavior away from the board
 was also verified. The manual cutting path uses `farmersdelight-cutting-board.txt`.
 
-## Rope and dispenser configuration
+## Common configuration
 
 Create `config/farmersdelight/common.json` in the server directory before
 starting the server. The categories and option names follow the released
@@ -101,8 +101,13 @@ below. Restart the server after changing the file.
 
 ```json
 {
-  "settings": {"enableRopeReeling": true},
+  "settings": {
+    "enableRopeReeling": true,
+    "enableFarmerFDTrades": true,
+    "enableWanderingTraderFDTrades": true
+  },
   "farming": {
+    "richSoilBoostChance": 0.2,
     "enableTomatoVineClimbingTaggedRopes": true,
     "defaultTomatoVineRope": "farmersdelight:rope"
   },
@@ -119,6 +124,11 @@ back to the native rope. Disabling permanence prevents non-player
 replacements from restoring the rope, but player breaks still return it.
 Disabling dispenser cutting restores the ordinary dispenser dispatch
 including against a board, without disabling manual cutting.
+The two trade switches independently disable newly generated Farmer's Delight
+farmer and wandering trader offers; existing saved offers are preserved.
+Rich soil boost chance accepts 0 (disabled) through 1 (every eligible soil
+random tick), with 0.2 as the default. Normal crop growth and mushroom
+colonization are independent of the boost. Out-of-range values are rejected.
 
 ## Source-verified food values (reference only)
 

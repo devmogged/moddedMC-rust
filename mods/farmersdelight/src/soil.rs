@@ -22,7 +22,6 @@ pub(super) const FARMLAND: &str = "farmersdelight:rich_soil_farmland";
 const BROWN: &str = "farmersdelight:brown_mushroom_colony";
 const RED: &str = "farmersdelight:red_mushroom_colony";
 pub(super) const TICKING: [&str; 5] = [COMPOST, SOIL, FARMLAND, BROWN, RED];
-const BOOST_CHANCE: f32 = 0.2;
 const MAX_COMPOST: usize = 7;
 const MAX_MOISTURE: usize = 7;
 const MAX_COLONY_AGE: usize = 3;
@@ -349,7 +348,8 @@ fn compost(
 }
 
 fn boost(world: World<'_>, pos: Pos, host: &Host) {
-    if rand::rng().random::<f32>() > BOOST_CHANCE {
+    let chance = crate::config::get().farming.rich_soil_boost_chance;
+    if chance == 0.0 || f64::from(rand::rng().random::<f32>()) > chance {
         return;
     }
     for (candidate, hanging) in [(above(pos), false), (below(pos), true)] {

@@ -1,0 +1,86 @@
+# Real-client trade menus and configured soil growth in a dark chamber.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/farmersdelight-trade-soil-config/wanderer-off.json farmersdelight/common.json
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/farmer/level_1.json datapacks/crop-trades/data/minecraft/trade_set/farmer/level_1.json
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/farmer/level_2.json datapacks/crop-trades/data/minecraft/trade_set/farmer/level_2.json
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/wandering_trader/common.json datapacks/crop-trades/data/minecraft/trade_set/wandering_trader/common.json
+world-file ../fixtures/farmersdelight-trades/data/test/villager_trade/offer.json datapacks/crop-trades/data/test/villager_trade/offer.json
+world-file ../fixtures/farmersdelight-trades/pack.mcmeta datapacks/crop-trades/pack.mcmeta
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd summon minecraft:villager -2.5 100 2.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Tags:["fd_novice"]}
+cmd summon minecraft:wandering_trader 3.5 100 2.5 {NoAI:1b,DespawnDelay:48000,Tags:["fd_wanderer"]}
+client join
+client wait_resource_pack
+client camera {"pos":[-2.5,100,-0.5],"yaw":0,"pitch":9}
+client-step 15 wait_ticks {"ticks":12}
+client look_at {"pos":[-2.5,101.1,2.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd execute if data entity @e[tag=fd_novice,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+expect Test passed
+cmd execute if data entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}]
+expect Test passed
+cmd execute if data entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:tomato"}}]
+expect Test passed
+client screenshot {"name":"wanderer-off-fd_novice"}
+client-step 10 close_screen
+client camera {"pos":[3.5,100,-0.5],"yaw":0,"pitch":9}
+client-step 15 wait_ticks {"ticks":12}
+client look_at {"pos":[3.5,101.1,2.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd execute if data entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+expect Test passed
+cmd data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:cabbage_seeds"}}]
+expect Found no elements matching Offers\.Recipes
+cmd data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:tomato_seeds"}}]
+expect Found no elements matching Offers\.Recipes
+cmd data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:rice"}}]
+expect Found no elements matching Offers\.Recipes
+cmd data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:onion"}}]
+expect Found no elements matching Offers\.Recipes
+client screenshot {"name":"wanderer-off-fd_wanderer"}
+client-step 10 close_screen
+client camera {"pos":[0.5,100,-4.5],"yaw":0,"pitch":20}
+# Build only the shell around the already positioned player; never fill its interior.
+cmd fill -4 104 -6 4 104 0 minecraft:stone
+cmd fill -4 100 -6 -4 103 0 minecraft:stone
+cmd fill 4 100 -6 4 103 0 minecraft:stone
+cmd fill -3 100 -6 3 103 -6 minecraft:stone
+cmd fill -3 100 0 3 103 0 minecraft:stone
+cmd setblock 0 100 -3 farmersdelight:rich_soil_farmland[moisture=7]
+cmd setblock 2 100 -3 minecraft:stone
+cmd setblock 1 100 -4 minecraft:stone
+cmd setblock 1 100 -2 minecraft:stone
+cmd setblock 1 100 -3 minecraft:water
+cmd setblock 1 101 -3 minecraft:light[level=9]
+client-step 40 wait_ticks {"ticks":40}
+cmd setblock 0 101 -3 farmersdelight:cabbages[age=0]
+client wait_chunks
+client assert_model {"pos":[0,101,-3],"expected":"farmersdelight:block/cabbages_stage0","lighting":true}
+client assert_result {"pointer":"/sky_light","equals":0}
+cmd execute if block 0 101 -3 farmersdelight:cabbages[age=0]
+expect Test passed
+cmd gamerule minecraft:random_tick_speed 1024
+client-step 180 wait_ticks {"ticks":160,"timeout_ms":45000}
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 0 101 -3 farmersdelight:cabbages[age=7]
+expect Test passed
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+client assert_model {"pos":[0,101,-3],"expected":"farmersdelight:block/cabbages_stage7"}
+cmd setblock -2 102 -3 minecraft:torch
+client look_at {"pos":[0.5,101.2,-2.5]}
+client-step 15 wait_ticks {"ticks":12}
+client screenshot {"name":"wanderer-off-soil","hide_hud":true}
+client assert_no_render_errors
+stop
