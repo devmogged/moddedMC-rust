@@ -368,12 +368,20 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   With two viewers of a Postbox, check the open model persists until the last
   closes, and listen for barrel open/close sounds. Restart with a menu open:
   the Postbox should close and retain its exact packages. The block-state,
-  inventory and sound-packet assertions passed; visual/audio checks remain.
+  inventory and sound-packet assertions passed. The single-viewer
+  [real-client fixture](../tests/client/create-logistics-postbox-manual.txt)
+  passes 96/96, including ordinary shift-click insertion/retrieval, rejected
+  stone, the exact addressed 17-diamond package after restart and one sound
+  per open/close transition before restart. Multiple-viewer client checks remain.
   On the Postbox, observe the flag raise and wiggle when a package is inserted,
   lower when emptied, and recover from restart without duplicate displays.
   Listen for the assemble/disassemble sounds and check that loaded train mail
   exchanges emit green particles. Server-side flag positions and cleanup pass
-  the restart scenario; the graphical client and audio checks are outstanding.
+  the restart scenario. The real-client fixture verifies the raised/lowered
+  flag positions, one assemble/disassemble sound and display cleanup. Five
+  first-run screenshots show the textured mailbox, raised flag, retained
+  package and lowered flag after retrieval. The lowered flag samples zero
+  skylight; flag lighting, exact wiggle and train-exchange particles remain.
 - **[review]** Hold a Postbox and select a registered Train Station, then place the box
   within five blocks. Repeat for a second station. Give each an address and
   dock a train with a mounted chest. Check that only outbound packages load,
