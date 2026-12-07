@@ -13,7 +13,9 @@ final class Protocol {
     static final int PRE_USE_RAY = 16;
     static final int LOGICAL_SHAPES = 32;
     static final int CUSTOM_EFFECTS = 64;
-    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS;
+    static final int LOGICAL_SHAPE_RUNS = 128;
+    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
+            | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {

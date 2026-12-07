@@ -141,6 +141,8 @@ The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/
 
 When hashed delivery is unavailable (for example, the pack exceeds the manifest limits), the host can negotiate ZIP assets with a supporting companion instead. Minecraft downloads and verifies the ordinary resource-pack ZIP; the companion loads its catalogs from that same verified file only when its offered SHA-1 matches the negotiated hash. The host prefers hashed assets when both sides support them. Clients without the ZIP capability retain the previous negotiation behavior.
 
+On a ZIP cache miss, the companion requests gzip over HTTP. Minecraft checks the decoded size and SHA-1 and uses its normal download cache. The host builds the gzip file on the first request, shares it across viewers and verifies it against the ZIP before reusing it after restart.
+
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
 The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
@@ -784,6 +786,13 @@ after the corresponding chunk. Subsequent block updates send logical deltas
 even when two states project to the same carrier. Chunk load/unload and
 dimension/connection changes invalidate mappings. Shape queries also check
 the actual carrier before applying a logical shape.
+
+Capability bit 128, negotiated with bit 32, allows version 2 replacements.
+Version 2 uses the same header and carries count records of u16 start
+index, u16 run length and u32 logical state ID. Runs cover consecutive
+positions in the same local index order. A replacement clears positions not
+covered by a run. The server can still use version 1 for sparse replacements,
+and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
 
 The selection and collision overrides are deliberately separate. This
 protocol carries registered static shape data; entity-dependent collision

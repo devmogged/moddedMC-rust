@@ -33,7 +33,9 @@ fn valid_service_name(name: &str, owner: &str) -> bool {
     let Some((namespace, path)) = name.split_once(':') else {
         return false;
     };
-    namespace == owner
+    // A mod may publish under its registry namespace, which drops the dashes of its id
+    // (Small Ships: `small-ships` publishes `smallships:*`).
+    (namespace == owner || namespace.bytes().eq(owner.bytes().filter(|&b| b != b'-')))
         && !path.is_empty()
         && path.len() <= 128
         && path
@@ -114,5 +116,6 @@ mod tests {
         assert!(!valid_service_name("create:UPPER", "create"));
         assert!(!valid_service_name("create:", "create"));
         assert!(!valid_service_name("create:bad space", "create"));
+        assert!(valid_service_name("smallships:operator", "small-ships"));
     }
 }

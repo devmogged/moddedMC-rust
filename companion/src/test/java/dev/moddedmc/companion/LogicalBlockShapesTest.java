@@ -15,6 +15,37 @@ class LogicalBlockShapesTest {
         return bytes.array();
     }
 
+    private static byte[] snapshotRuns(int... entries) {
+        var bytes = ByteBuffer.allocate(16 + entries.length / 3 * 8);
+        bytes.put((byte) 2).put((byte) 0).putInt(-1).putInt(-4).putInt(2)
+                .putShort((short) (entries.length / 3));
+        for (int i = 0; i < entries.length; i += 3) {
+            bytes.putShort((short) entries[i]).putShort((short) entries[i + 1]).putInt(entries[i + 2]);
+        }
+        return bytes.array();
+    }
+
+    @Test
+    void sectionRunsPreserveHolesAndBoundaryCells() {
+        var update = LogicalBlockShapes.decode(snapshotRuns(0, 3, 42, 4093, 3, 64));
+        assertNotNull(update);
+        assertEquals(new LogicalBlockShapes.Section(-1, -4, 2), update.section());
+        assertTrue(update.replace());
+        assertEquals(Map.of(0, 42, 1, 42, 2, 42, 4093, 64, 4094, 64, 4095, 64), update.states());
+        assertEquals(update.states(), LogicalBlockShapes.apply(Map.of(3, 42), update));
+    }
+
+    @Test
+    void rejectsOverlappingAndOutOfRangeRuns() {
+        assertNull(LogicalBlockShapes.decode(snapshotRuns(1, 2, 42, 2, 1, 64)));
+        assertNull(LogicalBlockShapes.decode(snapshotRuns(4095, 2, 42)));
+        assertNull(LogicalBlockShapes.decode(snapshotRuns(0, 0, 42)));
+        assertNull(LogicalBlockShapes.decode(snapshotRuns(0, 1, 0)));
+        var delta = snapshotRuns(0, 1, 42);
+        delta[1] = 1;
+        assertNull(LogicalBlockShapes.decode(delta));
+    }
+
     @Test
     void sectionSnapshotRetainsDifferentLogicalIdsAndReplacesOldPositions() {
         var snapshot = LogicalBlockShapes.decode(packet(0, 0, 400_001, 3871, 400_002));
