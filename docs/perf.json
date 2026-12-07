@@ -193,6 +193,19 @@
           69.17
         ]
       ]
+    },
+    {
+      "id": "explore-view-distance-10",
+      "title": "One explorer at view distance 10",
+      "date": "2026-12-07",
+      "commit": "3561424072",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, a single bot and a ten-minute fresh-world route. Rust used 32 compatible BUJA archives and timed out after 371 seconds. The Java run overlapped a build.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Ready (s)", "Idle (MB)", "Peak (MB)"],
+      "rows": [
+        ["Stock Java 26.3", 7.87, 623.10, 1416.38],
+        ["Rust, 32 archives (incomplete)", 77.37, 785.44, 1800.95]
+      ]
     }
   ]
 }
