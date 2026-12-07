@@ -359,7 +359,8 @@ The focused bed and arrow scenarios passed on the server built from
    the native scoreboard deletion has been checkpointed; failed or unavailable
    checkpoints retry without permitting faction ID reuse. Active faction teams
    are reconciled from their saved members and settings after reload.
-   Forced-crash verification of this boundary is still required.
+   `tests/scenarios/recruits-faction-restart.txt` passed: create and flush a
+   faction, disband it, kill the server, restart, and recreate the same ID.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
    equipment menu edits six gear slots and nine reserve slots. The vanilla
@@ -471,7 +472,9 @@ The focused bed and arrow scenarios passed on the server built from
   automatic noble conversion. Four civilian escorts also lead two pack
   animals each (llamas, mules, horses, then mules). Native leashes, saddles,
   chests, strength-five llamas and randomized release cargo persist through
-  vanilla entity saves.
+  vanilla entity saves. The live caravan restart scenario confirmed the
+  seven civilian records, two traders, two chested strength-five llamas and
+  four chested mules after a save and restart, and both horses before saving.
 
 - `villages.rs` ports the automatic conversion paths in VillagerEvents.java
   and VillagerBecomeNobleGoal.java. It scans loaded entities near players
@@ -836,7 +839,9 @@ The focused bed and arrow scenarios passed on the server built from
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
   Forced orders use the recruit's saved command state. A broken shield draws
-  one compatible stack from the saved reserve. Live verification is pending.
+  one compatible stack from the saved reserve. The live spare-shield restart
+  scenario confirmed that a shield at damage 335 breaks after reload and
+  the saved spare is equipped with its original damage component (21).
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
@@ -861,6 +866,9 @@ The focused bed and arrow scenarios passed on the server built from
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight extinguishes the arrow and clears the victim ignition
   when the current block contains water or the host reports local rain.
+  The live friendly-cover scenario passed on the new arrow interface:
+  a friendly villager and shielded target retained their health, and the
+  hostile target took damage after the cover was removed.
 - The host's appended typed arrow interface uses native duration, effect
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
@@ -1091,3 +1099,8 @@ run `cargo run -p recruits --example route_file -- export "<name>"
 The release assigns a UUID on load; generated waypoint names are numbered.
 Malformed files, out-of-range coordinates/waits and more than 512 points are
 rejected before output.
+
+The route-file conversion tests pass in both directions.
+`tests/scenarios/recruits-route-restart.txt` also passed: import three ordered
+waypoints, reject a repeated segment, kill the server immediately after the
+successful import, and verify all three positions and waits on restart.
