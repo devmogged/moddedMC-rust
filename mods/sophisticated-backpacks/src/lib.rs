@@ -6294,6 +6294,7 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    placed_transfer::reconcile_orientation(world, now, events);
     placed_transfer::retire_sessions(world, events);
     if now.is_multiple_of(5) {
         retire_linked_sessions(world);
