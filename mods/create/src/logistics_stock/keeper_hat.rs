@@ -2,7 +2,9 @@
 //! The release model is loaded from the original asset jar by the content pack.
 use super::{is_ticker, read, shift};
 use crate::{
-    addon_burner_hats, blaze_burner, display_model::ModelDisplay, steam_engine::rotate_vector,
+    addon_burner_hats, blaze_burner,
+    display_model::ModelDisplay,
+    steam_engine::{compose, rotate_vector, spin},
 };
 use moddedmc_api::{
     Pos,
@@ -38,7 +40,13 @@ fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
             f64::from(pos.y) + height + f64::from(offset[1]),
             f64::from(pos.z) + 0.5 + f64::from(offset[2]),
         ],
-        rotation,
+        // The item renderer applies Y(180) after our rotation. The released
+        // logistics model is centered on (0,0,0), unlike the add-on model.
+        rotation: if chef {
+            rotation
+        } else {
+            compose(rotation, spin(1, std::f32::consts::PI))
+        },
         scale: 1.,
         context: 0,
         interpolation: 0,
@@ -128,10 +136,18 @@ mod tests {
         let pos = Pos { x: 2, y: 3, z: 4 };
         for facing in 2..6 {
             let pose = transform(pos, facing, false);
-            let offset = rotate_vector(pose.rotation, [-0.5; 3]);
+            // Include the renderer's implicit Y(180), which turns the
+            // model-space origin into (+0.5,-0.5,+0.5).
+            let offset = rotate_vector(pose.rotation, [0.5, -0.5, 0.5]);
             let expected = [2.5, 3.75, 4.5];
             for i in 0..3 {
                 assert!((pose.position[i] + f64::from(offset[i]) - expected[i]).abs() < 1e-6);
+            }
+            let forward = rotate_vector(pose.rotation, [0., 0., -1.]);
+            let expected_forward =
+                rotate_vector(crate::motor_orientation(facing ^ 1), [0., 0., 1.]);
+            for i in 0..3 {
+                assert!((forward[i] - expected_forward[i]).abs() < 1e-6);
             }
         }
     }
