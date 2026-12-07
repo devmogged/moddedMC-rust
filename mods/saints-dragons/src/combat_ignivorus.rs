@@ -122,6 +122,7 @@ struct State {
     releasing: bool,
     fireball_alignment_ticks: i32,
     fireball_aligned_ticks: i32,
+    fireball_needs_alignment: bool,
     fireball_lost_ticks: i32,
     fireball_air: bool,
     air_cadence_ready: i64,
@@ -2263,6 +2264,7 @@ fn begin_ai_attack(
         s.releasing = false;
         s.fireball_alignment_ticks = 0;
         s.fireball_aligned_ticks = 0;
+        s.fireball_needs_alignment = false;
         s.fireball_lost_ticks = 0;
         s.fireball_air = !view.on_ground;
         s.fireball_direction = None;
@@ -2811,6 +2813,7 @@ fn advance_ai_fireball(
             .as_ref()
             .is_some_and(|wanted| fireball_aligned(direction, wanted.direction));
     }
+    s.fireball_needs_alignment = solution.is_some() && !aligned;
     s.fireball_aligned_ticks = if aligned {
         s.fireball_aligned_ticks + 1
     } else {

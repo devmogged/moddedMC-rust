@@ -1263,6 +1263,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    holding position when both lanes are blocked. Volitans melee uses the
    target body's three-dimensional center. Aerial poison orb and roar begin
    their own approach on admission and retain their released speed and bob.
+   Ignivorus breath passes brake against the current target position using the
+   configured flight-speed attribute, update thrust between course refreshes,
+   and retain pass-through arrival. Fireball approaches lead the fleeing
+   target's horizontal course and height, with alignment-based thrust capped
+   by the released approach modifier. Alignment feedback uses the preceding
+   ability tick in the Rust goal loop; live verification is pending.
    Species-specific flight and breach eligibility, approach and recovery transitions,
    owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for

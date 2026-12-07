@@ -871,9 +871,24 @@ mod tests {
         let origin = [0.0, 64.0, 0.0];
         let particle = [7.0, 64.0, 0.0];
         for radius in [56.0, 128.0] {
-            assert!(receives_dust([-radius, 64.0, 0.0], origin, particle, radius));
-            assert!(receives_dust([7.0 + radius, 64.0, 0.0], origin, particle, radius));
-            assert!(!receives_dust([8.0 + radius, 64.0, 0.0], origin, particle, radius));
+            assert!(receives_dust(
+                [-radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
+            assert!(receives_dust(
+                [7.0 + radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
+            assert!(!receives_dust(
+                [8.0 + radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
         }
     }
 
