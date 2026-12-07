@@ -1,0 +1,56 @@
+# CrabsModule and QuarkEventBusSubscriber: shell + water/awkward, extended and strong
+# potions, actual survival consumption and attribute persistence across restart.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 149 128 136 153 136 minecraft:air
+cmd fill 128 149 128 136 149 136 minecraft:stone
+cmd setblock 131 150 130 minecraft:brewing_stand
+cmd setblock 133 150 130 minecraft:brewing_stand
+botstart tester
+await 10 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5
+cmd item replace block 131 150 130 container.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace block 131 150 130 container.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace block 131 150 130 container.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace block 131 150 130 container.3 with quark:crab_shell
+cmd item replace block 131 150 130 container.4 with minecraft:blaze_powder
+cmd item replace block 133 150 130 container.0 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace block 133 150 130 container.3 with quark:crab_shell
+cmd item replace block 133 150 130 container.4 with minecraft:blaze_powder
+cmd tick sprint 500t
+await 120 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+await-cmd 10 block data: "quark.resilience" && data get block 131 150 130 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+await-cmd 10 block data: "minecraft:mundane" && data get block 131 150 130 Items[{Slot:2b}].components."minecraft:potion_contents".potion
+await-cmd 10 block data: "quark.resilience" && data get block 133 150 130 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+await-cmd 10 block data: "minecraft:splash_potion" && data get block 133 150 130 Items[{Slot:0b}].id
+cmd item replace block 131 150 130 container.1 with minecraft:air
+cmd item replace block 131 150 130 container.3 with minecraft:redstone
+cmd item replace block 133 150 130 container.3 with minecraft:glowstone_dust
+cmd tick sprint 500t
+await 120 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
+await-cmd 10 block data: "quark.long_resilience" && data get block 131 150 130 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+await-cmd 10 block data: "quark.strong_resilience" && data get block 133 150 130 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot use 131 150 130 north
+wait 0.5
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 32 left
+wait 0.25
+bot inventory-close
+await-cmd 5 entity data: "quark.long_resilience" && data get entity tester Inventory[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot use-item main
+await-cmd 10 is 0\.5$ && attribute tester minecraft:knockback_resistance get
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 is 0\.5$ && attribute tester minecraft:knockback_resistance get
+await-cmd 10 block data: "quark.strong_resilience" && data get block 133 150 130 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+bot quit
+stop
