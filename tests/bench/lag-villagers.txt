@@ -1,0 +1,38 @@
+# Villagers lag benchmark: enclosed hall of 100 villagers with 100 beds,
+# 100 workstations across 10 professions, and 4 bells (AI, pathfinding, POI),
+# watched by one stationary observer bot.
+# Compatible with both Vanilla 26.3 and moddedMC via scripts/perf.ps1.
+datapack tests/bench/fixtures/lag-villagers perf_villagers
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:max_entity_cramming 0
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time true
+cmd time set 2000
+cmd weather clear 100000
+cmd forceload add 4096 4096 4159 4159
+await-cmd 120 Test passed && execute if loaded 4096 260 4096 if loaded 4159 260 4096 if loaded 4096 260 4159 if loaded 4159 260 4159
+botstart observer
+await 120 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 4126.5 268 4120.5 0 90
+await 60 \[bot\] teleported to .*4126\.5.*268.*4120\.5
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+wait 5
+bot expect block 4126 268 4120 minecraft:air
+await 10 \[bot\] did: expect block 4126 268 4120 minecraft:air
+cmd function perf_villagers:setup
+await 180 (Executed [0-9]+ command|perf-villagers-ready)
+await-cmd 10 count: 100\b && execute if entity @e[type=minecraft:villager,tag=perf_villager]
+wait 10
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+await-cmd 10 count: 100\b && execute if entity @e[type=minecraft:villager,tag=perf_villager]
+bot quit
+stop
