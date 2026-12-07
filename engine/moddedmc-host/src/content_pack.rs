@@ -4535,6 +4535,29 @@ mod stock_carrier_model_tests {
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
 
     #[test]
+    fn shape_catalog_keeps_selection_separate_from_collision_between_states() {
+        let mut key = super::ShapeKey::default();
+        assert!(key.read(Block::TORCH.default_state));
+        let torch = key.catalog_entry().unwrap_or_default();
+        assert_eq!(torch["collision"], serde_json::json!([]));
+        assert!(
+            torch["outline"]
+                .as_array()
+                .is_some_and(|boxes| !boxes.is_empty())
+        );
+
+        assert!(key.read(Block::AIR.default_state));
+        assert_eq!(
+            key.catalog_entry(),
+            Some(serde_json::json!({"outline": [], "collision": []}))
+        );
+        assert!(key.read(Block::STONE.default_state));
+        assert_eq!(key.catalog_entry(), None);
+        assert!(key.read(Block::TORCH.default_state));
+        assert_eq!(key.catalog_entry(), Some(torch));
+    }
+
+    #[test]
     fn unused_copper_trapdoor_carriers_keep_vanilla_models() -> std::io::Result<()> {
         for (carrier, model) in [
             (&Block::WAXED_COPPER_TRAPDOOR, "copper_trapdoor"),
