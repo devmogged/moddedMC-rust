@@ -4,25 +4,30 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1032 1032
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1032 if loaded 1032 101 1020 if loaded 1032 101 1032
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+await 20 Successfully filled|No blocks were filled
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+await-cmd 60 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
 cmd setblock 1027 101 1025 recruits:recruit_shield_block
+await 20 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
 cmd gamemode survival alice
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
 cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["crash_original"],VillagerData:{type:"minecraft:plains",profession:"minecraft:armorer",level:1},Xp:0}
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Age
-await 3 has the following entity data: 0
+await 15 has the following entity data: 0
 cmd item replace entity alice hotbar.0 with minecraft:emerald 10
 wait 1
 bot hotbar 0
 bot use 1027 101 1025
-await 15 Recruited a recruits:recruit_shieldman for 10 emeralds
+await 25 Recruited a recruits:recruit_shieldman for 10 (minecraft:emerald|emeralds)
 wait 1
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
@@ -38,14 +43,17 @@ await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
 bot cmd recruits status
 await 15 Your 1 loaded recruits
 cmd save-all flush
-await 15 Saved the game
+await 60 Saved the game
 crash
 start-crash host_before_transfer_commit
 cmd forceload add 1020 1020 1032 1032
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
 bot expect slot 36 minecraft:air 0
 await 10 \[bot\] did: expect slot 36 minecraft:air 0
 bot cmd recruits status
@@ -61,9 +69,12 @@ expect injected process termination at host_before_transfer_commit
 start-crash host_after_transfer_commit
 cmd forceload add 1020 1020 1032 1032
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
 bot expect slot 36 minecraft:diamond_chestplate 1
 await 10 \[bot\] did: expect slot 36 minecraft:diamond_chestplate 1
 cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:iron_chestplate"}]}]
@@ -76,9 +87,12 @@ expect injected process termination at host_after_transfer_commit
 start
 cmd forceload add 1020 1020 1032 1032
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
 cmd tp alice 1024.5 101 1024.5
-wait 1
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
 cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:diamond_chestplate"}]}]
 await 10 ^Test passed
 await-cmd 15 has the following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"

@@ -32,7 +32,7 @@ fn ordinary(raw: &[u8]) -> bool {
 }
 
 fn admissible(raw: &[u8]) -> bool {
-    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id))
+    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
 }
 
 pub(super) fn insert(
@@ -368,7 +368,7 @@ fn candidates(
     mode: CandidateMode,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
-    let owner = matches!(mode, CandidateMode::Magnet)
+    let owner = matches!(mode, CandidateMode::Magnet | CandidateMode::Active)
         .then(|| Owner::capture(player))
         .flatten();
     let roots: Vec<_> = active
@@ -696,11 +696,26 @@ fn magnet_bounds(position: [f64; 3], range: u8) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+fn persistent_marker(bytes: &[u8], marker: &str) -> bool {
+    fastnbt::from_bytes::<HashMap<String, Value>>(bytes).is_ok_and(|data| data.contains_key(marker))
+}
+
+fn legacy_remote_marker(entity: Entity<'_>, marker: &str) -> bool {
+    ["neoforge:persistent_data", "forge:persistent_data"]
+        .iter()
+        .any(|key| {
+            entity
+                .data(key)
+                .is_some_and(|data| persistent_marker(&data, marker))
+        })
+}
+
 fn remote_allowed(entity: Entity<'_>) -> bool {
     !entity.has_scoreboard_tag("PreventRemoteMovement")
         && entity
             .data("sophisticatedcore:prevent_remote_movement")
             .is_none()
+        && !legacy_remote_marker(entity, "PreventRemoteMovement")
 }
 
 fn machine_remote_allowed(entity: Entity<'_>) -> bool {
@@ -709,6 +724,20 @@ fn machine_remote_allowed(entity: Entity<'_>) -> bool {
         || entity
             .data("sophisticatedcore:allow_machine_remote_movement")
             .is_some()
+        || legacy_remote_marker(entity, "AllowMachineRemoteMovement")
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_magnet_marker_uses_presence_not_boolean_truth() {
+    let bytes = fastnbt::to_bytes(&HashMap::from([
+        ("PreventRemoteMovement".to_owned(), Value::Byte(0)),
+        ("Unrelated".to_owned(), Value::Int(42)),
+    ]))
+    .unwrap();
+    assert!(persistent_marker(&bytes, "PreventRemoteMovement"));
+    assert!(!persistent_marker(&bytes, "AllowMachineRemoteMovement"));
+    assert!(!persistent_marker(b"invalid", "PreventRemoteMovement"));
 }
 
 fn pickup_inner(
@@ -820,7 +849,7 @@ fn pickup_inner(
         ));
     }
     let remainder = counted(raw, remaining)?;
-    commit(
+    let committed = commit(
         world,
         player,
         host,
@@ -838,7 +867,23 @@ fn pickup_inner(
                 replacement: &remainder,
             },
         }),
-    )
+    )?;
+    if committed && let Some(owner) = Owner::capture(player) {
+        let view = ACTIVE.try_lock().ok().and_then(|views| {
+            views.values().find_map(|view| {
+                let ctx = view.context;
+                (ctx.owner == owner
+                    && ctx.placed.is_none()
+                    && ids.contains(&store.canonical(ctx.root().0))
+                    && store.valid_context(ctx))
+                .then_some(ctx)
+            })
+        });
+        if let Some(view) = view {
+            queue_capability_refresh(world, view);
+        }
+    }
+    Some(committed)
 }
 
 pub(super) fn journaled_block_pick<'a>(
@@ -1323,6 +1368,12 @@ struct MagnetJob {
     xp: bool,
 }
 
+// Core uses an independent cooldown per installed magnet. A rejected scan
+// must not keep walking the same ground entities every ten ticks.
+type CarriedMagnetKey = (usize, u64, usize);
+static CARRIED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<CarriedMagnetKey, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
     let raw = bag.upgrades.get(slot)?.as_deref()?;
     let (kind, advanced, _) = filters::kind(raw)?;
@@ -1345,13 +1396,16 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(world, player, &store, &snapshot, CandidateMode::Magnet)?;
     let mut jobs = Vec::new();
-    for id in ids {
+    for &id in &ids {
         if !inception::upgrades_enabled() && store.nested(id) {
             continue;
         }
         let bag = store.bags.get(&id)?;
         for slot in 0..bag.upgrades.len() {
-            if let Some(job) = magnet_job(bag, id, slot) {
+            if let Some(mut job) = magnet_job(bag, id, slot) {
+                job.xp &= inception::ordered(&store, id, &ids, inception::upgrades_enabled())
+                    .iter()
+                    .any(|target| store.bags.get(target).is_some_and(xp::can_fill_orb));
                 jobs.push(job);
             }
         }
@@ -1360,6 +1414,9 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
 }
 
 pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
+    if let Ok(mut cooldowns) = CARRIED_MAGNET_COOLDOWNS.lock() {
+        cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
+    }
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |player| {
             if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
@@ -1371,11 +1428,22 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
             let position = player.view()?.position;
             let mut changed = false;
             for job in jobs {
+                let key = (world.id(), job.bag, job.slot);
+                if CARRIED_MAGNET_COOLDOWNS
+                    .lock()
+                    .map_or(true, |cooldowns| cooldowns.contains_key(&key))
+                {
+                    continue;
+                }
                 let (min, max) = magnet_bounds(position, job.range);
                 let target = (job.bag, job.slot);
+                let mut cooldown = 40;
                 if job.items {
-                    for id in host.ground.query(world, min, max, false) {
-                        changed |= host
+                    let entities = host.ground.query(world, min, max, false);
+                    let empty = entities.is_empty();
+                    let mut collected = false;
+                    for id in entities {
+                        collected |= host
                             .entities
                             .with_entity(world, id, |entity| {
                                 host.stacks.entity_stack(entity).is_some_and(|raw| {
@@ -1385,17 +1453,35 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
                             })
                             .unwrap_or(false);
                     }
+                    changed |= collected;
+                    cooldown = magnet::item_cooldown(true, empty, collected);
                 }
                 if job.xp {
+                    let mut blocked = false;
                     for id in host.ground.query(world, min, max, true) {
-                        changed |= host
+                        blocked = host
                             .entities
                             .with_entity(world, id, |entity| {
-                                magnet_xp_take(world, host, entity, Some(player), None, target)
-                                    == Some(true)
+                                if !remote_allowed(entity)
+                                    || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                {
+                                    return false;
+                                }
+                                let collected =
+                                    magnet_xp_take(world, host, entity, Some(player), None, target)
+                                        == Some(true);
+                                changed |= collected;
+                                !collected
                             })
                             .unwrap_or(false);
+                        if blocked {
+                            break;
+                        }
                     }
+                    cooldown = cooldown.min(magnet::xp_cooldown(true, blocked));
+                }
+                if let Ok(mut cooldowns) = CARRIED_MAGNET_COOLDOWNS.lock() {
+                    cooldowns.insert(key, now.saturating_add(cooldown));
                 }
             }
             if changed {
@@ -1509,7 +1595,6 @@ fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u3
 
 fn plan_orb_credit(
     mut store: Store,
-    before: &[u8],
     targets: &[u64],
     orb: moddedmc_api::abi::ExperienceOrbSnapshot,
 ) -> Option<(Store, u32)> {
@@ -1522,18 +1607,7 @@ fn plan_orb_credit(
         return None;
     }
     let requested = orb.total.min(u64::from(u32::MAX)) as u32;
-    let mut moved = fill_orb_points(&mut store, targets, requested)?;
-    let left = orb.total.checked_sub(u64::from(moved))?;
-    // A multi-unit orb with a large fractional remainder needs a second
-    // entity record. Until that is supported, take only complete units.
-    if i16::try_from(left).is_err() && !left.is_multiple_of(u64::from(orb.value)) {
-        let whole = moved / orb.value * orb.value;
-        store = Store::decode(before)?;
-        moved = fill_orb_points(&mut store, targets, whole)?;
-        if moved != whole {
-            return None;
-        }
-    }
+    let moved = fill_orb_points(&mut store, targets, requested)?;
     (moved != 0).then_some((store, moved))
 }
 
@@ -1593,7 +1667,7 @@ fn magnet_xp_take(
     }
     let orb = host.effects.experience_orb_snapshot(entity)?;
     let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
-    let Some((store, moved)) = plan_orb_credit(store, &before, &targets, orb) else {
+    let Some((store, moved)) = plan_orb_credit(store, &targets, orb) else {
         return Some(false);
     };
     let replacement = store.encode()?;
@@ -1873,7 +1947,7 @@ mod tests {
     }
 
     #[test]
-    fn orb_credit_conserves_points_across_tanks_and_replans_large_remainder() {
+    fn orb_credit_conserves_points_across_tanks_even_with_large_remainder() {
         use moddedmc_api::abi::ExperienceOrbSnapshot;
 
         let mut store = Store::default();
@@ -1901,7 +1975,7 @@ mod tests {
             count: 3,
             total: 21,
         };
-        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], small).unwrap();
+        let (after, moved) = plan_orb_credit(store.clone(), &[1, 2], small).unwrap();
         assert_eq!(moved, 8);
         assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
         assert_eq!(balance(&after, 2) - balance(&store, 2), 100);
@@ -1911,15 +1985,15 @@ mod tests {
             count: 10_000,
             total: 70_000,
         };
-        let (after, moved) = plan_orb_credit(store.clone(), &before, &[1, 2], large).unwrap();
-        assert_eq!(moved, 7);
+        let (after, moved) = plan_orb_credit(store.clone(), &[1, 2], large).unwrap();
+        assert_eq!(moved, 8);
         assert_eq!(balance(&after, 1) - balance(&store, 1), 60);
-        assert_eq!(balance(&after, 2) - balance(&store, 2), 80);
-        assert_eq!(large.total - u64::from(moved), 69_993);
-        assert!(plan_orb_credit(store.clone(), &before, &[2], large).is_none());
-        assert!(plan_orb_credit(store.clone(), &before, &[1, 99], small).is_none());
+        assert_eq!(balance(&after, 2) - balance(&store, 2), 100);
+        assert_eq!(large.total - u64::from(moved), 69_992);
+        assert_eq!(plan_orb_credit(store.clone(), &[2], large).unwrap().1, 5);
+        assert!(plan_orb_credit(store.clone(), &[1, 99], small).is_none());
         let malformed = ExperienceOrbSnapshot { total: 22, ..small };
-        assert!(plan_orb_credit(store.clone(), &before, &[1, 2], malformed).is_none());
+        assert!(plan_orb_credit(store.clone(), &[1, 2], malformed).is_none());
         assert_eq!(
             balance(&Store::decode(&before).unwrap(), 1),
             balance(&store, 1)

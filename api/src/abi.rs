@@ -1282,8 +1282,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, fluid_depths), 944);
         assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
         assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
-        assert_eq!(offset_of!(EntitiesV1, reset_player_floating_ticks), 968);
-        assert_eq!(size_of::<EntitiesV1>(), 976);
+        assert_eq!(offset_of!(EntitiesV1, set_mob_collision_disabled), 968);
+        assert_eq!(offset_of!(EntitiesV1, reset_player_floating_ticks), 976);
+        assert_eq!(size_of::<EntitiesV1>(), 984);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3326,6 +3327,8 @@ pub struct EntitiesV1 {
     pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
     /// Stored native projectile owner, even while the owner entity is unloaded.
     pub projectile_owner_uuid: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
+    /// Enable or disable native movement collision for any loaded non-player mob.
+    pub set_mob_collision_disabled: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Reset a player's floating checks for server-controlled movement, without granting flight.
     pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
 }
@@ -3435,6 +3438,8 @@ pub const ENTITY_ON_CLIMBABLE: u32 = 256;
 pub const ENTITY_BLOCKING: u32 = 512;
 /// A mob whose native attacking flag is set.
 pub const ENTITY_AGGRESSIVE: u32 = 1024;
+/// The native entity can be pushed by other entities.
+pub const ENTITY_PUSHABLE: u32 = 2048;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
@@ -11074,12 +11079,27 @@ pub struct ClientPresentationV1 {
     pub update_moving_audio: unsafe extern "C" fn(WorldRef, i32, Str, f32, f32, u32) -> bool,
     /// Publish a short private HUD hint while the player rides this mount.
     pub set_mount_hint: unsafe extern "C" fn(PlayerRef, i32, u16, Str) -> bool,
+    /// Lease a private crosshair-side item selection display for the current mount.
+    pub set_mount_choices:
+        unsafe extern "C" fn(PlayerRef, i32, u16, *const MountChoice, usize) -> bool,
+}
+
+/// One mounted item-picker choice, including its display count and selected state.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MountChoice {
+    /// Resource pack item-model identifier.
+    pub model: Str,
+    pub count: u32,
+    pub selected: bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
 const _: () = {
     assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_hint) == 32);
-    assert!(size_of::<ClientPresentationV1>() == 40);
+    assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_choices) == 40);
+    assert!(size_of::<ClientPresentationV1>() == 48);
+    assert!(size_of::<MountChoice>() == 24);
 };
 
 pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";

@@ -1043,6 +1043,18 @@ impl Crafting {
         unsafe { ((&raw const (*table).select_recipe).read())(player.raw, index) }
     }
 
+    /// Require menu identity, machine selection and exact recipe-ID transfer
+    /// before exposing a complete recipe chooser.
+    pub fn require_menu_selection(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, select_recipe_id))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.select_recipe_id",
+                version: 1,
+            })
+    }
+
     /// Select a transferred crafting recipe by ID in the corresponding open menu.
     pub fn select_recipe_id(self, player: Player<'_>, menu: u8, recipe: &str) -> bool {
         let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, select_recipe_id)) else {

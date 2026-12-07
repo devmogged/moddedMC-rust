@@ -131,7 +131,12 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
     }
     let mut target = owner.position;
     let mut look = add(owner.position, [0.0, eye, 0.0]);
-    let (mut start, mut stop, _) = super::ground_follow_tuning(crate::eggs::is_juvenile(mob), 0.0);
+    let flying_species = crate::MOBS
+        .get()
+        .and_then(|m| m.kind(mob))
+        .is_some_and(super::air_follow::supported);
+    let (mut start, mut stop, _) =
+        super::ground_follow_tuning(crate::eggs::is_juvenile(mob), 0.0, flying_species);
     if mounted {
         let clear = clearance(width(body), mount_width);
         (start, stop) = mounted_thresholds(start, stop, clear);
@@ -200,8 +205,11 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
             {
                 ai.stop(mob);
             } else {
-                let (_, _, speed) =
-                    super::ground_follow_tuning(crate::eggs::is_juvenile(mob), distance);
+                let (_, _, speed) = super::ground_follow_tuning(
+                    crate::eggs::is_juvenile(mob),
+                    distance,
+                    flying_species,
+                );
                 ai.walk_to(mob, target, speed);
             }
             false

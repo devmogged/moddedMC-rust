@@ -85,8 +85,11 @@ navigation (BackpackOpenPayload.java:60–70) to stock inventory screens.
 Storage allows vanilla shulker boxes by default, matching the current release.
 Startup `config/sophisticated-backpacks/storage.json` accepts
 `{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["stack_upgrades|3","furnace_upgrades|1","jukebox_upgrades|1","magnet_upgrade|2"]}`.
-The container restriction recognizes vanilla shulker boxes; a generic native
-container-fit predicate is not yet available. Explicit item IDs also apply to
+The container restriction recognizes vanilla shulker boxes and native items
+declared in the live `moddedmc:non_nestable_container_items` item tag. Native
+ports can publish that tag for item types that cannot fit inside containers;
+backpacks remain exempt from this rule and use the separate Inception guards.
+Explicit item IDs also apply to
 automatic insertion and storage-bound processing results, without preventing
 legacy items from being extracted by deposit, refill or block pick.
 Upgrade slots enforce the configured item/group counts

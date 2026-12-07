@@ -93,6 +93,12 @@ unsafe extern "C" fn collect_tank(
     });
 }
 
+pub(super) fn inspect_tanks(query: impl FnOnce(*mut c_void, Visit) -> bool) -> Option<Vec<Tank>> {
+    let mut out = Inspection::default();
+    let ok = query((&raw mut out).cast(), collect_tank);
+    (ok && !out.invalid && !out.tanks.is_empty()).then_some(out.tanks)
+}
+
 #[derive(Default)]
 struct Output {
     replacement: Option<Vec<u8>>,
@@ -130,11 +136,10 @@ impl ItemFluid {
         if stack.is_empty() || stack.len() > abi::MAX_STACK_BYTES {
             return None;
         }
-        let mut out = Inspection::default();
-        // SAFETY: the stack and inspection state live for the entire call.
-        let ok =
-            unsafe { (self.0.inspect)(abi::Str::new(stack), (&raw mut out).cast(), collect_tank) };
-        (ok && !out.invalid && !out.tanks.is_empty()).then_some(out.tanks)
+        inspect_tanks(|context, visit| {
+            // SAFETY: the stack and inspection state live for the entire call.
+            unsafe { (self.0.inspect)(abi::Str::new(stack), context, visit) }
+        })
     }
 
     /// Positive validated proposal. The caller commits the resulting stack and
@@ -204,6 +209,32 @@ impl ItemFluid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inspection_keeps_distinct_resources_with_equal_fluid_ids() {
+        let tanks = inspect_tanks(|ctx, visit| {
+            // SAFETY: all test resources and the visitor live for the query.
+            unsafe {
+                visit(ctx, "test:oil".into(), abi::Str::new(b"a"), 40, 100);
+                visit(ctx, "test:oil".into(), abi::Str::new(b"b"), 30, 100);
+                visit(ctx, "".into(), "".into(), 0, 100);
+            }
+            true
+        })
+        .unwrap();
+        assert_ne!(tanks[0].fluid, tanks[1].fluid);
+        assert_eq!(tanks[0].fluid.as_ref().unwrap().components, b"a");
+        assert_eq!(tanks[1].fluid.as_ref().unwrap().components, b"b");
+        assert!(tanks[2].fluid.is_none());
+        assert!(
+            inspect_tanks(|ctx, visit| {
+                // SAFETY: all test resources and the visitor live for the query.
+                unsafe { visit(ctx, "".into(), abi::Str::new(b"a"), 0, 100) };
+                true
+            })
+            .is_none()
+        );
+    }
 
     unsafe extern "C" fn inspect(stack: abi::Str, ctx: *mut c_void, visit: Visit) -> bool {
         // SAFETY: the caller lends the item bytes and visitor.

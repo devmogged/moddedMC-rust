@@ -1,0 +1,4 @@
+decay_all=true
+decay_value=300
+decay_perform_while_ticking=false
+replace_when_decayed=true

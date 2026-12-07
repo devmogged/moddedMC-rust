@@ -245,31 +245,31 @@ fn clear_stun(mob: Entity<'_>) {
 /// `tryEnterHoldStateFromDamage`: a hit that would take the dragon past its stun health leaves
 /// it at that health and holds it instead. False cancels the hit.
 pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -> bool {
-    // `DamageTypeTags.BYPASSES_INVULNERABILITY`.
-    if amount <= 0.0
-        || matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
-    {
-        return true;
-    }
-    let Some((profile, health, max)) = wild(mob) else {
+    let Some(threshold) = hold_threshold(mob, damage_type, amount) else {
         return true;
     };
-    let threshold = threshold(profile, max);
-    if threshold <= 0.0
-        || health <= threshold
-        || health - amount > threshold
-        || Stun::load(mob).is_some()
-    {
-        return true;
-    }
     if let Some(vitals) = MOB_HEALTH.get() {
         vitals.set(mob, threshold.max(1.0));
     }
     hold(world, mob);
     false
+}
+
+/// Atroxiia.hurt can enter the taming hold before DragonEntity.hurt records
+/// projectile evidence. Keep the prediction and the actual hold gate identical.
+pub(crate) fn hold_threshold(mob: Entity<'_>, damage_type: &str, amount: f32) -> Option<f32> {
+    // `DamageTypeTags.BYPASSES_INVULNERABILITY`.
+    if amount <= 0.0 || crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
+    {
+        return None;
+    }
+    let (profile, health, max) = wild(mob)?;
+    let threshold = threshold(profile, max);
+    (threshold > 0.0
+        && health > threshold
+        && health - amount <= threshold
+        && Stun::load(mob).is_none())
+    .then_some(threshold)
 }
 
 /// `enterHoldState`.
@@ -505,6 +505,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
+    if ignivorus {
+        crate::multipart::trigger(click.world, mob, "eat");
+    }
     let food = adult_food(profile.kind, tamed, item, click.stack.count());
     let hearty = food == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
