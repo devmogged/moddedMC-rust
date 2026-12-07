@@ -1,0 +1,21 @@
+# Sample play traffic after join and the initial chunk stream.
+start
+wait 15
+botstart observer
+await 120 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 4096.5 270 4096.5 -90 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+wait 30
+bot expect block 4096 270 4096 minecraft:air
+await 10 \[bot\] did: expect block 4096 270 4096 minecraft:air
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+stop
