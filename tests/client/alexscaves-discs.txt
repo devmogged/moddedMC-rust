@@ -29,5 +29,13 @@ client-step 40 use {"ticks":4}
 cmd data get block 0 150 0 RecordItem.id
 expect following block data: "alexscaves:music_disc_tasty"$
 client assert_sound {"id":"alexscaves:tasty_music_disc","since_tick":0}
+# The occupied jukebox must be sent through a fresh chunk packet after reconnect.
+client disconnect
+restart
+client reconnect
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "alexscaves:music_disc_tasty"$
 client assert_no_render_errors
 stop

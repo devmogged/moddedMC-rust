@@ -2045,6 +2045,22 @@ to receive typed world and entity handles in callbacks.
   `attribute_base(entity, attribute)` reads the unmodified base value of a
   recognized attribute on a living entity, without serializing its NBT.
 
+The appended table is available through `mobs::require_behavior()`.
+`configure_move_control(reg, kind, callback)` calls the mod after navigation
+and before ordinary steering. The callback receives the selected native
+waypoint and speed, or no waypoint when navigation did not supply one.
+Returning true skips the stock move controller for this tick. Travel,
+collision, and the look and jump controllers still run. The host holds no
+navigation or movement-controller lock across the callback. Mobs with this
+callback use conservative tick reach.
+`set_experience_reward(reg, kind, reward)` sets the species' exact experience
+drop amount, including zero. `carrier_behavior::SLIME` disables native slime
+touch attacks, squish ticks, splitting, and size-based changes on NBT load.
+It is supported for the slime carrier with the appended table. Its flag is
+32; the previously allocated bat roosting flag remains 16.
+Managed goals can use `goal_control::REDUCED_TICK` for the native
+non-urgent goal cadence.
+
 Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
