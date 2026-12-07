@@ -2112,10 +2112,15 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
+    let (base, max): (f64, f64) = if distance_squared > 100.0 {
+        (1.1, 1.6)
+    } else {
+        (0.7, 1.0)
+    };
     (
         if baby { 10.0 } else { 20.0 },
         8.0,
-        if distance_squared > 100.0 { 1.1 } else { 0.7 },
+        (base * (1.0 + distance_squared.sqrt() / 50.0)).min(max),
     )
 }
 
@@ -2157,9 +2162,9 @@ mod tests {
 
     #[test]
     fn ground_owner_follow_uses_released_hysteresis_and_speed() {
-        assert_eq!(ground_follow_tuning(false, 401.0), (20.0, 8.0, 1.1));
-        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7));
-        assert_eq!(ground_follow_tuning(true, 100.01), (10.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(false, 2500.0), (20.0, 8.0, 1.6));
+        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7 * 1.2));
+        assert_eq!(ground_follow_tuning(true, 121.0), (10.0, 8.0, 1.1 * 1.22));
     }
 
     #[test]
