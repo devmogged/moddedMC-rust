@@ -78,7 +78,7 @@ pub fn attach(server: &Arc<Server>) {
 impl EventRwHandler<ServerTickEndEvent> for StatsHandler {
     fn handle<'a>(
         &'a self,
-        _server: &'a Arc<Server>,
+        server: &'a Arc<Server>,
         event: &'a mut ServerTickEndEvent,
     ) -> BoxFuture<'a, ()> {
         let mut samples = self
@@ -102,14 +102,22 @@ impl EventRwHandler<ServerTickEndEvent> for StatsHandler {
                 ms(1.0)
             );
             let per_tick = |ns: &AtomicU64| ns.swap(0, Relaxed) as f64 / samples.len() as f64 / 1e6;
+            let loaded_chunks: usize = server
+                .worlds
+                .load()
+                .iter()
+                .map(|world| world.level.loaded_chunk_count())
+                .sum();
             tracing::info!(
-                "host-stats per_tick_ms discover={:.3} collect={:.3} call={:.3} apply={:.3} entries_per_tick={:.0}",
+                "host-stats per_tick_ms discover={:.3} collect={:.3} call={:.3} apply={:.3} entries_per_tick={:.0} loaded_chunks={loaded_chunks}",
                 per_tick(&TIMING.discover_ns),
                 per_tick(&TIMING.collect_ns),
                 per_tick(&TIMING.call_ns),
                 per_tick(&TIMING.apply_ns),
                 TIMING.entries.swap(0, Relaxed) as f64 / samples.len() as f64
             );
+            #[cfg(feature = "perf-allocations")]
+            crate::allocations::report(samples.len());
             samples.clear();
         }
         Box::pin(async {})
