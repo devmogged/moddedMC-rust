@@ -101,6 +101,8 @@ Rust sent 63,499,071 play bytes, including 44,448,625 from `level_chunk_with_lig
 
 An offline replay of the 9,400 full chunks saved by that Rust run compared section snapshot encodings using protocol framing, compression threshold 256 and zlib level 4. Consecutive-state runs fit 41,459 of 64,970 sections and reduced the snapshot total from 11,506,173 to 7,498,824 bytes (34.8%). This corpus contains saved chunks rather than the exact packets sent to the client. The matched live comparison still needs both capability settings on the current binary.
 
+The same saved chunks contained 190,322 materialized light arrays, 140,550 of which held one light level throughout. The engine candidate shares those 2,048-byte arrays and gives a section its own copy on mutation. Chunk packets and persistence keep the full light bytes. The memory and tick impact still need a production run.
+
 ## Matched storage fixture
 
 `perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
@@ -115,3 +117,5 @@ The existing converter rewrote 448,422 logical bytes of heightmap tags to 273,69
 The new [world converter](WORLD-CONVERTER.md) imported the same fixture to 2,444,374 bytes (31.1% of Anvil) and exported a 7,851,606-byte Anvil world. An independent Java check found zero decoded-payload SHA-256 differences across 1,697 terrain, entity and POI records. Stock Java 26.3 opened the export and a single command confirmed the barrel's facing, slot 4 with 17 diamonds, and the tagged armor stand. Converter executable SHA-256 `31789c962732062a7f3c848518d0ccbd7631813365d6992ba8c06a5387e6e261`.
 
 Compression probes on the 1,696 decoded terrain and entity records used the lossless export as input. Concatenating records by region before Zstandard level 12 used 1,135,613 bytes before indexing. A single level-19 stream with a 64 MiB window used 959,028 bytes. Grouping NBT fields into shared streams at level 19 used 880,848 bytes before indexing, with packed block-state arrays accounting for 649,976 bytes. The target for the entire original world is 784,751 bytes.
+
+An XZ level-6 stream of the same records used 890,764 bytes before the index and 15,958 bytes of other files. Splitting column lengths from packed block states used 915,353 bytes with the other files and before indexing. These results leave the 10% target open.
