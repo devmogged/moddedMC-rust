@@ -2651,8 +2651,8 @@ struct WorldState {
     // External edits carry the incarnation that was committed; ordinary events
     // retain their existing ordering and have no incarnation guard.
     events: Vec<(usize, ContentEvent, Option<u64>)>,
-    blocks: HashMap<BlockPos, BlockStateId>,
-    chunk_blocks: HashMap<Vector2<i32>, HashSet<BlockPos>>,
+    blocks: HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
+    overlay_blocks: HashMap<BlockPos, BlockStateId>,
     displays: HashMap<BlockPos, Overlay>,
     static_offsets: Arc<HashMap<BlockPos, f32>>,
     rotation: HashMap<BlockPos, (u8, f32)>,
@@ -2660,7 +2660,43 @@ struct WorldState {
     door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ChunkBlockPos {
+    x: u8,
+    z: u8,
+    y: i32,
+}
+
+impl ChunkBlockPos {
+    const fn from_world(pos: BlockPos) -> Self {
+        let relative = pos.chunk_relative_position();
+        Self {
+            x: relative.x as u8,
+            z: relative.z as u8,
+            y: relative.y,
+        }
+    }
+
+    fn in_chunk(self, chunk: Vector2<i32>) -> BlockPos {
+        BlockPos(Vector3::new(
+            chunk.x * 16 + i32::from(self.x),
+            self.y,
+            chunk.y * 16 + i32::from(self.z),
+        ))
+    }
+}
+
 impl WorldState {
+    fn block(
+        blocks: &HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
+        pos: BlockPos,
+    ) -> Option<BlockStateId> {
+        blocks
+            .get(&pos.chunk_position())?
+            .get(&ChunkBlockPos::from_world(pos))
+            .copied()
+    }
+
     fn clear_static_offset(&mut self, pos: BlockPos) {
         if self.static_offsets.contains_key(&pos) {
             Arc::make_mut(&mut self.static_offsets).remove(&pos);
@@ -2668,11 +2704,7 @@ impl WorldState {
     }
 
     fn set_static_offset(&mut self, pos: BlockPos, expected: u32, offset: f32) -> bool {
-        if self
-            .blocks
-            .get(&pos)
-            .is_none_or(|state| state.as_u32() != expected)
-        {
+        if Self::block(&self.blocks, pos).is_none_or(|state| state.as_u32() != expected) {
             return false;
         }
         if offset == 0.0 {
@@ -2682,6 +2714,53 @@ impl WorldState {
         }
         true
     }
+
+    fn track_block(&mut self, pos: BlockPos, state: BlockStateId, has_overlay: bool) {
+        self.blocks
+            .entry(pos.chunk_position())
+            .or_default()
+            .insert(ChunkBlockPos::from_world(pos), state);
+        if has_overlay {
+            self.overlay_blocks.insert(pos, state);
+        } else {
+            self.overlay_blocks.remove(&pos);
+        }
+    }
+
+    fn remove_block(&mut self, pos: BlockPos) -> Option<BlockStateId> {
+        let Entry::Occupied(mut chunk) = self.blocks.entry(pos.chunk_position()) else {
+            return None;
+        };
+        let previous = chunk.get_mut().remove(&ChunkBlockPos::from_world(pos));
+        if chunk.get().is_empty() {
+            chunk.remove();
+        }
+        self.overlay_blocks.remove(&pos);
+        previous
+    }
+
+    fn unload_block(&mut self, pos: BlockPos, previous: BlockStateId) {
+        self.overlay_blocks.remove(&pos);
+        self.clear_static_offset(pos);
+        self.rotation.remove(&pos);
+        self.animations.remove(&pos);
+        self.door_motions.remove(&pos);
+        if let Some(owner) = owner(previous) {
+            self.events.push((
+                owner,
+                event(pos, previous, BlockStateId::AIR, abi::UNLOADED),
+                None,
+            ));
+        }
+    }
+
+    fn unload_chunk(&mut self, chunk: Vector2<i32>) {
+        if let Some(blocks) = self.blocks.remove(&chunk) {
+            for (pos, previous) in blocks {
+                self.unload_block(pos.in_chunk(chunk), previous);
+            }
+        }
+    }
 }
 
 #[test]
@@ -2690,7 +2769,7 @@ fn static_display_offset_rejects_stale_state_and_keeps_render_snapshot() {
     let pos = block_pos(Pos { x: 1, y: 2, z: 3 });
     let expected = BlockStateId::AIR.as_u32();
     assert!(!state.set_static_offset(pos, expected, 0.5));
-    state.blocks.insert(pos, BlockStateId::AIR);
+    state.track_block(pos, BlockStateId::AIR, false);
     assert!(state.set_static_offset(pos, expected, 0.5));
     let frame = Arc::clone(&state.static_offsets);
     assert!(!state.set_static_offset(pos, u32::MAX, 0.1875));
@@ -2699,10 +2778,9 @@ fn static_display_offset_rejects_stale_state_and_keeps_render_snapshot() {
     assert_eq!(state.static_offsets.get(&pos), Some(&0.1875));
     assert!(state.set_static_offset(pos, expected, 0.0));
     assert!(!state.static_offsets.contains_key(&pos));
-    state.blocks.remove(&pos);
+    state.remove_block(pos);
     assert!(!state.set_static_offset(pos, expected, 0.5));
 }
-
 struct Overlay {
     entity: Arc<ItemDisplayEntity>,
     body: Option<Arc<ItemDisplayEntity>>,
@@ -6415,6 +6493,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .collect();
     // Reserve unique wire identities for connected textures before assigning fallback models.
     // Biome and fixed block tints also need a real block model.
+    // Give ordinary entityless cubes priority so terrain strata travel in chunk packets.
     // Keep explicit collision and outline shapes on full-cube carriers so the
     // client can apply the shape catalog even when ordinary models overflow.
     // The roof cubes can supply their carrier to a double slab with the same model.
@@ -6430,6 +6509,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .model_tints
                 .values()
                 .all(|tint| tint.position_noise.is_some()),
+            !(block.entity.is_empty()
+                && matches!(block.states.as_slice(), [state]
+                    if state.physical.is_solid_render()
+                        && state.shape.is_empty()
+                        && state.visual.rotating_model.is_empty())),
             block
                 .states
                 .iter()
@@ -6843,7 +6927,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
+    #[cfg(feature = "perf-allocations")]
     load_mods();
+    #[cfg(feature = "perf-allocations")]
     let Pending {
         mut blocks,
         player_break_outputs,
@@ -7077,6 +7163,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
+    #[cfg(feature = "perf-allocations")]
     crate::brewing::install()?;
     crate::worldgen_structure_replacements::install()?;
     install_fish_buckets(fish_buckets)?;
@@ -7143,6 +7230,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     if FLUID_IDENTITIES.set(fluid_identities).is_err() {
         return Err(io::Error::other("fluid identities already installed"));
     }
+    #[cfg(feature = "perf-allocations")]
     install_runtime(runtime)
 }
 
@@ -8845,20 +8933,9 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
         Change::Unloaded => {
             let mut worlds = lock(&WORLDS);
             if let Some(w) = worlds.get_mut(&world.uuid)
-                && let Some(old) = w.blocks.remove(&pos)
+                && let Some(old) = w.remove_block(pos)
             {
-                remove_chunk_block(w, pos);
-                w.clear_static_offset(pos);
-                w.rotation.remove(&pos);
-                w.animations.remove(&pos);
-                w.door_motions.remove(&pos);
-                if let Some(owner) = owner(old) {
-                    w.events.push((
-                        owner,
-                        event(pos, old, BlockStateId::AIR, abi::UNLOADED),
-                        None,
-                    ));
-                }
+                w.unload_block(pos, old);
             }
         }
     }
@@ -8866,12 +8943,8 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
 
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
-        let positions = lock(&WORLDS)
-            .get_mut(&world.uuid)
-            .and_then(|state| state.chunk_blocks.remove(&chunk_pos))
-            .unwrap_or_default();
-        for pos in positions {
-            observe(world, pos, Change::Unloaded);
+        if let Some(state) = lock(&WORLDS).get_mut(&world.uuid) {
+            state.unload_chunk(chunk_pos);
         }
         return;
     }
@@ -8913,21 +8986,11 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     for (pos, state) in blocks {
         if lock(&WORLDS)
             .get(&world.uuid)
-            .is_some_and(|world| world.blocks.get(&pos) == Some(&state))
+            .is_some_and(|world| WorldState::block(&world.blocks, pos) == Some(state))
         {
             continue;
         }
         observe(world, pos, Change::Loaded(state));
-    }
-}
-
-fn remove_chunk_block(world: &mut WorldState, pos: BlockPos) {
-    let chunk = pos.chunk_position();
-    if let Entry::Occupied(mut entry) = world.chunk_blocks.entry(chunk) {
-        entry.get_mut().remove(&pos);
-        if entry.get().is_empty() {
-            entry.remove();
-        }
     }
 }
 
@@ -9153,11 +9216,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         }
     }
     if after.is_some() {
-        w.blocks.insert(pos, state);
-        w.chunk_blocks
-            .entry(pos.chunk_position())
-            .or_default()
-            .insert(pos);
+        let has_overlay = RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()));
+        w.track_block(pos, state, has_overlay);
         if Block::from_state_id(old) != Block::from_state_id(state) {
             w.animations.remove(&pos);
         }
@@ -9165,8 +9227,7 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             w.clear_static_offset(pos);
         }
     } else {
-        w.blocks.remove(&pos);
-        remove_chunk_block(w, pos);
+        w.remove_block(pos);
         w.clear_static_offset(pos);
         w.rotation.remove(&pos);
         w.animations.remove(&pos);
@@ -9220,7 +9281,7 @@ pub fn tick(server: &Arc<Server>, time: u64) {
                     return true;
                 }
                 if !motion.open
-                    && let Some(&state) = w.blocks.get(&pos)
+                    && let Some(state) = WorldState::block(&w.blocks, pos)
                 {
                     closed_doors.push((pos, state));
                 }
@@ -9512,7 +9573,6 @@ fn overlay_display(
     display
 }
 
-#[allow(clippy::too_many_lines)]
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
         let displays = lock(&WORLDS)
@@ -9526,7 +9586,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     let Some((blocks, rotation, animations, static_offsets, mut displays)) = ({
         lock(&WORLDS).get_mut(&world.uuid).map(|w| {
             (
-                w.blocks.clone(),
+                w.overlay_blocks.clone(),
                 w.rotation.clone(),
                 w.animations.clone(),
                 Arc::clone(&w.static_offsets),
@@ -10793,7 +10853,7 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     let Some(w) = worlds.get_mut(&world.uuid) else {
         return false;
     };
-    if !w.blocks.get(&pos).is_some_and(|state| {
+    if !w.overlay_blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
             .and_then(|runtime| runtime.overlays.get(&state.as_u32()))
@@ -10818,11 +10878,7 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
     let Some(w) = worlds.get_mut(&world.uuid) else {
         return false;
     };
-    if !w.blocks.get(&pos).is_some_and(|state| {
-        RUNTIME
-            .get()
-            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()))
-    }) {
+    if !w.overlay_blocks.contains_key(&pos) {
         return false;
     }
     if clip.is_empty() {
@@ -12300,6 +12356,47 @@ mod tests {
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[test]
+    fn overlay_index_follows_replacement_and_chunk_unload() {
+        use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+
+        let mut world = super::WorldState::default();
+        let plain = Block::STONE.default_state.id;
+        let rendered = Block::DIRT.default_state.id;
+        let pos = BlockPos(Vector3::new(-1, -40, -16));
+        let other_chunk = BlockPos(Vector3::new(15, -40, -16));
+        let other_height = BlockPos(Vector3::new(-1, 216, -16));
+
+        world.track_block(pos, rendered, true);
+        world.track_block(other_chunk, rendered, true);
+        world.track_block(other_height, plain, false);
+        assert_eq!(world.overlay_blocks.get(&pos), Some(&rendered));
+        assert!(!world.overlay_blocks.contains_key(&other_height));
+
+        world.track_block(pos, plain, false);
+        assert_eq!(super::WorldState::block(&world.blocks, pos), Some(plain));
+        assert!(!world.overlay_blocks.contains_key(&pos));
+
+        world.track_block(pos, rendered, true);
+        world.rotation.insert(pos, (1, 32.0));
+        world.animations.insert(pos, String::from("opening"));
+        world.unload_chunk(pos.chunk_position());
+        assert_eq!(super::WorldState::block(&world.blocks, pos), None);
+        assert_eq!(super::WorldState::block(&world.blocks, other_height), None);
+        assert!(!world.overlay_blocks.contains_key(&pos));
+        assert!(!world.rotation.contains_key(&pos));
+        assert!(!world.animations.contains_key(&pos));
+        assert_eq!(
+            super::WorldState::block(&world.blocks, other_chunk),
+            Some(rendered)
+        );
+        assert_eq!(world.overlay_blocks.get(&other_chunk), Some(&rendered));
+
+        assert_eq!(world.remove_block(other_chunk), Some(rendered));
+        assert!(world.overlay_blocks.is_empty());
+        assert!(world.blocks.is_empty());
+    }
 
     #[test]
     fn active_entity_tick_end_requires_a_completed_simulation_tick() {
@@ -14321,6 +14418,25 @@ mod tests {
             .find(|block| block.name == "test:cube_1999")
             .ok_or_else(|| std::io::Error::other("tinted block did not register"))?;
         assert!(tinted.states[0].carrier_replacement.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn entityless_terrain_cube_retains_a_carrier_when_the_pool_overflows() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
+        let (_, terrain) = blocks
+            .last_mut()
+            .ok_or_else(|| std::io::Error::other("missing terrain fixture"))?;
+        terrain.entity.clear();
+        terrain.default_entity = true;
+        terrain.states[0].visual.rotating_model.clear();
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let terrain = definitions
+            .iter()
+            .find(|block| block.name == "test:cube_1999")
+            .ok_or_else(|| std::io::Error::other("terrain block did not register"))?;
+        assert!(terrain.states[0].carrier_replacement.is_some());
         Ok(())
     }
 
