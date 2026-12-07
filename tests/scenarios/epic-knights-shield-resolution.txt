@@ -3,36 +3,39 @@
 mods target\mods\epic-knights.mmc
 start
 cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1024 299 1024
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1024 299 1024 minecraft:stone
 botstart tester
 await 30 \[bot\] joined as tester
-cmd gamemode creative tester
-cmd tp tester 1024.5 101 1024.5 0 0
-wait 4
-cmd fill 1020 100 1020 1030 100 1030 minecraft:stone
-await 5 Successfully filled 121 block\(s\)
-cmd tp tester 1024.5 101 1024.5 0 0
+cmd tp tester 1024.5 300 1024.5 0 0
 cmd gamemode survival tester
 cmd item replace entity tester weapon.offhand with magistuarmory:wood_pavese
 await 5 Replaced a slot on tester with \[Wood Pavise\]
-await-cmd 5 following entity data: 101(?:\.0+)?d?$ && data get entity tester Pos[1]
+await-cmd 5 following entity data: (?:300(?:\.0+)?|299\.9)d?$ && data get entity tester Pos[1]
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
 bot look 0 0
 bot use-item off
 await 5 \[bot\] did: use-item off
-wait 0.6
-cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1028.5
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 4 minecraft:mob_attack at 1024.5 300 1028.5
 await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
-wait 0.6
-cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1028.5
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 4 minecraft:mob_attack at 1024.5 300 1028.5
 await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
-wait 0.6
-cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1021.5
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 4 minecraft:mob_attack at 1024.5 300 1021.5
 await-cmd 5 following entity data: 16(?:\.0)?f$ && data get entity tester Health
 await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
-wait 0.6
-cmd damage tester 21 minecraft:mob_attack at 1024.5 101 1028.5
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 21 minecraft:mob_attack at 1024.5 300 1028.5
 await-cmd 5 following entity data: 12(?:\.0)?f$ && data get entity tester Health
 await-cmd 5 following entity data: 71$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 bot release-item

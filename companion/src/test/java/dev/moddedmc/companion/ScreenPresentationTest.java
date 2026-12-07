@@ -22,6 +22,19 @@ class ScreenPresentationTest {
     }
 
     @Test
+    void terrainAndRouteShareWorldCoordinates() {
+        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60, "terrain");
+        var terrain = StandalonePackScreen.PlotTerrain.parse(JsonParser.parseString(
+                "[-10,-10,10,2,2,[0,-16777216,-16777093,-1]]"));
+        assertNotNull(terrain);
+        assertEquals(List.of(new StandalonePackScreen.PlotPoint(3, 2),
+                        new StandalonePackScreen.PlotPoint(53, 32)),
+                StandalonePackScreen.projectPlot(JsonParser.parseString("[[-10,-10],[0,0]]"), plot, terrain));
+        assertNull(StandalonePackScreen.PlotTerrain.parse(JsonParser.parseString(
+                "[0,0,1,2,2,[0]]")));
+    }
+
+    @Test
     void mountHintUsesExactUtf8AndRejectsInvalidPackets() {
         byte[] text = "Ready".getBytes(StandardCharsets.UTF_8);
         byte[] packet = ByteBuffer.allocate(7 + text.length)

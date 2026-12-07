@@ -1863,34 +1863,46 @@ fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_jso
         .max(2);
     let x0 = (min_x + max_x - step * TERRAIN_WIDTH as i32) / 2;
     let z0 = (min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2;
-    let mut colors = Vec::with_capacity(TERRAIN_WIDTH * TERRAIN_HEIGHT);
+    let columns: Vec<_> = (0..TERRAIN_HEIGHT as i32)
+        .flat_map(|z| {
+            (0..TERRAIN_WIDTH as i32)
+                .map(move |x| [x0 + x * step + step / 2, z0 + z * step + step / 2])
+        })
+        .collect();
+    let sampled = world.surface_map_colors(&columns);
     let claims = (world.dimension_id() == Some("minecraft:overworld"))
         .then(|| crate::claim_commands::load_claims(world))
         .flatten();
-    for z in 0..TERRAIN_HEIGHT as i32 {
-        for x in 0..TERRAIN_WIDTH as i32 {
-            let x = x0 + x * step + step / 2;
-            let z = z0 + z * step + step / 2;
-            let height = world.surface_height(x, z, heightmap::WORLD_SURFACE);
-            let color = height.map_or(0, |height| {
-                let shade = ((height + 64) / 3).clamp(0, 95) as u32;
-                let rgb = match claims
-                    .as_ref()
-                    .and_then(|claims| claims.at(crate::claims::Chunk::from_block(x, z)))
-                {
-                    Some(claim) if claim.main_attacker.is_some() => [143, 48, 40],
-                    Some(claim) if claim.admin => [95, 68, 132],
-                    Some(_) => [38, 81, 132],
-                    None => [36, 58, 43],
-                };
-                (0xff00_0000
-                    | ((rgb[0] + shade) << 16)
-                    | ((rgb[1] + shade) << 8)
-                    | (rgb[2] + shade)) as i32
-            });
-            colors.push(color);
-        }
-    }
+    let colors: Vec<i32> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, &[x, z])| {
+            let Some(height) = world.surface_height(x, z, heightmap::WORLD_SURFACE) else {
+                return 0;
+            };
+            let shade = ((height + 64) / 3).clamp(0, 95) as u32;
+            let rgb = match claims
+                .as_ref()
+                .and_then(|claims| claims.at(crate::claims::Chunk::from_block(x, z)))
+            {
+                Some(claim) if claim.main_attacker.is_some() => [143, 48, 40],
+                Some(claim) if claim.admin => [95, 68, 132],
+                Some(_) => [38, 81, 132],
+                None => {
+                    if let Some(sampled) = &sampled {
+                        return if sampled[index] < 0 {
+                            0
+                        } else {
+                            (0xff00_0000 | sampled[index] as u32) as i32
+                        };
+                    }
+                    [36, 58, 43]
+                }
+            };
+            (0xff00_0000 | ((rgb[0] + shade) << 16) | ((rgb[1] + shade) << 8) | (rgb[2] + shade))
+                as i32
+        })
+        .collect();
     serde_json::json!([x0, z0, step, TERRAIN_WIDTH, TERRAIN_HEIGHT, colors])
 }
 

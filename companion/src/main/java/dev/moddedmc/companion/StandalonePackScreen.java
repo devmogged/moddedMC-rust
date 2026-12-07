@@ -608,7 +608,7 @@ final class StandalonePackScreen extends Screen {
         return projectPlot(value, plot, null);
     }
 
-    private static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot, PlotTerrain terrain) {
+    static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot, PlotTerrain terrain) {
         if (!(value instanceof JsonArray points) || points.isEmpty() || points.size() > 512) return List.of();
         var source = new ArrayList<PlotPoint>(points.size());
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;

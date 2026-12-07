@@ -648,6 +648,58 @@ impl JournaledLaunch {
     }
 }
 
+/// A native projectile with ordinary physics and optional named-root mod NBT.
+pub struct VanillaSpawn<'a> {
+    pub kind: &'a str,
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub data: Option<(&'a str, &'a [u8])>,
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledVanillaLaunch(&'static abi::JournaledProjectileLaunchV2);
+
+pub fn require_journaled_vanilla_launch() -> Result<JournaledVanillaLaunch, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v2 table.
+    unsafe { require_interface(abi::JOURNALED_PROJECTILE_LAUNCH, 2) }.map(JournaledVanillaLaunch)
+}
+
+impl JournaledVanillaLaunch {
+    /// Consume from the exact staged hand and publish the native projectile asynchronously.
+    /// Creative hands are compared but exempt from the debit.
+    pub fn consume_hand(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut Stack<'_>,
+        count: u8,
+        shot: &VanillaSpawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let (key, data) = shot.data.unwrap_or(("", &[]));
+        let shot = abi::VanillaProjectileSpawn {
+            kind: s(shot.kind),
+            position: abi::Vec3(shot.position),
+            velocity: abi::Vec3(shot.velocity),
+            data_key: s(key),
+            data: abi::Str::new(data),
+        };
+        // SAFETY: all handles and descriptors remain borrowed throughout settlement.
+        unsafe {
+            (self.0.consume_hand)(
+                world.raw(),
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+                count,
+                &raw const shot,
+            )
+        }
+    }
+}
+
 /// A lease-controlled native projectile that owns its mod state across saves.
 pub struct StatefulSpawn<'a> {
     pub kind: &'a str,

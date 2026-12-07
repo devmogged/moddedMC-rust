@@ -1066,8 +1066,7 @@ fn slither_particles(world: World<'_>, v: EntityView, body: EntityBody) {
                 std::array::from_fn(|_| crate::ai::random(1_000_000) as f64 / 1_000_000.0),
             );
             if i < 2 {
-                // shortcut: the companion does not register custom dragon dust particles.
-                effects.particles(world, "minecraft:cloud", position, velocity, 1.0, 0);
+                crate::particles::dragon_dust(world, position, velocity, 1.0, 0, 32.0);
             } else if let Some(dirt) = dirt {
                 effects.particles_with_options(
                     world,

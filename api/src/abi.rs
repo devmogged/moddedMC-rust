@@ -1042,7 +1042,8 @@ mod layout {
             184
         );
         assert_eq!(offset_of!(CraftingV1, menu_context), 192);
-        assert_eq!(size_of::<CraftingV1>(), 200);
+        assert_eq!(offset_of!(CraftingV1, select_recipe_id), 200);
+        assert_eq!(size_of::<CraftingV1>(), 208);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -2481,9 +2482,16 @@ pub struct BlockWorldV1 {
     pub noise_column_top: unsafe extern "C" fn(WorldRef, i32, i32, Str, *mut i32) -> bool,
     /// Current world's native generation seed.
     pub generation_seed: unsafe extern "C" fn(WorldRef, *mut u64) -> bool,
+    /// Sample unshaded map RGB at loaded surface columns. -1 means unavailable.
+    pub surface_map_colors:
+        unsafe extern "C" fn(WorldRef, *const [i32; 2], *mut i32, usize) -> bool,
+    /// Compare and replace a loaded replaceable cell, with native entity placement admission.
+    pub replace_for_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
     /// Native snow exposure at a loaded cell. -1 unavailable, 0 dry/rain, 1 snow.
     pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
+
+pub const MAX_SURFACE_MAP_COLORS: usize = 512;
 
 /// Maximum opaque metadata value, excluding its namespace and key.
 pub const MAX_BLOCK_ENTITY_METADATA_BYTES: usize = 16 * 1024;
@@ -2674,7 +2682,9 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
         assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
         assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
-        assert_eq!(offset_of!(BlockWorldV1, snowing_at), 816);
+        assert_eq!(offset_of!(BlockWorldV1, surface_map_colors), 816);
+        assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
+        assert_eq!(offset_of!(BlockWorldV1, snowing_at), 832);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5051,6 +5061,8 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
     /// Ephemeral token for the player's active menu and recipe catalog revision. Zero if unavailable.
     pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
+    /// Pin an exact live recipe ID in the specified open 2x2 or 3x3 menu.
+    pub select_recipe_id: unsafe extern "C" fn(PlayerRef, u8, Str) -> bool,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
@@ -5358,6 +5370,27 @@ pub struct ContainerArchiveInsertV2 {
     pub extract:
         unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
 }
+
+/// The v2 layout with native hopper and cooking inventory checkpoints enabled.
+#[repr(C)]
+pub struct ContainerArchiveInsertV3 {
+    pub base: ContainerArchiveInsertV1,
+    pub checkpointable: unsafe extern "C" fn(WorldRef, Pos, u8, u32) -> bool,
+    pub extract:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
+}
+
+const _: () = {
+    assert!(size_of::<ContainerArchiveInsertV2>() == size_of::<ContainerArchiveInsertV3>());
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, checkpointable)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, checkpointable)
+    );
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, extract)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, extract)
+    );
+};
 
 pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";
 
@@ -6631,6 +6664,31 @@ pub struct JournaledProjectileLaunchV1 {
     ) -> bool,
 }
 
+/// A vanilla projectile with its ordinary native physics and optional custom NBT.
+#[repr(C)]
+pub struct VanillaProjectileSpawn {
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+    pub data_key: Str,
+    pub data: Str,
+}
+
+/// Extends journaled launches to ordinary vanilla projectiles.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV2 {
+    pub v1: JournaledProjectileLaunchV1,
+    /// Compare the staged hand and debit the requested count outside creative mode.
+    pub consume_hand: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
 pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
 pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
@@ -6832,6 +6890,12 @@ pub type ItemOutputPageFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, u3
 /// Read-only physical slot limit, or zero for an invalid slot.
 pub type ItemOutputLimitFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32) -> u32;
 
+/// Insert into a physical slot, or use u32::MAX to distribute across slots.
+pub type ContentStackInsertFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, Str, bool) -> u32;
+/// Extract up to the requested count from one physical slot; emit one saved stack.
+pub type ContentStackExtractFn =
+    unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, u32, bool, Sink) -> bool;
+
 /// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
 pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
 
@@ -6850,6 +6914,9 @@ pub struct ItemInputV1 {
     pub add_hopper_transfer: unsafe extern "C" fn(Reg, Str, HopperTransferFn) -> i32,
     /// Plan an output debit for a live hopper minecart transaction.
     pub add_hopper_entity_output: unsafe extern "C" fn(Reg, Str, HopperEntityOutputFn) -> i32,
+    /// Supply live stack operations for the physical slots exposed by add_output_view.
+    pub add_stack_access:
+        unsafe extern "C" fn(Reg, Str, ContentStackInsertFn, ContentStackExtractFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";
@@ -7338,6 +7405,8 @@ pub struct MobsV1 {
     pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
     /// Synchronize a registered mob with the mod's saved owner and sit command.
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
+    /// Remember a living attacker at the current game time.
+    pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Override a registered rider's feet offset from its current direct vehicle.
     pub set_rider_offset: unsafe extern "C" fn(EntityRef, i32, Vec3) -> bool,
 }
@@ -8260,8 +8329,12 @@ mod mobs_layout {
             offset_of!(MobsV1, native_angry) + size_of::<usize>()
         );
         assert_eq!(
-            offset_of!(MobsV1, set_rider_offset),
+            offset_of!(MobsV1, remember_attacker),
             offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, set_rider_offset),
+            offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
         );
         assert_eq!(
             size_of::<MobsV1>(),
@@ -10871,6 +10944,51 @@ const _: () = {
     assert!(std::mem::offset_of!(NativeScreenV1, available) == 24);
     assert!(std::mem::offset_of!(NativeScreenV1, context) == 32);
     assert!(size_of::<NativeScreenV1>() == 40);
+};
+
+/// Unscaled destination and atlas rectangles for a managed screen background.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ScreenTextureRegion {
+    pub x: u16,
+    pub y: u16,
+    pub u: u16,
+    pub v: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+/// Borrowed resource-pack texture and bounded screen regions for a managed inventory.
+#[repr(C)]
+pub struct NativeScreenTexture {
+    pub resource: Str,
+    pub width: u16,
+    pub height: u16,
+    pub status_y: u16,
+    pub regions: *const ScreenTextureRegion,
+    pub count: usize,
+}
+
+/// Managed inventory screen interface with optional texture presentation.
+#[repr(C)]
+pub struct NativeScreenV2 {
+    pub v1: NativeScreenV1,
+    pub show_textured: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const NativeScreenLayout,
+        *const NativeScreenState,
+        *const NativeScreenTexture,
+    ) -> u64,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<ScreenTextureRegion>() == 12);
+    assert!(size_of::<NativeScreenTexture>() == 40);
+    assert!(std::mem::offset_of!(NativeScreenV2, show_textured) == 40);
+    assert!(size_of::<NativeScreenV2>() == 48);
 };
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";

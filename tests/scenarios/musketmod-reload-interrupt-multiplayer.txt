@@ -4,9 +4,9 @@
 mods target\mods\musketmod.mmc
 start
 botstart alice
-wait 2
+await 30 \[bot\] joined as alice
 botstart bob
-wait 2
+await 30 \[bot\] joined as bob
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd item replace entity alice hotbar.0 with musketmod:musket
@@ -15,21 +15,21 @@ cmd item replace entity bob hotbar.0 with musketmod:pistol
 cmd item replace entity bob inventory.4 with musketmod:cartridge 3
 botselect alice
 bot hotbar 0
+cmd tick rate 1
+await 10 Set the target tick rate to 1(?:\.0)? per second
 bot use-item main
-wait 0.25
+await 20 \[bot\] sound: musketmod:musket_load0
 cmd item replace entity alice hotbar.0 with musketmod:musket[minecraft:damage=7]
+cmd tick rate 20
+await 10 Set the target tick rate to 20(?:\.0)? per second
 botselect bob
 bot hotbar 0
 bot use-item main
-wait 2.2
-cmd clear alice musketmod:cartridge 0
-await 3 Found 2 matching item
-cmd clear bob musketmod:cartridge 0
-await 3 Found 2 matching item
-cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
-await 3 following entity data: 7$
-cmd data get entity bob Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-await 3 following entity data: \[B; 1B\]
+await-cmd 25 bob has the following entity data: \[B; 1B\] && data get entity bob Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found 2 matching item.*on player alice && clear alice musketmod:cartridge 0
+await-cmd 5 Found 2 matching item.*on player bob && clear bob musketmod:cartridge 0
+await-cmd 5 alice has the following entity data: 7$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 5 Found no elements matching && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 reject (?i)panic|panicked|\[bot\] error:
 botselect bob
 bot quit

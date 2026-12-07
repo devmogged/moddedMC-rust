@@ -1,11 +1,10 @@
-# Ready to copy to tests/scenarios/ after the prime grants exclusive runtime.
-# Both players use UNMODIFIED stock Minecraft Java 26.3 clients.
+# Both players use the headless Java 26.3 protocol bot.
 # Capture should preserve one adult librarian's UUID, 4th tier and XP.
 mods target\mods\easy-villagers.mmc
 start
 expect moddedmc: loaded easy-villagers
 cmd forceload add 1020 1020 1032 1032
-wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1020 100 1032 if loaded 1032 100 1020 if loaded 1032 100 1032
 cmd fill 1020 101 1020 1032 108 1032 minecraft:air
 cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
 botstart alice
@@ -31,6 +30,7 @@ bot quit
 stop
 start
 cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
 botstart alice
 wait 3
 cmd tp alice 1023.5 101 1024.5
@@ -59,6 +59,7 @@ bot quit
 stop
 start
 cmd forceload add 1020 1020 1032 1032
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
 botstart alice
 wait 3
 cmd tp alice 1023.5 101 1024.5

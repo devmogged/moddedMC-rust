@@ -1,5 +1,8 @@
 //! Inventory-wide cartridge loading through the staged item-use journal.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+};
 
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
@@ -23,6 +26,7 @@ struct Host {
 
 static HOST: OnceLock<Host> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
+static CARTRIDGE_COMMIT: Mutex<()> = Mutex::new(());
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
@@ -136,6 +140,10 @@ pub fn commit(
         return false;
     };
     let Some(after) = gun_data(&before, data) else {
+        return false;
+    };
+    // Parallel player ticks share the same archive counter.
+    let Ok(_commit) = CARTRIDGE_COMMIT.lock() else {
         return false;
     };
     let Some(expected) = host.archive.read(ctx.world, key) else {

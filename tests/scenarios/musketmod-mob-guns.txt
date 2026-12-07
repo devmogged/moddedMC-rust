@@ -7,13 +7,15 @@ cmd gamerule minecraft:spawn_mobs false
 # Keep earlier cases' loot from triggering the pillager's captain pickup goal.
 cmd gamerule minecraft:mob_drops false
 cmd time set midnight
-botstart tester
-await 15 \[bot\] joined as tester
-cmd gamemode creative tester
-cmd tp tester 1024.5 101 1024.5
-wait 3
+cmd forceload add 1016 1016 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1016 101 1016 if loaded 1016 101 1036 if loaded 1036 101 1016 if loaded 1036 101 1036
 cmd fill 1016 101 1016 1036 108 1036 minecraft:air
 cmd fill 1016 100 1016 1036 100 1036 minecraft:stone
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1024.5 101 1024.5
+await 15 \[bot\] teleported to
 cmd effect give tester minecraft:resistance 90 4 true
 cmd summon minecraft:pillager 1024.5 101 1030.5 {PersistenceRequired:1b,Tags:["musket_pillager"]}
 cmd item replace entity @e[tag=musket_pillager,limit=1] weapon.mainhand with musketmod:pistol

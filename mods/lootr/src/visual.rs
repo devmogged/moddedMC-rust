@@ -83,6 +83,9 @@ fn publish_inner(
     } else if kind.chest() {
         let open = runtime.api.openers.count(world, pos) != 0;
         format!(r#","facing":{facing},"chest_open":{open}"#)
+    } else if kind.barrel() {
+        let open = runtime.api.openers.count(world, pos) != 0;
+        format!(r#","facing":{facing},"barrel_open":{open}"#)
     } else {
         String::new()
     };
@@ -248,17 +251,19 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
             set_shulker_shape(world, *pos, 0, 0, 0);
             return false;
         };
-        if !kind.shulker() && !kind.chest() {
+        if !kind.shulker() && !kind.chest() && !kind.barrel() {
             return false;
         }
         let open = runtime.api.openers.count(world, *pos) != 0;
         if lid.open != open {
             lid.open = open;
-            let sound = match (kind.shulker(), open) {
-                (true, true) => "minecraft:block.shulker_box.open",
-                (true, false) => "minecraft:block.shulker_box.close",
-                (false, true) => "minecraft:block.chest.open",
-                (false, false) => "minecraft:block.chest.close",
+            let sound = match (kind.shulker(), kind.barrel(), open) {
+                (true, _, true) => "minecraft:block.shulker_box.open",
+                (true, _, false) => "minecraft:block.shulker_box.close",
+                (_, true, true) => "minecraft:block.barrel.open",
+                (_, true, false) => "minecraft:block.barrel.close",
+                (_, _, true) => "minecraft:block.chest.open",
+                (_, _, false) => "minecraft:block.chest.close",
             };
             let centre = [
                 f64::from(pos.x) + 0.5,
@@ -285,6 +290,9 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
                     archive.as_ref().map(|shard| &shard.archive),
                 );
             }
+        }
+        if kind.barrel() {
+            return open;
         }
         let previous = lid.progress;
         if lid.open && lid.progress < 10 {

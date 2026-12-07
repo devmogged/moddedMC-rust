@@ -27,7 +27,8 @@ public final class DragonDebug {
     private static JsonObject brain, path, vision;
     private static final List<Box> boxes = new ArrayList<>();
     private static Object level;
-    private static long tick, deadline;
+    private static final int SNAPSHOT_TIMEOUT_TICKS = 40;
+    private static long tick, brainUpdated, pathUpdated, visionUpdated;
     private static boolean abilityEnabled, pressed;
     private static int page, chunk, capacity = 1;
     private record Box(AABB bounds, int color, long deadline) {}
@@ -46,10 +47,17 @@ public final class DragonDebug {
                         if (brain == null || !data.get("entity").equals(brain.get("entity"))) {
                             page = 0; chunk = 0;
                         }
-                        brain = data; deadline = tick + 40;
+                        brain = data;
+                        brainUpdated = tick;
                     }
-                    case "path" -> path = data;
-                    case "vision" -> vision = data;
+                    case "path" -> {
+                        path = data;
+                        pathUpdated = tick;
+                    }
+                    case "vision" -> {
+                        vision = data;
+                        visionUpdated = tick;
+                    }
                     case "ability" -> {
                         if (!abilityEnabled || boxes.size() >= 128) return;
                         var min = vec(data.get("min")); var max = vec(data.get("max"));
@@ -65,7 +73,12 @@ public final class DragonDebug {
             resetWorld(client);
             if (client.level == null || client.isPaused()) return;
             tick++;
-            if (tick >= deadline) clear();
+            if (brain != null && snapshotExpired(tick, brainUpdated)) {
+                brain = null;
+                page = chunk = 0;
+            }
+            if (path != null && snapshotExpired(tick, pathUpdated)) path = null;
+            if (vision != null && snapshotExpired(tick, visionUpdated)) vision = null;
             boxes.removeIf(box -> tick >= box.deadline);
             boolean down = InputConstants.isKeyDown(InputConstants.KEY_F7);
             if (down && !pressed && client.gui.screen() == null) {
@@ -78,9 +91,18 @@ public final class DragonDebug {
     }
 
     private static void clear() { brain = path = vision = null; page = chunk = 0; }
-    private static void reset() { clear(); boxes.clear(); abilityEnabled = pressed = false; }
+    static boolean snapshotExpired(long now, long updated) {
+        return now - updated > SNAPSHOT_TIMEOUT_TICKS;
+    }
+    private static void reset() {
+        clear();
+        boxes.clear();
+    }
     private static void resetWorld(Minecraft client) {
-        if (level != client.level) { level = client.level; reset(); }
+        if (level != client.level) {
+            level = client.level;
+            reset();
+        }
     }
     private static JsonObject object(JsonElement e) { return e != null && e.isJsonObject() ? e.getAsJsonObject() : new JsonObject(); }
     private static Vec3 vec(JsonElement e) {

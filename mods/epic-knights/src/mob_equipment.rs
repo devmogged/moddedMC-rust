@@ -76,7 +76,12 @@ impl Pool {
     }
 
     fn matches(&self, kind: &str, dimension: &str) -> bool {
-        self.mobs.iter().any(|mob| mob == kind)
+        // Vanilla spawn hooks return the entity's resource name, which may
+        // omit the minecraft namespace. Custom namespaces remain distinct.
+        let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
+        self.mobs
+            .iter()
+            .any(|mob| mob.strip_prefix("minecraft:") == Some(kind))
             && (self.dimensions.is_empty() || self.dimensions.iter().any(|id| id == dimension))
     }
 
@@ -303,6 +308,8 @@ mod tests {
         let zombie = &pools[0];
         assert!(!zombie.matches("minecraft:zombie", "minecraft:the_nether"));
         assert!(zombie.matches("minecraft:zombie", "minecraft:overworld"));
+        assert!(zombie.matches("zombie", "minecraft:overworld"));
+        assert!(!zombie.matches("other:zombie", "minecraft:overworld"));
         assert_eq!(
             zombie.slots[4],
             [

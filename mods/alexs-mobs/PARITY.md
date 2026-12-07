@@ -510,7 +510,7 @@ Dispensers: Ancient Dart, Emu Egg, Cockroach Ootheca and Enderiophage Rocket lau
 - The brewing stand registers all 17 release recipes, including the lava, poison and Komodo bottles, exact normal-potion inputs and custom extensions. Named potions preserve their effect, duration and amplifier through splash and lingering conversion. The release's lava fog and underside camera for Clinging still need companion support. Integrated gameplay verification remains pending.
 ### Managed animal inventories
 
-The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table still needs its three-choice screen, level debit and item settlement.
+The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts with the vanilla chest atlas to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table still needs its three-choice screen, level debit and item settlement.
 
 ### Custom criteria
 
@@ -619,7 +619,7 @@ A wild Crow circled wheat using native no-gravity flight and reduced its growth 
 
 ### Managed animal inventories
 
-The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table's three native-backed choices and level and item settlement passed the restart scenario. The original inventory screen remains open.
+The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts with the vanilla chest atlas to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table's three native-backed choices and level and item settlement passed the restart scenario. The original inventory screen remains open.
 
 On the package at `8c2df64e7` with engine `49aee521d`, the Blobfish bucket,
 Animal Dictionary, Shoebill fishing, Bear loom pattern, Mantis Shrimp progression,

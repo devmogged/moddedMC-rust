@@ -1,0 +1,39 @@
+# Expose the full registered pools without random sampling and retain one vanilla control.
+mods target\mods\epic-knights.mmc
+datapack tests/client/fixtures/epic-knights-trades epic-knights-trades
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1027 299 1027
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
+await-cmd 12 Test passed && execute if block 1027 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1027.5 300 1027.5
+await-cmd 8 following entity data: 1027\.5d$ && data get entity tester Pos[0]
+cmd summon minecraft:villager 1027.5 300 1029.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:shepherd",level:1},Xp:1,Tags:["knights_shepherd"]}
+await-cmd 8 Test passed && execute if entity @e[tag=knights_shepherd,limit=1]
+bot use-entity villager 1027.5 300 1029.5 main
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_shepherd,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"magistuarmory:lion1_pattern",count:1},maxUses:7,xp:0,priceMultiplier:1.0f}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_shepherd,limit=1] Offers.Recipes[{sell:{id:"magistuarmory:two_headed_eagle_pattern"}}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_shepherd,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+bot inventory-close
+cmd summon minecraft:wandering_trader 1029.5 300 1027.5 {NoAI:1b,Tags:["knights_wandering"]}
+await-cmd 8 Test passed && execute if entity @e[tag=knights_wandering,limit=1]
+bot use-entity wandering_trader 1029.5 300 1027.5 main
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_wandering,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:10},sell:{id:"magistuarmory:crown_decoration",count:1},maxUses:1,xp:0,priceMultiplier:1.0f}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_wandering,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:8},sell:{id:"magistuarmory:minicrown_decoration",count:1},maxUses:1}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_wandering,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"magistuarmory:lion_decoration",count:1},maxUses:5}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_wandering,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+bot inventory-close
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1027 300 1027
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_shepherd,limit=1] Offers.Recipes[{sell:{id:"magistuarmory:lion1_pattern"}}]
+await-cmd 10 Test passed && execute if data entity @e[tag=knights_wandering,limit=1] Offers.Recipes[{sell:{id:"magistuarmory:crown_decoration"}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

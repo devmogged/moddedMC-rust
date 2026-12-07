@@ -12,6 +12,9 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.ChestRenderState;
 import net.minecraft.client.renderer.blockentity.state.DecoratedPotRenderState;
 import net.minecraft.client.renderer.blockentity.state.ShulkerBoxRenderState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,6 +26,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -44,14 +48,23 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class NativeContainerPresentation {
     private static final Map<BlockPos, View> VIEWS = new HashMap<>();
     private static final Map<BlockPos, BlockState> HIDDEN = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, BarrelView> BARRELS = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, BlockState> BRUSHES = new ConcurrentHashMap<>();
     private static final Set<BlockState> SHULKER_CARRIERS = ConcurrentHashMap.newKeySet();
     private static final VoxelShape BROKEN_POT = Block.box(1, 0, 1, 15, 8, 15);
+
+    private record BarrelView(BlockState source, BlockState display, boolean claimed, boolean vanilla) {}
+
+    private static int claimTint(boolean claimed) {
+        return claimed ? 0xffa0a0a0 : 0xffffdc79;
+    }
 
     private static final class View {
         final BlockState source;
         final BlockEntity entity;
         boolean open;
         boolean claimed;
+        String kind;
         long changed;
         long wobble = -1;
         float start;
@@ -72,6 +85,18 @@ public final class NativeContainerPresentation {
 
     static void update(ClientLevel level, BlockPos pos, Identifier kind, JsonObject data, boolean claimed) {
         if (!level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return;
+        if (kind.getNamespace().equals("lootr") && (kind.getPath().equals("suspicious_sand")
+                || kind.getPath().equals("suspicious_gravel"))) {
+            boolean show = claimed && !BlockEntityPresentation.vanillaLootrTextures();
+            var source = level.getBlockState(pos);
+            VIEWS.remove(pos);
+            boolean hadHidden = HIDDEN.remove(pos) != null;
+            boolean hadBarrel = BARRELS.remove(pos) != null;
+            var previous = show ? BRUSHES.put(pos, source) : BRUSHES.remove(pos);
+            if (hadHidden || hadBarrel || previous != (show ? source : null)) dirty(level, pos);
+            return;
+        }
+        if (BRUSHES.remove(pos) != null) dirty(level, pos);
         if (data == null || !kind.getNamespace().equals("lootr") || !data.has("facing")) {
             remove(level, pos);
             return;
@@ -81,6 +106,18 @@ public final class NativeContainerPresentation {
             if (facing < 0 || facing > 5) return;
             var direction = Direction.from3DDataValue(facing);
             var source = level.getBlockState(pos);
+            if (kind.getPath().equals("barrel") && data.has("barrel_open")) {
+                var display = Blocks.BARREL.defaultBlockState()
+                        .setValue(BlockStateProperties.FACING, direction)
+                        .setValue(BlockStateProperties.OPEN, data.get("barrel_open").getAsBoolean());
+                var next = new BarrelView(source, display, claimed, BlockEntityPresentation.vanillaLootrTextures());
+                var previous = BARRELS.put(pos, next);
+                VIEWS.remove(pos);
+                boolean wasHidden = HIDDEN.remove(pos) != null;
+                if (wasHidden || !next.equals(previous)) dirty(level, pos);
+                return;
+            }
+            if (BARRELS.remove(pos) != null) dirty(level, pos);
             long tick = level.getGameTime();
             var view = VIEWS.get(pos);
             boolean replace = view == null || view.source != source;
@@ -92,7 +129,6 @@ public final class NativeContainerPresentation {
                 var sherds = data.getAsJsonArray("pot_sherds");
                 if (sherds.size() != 4) return;
                 var pot = (DecoratedPotBlockEntity) view.entity;
-                view.claimed = claimed;
                 var stack = new ItemStack(Items.DECORATED_POT);
                 stack.set(DataComponents.POT_DECORATIONS, new PotDecorations(
                         sherd(sherds.get(0).getAsString()), sherd(sherds.get(1).getAsString()),
@@ -134,6 +170,8 @@ public final class NativeContainerPresentation {
                 return;
             }
             view.entity.setLevel(level);
+            view.claimed = claimed;
+            view.kind = kind.getPath();
             VIEWS.put(pos, view);
             if (HIDDEN.put(pos, source) != source) dirty(level, pos);
         } catch (RuntimeException ignored) {
@@ -172,6 +210,18 @@ public final class NativeContainerPresentation {
         return view != null && view.claimed && view.entity instanceof DecoratedPotBlockEntity;
     }
 
+    public static boolean lootrPot(DecoratedPotRenderState state) {
+        var view = VIEWS.get(state.blockPos);
+        return view != null && view.entity instanceof DecoratedPotBlockEntity;
+    }
+
+    public static SpriteId shulkerSprite(ShulkerBoxRenderState state) {
+        var view = VIEWS.get(state.blockPos);
+        return view != null && view.entity instanceof ShulkerBoxBlockEntity
+                && !BlockEntityPresentation.vanillaLootrTextures()
+                ? LootrArt.shulker(view.claimed) : null;
+    }
+
     static void breakPot(ClientLevel level, BlockPos pos, boolean ownClaim) {
         var view = VIEWS.get(pos);
         if (view == null || view.source != level.getBlockState(pos)
@@ -207,7 +257,10 @@ public final class NativeContainerPresentation {
 
     private static void remove(ClientLevel level, BlockPos pos) {
         VIEWS.remove(pos);
-        if (HIDDEN.remove(pos) != null) dirty(level, pos);
+        boolean hidden = HIDDEN.remove(pos) != null;
+        boolean barrel = BARRELS.remove(pos) != null;
+        boolean brush = BRUSHES.remove(pos) != null;
+        if (hidden || barrel || brush) dirty(level, pos);
     }
 
     private static void dirty(ClientLevel level, BlockPos pos) {
@@ -217,16 +270,52 @@ public final class NativeContainerPresentation {
     static void unload(int x, int z) {
         VIEWS.keySet().removeIf(pos -> pos.getX() >> 4 == x && pos.getZ() >> 4 == z);
         HIDDEN.keySet().removeIf(pos -> pos.getX() >> 4 == x && pos.getZ() >> 4 == z);
+        BARRELS.keySet().removeIf(pos -> pos.getX() >> 4 == x && pos.getZ() >> 4 == z);
+        BRUSHES.keySet().removeIf(pos -> pos.getX() >> 4 == x && pos.getZ() >> 4 == z);
     }
 
     static void clear() {
         VIEWS.clear();
         HIDDEN.clear();
+        BARRELS.clear();
+        BRUSHES.clear();
         SHULKER_CARRIERS.clear();
     }
 
     public static boolean hideBaked(BlockPos pos, BlockState state) {
         return HIDDEN.get(pos) == state;
+    }
+
+    public static BlockStateModel barrelModel(BlockPos pos, BlockState state, BlockStateModel original) {
+        var barrel = BARRELS.get(pos);
+        return barrel != null && barrel.source() == state
+                ? Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(barrel.display())
+                : original;
+    }
+
+    public static int barrelTint(BlockPos pos, BlockState state) {
+        var barrel = BARRELS.get(pos);
+        return barrel != null && barrel.source() == state && !barrel.vanilla()
+                && !LootrArt.hasBlockTexture("block/barrel_side")
+                ? claimTint(barrel.claimed()) : -1;
+    }
+
+    public static BakedQuad terrainSkin(BlockPos pos, BlockState state, BakedQuad quad) {
+        var source = quad.materialInfo().sprite().contents().name();
+        if (!source.getNamespace().equals("minecraft")) return quad;
+        var path = source.getPath();
+        var barrel = BARRELS.get(pos);
+        if (barrel != null && barrel.source() == state && !barrel.vanilla()
+                && (path.equals("block/barrel_top") || path.equals("block/barrel_bottom")
+                || path.equals("block/barrel_side") || path.equals("block/barrel_top_open"))) {
+            return LootrArt.replace(quad, barrel.claimed()
+                    ? "block/opened_" + path.substring("block/".length()) : path);
+        }
+        if (BRUSHES.get(pos) == state) {
+            if (path.startsWith("block/suspicious_sand")) return LootrArt.replace(quad, "block/suspicious_sand_open");
+            if (path.startsWith("block/suspicious_gravel")) return LootrArt.replace(quad, "block/suspicious_gravel_open");
+        }
+        return quad;
     }
 
     public static void extract(BlockEntityRenderDispatcher dispatcher, LevelRenderState state) {
@@ -247,9 +336,18 @@ public final class NativeContainerPresentation {
             if (rendered == null) continue;
             if (rendered instanceof ShulkerBoxRenderState shulker) {
                 shulker.progress = view.progress(level.getGameTime(), state.worldPartialTicks);
+                if (!BlockEntityPresentation.vanillaLootrTextures() && LootrArt.shulker(view.claimed) == null) {
+                    shulker.color = view.claimed ? DyeColor.GRAY : DyeColor.YELLOW;
+                }
             } else if (rendered instanceof ChestRenderState chest) {
                 float closed = 1 - view.progress(level.getGameTime(), state.worldPartialTicks);
                 chest.open = 1 - closed * closed * closed;
+                if (chest instanceof ChestMaterials.RenderState material
+                        && !BlockEntityPresentation.vanillaLootrTextures()) {
+                    var skin = LootrArt.chest(view.kind, view.claimed);
+                    if (skin != null) material.variant = skin;
+                    else material.tint = claimTint(view.claimed);
+                }
             }
             state.blockEntityRenderStates.add(rendered);
         }

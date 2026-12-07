@@ -45,13 +45,13 @@ pub mod actor_hopper;
 mod archive_insert;
 mod ground_insert;
 pub mod mixed;
-pub use archive_insert::ARCHIVE_SLOT_TRANSFER;
 pub use archive_insert::JOURNALED_TRANSFER;
 #[cfg(test)]
 pub use archive_insert::native_move_decision;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
+pub use archive_insert::{ARCHIVE_SLOT_TRANSFER, ARCHIVE_SLOT_TRANSFER_V3};
 pub use archive_insert::{extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
@@ -94,6 +94,7 @@ struct ContentHandler {
     outputs: u32,
     input: bool,
     view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
+    stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
 }
 
 thread_local! {
@@ -130,6 +131,7 @@ fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHand
         outputs,
         input,
         view,
+        stack_access: crate::content::item_stack_access(block),
     };
     if view.is_some() {
         handler.outputs = handler.read_view(0, 0)?.0;
@@ -153,7 +155,7 @@ fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
 
 /// A pure journaled receiver is safe to inspect from an entity tick without
 /// entering the serial content tick or invoking a legacy inventory callback.
-pub(crate) fn planned_receiver(
+pub fn planned_receiver(
     world: &World,
     position: Pos,
     face: u8,
@@ -176,10 +178,14 @@ pub(crate) fn planned_receiver(
     Some((state, direction, crate::content::item_insert_plan(block)?))
 }
 
+pub struct PlannedMobInsertion {
+    pub block_change: Option<pumpkin_core::world::BlockCellChange>,
+}
+
 /// Use the existing block and entity journal in one decision, never invoking
 /// the receiver's ordinary item-input callback from a mob's AI tick.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn insert_planned_from_mob(
+pub fn insert_planned_from_mob(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -189,7 +195,7 @@ pub(crate) fn insert_planned_from_mob(
     offered: &ItemStack,
     source: Edit,
     other: &mut dyn Storage,
-) -> Option<Option<pumpkin_core::world::BlockCellChange>> {
+) -> Option<PlannedMobInsertion> {
     if offered.item_count != 1 || offered.is_empty() {
         return None;
     }
@@ -251,12 +257,14 @@ pub(crate) fn insert_planned_from_mob(
             }
         }
     })?;
-    Some(change)
+    Some(PlannedMobInsertion {
+        block_change: change,
+    })
 }
 
 impl ContentHandler {
     fn slots(&self) -> u32 {
-        self.outputs + u32::from(self.input)
+        self.outputs + u32::from(self.input && self.stack_access.is_none())
     }
 
     fn read_view(&self, start: u32, max: u32) -> Option<(u32, Vec<(u32, ItemStack)>)> {
@@ -300,7 +308,7 @@ impl ContentHandler {
             }
             return self.read_view(slot, 1)?.1.pop().map(|(_, stack)| stack);
         }
-        self.extract(slot, true)
+        self.extract(slot, 1, true)
     }
 
     fn slot_limit(&self, slot: u32) -> u32 {
@@ -338,7 +346,7 @@ impl ContentHandler {
             }
         } else {
             for slot in range.clone() {
-                if let Some(stack) = self.extract(slot, true) {
+                if let Some(stack) = self.extract(slot, 1, true) {
                     put_at(&stack, slot, out);
                 }
             }
@@ -346,9 +354,32 @@ impl ContentHandler {
         Some(range.end)
     }
 
-    fn extract(&self, slot: u32, simulate: bool) -> Option<ItemStack> {
+    fn extract(&self, slot: u32, amount: u32, simulate: bool) -> Option<ItemStack> {
         if slot >= self.outputs {
             return None;
+        }
+        if let Some((_, extract)) = self.stack_access {
+            let mut result: Option<ItemStack> = None;
+            let out = Sink {
+                ctx: (&raw mut result).cast(),
+                put: crate::content::collect_item_output,
+            };
+            // SAFETY: the world and output sink are borrowed for this synchronous call.
+            let accepted = dispatch_content(|| unsafe {
+                extract(
+                    self.raw,
+                    self.abi_position,
+                    self.state.as_u32(),
+                    self.face.to_index(),
+                    slot,
+                    amount,
+                    simulate,
+                    out,
+                )
+            });
+            return result.filter(|stack| {
+                accepted && !stack.is_empty() && u32::from(stack.item_count) <= amount
+            });
         }
         dispatch_content(|| {
             let args = |expected| ItemOutputArgs {
@@ -368,8 +399,33 @@ impl ContentHandler {
         })
     }
 
-    fn insert(&self, mut stack: ItemStack, simulate: bool) -> ItemStack {
-        if self.input && !stack.is_empty() {
+    fn insert(&self, slot: u32, mut stack: ItemStack, simulate: bool) -> ItemStack {
+        if let Some((insert, _)) = self.stack_access {
+            if !stack.is_empty() && (slot == u32::MAX || slot < self.outputs) {
+                let Some(saved) = stack.to_nbt() else {
+                    return stack;
+                };
+                let bytes = Nbt::from(saved).write_canonical();
+                if bytes.len() > abi::MAX_STACK_BYTES {
+                    return stack;
+                }
+                // SAFETY: the world and saved stack are borrowed for this synchronous call.
+                let accepted = dispatch_content(|| unsafe {
+                    insert(
+                        self.raw,
+                        self.abi_position,
+                        self.state.as_u32(),
+                        self.face.to_index(),
+                        slot,
+                        Str::new(&bytes),
+                        simulate,
+                    )
+                });
+                stack.decrement(accepted.min(u32::from(stack.item_count)) as u8);
+            }
+            return stack;
+        }
+        if self.input && (slot == u32::MAX || slot == self.outputs) && !stack.is_empty() {
             let offered = stack.copy_with_count(1);
             let accepted = dispatch_content(|| {
                 self.behaviour.insert_item(ItemInputArgs {
@@ -889,12 +945,7 @@ unsafe extern "C" fn insert(
     if let Some(handler) = handler(raw, position, face) {
         put(&handler.insert(slot, stack, simulate), &out);
     } else if let Some(handler) = content_handler(raw, position, face) {
-        let remainder = if slot == handler.outputs && handler.input {
-            handler.insert(stack, simulate)
-        } else {
-            stack
-        };
-        put(&remainder, &out);
+        put(&handler.insert(slot, stack, simulate), &out);
     } else {
         return false;
     }
@@ -915,7 +966,7 @@ unsafe extern "C" fn insert_stacked(
     if let Some(handler) = handler(raw, position, face) {
         put(&handler.insert_stacked(stack, simulate), &out);
     } else if let Some(handler) = content_handler(raw, position, face) {
-        put(&handler.insert(stack, simulate), &out);
+        put(&handler.insert(u32::MAX, stack, simulate), &out);
     } else {
         return false;
     }
@@ -936,7 +987,7 @@ unsafe extern "C" fn extract(
             return false;
         }
         let Some(taken) = content_handler(raw, position, face)
-            .and_then(|handler| handler.extract(slot, simulate))
+            .and_then(|handler| handler.extract(slot, amount, simulate))
         else {
             return false;
         };

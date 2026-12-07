@@ -161,6 +161,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     spawn_pool_weight,
     native_angry,
     update_native_pet,
+    remember_attacker,
     set_rider_offset,
 };
 
@@ -1470,6 +1471,22 @@ unsafe extern "C" fn last_hurt_by_mob(raw: EntityRef, timestamp: *mut i64) -> i3
         *out = game_time;
     }
     id
+}
+
+unsafe extern "C" fn remember_attacker(raw: EntityRef, attacker: EntityRef) -> bool {
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(victim), Some(attacker)) = (unsafe { entity(raw) }, unsafe { entity(attacker) })
+    else {
+        return false;
+    };
+    let Some(living) = victim.get_living_entity() else {
+        return false;
+    };
+    if attacker.get_living_entity().is_none() {
+        return false;
+    }
+    living.set_last_hurt_by_mob(Some(attacker));
+    true
 }
 
 unsafe extern "C" fn kill_credit(raw: EntityRef) -> i32 {
@@ -4380,6 +4397,7 @@ unsafe extern "C" fn compare_state_planned_insert(
     let expected = if expected.len == 0 {
         &[]
     } else {
+        // SAFETY: the nonempty expected buffer was checked above and is borrowed for this call.
         unsafe { expected.bytes() }
     };
     // SAFETY: the replacement buffer was checked above.
@@ -4419,7 +4437,7 @@ fn journal_state(
     let world = actor.world.load_full();
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = actor.try_checkpoint_mutation()?;
+    let mutation = actor.try_checkpoint_mutation()?;
     if actor.is_removed()
         || !std::ptr::eq(world.as_ref(), actor.world.load().as_ref())
         || actor.get_vehicle().is_some()
@@ -4592,7 +4610,8 @@ fn journal_state(
                 &offered,
                 edit,
                 &mut storage,
-            )?;
+            )?
+            .block_change;
         }
         StateDebit::Archive {
             owner,
@@ -4617,7 +4636,7 @@ fn journal_state(
     }
     *saved = next;
     drop(saved);
-    drop(_mutation);
+    drop(mutation);
     drop(gate);
     if let Some(change) = block_change {
         change.publish(&world);

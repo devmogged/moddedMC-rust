@@ -14,7 +14,8 @@ cmd gamemode survival alice
 cmd gamemode survival bob
 cmd tp alice 1024.5 101 1023.5
 cmd tp bob 1030.5 101 1023.5
-wait 3
+cmd forceload add 1020 1020 1031 1030
+await-cmd 60 Test passed && execute if loaded 1020 99 1020 if loaded 1031 99 1020 if loaded 1020 99 1030 if loaded 1031 99 1030
 cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
 cmd fill 1020 100 1020 1031 105 1030 minecraft:air
 cmd setblock 1024 100 1025 minecraft:crafter[orientation=up_north]
@@ -59,6 +60,7 @@ botstart alice
 await 25 \[bot\] joined as alice
 botstart bob
 await 25 \[bot\] joined as bob
+await-cmd 60 Test passed && execute if loaded 1024 100 1025 if loaded 1030 100 1025
 await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:02_emerald" && data get block 1024 100 1025
 await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:01_diamond" && data get block 1030 100 1025
 botselect alice

@@ -14,11 +14,23 @@ client wait_chunks
 cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
 client assert_item_context {"slot":"hand","item":"magistuarmory:iron_heatershield","context":"firstperson_righthand","expected":"magistuarmory:iron_heatershield","different":"minecraft:shield"}
 client screenshot {"name":"heater-shield-rest"}
-client-step 9 use {"ticks":1}
+client-step 12 use {"phase":"hold","ticks":8}
 client screenshot {"name":"heater-shield-block"}
+client-step 3 use {"phase":"release"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd item replace entity TestClient weapon.offhand with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+client-step 12 wait_ticks {"ticks":12}
+client screenshot {"name":"heater-shield-offhand-rest"}
+client-step 12 use {"phase":"hold","ticks":8}
+client screenshot {"name":"heater-shield-offhand-block"}
+client-step 3 use {"phase":"release"}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
 cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_ranseur
-client-step 9 use {"ticks":1}
+client-step 40 wait_ticks {"ticks":40}
+client-step 12 use {"phase":"hold","ticks":8}
 client screenshot {"name":"ranseur-parry"}
+client-step 3 use {"phase":"release"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
 cmd summon minecraft:armor_stand 0.5 150 3.5 {ShowArms:1b,Rotation:[180f,0f],Tags:["knight"]}
 cmd item replace entity @e[tag=knight,limit=1] armor.head with magistuarmory:armet[minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:plume_middle",dyeable:1b,color:-65536},{name:"magistuarmory:duck",dyeable:0b,color:1}]}}]
 cmd item replace entity @e[tag=knight,limit=1] armor.chest with magistuarmory:knight_chestplate[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"}],minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:ecranche",dyeable:1b,color:-65536}]}}]
@@ -28,4 +40,5 @@ cmd item replace entity @e[tag=barding,limit=1] armor.body with magistuarmory:ba
 client-step 12 wait_ticks {"ticks":12}
 client screenshot {"name":"worn-decorations-surcoat-and-caparison"}
 client assert_no_render_errors
+client disconnect
 stop

@@ -292,6 +292,62 @@ pub(crate) fn dragon_dust(
     }
 }
 
+fn dust_viewers(world: World<'_>) -> Vec<(i32, [f64; 3])> {
+    let Some(entities) = crate::ENTITIES.get() else {
+        return Vec::new();
+    };
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| player.view().map(|v| (id, v.position)))
+                .flatten()
+        })
+        .collect()
+}
+
+fn receives_dust(player: [f64; 3], origin: [f64; 3], at: [f64; 3], radius: f64) -> bool {
+    flight::length_squared(flight::offset(player, at)) <= radius * radius
+        || flight::length_squared(flight::offset(player, origin)) <= radius * radius
+}
+
+/// RaevyxGroundRendAbility and StegonautGroundSlamAbility send forced dust
+/// to each viewer within range of either the particle or the dragon.
+fn targeted_dust(
+    world: World<'_>,
+    origin: [f64; 3],
+    at: [f64; 3],
+    velocity: [f64; 3],
+    viewers: &[(i32, [f64; 3])],
+    radius: f64,
+) {
+    let (Some(effects), Some(entities)) = (EFFECTS.get(), crate::ENTITIES.get()) else {
+        return;
+    };
+    for &(id, player) in viewers {
+        if !receives_dust(player, origin, at, radius) {
+            continue;
+        }
+        if !cfg!(feature = "original-assets")
+            || entities.with_entity(world, id, |player| {
+                effects.private_custom_particle(player, "saintsdragons:dragon_dust", at, velocity)
+            }) != Some(true)
+        {
+            effects.particles_with_options(
+                world,
+                "minecraft:cloud",
+                at,
+                velocity,
+                1.0,
+                0,
+                ParticleOption::None,
+                Some(id),
+            );
+        }
+    }
+}
+
 fn ground_dust_burst(
     world: World<'_>,
     mob: Entity<'_>,
@@ -376,7 +432,7 @@ fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
 
 /// RaevyxGroundRendAbility: start/end dust and the initial falling blocks.
 pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direction: [f64; 3]) {
-    let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
+    let Some(body) = mob.body() else {
         return;
     };
     let width = body.max[0] - body.min[0];
@@ -402,12 +458,13 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
         )
     {
         let radius = (width * radius_scale).max(1.4);
+        let viewers = dust_viewers(world);
         for _ in 0..count {
             let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
             let distance = radius * (0.2 + unit_random() * 0.9);
-            effects.particles(
+            targeted_dust(
                 world,
-                "minecraft:cloud",
+                view.position,
                 [x + cos * distance, y, z + sin * distance],
                 [
                     direction[0] * (0.12 + unit_random() * speed)
@@ -416,8 +473,8 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
                     direction[2] * (0.12 + unit_random() * speed)
                         + sin * (0.05 + unit_random() * 0.08),
                 ],
-                1.0,
-                0,
+                &viewers,
+                128.0,
             );
         }
     }
@@ -706,42 +763,17 @@ fn slam_dust_sample(radius: f64, base_speed: f64, random: [f64; 4]) -> ([f64; 3]
 /// GroundSlamAbility.spawnDustBurst: radial dust, targeted to nearby viewers,
 /// plus actual dirt block particles on the second impact.
 pub fn stegonaut_slam(world: World<'_>, origin: [f64; 3], ground_y: f64, second: bool) {
-    use moddedmc_api::effects::ParticleOption;
-    let (Some(effects), Some(entities)) = (EFFECTS.get(), crate::ENTITIES.get()) else {
+    let Some(effects) = EFFECTS.get() else {
         return;
     };
     let (radius, dust_count, dirt_count, base_speed) = slam_dust(second);
     let center = [origin[0], ground_y, origin[2]];
-    let viewers: Vec<_> = entities
-        .players(world)
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |player| player.view().map(|v| (id, v.position)))
-                .flatten()
-        })
-        .collect();
+    let viewers = dust_viewers(world);
     for _ in 0..dust_count {
         let (offset, velocity) =
             slam_dust_sample(radius, base_speed, std::array::from_fn(|_| unit_random()));
         let at = flight::add(center, offset);
-        for &(id, player) in &viewers {
-            if flight::length_squared(flight::offset(player, at)) <= 56.0_f64.powi(2)
-                || flight::length_squared(flight::offset(player, origin)) <= 56.0_f64.powi(2)
-            {
-                // shortcut: the companion has no native dragon dust particle renderer.
-                effects.particles_with_options(
-                    world,
-                    "minecraft:cloud",
-                    at,
-                    velocity,
-                    1.0,
-                    0,
-                    ParticleOption::None,
-                    Some(id),
-                );
-            }
-        }
+        targeted_dust(world, origin, at, velocity, &viewers, 56.0);
     }
     if let Some(dirt) = crate::CONTENT
         .get()
@@ -832,6 +864,32 @@ mod tests {
             }
         }
         assert!(dive_ground_sample(at, |pos| (pos.y == 61).then_some(42)).is_none());
+    }
+
+    #[test]
+    fn dust_reaches_viewers_near_either_dragon_or_particle() {
+        let origin = [0.0, 64.0, 0.0];
+        let particle = [7.0, 64.0, 0.0];
+        for radius in [56.0, 128.0] {
+            assert!(receives_dust(
+                [-radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
+            assert!(receives_dust(
+                [7.0 + radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
+            assert!(!receives_dust(
+                [8.0 + radius, 64.0, 0.0],
+                origin,
+                particle,
+                radius
+            ));
+        }
     }
 
     #[test]

@@ -142,10 +142,12 @@ source's selected Blocks-category sounds, preserving ordinary living villagers'
 and unrelated block sounds. Carried villager capsules have independent ambient
 sound opportunities at the same interval, delivered only to the owner;
 `villager_inventory_sounds: false` disables these inventory sounds.
-Client rendering, pickup key bindings and the original trade-cycle UI remain
-separate client/host work. On stock clients, a recovery compass rerolls a
-manual Trader's offers when both item banks are empty and its adult resident
-has zero trade XP. Set `trade_cycling: false` to disable this control.
+With the companion, V captures the targeted villager and C cycles offers in
+the open merchant. Both keys are rebindable. A recovery compass can also
+reroll a manual Trader's offers when both item banks are empty and its adult
+resident has zero trade XP. Set `trade_cycling: false` to disable rerolls.
+The optional original-art package adds the merchant cycle button and station
+inventory textures. See the [packaging instructions](INTEGRATION.md#original-screen-pack).
 
 Right-click an Auto Trader, Breeder, Incubator, Converter, Farmer or Iron Farm
 with a book to open its input and output inventory. The book stays in your hand. Inputs follow machine-specific restrictions.
@@ -174,12 +176,11 @@ The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
 Preserving the original UUID and using one block state per station are
 deliberate safety and stock-client compatibility deviations from the Java
-mod. Exact GUI and rendering remain pending.
+mod.
 Capsule release checks for duplicate UUIDs in loaded and saved entity records.
 Captured-villager inventory transfers, player and dispenser capsule release,
 and native hopper, dropper and hopper minecart moves use the host's durable
-transaction journal. Their integrated forced-crash
-scenarios still need to run.
+transaction journal.
 
 Unit tests cover serialization, malformed identities, passenger/mount refusal,
 UUID byte ordering and per-machine UUID deduplication, weighted universal gossip
@@ -187,6 +188,6 @@ discounts and manual trading gossip, breeder nutrition and
 offspring uniqueness, incubator full outputs, converter costs and owner gossip,
 farmer/iron output capacity, automated and manual trades, price modifiers,
 restock and one-shot extraction. Dedicated survival, restart, multiplayer and
-crash scenarios live in `tests/scenarios/easy-villagers-*.txt`. All new utility runtime tests and
-performance results still require prime-coordinated exclusive build gates;
-source and fixture presence alone does not certify a passing integration.
+crash scenarios live in `tests/scenarios/easy-villagers-*.txt`. The
+[integration notes](INTEGRATION.md#issue-195-parity-and-verification) track
+server and companion acceptance evidence.

@@ -1,4 +1,4 @@
-# Rebound capture action, resident model screenshot, and native station trade.
+# Rebound capture action, resident model screenshot, native station trade and reroll.
 seed 195
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -26,6 +26,7 @@ expect Found 1 matching item
 client screenshot {"name":"villager-capsule"}
 client look_at {"pos":[0.5,150.5,0.5]}
 client use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.villager.celebrate"}
 client wait_ticks {"ticks":10}
 cmd clear TestClient easy_villagers:villager 0
 expect No items were found
@@ -53,5 +54,56 @@ cmd clear TestClient minecraft:emerald 0
 expect Found 3 matching item
 cmd clear TestClient minecraft:bread 0
 expect Found 3 matching item
+
+# An untraded novice can replace a deliberately non-native offer using the
+# original-art cycle button. Check the projected offer before clicking and the
+# resident's actual saved offers after withdrawal and release.
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":13}
+client wait_chunks
+cmd setblock 2 150 0 easy_villagers:trader
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd summon minecraft:villager 1.5 150 1.5 {UUID:[I;195,1,2,4],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},Xp:0,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:nether_star",count:1},uses:0,maxUses:12,xp:5}]}}
+client wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,151.3,1.5]}
+client key_press {"mapping":"key.easy_villagers.pick_up","ticks":1}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client look_at {"pos":[2.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.0 with minecraft:book
+client use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:nether_star"}
+client screenshot {"name":"merchant-cycle-button"}
+client screen_click {"dx":-22,"dy":-68}
+client assert_result {"pointer":"/handled","equals":true}
+client wait_ticks {"ticks":10}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client sneak {"phase":"hold"}
+client use {"ticks":1}
+client sneak {"phase":"release"}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client look_at {"pos":[2.5,149.99,1.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+cmd execute positioned 2.5 150 1.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] UUID
+expect following entity data: \[I; 195, 1, 2, 4\]
+cmd execute positioned 2.5 150 1.5 if data entity @e[type=minecraft:villager,distance=..0.8,limit=1] Offers.Recipes[0] unless data entity @e[type=minecraft:villager,distance=..0.8,limit=1] Offers.Recipes[{sell:{id:"minecraft:nether_star"}}]
+expect Test passed
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:bread 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:nether_star 0
+expect No items were found
+cmd clear TestClient easy_villagers:villager 0
+expect No items were found
 client assert_no_render_errors
 stop

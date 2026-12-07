@@ -6,6 +6,9 @@ edition.workspace = true
 publish = false
 license = "MIT"
 
+[features]
+original-assets = []
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

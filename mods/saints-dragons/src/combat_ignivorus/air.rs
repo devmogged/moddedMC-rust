@@ -70,7 +70,7 @@ impl RouteLeg {
             Self::Dive => (false, true, 0.0, shared::AirPurpose::Dive),
             Self::Surface => (false, false, 1.5, shared::AirPurpose::Maneuver),
             Self::Tactical => (
-                !matches!(phase, Phase::BitePass | Phase::Egress),
+                !matches!(phase, Phase::BreathPass | Phase::BitePass | Phase::Egress),
                 false,
                 3.0,
                 if matches!(phase, Phase::Approach | Phase::FireballPass) {
@@ -155,6 +155,50 @@ fn turned(from: Point, toward: Point, max_degrees: f64) -> Point {
     let d = (b - a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
     let angle = a + d.clamp(-max_degrees.to_radians(), max_degrees.to_radians());
     [angle.cos(), 0.0, angle.sin()]
+}
+
+// DragonCombatAim.flightPassSpeed uses the actual flight-speed attribute and
+// the current target position, not the predicted steering waypoint.
+fn breath_pass_speed(
+    view: EntityView,
+    target: Point,
+    target_motion: Point,
+    flight_speed: f64,
+) -> f64 {
+    let delta = sub(target, view.position);
+    let toward = horizontal(delta, forward(view.body_yaw));
+    let target_speed = dot(target_motion, toward);
+    let closing = (dot(view.motion, toward) - target_speed).max(0.0);
+    let braking = closing * 6.0 + closing * closing / 0.24;
+    let gap = delta[0].hypot(delta[2]) - 30.0 - braking;
+    let flight_speed = flight_speed.max(0.01);
+    (flight_speed * 2.8).min((target_speed + gap * 0.1).max(0.2)) / flight_speed
+}
+
+fn fireball_approach(
+    view: EntityView,
+    target: Point,
+    target_height: f64,
+    target_motion: Point,
+    spacing: f64,
+    side: f64,
+) -> Point {
+    let center = add(target, [0.0, target_height + 2.0, 0.0]);
+    let delta = sub(center, view.position);
+    let motion = [target_motion[0], 0.0, target_motion[2]];
+    let course = if dot(motion, motion) > 0.09 && dot(motion, delta) > 0.0 {
+        unit(motion)
+    } else {
+        horizontal(delta, forward(view.yaw))
+    };
+    add(
+        sub(add(center, scale(motion, 3.0)), scale(course, spacing)),
+        scale(lateral(course), side),
+    )
+}
+
+fn fireball_pass_speed(flight_speed: f64, needs_alignment: bool) -> f64 {
+    2.4_f64.min(if needs_alignment { 0.4 } else { 0.65 } / flight_speed.max(0.01))
 }
 
 // DragonCombatAim.applyFacing/flightYaw: the shot owns the head and pitch,
@@ -643,7 +687,6 @@ fn tick_flight(
     };
     let heading = horizontal(view.motion, forward(view.body_yaw));
     let toward = horizontal(sub(focus, view.position), heading);
-    let aligned = dot(forward(view.body_yaw), toward) >= 0.1;
     let bite_aligned = dot(
         super::look_direction(view.head_yaw, view.pitch),
         unit(sub(
@@ -705,41 +748,45 @@ fn tick_flight(
                         },
                     );
                     f.egress(world, mob, view, focus);
-                } else if visible && now() >= f.next_course {
-                    f.next_course = now() + 6;
-                    f.run = Some(heading);
-                    let look = (view.motion[0].hypot(view.motion[2]) * 16.0).clamp(16.0, 32.0);
-                    let delta = sub(predicted(3.0), view.position);
-                    let h = delta[0].hypot(delta[2]);
-                    let shot_heading = s.breath_visual_direction.map_or(heading, |direction| {
-                        if direction[0].hypot(direction[2]) > 0.001 {
-                            horizontal(direction, heading)
-                        } else {
-                            heading
-                        }
-                    });
-                    let course = turned(
-                        heading,
-                        horizontal(
-                            add(
-                                scale(shot_heading, look.max(h)),
-                                scale(lateral(shot_heading), 6.0 * f.side),
-                            ),
-                            shot_heading,
-                        ),
-                        36.0,
+                } else if visible {
+                    let speed = breath_pass_speed(
+                        view,
+                        feet,
+                        target_motion,
+                        shared::flight_speed(mob, "ignivorus", SPEED),
                     );
-                    let rise =
-                        (delta[1] * (look / h.max(1.0)).min(1.0)).clamp(-look * 0.5, look * 0.5);
-                    let destination =
-                        add(add(view.position, scale(course, look)), [0.0, rise, 0.0]);
-                    let target_speed = dot(target_motion, toward);
-                    let closing = (dot(view.motion, toward) - target_speed).max(0.0);
-                    let braking = closing * 6.0 + closing * closing / 0.24;
-                    let speed = (SPEED * 2.8)
-                        .min((target_speed + (h - 30.0 - braking) * 0.1).max(0.2))
-                        / SPEED;
-                    f.issue(f.fit(world, mob, view, destination, focus, 12.0), speed);
+                    if now() >= f.next_course {
+                        f.next_course = now() + 6;
+                        f.run = Some(heading);
+                        let look = (view.motion[0].hypot(view.motion[2]) * 16.0).clamp(16.0, 32.0);
+                        let delta = sub(predicted(3.0), view.position);
+                        let h = delta[0].hypot(delta[2]);
+                        let shot_heading = s.breath_visual_direction.map_or(heading, |direction| {
+                            if direction[0].hypot(direction[2]) > 0.001 {
+                                horizontal(direction, heading)
+                            } else {
+                                heading
+                            }
+                        });
+                        let course = turned(
+                            heading,
+                            horizontal(
+                                add(
+                                    scale(shot_heading, look.max(h)),
+                                    scale(lateral(shot_heading), 6.0 * f.side),
+                                ),
+                                shot_heading,
+                            ),
+                            36.0,
+                        );
+                        let rise = (delta[1] * (look / h.max(1.0)).min(1.0))
+                            .clamp(-look * 0.5, look * 0.5);
+                        let destination =
+                            add(add(view.position, scale(course, look)), [0.0, rise, 0.0]);
+                        f.issue(f.fit(world, mob, view, destination, focus, 12.0), speed);
+                    } else {
+                        f.route_speed = speed;
+                    }
                 }
             }
             Attack::Fireball => {
@@ -750,17 +797,43 @@ fn tick_flight(
                 }
                 if visible && now() >= f.next_course {
                     f.next_course = now() + 10;
-                    let dest = if dot(heading, toward) < 0.0 {
-                        add(view.position, scale(turned(heading, toward, 45.0), 22.0))
+                    let heading = if view.motion[0].hypot(view.motion[2]) > 0.2 {
+                        horizontal(view.motion, forward(view.body_yaw))
                     } else {
-                        add(
-                            sub(predicted(3.0), scale(toward, 28.0 + own_width * 0.5)),
-                            scale(lateral(toward), f.side * 6.0),
-                        )
+                        forward(view.body_yaw)
+                    };
+                    let dest = if dot(heading, toward) < 0.0 {
+                        Some(add(
+                            view.position,
+                            scale(turned(heading, toward, 45.0), 22.0),
+                        ))
+                    } else {
+                        ENTITIES.get().and_then(|entities| {
+                            entities
+                                .with_entity(world, f.target, |target| {
+                                    let v = target.view()?;
+                                    let b = target.body()?;
+                                    Some(fireball_approach(
+                                        view,
+                                        v.position,
+                                        b.max[1] - b.min[1],
+                                        v.motion,
+                                        28.0 + own_width * 0.5,
+                                        f.side * 6.0,
+                                    ))
+                                })
+                                .flatten()
+                        })
                     };
                     f.issue(
-                        f.fit(world, mob, view, dest, focus, 14.0),
-                        if aligned { 0.65 / SPEED } else { 0.4 / SPEED },
+                        dest.and_then(|dest| f.fit(world, mob, view, dest, focus, 14.0)),
+                        2.4,
+                    );
+                }
+                if visible {
+                    f.route_speed = fireball_pass_speed(
+                        shared::flight_speed(mob, "ignivorus", SPEED),
+                        s.fireball_needs_alignment,
                     );
                 }
                 if f.failed() && f.age() > 3 {
@@ -1012,6 +1085,38 @@ mod tests {
             RouteLeg::Tactical.request(Phase::Egress),
             (false, false, 3.0, shared::AirPurpose::Maneuver)
         );
+        assert_eq!(
+            RouteLeg::Tactical.request(Phase::BreathPass),
+            (false, false, 3.0, shared::AirPurpose::Maneuver)
+        );
+    }
+
+    #[test]
+    fn ranged_pass_speed_uses_the_configured_flight_attribute() {
+        let view = EntityView {
+            position: [0.0, 64.0, 0.0],
+            motion: [1.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        let target = [40.0, 64.0, 0.0];
+        let speed = breath_pass_speed(view, target, [0.0; 3], 0.5);
+        assert!((speed - 0.4).abs() < 1e-9);
+        let speed = breath_pass_speed(view, [100.0, 64.0, 0.0], [0.0; 3], 0.5);
+        assert!((speed - 2.8).abs() < 1e-9);
+        assert!((fireball_pass_speed(0.5, true) - 0.8).abs() < 1e-9);
+        assert!((fireball_pass_speed(0.5, false) - 1.3).abs() < 1e-9);
+        assert!((fireball_pass_speed(0.1, false) - 2.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn fireball_approach_follows_a_fleeing_targets_horizontal_course() {
+        let view = EntityView {
+            position: [0.0, 64.0, 0.0],
+            ..Default::default()
+        };
+        let target = [40.0, 80.0, 10.0];
+        let approach = fireball_approach(view, target, 2.0, [0.0, -2.0, 1.0], 30.0, 6.0);
+        assert_eq!(approach, [34.0, 84.0, -17.0]);
     }
 
     #[test]

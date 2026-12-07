@@ -683,7 +683,7 @@ unsafe extern "C" fn compare_hand(
             player,
             stack,
             expected,
-            replacement,
+            crate::player_transactions::LaunchHandEdit::Replace(replacement),
             |world, dimension, owner| {
                 let batch = Uuid::new_v4();
                 let mut chunk = None;

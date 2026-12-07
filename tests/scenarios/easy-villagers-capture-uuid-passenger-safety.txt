@@ -5,7 +5,7 @@ mods target\mods\easy-villagers.mmc
 start
 expect moddedmc: loaded easy-villagers
 cmd forceload add 1020 1020 1034 1034
-wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1020 100 1020 if loaded 1020 100 1034 if loaded 1034 100 1020 if loaded 1034 100 1034
 cmd fill 1020 101 1020 1034 108 1034 minecraft:air
 cmd fill 1020 100 1020 1034 100 1034 minecraft:stone
 botstart alice

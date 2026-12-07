@@ -5,22 +5,26 @@
 
 use std::sync::{
     OnceLock,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
     effects::SOUND_PLAYERS,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    services::{
+        self,
+        create_transport::{BELT_PRESENTATION, BeltPresentationTable},
+    },
     stacks::{self, Displays, ItemBillboards, ItemDisplay, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DISPLAYS, EFFECTS, STACKS, TAGS,
+    CRAFTING, DISPLAYS, EFFECTS, RESOURCES, STACKS, TAGS,
     belt_movement::{SPEED_DIVISOR, can_transport_objects, normalize},
     fan::{self, FanProcessingType, TransportedFanProcessing},
     kinetics::{Belt, FACES, Kind, Kinetics, Slope, face_axis, positive},
@@ -37,6 +41,21 @@ const FIXED_BILLBOARD: u8 = 0;
 const VERTICAL_BILLBOARD: u8 = 1;
 const UPRIGHT_ANGLE: i32 = 180;
 static BILLBOARDS: OnceLock<ItemBillboards> = OnceLock::new();
+static UPRIGHT_REMAINDERS: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    static TABLE: BeltPresentationTable = BeltPresentationTable {
+        size: size_of::<BeltPresentationTable>(),
+        enable_upright_remainders,
+    };
+    let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the immutable service table lives for the process lifetime.
+    unsafe { services.publish(reg, BELT_PRESENTATION, 1, (&raw const TABLE).cast()) }
+}
+
+extern "C" fn enable_upright_remainders() {
+    UPRIGHT_REMAINDERS.store(true, Ordering::Relaxed);
+}
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
     let _ = BILLBOARDS.set(stacks::require_item_billboards()?);
@@ -82,6 +101,8 @@ pub struct TransportedItemStack {
     /// The item places a block, which `BeltRenderer` draws standing rather than lying flat.
     #[serde(skip)]
     block: Option<bool>,
+    #[serde(skip)]
+    upright: Option<(u64, bool)>,
 }
 
 #[expect(
@@ -129,7 +150,8 @@ pub fn with_count(item: &Value, count: i32) -> Value {
 impl TransportedItemStack {
     /// `new TransportedItemStack(stack)`.
     pub fn new(item: Value) -> Self {
-        let angle = initial_angle(&item);
+        let upright = item_is_upright(&item);
+        let angle = initial_angle(&item, upright);
         let offset = target_side_offset(angle);
         Self {
             item,
@@ -145,6 +167,7 @@ impl TransportedItemStack {
             fan_processing: None,
             display: None,
             block: None,
+            upright: Some((presentation_generation(), upright)),
         }
     }
 
@@ -170,6 +193,7 @@ impl TransportedItemStack {
     pub(crate) fn replace_item(&mut self, world: World<'_>, value: Value) {
         self.item = value;
         self.block = None;
+        self.upright = None;
         if let (Some((id, _, _)), Some(&displays), Some(bytes)) =
             (self.display, DISPLAYS.get(), self.bytes())
             && !displays.set_item(world, id, &bytes)
@@ -184,21 +208,67 @@ impl TransportedItemStack {
 
     pub fn similar(&self, item: Value) -> Self {
         let mut output = self.copy_with_item(item);
-        output.angle = initial_angle(&output.item);
+        let upright = output.upright();
+        output.angle = initial_angle(&output.item, upright);
         output.offset = target_side_offset(output.angle);
         output
+    }
+
+    fn upright(&mut self) -> bool {
+        let generation = presentation_generation();
+        if let Some((previous, upright)) = self.upright
+            && previous == generation
+        {
+            return upright;
+        }
+        let upright = item_is_upright(&self.item);
+        self.upright = Some((generation, upright));
+        upright
     }
 
     pub fn copy_with_item(&self, item: Value) -> Self {
         let mut output = self.clone();
         output.item = item;
         output.block = None;
+        output.upright = None;
         output.clear_display();
         output
     }
 }
 
+fn presentation_generation() -> u64 {
+    RESOURCES
+        .get()
+        .map_or(0, |resources| resources.generation())
+}
+
 fn item_is_upright(item: &Value) -> bool {
+    directly_upright(item)
+        || (UPRIGHT_REMAINDERS.load(Ordering::Relaxed)
+            && upright_remainder(item).is_some_and(|remainder| directly_upright(&remainder)))
+}
+
+fn upright_remainder(item: &Value) -> Option<Value> {
+    let stack = fastnbt::to_bytes(item).ok()?;
+    if let Some(remainder) = CRAFTING
+        .get()
+        .and_then(|crafting| crafting.remainder(&stack))
+        .and_then(|saved| fastnbt::from_bytes(&saved).ok())
+        .filter(|value| count(value) > 0)
+    {
+        return Some(remainder);
+    }
+    let stacks = STACKS.get()?;
+    stacks.component(&stack, "minecraft:food")?;
+    let data = stacks.component(&stack, "minecraft:use_remainder")?;
+    #[derive(Deserialize)]
+    struct Component {
+        value: Value,
+    }
+    Some(fastnbt::from_bytes::<Component>(&data).ok()?.value)
+}
+
+fn directly_upright(item: &Value) -> bool {
     let Some(id) = item_id(item) else {
         return false;
     };
@@ -210,10 +280,10 @@ fn item_is_upright(item: &Value) -> bool {
         && (tagged("create:upright_on_belt") || crate::fluids::basin_tanks::is_container(item))
 }
 
-fn initial_angle(item: &Value) -> i32 {
+fn initial_angle(item: &Value, upright: bool) -> i32 {
     if item_id(item).is_some_and(crate::logistics_package::is_package) {
         next_int(4) * 90 + next_int(20) - 10
-    } else if item_is_upright(item) {
+    } else if upright {
         UPRIGHT_ANGLE
     } else {
         next_int(360)
@@ -585,7 +655,7 @@ impl BeltInventory {
                 }
             }
             item.pos += limited;
-            let angle = if item_is_upright(&item.item)
+            let angle = if item.upright()
                 && !item_id(&item.item).is_some_and(crate::logistics_package::is_package)
             {
                 UPRIGHT_ANGLE
@@ -1326,7 +1396,7 @@ pub fn render(
 ) {
     for item in &mut inventory.items {
         let block = item.places_block(stacks);
-        let upright = item_is_upright(&item.item);
+        let upright = item.upright();
         let shown = display_for(chain, item, block, upright);
         let billboard = if upright {
             VERTICAL_BILLBOARD

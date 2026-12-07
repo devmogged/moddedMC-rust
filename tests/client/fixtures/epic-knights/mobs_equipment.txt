@@ -1,0 +1,1 @@
+minecraft:zombie minecraft:overworld 1.0 | armet | | | | iron_pike |

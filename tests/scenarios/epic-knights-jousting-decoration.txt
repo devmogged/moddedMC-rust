@@ -9,11 +9,11 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with magistuarmory:stechhelm
 await-cmd 5 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
 cmd item replace entity tester armor.head with magistuarmory:stechhelm
-await-cmd 5 Speed for entity tester is 0\.07 && attribute tester minecraft:movement_speed get
+await-cmd 5 Speed for entity tester is 0\.(?:07|06999999985098837)$ && attribute tester minecraft:movement_speed get
 cmd item replace entity tester armor.head with minecraft:air
 await-cmd 8 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
 cmd item replace entity tester armor.feet with magistuarmory:jousting_boots
-await-cmd 5 Speed for entity tester is 0\.07 && attribute tester minecraft:movement_speed get
+await-cmd 5 Speed for entity tester is 0\.(?:07|06999999985098837)$ && attribute tester minecraft:movement_speed get
 cmd item replace entity tester armor.feet with minecraft:air
 await-cmd 8 Speed for entity tester is 0\.100000001 && attribute tester minecraft:movement_speed get
 cmd recipe give tester magistuarmory:big_plume_decoration
