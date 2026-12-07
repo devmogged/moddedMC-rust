@@ -1,0 +1,16 @@
+execute positioned ~0 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~4 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~8 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~12 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~16 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~20 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~24 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~28 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~32 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~36 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~40 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~44 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~48 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~52 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~56 ~ ~ run function perf_redstone:rep_loop
+execute positioned ~60 ~ ~ run function perf_redstone:rep_loop
