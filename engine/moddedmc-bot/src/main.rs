@@ -87,7 +87,8 @@ async fn main() -> Result<(), String> {
         println!(
             "[bot] join {}",
             serde_json::json!({
-                "name": name, "seconds": join_started.elapsed().as_secs_f64(), "tcp_bytes": traffic.bytes()
+                "name": name, "seconds": join_started.elapsed().as_secs_f64(),
+                "tcp_bytes": traffic.bytes(), "resource_pack_bytes": traffic.resource_pack_bytes()
             })
         );
     }
