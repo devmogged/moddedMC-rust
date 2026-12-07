@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.blockentity.state.ChestRenderState;
 import net.minecraft.client.renderer.blockentity.state.DecoratedPotRenderState;
 import net.minecraft.client.renderer.blockentity.state.ShulkerBoxRenderState;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
-import net.minecraft.data.AtlasIds;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -297,7 +296,7 @@ public final class NativeContainerPresentation {
     public static int barrelTint(BlockPos pos, BlockState state) {
         var barrel = BARRELS.get(pos);
         return barrel != null && barrel.source() == state && !barrel.vanilla()
-                && LootrArt.texture(AtlasIds.BLOCKS, "block/barrel_side") == null
+                && !LootrArt.hasBlockTexture("block/barrel_side")
                 ? claimTint(barrel.claimed()) : -1;
     }
 

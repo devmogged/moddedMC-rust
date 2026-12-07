@@ -5,11 +5,18 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 
 /** Optional release artwork from the verified server resource pack. */
 public final class LootrArt {
     private LootrArt() {}
+
+    static boolean hasBlockTexture(String path) {
+        var id = Identifier.fromNamespaceAndPath("lootr", path);
+        return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS)
+                .getSprite(id).contents().name().equals(id);
+    }
 
     public static TextureAtlasSprite texture(Identifier atlas, String path) {
         var id = Identifier.fromNamespaceAndPath("lootr", path);
