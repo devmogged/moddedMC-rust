@@ -53,6 +53,23 @@ client screenshot {"name":"waterlogged-wall","hide_hud":true}
 client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
 client wait_chunks
 client assert_no_render_errors
+# Live neighbor changes switch the middle wall between low and tall arms.
+cmd setblock -1 151 0 minecraft:air
+tick 20
+cmd execute if block -1 150 0 alexscaves:galena_brick_wall[east=low,west=low,up=false]
+expect ^Test passed$
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:moddedmc/wall/galena_brick_wall"}
+client screenshot {"name":"joined-walls-low-arms","hide_hud":true}
+cmd setblock -1 151 0 minecraft:stone_slab[type=bottom]
+tick 20
+cmd execute if block -1 150 0 alexscaves:galena_brick_wall[east=tall,west=tall,up=false]
+expect ^Test passed$
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
 # Same projected stock state may be reused; logical identity must still refresh terrain.
 cmd setblock -2 150 0 minecraft:cobblestone_wall
 tick 20
