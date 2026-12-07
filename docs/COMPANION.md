@@ -442,20 +442,23 @@ The original Alex's Mobs 1.22.9 uses Citadel Java models rather than GeckoLib
 geometry. Its original audio and model data can be staged separately from the Rust port:
 
 ```powershell
-python scripts/stage-alexs-mobs-assets.py --jar cache/alexsmobs-1.22.9.jar --source cache/alexs-mobs-1.22.9-src --out target/alexsmobs-assets.zip
+python scripts/stage-alexs-mobs-assets.py --all-assets --jar cache/alexsmobs-1.22.9.jar --source cache/alexs-mobs-1.22.9-src --out target/alexsmobs-assets.zip
 scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-assets.zip
 ```
 
 Run this locally only with assets you have permission to distribute to the
-players on your server. The staging tool selects the seven gazelle, roadrunner
-and rattlesnake sound events and copies their referenced OGG files unchanged,
-with their available subtitle translations. It does not bundle the original
-JAR or any source assets in the repository. The existing host sound pack
-loader serves these definitions. With the matching source checkout, the tool
+players on your server. Full staging copies the original namespaced audio,
+textures, models, particles, dictionary pages and translations into the local
+pack input. It generates modern item definition descriptors for ordinary
+generated and handheld item models, leaving predicate and builtin renderer
+ports separate. The existing host loaders serve supported definitions and
+their dependencies. Without `--all-assets`, only the selected sound, particle,
+banner and optional mob-model assets are staged. Neither mode commits release
+assets or bundles the original JAR. With the matching source checkout, the tool
 also extracts exact cuboids, local pivots, parent links, UV offsets, mirror
 flags, four release textures, and explicit Citadel animation keyframes. It
 rejects unsupported constructor or keyframe statements rather than silently
-dropping them. Omit `--source` for audio only.
+dropping them. Omit `--source` to skip the Citadel model extraction.
 
 The host includes `assets/<namespace>/moddedmc/mob_models/<mob-path>.json`
 for registered mob kinds only, with all referenced entity PNGs. Version 1
