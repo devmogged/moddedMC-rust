@@ -10849,7 +10849,15 @@ pub struct EquipmentV1 {
     pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
     /// Treat feet equipment with this true custom-data byte as powder-snow boots.
     pub powder_snow_boot_marker: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Add a pure player-profile admission rule for an owned item's armor slots.
+    /// Ordinary native equipment checks still apply. No profile means no player.
+    pub on_player_equipment_admission:
+        unsafe extern "C" fn(Reg, Str, PlayerEquipmentAdmissionFn) -> i32,
 }
+
+/// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
+/// A missing player is represented by an empty name and null UUID pointer.
+pub type PlayerEquipmentAdmissionFn = unsafe extern "C" fn(Str, *const [u8; 16], Str, i32) -> bool;
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
 pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
@@ -10978,7 +10986,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 272);
         assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 280);
         assert_eq!(offset_of!(EquipmentV1, powder_snow_boot_marker), 288);
-        assert_eq!(size_of::<EquipmentV1>(), 296);
+        assert_eq!(offset_of!(EquipmentV1, on_player_equipment_admission), 296);
+        assert_eq!(size_of::<EquipmentV1>(), 304);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

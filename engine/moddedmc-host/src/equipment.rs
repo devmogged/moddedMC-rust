@@ -33,6 +33,7 @@ use pumpkin_data::entity::EntityType;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_data::tag::Taggable;
+use pumpkin_inventory::player::player_inventory::{EquipmentProfile, install_equipment_admission};
 use pumpkin_nbt::Nbt;
 use pumpkin_util::Hand;
 
@@ -76,6 +77,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     disable_active_shield,
     record_held_item_use,
     powder_snow_boot_marker,
+    on_player_equipment_admission,
 };
 
 unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
@@ -385,6 +387,7 @@ pub enum Hook {
     EquipmentDropChance(abi::EquipmentDropChanceFn),
     EquipmentConversion(abi::EquipmentConversionFn),
     PowderSnowBootMarker,
+    PlayerAdmission(abi::PlayerEquipmentAdmissionFn),
 }
 
 #[derive(Default)]
@@ -402,6 +405,7 @@ struct Hooks {
     equipment_drop: HashMap<String, abi::EquipmentDropFn>,
     equipment_drop_chance: HashMap<String, abi::EquipmentDropChanceFn>,
     equipment_conversion: HashMap<String, abi::EquipmentConversionFn>,
+    player_admission: HashMap<String, abi::PlayerEquipmentAdmissionFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -410,7 +414,9 @@ static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
 unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
     // SAFETY: the host owns staging and the item id is borrowed for this call.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    if !staging.content_items.iter().any(|entry| entry.id == item) {
+    if !(staging.content_items.iter().any(|entry| entry.id == item)
+        || matches!(hook, Hook::PlayerAdmission(_)) && crate::content::staged_item(staging, item))
+    {
         return code::INVALID_DEFINITION;
     }
     let duplicate = staging.equipment.iter().any(|(id, staged)| {
@@ -427,6 +433,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
                     | (Hook::EquipmentDropChance(_), Hook::EquipmentDropChance(_))
                     | (Hook::EquipmentConversion(_), Hook::EquipmentConversion(_))
+                    | (Hook::PlayerAdmission(_), Hook::PlayerAdmission(_))
             )
     });
     if duplicate {
@@ -439,6 +446,42 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
 unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Worn(callback)) }
+}
+
+unsafe extern "C" fn on_player_equipment_admission(
+    reg: Reg,
+    item: Str,
+    callback: abi::PlayerEquipmentAdmissionFn,
+) -> i32 {
+    // SAFETY: the registration and item are borrowed by the caller.
+    unsafe { stage(reg, item, Hook::PlayerAdmission(callback)) }
+}
+
+fn player_equipment_admission(
+    profile: Option<&EquipmentProfile>,
+    stack: &ItemStack,
+    slot: &EquipmentSlot,
+) -> Option<bool> {
+    let callback = lock(&HOOKS)
+        .as_ref()?
+        .player_admission
+        .get(stack.item.registry_key)
+        .copied()?;
+    let Some(saved) = stack
+        .to_nbt()
+        .map(|tag| Nbt::from(tag).write_canonical())
+        .filter(|bytes| bytes.len() <= abi::MAX_STACK_BYTES)
+    else {
+        return Some(false);
+    };
+    let (name, uuid) = profile.map_or((Str::EMPTY, ptr::null()), |profile| {
+        (
+            Str::from(profile.name.as_str()),
+            ptr::from_ref(&profile.uuid),
+        )
+    });
+    // SAFETY: the profile and saved stack are borrowed for the pure synchronous callback.
+    Some(unsafe { callback(name, uuid, Str::new(&saved), slot.get_slot_index()) })
 }
 
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
@@ -881,6 +924,14 @@ pub fn register(staged: Vec<(String, Hook)>) {
             tracing::error!("moddedmc: item blocking hook already installed");
         }
         match hook {
+            Hook::PlayerAdmission(callback) => {
+                if hooks.player_admission.is_empty()
+                    && !install_equipment_admission(player_equipment_admission)
+                {
+                    tracing::error!("moddedmc: player equipment admission hook already installed");
+                }
+                hooks.player_admission.insert(item, callback);
+            }
             Hook::PowderSnowBootMarker => {
                 pumpkin_core::block::blocks::powder_snow::register_boot_marker(item);
             }
