@@ -27,7 +27,9 @@ struct TrackDefinition {
 
 impl TrackDefinition {
     fn permits_pathfinding(&self, gauges: u8) -> bool {
-        self.universal || gauges & (1 << self.gauge as u8) != 0
+        // Create rejects an empty intersection of bogey gauges before searching;
+        // Railways' universal material only bypasses the per-edge gauge check.
+        gauges != 0 && (self.universal || gauges & (1 << self.gauge as u8) != 0)
     }
 }
 
@@ -490,7 +492,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn universal_track_accepts_trains_with_no_common_ordinary_gauge() {
+    fn universal_track_accepts_any_nonempty_common_bogey_gauge() {
         let mut track = TrackDefinition {
             id: "test:track".into(),
             material: "test:material".into(),
@@ -501,8 +503,11 @@ mod tests {
         assert!(!track.permits_pathfinding(1 << Gauge::Narrow as u8));
         assert!(!track.permits_pathfinding(0));
         track.universal = true;
-        assert!(track.permits_pathfinding(1 << Gauge::Narrow as u8));
-        assert!(track.permits_pathfinding(0));
+        for gauge in [Gauge::Standard, Gauge::Narrow, Gauge::Wide, Gauge::Monorail] {
+            assert!(track.permits_pathfinding(1 << gauge as u8));
+        }
+        let incompatible = (1 << Gauge::Standard as u8) & (1 << Gauge::Narrow as u8);
+        assert!(!track.permits_pathfinding(incompatible));
     }
 
     #[test]

@@ -4375,8 +4375,9 @@ The optional `set_bogey_pathfinding_gauges` and `declare_universal_material`
 entries are appended after the portable-train entries. A registered bogey may
 admit additional gauges for scheduled routing while retaining its own gauge;
 the provider rejects unknown bits or masks omitting the bogey's own gauge.
-A universal material admits every gauge. Both SDK methods return `None` if
-the provider does not expose the appended entry, or `Some` with its result.
+A universal material admits every gauge, but scheduled routing still requires
+at least one gauge common to all bogeys of the train. Both SDK methods return
+`None` if the provider does not expose the appended entry, or `Some` with its result.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the

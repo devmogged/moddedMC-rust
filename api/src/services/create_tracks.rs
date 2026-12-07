@@ -220,7 +220,7 @@ impl Tracks {
         })
     }
 
-    /// Admit a registered track material to routes for every bogey gauge.
+    /// Admit a registered track material to routes for every nonempty common bogey gauge set.
     pub fn declare_universal_material(self, material: &str) -> Option<bool> {
         let api = self
             .0
