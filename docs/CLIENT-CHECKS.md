@@ -1835,3 +1835,8 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Full-pack terrain carrier checks
 
 - **[review]** Run `tests/client/alexscaves-limestone-overlay.txt` with the 32 compatible BUJA archives and local Create and Alex?s Caves release JARs. Compare the north-facing chiseled limestone texture and lighting with the same block in the original release. The official 26.3 companion client matched one visible fallback display, zero after removal, and one after replacement. The full construction palette screenshot showed the textured cube beside amber and underweed. The pack-wide diagnostics step still reports missing model references.
+
+### BUJA resource-pack transfer
+
+- **[auto]** The official client loads the gzip ZIP, reuses its verified cache on reconnect and sees the chiseled limestone display after 40 server ticks in `tests/client/alexscaves-limestone-overlay.txt`.
+- **[review]** With authorized Alex's Caves release assets installed, compare the north-facing chiseled limestone texture before and after reconnect to the release client at the same camera pose. The 32-archive transfer fixture showed a plain tan face and verified its model ID.

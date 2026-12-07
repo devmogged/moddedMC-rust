@@ -259,6 +259,20 @@
         ["6bd4c4e9766e", 22.99, 18.87],
         ["eb835bd161", 23.73, 10.19]
       ]
+    },
+    {
+      "id": "buja-resource-download",
+      "title": "First resource-pack download",
+      "date": "2026-12-07",
+      "commit": "848e0061f4",
+      "setup": "32 archives, same ZIP SHA-1, HTTP response body bytes from the same server.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Request", "HTTP body bytes"],
+      "rows": [
+        ["Identity", 56166772],
+        ["Gzip", 28696395],
+        ["Verified reconnect after restart", 0]
+      ]
     }
   ]
 }
