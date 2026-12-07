@@ -368,7 +368,7 @@ fn candidates(
     mode: CandidateMode,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
-    let owner = matches!(mode, CandidateMode::Magnet)
+    let owner = matches!(mode, CandidateMode::Magnet | CandidateMode::Active)
         .then(|| Owner::capture(player))
         .flatten();
     let roots: Vec<_> = active
@@ -820,7 +820,7 @@ fn pickup_inner(
         ));
     }
     let remainder = counted(raw, remaining)?;
-    commit(
+    let committed = commit(
         world,
         player,
         host,
@@ -838,7 +838,23 @@ fn pickup_inner(
                 replacement: &remainder,
             },
         }),
-    )
+    )?;
+    if committed && let Some(owner) = Owner::capture(player) {
+        let view = ACTIVE.try_lock().ok().and_then(|views| {
+            views.values().find_map(|view| {
+                let ctx = view.context;
+                (ctx.owner == owner
+                    && ctx.placed.is_none()
+                    && ids.contains(&store.canonical(ctx.root().0))
+                    && store.valid_context(ctx))
+                .then_some(ctx)
+            })
+        });
+        if let Some(view) = view {
+            queue_capability_refresh(world, view);
+        }
+    }
+    Some(committed)
 }
 
 pub(super) fn journaled_block_pick<'a>(

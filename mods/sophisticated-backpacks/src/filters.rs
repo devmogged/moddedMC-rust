@@ -266,7 +266,7 @@ pub(super) struct VoidFluid {
 
 impl VoidFluid {
     fn valid(&self) -> bool {
-        !self.id.is_empty()
+        super::storage_config::valid_id(&self.id)
             && self.id.len() <= 256
             && self.components.len()
                 <= moddedmc_api::services::carried_storage::MAX_FLUID_COMPONENTS
