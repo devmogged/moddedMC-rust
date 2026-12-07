@@ -4893,7 +4893,9 @@ mod sound_volume_tests {
                     let key = face["texture"]
                         .as_str()
                         .and_then(|texture| texture.strip_prefix('#'))
-                        .ok_or_else(|| std::io::Error::other("wall face has no texture reference"))?;
+                        .ok_or_else(|| {
+                            std::io::Error::other("wall face has no texture reference")
+                        })?;
                     assert_eq!(placeholder["textures"][key], super::PLACEHOLDER);
                 }
             }
