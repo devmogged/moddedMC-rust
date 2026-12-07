@@ -180,6 +180,11 @@ def port_has(crate, mods=Path("mods")):
 
     generated_blocks = set()
     generated_items = set()
+    if crate == "create":
+        # decor::register derives both partials from each registered palette slab.
+        slabs = (root / "src/decor_slab_data.rs").read_text(encoding="utf-8")
+        bases = re.findall(r'^\s*\("([a-z0-9_]+)_slab",', slabs, re.M)
+        generated_blocks.update(f"{base}_{shape}" for base in bases for shape in ("stairs", "wall"))
     if crate == "railways":
         # palettes::register crosses these tuples and leaves the default color unprefixed.
         palette = (root / "src/palettes.rs").read_text(encoding="utf-8")
