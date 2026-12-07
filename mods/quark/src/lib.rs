@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod abacus;
 mod ambient_discs;
+mod ancient_sapling_loot;
 mod auto_walk;
 mod automation_catalogue;
 mod back_key;
@@ -16,6 +17,7 @@ mod bookshelves;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
+mod chorus_generation;
 mod chute;
 mod compressed_properties;
 mod corundum;
@@ -418,6 +420,8 @@ impl Mod for Quark {
         wood_logs::require(content)?;
         wooden_posts::require(content)?;
         foliage::require(content)?;
+        ancient_sapling_loot::require()?;
+        chorus_generation::require()?;
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
@@ -472,6 +476,7 @@ impl Mod for Quark {
         stone_palette::register(content, physics, registry)?;
         wood_logs::register(content, physics, registry)?;
         foliage::register(content, physics, registry)?;
+        ancient_sapling_loot::register(registry)?;
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
@@ -489,6 +494,7 @@ impl Mod for Quark {
         redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
+        chorus_generation::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
         content.on_neighbor_shape(registry, |args| {
