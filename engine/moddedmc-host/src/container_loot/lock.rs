@@ -193,6 +193,27 @@ fn firework_shape(tag: &NbtTag) -> bool {
     })
 }
 
+fn potion_shape(value: &NbtTag) -> bool {
+    fields(value, |name, v| match name {
+        "potions" => holder_shape(
+            v,
+            |id| Potion::from_name(id.strip_prefix("minecraft:").unwrap_or(id)).is_some(),
+            |_| true,
+        ),
+        "effects" => collection_shape(v, |test| {
+            fields(test, |effect, v| {
+                resource_id(effect)
+                    && fields(v, |name, v| match name {
+                        "amplifier" | "duration" => valid_bounds(v, integer),
+                        "ambient" | "visible" => v.extract_bool().is_some(),
+                        _ => false,
+                    })
+            })
+        }),
+        _ => false,
+    })
+}
+
 fn bounds<T: PartialOrd + Copy>(
     actual: T,
     expected: &NbtTag,
@@ -363,24 +384,7 @@ impl Matcher<'_> {
             }),
             "jukebox_playable" => fields(value, |name, v| name == "song" && holders(v)),
             "villager/variant" => holders(value),
-            "potion_contents" => fields(value, |name, v| match name {
-                "potions" => holder_shape(
-                    v,
-                    |id| Potion::from_name(id.strip_prefix("minecraft:").unwrap_or(id)).is_some(),
-                    |_| true,
-                ),
-                "effects" => collection_shape(v, |test| {
-                    fields(test, |effect, v| {
-                        resource_id(effect)
-                            && fields(v, |name, v| match name {
-                                "amplifier" | "duration" => valid_bounds(v, integer),
-                                "ambient" | "visible" => v.extract_bool().is_some(),
-                                _ => false,
-                            })
-                    })
-                }),
-                _ => false,
-            }),
+            "potion_contents" => potion_shape(value),
             _ => {
                 value
                     .extract_compound()
@@ -470,9 +474,7 @@ impl Matcher<'_> {
         // Reject those inputs before comparing, rather than opening a lock
         // whose requested contents were silently discarded.
         if matches!(id, DataComponent::Container | DataComponent::BundleContents) {
-            let Some(entries) = requirement.extract_list() else {
-                return None;
-            };
+            let entries = requirement.extract_list()?;
             let mut slots = std::collections::HashSet::new();
             if !entries.iter().all(|entry| {
                 let Some(entry) = entry.extract_compound() else {
@@ -1090,8 +1092,8 @@ mod tests {
         ));
         for malformed in [
             r#"{predicates:{bundle_contents:{items:{count:[{test:{items:"nope:missing"},count:0}]}}}}"#,
-            r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"#,
-            r#"{predicates:{bundle_contents:{items:{count:[{test:{count:{min:5,max:1}},count:0}]}}}}"#,
+            r"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}",
+            r"{predicates:{bundle_contents:{items:{count:[{test:{count:{min:5,max:1}},count:0}]}}}}",
             r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{damage:{damage:"bad"}}},count:0}]}}}}"#,
         ] {
             assert!(!matches(&bundle, malformed));
@@ -1099,7 +1101,7 @@ mod tests {
         bundle.set_data_component(BundleContentsImpl::EMPTY);
         assert!(!matches(
             &bundle,
-            r#"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"#
+            r"{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"
         ));
     }
 

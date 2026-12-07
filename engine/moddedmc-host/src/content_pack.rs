@@ -2273,6 +2273,28 @@ impl Pack {
                     .insert(format!("assets/{namespace}/{target}"), bytes);
             }
         }
+        self.local_atlas_sprites(namespace, atlas_sprites);
+        if equipment_overlays {
+            let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
+            if let Some(bytes) =
+                shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
+                && bytes.len() <= 256 * 1024
+            {
+                self.files.insert(descriptor, bytes);
+            }
+        }
+        self.translations(
+            namespace,
+            &translations.iter().map(String::as_str).collect(),
+            true,
+        );
+    }
+
+    fn local_atlas_sprites(
+        &mut self,
+        namespace: &str,
+        atlas_sprites: BTreeMap<String, BTreeSet<String>>,
+    ) {
         for (atlas, sprites) in atlas_sprites {
             let available = sprites
                 .into_iter()
@@ -2288,20 +2310,6 @@ impl Pack {
                 tracing::warn!("moddedmc: could not register local sprites for {atlas}: {error}");
             }
         }
-        if equipment_overlays {
-            let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
-            if let Some(bytes) =
-                shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
-                && bytes.len() <= 256 * 1024
-            {
-                self.files.insert(descriptor, bytes);
-            }
-        }
-        self.translations(
-            namespace,
-            &translations.iter().map(String::as_str).collect(),
-            true,
-        );
     }
 
     /// Publish standard equipment layers declared by a native mod's pack.
@@ -4711,7 +4719,9 @@ mod sound_volume_tests {
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
         let atlas: serde_json::Value =
             serde_json::from_slice(&pack.files["assets/minecraft/atlases/chests.json"])?;
-        let sources = atlas["sources"].as_array().expect("atlas sources");
+        let sources = atlas["sources"]
+            .as_array()
+            .ok_or_else(|| std::io::Error::other("missing atlas sources"))?;
         assert!(
             sources
                 .iter()
