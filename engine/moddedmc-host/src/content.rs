@@ -6509,15 +6509,15 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .model_tints
                 .values()
                 .all(|tint| tint.position_noise.is_some()),
+            block
+                .states
+                .iter()
+                .all(|state| state.outline_shape.is_none()),
             !(block.entity.is_empty()
                 && matches!(block.states.as_slice(), [state]
                     if state.physical.is_solid_render()
                         && state.shape.is_empty()
                         && state.visual.rotating_model.is_empty())),
-            block
-                .states
-                .iter()
-                .all(|state| state.outline_shape.is_none()),
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
@@ -14437,6 +14437,33 @@ mod tests {
             .find(|block| block.name == "test:cube_1999")
             .ok_or_else(|| std::io::Error::other("terrain block did not register"))?;
         assert!(terrain.states[0].carrier_replacement.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_outline_keeps_a_carrier_when_terrain_cubes_fill_the_pool() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
+        for (_, block) in &mut blocks {
+            block.entity.clear();
+            block.default_entity = true;
+            block.states[0].visual.rotating_model.clear();
+        }
+        let (_, plant) = blocks
+            .last_mut()
+            .ok_or_else(|| std::io::Error::other("missing plant fixture"))?;
+        plant.states[0].physical = Block::SHORT_GRASS.default_state;
+        plant.states[0].outline_shape =
+            Some(vec![pumpkin_util::math::boundingbox::BoundingBox::new(
+                pumpkin_util::math::vector3::Vector3::new(0.125, 0.0, 0.125),
+                pumpkin_util::math::vector3::Vector3::new(0.875, 0.1875, 0.875),
+            )]);
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let plant = definitions
+            .iter()
+            .find(|block| block.name == "test:cube_1999")
+            .ok_or_else(|| std::io::Error::other("plant did not register"))?;
+        assert!(plant.states[0].carrier_replacement.is_some());
         Ok(())
     }
 
