@@ -1,0 +1,5 @@
+# Fresh world, no players. Warm up after ready, then sample for a minute.
+start
+wait 15
+measure 60
+stop

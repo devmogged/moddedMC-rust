@@ -1,0 +1,178 @@
+# Performance baseline
+
+The starting source is `e86c4c71df4a662bcc0e4d115b03075a4f76456a` in moddedMC-rust and `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2` in mmc-engine. Keep this source pair for before/after comparisons and record the SHA-256 of every server, bot and mod archive used. See [status](STATUS.md) for the target measurements.
+
+## Run a case
+
+Build the optimized server and the bot from `engine/` through the shared build gate. Use the current benchmark bot for both servers and stage the same mod archives for every repeat of a BUJA case.
+
+```powershell
+& 'N:\git repos\moddedMC-rust\.wt\build.ps1' -Command cargo -Rest @('build', '--locked', '--profile', 'pack', '-p', 'pack-dev', '-p', 'moddedmc-bot')
+```
+
+From the repository root, pass the absolute paths of those binaries, the source commit of the server and the directory of staged `.mmc` files. The official 26.3 bundler can be downloaded from the [Mojang version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json) and stored outside the tracked source. Use a Java 25 or later executable, with the same JVM and heap settings for every vanilla run. The bundler reuses its extracted files in `META-INF` beside the jar. Run a warmup before recording timed Java comparisons.
+
+```powershell
+$case = 'tests/bench/perf-explore.txt'
+$base = 'e86c4c71df4a662bcc0e4d115b03075a4f76456a'
+scripts/perf.ps1 -Scenario $case -Server $server -ServerCommit $base -BotExe $bot -ModsDirectory $mods -Port 26710
+scripts/perf.ps1 -Scenario $case -JavaExe $java -VanillaJar $jar -BotExe $bot -Port 26712
+```
+
+Both commands default to seed `20261126`, view and simulation distance 10, and a compression threshold of 256 bytes. The explorer follows a fixed heading for ten minutes. The start and end positions must be in fresh terrain on the same planned route. Use `tests/bench/perf-idle.txt` for cold boot and idle without a player. Omitting `-ModsDirectory` runs a separate vanilla-mechanics Rust benchmark. Keep one measured server active at a time and record other machine load. Repeat the candidates around the capacity boundary and report each run.
+
+Use `tests/bench/perf-settled.txt` for traffic with one stationary player after join and the initial chunk stream. Keep this result alongside exploration and active factory traffic. Check cold joins and reconnects with the shipped companion separately because the benchmark bot fetches the offered ZIP on each join.
+
+Use the existing Create windmill, factory and train cases under `tests/bench/` with their `.mmc` paths staged. The equivalent Java Create server needs a client that supports its loader and protocol. Vanilla 26.3 can run the shared vanilla-mechanics workloads.
+
+Generate `create-windmills`, `create-factories`, or `create-trains` with `new-perf-scenario.ps1 -Count 10` or `-Count 100` to repeat the existing rig and setup assertions at distinct coordinates. Pass Create in `-ModsDirectory`. Each rig is force-loaded. Traffic counts reflect the one viewer near the final rig, while tick statistics include all rigs.
+
+```powershell
+$case = scripts/new-perf-scenario.ps1 -Workload tnt -Count 30000
+scripts/perf.ps1 -Scenario $case -JavaExe $java -VanillaJar $jar -Port 26712
+```
+
+`new-perf-scenario.ps1` also accepts `items`, `mobs`, `hoppers`, `redstone`, `bots`, and `chunks`. Use the same count for both servers. The TNT count is the burst size, `items` and `mobs` count entities, `hoppers` counts hopper blocks, and `redstone` counts observer pairs. The chunk sweep times when all explicitly requested chunks are loaded. Tick safety alone misses an isolated TNT spike, so inspect its maximum tick time as well.
+
+## Recorded metrics
+
+Each run writes `inputs.json`, `measurements.jsonl`, `scenario.log`, and `summary.json` in `run/perf/`. Stop and preserve logs for failed runs. Keep raw evidence outside tracked source and remove disposable benchmark worlds after recording their results.
+
+- RSS is the server process's Windows working set. The steady value is the median of the last 60 one-second samples in a window. Peak RSS is the operating system's process high-water mark through the last sample before the stop command. Startup is measured from process launch to the ready log. Join is measured from TCP connection start through the initial position acknowledgement. Resource-pack HTTP transfers are included in join duration.
+- TPS is the change in world game time divided by elapsed wall time. The Rust process emits 100-tick work-time statistics. Each complete Rust timing window includes the mean milliseconds per server tick spent in each native mod's world-tick callback and in the host's block-display renderer, summed across worlds. Vanilla reports the latest 100 samples with `tick query` at five-second intervals. The harness uses Java 26.3's zero-based percentile indices, so the P99 of 100 samples is the highest sample. The results do not reconstruct one percentile for the entire run.
+- Traffic deltas count received play frames, including Minecraft framing and negotiated compression, and name packets with the pinned protocol table. Pass `-Companion` and use the same capability flags on both sides of a comparison. The play summary includes bytes per minute and p95 and peak bytes per second across complete one-second buckets, including idle buckets. Join records report Minecraft TCP bytes and downloaded resource-pack body bytes separately. The play-frame count excludes HTTP and TCP/IP headers.
+- World bytes are file lengths after a graceful save and shutdown. The summary distinguishes terrain, entities, POI and other files. Build `-p moddedmc-harness` with the same profile and pass `-HarnessExe` to include the region record counts and logical NBT bytes for block states, light, heightmaps, block entities, entities, and POI. Terrain tags are measured after decoding because several categories share a compressed terrain record.
+- Build `-p pack-dev --features perf-allocations` for a separate diagnostic run. It reports successful allocation and reallocation requests per tick, requested bytes and live bytes from the Rust server allocator. Native mod DLLs manage their own allocations. Use an OS heap trace to attribute allocations across modules and repeat headline timings with the regular binary.
+
+## Harness probes
+
+Windows 11, Intel Core i9-13900HX, 32 logical CPUs. Mojang 26.3 bundler SHA-256 `d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64`. The following runs validate the harness and were taken while the baseline Rust build was active.
+
+| Vanilla probe | Observed result |
+| --- | --- |
+| Fresh idle, 15-second warmup and a 60-second sample | Ready 9.70 s, steady working set 625,440,768 bytes, peak 840,314,880 bytes, 19.99 TPS. Eleven complete timing reports, 0.2â€“3.2 ms P99 across those reports. Saved world 2,301,335 bytes. |
+| Four-chunk sweep at `(4096, 4096)` | Datapack setup and all four loaded-chunk checks passed. |
+| Four persisted item entities | The Java fixture summoned and counted four entities and sampled 60 seconds. |
+| 15-second exploration | 2,451,648 play bytes. Chunk and light frames accounted for 2,336,143 bytes. |
+
+The pinned Rust server SHA-256 was `d29807dc7d0ee9b977ad5d60f8a582a95b25af51a9b4aa7d8776273e42ba32f6`. The benchmark bot SHA-256 was `bca3e016cb7d309220c67172713a67e4a8683766dc72861e8f2b5fba8a695889` for both exploration probes. Rust with no mods passed the same 15-second smoke case.
+
+The first full archive staging attempt loaded 28 of 33 packages. Two Create add-ons started ahead of their dependency, Alex's Mobs and Small Ships failed registration, and the staged Waystones archive requested a host interface absent at the pinned commit. The partial pack became ready in 111.44 s and hit 1,602,707,456 bytes peak working set by 355 seconds of exploration. The server subsequently timed out the bot. This failed attempt is evidence of current load and registration problems. The full-pack comparison remains open.
+
+## Ten-minute exploration
+
+| Server | Boot | Join | Idle working set | Steady exploration | Peak working set | Play bytes/min |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock Java 26.3 | 7.87 s | 1.61 s | 623,104,000 B | 1,412,552,704 B | 1,416,384,512 B | 4,671,431 |
+| Rust with 32 compatible BUJA archives | 77.37 s | 0.32 s | 785,440,768 B | Incomplete | 1,800,945,664 B | Incomplete |
+| Rust with the terrain carrier and registry changes, allocation diagnostics enabled | 89.13 s | 0.33 s | 474,923,008 B | 985,405,440 B | 1,039,638,528 B | 5,075,733 |
+| Rust with 32 BUJA archives and companion capability flags 127, allocation diagnostics enabled | 173.54 s | 0.43 s | 478,220,288 B | 948,221,952 B | 967,401,472 B | 6,349,641 |
+| Stock Java 26.3, repeated immediately after the companion run and a short JVM warmup | 9.57 s | 2.15 s | 732,258,304 B | 1,690,136,576 B | 1,696,555,008 B | 4,439,262 |
+
+Java completed the route at `(10002.53, 270, 4096.5)` and sustained 20.00 TPS. Across 119 measured windows, p99 ranged from 5.7 to 71.4 ms. Of 46,716,110 play bytes, 41,153,196 were `level_chunk_with_light` and 2,995,510 were `light_update`. The run overlapped an instrumented build, so repeat it on an idle machine for head-to-head timing. Java executable SHA-256 `f961fb8db73c7c546821bc6d30fdaa8ce2458da460a5e75e2c39189cd107e6ba`.
+
+The 32-archive Rust run used source `35614240721f4d21ba576e545c989c48744c8551` and server SHA-256 `2397c714378c2f5f647f85127dfde200c63e90b4a34ed70ee5d6e1a6ccaa344b`. Both runs used bot SHA-256 `13286b81c746cca74c15afcba95ed09e83a2057148c194e7b2da3bdac04922cb`. Waystones could not register in the separate 33-archive attempt. The 32-archive run stopped producing tick reports around 310 seconds, while the last reported loaded chunk count was 750. The bot disconnected by 371 seconds. A replay starting at `(6615.04, 270, 4096.5)` also timed out. A debugger snapshot during the replay showed the server ticker in the content host's display-entity spawn path.
+
+An instrumented replay completed its 110-second window but advanced only nine blocks. At 750 loaded chunks, the entity count grew from 1,052 to 2,951 while the display count stayed near 111. The last complete window requested 87,611 allocations and 10.22 MB per tick, with a 524.15 ms maximum tick. The saved entity regions contained 6,569 Alex's Mobs cockroaches, represented as rabbits on the wire. The port places them in the ambient spawn pool. The pinned engine charges their carrier's creature cap, leaving room in the ambient pool to keep spawning them. Debugger samples also caught full-world Epic Knights and Sophisticated Backpacks entity queries. Instrumented binary SHA-256 `eddeae9244790809f51ec519c1b580873d81e4bae9c2464103d548814953ccf7`.
+
+A fresh rerun with logical spawn caps, cheaper entity queries and disk-backed resource-pack delivery still timed out at 371 seconds. Idle working set was 712,585,216 bytes and peak working set was 1,705,234,432 bytes. The render counter reached 90,329 entities at tick 6,677, with 21,168 new displays created in that tick alone. Almost every sampled display position contained `alexscaves:radrock`; the others contained `alexscaves:radrock_uranium_ore`. Three independent stacks showed repeated entity-list copies in the display spawn path. Instrumented binary SHA-256 `12297c28d344809c56a76d9f708ee8b80436eb86deca1c03f68601a05e3b6bba`.
+
+The same binary passed all 60 steps of `tests/client/create/wide-state-wall.txt` with the official 26.3 companion client. The resource pack loaded on join and restart. The client resolved the cut andesite wall model after waterlogging, moving away and coming back, and restarting. The post-restart screenshot showed water flowing around the textured wall. The client logged zero rendering or resource-reload errors.
+
+A focused Toxic Caves run of the 32-archive pack reached natural radrock at `(7200, -31, 3904)` and found zero radrock item displays. The 30-second window averaged 8.33 TPS with a 1,233,655,808-byte steady working set. The renderer copied 6,873,259 tracked positions each tick to service 63 displays. Late sample ticks spent about 60?80 ms in that render phase. The instrumented server SHA-256 was `19ffefbbc3adf6b8d670a4bc15830636657bdb151756ac8644aa98a954e8521f`. Raw run `moddedmc-20261207-095648-828`.
+
+The same binary's allocation counter measured 325,114,331 live Rust allocator bytes after mod registration, 254,804,010 after registry installation and 359,940,775 after resource-pack setup. These counters exclude native mod heaps and differ from the process working set.
+
+The terrain carrier and registry changes also completed the ten-minute exploration at 19.999 TPS. The bot reached `(9626.36, 270, 4096.5)` and received 50,760,901 play bytes. Chunk packets made up 85.7% of the window (43,476,505 bytes across 7,935 frames). Across 119 complete timing windows, p99 ranged from 9.44 to 127.827 ms. This diagnostic run used the same binary and bot as the focused test. The bot offered asset negotiation only. Raw run `moddedmc-20261207-095845-631`.
+
+The overlay index reduced the focused Toxic Caves run?s steady working set from 1,233,655,808 to 947,251,200 bytes and peak from 1,607,737,344 to 1,473,056,768 bytes. The 30-second window rose from 8.33 to 17.52 TPS. Its first report included a 2,579.988 ms tick during chunk loading. The next three complete measurement windows reported p99 of 10.328?16.853 ms. After the startup batch, the instrumented allocator reported about 0.67?0.76 MB requested per tick. The same radrock and display assertions passed. Server SHA-256 `810bd39456dd2ffe1055af46d57dde041a1404422671595cc2fe6d8f48a4bb83`, bot SHA-256 `744bd63c9f340eb7a3f08a42059718d45eb4dfa8bd1c028f17bc1076e3482c3e`. Raw run `moddedmc-20261207-102308-761`.
+
+The official companion client resolved limestone, radrock, abyssmarine, guanostone, gingerbread, the radon lamp, rock candy and the directional cinder wall using the same indexed server. Inspected screenshots show the textured construction samples, including the dark radrock cube and slab. The run then failed the underweed baked-model assertion after the block fell back to the shared jukebox carrier. The first attempt lacked the original Alex?s Caves assets. The second supplied the locally held release JAR alongside Create. Its report is under `target/client-runs/b9788d1217d28e8b36b9a1332c17167b/run-000001a24f6a166b-80cef066842d40ff9c78c279de67eea0/`. Putting every explicit outline ahead of terrain reproduced the original cave failure. Radrock displayed as entities, RSS exceeded 2.03 GB by the stop attempt, and the scenario failed. That attempt is retained in raw run `moddedmc-20261207-104936-357`.
+
+The next carrier order prioritized single-state shapes and terrain. The same cave fixture passed with zero radrock displays, 18.92 TPS, 947,965,952 bytes steady RSS and 1,424,338,944 bytes peak RSS. Three complete p99 windows ranged from 11.001 to 26.212 ms. The official companion client then resolved underweed and amber. It reached the north-facing chiseled limestone assertion and observed no baked geometry on the shared jukebox carrier. The remaining client assertions were skipped by the harness. Server source `d8979c7bc4`, engine `7ebfce9ad`, server SHA-256 `d272e9817f710b2987723c6bf83065a85abd01c930f58309fd19b6d8346a941e`. Raw run `moddedmc-20261207-105958-785`. Client report under `target/client-runs/b9788d1217d28e8b36b9a1332c17167b/run-000001a24f862aab-6fe45d363a16468794d06b834b7d4935/`.
+
+The fallback probe moved the chiseled limestone assertion to the item-display layer and added break and replacement checks for display cleanup. The first attempt timed out during resource reload before any of those assertions ran. The same worktree passed 381 host tests and 14 bot tests in the `pack` profile after updating the jukebox fixture to use the streaming pack writer.
+
+The retried official-client probe matched one north-facing chiseled limestone display, zero after replacing the block with air, and one after restoring it. The inspected screenshot shows the textured cube next to amber and underweed. All construction model assertions passed in this run. The final pack-wide render diagnostics assertion still reported missing model references, including `minecraft:item/barrel` and `minecraft:block/hanging_lantern`. The report is under `target/client-runs/5b2f5f06b807bcad10202bbc2ad69af0/run-000001a24fb56b2a-3b05e738cfb44961907a5d8fd7d20334/`.
+
+The successive companion and Java runs used seed `20261126`, view and simulation distance 10, and the same bot SHA-256 `744bd63c9f340eb7a3f08a42059718d45eb4dfa8bd1c028f17bc1076e3482c3e`. The bot reached x=9706.94 on Rust and x=9645.91 on Java, and both averaged 20.00 TPS. Rust p99 ranged from 17.751 to 163.052 ms over 119 windows. Java p99 ranged from 7.4 to 163 ms over the same number of windows. The Rust bot downloaded a 56,166,915-byte resource pack before the measured play window.
+
+Rust sent 63,499,071 play bytes, including 44,448,625 from `level_chunk_with_light` and 14,033,602 from `custom_payload`. Java sent 44,396,606 play bytes, including 39,277,159 from `level_chunk_with_light` and 2,755,529 from `light_update`. This bot build predates per-channel counters, so channel totals require a repeat. The Rust binary used source `d8979c7bc4`, engine `7ebfce9ad` and SHA-256 `d272e9817f710b2987723c6bf83065a85abd01c930f58309fd19b6d8346a941e`. Raw runs `moddedmc-20261207-121239-452` and `vanilla-20261207-122701-933`.
+
+An offline replay of the 9,400 full chunks saved by that Rust run compared section snapshot encodings using protocol framing, compression threshold 256 and zlib level 4. Consecutive-state runs fit 41,459 of 64,970 sections and reduced the snapshot total from 11,506,173 to 7,498,824 bytes (34.8%). This corpus contains saved chunks rather than the exact packets sent to the client. The matched live comparison still needs both capability settings on the current binary.
+
+The same saved chunks contained 190,322 materialized light arrays, 140,550 of which held one light level throughout. The engine candidate shares those 2,048-byte arrays and gives a section its own copy on mutation. Chunk packets and persistence keep the full light bytes. The memory and tick impact still need a production run.
+
+## Process startup
+
+The production server at `a6fc0a4d27`, engine `317000a59`, had SHA-256 `871b8af743b301a2fe021c4b368117e0d5d8e22fd10036f5196419e7b58e334c`. The timer spans the parent process's launch call to the server readiness line in its output callback. Each pair used a fresh run directory followed by a clean stop and a restart from the same directory. Fresh refers to the directory. The operating system's disk cache was left intact. Each cell is one observation.
+
+| Installed archives | Fresh | Restart | Peak working set, fresh / restart | Raw run |
+| --- | ---: | ---: | ---: | --- |
+| 0 | 59.36 ms | 105.45 ms | 38.1 / 38.3 MB | `moddedmc-20261207-135113-407` |
+| 32 | 132.93 s | 87.34 s | 899.7 / 900.6 MB | `moddedmc-20261207-135119-212` |
+
+Both modded boots registered all 32 staged archives, with 13.15 s and 1.26 s respectively spent loading mods. The two resource ZIPs contained the same 98,995 names in the same order and had identical member timestamps. Only `assets/moddedmc/moddedmc/creative-v1.bin` changed. Of 101 catalog stacks, 34 had reordered components. Comparing components by ID found identical payload bytes, removal sets, stack counts and carrier item IDs. The changed catalog gave the 56.17 MB ZIP a different SHA-1 on restart.
+
+Waystones was excluded from that pair. Running its archive alone against the same executable produced `missing required interface moddedmc:player_pair_slots version 1` and the host rejected it. Raw run `moddedmc-20261207-140554-483`.
+
+With the same 32 archives and seed, the namespace index and canonical component order at `9e5fcfd629` took 32.37 s fresh and 29.80 s on restart. Both offered SHA-1 `3b9c54919c986448bf4ec81b13116ad4b761d94e`. All 98,995 names and all decoded creative entries matched the previous run. Server SHA-256 `2043eb3a8fdd344925f4a94975878929e7339cfbbac367724ca4fbb760bade4b`. Raw run `moddedmc-20261207-141350-181`.
+
+The candidate at `6bd4c4e9766e` skipped absent overlay descriptor directories and reused a verified ZIP on restart. The 32-archive pair took 22.99 s fresh and 18.87 s on restart and offered the same SHA-1. ZIP creation and verification took 2,262 ms fresh and verification took 148 ms on restart. Registration took 11.69 s fresh and 1.31 s on restart. Other builds were active on the machine during these diagnostic pairs. Server SHA-256 `db325a5e5faca166b35bc78a4568a576d01159a2e74e0f2bd7df25866b99e32a`. Raw run `moddedmc-20261207-141826-456`. A separate attempt with all 33 staged archives loaded 32 on both boots. Waystones now requires a larger `moddedmc:dimension_travel` table. Raw run `moddedmc-20261207-141913-277`.
+
+The candidate at `eb835bd161`, engine `317000a59`, took 23.73 s fresh and 10.19 s on restart. Loading 32 archives took 9.17 s and 1.55 s. Resource preparation, building and archiving together took 10.56 s and 4.13 s. Both offered the same ZIP as the previous pair, and both registry files had SHA-256 `22e536057b2d1437bfa27279cfdbf3488733d3223904378ac59f609ed1fe935e`. Peak working sets were 899.59 and 901.14 MB. A separate first-login run downloaded 56,166,772 resource bytes and reported a 0.426 s loopback join. The server returned the player's position. Server SHA-256 `9cfecfae1efb7818561988c50e822ab3601199ad9454331b3893c76fd6c5b6a8`. Raw runs `moddedmc-20261207-151957-990` and `moddedmc-20261207-152038-304`. Other builds were active.
+
+The registry ownership change at `93766ed163` (SHA-256 `c0963321bd986fe17f8a3d5e29957b89c229d9b58fc6d73d27c94f63a3274c34`) ran three 32-archive pairs. Fresh times were 21.10, 30.35 and 25.32 s. Restart times were 13.34, 9.63 and 9.21 s. The comparison at `eb835bd161` took 23.73, 24.76 and 29.56 s fresh, then 10.19, 18.36 and 15.11 s on restart. Median peak working set across each pair fell from 900.88 MB to 634.88 MB. All six pairs offered ZIP SHA-1 `3b9c54919c986448bf4ec81b13116ad4b761d94e`. The saved registries matched the SHA-256 above. The new build joined and confirmed the player position in a separate run (339 ms loopback, 56,166,772 resource bytes). Sources are the earlier pair and `moddedmc-20261207-154138-211` through `moddedmc-20261207-154520-718`.
+
+### Unmodified reference binaries
+
+The same Windows machine ran the published upstream Pumpkin 26.3 x64 release, our production candidate without archives, and the Mojang 26.3 server. All used the boot scenario, seed 20261126 and view and simulation distance 10. The two Rust binaries ran five pairs each in alternating order. Java ran one pair initially and four more later on the same machine. Other builds shared the machine. Times below are measured from the process launch call.
+
+| Server | Fresh median (range) | Restart median (range) |
+| --- | ---: | ---: |
+| Upstream Pumpkin 0.2.2+26.3-26.60 | 57.89 ms (35.84â€“73.15) | 104.68 ms (100.10â€“120.16) |
+| Our candidate, empty mods directory | 97.43 ms (74.64â€“118.00) | 94.69 ms (40.00â€“101.75) |
+| Java 26.3 | 10.05 s (9.26 to 11.05) | 8.22 s (7.05 to 9.22) |
+
+Upstream release tag `eda69440e6369c5f8a05c3f69fc809c40dab93a6`, executable SHA-256 `9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d`, verified against the published release digest. The first Java run was `vanilla-20261207-142413-905`, followed by four runs from `vanilla-20261207-152528-753` through `vanilla-20261207-152639-378` with the same artifacts. The first Rust pair is `moddedmc-20261207-142406-689` (upstream) and `moddedmc-20261207-142410-641` (ours). The upstream internal timer reported 21, 22, 23, 25 and 32 ms on fresh boots (median 23 ms). Our internal timer reported 28, 61, 63, 87 and 92 ms (median 63 ms). Both passed a separate first-login scenario with a server-side player-position query. [Upstream release](https://github.com/Pumpkin-MC/Pumpkin/releases/tag/0.2.2%2B26.3-26.60)
+
+A separate five-pair run compared the same fork compiled as standalone Pumpkin with the moddedMC executable and no archives. Both used the local `pack` profile and engine `317000a59280`. Fresh medians were 48.40 ms standalone and 79.48 ms embedded. Restart medians were 99.51 ms and 107.08 ms. The observed fresh ranges overlapped (37.23 to 109.30 ms and 46.63 to 115.15 ms). Standalone SHA-256 `3ed3f1def27dd3498d5f4b35b47a2cabeb9b99f9f455f70c274af328cf68b2e5`. Raw runs from `pumpkin-20261207-145158-159` through `moddedmc-20261207-145230-038`.
+
+## First resource-pack download
+
+At `612ab307b5`, the server (SHA-256 `d9d214bf6890582022831bb46bf1cf13646796fa402a2262724cd24aa0a9b29c`) loaded 32 archives. The ZIP contained 98,995 entries. Display item definitions accounted for 21.62 MB across 74,627 entries including their ZIP headers and names. Compressed audio payloads accounted for 17.68 MB. The same endpoint delivered 56,166,772 HTTP body bytes with identity encoding and 28,696,395 with gzip. Both gzip requests started together on a fresh server. Their compressed SHA-256 was `0d76b7970b47b2fcad25866dbcece1d06fc8a60213c3c81078019c2cd518473b`. The decoded SHA-1 matched the original ZIP in every case, including a later cached GET. A client explicitly declining gzip also received the original ZIP. The ordinary bot joined and the server reported its position. Raw run `moddedmc-20261207-155749-900`. These byte counts exclude HTTP headers and the Minecraft connection.
+
+The official 26.3 client and shipped companion used the regular download path on `848e0061f4`. Server SHA-256 `307cfe7494461420ed032ae18d17329b87fe05990fdb41952c7600e4ad91842e`, companion JAR SHA-256 `9532fe759f4526f3c6b2ff9f01fb7dab146a90f8503944f4df1b64f9ae21eee6`. The client logged 28,696,395 wire bytes on its first ZIP request and verified the original pack SHA-1. After a graceful server restart Minecraft logged a verified cache hit before opening an HTTP connection, yielding zero resource body bytes. The graphical join and reconnect commands took 19.05 and 15.79 s on loopback. These timings include client work. The client loaded the pack both times. The first attempt checked the limestone display on a frozen server immediately after reconnect and saw zero. Allowing 40 server ticks restored the expected model ID. All 30 steps then passed. The screenshot shows a plain tan cube. This exact pack used the Create release JAR and has known missing model references. Report `run/gzip-rejoin/03022a5ed8c44e4b307a33a0a5e3fbbe/run-000001a250a3862b-8e7caa5d7356449c8fb2d14fdba748d9/report.json`.
+
+## Post-join production traffic
+
+The 32-archive server at `6bd4c4e9766e` (SHA-256 above) and bot `59f364d3eb823cc28825fb644e7876ddfbbca7624673ba1e3c267bfb4ab941bb` used seed 20261126 with view and simulation distances of 10. After the initial chunk stream, the stationary flags-255 bot received 850,067 bytes over 60.64 seconds (841,101 bytes/minute). Complete one-second buckets reached 16,973 bytes/s at p95 and 18,042 bytes/s at peak. The mob-presentation channel accounted for 676,291 bytes in 3,400 packets. Raw run `moddedmc-20261207-142554-508`.
+
+The flags-127 explorer downloaded 56,166,772 resource-pack bytes at join. After the warmup it received 62,823,469 play bytes over 600.04 seconds (6.28 MB/minute), with one-second p95 of 198,911 bytes and peak of 313,310 bytes. It ended at x=9724.91. The 8,073 chunk packets used 44,297,553 bytes. Logical shapes used 11,576,806 bytes and mob presentation used 2,110,832 bytes. The production process measured 446,095,360 bytes idle, 849,766,400 steady and 906,371,072 peak. It sustained 20.00 TPS. In 21 of the 119 complete timing windows p99 reached 50 ms. Raw run `moddedmc-20261207-142915-252`.
+
+On the same route, flags 255 enabled run encoding for shape snapshots. The explorer ended at x=9661.16, receiving 59,305,618 bytes (5.93 MB/minute) including 43,735,356 bytes in 7,981 chunk frames. Logical shapes used 8,843,767 bytes, 23.6% fewer than flags 127. Total observed traffic fell 5.6%, with p95 187,556 bytes/s and peak 216,723 bytes/s. The two routes differed by 92 chunk frames. Windows trimmed the working set during the flags-255 run. Its final-minute medians were 393,455,616 bytes resident and 835,510,272 private, and peak RSS was 903,864,320. Flags 127 had 844,120,064 private bytes. Both averaged 20 TPS, with 59 of 119 flags-255 windows reaching 50 ms p99. Repeat under comparable memory pressure before attributing timing or RSS changes to the encoding. Raw run `moddedmc-20261207-144017-659`.
+
+The single Create factory fixture on the same binary and 32 archives passed the iron-ingot output check, then ran for 60 seconds at 19.99 TPS with all eleven complete timing windows below 50 ms p99 (maximum 46.137 ms). One viewer received 3.81 MB/minute, p95 69,498 bytes/s and peak 93,251 bytes/s. Entity metadata accounted for 2,557,600 bytes in 84,026 packets and relative entity movement accounted for 971,312 bytes in 81,130 packets. Raw run `moddedmc-20261207-145337-693`.
+
+The single factory on `eb835bd161` passed all setup and output assertions before its 60 s measurement at 19.99 TPS. The maximum complete-window p99 was 23.96 ms, with 3.81 MB/min sent. Across eleven 100-tick windows the largest native callbacks averaged 5.19 ms/tick for Create, 1.44 for Sophisticated Backpacks and 0.78 for Epic Knights. Raw run `moddedmc-20261207-152236-718`.
+
+The ten-factory build on `6bd4c4e9766e` failed 126 setup checks including belt formation and iron-ingot output. The incomplete build advanced 561 ticks in 60.01 s (9.35 TPS). Complete-window p99 ranged from 141.10 to 357.19 ms. This run is diagnostic only. PID 53716, scenario SHA-256 `86a9e7d9f23d97542750255b068368a10c1e99215a9f16231c734897196f2a01`, raw run `moddedmc-20261207-145738-418`.
+
+## Matched storage fixture
+
+`perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128Ã—128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
+
+| Format | World bytes |
+| --- | ---: |
+| Original stock Java 26.3 Anvil | 7,847,513 |
+| Existing Pump conversion | 1,857,113 (23.7% of Anvil) |
+
+The existing converter rewrote 448,422 logical bytes of heightmap tags to 273,692. It exported `Name` and `Properties` block-state entries. Java 26.3 expects a registry string or a compound using `id` and `properties`. The stock server opened the round-tripped world and found the armor stand, but read the barrel at `4103 300 4103` as air and rejected its block entity.
+
+The new [world converter](WORLD-CONVERTER.md) imported the same fixture to 2,444,374 bytes (31.1% of Anvil) and exported a 7,851,606-byte Anvil world. An independent Java check found zero decoded-payload SHA-256 differences across 1,697 terrain, entity and POI records. Stock Java 26.3 opened the export and a single command confirmed the barrel's facing, slot 4 with 17 diamonds, and the tagged armor stand. Converter executable SHA-256 `31789c962732062a7f3c848518d0ccbd7631813365d6992ba8c06a5387e6e261`.
+
+Compression probes on the 1,696 decoded terrain and entity records used the lossless export as input. Concatenating records by region before Zstandard level 12 used 1,135,613 bytes before indexing. A single level-19 stream with a 64 MiB window used 959,028 bytes. Grouping NBT fields into shared streams at level 19 used 880,848 bytes before indexing, with packed block-state arrays accounting for 649,976 bytes. The target for the entire original world is 784,751 bytes.
+
+An XZ level-6 stream of the same records used 890,764 bytes before the index and 15,958 bytes of other files. Splitting column lengths from packed block states used 915,353 bytes with the other files and before indexing. These results leave the 10% target open.
+
+Reordering palette indices or encoding changes along individual axes did not reach the size target. The smallest probe stored changes along Z and reached 930,533 bytes including other world files, before indexing.

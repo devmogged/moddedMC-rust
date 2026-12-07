@@ -1,0 +1,7 @@
+# Verify that readiness is followed by a usable first login.
+start
+botstart observer
+await 120 \[bot\] joined as observer
+cmd data get entity observer Pos
+await 20 observer has the following entity data:
+stop

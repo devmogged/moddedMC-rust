@@ -6,6 +6,9 @@ license.workspace = true
 description = "Development pack server: Pumpkin with the content host (drop-in mods from mods/)."
 publish = false
 
+[features]
+perf-allocations = ["moddedmc-host/perf-allocations"]
+
 [dependencies]
 pumpkin.workspace = true
 moddedmc-host.workspace = true

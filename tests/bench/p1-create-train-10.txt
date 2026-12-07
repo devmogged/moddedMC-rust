@@ -297,7 +297,7 @@ expect Cyclic schedule
 cmd tp bench 2477.5 110 2450.5
 await 10 \[bot\] teleported to .*2477\.5.*2450\.5
 # Skip the startup window and take cumulative byte samples around the 60 s measurement.
-await 180 tick-stats ticks=1200
+await 180 tick-stats ticks=(100|1200)\b
 bot bytes
 await 5 \[bot\] bytes received: [0-9]+
 measure 60

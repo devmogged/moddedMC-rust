@@ -1,18 +1,18 @@
 //! Join flow copied from Pumpkin `tools/pumpkin-tester/src/bot.rs` (GPL-3.0) at the pinned commit.
 
 use std::{
+    collections::BTreeMap,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     task::{Context, Poll},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bytes::Bytes;
-use pumpkin_core::net::java::{JavaReadHalf, JavaWriteHalf};
-use pumpkin_data::packet::CURRENT_MC_VERSION;
+use pumpkin_data::packet::{CURRENT_MC_VERSION, clientbound::play::CUSTOM_PAYLOAD};
 use pumpkin_protocol::{
     ClientPacket, ConnectionState, RawPacket, ServerPacket,
     codec::var_int::VarInt,
@@ -49,10 +49,107 @@ use uuid::Uuid;
 
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
+const HASHED_ASSETS: u32 = 1;
+const ZIP_ASSETS: u32 = 8;
+type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
+pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
+
+#[derive(Default)]
+pub struct Traffic {
+    bytes: AtomicU64,
+    resource_pack_bytes: AtomicU64,
+    play: Mutex<PlayTraffic>,
+}
+
+#[derive(Default)]
+struct PlayTraffic {
+    packets: BTreeMap<i32, (u64, u64)>,
+    custom_payload_channels: BTreeMap<String, (u64, u64)>,
+    window: Option<TrafficWindow>,
+}
+
+struct TrafficWindow {
+    started: Instant,
+    second_bytes: Vec<u64>,
+}
+
+impl TrafficWindow {
+    fn record(&mut self, now: Instant, bytes: u64) {
+        let second = now.duration_since(self.started).as_secs() as usize;
+        if self.second_bytes.len() <= second {
+            self.second_bytes.resize(second + 1, 0);
+        }
+        self.second_bytes[second] += bytes;
+    }
+
+    fn complete_seconds(mut self, now: Instant) -> Vec<u64> {
+        let seconds = now.duration_since(self.started).as_secs() as usize;
+        self.second_bytes.resize(seconds, 0);
+        self.second_bytes
+    }
+}
+
+pub struct PlaySnapshot {
+    pub packets: BTreeMap<i32, (u64, u64)>,
+    pub custom_payload_channels: BTreeMap<String, (u64, u64)>,
+    pub second_bytes: Vec<u64>,
+}
+
+impl Traffic {
+    pub fn bytes(&self) -> u64 {
+        self.bytes.load(Relaxed)
+    }
+
+    pub fn resource_pack_bytes(&self) -> u64 {
+        self.resource_pack_bytes.load(Relaxed)
+    }
+
+    pub fn record_play_frame(&self, packet: &RawPacket, start: u64) {
+        let frame_bytes = self.bytes() - start;
+        let mut play = self
+            .play
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (count, bytes) = play.packets.entry(packet.id).or_default();
+        *count += 1;
+        *bytes += frame_bytes;
+        if let Some(window) = &mut play.window {
+            window.record(Instant::now(), frame_bytes);
+        }
+        if packet.id == CUSTOM_PAYLOAD.0
+            && let Ok(channel) = packet.payload.as_ref().get_str_borrowed()
+        {
+            let Some((count, bytes)) = play.custom_payload_channels.get_mut(channel) else {
+                play.custom_payload_channels
+                    .insert(channel.to_owned(), (1, frame_bytes));
+                return;
+            };
+            *count += 1;
+            *bytes += frame_bytes;
+        }
+    }
+
+    pub fn play_snapshot(&self) -> PlaySnapshot {
+        let mut play = self
+            .play
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = Instant::now();
+        let previous = play.window.replace(TrafficWindow {
+            started: now,
+            second_bytes: Vec::new(),
+        });
+        PlaySnapshot {
+            packets: play.packets.clone(),
+            custom_payload_channels: play.custom_payload_channels.clone(),
+            second_bytes: previous.map_or_else(Vec::new, |window| window.complete_seconds(now)),
+        }
+    }
+}
 
 struct CountedRead {
-    inner: JavaReadHalf,
-    bytes: Arc<AtomicU64>,
+    inner: BufReader<JavaReadHalf>,
+    traffic: Arc<Traffic>,
 }
 
 impl AsyncRead for CountedRead {
@@ -64,7 +161,8 @@ impl AsyncRead for CountedRead {
         let before = output.filled().len();
         let result = Pin::new(&mut self.inner).poll_read(cx, output);
         if matches!(result, Poll::Ready(Ok(()))) {
-            self.bytes
+            self.traffic
+                .bytes
                 .fetch_add((output.filled().len() - before) as u64, Relaxed);
         }
         result
@@ -73,13 +171,15 @@ impl AsyncRead for CountedRead {
 
 pub struct HeadlessBot {
     pub name: String,
-    pub reader: TCPNetworkDecoder<BufReader<JavaReadHalf>>,
+    pub reader: Reader,
     pub writer: TCPNetworkEncoder<BufWriter<JavaWriteHalf>>,
     pub player: crate::movement::Player,
     pub capture: Option<crate::capture::Capture>,
     pub actions: crate::actions::State,
-    pub bytes_received: Option<Arc<AtomicU64>>,
+    pub traffic: Option<Arc<Traffic>>,
 }
+
+pub type Reader = TCPNetworkDecoder<JavaReadHalf>;
 
 impl HeadlessBot {
     pub async fn send_packet<P: ClientPacket + MultiVersionJavaPacket>(
@@ -127,23 +227,25 @@ impl HeadlessBot {
         port: u16,
         name: &str,
     ) -> Result<Self, String> {
-        let mut read_half = read_half;
-        let bytes_received =
-            std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(AtomicU64::new(0)));
-        if let Some(counter) = &bytes_received {
-            read_half = Box::new(CountedRead {
-                inner: read_half,
-                bytes: counter.clone(),
-            });
-        }
+        let traffic = std::env::var_os("MODDEDMC_BOT_BENCH").map(|_| Arc::new(Traffic::default()));
+        let buffered = BufReader::new(read_half);
+        // Count bytes consumed by the frame decoder without including buffered read-ahead.
+        let read_half: JavaReadHalf = if let Some(traffic) = &traffic {
+            Box::new(CountedRead {
+                inner: buffered,
+                traffic: Arc::clone(traffic),
+            })
+        } else {
+            Box::new(buffered)
+        };
         let mut bot = Self {
             name: name.to_string(),
-            reader: TCPNetworkDecoder::new(BufReader::new(read_half)),
+            reader: TCPNetworkDecoder::new(read_half),
             writer: TCPNetworkEncoder::new(BufWriter::new(write_half)),
             player: crate::movement::Player::default(),
             capture: crate::capture::Capture::start(name),
             actions: crate::actions::State::default(),
-            bytes_received,
+            traffic,
         };
 
         // 1. Handshake -> Login
@@ -215,9 +317,18 @@ impl HeadlessBot {
     }
 
     async fn configure(&mut self, host: &str) -> Result<(), String> {
+        let view_distance = match std::env::var("MODDEDMC_BOT_VIEW_DISTANCE") {
+            Ok(value) => value
+                .parse::<i8>()
+                .ok()
+                .filter(|distance| (3..=32).contains(distance))
+                .ok_or("MODDEDMC_BOT_VIEW_DISTANCE requires a distance from 3 to 32")?,
+            Err(std::env::VarError::NotPresent) => 4,
+            Err(error) => return Err(error.to_string()),
+        };
         self.send_packet(&SClientInformationConfig {
             locale: "en_us",
-            view_distance: 4,
+            view_distance,
             chat_mode: VarInt(0),
             chat_colors: true,
             skin_parts: 0x7F,
@@ -237,6 +348,11 @@ impl HeadlessBot {
             .and_then(|value| value.parse::<u16>().ok());
         // Default to the companion, but allow protocol probes and vanilla-client tests.
         let companion_version = companion_override.unwrap_or(1);
+        let companion_flags = match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
+            Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string())?,
+            Err(std::env::VarError::NotPresent) => HASHED_ASSETS,
+            Err(error) => return Err(error.to_string()),
+        };
         let mut challenged = false;
         let mut received_answer = false;
         loop {
@@ -252,10 +368,15 @@ impl HeadlessBot {
                 if data.get_str_borrowed().map_err(|error| error.to_string())? == COMPANION_CHANNEL
                 {
                     challenged = true;
-                    received_answer |= self.companion_message(data, companion_version).await?;
+                    received_answer |= self
+                        .companion_message(data, companion_version, companion_flags)
+                        .await?;
                 }
             } else if pkt.id == pack_id {
-                let uuid = download_pack(&pkt.payload, host).await?;
+                let (uuid, bytes) = download_pack(&pkt.payload, host).await?;
+                if let Some(traffic) = &self.traffic {
+                    traffic.resource_pack_bytes.fetch_add(bytes, Relaxed);
+                }
                 self.send_packet(&SConfigResourcePack {
                     uuid,
                     result: VarInt(0),
@@ -289,10 +410,15 @@ impl HeadlessBot {
         clippy::print_stdout,
         reason = "the bot reports configuration evidence to stdout"
     )]
-    async fn companion_message(&mut self, data: &[u8], version: u16) -> Result<bool, String> {
+    async fn companion_message(
+        &mut self,
+        data: &[u8],
+        version: u16,
+        requested: u32,
+    ) -> Result<bool, String> {
         if data.is_empty() {
             let mut hello = version.to_be_bytes().to_vec();
-            hello.extend_from_slice(&1u32.to_be_bytes());
+            hello.extend_from_slice(&requested.to_be_bytes());
             self.send_packet(&SPluginMessage {
                 channel: COMPANION_CHANNEL,
                 data: &hello,
@@ -300,19 +426,33 @@ impl HeadlessBot {
             .await?;
             return Ok(false);
         }
-        match data {
-            [0, 1, 0, 0, 0, 0] => println!("[bot] companion protocol 1, active capabilities 0"),
-            [0, 1, 0, 0, 0, 1, rest @ ..] if rest.len() == 52 && version == 1 => {
-                use std::fmt::Write as _;
-                let mut manifest = String::with_capacity(64);
-                for byte in &rest[..32] {
-                    let _ = write!(manifest, "{byte:02x}");
-                }
-                println!(
-                    "[bot] companion protocol 1, active capabilities 1, asset manifest {manifest}"
-                );
+        let &[0, 1, a, b, c, d, ref details @ ..] = data else {
+            return Err(format!("Unexpected companion answer {data:?}"));
+        };
+        let flags = u32::from_be_bytes([a, b, c, d]);
+        let expected_details = match flags & (HASHED_ASSETS | ZIP_ASSETS) {
+            0 => 0,
+            HASHED_ASSETS => 52,
+            ZIP_ASSETS => 20,
+            _ => return Err(format!("Conflicting companion asset capabilities {flags}")),
+        };
+        if (version != 1 && flags != 0)
+            || flags & !requested != 0
+            || details.len() != expected_details
+        {
+            return Err(format!("Unexpected companion answer {data:?}"));
+        }
+        if flags & HASHED_ASSETS != 0 {
+            use std::fmt::Write as _;
+            let mut manifest = String::with_capacity(64);
+            for byte in &details[..32] {
+                let _ = write!(manifest, "{byte:02x}");
             }
-            _ => return Err(format!("Unexpected companion answer {data:?}")),
+            println!(
+                "[bot] companion protocol 1, active capabilities {flags}, asset manifest {manifest}"
+            );
+        } else {
+            println!("[bot] companion protocol 1, active capabilities {flags}");
         }
         Ok(true)
     }
@@ -351,7 +491,7 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
     clippy::print_stdout,
     reason = "the bot reports to the scenario runner on stdout"
 )]
-async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
+async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), String> {
     use sha1::{Digest, Sha1};
     // Matches DownloadedPackSource's download limit in the Java client.
     const MAX_PACK_SIZE_BYTES: u64 = 250 * 1024 * 1024;
@@ -415,5 +555,63 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
         return Err("content resource pack SHA-1 mismatch".into());
     }
     println!("[bot] fetched content resource pack SHA-1 {hash}");
-    Ok(uuid)
+    Ok((uuid, MAX_PACK_SIZE_BYTES - remaining))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_protocol::PacketDecodeError;
+
+    #[test]
+    fn one_second_samples_keep_idle_buckets_and_exclude_partial_buckets() {
+        let started = Instant::now();
+        let mut window = TrafficWindow {
+            started,
+            second_bytes: Vec::new(),
+        };
+        window.record(started, 100);
+        window.record(started + Duration::from_millis(999), 20);
+        window.record(started + Duration::from_secs(2), 400);
+        window.record(started + Duration::from_secs(3), 5);
+        assert_eq!(
+            window.complete_seconds(started + Duration::from_millis(3100)),
+            vec![120, 0, 400]
+        );
+    }
+
+    #[tokio::test]
+    async fn traffic_counts_compressed_frames_with_read_ahead() -> Result<(), PacketDecodeError> {
+        // The first frame is below threshold. The two compressed frames include a custom payload.
+        const WIRE: &[u8] = &[
+            3, 0, 45, 8, 12, 3, 120, 156, 211, 227, 228, 2, 0, 0, 169, 0, 66, 35, 26, 120, 156,
+            147, 16, 207, 205, 79, 73, 73, 77, 201, 77, 182, 202, 201, 79, 207, 76, 78, 204, 137,
+            47, 206, 72, 44, 72, 45, 102, 0, 0, 123, 158, 9, 101,
+        ];
+        let traffic = Arc::new(Traffic::default());
+        let reader = CountedRead {
+            inner: BufReader::new(Box::new(WIRE)),
+            traffic: Arc::clone(&traffic),
+        };
+        let mut decoder = TCPNetworkDecoder::new(reader);
+        decoder.set_compression(3);
+        let first = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&first, 0);
+        assert_eq!(traffic.bytes(), 4);
+        let second = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&second, 4);
+        let third = decoder.get_raw_packet().await?;
+        traffic.record_play_frame(&third, 17);
+        let play = traffic.play_snapshot();
+        assert_eq!(
+            play.packets,
+            BTreeMap::from([(45, (1, 4)), (46, (1, 13)), (CUSTOM_PAYLOAD.0, (1, 36))])
+        );
+        assert_eq!(
+            play.custom_payload_channels,
+            BTreeMap::from([("moddedmc:logical_shapes".to_owned(), (1, 36))])
+        );
+        assert_eq!(traffic.bytes(), WIRE.len() as u64);
+        Ok(())
+    }
 }

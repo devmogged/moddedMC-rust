@@ -1,0 +1,248 @@
+# Run one benchmark with the scenario runner and keep its inputs, samples and summary.
+[CmdletBinding(DefaultParameterSetName = 'Subject')]
+param(
+    [Parameter(Mandatory)] [string]$Scenario,
+    [Parameter(Mandatory)] [ValidateRange(1024, 65534)] [int]$Port,
+    [Parameter(Mandatory, ParameterSetName = 'Subject')] [string]$Server,
+    [Parameter(Mandatory, ParameterSetName = 'Subject')] [string]$ServerCommit,
+    [Parameter(ParameterSetName = 'Subject')] [ValidateSet('moddedmc','pumpkin')] [string]$ServerName = 'moddedmc',
+    [Parameter(ParameterSetName = 'Subject')] [string]$ModsDirectory,
+    [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$JavaExe,
+    [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$VanillaJar,
+    [Parameter(ParameterSetName = 'Vanilla')] [string]$JavaHeap = '4G',
+    [string]$BotExe,
+    [string]$HarnessExe,
+    [long]$Seed = 20261126,
+    [ValidateRange(3, 32)] [int]$ViewDistance = 10,
+    [ValidateRange(3, 32)] [int]$SimulationDistance = 10,
+    [ValidateRange(1, 1024)] [int]$MaxPlayers = 100,
+    [switch]$Companion,
+    [switch]$Uncompressed
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$vanilla = $PSCmdlet.ParameterSetName -eq 'Vanilla'
+$Scenario = (Resolve-Path -LiteralPath $Scenario).Path
+$botSteps = Select-String -LiteralPath $Scenario -Pattern '^\s*botstart\s+' -Quiet
+if ($botSteps -and -not $BotExe) { throw '-BotExe is required by this scenario' }
+
+function Get-Artifact($path) {
+    $file = Get-Item -LiteralPath $path
+    @{ path = $file.FullName; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
+function Save-Json($path, $value) {
+    [IO.File]::WriteAllText($path, ($value | ConvertTo-Json -Depth 12))
+}
+
+function Get-FrameDeltas($first, $last, $botName) {
+    foreach ($entry in $last.PSObject.Properties) {
+        $before = @(0L, 0L)
+        $previous = $first.PSObject.Properties[$entry.Name]
+        if ($previous) { $before = $previous.Value }
+        $count = $entry.Value[0] - $before[0]
+        $bytes = $entry.Value[1] - $before[1]
+        if ($count -lt 0 -or $bytes -lt 0) { throw "Traffic reset for $botName" }
+        if ($count) { @{ name = $entry.Name; frames = $count; wire_bytes = $bytes } }
+    }
+}
+
+function Get-Traffic($lines, $packetNames) {
+    $snapshots = foreach ($line in $lines) {
+        if ($line -match '^\[bot\] traffic (\{.*\})$') { $Matches[1] | ConvertFrom-Json }
+    }
+    foreach ($group in $snapshots | Group-Object name) {
+        if ($group.Count -ne 2) { throw "Expected two traffic snapshots for $($group.Name), got $($group.Count)" }
+        $first, $last = $group.Group
+        $seconds = $last.elapsed_seconds - $first.elapsed_seconds
+        if ($seconds -le 0) { throw "Reversed traffic snapshots for $($group.Name)" }
+        $frames = @(Get-FrameDeltas $first.play_frames $last.play_frames $group.Name | ForEach-Object {
+            $id = [int]$_.name
+            @{ packet_id = $id; packet = $packetNames[$id]; frames = $_.frames; wire_bytes = $_.wire_bytes }
+        })
+        $sum = [long]($frames | ForEach-Object { $_.wire_bytes } | Measure-Object -Sum).Sum
+        $customPayloads = @(Get-FrameDeltas $first.custom_payload_channels $last.custom_payload_channels $group.Name | ForEach-Object {
+            @{ channel = $_.name; frames = $_.frames; wire_bytes = $_.wire_bytes }
+        })
+        $secondSamples = @($last.second_wire_bytes | Where-Object { $null -ne $_ })
+        $sortedSeconds = @($secondSamples | Sort-Object)
+        @{
+            name = $group.Name; seconds = $seconds; wire_bytes = $sum; bytes_per_minute = $sum * 60 / $seconds
+            frames_by_packet_id = $frames; custom_payload_channels = $customPayloads
+            second_wire_bytes = $secondSamples
+            p95_bytes_per_second = $(if ($sortedSeconds.Count) { $sortedSeconds[[int][Math]::Ceiling(0.95 * $sortedSeconds.Count) - 1] })
+            peak_bytes_per_second = $(if ($sortedSeconds.Count) { $sortedSeconds[-1] })
+        }
+    }
+}
+
+function Get-TickWindows($lines, [bool]$vanilla) {
+    $window = 0
+    $active = $false
+    $firstRustWindow = $false
+    foreach ($line in $lines) {
+        if ($line -eq '[perf] window start') { $window++; $active = $true; $firstRustWindow = $true }
+        if ($line -eq '[perf] window end') { $active = $false }
+        if (-not $active) { continue }
+        if ((-not $vanilla) -and $line -match 'tick-stats ticks=(\d+) mean_ms=([\d.]+) p50_ms=([\d.]+) p95_ms=([\d.]+) p99_ms=([\d.]+) max_ms=([\d.]+)') {
+            if ($firstRustWindow) { $firstRustWindow = $false; continue }
+            @{ window = $window; ticks = [int]$Matches[1]; mean_ms = [double]$Matches[2]; p50_ms = [double]$Matches[3]; p95_ms = [double]$Matches[4]; p99_ms = [double]$Matches[5]; max_ms = [double]$Matches[6] }
+        } elseif ($vanilla -and $line -match 'Percentiles: P50: ([\d.]+)ms P95: ([\d.]+)ms P99: ([\d.]+)ms\. Sample: (\d+)') {
+            $p99 = [double]$Matches[3]
+            $ticks = [int]$Matches[4]
+            # Vanilla indexes sorted samples at floor(0.99 * n), which is the last sample when n <= 100.
+            @{ window = $window; ticks = $ticks; p50_ms = [double]$Matches[1]; p95_ms = [double]$Matches[2]; p99_ms = $p99; max_ms = $(if ($ticks -le 100) { $p99 }) }
+        }
+    }
+}
+
+function Get-MedianBytes($values) {
+    $sorted = @($values | Where-Object { $null -ne $_ } | Sort-Object)
+    if ($sorted.Count) {
+        ($sorted[[math]::Floor(($sorted.Count - 1) / 2)] + $sorted[[math]::Floor($sorted.Count / 2)]) / 2
+    }
+}
+
+function Get-WindowSummaries($samples, $clock) {
+    $windowEnds = @($samples | Where-Object event -eq 'window_end').Count
+    $window = 0
+    $memory = [Collections.Generic.List[object]]::new()
+    foreach ($sample in $samples) {
+        if ($sample.event -eq 'memory') { $memory.Add($sample) }
+        if ($sample.event -ne 'window_end') { continue }
+        $tps = if ($clock.Count -eq 2 * $windowEnds) { ($clock[2 * $window + 1] - $clock[2 * $window]) / $sample.seconds }
+        $steady = @($memory | Select-Object -Last 60)
+        @{
+            window = ++$window; seconds = $sample.seconds; cpu_seconds = $sample.cpu_seconds; tps = $tps
+            steady_rss_bytes = Get-MedianBytes $steady.rss_bytes; end_rss_bytes = $steady[-1].rss_bytes
+            steady_private_bytes = Get-MedianBytes $steady.private_bytes; end_private_bytes = $steady[-1].private_bytes
+        }
+        $memory.Clear()
+    }
+}
+
+function Get-Storage($world) {
+    $categories = @{}
+    foreach ($file in Get-ChildItem -LiteralPath $world -File -Recurse) {
+        $parts = $file.FullName.Substring($world.Length + 1) -split '[\\/]'
+        $kind = switch -Regex ($parts[-1]) {
+            '^r\.-?\d+\.-?\d+\.' { if ($parts[-2] -in 'entities', 'poi') { $parts[-2] } else { 'chunks' }; break }
+            '^c\.-?\d+\.-?\d+\.mcc$' { if ($parts[-2] -in 'entities', 'poi') { $parts[-2] } else { 'chunks' }; break }
+            default { 'other' }
+        }
+        $categories[$kind] += $file.Length
+    }
+    @{ bytes = ($categories.Values | Measure-Object -Sum).Sum; bytes_by_file_kind = $categories }
+}
+
+$exe = if ($vanilla) { Get-Artifact $JavaExe } else { Get-Artifact $Server }
+$engine = if ($vanilla) { 'vanilla' } else { $ServerName }
+$run = "run/perf/$engine-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
+$directory = Join-Path $root $run
+New-Item -ItemType Directory -Path $directory | Out-Null
+$manifest = [ordered]@{
+    engine = $engine; scenario = Get-Artifact $Scenario; exe = $exe; seed = $Seed
+    view_distance = $ViewDistance; simulation_distance = $SimulationDistance; max_players = $MaxPlayers; port = $Port
+    compression_threshold = $(if ($Uncompressed) { -1 } else { 256 })
+    harness_commit = (git -C $root rev-parse HEAD); cpu = (Get-CimInstance Win32_Processor).Name
+    logical_processors = [Environment]::ProcessorCount; os = [Environment]::OSVersion.VersionString
+    started_utc = [DateTime]::UtcNow.ToString('o')
+}
+$argsForScenario = @{
+    Scenario = $Scenario; RunDir = $run; Fresh = $true; Keep = $true; Benchmark = $true; Port = $Port; Seed = $Seed
+    Exe = $exe.path; ViewDistance = $ViewDistance; SimulationDistance = $SimulationDistance; MaxPlayers = $MaxPlayers; Compression = -not $Uncompressed
+}
+if ($vanilla) {
+    if ($JavaHeap -notmatch '^\d+[MmGg]$') { throw '-JavaHeap requires a size such as 4G' }
+    $manifest.jar = Get-Artifact $VanillaJar
+    $argsForScenario.Vanilla = $true
+    $bundlerCache = Join-Path (Split-Path $manifest.jar.path -Parent) 'META-INF'
+    $argsForScenario.ExeArgs = '-Xms256M -Xmx{0} "-DbundlerRepoDir={1}" -jar "{2}" nogui' -f $JavaHeap, $bundlerCache, $manifest.jar.path
+    $manifest.java_args = $argsForScenario.ExeArgs
+} else {
+    $manifest.server_commit = $ServerCommit
+    if ($ModsDirectory) { $argsForScenario.ModsDirectory = (Resolve-Path -LiteralPath $ModsDirectory).Path }
+}
+if ($BotExe) {
+    $manifest.bot = Get-Artifact $BotExe
+    $argsForScenario.BotExe = $manifest.bot.path
+}
+if ($HarnessExe) { $manifest.harness = Get-Artifact $HarnessExe }
+$oldTickStats = $env:MODDEDMC_TICK_STATS
+$oldBotBench = $env:MODDEDMC_BOT_BENCH
+$oldBotFlags = $env:MODDEDMC_BOT_COMPANION_FLAGS
+try {
+    $env:MODDEDMC_TICK_STATS = '100'
+    $env:MODDEDMC_BOT_BENCH = '1'
+    if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '127' }
+    if ($BotExe) {
+        $manifest.bot_companion_flags = if ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
+            [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
+        } else { 1 }
+    }
+    & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
+    if ($LASTEXITCODE -ne 0) { throw "Scenario failed. See $directory" }
+} finally {
+    $env:MODDEDMC_TICK_STATS = $oldTickStats
+    $env:MODDEDMC_BOT_BENCH = $oldBotBench
+    $env:MODDEDMC_BOT_COMPANION_FLAGS = $oldBotFlags
+    $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
+    $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
+    $manifest.asset_jars = @($env:MODDEDMC_ASSET_JARS -split [IO.Path]::PathSeparator | Where-Object { $_ } | ForEach-Object { Get-Artifact $_ })
+    Save-Json (Join-Path $directory 'inputs.json') $manifest
+}
+
+$lines = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
+if ($lines -match '^\[bot\] error:') { throw "A bot reported an error. See $directory" }
+$loadedMods = @($lines | ForEach-Object { if ($_ -match 'moddedmc: loaded (\d+) mods in ') { [int]$Matches[1] } })
+if ($manifest.mods.Count -gt 0 -and (-not $loadedMods -or ($loadedMods | Where-Object { $_ -ne $manifest.mods.Count }))) {
+    throw "Expected every staged mod to load ($($manifest.mods.Count) archives, reports: $($loadedMods -join ', ')). See $directory"
+}
+$samples = @(Get-Content -LiteralPath (Join-Path $directory 'measurements.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+$clock = @($lines | ForEach-Object { if ($_ -match 'The game time is (\d+) tick') { [long]$Matches[1] } })
+$joins = @($lines | ForEach-Object { if ($_ -match '^\[bot\] join (\{.*\})$') { $Matches[1] | ConvertFrom-Json } })
+$packetNames = @{}
+if ($joins) {
+    $packetData = Get-Content -LiteralPath (Join-Path $root 'engine/pumpkin/assets/packets.json') -Raw | ConvertFrom-Json
+    foreach ($packet in $packetData.clientbound.play.PSObject.Properties) { $packetNames[[int]$packet.Value] = $packet.Name }
+}
+$traffic = @(Get-Traffic $lines $packetNames)
+if ($botSteps -and -not $joins) { throw "Bot join measurements are missing. Build the current moddedmc-bot. See $directory" }
+if ((Select-String -LiteralPath $Scenario -Pattern '^\s*bot bytes\s*$' -Quiet) -and -not $traffic) {
+    throw "Bot traffic measurements are missing. See $directory"
+}
+$world = Join-Path $directory 'world'
+$storage = Get-Storage $world
+if ($HarnessExe) {
+    $inspection = & $manifest.harness.path world-metrics $world
+    if ($LASTEXITCODE -ne 0) { throw "Region inspection failed. See $world" }
+    $storage.region_inspection = $inspection | ConvertFrom-Json
+}
+$summary = [ordered]@{
+    inputs = $manifest; boots = @($samples | Where-Object event -eq 'ready'); joins = $joins
+    loaded_mod_counts = $loadedMods
+    peak_rss_bytes = ($samples | Where-Object { $null -ne $_.peak_rss_bytes } | Measure-Object peak_rss_bytes -Maximum).Maximum
+    timers = @($samples | Where-Object event -eq 'timer' | ForEach-Object {
+        if ($_.name -match '^generate-(\d+)-chunks$') {
+            $_ | Add-Member -NotePropertyName chunks_per_second -NotePropertyValue ([int]$Matches[1] / $_.seconds)
+        }
+        $_
+    })
+    windows = @(Get-WindowSummaries $samples $clock); tick_windows = @(Get-TickWindows $lines $vanilla); traffic = $traffic
+    loaded_chunk_samples = @($lines | ForEach-Object {
+        if ($_ -match 'host-stats .* loaded_chunks=(\d+)') { [int]$Matches[1] }
+    })
+    allocation_windows = @($lines | ForEach-Object {
+        if ($_ -match 'alloc-stats ticks=(\d+) requests=(\d+) requested_bytes=(\d+) live_bytes=(\d+)') {
+            @{ ticks = [int]$Matches[1]; allocations_per_tick = [long]$Matches[2] / [int]$Matches[1]; requested_bytes = [long]$Matches[3]; live_bytes = [long]$Matches[4] }
+        }
+    })
+    allocation_stages = @($lines | ForEach-Object {
+        if ($_ -match 'alloc-stage name=([\w-]+) live_bytes=(\d+)') {
+            @{ name = $Matches[1]; live_bytes = [long]$Matches[2] }
+        }
+    })
+    storage = $storage
+}
+Save-Json (Join-Path $directory 'summary.json') $summary
+Write-Output (Join-Path $directory 'summary.json')
