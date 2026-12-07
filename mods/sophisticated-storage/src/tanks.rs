@@ -13,12 +13,16 @@ use moddedmc_api::{
         State, World,
     },
     effects,
+    entities::Entity,
     fluid_world::{self, FluidRegistration},
-    interaction::{BlockUseResult, UseBlock},
-    multi_entity_cas::{self, Participant},
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
+    multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
     services::{self, fluid_handlers},
 };
+
+mod columns;
+pub(crate) mod held;
 
 use crate::{
     API, View,
@@ -34,6 +38,7 @@ const FLUID: &str = "tankFluid";
 const VOIDED: &str = "voidedFluid";
 const XP: &str = "sophisticatedcore:xp_still";
 pub(crate) const MB_PER_POINT: u32 = 20;
+pub(crate) const MAX_COLUMN_HEIGHT: usize = columns::MAX_HEIGHT;
 const SHAPE: &[ShapeBox] = &[
     ShapeBox {
         min: [1, 0, 1],
@@ -116,23 +121,48 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;
     fluid_world::require_registration()?;
     fluid_world::require_registry()?;
+    multi_entity_cas::require_player()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
 }
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for tier in TIERS {
-        let selectors = HORIZONTAL.map(|(face, _)| format!("facing={face}"));
-        let states = std::array::from_fn::<_, 4, _>(|index| State {
-            properties: &selectors[index],
-            physical: "minecraft:glass",
-            model: tier.model,
-            rotating_model: "",
-            x: 0,
-            y: HORIZONTAL[index].1,
-            orientation: [0.0, 0.0, 0.0, 1.0],
-            shape: SHAPE,
-        });
+        let defs: Vec<_> = ["", "bottom", "middle", "top"]
+            .into_iter()
+            .flat_map(|form| {
+                HORIZONTAL.map(|(face, y)| {
+                    let (properties, model) = if form.is_empty() {
+                        (format!("facing={face}"), tier.model.to_owned())
+                    } else {
+                        (
+                            format!("facing={face},form={form}"),
+                            format!("{}_{form}", tier.model),
+                        )
+                    };
+                    (properties, y, form, model)
+                })
+            })
+            .collect();
+        let top_shape = [SHAPE[0], SHAPE[2]];
+        let states: Vec<_> = defs
+            .iter()
+            .map(|(properties, y, form, model)| State {
+                properties,
+                physical: "minecraft:glass",
+                model,
+                rotating_model: "",
+                x: 0,
+                y: *y,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: match *form {
+                    "bottom" => &SHAPE[..2],
+                    "middle" => &SHAPE[..1],
+                    "top" => &top_shape,
+                    _ => SHAPE,
+                },
+            })
+            .collect();
         content.add_block(
             reg,
             &Block {
@@ -195,6 +225,10 @@ pub(crate) fn placement(event: &Placement<'_>) -> Option<u32> {
         .state(&format!("{}[facing={face}]", tier.id))
 }
 
+pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
+    columns::placed(event);
+}
+
 fn tier(id: &str) -> Option<&'static Tier> {
     TIERS.iter().find(|tier| tier.id == id)
 }
@@ -241,6 +275,16 @@ impl Tank {
     }
 
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
+        self.exchange_with_capacity(fluid, request, insert, self.tier.capacity)
+    }
+
+    fn exchange_with_capacity(
+        &mut self,
+        fluid: &str,
+        request: u32,
+        insert: bool,
+        capacity: u32,
+    ) -> u32 {
         if request == 0 || self.amount != 0 && self.fluid != fluid {
             return 0;
         }
@@ -253,7 +297,7 @@ impl Tank {
                 return request;
             }
             self.fluid = fluid.to_owned();
-            let amount = request.min(self.tier.capacity - self.amount);
+            let amount = request.min(capacity - self.amount);
             self.amount += amount;
             if amount < request
                 && (voids(&self.data, fluid, "storage_overflow")
@@ -341,7 +385,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
 }
 
 pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySnapshot, Compound)> {
-    let (saved, tank) = snapshot(world, pos)?;
+    let (pos, saved, tank) = columns::Column::load(world, pos)?.into_root();
     Some((
         View {
             position: pos,
@@ -366,14 +410,40 @@ pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
 pub(crate) fn xp_insertion(
     world: World<'_>,
     pos: Pos,
-    points: u64,
-) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
-    let (saved, mut tank) = snapshot(world, pos)?;
-    let request =
-        u32::try_from(points.min(u64::from(u32::MAX / MB_PER_POINT))).ok()? * MB_PER_POINT;
-    let accepted = tank.exchange(XP, request, true);
-    let points = accepted.div_ceil(MB_PER_POINT);
-    (points != 0).then_some((saved, tank.encode()?, u64::from(points)))
+    orb: abi::ExperienceOrbSnapshot,
+) -> Option<(columns::Change, u64)> {
+    columns::Column::load(world, pos)?.magnet_insertion(orb)
+}
+
+pub(crate) fn refresh_magnet(world: World<'_>, pos: Pos) {
+    if let Some(column) = columns::Column::load(world, pos) {
+        column.settle_magnet(world);
+    }
+}
+
+pub(crate) struct PumpMove(Vec<columns::Change>);
+
+impl PumpMove {
+    pub(crate) fn commit(&self, world: World<'_>) -> bool {
+        columns::commit(world, &self.0)
+    }
+
+    pub(crate) fn commit_with_slot(
+        &self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slot: SlotEdit<'_>,
+    ) -> bool {
+        multi_entity_cas::require_player().is_ok_and(|cas| {
+            cas.compare_player(world, player, &[slot], &columns::changes(&self.0), None)
+        })
+    }
+
+    pub(crate) fn refresh(self, world: World<'_>) {
+        for (pos, ..) in self.0 {
+            refresh_contents(world, pos);
+        }
+    }
 }
 
 pub(crate) fn plan_pump(
@@ -382,36 +452,37 @@ pub(crate) fn plan_pump(
     request: u32,
     insert: bool,
     granularity: u32,
-) -> Option<(EntitySnapshot, Vec<u8>, u32)> {
-    let (saved, mut tank) = snapshot(world, pos)?;
-    let fluid = if tank.amount == 0 || tank.fluid == XP {
-        XP.to_owned()
+) -> Option<(PumpMove, u32)> {
+    let column = columns::Column::load(world, pos)?;
+    let (held, stored, capacity) = column.total()?;
+    let root = &column.root().2;
+    let fluid = if stored == 0 || held == XP {
+        XP
     } else if moddedmc_api::tags::require()
         .ok()?
-        .contains("fluid", "c:experience", &tank.fluid)
+        .contains("fluid", "c:experience", held)
     {
-        tank.fluid.clone()
+        held
     } else {
         return None;
     };
     let available = if insert {
         if ["always", "storage_overflow", "slot_overflow"]
             .into_iter()
-            .any(|mode| voids(&tank.data, &fluid, mode))
+            .any(|mode| voids(&root.data, fluid, mode))
         {
             request
         } else {
-            tank.tier.capacity - tank.amount
+            capacity - stored
         }
     } else {
-        tank.amount
+        stored
     };
     let mut amount = request.min(available);
     amount -= amount % granularity;
-    if amount == 0 || tank.exchange(&fluid, amount, insert) != amount {
-        return None;
-    }
-    Some((saved, tank.encode()?, amount))
+    let fluid = fluid.to_owned();
+    let (moved, edits) = column.exchange(&fluid, amount, insert)?;
+    (moved != 0 && moved == amount).then_some((PumpMove(edits), moved))
 }
 
 pub(crate) fn refresh_contents(world: World<'_>, pos: Pos) {
@@ -449,30 +520,41 @@ fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
     Some(tank)
 }
 
-fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<(Pos, EntitySnapshot, Tank)> {
-    if let Some(tank) = read_snapshot(&saved) {
-        return vec![(pos, saved, tank)];
+pub(crate) fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapshot, Compound)> {
+    let (pos, saved, tank) = columns::Column::load(world, pos)?.into_root();
+    Some((pos, saved, tank.data))
+}
+
+fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<columns::Column> {
+    if is_state(saved.state) {
+        return columns::Column::load(world, pos).into_iter().collect();
     }
     let Some((root, root_saved)) = storage_io::root(world, pos, saved.state) else {
         return Vec::new();
     };
+    let mut distinct = std::collections::HashSet::new();
     controller::network(world, root, &root_saved.nbt)
         .into_iter()
-        .filter_map(|pos| {
-            let (saved, tank) = snapshot(world, pos)?;
-            Some((pos, saved, tank))
-        })
+        .filter_map(|pos| columns::Column::load(world, pos))
+        .filter(|column| distinct.insert(column.root().0))
         .collect()
 }
 
 pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
-    snapshot(world, pos)
-        .filter(|(saved, _)| saved.state == state)
-        .map_or(0, |(_, tank)| {
-            if tank.amount == 0 {
+    if !is_state(state) {
+        return 0;
+    }
+    columns::Column::load(world, pos)
+        .and_then(|column| {
+            column
+                .total()
+                .map(|(_, amount, capacity)| (amount, capacity))
+        })
+        .map_or(0, |(amount, capacity)| {
+            if amount == 0 {
                 0
             } else {
-                (1 + 14 * tank.amount / tank.tier.capacity) as u8
+                (1 + 14 * amount / capacity) as u8
             }
         })
 }
@@ -502,6 +584,9 @@ fn stack(id: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if let Some(result) = held::transfer(event) {
+        return Some(result);
+    }
     tier_at(event.state)?;
     if !event.with_item {
         let player = event.player?.as_player()?;
@@ -515,6 +600,12 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let Value::String(id) = held.get("id")? else {
         return None;
     };
+    if let Some(result) = columns::upgrade(event, &before, &held) {
+        return Some(result);
+    }
+    if let Some(result) = columns::buckets(event, &before, &held) {
+        return Some(result);
+    }
     let (old, mut tank) = snapshot(event.world, event.position)?;
     if old.state != event.state {
         return Some(BlockUseResult::Fail);
@@ -523,6 +614,8 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
     }
     if voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID {
+        let (position, old, mut tank) =
+            columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
@@ -545,13 +638,34 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         stack_upgrades::write_slots(&mut tank.data, upgrades);
         let data = tank.encode()?;
         let applied = if event.creative {
-            event.world.compare_entity(event.position, &old, &data)
-        } else {
+            event.world.compare_entity(position, &old, &data)
+        } else if position == event.position {
             event.compare_hand_block(&before, &next, &old, &data)
+        } else {
+            let player = event.player?;
+            let slot = if event.main_hand {
+                player.player_selected_slot()?
+            } else {
+                40
+            };
+            player_transactions::require().ok()?.compare(
+                event.world,
+                player,
+                &[SlotEdit {
+                    slot,
+                    expected: &before,
+                    replacement: &next,
+                }],
+                Some(BlockEntityEdit {
+                    position,
+                    expected: &old,
+                    replacement: &data,
+                }),
+            )
         };
         if applied {
-            magnets::changed(event.world, event.position);
-            crate::xp_pump::changed(event.world, event.position);
+            magnets::changed(event.world, position);
+            crate::xp_pump::changed(event.world, position);
             return Some(BlockUseResult::Success);
         }
         return Some(BlockUseResult::Fail);
@@ -817,13 +931,10 @@ unsafe extern "C" fn query(
                     return false;
                 };
                 let tanks = targets(world, pos, saved);
-                for (_, _, tank) in &tanks {
-                    visit(
-                        context,
-                        abi::Str::from(tank.fluid.as_str()),
-                        tank.amount,
-                        tank.tier.capacity,
-                    );
+                for column in &tanks {
+                    if let Some((fluid, amount, capacity)) = column.total() {
+                        visit(context, abi::Str::from(fluid), amount, capacity);
+                    }
                 }
                 !tanks.is_empty()
             })
@@ -883,16 +994,21 @@ fn transfer_to_targets(
     let mut tanks = targets(world, pos, saved);
     if insert {
         // Fill matching tanks before empty tanks while preserving the network order.
-        tanks.sort_by_key(|(_, _, tank)| tank.amount == 0);
+        tanks.sort_by_key(|column| column.total().is_none_or(|(_, amount, _)| amount == 0));
     }
     let mut moved = 0;
     let mut changes = Vec::new();
-    for (pos, before, mut tank) in tanks {
-        let accepted = tank.exchange(fluid, amount - moved, insert);
+    for column in tanks {
+        if changes.len() + column.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
+            break;
+        }
+        let Some((accepted, edits)) = column.exchange(fluid, amount - moved, insert) else {
+            continue;
+        };
         if accepted == 0 {
             continue;
         }
-        changes.push((pos, before, tank.encode()?));
+        changes.extend(edits);
         moved += accepted;
         if moved == amount || changes.len() == abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
             break;
@@ -901,20 +1017,7 @@ fn transfer_to_targets(
     if moved == 0 || simulate {
         return Some(moved);
     }
-    let committed = if let [(pos, expected, next)] = changes.as_slice() {
-        world.compare_entity(*pos, expected, next)
-    } else {
-        let edits = changes
-            .iter()
-            .map(|(pos, expected, next)| Participant {
-                position: *pos,
-                expected,
-                replacement: next,
-            })
-            .collect::<Vec<_>>();
-        multi_entity_cas::require().ok()?.compare(world, &edits)
-    };
-    if !committed {
+    if !columns::commit(world, &changes) {
         return None;
     }
     for (pos, _, _) in changes {
@@ -947,7 +1050,7 @@ unsafe extern "C" fn plan(
             let Some(mut tank) = Tank::read(entity) else {
                 return false;
             };
-            if tank.exchange(id, amount, insert) != amount {
+            if columns::grouped(&tank.data) || tank.exchange(id, amount, insert) != amount {
                 return false;
             }
             let Some(next) = tank.encode() else {
@@ -961,13 +1064,16 @@ unsafe extern "C" fn plan(
 }
 
 pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
-    let tank = Tank::read(saved)?;
+    let mut tank = Tank::read(saved)?;
     if (tank.amount == 0 && !stack_upgrades::has_installed(&tank.data))
         || tier_at(state)?.id != tank.tier.id
     {
         return None;
     }
-    API.get()?.stacks.portable_block_entity(item, saved)
+    columns::forget(&mut tank.data);
+    API.get()?
+        .stacks
+        .portable_block_entity(item, &tank.encode()?)
 }
 
 struct TankDisplay {
@@ -1003,16 +1109,35 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 display.remove(world);
             }
         } else {
-            refresh(world, event.position);
+            let pos = event.position;
+            if is_state(event.state) {
+                columns::refresh_form(world, pos);
+            } else {
+                refresh(world, pos);
+                columns::refresh_form(
+                    world,
+                    Pos {
+                        y: pos.y - 1,
+                        ..pos
+                    },
+                );
+                columns::refresh_form(
+                    world,
+                    Pos {
+                        y: pos.y + 1,
+                        ..pos
+                    },
+                );
+            }
         }
     }
 }
 
-fn transform(pos: Pos, inset: f64, width: f32, height: f32) -> BlockDisplay {
+fn transform(pos: Pos, inset: f64, below: f32, width: f32, height: f32) -> BlockDisplay {
     BlockDisplay {
         position: [
             f64::from(pos.x) + inset,
-            f64::from(pos.y) + 0.125,
+            f64::from(pos.y) + f64::from(below),
             f64::from(pos.z) + inset,
         ],
         translation: [0.0; 3],
@@ -1029,19 +1154,37 @@ fn refresh(world: World<'_>, pos: Pos) {
         return;
     };
     let previous = take_display(world, pos);
-    let Some((_, tank)) = snapshot(world, pos) else {
+    let Some((saved, tank)) = snapshot(world, pos) else {
         if let Some(display) = previous {
             display.remove(world);
         }
         return;
     };
+    let form = api.content.describe_state(saved.state);
+    let form = form.as_deref().and_then(|state| {
+        state
+            .split(['[', ']', ','])
+            .find_map(|field| field.strip_prefix("form="))
+    });
+    let (below, above) = match form {
+        Some("bottom") => (0.125, 0.0),
+        Some("middle") => (0.0, 0.0),
+        Some("top") => (0.0, 0.125),
+        _ => (0.125, 0.125),
+    };
+    let usable = 1.0 - below - above;
+    let shell_geometry = transform(pos, 0.0625, below, 0.875, usable);
     let display = || {
         let mut display = if let Some(previous) = previous {
+            if !displays.update(world, previous.shell, &shell_geometry) {
+                previous.remove(world);
+                return None;
+            }
             previous
         } else {
             // Keep the recessed collision shape and render the shell on the vanilla glass layer.
             let glass = api.content.state("minecraft:glass")?;
-            let shell = displays.spawn(world, glass, &transform(pos, 0.0625, 0.875, 0.75))?;
+            let shell = displays.spawn(world, glass, &shell_geometry)?;
             TankDisplay { shell, fluid: None }
         };
         let model = match tank.fluid.as_str() {
@@ -1052,12 +1195,13 @@ fn refresh(world: World<'_>, pos: Pos) {
         let fluid = (tank.amount != 0)
             .then(|| api.content.state(model))
             .flatten();
-        let geometry = transform(
-            pos,
-            0.08,
-            0.84,
-            0.75 * tank.amount as f32 / tank.tier.capacity as f32,
-        );
+        let fill = usable * tank.amount as f32 / tank.tier.capacity as f32;
+        let bottom = if columns::rises(&tank.fluid) {
+            below + usable - fill
+        } else {
+            below
+        };
+        let geometry = transform(pos, 0.08, bottom, 0.84, fill);
         if let Some((old, handle)) = display.fluid
             && (fluid != Some(old) || !displays.update(world, handle, &geometry))
         {

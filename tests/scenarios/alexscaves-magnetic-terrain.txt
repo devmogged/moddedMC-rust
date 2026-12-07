@@ -7,7 +7,7 @@ cmd forceload add 7024 -2304 7055 -2273
 await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_caves if biome 7036 -48 -2288 alexscaves:magnetic_caves unless biome 7036 80 -2288 alexscaves:magnetic_caves
 cmd execute positioned 7036 -20 -2288 run locate biome alexscaves:magnetic_caves
 await 25 alexscaves:magnetic_caves.* is at
-await-cmd 15 Test passed && execute if block 7036 -20 -2288 alexscaves:galena if block 7036 -64 -2288 minecraft:bedrock if block 7030 -25 -2290 alexscaves:galena_iron_ore
+await-cmd 15 Test passed && execute if block 7036 -20 -2288 alexscaves:galena if block 7036 -64 -2288 minecraft:bedrock if block 7038 -20 -2300 alexscaves:galena_iron_ore
 await-cmd 15 Test passed && execute if block 7035 -30 -2297 alexscaves:azure_neodymium_node[facing=down,waterlogged=false] if block 7046 -6 -2282 alexscaves:scarlet_neodymium_node[facing=down,waterlogged=false]
 cmd data get block 7036 -20 -2288
 await 5 The target block is not a block entity
@@ -26,7 +26,9 @@ bot hotbar 0
 wait 3
 bot physics-tick 3
 bot dig start 7036 -20 -2288 south
-wait 6
+cmd tick sprint 24t
+await 10 The game is sprinting
+await-cmd 45 Target tick rate: [0-9.]+ per second\. && tick query
 bot dig finish
 await-cmd 15 Test passed && execute if block 7036 -20 -2288 minecraft:air
 cmd tp miner 7036.5 -20 -2287.5
@@ -35,7 +37,7 @@ await-cmd 15 Found 1 matching item && clear miner alexscaves:galena 0
 bot quit
 stop
 start
-await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_caves if block 7036 -20 -2288 minecraft:air if block 7036 -64 -2288 minecraft:bedrock if block 7030 -25 -2290 alexscaves:galena_iron_ore
+await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_caves if block 7036 -20 -2288 minecraft:air if block 7036 -64 -2288 minecraft:bedrock if block 7038 -20 -2300 alexscaves:galena_iron_ore
 await-cmd 15 Test passed && execute if block 7035 -30 -2297 alexscaves:azure_neodymium_node[facing=down,waterlogged=false] if block 7046 -6 -2282 alexscaves:scarlet_neodymium_node[facing=down,waterlogged=false]
 await-cmd 15 Successfully filled [1-9][0-9]* block && fill 7024 -63 -2304 7039 39 -2289 minecraft:glass replace alexscaves:metal_swarf
 reject (?i)panicked|Skipping (?:biome|placed feature|configured feature) alexscaves:|could not install native

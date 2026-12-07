@@ -22,7 +22,7 @@ use pumpkin_protocol::{
                 CConfigAddResourcePack, CConfigDisconnect, CConfigPing, CFinishConfig, CKnownPacks,
                 CPluginMessage,
             },
-            login::CLoginSuccess,
+            login::{CLoginSuccess, CSetCompression},
             play::{CLogin, CPlayerPosition},
         },
         packet_decoder::TCPNetworkDecoder,
@@ -162,10 +162,22 @@ impl HeadlessBot {
         .await?;
 
         let login_success_id = CLoginSuccess::to_id(CURRENT_MC_VERSION);
+        let compression_id = CSetCompression::to_id(CURRENT_MC_VERSION);
         loop {
             let pkt = bot.next_packet().await?;
             if pkt.id == login_success_id {
                 break;
+            }
+            if pkt.id == compression_id {
+                let mut payload = &pkt.payload[..];
+                let threshold = CSetCompression::read(&mut payload, &CURRENT_MC_VERSION)
+                    .map_err(|error| format!("Failed to read login compression: {error}"))?
+                    .threshold
+                    .0;
+                if let Ok(threshold) = usize::try_from(threshold) {
+                    bot.reader.set_compression(threshold);
+                    bot.writer.set_compression((threshold, 4));
+                }
             }
         }
 
@@ -341,7 +353,8 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
 )]
 async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
     use sha1::{Digest, Sha1};
-    const MAX_PACK: u64 = 32 * 1024 * 1024;
+    // Matches DownloadedPackSource's download limit in the Java client.
+    const MAX_PACK_SIZE_BYTES: u64 = 250 * 1024 * 1024;
     let uuid = payload.get_uuid().map_err(|e| e.to_string())?;
     let address = payload
         .get_str_bounded_borrowed(512)
@@ -374,10 +387,13 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|e| e.to_string())?;
-    if response.content_length().is_none_or(|size| size > MAX_PACK) {
+    if response
+        .content_length()
+        .is_none_or(|size| size > MAX_PACK_SIZE_BYTES)
+    {
         return Err("invalid content resource-pack size".into());
     }
-    let mut remaining = MAX_PACK;
+    let mut remaining = MAX_PACK_SIZE_BYTES;
     let mut digest = Sha1::new();
     while let Some(bytes) = response.chunk().await.map_err(|e| e.to_string())? {
         remaining = remaining

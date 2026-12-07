@@ -44,6 +44,19 @@ await-cmd 10 Found no elements matching Material && data get block 1025 100 1025
 bot use 1025 100 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
 await-cmd 10 Found 1 matching item && clear tester railways:copycat_headstock 0
+bot input none
+cmd setblock 1025 100 1025 railways:copycat_headstock[facing=north,style=buffer]
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks[minecraft:custom_name={text:"Headstock grain"}]
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Material:{Name:"minecraft:birch_planks"}}
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester with \[Diamond Pickaxe\]
+bot dig start 1025 100 1025 north
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:birch_planks",count:1,components:{"minecraft:custom_name":"Headstock grain"}}}]
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
 stop

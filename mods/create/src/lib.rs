@@ -33,6 +33,7 @@ mod addon_arm;
 mod addon_arm_io;
 mod addon_assembly;
 mod addon_bearings;
+mod addon_burner_hats;
 mod addon_contraption;
 mod addon_fan;
 mod addon_heat;
@@ -371,6 +372,7 @@ impl Mod for Create {
         item_input.require_output()?;
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
+        belt_inventory::start()?;
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
         let _ = RESOURCES.set(resources::require()?);
@@ -393,6 +395,7 @@ impl Mod for Create {
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
+        addon_burner_hats::publish(registry)?;
         addon_arm::publish(registry)?;
         addon_unpack::publish(registry)?;
         addon_arm_io::publish(registry)?;
@@ -663,7 +666,9 @@ impl Mod for Create {
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
-        interaction.on_pre_use_ray(registry, logistics_chain::pre_use_ray)?;
+        interaction.on_pre_use_ray(registry, |context| {
+            logistics_chain::pre_use_ray(context) || trains::portable::pre_use_ray(context)
+        })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;
