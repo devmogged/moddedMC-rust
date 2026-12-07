@@ -442,14 +442,15 @@ The original Alex's Mobs 1.22.9 uses Citadel Java models rather than GeckoLib
 geometry. Its original audio and model data can be staged separately from the Rust port:
 
 ```powershell
-python scripts/stage-alexs-mobs-assets.py --all-assets --jar cache/alexsmobs-1.22.9.jar --source cache/alexs-mobs-1.22.9-src --out target/alexsmobs-assets.zip
-scripts/pack-mod.ps1 -Crate alexs-mobs -AssetPack target/alexsmobs-assets.zip
+scripts/pack-alexs-mobs.ps1
 ```
 
 Run this locally only with assets you have permission to distribute to the
 players on your server. Full staging copies the original namespaced audio,
 textures, models, particles, dictionary pages and translations into the local
-pack input. It generates modern item definition descriptors for ordinary
+pack input. The wrapper also copies the released English dictionary entries
+into server-readable resources so the native index can open their paginated
+prose without a client-side Java book implementation. It generates modern item definition descriptors for ordinary
 generated and handheld item models, leaving predicate and builtin renderer
 ports separate. The existing host loaders serve supported definitions and
 their dependencies. Without `--all-assets`, only the selected sound, particle,
