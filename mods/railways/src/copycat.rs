@@ -17,6 +17,10 @@ use moddedmc_api::{
     stacks,
 };
 
+mod material;
+
+use material::Material;
+
 pub(super) const ID: &str = "railways:copycat_headstock";
 const MATERIAL: &str = "Material";
 const CONSUMED: &str = "ConsumedItem";
@@ -55,6 +59,7 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let saved = world.entity_snapshot(position)?;
     let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
     let mut particle = None;
+    let mut cycled = false;
     let success = if let Some(color) = dye(item) {
         let value = Value::Int(color as i32);
         if data.get(COLOR) == Some(&value) {
@@ -86,8 +91,17 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         } else {
             world.compare_entity(position, &saved, &replacement)
         }
+    } else if let Some(previous) = data.get(MATERIAL) {
+        let mut material = Material::read(previous)?;
+        if context.sneaking || &material.name != item {
+            return None;
+        }
+        material.cycle(content)?;
+        data.insert(MATERIAL.into(), material.save());
+        cycled = true;
+        world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
     } else {
-        if context.sneaking || data.contains_key(MATERIAL) || item == ID {
+        if context.sneaking || item == ID {
             return None;
         }
         let material = content.state(item)?;
@@ -106,13 +120,9 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         if count < 1 {
             return Some(BlockUseResult::Fail);
         }
-        data.insert(
-            MATERIAL.into(),
-            Value::Compound(Compound::from([(
-                "Name".into(),
-                Value::String(item.clone()),
-            )])),
-        );
+        let mut material = Material::from_state(content, material)?;
+        material.orient(content, context.face);
+        data.insert(MATERIAL.into(), material.save());
         if context.creative {
             world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
         } else {
@@ -129,6 +139,16 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     };
     if success {
         refresh(world, content, position);
+        if cycled && let Ok(effects) = effects::require() {
+            effects.play_sound(
+                world,
+                center(position),
+                "minecraft:entity.item_frame.add_item",
+                moddedmc_api::abi::SOUND_BLOCKS,
+                0.75,
+                0.95,
+            );
+        }
         if let (Some(state), Ok(effects)) = (particle, effects::require()) {
             effects.particles_with_options(
                 world,
@@ -220,13 +240,7 @@ fn center(pos: Pos) -> [f64; 3] {
 fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
     let state = content.describe_state(context.state)?;
     let facing = state.split_once("facing=")?.1.split(',').next()?;
-    let next = match facing {
-        "north" => "east",
-        "east" => "south",
-        "south" => "west",
-        "west" => "north",
-        _ => return None,
-    };
+    let next = material::clockwise(facing)?;
     let rotated = content.state(&state.replacen(
         &format!("facing={facing}"),
         &format!("facing={next}"),
@@ -333,14 +347,11 @@ fn refresh(world: World<'_>, content: Content, pos: Pos) {
                 },
             )
         };
-        let material = match data.get(MATERIAL) {
-            Some(Value::Compound(material)) => match material.get("Name") {
-                Some(Value::String(name)) => content.state(name),
-                _ => None,
-            },
-            _ => None,
-        }
-        .and_then(|state| project(state, [-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001]));
+        let material = data
+            .get(MATERIAL)
+            .and_then(Material::read)
+            .and_then(|material| material.state(content))
+            .and_then(|state| project(state, [-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001]));
         let accent = match data.get(COLOR) {
             Some(Value::Int(color)) => usize::try_from(*color)
                 .ok()
