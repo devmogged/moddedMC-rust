@@ -1,0 +1,91 @@
+# #2112: run with the released Alex's Caves wall models.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock -2 150 0 alexscaves:galena_wall
+cmd setblock -1 150 0 alexscaves:galena_brick_wall
+cmd setblock 0 150 0 alexscaves:galena_wall
+cmd setblock 1 150 0 minecraft:cobblestone_wall
+cmd setblock 2 150 0 minecraft:cobblestone_wall
+cmd setblock -1 151 0 minecraft:stone_slab[type=bottom]
+# Contain the wet wall separately so flowing water cannot hide the dry join.
+cmd setblock -1 150 3 minecraft:barrier
+cmd setblock 1 150 3 minecraft:barrier
+cmd setblock 0 150 2 minecraft:barrier
+cmd setblock 0 150 4 minecraft:barrier
+cmd setblock 0 150 3 alexscaves:galena_wall[waterlogged=true]
+tick 20
+cmd execute if block -1 150 0 alexscaves:galena_brick_wall[east=tall,west=tall,up=false] if block 0 150 0 alexscaves:galena_wall[east=low,west=low,up=false] if block 0 150 3 alexscaves:galena_wall[waterlogged=true]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:moddedmc/wall/galena_brick_wall"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client screenshot {"name":"joined-walls-before-replacement","hide_hud":true}
+client assert_model {"pos":[-2,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[0,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[0,150,3],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client assert_model {"pos":[0,150,3],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_result {"pointer":"/waterlogged","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[0.5,152,6.5],"yaw":180,"pitch":28}
+client wait_chunks
+client screenshot {"name":"waterlogged-wall","hide_hud":true}
+client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
+client wait_chunks
+client assert_no_render_errors
+# Same projected stock state may be reused; logical identity must still refresh terrain.
+cmd setblock -2 150 0 minecraft:cobblestone_wall
+tick 20
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-2,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_item_displays {"pos":[-2,150,0],"model":"alexscaves:moddedmc/wall/galena_wall","count":0}
+client screenshot {"name":"vanilla-replacement","hide_hud":true}
+cmd setblock -2 150 0 alexscaves:galena_wall
+tick 20
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-2,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client screenshot {"name":"joined-walls-after-replacement","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[0,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_model {"pos":[0,150,3],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":false}
+client assert_result {"pointer":"/waterlogged","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client screenshot {"name":"joined-walls-restart","hide_hud":true}
+client assert_no_render_errors
+stop

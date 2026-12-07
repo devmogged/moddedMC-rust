@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.LogicalBlockShapes;
 import dev.moddedmc.companion.NativeContainerPresentation;
 import dev.moddedmc.companion.OpaqueConnectedTextures;
 import dev.moddedmc.companion.ScaffoldingCatalog;
@@ -55,7 +56,7 @@ abstract class ConnectedTexturesMixin {
     @Inject(method = "tesselateBlock", at = @At("HEAD"), cancellable = true)
     private void moddedmc$beginBlock(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
             BlockPos pos, BlockState state, BlockStateModel model, long seed, CallbackInfo callback) {
-        if (NativeContainerPresentation.hideBaked(pos, state)) {
+        if (NativeContainerPresentation.hideBaked(pos, state) || LogicalBlockShapes.hideBaked(level, pos, state)) {
             callback.cancel();
             return;
         }

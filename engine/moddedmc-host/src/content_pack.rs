@@ -3755,6 +3755,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let mut hidden_carriers = BTreeMap::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -3767,6 +3768,9 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
+                if assets.wall.is_some() {
+                    hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
+                }
                 let full_cube = pool.contains(&entry.carrier);
                 let door = crate::content_doors::CARRIERS
                     .iter()
@@ -3824,10 +3828,14 @@ impl Pack {
             .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
             .collect();
         let shapes = shapes.finish();
-        if !logical_states.is_empty() {
+        if !logical_states.is_empty() || !hidden_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
-                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+                &serde_json::json!({
+                    "shapes": logical_shapes,
+                    "states": logical_states,
+                    "hidden_carriers": hidden_carriers,
+                }),
             )?;
         }
         if !shapes.is_empty() {
