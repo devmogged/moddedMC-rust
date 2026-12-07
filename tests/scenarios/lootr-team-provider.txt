@@ -1,0 +1,52 @@
+# Preseed config/lootr/lifecycle.txt with team_loot=true and
+# pinned_team_resolver=lootr_team_fixture:shared.
+mods target/mods/lootr.mmc target/mods/lootr-team-fixture.mmc
+start
+await 15 lootr team fixture registered shared resolver
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1022 300 1022 1029 303 1029 minecraft:air
+cmd fill 1022 299 1022 1029 299 1029 minecraft:stone
+cmd setblock 1025 300 1026 lootr:chest[facing=north]
+cmd data merge block 1025 300 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+await 10 Modified block data
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 300 1024.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1024\.5
+wait 1
+bot use 1025 300 1026 north
+wait 1
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot inventory-click 0 shift-left
+await-cmd 12 Found 7 matching item && clear alice minecraft:diamond 0
+bot inventory-close
+bot quit
+stop
+start
+await 15 lootr team fixture registered shared resolver
+botstart bob
+await 10 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 1025.5 300 1024.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1024\.5
+cmd item replace entity bob hotbar.0 with minecraft:stick 1
+wait 1
+bot use 1025 300 1026 north
+wait 1
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 54 minecraft:stick 1
+await 5 expect inventory ok slot 54 stick 1
+bot inventory-click 54 shift-left
+wait 1
+bot expect slot 0 minecraft:stick 1
+await 5 expect inventory ok slot 0 stick 1
+bot inventory-close
+reject \[bot\] error:|panicked
+bot quit
+stop

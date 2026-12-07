@@ -55,6 +55,11 @@ pub fn register(id: &str, priority: i32, handler: ResolvePlayer) -> bool {
             true
         })
     }
+    // Each native library has its own SDK table cache. Initialize it before
+    // borrowing the consumer's entity inside this library's callback.
+    if crate::entities::require().is_err() {
+        return false;
+    }
     if !std::ptr::fn_addr_eq(*HANDLER.get_or_init(|| handler), handler) {
         return false;
     }
