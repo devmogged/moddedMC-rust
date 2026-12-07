@@ -62,5 +62,7 @@ pub fn register(id: &str, priority: i32, handler: ResolvePlayer) -> bool {
     let Ok(table) = (unsafe { services::require::<Table>(NAME, VERSION) }) else {
         return false;
     };
+    // SAFETY: the table was resolved for this version, id is borrowed for the call,
+    // and invoke remains callable for the process lifetime with the registered handler.
     unsafe { (table.register)(abi::Str::from(id), priority, Resolver::from_raw(invoke)) }
 }

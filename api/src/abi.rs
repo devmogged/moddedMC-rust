@@ -10917,6 +10917,7 @@ pub struct ScreenTextureRegion {
     pub height: u16,
 }
 
+/// Borrowed resource-pack texture and bounded screen regions for a managed inventory.
 #[repr(C)]
 pub struct NativeScreenTexture {
     pub resource: Str,
@@ -10927,6 +10928,7 @@ pub struct NativeScreenTexture {
     pub count: usize,
 }
 
+/// Managed inventory screen interface with optional texture presentation.
 #[repr(C)]
 pub struct NativeScreenV2 {
     pub v1: NativeScreenV1,
