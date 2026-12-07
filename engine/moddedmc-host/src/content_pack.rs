@@ -846,7 +846,8 @@ fn build_pack(
     pack.fallback_models()?;
     pack.custom_effect_assets();
 
-    let mut carrier_variants = CarrierVariants::new();
+    let mut carrier_variants = BTreeMap::new();
+    let mut variant_keys = HashMap::new();
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
@@ -965,7 +966,7 @@ fn build_pack(
             }
             let carrier = state.id.vanilla_view();
             let carrier_block = carrier.to_block();
-            let Some(key) = block_variant(carrier_block, carrier) else {
+            let Some(key) = cached_variant(&mut variant_keys, carrier) else {
                 continue;
             };
             let model = if assets.model.is_empty() {
@@ -995,7 +996,7 @@ fn build_pack(
             };
             if !display_model.is_empty() {
                 if let Some(carrier) = assets.block_display_carrier
-                    && let Some(key) = block_variant(carrier.to_block(), carrier)
+                    && let Some(key) = cached_variant(&mut variant_keys, carrier)
                 {
                     let carrier_display_model = pack.model(if assets.overflow_body.is_empty() {
                         display_model
@@ -1380,10 +1381,66 @@ struct Pack {
     half_size_models: HashSet<String>,
 }
 
-type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
+type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, &'a StateAssets)>;
+
+fn cached_variant(
+    keys: &mut HashMap<BlockStateId, Option<Arc<str>>>,
+    state: BlockStateId,
+) -> Option<Arc<str>> {
+    keys.entry(state)
+        .or_insert_with(|| block_variant(state.to_block(), state).map(Arc::from))
+        .clone()
+}
 
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+const MAX_SHAPE_BOXES: usize = 32;
+
+#[derive(Clone, Default, Eq, Hash, PartialEq)]
+struct ShapeKey {
+    outline: Vec<[u64; 6]>,
+    collision: Vec<[u64; 6]>,
+}
+
+impl ShapeKey {
+    fn read(&mut self, state: &BlockState) -> bool {
+        let bits = |b: pumpkin_util::math::boundingbox::BoundingBox| {
+            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
+        };
+        self.outline.clear();
+        self.collision.clear();
+        self.outline.extend(
+            state
+                .get_block_selection_shapes()
+                .take(MAX_SHAPE_BOXES + 1)
+                .map(bits),
+        );
+        self.collision.extend(
+            state
+                .get_block_collision_shapes()
+                .take(MAX_SHAPE_BOXES + 1)
+                .map(bits),
+        );
+        self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
+    }
+
+    fn catalog_entry(&self) -> Option<Value> {
+        let boxes = |bits: &[[u64; 6]]| {
+            bits.iter()
+                .map(|b| b.map(f64::from_bits))
+                .collect::<ShapeBoxes>()
+        };
+        let outline = boxes(&self.outline);
+        let collision = boxes(&self.collision);
+        // The fallback matches when both shapes are full cubes.
+        (outline.iter().chain(&collision).all(|b| {
+            b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                && (0..3).all(|i| b[i] < b[i + 3])
+        }) && (outline.as_slice() != [FULL_CARRIER_BOX]
+            || collision.as_slice() != [FULL_CARRIER_BOX]))
+        .then(|| json!({ "outline": outline, "collision": collision }))
+    }
+}
 
 #[derive(Debug, PartialEq, serde::Serialize)]
 struct ExplicitCarrierShape {
@@ -1501,22 +1558,17 @@ impl ModelFace {
     }
 }
 
-fn record_carrier_model(
-    variants: &mut CarrierVariants,
+fn record_carrier_model<'a>(
+    variants: &mut BTreeMap<&'static str, CarrierModels<'a>>,
     block: &Block,
-    key: String,
-    model: &str,
-    assets: &StateAssets,
+    key: Arc<str>,
+    model: &'a str,
+    assets: &'a StateAssets,
 ) {
-    variants.entry(block.name).or_default().insert(
-        key,
-        json!({
-            "model": model,
-            "x": assets.x.rem_euclid(360),
-            "y": assets.y.rem_euclid(360),
-            "uvlock": assets.uvlock,
-        }),
-    );
+    variants
+        .entry(block.name)
+        .or_default()
+        .insert(key, (model, assets));
 }
 
 // Older cuboid models sometimes place a face UV rectangle partly outside its
@@ -1988,11 +2040,21 @@ impl Pack {
         Ok(arm_prefix)
     }
 
-    fn carrier_variants(
-        &mut self,
-        block: &Block,
-        mut variants: BTreeMap<String, Value>,
-    ) -> io::Result<()> {
+    fn carrier_variants(&mut self, block: &Block, models: CarrierModels<'_>) -> io::Result<()> {
+        let mut variants: BTreeMap<_, _> = models
+            .into_iter()
+            .map(|(key, (model, assets))| {
+                (
+                    key.to_string(),
+                    json!({
+                        "model": model,
+                        "x": assets.x.rem_euclid(360),
+                        "y": assets.y.rem_euclid(360),
+                        "uvlock": assets.uvlock,
+                    }),
+                )
+            })
+            .collect();
         for state in block.states {
             if let Some(key) = block_variant(block, state.id) {
                 variants
@@ -3570,27 +3632,6 @@ impl Pack {
         Ok(())
     }
 
-    fn logical_block_shape(state: &BlockState) -> Option<Value> {
-        let outline: ShapeBoxes = state
-            .get_block_selection_shapes()
-            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-            .collect();
-        let collision: ShapeBoxes = state
-            .get_block_collision_shapes()
-            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-            .collect();
-        // The fallback matches when both shapes are full cubes.
-        (outline.len() <= 32
-            && collision.len() <= 32
-            && outline.iter().chain(&collision).all(|b| {
-                b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
-                    && (0..3).all(|i| b[i] < b[i + 3])
-            })
-            && (outline.as_slice() != [FULL_CARRIER_BOX]
-                || collision.as_slice() != [FULL_CARRIER_BOX]))
-        .then(|| json!({ "outline": outline, "collision": collision }))
-    }
-
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -3600,7 +3641,8 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut logical_shapes = Vec::new();
-        let mut logical_shape_indices = BTreeMap::new();
+        let mut logical_shape_indices = HashMap::new();
+        let mut shape_key = ShapeKey::default();
         let mut liquids = Vec::new();
         for (block, assets) in blocks
             .iter()
@@ -3640,14 +3682,21 @@ impl Pack {
                     shapes.record_explicit(entry.carrier.as_u16(), explicit);
                     shapes.record(entry.carrier.as_u16(), collision);
                 }
-                if let Some(shape) = Self::logical_block_shape(state) {
-                    let index = *logical_shape_indices
-                        .entry(serde_json::to_string(&shape)?)
-                        .or_insert_with(|| {
-                            let index = logical_shapes.len();
-                            logical_shapes.push(shape);
-                            index
-                        });
+                if !shape_key.read(state) {
+                    continue;
+                }
+                let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
+                    index
+                } else {
+                    let index = shape_key.catalog_entry().map(|shape| {
+                        let index = logical_shapes.len();
+                        logical_shapes.push(shape);
+                        index
+                    });
+                    logical_shape_indices.insert(shape_key.clone(), index);
+                    index
+                };
+                if let Some(index) = index {
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
