@@ -527,10 +527,36 @@ fn open(
                         view.position,
                         Some(rider.id()),
                     );
+                    alert_piglins(api, world, rider);
                 });
             }
         },
     )
+}
+
+// ContainerShip.java:142 calls PiglinAi.angerNearbyPiglins(player, true).
+// Pumpkin uses goal targets instead of vanilla's anger brain memory.
+fn alert_piglins(api: &crate::Interfaces, world: World<'_>, rider: Entity<'_>) {
+    if !matches!(api.mobs.game_mode(rider), Some(0 | 2)) {
+        return;
+    }
+    let Some(body) = rider.body() else { return };
+    let min = body.min.map(|v| v - 16.);
+    let max = body.max.map(|v| v + 16.);
+    for id in api
+        .entities
+        .entities_matching(world, min, max, rider.id(), 0)
+    {
+        api.entities.with_entity(world, id, |piglin| {
+            if matches!(piglin.type_id(), "minecraft:piglin" | "piglin")
+                && piglin.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
+                && api.mob_ai.target(piglin).is_none()
+                && api.mob_ai.can_see(piglin, rider)
+            {
+                api.mob_ai.set_target(world, piglin, Some(rider.id()));
+            }
+        });
+    }
 }
 
 fn notify_open(opened: bool, notify: impl FnOnce()) -> bool {

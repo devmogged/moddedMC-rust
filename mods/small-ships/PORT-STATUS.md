@@ -1472,6 +1472,11 @@ colors; CI and live verification remain pending.
 
 ### Cargo opening game event
 
+Opening a hold also alerts idle nearby visible piglins to an attackable
+player, even when wearing gold. The alert sets Pumpkin's native goal target;
+vanilla's separate timed piglin anger brain memory is not yet modeled by
+Pumpkin, so target lifetime follows the native engine.
+
 `ContainerShip.java:138-142` emits the container-open game event at the
 hull with the opening player as its source. Successful managed hold
 opens now emit that event; failed opens and the page chooser alone do
