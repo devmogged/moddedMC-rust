@@ -253,8 +253,11 @@ recipes or additional equipment.
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the
   shield stack including paint, pattern, enchantment and damage components.
-  Placement honors a saved block-state rotation, plays the wood placement
-  sound, and registers the lower half's standing-banner support requirement.
+  Placement uses the native replaceability of the lower cell, requires ordinary
+  air or water in the upper cell, and checks the initial lower collision before
+  applying the saved block-state rotation to both halves (PaviseItem.java:77-153,
+  177-197). It plays the wood placement sound and registers the lower half's
+  standing-banner support requirement.
   Their transient item displays are rebuilt on chunk load. The local resource
   preparation generates a tilted pavise plate, supports and material textures
   with ordered, dye-tinted heraldry (up to 17 patterns) using stock item models.
