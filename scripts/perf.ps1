@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)] [ValidateRange(1024, 65534)] [int]$Port,
     [Parameter(Mandatory, ParameterSetName = 'Subject')] [string]$Server,
     [Parameter(Mandatory, ParameterSetName = 'Subject')] [string]$ServerCommit,
+    [Parameter(ParameterSetName = 'Subject')] [ValidateSet('moddedmc','pumpkin')] [string]$ServerName = 'moddedmc',
     [Parameter(ParameterSetName = 'Subject')] [string]$ModsDirectory,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$JavaExe,
     [Parameter(Mandatory, ParameterSetName = 'Vanilla')] [string]$VanillaJar,
@@ -125,7 +126,7 @@ function Get-Storage($world) {
 }
 
 $exe = if ($vanilla) { Get-Artifact $JavaExe } else { Get-Artifact $Server }
-$engine = if ($vanilla) { 'vanilla' } else { 'moddedmc' }
+$engine = if ($vanilla) { 'vanilla' } else { $ServerName }
 $run = "run/perf/$engine-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
 $directory = Join-Path $root $run
 New-Item -ItemType Directory -Path $directory | Out-Null
