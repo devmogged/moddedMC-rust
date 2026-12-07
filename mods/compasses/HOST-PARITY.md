@@ -79,7 +79,11 @@ The appended worldgen registry snapshot API supplies all registered entries
 and their generating dimensions, including known-empty sets. The mod applies
 config and hidden tags, displays the metadata in each target's tooltip, and
 intersects eligibility with the live dimension's locator list before admitting
-a search. The menu uses canonical IDs in sorted order. An unavailable entry is
+a search. The menu defaults to canonical ID order and can cycle source, generating
+dimension, XP cost and (Explorer) structure group order. Close the dialog and
+use `/compasses filter <text>` to narrow the current catalog by ID, name,
+dimension or group; the empty command resets it. These operations retain the
+exact original catalog for validation and issue a fresh page token. An unavailable entry is
 informational: clicking it refuses the search before XP or stack mutation.
 Every navigation and search rechecks registry metadata, current eligibility,
 group order, dimension and exact stack state. An unavailable snapshot fails

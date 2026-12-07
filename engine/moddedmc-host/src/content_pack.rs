@@ -378,7 +378,12 @@ fn visit_item_definition<'a>(
                         || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
                 } else {
                     !scale.is_sign_positive()
-                        || !matches!(property, "minecraft:use_duration" | "minecraft:crossbow/pull" | "moddedmc:configured_draw")
+                        || !matches!(
+                            property,
+                            "minecraft:use_duration"
+                                | "minecraft:crossbow/pull"
+                                | "moddedmc:configured_draw"
+                        )
                 }
             {
                 return None;
