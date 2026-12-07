@@ -52,6 +52,8 @@ pub struct Table {
     pub declare_portable_train: unsafe extern "C" fn(*const PortableTrain) -> bool,
     pub use_portable_in_air: abi::ItemUseFn,
     pub declare_portable_train_sound: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
+    pub set_bogey_pathfinding_gauges: unsafe extern "C" fn(abi::Str, u8) -> bool,
+    pub declare_universal_material: unsafe extern "C" fn(abi::Str) -> bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -202,6 +204,29 @@ impl Tracks {
         };
         // SAFETY: the provider uses the host's normal borrowed item-use context.
         unsafe { context.forward((&raw const (*table).use_portable_in_air).read()) }
+    }
+
+    /// Set the track gauges an already registered bogey can use in a scheduled route.
+    pub fn set_bogey_pathfinding_gauges(self, bogey: &str, gauges: &[Gauge]) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(Table, set_bogey_pathfinding_gauges))?;
+        let mask = gauges
+            .iter()
+            .fold(0, |mask, &gauge| mask | (1 << gauge as u8));
+        // SAFETY: the checked member only borrows the identifier for this call.
+        Some(unsafe {
+            ((&raw const (*api).set_bogey_pathfinding_gauges).read())(bogey.into(), mask)
+        })
+    }
+
+    /// Admit a registered track material to routes for every nonempty common bogey gauge set.
+    pub fn declare_universal_material(self, material: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_universal_material))?;
+        // SAFETY: the checked member only borrows the identifier for this call.
+        Some(unsafe { ((&raw const (*api).declare_universal_material).read())(material.into()) })
     }
 
     pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {

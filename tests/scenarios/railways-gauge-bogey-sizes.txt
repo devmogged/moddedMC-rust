@@ -13,7 +13,8 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 2451.5 101 2447.5 90 35
-await Teleported tester
+await 15 \[bot\] teleported to .*2451\.5.*2447\.5
+wait 1
 cmd item replace entity tester hotbar.0 with create:track_station
 await 8 Replaced a slot on tester with \[Train Station\]
 bot hotbar 0
@@ -36,7 +37,8 @@ await-cmd 10 Found 1 matching item && clear tester create:railway_casing 0
 
 cmd gamemode creative tester
 cmd tp tester 2451.5 101 2453.5 90 35
-await Teleported tester
+await 15 \[bot\] teleported to .*2451\.5.*2453\.5
+wait 1
 cmd item replace entity tester hotbar.0 with create:track_station
 await 8 Replaced a slot on tester with \[Train Station\]
 bot use 2449 100 2455
