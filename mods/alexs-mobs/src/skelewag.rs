@@ -156,11 +156,6 @@ fn spawn_conditions(below: bool, here: bool, dark: bool, roll: u64) -> bool {
     below && here && dark && roll == 0
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // shortcut: the host exposes biome pools but not structure spawn overrides or bounding boxes.
-    // Keep the default shipwreck-only restriction; the upstream unrestricted mode is available.
-    if super::config::restrict_skelewag_spawns() {
-        return false;
-    }
     let p = check.position;
     spawn_conditions(
         water(world, Pos { y: p.y - 1, ..p }),
@@ -576,19 +571,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [2., 1.2, 1.02], false, "")?;
-    m.add_spawn(
+    let shipwreck = super::config::restrict_skelewag_spawns();
+    super::register_structure_or_biome_spawn(
+        m,
         reg,
         &Spawn {
             kind: KIND,
             biomes: BIOMES,
             category: SpawnCategory::Monster,
             weight: 15,
-            min_count: 2,
-            max_count: 3,
+            min_count: if shipwreck { 1 } else { 2 },
+            max_count: if shipwreck { 2 } else { 3 },
             location: SpawnLocation::InWater,
             carrier_rules: false,
         },
-        super::spawn_rule,
+        shipwreck.then_some("minecraft:shipwreck"),
     )?;
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;

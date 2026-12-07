@@ -770,6 +770,31 @@ unsafe extern "C" fn play_block_break_sound(
     pitch: f32,
 ) -> bool {
     // SAFETY: the world is borrowed for the active callback.
+    unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, false) }
+}
+
+unsafe extern "C" fn play_block_hit_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, true) }
+}
+
+unsafe fn play_block_material_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+    hit: bool,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
     let (Some(world), Some(position), Some(state), Some(&category)) = (
         unsafe { world(raw) },
         finite(position),
@@ -782,10 +807,12 @@ unsafe extern "C" fn play_block_break_sound(
         return false;
     }
     let state = state.to_state();
-    let sound = state.custom_sound_profile().map_or_else(
-        || state.get_sound_type().break_sound,
-        |profile| profile.break_sound,
-    );
+    let sound = match state.custom_sound_profile() {
+        Some(profile) if hit => profile.hit_sound,
+        Some(profile) => profile.break_sound,
+        None if hit => state.get_sound_type().hit_sound,
+        None => state.get_sound_type().break_sound,
+    };
     world.play_sound_fine(sound, category, &position, volume, pitch);
     true
 }
@@ -2361,6 +2388,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     tracked_boss_bar,
     alternate_mob_sounds: crate::mobs::alternate_mob_sounds,
     entity_explosion_keep,
+    play_block_hit_sound,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

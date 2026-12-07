@@ -4245,6 +4245,8 @@ pub struct EffectsV1 {
     pub alternate_mob_sounds: unsafe extern "C" fn(Reg, Str, Str, bool, u32, Str, Str) -> i32,
     /// Entity-attributed native explosion with explicit damage and no block destruction.
     pub entity_explosion_keep: unsafe extern "C" fn(EntityRef, Vec3, f32, Str) -> bool,
+    /// Play the given runtime block state's material hit sound at a precise position.
+    pub play_block_hit_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -4441,7 +4443,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, entity_explosion_keep),
         projectile_prefix + 27 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 28 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, play_block_hit_sound),
+        projectile_prefix + 28 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 29 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -7340,6 +7346,10 @@ pub type StructureMobInitFn = unsafe extern "C" fn(mob: EntityRef, nbt: Str);
 pub struct StructureMobsV1 {
     pub size: usize,
     pub on_load: unsafe extern "C" fn(reg: Reg, kind: Str, callback: StructureMobInitFn) -> i32,
+    /// Stage a piece-bounded natural spawn override. SpawnDefinition.biomes holds a
+    /// structure ID or tag expression for this call.
+    pub add_spawn:
+        unsafe extern "C" fn(reg: Reg, def: *const SpawnDefinition, check: SpawnCheckFn) -> i32,
 }
 
 pub const MERCHANT_SCREEN: &str = "moddedmc:merchant_screen";

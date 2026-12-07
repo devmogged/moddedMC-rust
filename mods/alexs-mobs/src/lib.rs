@@ -976,6 +976,20 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     save_gazelle_destination(mob, PANIC_DESTINATION, target)
 }
 
+fn register_structure_or_biome_spawn(
+    mobs: mobs::Mobs,
+    reg: &mut Registry<'_>,
+    spawn: &mobs::Spawn<'_>,
+    structures: Option<&str>,
+) -> Result<(), RegistrationError> {
+    match structures {
+        Some(scope) => mobs::require_structure_mobs()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_spawn(reg, spawn, scope, spawn_rule),
+        None => mobs.add_spawn(reg, spawn, spawn_rule),
+    }
+}
+
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == blobfish::KIND {
         return blobfish::spawn_rule(world, check);
@@ -1021,9 +1035,6 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == bison::KIND {
         return bison::spawn_rule(world, check);
-    }
-    if check.kind == mimicube::KIND {
-        return mimicube::spawn_rule(world, check);
     }
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
@@ -1280,6 +1291,7 @@ impl Mod for AlexsMobs {
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs::require_structure_mobs()?.require_natural_spawns()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::Advancements)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
