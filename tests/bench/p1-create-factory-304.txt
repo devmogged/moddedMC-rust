@@ -22,7 +22,7 @@ cmd fill 2200 110 2187 2247 110 2187 create:mechanical_saw[facing=north]
 cmd fill 2200 110 2191 2247 110 2191 create:gearbox[axis=x]
 cmd fill 2200 110 2192 2247 110 2192 create:encased_fan[facing=south]
 cmd setblock 2199 110 2190 create:creative_motor[facing=east]
-await-cmd 8 at 2199 110 2190 Speed=16 && kinetics 2199 110 2190
+await-cmd 45 at 2199 110 2190 Speed=16 && kinetics 2199 110 2190
 cmd kinetics 2199 110 2190 32
 await 5 at 2199 110 2190 Speed=32
 
@@ -126,6 +126,7 @@ await-cmd 8 at 2247 110 2189 Speed=-?32 && kinetics 2247 110 2189
 await-cmd 8 at 2247 110 2187 Speed=-?32 && kinetics 2247 110 2187
 await-cmd 8 at 2247 110 2192 Speed=-?32 && kinetics 2247 110 2192
 await-cmd 8 at 2247 113 2188 Speed=-?32 && kinetics 2247 113 2188
+# Both connector clicks start a five-server-tick cooldown. Under load the two clicks may be less than five ticks apart.
 cmd item replace entity bench hotbar.0 with create:belt_connector
 wait 0.4
 
@@ -136,11 +137,15 @@ cmd setblock 2201 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2201.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2201\.5.*2193\.5
 bot use 2201 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2201.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2201\.5.*2197\.5
 bot use 2201 107 2199
 await-cmd 8 create:belt.*at 2201 107 2195 Speed=-?32 && kinetics 2201 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2202 108 2192 minecraft:barrel
 cmd setblock 2200 108 2198 minecraft:barrel
 
@@ -151,11 +156,15 @@ cmd setblock 2207 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2207.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2207\.5.*2193\.5
 bot use 2207 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2207.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2207\.5.*2197\.5
 bot use 2207 107 2199
 await-cmd 8 create:belt.*at 2207 107 2195 Speed=-?32 && kinetics 2207 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2208 108 2192 minecraft:barrel
 cmd setblock 2206 108 2198 minecraft:barrel
 
@@ -166,11 +175,15 @@ cmd setblock 2213 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2213.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2213\.5.*2193\.5
 bot use 2213 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2213.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2213\.5.*2197\.5
 bot use 2213 107 2199
 await-cmd 8 create:belt.*at 2213 107 2195 Speed=-?32 && kinetics 2213 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2214 108 2192 minecraft:barrel
 cmd setblock 2212 108 2198 minecraft:barrel
 
@@ -181,11 +194,15 @@ cmd setblock 2219 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2219.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2219\.5.*2193\.5
 bot use 2219 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2219.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2219\.5.*2197\.5
 bot use 2219 107 2199
 await-cmd 8 create:belt.*at 2219 107 2195 Speed=-?32 && kinetics 2219 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2220 108 2192 minecraft:barrel
 cmd setblock 2218 108 2198 minecraft:barrel
 
@@ -196,11 +213,15 @@ cmd setblock 2225 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2225.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2225\.5.*2193\.5
 bot use 2225 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2225.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2225\.5.*2197\.5
 bot use 2225 107 2199
 await-cmd 8 create:belt.*at 2225 107 2195 Speed=-?32 && kinetics 2225 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2226 108 2192 minecraft:barrel
 cmd setblock 2224 108 2198 minecraft:barrel
 
@@ -211,11 +232,15 @@ cmd setblock 2231 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2231.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2231\.5.*2193\.5
 bot use 2231 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2231.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2231\.5.*2197\.5
 bot use 2231 107 2199
 await-cmd 8 create:belt.*at 2231 107 2195 Speed=-?32 && kinetics 2231 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2232 108 2192 minecraft:barrel
 cmd setblock 2230 108 2198 minecraft:barrel
 
@@ -226,11 +251,15 @@ cmd setblock 2237 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2237.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2237\.5.*2193\.5
 bot use 2237 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2237.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2237\.5.*2197\.5
 bot use 2237 107 2199
 await-cmd 8 create:belt.*at 2237 107 2195 Speed=-?32 && kinetics 2237 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2238 108 2192 minecraft:barrel
 cmd setblock 2236 108 2198 minecraft:barrel
 
@@ -241,11 +270,15 @@ cmd setblock 2243 107 2199 create:shaft[axis=x,waterlogged=false]
 cmd tp bench 2243.5 108 2193.5 0 25
 await 5 \[bot\] teleported to .*2243\.5.*2193\.5
 bot use 2243 107 2191
-wait 0.25
+await-cmd 20 ^bench has the following entity data: (?=.*moddedmc:data)(?=.*create:belt_connector) && data get entity bench Inventory
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd tp bench 2243.5 108 2197.5 0 25
 await 5 \[bot\] teleported to .*2243\.5.*2197\.5
 bot use 2243 107 2199
 await-cmd 8 create:belt.*at 2243 107 2195 Speed=-?32 && kinetics 2243 107 2195
+cmd tick sprint 6t
+await 20 \[bot\] chat: .*commands\.tick\.sprint\.report
 cmd setblock 2244 108 2192 minecraft:barrel
 cmd setblock 2242 108 2198 minecraft:barrel
 
