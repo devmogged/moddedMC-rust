@@ -43,8 +43,18 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 cmd item replace entity TestClient hotbar.1 with minecraft:stick 3
+cmd item replace entity TestClient weapon.offhand with minecraft:stick 2
 client look_at {"pos":[0.5,150.25,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd clear TestClient minecraft:stick 0
+expect Found 5 matching item
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
 client-step 8 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
