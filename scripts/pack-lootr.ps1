@@ -14,4 +14,5 @@ if (!$ReleaseJar) {
 $staged = Join-Path $root 'target/lootr-release-assets.zip'
 python "$PSScriptRoot/stage-lootr-assets.py" $ReleaseJar $staged --authorized
 if ($LASTEXITCODE) { throw 'Could not stage Lootr release assets' }
-& "$PSScriptRoot/pack-mod.ps1" -Crate lootr -OutDir $OutDir -AssetPack $staged -Features original-assets
+$chestDefinitions = @('chest', 'trapped_chest', 'copper_chest', 'exposed_copper_chest', 'weathered_copper_chest', 'oxidized_copper_chest' | ForEach-Object { "assets/lootr/moddedmc/item_definitions/$_.json" })
+& "$PSScriptRoot/pack-mod.ps1" -Crate lootr -OutDir $OutDir -AssetPack $staged -Features original-assets -ReplaceItemDefinitions $chestDefinitions

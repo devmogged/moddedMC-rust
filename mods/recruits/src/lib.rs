@@ -313,7 +313,7 @@ impl Mod for Recruits {
                             _ => "Recruits Table",
                         },
                         entity: "",
-                        item_model: "minecraft:item/fletching_table",
+                        item_model: "minecraft:block/fletching_table",
                         states: &[State {
                             properties: "",
                             physical: "minecraft:fletching_table",
