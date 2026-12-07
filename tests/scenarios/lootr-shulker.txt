@@ -36,12 +36,17 @@ wait 0.5
 expect expect inventory ok slot 0 diamond 7
 await-cmd 5 ^Test passed && execute if entity @e[tag=lid_witness,x=1026.96,y=300,z=1025.5,distance=..0.16]
 cmd kill @e[tag=lid_witness]
+# The witness falls beside the anchor, so only the protruding lid can support it.
+cmd summon minecraft:item 1026.29 303 1025.5 {Tags:["lid_collision_witness"],Item:{id:"minecraft:coal",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed && execute if entity @e[tag=lid_collision_witness,x=1026.29,y=301,z=1025.5,distance=..0.12,nbt={OnGround:1b}]
 bot inventory-click 0 shift-left
 wait 0.5
 bot expect slot 0 minecraft:air 0
 wait 0.5
 expect expect inventory ok slot 0 air 0
 bot inventory-close
+await-cmd 20 ^Test passed && execute if entity @e[tag=lid_collision_witness,x=1026.29,y=300,z=1025.5,distance=..0.12,nbt={OnGround:1b}]
+cmd kill @e[tag=lid_collision_witness]
 botstart bob
 await 10 \[bot\] joined as bob
 cmd tp bob 1025.5 300 1023.5

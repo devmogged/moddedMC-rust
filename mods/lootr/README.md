@@ -745,9 +745,9 @@ table prefixes.
   `sherds`, preserving stack components. The native movement hook uses the
   half-height shape for the owning player and dropped items. The companion
   applies the private outline, half-height vanilla pot model, wobble and
-  claim-specific break effects. Nearby observers hear the insert-fail sound
-  and see dust. The real-client scenario verified the owner's break sound,
-  visible loot and the changed outline.
+  claim-specific break effects. Observers within 16 blocks hear the
+  insert-fail sound and see dust. The real-client scenario verified the
+  owner's break sound, visible loot and the changed outline.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
   a claim. Each loaded block incarnation has one active brusher, and
@@ -790,8 +790,9 @@ table prefixes.
   container identity. Existing single-key and 64-shard saves are upgraded
   as their sections are used.
 - The host provides native named statistics, advancement-completion
-  callbacks and advancement loot rewards. Live companion statistics
-  verification remains pending.
+  callbacks and advancement loot rewards. After one private claim, the real
+  client displayed **Containers and entities looted** with value 1 in
+  General Statistics.
 
 ### Round three verification
 
@@ -834,10 +835,11 @@ table prefixes.
    claim marker, pot decoration, half-height claimed pot and sideways
    shulker lid. The server scenario recorded the opening lid pushing a pig.
    The port uses vanilla geometry and textures with claim particles.
-   Sustained shulker lid collision needs movement queries to find a dynamic
-   shape when its block is outside the moving entity's search box.
-   Release-style skins, advancement labels and two-client visual acceptance
-   remain open.
+   The shulker registers the full reach of its moving lid so movement
+   searches can find it from beyond the anchor block.
+   The resource pack includes 42 advancement title and description strings.
+   The client announced **'X' Marks the Spot** when the first chest opened.
+   Release-style skins and two-client visual acceptance remain open.
 
 The scenario package after the entity-tag fix had SHA-256
 `669d2ee4da23b9b9f4a2f907ffda62b96ae9d4741b489c8ab0578327e524116f`.
@@ -845,8 +847,16 @@ The dormant-map test used pack SHA-256
 `a719db542361ad315c4eaf4ced753a139e9538040ba159af915c2c00e00b866e`.
 The other round-three server scenarios used the preceding pack with
 SHA-256 `ba42937f8dd0b2aedbe3563f840b2f4935b297e60378bda322cba0eb86c2659c`.
-The final main sync includes the round-six train. Its port and SDK tests
-and companion suite passed.
+The branch merged main at `e45a5da6240dfd3679674f78a33a31fbd35f018a`,
+after the round-six train. The subsequent lock and dormant-map scenarios
+passed on pack SHA-256
+`a15ce6b1055fb63bf60f99046e026d46aa7f18bcb5f29e34d041d0aeae3427cc`
+with package SHA-256
+`4a4064094356364e942bbf32e428b53a06352d41d82ad86c0b70cb836d733fc4`.
+The real-client statistics run used the same pack with the advancement
+catalog added to the package, SHA-256
+`dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
+The Lootr and SDK tests and the companion suite passed.
 
 #### Client settings
 
