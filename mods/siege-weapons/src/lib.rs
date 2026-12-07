@@ -323,7 +323,27 @@ impl ProjectileFactory for SiegeProjectileFactory {
         projectile.owner = summon.uuid("Owner").unwrap_or_default();
         projectile.left_owner = summon.number("LeftOwner").is_some_and(|n| n != 0.);
         if ammo == Ammunition::BallistaBolt {
-            projectile.set_summoned_arrow_damage(summon.number("damage"));
+            let piercing = summon.number("PierceLevel").unwrap_or(0.);
+            let pickup = summon.number("pickup").unwrap_or_else(|| {
+                if summon.number("player").is_some_and(|n| n != 0.) {
+                    1.
+                } else {
+                    0.
+                }
+            });
+            if !(0.0..=127.0).contains(&piercing)
+                || piercing.fract() != 0.0
+                || !(0.0..=2.0).contains(&pickup)
+                || pickup.fract() != 0.0
+            {
+                return None;
+            }
+            projectile.set_summoned_arrow(
+                summon.number("damage"),
+                summon.number("crit").is_some_and(|n| n != 0.),
+                piercing as u8,
+                pickup as u8,
+            );
         }
         if !projectile.validate() {
             return None;
@@ -362,7 +382,8 @@ fn named_projectiles_create_ownerless_release_defaults() {
         assert!(!projectile.allows_pickup());
         if ammo == Ammunition::BallistaBolt {
             assert_eq!(projectile.entity_hit_limit(), 1);
-            assert_eq!(projectile.impact_damage(1.), projectile.damage.ceil());
+            assert_eq!(projectile.impact_damage(1.), 2.0);
+            assert!(!projectile.bolt_has_punch());
         }
     }
     assert!(factory_payload("siegeweapons:unknown", [0.; 3], config).is_none());
@@ -2308,7 +2329,7 @@ fn tick_projectile(
         });
         if !projectile.tick_embedded(supported)
             || (supported
-                && projectile.allows_pickup()
+                && (projectile.allows_pickup() || projectile.creative_pickup())
                 && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
@@ -2482,7 +2503,7 @@ fn tick_projectile(
                             let accepted = result
                                 .map(|result| result == projectile_world::EntityImpact::Accepted);
                             if accepted == Some(true)
-                                && projectile.ammunition == Ammunition::BallistaBolt
+                                && projectile.bolt_has_punch()
                                 && let Some(view) = target.view()
                                 && view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
                                 && let Some(motion) = bolt_knockback(
@@ -2786,6 +2807,11 @@ fn recover_bolt(
                         || runtime.apis.mobs.game_mode(target) == Some(3)
                     {
                         return false;
+                    }
+                    if projectile.creative_pickup() {
+                        // Creative-only pickup removes the bolt without issuing
+                        // an item; ordinary pickup still uses the durable claim.
+                        return runtime.apis.mobs.game_mode(target) == Some(1);
                     }
                     // Credit the entire stack and checkpoint the consumed marker
                     // together. A restart before discard cannot award it twice.
