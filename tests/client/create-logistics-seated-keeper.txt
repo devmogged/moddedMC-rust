@@ -26,10 +26,11 @@ client wait_resource_pack
 cmd gamemode survival TestClient
 client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":12}
 client wait_chunks
-cmd summon minecraft:villager -2.5 152.5 0.5 {VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},NoAI:1b,Tags:["seated_keeper"]}
+cmd summon minecraft:villager -2.5 152.5 0.5 {VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},Tags:["seated_keeper"],Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:book",count:1},uses:0,maxUses:12,xp:5}]}}
 tick 40
 cmd execute as @e[type=minecraft:villager,tag=seated_keeper,limit=1] on vehicle if entity @s[type=minecraft:item_display]
-expect ^Test passed$
+expect ^Test passed(?:\. Count: 1)?$
+cmd data merge entity @e[type=minecraft:villager,tag=seated_keeper,limit=1] {NoAI:1b}
 client look_at {"pos":[-2.5,151.1,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 16 use {"ticks":1}
@@ -80,7 +81,7 @@ client wait_resource_pack
 client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":12}
 client wait_chunks
 cmd execute as @e[type=minecraft:villager,tag=seated_keeper,limit=1] on vehicle if entity @s[type=minecraft:item_display]
-expect ^Test passed$
+expect ^Test passed(?:\. Count: 1)?$
 client look_at {"pos":[-2.5,151.1,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 16 use {"ticks":1}

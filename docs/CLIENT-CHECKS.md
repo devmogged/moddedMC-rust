@@ -380,8 +380,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   the restart scenario. The real-client fixture verifies the raised/lowered
   flag positions, one assemble/disassemble sound and display cleanup. Five
   first-run screenshots show the textured mailbox, raised flag, retained
-  package and lowered flag after retrieval. The lowered flag samples zero
-  skylight; flag lighting, exact wiggle and train-exchange particles remain.
+  package and lowered flag after retrieval. The exterior-lighting regression
+  passes 111/111 on candidate `993b4f8692`: the flag samples 15 in daylight,
+  zero in an enclosed room, and 15 after reopening the roof. Six inspected
+  captures confirm the flag raised, retained after restart and lowered after
+  extraction. Exact wiggle and train-exchange particles remain.
 - **[review]** Hold a Postbox and select a registered Train Station, then place the box
   within five blocks. Repeat for a second station. Give each an address and
   dock a train with a mounted chest. Check that only outbound packages load,
@@ -525,14 +528,20 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   passed 59/59, with all four screenshots inspected: both lamps off, on,
   still on after restart, and off after extraction. The screenshots also
   show missing Packager moving parts and inconsistent Frogport lighting;
-  these are not accepted as release visual parity. Extended model-presence
-  checks and a deterministic restart lighting setup await a free client slot.
+  these are not accepted as release visual parity. The extended scenario on
+  candidate `18ae139738` passed 71/71, with resolved Packager/Frogport models
+  before and after restart and the independent Backtank lamp held on throughout.
+  Four inspected captures show both logistics lamps off/on/on/off, a visible
+  package in the occupied and restarted Packager, and no missing-render errors.
+  The 17-diamond and 11-emerald packages were recovered intact. This verifies
+  comparator presentation, not the full moving-part renderer.
 - **[review]** Verify a populated adjacent Blaze Burner opens the ticker cart, while an
   empty cage does not count as a keeper. Click the populated burner holding a
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) remains pending.
+  scenarios. Seated-keeper interaction (#647) has its host hook and is being
+  verified separately with the real-client seated keeper scenario.
 - **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
   Expect exactly one released logistics hat, facing with the burner, while an
   empty cage has none. Remove one ticker, then the last, and restart with a
@@ -612,7 +621,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   show late model delivery, dark panel bodies and blue rather than clearly
   pulsing paths. Exterior lighting is now requested for panel bodies and bulbs;
   the stricter fixture requires model presence and daylight before capture.
-  Rebuilt visual verification remains pending.
+  Rebuilt candidate `993b4f8692` passes 48/48 with all three panel bodies
+  sampling skylight 15. Three inspected captures show lit brass bodies, but
+  dark and offset filter icons and no visually distinguishable peak pulse.
+  Filter projection and visible pulse parity remain open.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered

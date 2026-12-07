@@ -391,9 +391,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cleanup. Five first-run captures were inspected; the second run strengthens
   exact recovery and sound-count assertions. Report:
   `cache/70-current-postbox-manual-client-v2/40542b552214c0c81bd75113fa55c5c4/run-000001a250e896ff-b7ab6e38b6ac4cda8dce4b129992ffcd/report.json`.
-  The flag is visibly raised/lowered but the lowered display samples zero
-  skylight; exact animation, lighting, train particles and multi-viewer client
-  acceptance remain open. Managed package-port clicks
+  The exterior-lighting regression passes 111/111 on `993b4f8692`, archive
+  SHA-256 `2784CF964BB332C803E9F3B8D26E786E46629E35EFC09C6B2AB92A416AA02C97`,
+  server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Extracted flag skylight is 15 outdoors, zero enclosed, and 15 with the roof
+  removed; all six captures inspected. Report:
+  `cache/70-postbox-light-client-v1/40542b552214c0c81bd75113fa55c5c4/run-000001a25119f93d-73e9f53aaba34f12af87ff5c287a99b6/report.json`.
+  Exact animation, train particles and multi-viewer client acceptance remain
+  open. Managed package-port clicks
   now explicitly compare all 18 slot preimages (including complete package
   components) before committing. The fresh/restart
   `create-logistics-port-menu-preimage.txt` scenario passed on SHA-256
@@ -612,6 +617,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `37095B893419DA91ECA497FC560ED821C0B9DB3CBBB81D73AC9B36E2114EAB06`.
   Initial real-client lamp scenario passed 59/59; inspected screenshots
   confirm both lamps off/on/on after restart/off after extraction.
+  The extended comparator fixture passed 71/71 on candidate `18ae139738`
+  (same archive/server hashes as below). Four inspected captures show the
+  independent Backtank lamp continuously on, both logistics lamps off/on/on/off,
+  and a visible Packager package before and after restart. Model checks and
+  renderer diagnostics passed; 17 diamonds and 11 emeralds were recovered in
+  separate packages. Report:
+  `cache/70-current-comparators-client-v1/3364f74b5b01b2aeca4908693ccd27f0/run-000001a2510d08e4-8a855c2b1a974345acf6e2080a9dfb5f/report.json`.
   The requester comparator fixture subsequently passed 76/76 on candidate
   `18ae139738`, Create archive SHA-256
   `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
@@ -621,8 +633,9 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lit after success and restart, and off when input is removed. Both packages
   are visible after success and restart. Extended model-presence checks remain
   pending; this does not establish full release rendering parity.
-  Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory identity and graphical comparator acceptance.
+  Remaining work: released GUI visuals, seated entity interaction verification
+  (host hook #647 now landed), generic shared inventory identity and extended
+  requester model-presence checks.
   The shopping-list hotbar fixture passed 67/67 with persisted player data on
   candidate `18ae139738` (same archive/server hashes as the requester fixture
   above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
@@ -789,8 +802,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   clearly visible peak pulse. Report:
   `cache/70-current-factory-pulse-client-v2/1f1430ea852efbbef787f7c0ca48783b/run-000001a251052def-536c9c8a133247f390ceb49e6b03b1aa/report.json`.
   The panel and bulb now request exterior world light; the strengthened client
-  fixture checks extracted light and model presence before capture. Its rebuilt
-  artifact has not yet been validated.
+  fixture checks extracted light and model presence before capture. Rebuilt
+  candidate `993b4f8692` (archive/server hashes above) passes 48/48 after
+  correcting the camera to the supported floor height; all three panel bodies
+  sample skylight 15. Three inspected captures show lit brass bodies, but
+  dark, offset filter icons and no visually distinguishable peak pulse. Report:
+  `cache/70-factory-lit-client-v2/1f1430ea852efbbef787f7c0ca48783b/run-000001a251164030-ef7deb6f37c34465a984e6f8154276d4/report.json`.
+  Filter projection and visible pulse parity remain open.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network
