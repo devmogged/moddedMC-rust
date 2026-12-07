@@ -855,10 +855,22 @@ fn name_text(component: &Value) -> String {
 }
 
 fn potato_name(component: &Value) -> String {
+    potato_info(component).name
+}
+
+struct PotatoInfo {
+    name: String,
+    enchanted: bool,
+}
+
+fn potato_info(component: &Value) -> PotatoInfo {
     let plain = name_text(component);
     for prefix in ["enchanted", "glowy", "shiny", "gay"] {
         if plain == prefix {
-            return String::new();
+            return PotatoInfo {
+                name: String::new(),
+                enchanted: true,
+            };
         }
         if let Some(rest) = plain.strip_prefix(prefix).and_then(|s| s.strip_prefix(' ')) {
             let rest = rest.trim();
@@ -882,6 +894,7 @@ fn potato_name(component: &Value) -> String {
                 "green",
                 "red",
                 "black",
+                "blank",
                 "rainbow",
                 "lgbtq+",
                 "lgbtq",
@@ -889,16 +902,28 @@ fn potato_name(component: &Value) -> String {
                 "gay",
             ] {
                 if rest == color {
-                    return String::new();
+                    return PotatoInfo {
+                        name: String::new(),
+                        enchanted: true,
+                    };
                 }
                 if let Some(name) = rest.strip_prefix(color).and_then(|s| s.strip_prefix(' ')) {
-                    return name.trim().into();
+                    return PotatoInfo {
+                        name: name.trim().into(),
+                        enchanted: true,
+                    };
                 }
             }
-            return rest.into();
+            return PotatoInfo {
+                name: rest.into(),
+                enchanted: true,
+            };
         }
     }
-    plain
+    PotatoInfo {
+        name: plain,
+        enchanted: false,
+    }
 }
 
 fn child_relation(name: &str) -> &'static str {
@@ -952,13 +977,10 @@ fn model_name(name: &str, angry: bool) -> String {
 }
 
 fn body_stack(potato: &Potato, name: &str) -> Vec<u8> {
-    let raw = potato.root.get("name").map(name_text).unwrap_or_default();
-    let enchanted = ["enchanted", "glowy", "shiny", "gay"].iter().any(|prefix| {
-        raw == *prefix
-            || raw
-                .strip_prefix(*prefix)
-                .is_some_and(|rest| rest.starts_with(' '))
-    });
+    let enchanted = potato
+        .root
+        .get("name")
+        .is_some_and(|value| potato_info(value).enchanted);
     let model = model_name(name, potato.root.get("angery") == Some(&Value::Byte(1)));
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
@@ -1358,6 +1380,18 @@ mod tests {
         );
         assert_eq!(child_relation("unknown"), "son");
         assert_eq!(child_relation("girlstater"), "daughter");
+    }
+    #[test]
+    fn blank_rune_and_plain_color_names_follow_release() {
+        let blank = potato_info(&Value::String(" Shiny Blank Bob ".into()));
+        assert!(blank.enchanted);
+        assert_eq!(blank.name, "bob");
+        let plain = potato_info(&Value::String("Blank Bob".into()));
+        assert!(!plain.enchanted);
+        assert_eq!(plain.name, "blank bob");
+        let prefix_only = potato_info(&Value::String("Glowy Blank".into()));
+        assert!(prefix_only.enchanted);
+        assert!(prefix_only.name.is_empty());
     }
     #[test]
     fn automation_fills_all_slots_in_order_and_requires_exact_output() {
