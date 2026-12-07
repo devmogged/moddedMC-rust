@@ -384,7 +384,9 @@ At `5bfb8456f`, strict Clippy passed for the SDK, Backpacks and
 Sophisticated Storage, followed by 172 SDK, 318 Backpacks and 10 Storage
 unit tests and the SDK compile-fail doctest. The release-art staging script
 produced 396 resources from the pinned cached release jar. `origin/main`
-was subsequently integrated at `a5f01e093`; no independent engine submodule
+was subsequently integrated at `a5f01e093`; the same strict Rust checks,
+500 unit tests and compile-fail doctest passed again. The Java 25 companion
+Gradle offline test build also succeeded. No independent engine submodule
 checkout or build was performed in this worktree. The host integration,
 crash scenarios and graphical client checks for the new paths are not
 covered by these unit-test results.
