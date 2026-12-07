@@ -1715,7 +1715,7 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     registered_kind(base).is_some() && suppress_native_loot(base)
 }
 
-pub(super) fn suppress_native_loot(base: &dyn EntityBase) -> bool {
+pub fn suppress_native_loot(base: &dyn EntityBase) -> bool {
     let Some(mob) = base.get_mob() else {
         return false;
     };
