@@ -16,13 +16,13 @@ cmd setblock 1026 112 1026 minecraft:redstone_block
 cmd setblock 1030 112 1026 minecraft:redstone_block
 await-cmd 12 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=7,z=1024,dz=6]
 await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=7,z=1024,dz=6]
-await-cmd 10 Max Health for entity .* is (20|30|40)(\.0+)?$ && attribute @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] minecraft:max_health base get
+await-cmd 10 Max Health for entity .* is 20(\.0+)?$ && attribute @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] minecraft:max_health base get
 cmd data merge entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] {PersistenceRequired:1b,Tags:["ferrouslime_colony"]}
 await-cmd 10 Test passed && execute if entity @e[tag=ferrouslime_colony]
 stop
 
 start
-await-cmd 30 Max Health for entity .* is (20|30|40)(\.0+)?$ && attribute @e[tag=ferrouslime_colony,limit=1] minecraft:max_health base get
+await-cmd 30 Max Health for entity .* is 20(\.0+)?$ && attribute @e[tag=ferrouslime_colony,limit=1] minecraft:max_health base get
 cmd kill @e[tag=ferrouslime_colony,limit=1]
 await-cmd 20 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
 await-cmd 10 Test passed && execute unless entity @e[type=minecraft:slime,nbt=!{data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
