@@ -50,7 +50,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_chat", "jvm_stats", "log_tail", "shutdown");
+        "assert_world_text", "assert_chat", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -1318,6 +1318,26 @@ public final class Testkit implements FabricClientGameTest {
                 yield playerPosition();
             }
             case "look_at" -> { look(a); waitTicks(r, 1); yield camera(); }
+            case "predict_interaction" -> {
+                requireConnected();
+                var hand = switch (Wire.string(a, "hand")) {
+                    case "main" -> net.minecraft.world.InteractionHand.MAIN_HAND;
+                    case "off" -> net.minecraft.world.InteractionHand.OFF_HAND;
+                    default -> throw new IllegalArgumentException("Expected main or off hand");
+                };
+                yield ctx.computeOnClient(mc -> {
+                    if (!(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit)
+                            || !(hit.getEntity() instanceof net.minecraft.world.entity.Interaction actor)
+                            || mc.player == null) {
+                        throw fail("ASSERTION", "Expected an Interaction entity at the current pick");
+                    }
+                    // Interaction.interact on the client is prediction only; the network
+                    // packet is sent by the game mode, not by this method.
+                    var result = actor.interact(mc.player, hand, hit.getLocation().subtract(actor.position()));
+                    return Wire.object("consumes", result.consumesAction(), "pass",
+                            result == net.minecraft.world.InteractionResult.PASS);
+                });
+            }
             case "camera" -> fixedCamera(r);
             case "wait_chunks" -> waitChunks(r);
             case "bind_key" -> {
