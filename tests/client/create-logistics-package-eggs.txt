@@ -36,10 +36,11 @@ client assert_result {"pointer":"/count","equals":10}
 cmd execute at TestClient if entity @e[type=minecraft:pig,distance=..2]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory
-expect following entity data: \[\{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
+expect following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
 client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":35}
 client screenshot {"name":"package-spawn-egg-open"}
 cmd tp @e[type=minecraft:pig,limit=1] 3055 100 3055
+client-step 10 wait_ticks {"ticks":10}
 cmd difficulty peaceful
 cmd item replace entity TestClient hotbar.8 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
 client hotbar_select {"slot":8}
@@ -56,7 +57,7 @@ client assert_result {"pointer":"/count","equals":10}
 cmd execute unless entity @e[type=minecraft:zombie,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
 expect ^Test passed$
 cmd data get entity TestClient Inventory
-expect following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
+expect following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 17, id: "minecraft:diamond"\}, \{Slot: 2b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}\]$
 client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":20}
 client screenshot {"name":"package-spawn-egg-use-on-block"}
 cmd tp @e[type=minecraft:pig,limit=1] 3051.5 100 3052.5
@@ -70,7 +71,7 @@ client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":20}
 cmd execute if entity @e[type=minecraft:pig,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory
-expect following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
+expect following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 17, id: "minecraft:diamond"\}, \{Slot: 2b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}\]$
 client screenshot {"name":"package-spawn-egg-restart"}
 client assert_no_render_errors
 stop

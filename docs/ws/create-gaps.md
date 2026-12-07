@@ -301,8 +301,28 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   success and the full stack when the spawn is rejected. The fresh/restart
   `create-logistics-package-eggs.txt` scenario covers sneak-use and
   sneak-use-on-block, pig spawning, Peaceful-mode rejection, exact remaining
-  inventory and restart. The real-client fixture also checks package-pop
-  playback and item particles for both paths; its run is pending.
+  inventory and restart. On the candidate built from `18ae139738` (Pumpkin
+  `11526906fee4742d07bee86da3def6ed6e3f9805`), archive SHA-256
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`, server
+  `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`,
+  the corrected fresh/restart egg scenario passes with the complete inventory
+  (one pig egg, 17 diamonds, one rejected zombie egg) and one surviving pig.
+  The actual Java 26.3 client passes 70/70 steps, observes two pop events and
+  ten particles of each exact package item model and cardboard sprite, and
+  retains the complete inventory after restart. Three inspected captures show
+  the pig, returned eggs and diamonds. Report:
+  `cache/70-current-eggs-client-v2/d59d1838b6822a9bef1d9ce0a7720bc9/run-000001a2509549c1-678c4c40aaf040ce8faf61b7920729f9/report.json`.
+  On the same artifact the physical pickup (both hands), charged throw, water,
+  waterlogged block and destruction-with-eggs headless fresh/restart scenarios
+  pass; the last verifies one pig, no zombie, three retained item entities and
+  exactly one pig egg, two zombie eggs and 17 diamonds recovered. 431 Create
+  unit tests and strict Clippy pass. These are candidate results before the
+  latest main merge. The actual-client water destruction fixture passes 59/59
+  on these same artifacts, including one exact cardboard particle, one pop
+  event, no remaining actor, two retained drops and exact recovery after
+  restart. Three captures show the box, the water cell with a drop and the
+  recovered 17 diamonds and 11 emeralds. Report:
+  `cache/70-current-package-water-client-v1/5afa9074be175fa68ce7074b1481a6d9/run-000001a25096a9e0-42bcb1d235084c39874f40caf1152614/report.json`.
   The guarded standalone address editor now accepts wildcard punctuation and
   slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
   entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,

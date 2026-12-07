@@ -303,13 +303,16 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   pending; damage and entity collision parity are still open.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
-  and spawn-egg behavior have dedicated pending real-client fixtures:
-  [water destruction](../tests/client/create-logistics-package-water.txt),
-  [sneak-open eggs](../tests/client/create-logistics-package-eggs.txt) and
-  [destruction with eggs](../tests/client/create-logistics-package-destroy-eggs.txt).
-  They check exact particle model, sprite and count, pop sound, successful
-  hatch and Peaceful rejection, remaining stacks and restart. Earlier generic
-  particle evidence did not establish the exact stack appearance.
+  and spawn-egg behavior have dedicated real-client fixtures. On the candidate
+  documented in `docs/ws/create-gaps.md`, [water destruction](../tests/client/create-logistics-package-water.txt)
+  passes 59/59, including the single exact item particle and pop sound, visible
+  box and dropped items, and recovery of 17 diamonds and 11 emeralds after restart.
+  [Sneak-open eggs](../tests/client/create-logistics-package-eggs.txt) passes
+  70/70, including ten exact particles for each of two styles, both pop sounds,
+  one successful hatch, Peaceful rejection and the exact saved inventory.
+  Three captures from each run were inspected. [Destruction with eggs](../tests/client/create-logistics-package-destroy-eggs.txt)
+  remains pending client acceptance. Earlier generic particle evidence did
+  not establish the exact stack appearance.
 
 - **[review]** Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with
