@@ -3,6 +3,7 @@
 Use javap as a disassembler; never execute classes from the Forge jar.
 The geometry and textures are only written to the local resource pack.
 """
+import copy
 import json
 import math
 import os
@@ -182,7 +183,15 @@ def stage_rigs(jar_path, files, prefix):
     for identifier, model, texture, scale, y_offset in MODELS:
         listing = subprocess.run([javap, "-c", "-p", "-classpath", str(jar_path),
                                   PACKAGE + model], capture_output=True, text=True, check=True).stdout
-        geometry = idle_geometry(parse_model(listing, identifier), identifier)
+        geometry = parse_model(listing, identifier)
+        # The Forge vehicle renderer translates half a block along model Z
+        # after scaling; preserve that offset in both pivots and cube origins.
+        if identifier in {"catapult", "transport_cart", "small_horse_cart"}:
+            for bone in geometry["minecraft:geometry"][0]["bones"]:
+                bone["pivot"][2] -= 8
+                for cube in bone.get("cubes", []):
+                    cube["origin"][2] -= 8
+        preview = idle_geometry(copy.deepcopy(geometry), identifier)
         name = "rig_" + identifier
         clip = "animation.siegeweapons.idle"
         animation = {"format_version": "1.8.0", "animations": {
@@ -192,8 +201,13 @@ def stage_rigs(jar_path, files, prefix):
             raise ValueError(f"Missing release texture: {texture_path}")
         descriptor = {"geometry": "siegeweapons:" + name, "animations": "siegeweapons:" + name,
                       "texture": "siegeweapons:" + texture_path, "clip": clip,
-                      "scale": scale, "y_offset": y_offset, "transition_ticks": 0}
+                      "scale": scale, "y_offset": y_offset, "transition_ticks": 0,
+                      "preview_geometry": "siegeweapons:" + name + "_preview"}
+        if identifier in {"catapult", "transport_cart", "small_horse_cart", "ballista"}:
+            descriptor["yaw_offset"] = 180
+        preview["minecraft:geometry"][0]["description"]["identifier"] += "_preview"
         for path, value in ((f"geckolib/models/{name}.geo.json", geometry),
+                            (f"geckolib/models/{name}_preview.geo.json", preview),
                             (f"geckolib/animations/{name}.animation.json", animation),
                             (f"moddedmc/rigs/{name}.json", descriptor)):
             files[prefix + path] = json.dumps(value, separators=(",", ":")).encode("utf-8")
