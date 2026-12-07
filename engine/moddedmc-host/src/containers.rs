@@ -153,6 +153,115 @@ fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
     })
 }
 
+/// A pure journaled receiver is safe to inspect from an entity tick without
+/// entering the serial content tick or invoking a legacy inventory callback.
+pub fn planned_receiver(
+    world: &World,
+    position: Pos,
+    face: u8,
+    owner: &str,
+) -> Option<(BlockStateId, BlockDirection, abi::ContainerInsertPlanFn)> {
+    let direction = if face == NO_FACE {
+        BlockDirection::Down
+    } else {
+        *BlockDirection::all().get(usize::from(face))?
+    };
+    if CONTENT_AUTOMATION.with(Cell::get) {
+        return None;
+    }
+    let state = world.get_block_state_id_if_loaded(&block_pos(position))?;
+    let block = Block::from_state_id(state);
+    let receiver_owner = crate::content::block_owner(block)?;
+    if receiver_owner == owner {
+        return None;
+    }
+    Some((state, direction, crate::content::item_insert_plan(block)?))
+}
+
+pub struct PlannedMobInsertion {
+    pub block_change: Option<pumpkin_core::world::BlockCellChange>,
+}
+
+/// Use the existing block and entity journal in one decision, never invoking
+/// the receiver's ordinary item-input callback from a mob's AI tick.
+#[allow(clippy::too_many_arguments)]
+pub fn insert_planned_from_mob(
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    position: Pos,
+    face: u8,
+    owner: &str,
+    offered: &ItemStack,
+    source: Edit,
+    other: &mut dyn Storage,
+) -> Option<PlannedMobInsertion> {
+    if offered.item_count != 1 || offered.is_empty() {
+        return None;
+    }
+    let (state, direction, callback) = planned_receiver(world, position, face, owner)?;
+    let pos = block_pos(position);
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let offered = Nbt::from(offered.to_nbt()?).write_canonical();
+    let ((), change) = world.with_block_checkpoint(gate, pos, |checkpoint| {
+        let before = checkpoint.snapshot()?;
+        if before.state != state || before.incarnation == 0 {
+            return None;
+        }
+        let image = Nbt::from(before.entity.clone()?).write_canonical();
+        if image.len() > abi::MAX_BLOCK_ENTITY_BYTES || offered.len() > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        let mut plan = PlannedEntity::default();
+        let sink = Sink {
+            ctx: (&raw mut plan).cast(),
+            put: collect_plan,
+        };
+        // SAFETY: the plan may only compute replacement NBT from the borrowed images.
+        let accepted = dispatch_content(|| unsafe {
+            callback(
+                state.as_u32(),
+                direction.to_index(),
+                Str::new(&image),
+                Str::new(&offered),
+                sink,
+            )
+        });
+        if !accepted || plan.invalid {
+            return None;
+        }
+        let after = crate::content::read_nbt(&plan.bytes?)?;
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            server,
+            checkpoint,
+            dimension,
+            [position.x, position.y, position.z],
+            before,
+            state,
+            Some(after),
+            other,
+        )?;
+        let decision = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![source, edit?],
+        };
+        match saved_data::commit_transfer(
+            &saved_data::world_save_path(world),
+            &decision,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mob planned insertion requires recovery")
+            }
+        }
+    })?;
+    Some(PlannedMobInsertion {
+        block_change: change,
+    })
+}
+
 impl ContentHandler {
     fn slots(&self) -> u32 {
         self.outputs + u32::from(self.input && self.stack_access.is_none())

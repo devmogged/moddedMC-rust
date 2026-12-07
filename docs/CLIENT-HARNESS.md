@@ -270,7 +270,10 @@ profile or entry setting on exit. Reduced debug information blocks this option.
 `hide_hud` temporarily suppresses the HUD and first-person hand, retaining
 intentional menu screens. Isolated test clients disable toasts, tutorial,
 onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
-FOV. Reference adapter capability support must be verified separately.
+FOV. For scenarios that intentionally capture notifications, set
+`MODDEDMC_TESTKIT_SHOW_TOASTS=1` in the native testkit launch environment.
+Other runs keep the default toast suppression. Reference adapter capability
+support must be verified separately.
 For scenarios that exercise optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7

@@ -1,12 +1,250 @@
 //! Owner riding input and attachment for the elephant.
+use super::pack3::{ELEPHANT_ATTACK, ELEPHANT_CHARGE, owner, read_state, tusked, write_state};
+use fastnbt::Value;
 use moddedmc_api::{
     content::World,
     entities::{self, Entity},
-    interaction::{UseMob, UseResult},
+    interaction::{UseItem, UseMob, UseResult},
     mob_ai, mobs,
 };
 
 pub const KIND: &str = "alexsmobs:elephant";
+const CHARGE_PREPARE: i64 = 20;
+// EntityElephant.tick increments chargingTicks twice each tick.
+const RIDDEN_CHARGE_END: i64 = CHARGE_PREPARE + 51;
+
+fn timestamp(state: &super::MobNbt, key: &str) -> Option<i64> {
+    match state.get(key) {
+        Some(Value::Long(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+fn charge_elapsed(start: i64, now: i64) -> Option<i64> {
+    let elapsed = now.checked_sub(start)?;
+    (0..RIDDEN_CHARGE_END).contains(&elapsed).then_some(elapsed)
+}
+
+fn mounted_charge_elapsed(mob: Entity<'_>, now: i64) -> Option<i64> {
+    let state = read_state(mob, ELEPHANT_CHARGE)?;
+    if state.get("Ridden") != Some(&Value::Byte(1)) {
+        return None;
+    }
+    charge_elapsed(timestamp(&state, "Prepare")?, now)
+}
+
+pub(super) fn use_charge(click: &mut UseItem<'_>) -> UseResult {
+    let (Some(player), Ok(mobs), Ok(entities), Some(now)) = (
+        click.player,
+        mobs::require(),
+        entities::require(),
+        click.world.game_time(),
+    ) else {
+        return UseResult::Pass;
+    };
+    let Some(vehicle) = player.vehicle() else {
+        return UseResult::Pass;
+    };
+    entities
+        .with_entity(click.world, vehicle, |mob| {
+            if mobs.kind(mob) != Some(KIND)
+                || !tusked(mob)
+                || owner(mob).is_none_or(|uuid| mobs.uuid(player) != Some(uuid))
+                || mobs.passengers(mob).first() != Some(&player.id())
+            {
+                return UseResult::Pass;
+            }
+            let mut state = read_state(mob, ELEPHANT_CHARGE).unwrap_or_default();
+            let attacking = read_state(mob, ELEPHANT_ATTACK).is_some_and(|attack| {
+                timestamp(&attack, "Start").is_some_and(|start| {
+                    let duration = if attack.get("Fling") == Some(&Value::Byte(1)) {
+                        25
+                    } else {
+                        20
+                    };
+                    (0..duration).contains(&now.saturating_sub(start))
+                })
+            });
+            if timestamp(&state, "Prepare").is_some()
+                || timestamp(&state, "Cooldown").is_some_and(|until| now < until)
+                || attacking
+                || super::pack3::has_meal(mob)
+                || click.stack.count() == 0
+            {
+                return UseResult::Pass;
+            }
+            state.insert("Prepare".into(), Value::Long(now));
+            state.insert("Ridden".into(), Value::Byte(1));
+            if !write_state(mob, ELEPHANT_CHARGE, &state) {
+                return UseResult::Fail;
+            }
+            if mobs.game_mode(player) != Some(1) {
+                click.stack.shrink(1);
+            }
+            mobs.heal(mob, 2.);
+            if let Some(view) = mob.view() {
+                click
+                    .world
+                    .emit_game_event("minecraft:eat", view.position, Some(mob.id()));
+            }
+            super::desert::mob_sound(click.world, mob, "minecraft:entity.strider.eat", 1.);
+            UseResult::Success
+        })
+        .unwrap_or(UseResult::Pass)
+}
+
+fn grounded_launch(world: World<'_>, mob: Entity<'_>, target: i32, huge: bool) {
+    let (Ok(entities), Some(view)) = (entities::require(), mob.view()) else {
+        return;
+    };
+    entities.with_entity(world, target, |other| {
+        let Some(v) = other.view().filter(|v| v.on_ground) else {
+            return;
+        };
+        let x = v.position[0] - view.position[0];
+        let z = v.position[2] - view.position[2];
+        let length = (x * x + z * z).max(0.001);
+        let f = if huge { 2. } else { 0.5 };
+        other.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [
+                v.motion[0] + x / length * f,
+                v.motion[1] + if huge { 0.5 } else { 0.2 },
+                v.motion[2] + z / length * f,
+            ],
+            ..Default::default()
+        });
+    });
+}
+
+pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(api), Ok(ai), Ok(health), Ok(lifecycle), Some(now), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mobs::require_health(),
+        mobs::require_lifecycle(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let passengers = mobs.passengers(mob);
+    let rider = passengers.first().and_then(|&id| {
+        api.with_entity(world, id, |player| {
+            (player.registry_id() == "minecraft:player"
+                && owner(mob).is_some_and(|uuid| mobs.uuid(player) == Some(uuid)))
+            .then(|| mobs.last_hurt_mob(player))
+        })
+        .flatten()
+    });
+    let mounted = rider.is_some();
+    let mut state = read_state(mob, ELEPHANT_CHARGE).unwrap_or_default();
+    let ridden = state.get("Ridden") == Some(&Value::Byte(1));
+    let mut elapsed = timestamp(&state, "Prepare").map(|start| now.saturating_sub(start));
+    if ridden && (!mounted || elapsed.is_none_or(|n| !(0..RIDDEN_CHARGE_END).contains(&n))) {
+        state.remove("Prepare");
+        state.remove("Ridden");
+        state.insert("Cooldown".into(), Value::Long(now.saturating_add(200)));
+        write_state(mob, ELEPHANT_CHARGE, &state);
+        elapsed = None;
+    }
+    let charging = elapsed.is_some_and(|t| t >= CHARGE_PREPARE);
+    // Ordinary melee navigation uses the release's relative speed factor.
+    // Mounted travel uses the actual released base movement attribute.
+    let speed = if charging && mounted {
+        f64::from(0.65_f32)
+    } else {
+        f64::from(0.35_f32)
+    };
+    if lifecycle.attribute_base(mob, "minecraft:movement_speed") != Some(speed) {
+        health.set_attribute(mob, "minecraft:movement_speed", speed);
+    }
+    mob.set_step_height(if charging { 2. } else { 1.1 });
+    let scale = if tusked(mob) { 1.1 } else { 1. };
+    if mounted && let Some(body) = mob.body() {
+        let wave = elapsed
+            .filter(|t| (0..25).contains(t))
+            .map_or(0., |t| (std::f64::consts::PI * t as f64 / 25.).sin() * 0.2);
+        mobs.set_seat_offset(
+            mob,
+            0,
+            [0., body.max[1] - body.min[1] - 0.05, (0.5 + wave) * scale],
+        );
+    }
+    if charging && let Some(body) = mob.body() {
+        for id in api.entities_in(
+            world,
+            body.min.map(|v| v - 1.),
+            body.max.map(|v| v + 1.),
+            mob.id(),
+        ) {
+            let hit = api
+                .with_entity(world, id, |other| {
+                    mobs.health(other).is_some_and(|(hp, _)| hp > 0.)
+                        && !passengers.contains(&id)
+                        && if owner(mob).is_some() {
+                            !mobs.allied(mob, other)
+                        } else {
+                            mobs.kind(other) != Some(KIND)
+                        }
+                })
+                .unwrap_or(false);
+            if hit {
+                let damage = 8. + super::random(1_000_000) as f32 / 125_000.;
+                ai.attack(world, mob, id, damage);
+                grounded_launch(world, mob, id, true);
+            }
+        }
+    }
+    let Some(Some((target, _))) = rider else {
+        return;
+    };
+    let distance = api
+        .with_entity(world, target, |other| {
+            if mobs.allied(mob, other) || mobs.health(other).is_none_or(|(hp, _)| hp <= 0.) {
+                return None;
+            }
+            let at = other.view()?.position;
+            Some(
+                view.position
+                    .into_iter()
+                    .zip(at)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    .sqrt(),
+            )
+        })
+        .flatten();
+    let Some(distance) = distance else { return };
+    let base_damage = lifecycle
+        .attribute_base(mob, "minecraft:attack_damage")
+        .unwrap_or(10.) as f32;
+    if charging && super::pack3::charge_hit(distance) {
+        super::pack3::launch_target(world, mob, target, 1., 0.7);
+        ai.attack(world, mob, target, base_damage * 2.4);
+        grounded_launch(world, mob, target, true);
+        state.remove("Prepare");
+        state.remove("Ridden");
+        state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
+        write_state(mob, ELEPHANT_CHARGE, &state);
+        return;
+    }
+    let mut attack = read_state(mob, ELEPHANT_ATTACK).unwrap_or_default();
+    if let Some(start) = timestamp(&attack, "Start")
+        && (0..25).contains(&now.saturating_sub(start))
+    {
+        if now.saturating_sub(start) == 15 && distance < 8.5 {
+            super::pack3::launch_target(world, mob, target, 1., 0.3);
+            grounded_launch(world, mob, target, false);
+            ai.attack(world, mob, target, base_damage);
+        }
+    } else if charging && distance < 10. {
+        attack.insert("Start".into(), Value::Long(now));
+        attack.insert("Fling".into(), Value::Byte(1));
+        write_state(mob, ELEPHANT_ATTACK, &attack);
+    }
+}
 
 pub fn mount(click: &UseMob<'_>, item: &str) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(lifecycle)) = (
@@ -54,7 +292,17 @@ pub(super) fn ridden_input(keys: i32) -> [f64; 3] {
 }
 
 pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
-    rider_movement(world, mob, super::pack3::owner(mob)?, false)
+    let input = rider_movement(world, mob, owner(mob)?, true)?;
+    if let Some(elapsed) = world
+        .game_time()
+        .and_then(|now| mounted_charge_elapsed(mob, now))
+    {
+        mob.set_step_height(if elapsed >= CHARGE_PREPARE { 2. } else { 1.1 });
+        if elapsed < 10 {
+            return Some([0.; 3]);
+        }
+    }
+    Some(input)
 }
 
 pub(super) fn rider_movement(
@@ -107,6 +355,13 @@ pub(super) fn rider_movement(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rider_charge_ends_after_released_double_increment_timer() {
+        assert_eq!(charge_elapsed(100, 99), None);
+        assert_eq!(charge_elapsed(100, 120), Some(CHARGE_PREPARE));
+        assert_eq!(charge_elapsed(100, 170), Some(70));
+        assert_eq!(charge_elapsed(100, 171), None);
+    }
     #[test]
     fn rider_input_matches_source_forward_reverse_and_strafe() {
         assert_eq!(ridden_input(mobs::PLAYER_INPUT_LEFT), [0.; 3]);

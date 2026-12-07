@@ -303,6 +303,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     generation_seed,
     surface_map_colors,
     replace_for_entity,
+    snowing_at,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -2058,6 +2059,18 @@ unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
         return -1;
     }
     i32::from(world.is_raining_at(&position))
+}
+
+unsafe extern "C" fn snowing_at(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let position = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&position).is_none() {
+        return -1;
+    }
+    i32::from(world.has_precipitation_at(&position) && !world.is_raining_at(&position))
 }
 
 unsafe extern "C" fn noise_column_top(

@@ -3677,7 +3677,8 @@ impl Mobs {
         }
     }
 
-    /// Synchronize the owner and sitting state of a registered tamable carrier.
+    /// Synchronize the owner and sitting state of a registered mob. Hosts with
+    /// logical pet support also accept non-tamable vanilla carriers.
     pub fn update_native_pet(self, entity: Entity<'_>, owner: [u8; 16], sitting: bool) -> bool {
         let Some(api) = self
             .0

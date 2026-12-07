@@ -639,7 +639,9 @@ mod tests {
         ];
         for (id, definition, weight, level, anvil, min, max) in definitions {
             let def: serde_json::Value = serde_json::from_str(definition).unwrap();
-            assert_eq!(def["supported_items"], ITEM);
+            // Network registry definitions must not reference a server-only item holder
+            // directly. The item tag still resolves to the logical board on the server.
+            assert_eq!(def["supported_items"], "#alexsmobs:straddleboards");
             assert_eq!(def["slots"], serde_json::json!(["mainhand"]));
             assert_eq!(def["weight"], weight);
             assert_eq!(def["max_level"], level);
@@ -664,6 +666,11 @@ mod tests {
                 );
             }
         }
+        let boards: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/tags/item/straddleboards.json"
+        ))
+        .unwrap();
+        assert_eq!(boards["values"], serde_json::json!([ITEM]));
     }
 
     #[test]
