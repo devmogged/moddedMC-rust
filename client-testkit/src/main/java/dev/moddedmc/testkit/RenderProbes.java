@@ -5,6 +5,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
 import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
 import net.minecraft.client.renderer.item.MissingItemModel;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.RandomSource;
@@ -16,6 +19,48 @@ import java.util.*;
 /** Queries the real renderer's extracted state. No companion changes or server NBT reads. */
 final class RenderProbes {
     private RenderProbes() {}
+
+    private static Object field(Class<?> type, Object owner, String name) throws ReflectiveOperationException {
+        var field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    /** Inspect the extracted model's actual foil materials, not the item's requested rune. */
+    static Set<String> glintTextures(ItemStackRenderState state) throws ReflectiveOperationException {
+        var textures = new TreeSet<String>();
+        var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
+        int active = (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
+        for (int i = 0; i < active; i++) {
+            var layer = layers[i];
+            var foil = (ItemStackRenderState.FoilType) field(ItemStackRenderState.LayerRenderState.class, layer, "foilType");
+            if (foil == ItemStackRenderState.FoilType.NONE) continue;
+            var quads = (ItemQuads) field(ItemStackRenderState.LayerRenderState.class, layer, "quads");
+            for (var quad : quads.all()) {
+                var info = quad.materialInfo();
+                RenderType type = foil == ItemStackRenderState.FoilType.SPECIAL
+                        ? info.itemGlintSpecialRenderType() : info.itemGlintRenderType();
+                if (type == null) continue;
+                var setup = field(RenderType.class, type, "state");
+                var bindings = (Map<?, ?>) field(setup.getClass(), setup, "textures");
+                var binding = bindings.get("GlintSampler");
+                if (binding != null) textures.add(field(binding.getClass(), binding, "location").toString());
+            }
+        }
+        return textures;
+    }
+
+    static Set<String> displayGlints(Minecraft mc, BlockPos pos, String model) throws ReflectiveOperationException {
+        var textures = new TreeSet<String>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            var item = display.itemRenderState();
+            if (item == null || !model.equals(String.valueOf(item.itemStack().get(DataComponents.ITEM_MODEL)))) continue;
+            if (mc.getEntityRenderDispatcher().extractEntity(entity, 1f) instanceof ItemDisplayEntityRenderState state)
+                textures.addAll(glintTextures(state.item));
+        }
+        return textures;
+    }
 
     static Entity entity(Minecraft mc, String uuid, Integer id) {
         if (id != null) return mc.level.getEntity(id);

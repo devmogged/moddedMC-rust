@@ -1261,3 +1261,106 @@ error assertion passed. Player saving is explicitly enabled in the fixture.
 Extended and strong potion naming/tooltip parity, actual splash/cloud
 application, effect advancement modifications and crab entity acquisition
 remain follow-ups.
+
+## Optional Oddities hide catalogue
+
+The Java release gates Oddities behind the separate `quarkoddities` add-on.
+The native port recognizes that packaged mod ID, or an explicit opt-in via
+`config/quark/oddities.json` containing `{"enabled":true}`. Without either,
+the optional hide content and its data are excluded. The backpack module's
+`config/quark/backpack.json` accepts `enabled` and `enableRavagerHide`, both
+defaulting to true within enabled Oddities.
+
+The source registers rare ravager hide and bonded ravager hide, with the
+release's nine-to-one compression and reverse recipes, block loot, material
+and fire properties. Natural ravager drops use additive entity-context pools
+and the release's Fortune calculation (not Looting), with configurable
+`baseRavagerHideDrop` (default 1) and `extraChancePerLooting` (default 0.5).
+The native pool limit bounds the total at 4096 items. Backpacks and the other
+Oddities mechanics remain unfinished. The catalogue, acquisition and disabled
+server scenarios passed on the integrated pack; Java 26.3 passed 26/26 steps
+and rendered the released bonded-hide block and rare held item before and
+after restart.
+
+## Tiny Potato
+
+Oddities opt-in and the release Botania overlap rule gate this block.
+`config/quark/tiny-potato.json` supports `enabled` and
+`neverUseHeartOfDiamond`; the Stonelings module selects the heart recipe
+unless the latter option is true. The block stores six independent
+single-item face slots, uses the player/block transaction interface for
+exchanges and inventory overflow, and preserves item components across
+placement, replacement and restart. Comparator output follows the
+release's six-slot container. Petting emits hearts and awards the pat
+advancement via the native manual-award interface; named sounds and
+child messages follow the reference.
+
+Automation follows Zeta's all-slots, all-faces container semantics:
+insertion chooses the first empty slot, and extraction checks the exact
+stored item. Native hoppers and droppers use the mixed durable transfer
+interface; hopper minecarts use the native output planner. The shared
+input dispatcher preserves the chute's existing insertion path.
+The automation scenario is `quark-tiny-potato-automation.txt`.
+
+The body uses an invisible, waterloggable carrier with the
+release's exact logical shape and 65 named display models from the local
+jar. Unknown names use a client-local Halloween/default/angry fallback;
+the release's two-bounce 20-tick pat/random jump drives body and attached
+item transforms together. Standard enchantment glint and release face
+offsets are projected via transient displays; they are refreshed on
+load, external NBT changes, placement and committed inventory changes.
+Named and angry items use the release models in the companion. Named
+placed potatoes carry a transient crosshair-only label, including the
+Pahimar and Soaryn subtitles. The colored rune projection selects all 18
+released glint textures through the 26.3 item material pipeline, with
+separate colors for simultaneous held and placed potatoes. The item
+migrates legacy anger markers without losing unrelated data,
+selects the released angry item translation and persists the 17-step
+name easter egg in player inventory slots using exact slot comparison.
+The inventory scenario is `quark-tiny-potato-item.txt`. The same normalization
+now runs on native block-item ground ticks (#2472), with passing assertions
+for angry and calm stacks, count, unrelated data and an unrelated item.
+
+Validation on server source `24e79ba4dc` and engine `39f68902d` (identical
+tree to merged engine `14b5044f2`): Quark 36/36 unit tests, strict Clippy,
+and all eight Oddities survival scenarios passed. These cover opt-in,
+hide acquisition, both potato recipes, survival attachment exchange and
+restart, name/anger normalization, and journaled hopper insertion and
+extraction including disabled hoppers, vanilla regression and exact
+component conservation. Client source `b75d6de624` passed 95/95 Tiny Potato
+steps and 26/26 hide steps. Inspected captures show the targeted name,
+invisible Soaryn body and its subtitle, no off-target label, separately
+colored held and placed glints, saved diamond attachment, heart and child
+action-bar message. The tooltip reads `Angry Potato` and render diagnostics
+are empty. The full reports and artifact hashes are recorded on #2092.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Quark MMC | `39DF979D907A0283813D297C8B4A7753B5B3A995E1F225AC090B535A1B2EB887` |
+| Server | `52B1FA06EED04A2198B41BABF464C5D359C63101FE0A603B0F57F042739A0A3D` |
+| Automation log | `724EC4D913E0EC91A83ACCAC8E6A854BF9E23EDEA888B04EC0D467F2FB6765DE` |
+| Tiny Potato client report | `59EAAB30A80CE0619AB766ED07063E5408D9CD6006FBB451BFC273650D6593F2` |
+| Hide client report | `AA5E0B640817E1EDA7D672ECCE6BAB397A295FA489A7FDC4958C0C6E0F644876` |
+
+Three additional survival scenarios passed against the same hashed server
+and MMC: `quark-tiny-potato-dropper-comparator.txt` verifies waterlogged
+placement and restart, exact comparator outputs 0/3/5, and two marked-item
+dropper transfers; `quark-tiny-potato-minecart-journal.txt` forces crashes
+before and after transfer commit and twice before retirement, recovering one
+marked diamond without duplication; `quark-tiny-potato-overflow.txt` verifies
+the displaced marked diamond drops exactly once when all 36 inventory slots
+are occupied and persists alongside both emeralds and 2240 cobblestone.
+
+| Additional scenario log | SHA-256 |
+| --- | --- |
+| Dropper/comparator | `461B0AE85C3FDF8846855BC66586AF220455B9E9591833D8AF80C83910FDE8A0` |
+| Minecart journal | `2DFA020894FEDA8C08D3A7407458395E0D4531115C287657B2BCCEFE1EA1D2A2` |
+| Overflow | `53C755D517FD1DC901D6295A9CB5595E94F304920908F5E767F3BD7F919385C6` |
+
+The isolated Java 26.3 `tiny-potato-sounds.txt` scenario passed all 33 steps,
+including observed playback of the three release named sounds, one occurrence
+each, and no render errors. Report SHA-256:
+`54ACB0888CBDEE3B73D601A1FA74B9F2C4AD1A7025482EA283381868C0129C33`.
+
+Contributor-only hat eligibility (#2474) remains open. Other Oddities modules
+and compatibility remain tracked in #2092.

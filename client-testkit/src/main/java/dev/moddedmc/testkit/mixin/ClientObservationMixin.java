@@ -5,6 +5,7 @@ import dev.moddedmc.testkit.EntityPresentationProbe;
 import dev.moddedmc.testkit.DisplayMeshProbe;
 import dev.moddedmc.testkit.PrivateMeshProbe;
 import dev.moddedmc.testkit.SpatialProbes;
+import dev.moddedmc.testkit.WorldTextProbe;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,6 +29,7 @@ abstract class ClientObservationMixin {
             EntityPresentationProbe.frameCompleted(renderLevel);
             DisplayMeshProbe.frameCompleted(renderLevel);
             PrivateMeshProbe.frameCompleted(renderLevel);
+            WorldTextProbe.frameCompleted(renderLevel);
         }
     }
 }

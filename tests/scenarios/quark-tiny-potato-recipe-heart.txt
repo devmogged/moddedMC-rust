@@ -1,0 +1,57 @@
+# Default Stonelings: the diamond heart is required.
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 minecraft:crafting_table
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+cmd item replace entity tester hotbar.1 with minecraft:potato
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 No items were found && clear tester quark:tiny_potato 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:potato 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:diamond_heart
+cmd item replace entity tester hotbar.1 with minecraft:potato
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester quark:tiny_potato 0
+await-cmd 5 No items were found && clear tester quark:diamond_heart 0
+await-cmd 5 No items were found && clear tester minecraft:potato 0
+reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
+bot quit
+stop

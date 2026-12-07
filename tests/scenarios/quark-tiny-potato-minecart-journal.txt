@@ -1,0 +1,41 @@
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+# Exact one-item extraction by a hopper minecart across both commit crash boundaries.
+mods target/mods/quark.mmc
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 minecraft:rail
+cmd setblock 132 151 132 quark:tiny_potato[facing=north,waterlogged=false]
+cmd data merge block 132 151 132 {Items:[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PotatoCart:42}}}]}
+await 10 Modified block data
+cmd summon minecraft:hopper_minecart 132.5 150.0625 132.5 {Tags:["potato_cart"],NoGravity:1b,Enabled:0b}
+await-cmd 10 following entity data: 0b$ && data get entity @e[type=minecraft:hopper_minecart,tag=potato_cart,limit=1] Enabled
+cmd save-all flush
+await 60 Saved the game
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 151 132
+cmd data merge entity @e[type=minecraft:hopper_minecart,tag=potato_cart,limit=1] {Enabled:1b}
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 128 128
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 151 132
+await-cmd 10 following block data: \[\]$ && data get block 132 151 132 Items
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:hopper_minecart,tag=potato_cart,limit=1] Items[0].count
+await-cmd 10 following entity data: 42$ && data get entity @e[type=minecraft:hopper_minecart,tag=potato_cart,limit=1] Items[0].components."minecraft:custom_data".PotatoCart
+await-cmd 10 ^Found no elements matching Items\[1\]$ && data get entity @e[type=minecraft:hopper_minecart,tag=potato_cart,limit=1] Items[1]
+stop

@@ -8,7 +8,7 @@ use pumpkin_core::{
 };
 use pumpkin_data::{
     Block, BlockStateId, attributes::Attributes, damage::DamageType, entity::EntityType,
-    item::Item, item_stack::ItemStack,
+    item::Item, item_stack::ItemStack, tag::Taggable,
 };
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
@@ -32,6 +32,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     first_stack,
     register_result_transform: result_transform::register,
     roll_with_luck,
+    register_entity_pools,
 };
 
 fn valid_loot_key(key: &str) -> bool {
@@ -364,6 +365,7 @@ unsafe extern "C" fn roll_with_luck(
 pub enum PoolCallback {
     Legacy(abi::LootPoolsFn),
     Context(abi::LootContextPoolsFn),
+    Entity(abi::LootEntityPoolsFn),
 }
 
 static POOLS: std::sync::Mutex<Vec<PoolCallback>> = std::sync::Mutex::new(Vec::new());
@@ -467,6 +469,16 @@ unsafe extern "C" fn register_context_pools(
     abi::code::OK
 }
 
+unsafe extern "C" fn register_entity_pools(reg: abi::Reg, callback: abi::LootEntityPoolsFn) -> i32 {
+    // SAFETY: registration passes the current live staging handle.
+    let stage = unsafe { crate::native::staging(reg) };
+    if stage.loot_pools.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    stage.loot_pools = Some(PoolCallback::Entity(callback));
+    abi::code::OK
+}
+
 pub fn register(callback: Option<PoolCallback>) {
     let Some(callback) = callback else { return };
     let mut callbacks = crate::lock(&POOLS);
@@ -516,6 +528,57 @@ fn pools(
                         tool.get_enchantment_level(&pumpkin_data::Enchantment::FORTUNE)
                     }),
                     luck: params.luck,
+                };
+                // SAFETY: the context, borrowed data and sink are live for this callback.
+                unsafe { callback(Str::from(key), &raw const context, sink) };
+            }
+            PoolCallback::Entity(callback) => {
+                let Some(entity) = params.this_entity.filter(|_| params.damage_type.is_some())
+                else {
+                    continue;
+                };
+                let entity_type: std::borrow::Cow<'_, str> = crate::mobs::registered_kind(entity)
+                    .map_or_else(
+                        || {
+                            format!(
+                                "minecraft:{}",
+                                entity.get_entity().entity_type.registry_key()
+                            )
+                            .into()
+                        },
+                        std::borrow::Cow::Borrowed,
+                    );
+                // Projectiles retain their launch weapon; the attacker's current hand
+                // is not authoritative for a delayed hit.
+                let projectile_weapon = params.direct_killer_entity.and_then(|direct| {
+                    use pumpkin_core::entity::projectile::{
+                        arrow::ArrowEntity, trident::TridentEntity,
+                    };
+                    direct.cast_any().downcast_ref::<ArrowEntity>().map_or_else(
+                        || {
+                            direct
+                                .cast_any()
+                                .downcast_ref::<TridentEntity>()
+                                .map(|trident| crate::read(&trident.item_stack).clone())
+                        },
+                        ArrowEntity::get_weapon_item,
+                    )
+                });
+                let weapon = projectile_weapon
+                    .as_ref()
+                    .or(params.direct_attacker_weapon.as_ref())
+                    .filter(|stack| !stack.is_empty());
+                let bytes = weapon
+                    .and_then(ItemStack::to_nbt)
+                    .map(|nbt| Nbt::from(nbt).write_canonical())
+                    .filter(|bytes| bytes.len() <= abi::MAX_STACK_BYTES)
+                    .unwrap_or_default();
+                let context = abi::LootEntityContext {
+                    entity_type: Str::from(entity_type.as_ref()),
+                    weapon_nbt: Str::new(&bytes),
+                    fortune: weapon.map_or(0, |stack| {
+                        stack.get_enchantment_level(&pumpkin_data::Enchantment::FORTUNE)
+                    }),
                 };
                 // SAFETY: the context, borrowed data and sink are live for this callback.
                 unsafe { callback(Str::from(key), &raw const context, sink) };

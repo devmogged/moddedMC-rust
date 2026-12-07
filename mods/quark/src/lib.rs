@@ -40,6 +40,7 @@ mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod mob_catalogue;
+mod oddities;
 mod paper_decor;
 mod pistons_move_tile_entities;
 mod potted_plants;
@@ -433,6 +434,8 @@ impl Mod for Quark {
         gravisand::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
+        oddities::require()?;
+        oddities::tiny_potato::require(content)?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -483,6 +486,8 @@ impl Mod for Quark {
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
+        oddities::register(content, physics, registry)?;
+        oddities::tiny_potato::register(content, physics, registry)?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -491,6 +496,7 @@ impl Mod for Quark {
         cut_vine::register(content, physics, registry)?;
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
+        oddities::tiny_potato::register_item_input(registry)?;
         automation_catalogue::register(content, physics, registry)?;
         ender_watcher::register(content, registry)?;
         gravisand::register(content, registry)?;
@@ -524,10 +530,16 @@ impl Mod for Quark {
         celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
-        content.on_tick(registry, |world, tick, events| {
+        let tick: content::Tick = |world, tick, events| {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
-        })?;
+            oddities::tiny_potato::tick(world, tick, events);
+        };
+        if oddities::tiny_potato::active() {
+            content.on_tick_with_external_nbt(registry, tick)?;
+        } else {
+            content.on_tick(registry, tick)?;
+        }
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
         glass_shards::register(
@@ -776,6 +788,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| iron_rod::place(&placement))
         .or_else(|| redstone_randomizer::place(&placement))
         .or_else(|| variant_furnaces::place(&placement))
+        .or_else(|| oddities::tiny_potato::place(&placement))
     {
         return Some(state);
     }

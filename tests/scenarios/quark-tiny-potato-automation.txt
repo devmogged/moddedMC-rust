@@ -1,0 +1,64 @@
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+# All sides share six slots; one item per slot, no overwrite when full.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 148 128 137 148 137 minecraft:stone
+cmd fill 128 149 128 137 155 137 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 149 129.5
+await 10 \[bot\] teleported to .*132\.5.*129\.5
+cmd setblock 132 150 132 quark:tiny_potato[facing=north,waterlogged=false]
+cmd setblock 132 151 132 minecraft:hopper[facing=down]
+cmd item replace block 132 151 132 container.0 with minecraft:diamond 7
+await-cmd 15 ^132, 151, 132 has the following block data: 1$ && data get block 132 151 132 Items[0].count
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:0b}].id
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:1b}].id
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:2b}].id
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:3b}].id
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:4b}].id
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:5b}].id
+await-cmd 10 ^132, 150, 132 has the following block data: 1$ && data get block 132 150 132 Items[{Slot:0b}].count
+await-cmd 10 ^132, 150, 132 has the following block data: 1$ && data get block 132 150 132 Items[{Slot:5b}].count
+# Ordinary vanilla hopper transfers still run in the parallel block-entity phase.
+cmd setblock 136 149 132 minecraft:chest
+cmd setblock 136 150 132 minecraft:hopper[facing=down]
+cmd item replace block 136 150 132 container.0 with minecraft:copper_ingot 3
+await-cmd 15 ^136, 149, 132 has the following block data: 3$ && data get block 136 149 132 Items[0].count
+await-cmd 10 ^136, 150, 132 has the following block data: \[\]$ && data get block 136 150 132 Items
+cmd setblock 131 151 132 minecraft:redstone_block
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 149 129.5
+await 10 \[bot\] teleported to .*132\.5.*129\.5
+await-cmd 10 ^132, 151, 132 has the following block data: 1$ && data get block 132 151 132 Items[0].count
+await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:5b}].id
+cmd setblock 132 149 132 minecraft:hopper[facing=down]
+await-cmd 15 ^132, 149, 132 has the following block data: 6$ && data get block 132 149 132 Items[0].count
+await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 ^132, 151, 132 has the following block data: 1$ && data get block 132 151 132 Items[0].count
+cmd setblock 131 151 132 minecraft:air
+await-cmd 15 ^132, 149, 132 has the following block data: 7$ && data get block 132 149 132 Items[0].count
+await-cmd 10 "minecraft:diamond" && data get block 132 149 132 Items[0].id
+await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 block data: \[\]$ && data get block 132 151 132 Items
+# A component-bearing stack must transfer unchanged, without merging into the seven plain diamonds.
+cmd item replace block 132 151 132 container.0 with minecraft:diamond[minecraft:custom_data={Marker:42}] 2
+await-cmd 15 ^132, 149, 132 has the following block data: 2$ && data get block 132 149 132 Items[{Slot:1b}].count
+await-cmd 10 "minecraft:diamond" && data get block 132 149 132 Items[{Slot:1b}].id
+await-cmd 10 ^132, 149, 132 has the following block data: 42$ && data get block 132 149 132 Items[{Slot:1b}].components."minecraft:custom_data".Marker
+await-cmd 10 ^132, 149, 132 has the following block data: 7$ && data get block 132 149 132 Items[{Slot:0b}].count
+await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 block data: \[\]$ && data get block 132 151 132 Items
+reject (?i)panic|panicked|carrier slots exhausted
+bot quit
+stop

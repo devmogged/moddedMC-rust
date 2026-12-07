@@ -2273,6 +2273,7 @@ pub struct Registration {
     potted_plant: bool,
     stripped_to: Option<String>,
     item_components: Option<DefaultComponents>,
+    item_tick: Option<(f64, abi::GroundItemTickFn)>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
@@ -3197,6 +3198,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         potted_plant: false,
         stripped_to: None,
         item_components: None,
+        item_tick: None,
         states: registered,
         material: None,
         placement: def.on_place,
@@ -4562,7 +4564,7 @@ fn set_block_item_alias(
     if block.item_alias.is_some() {
         return code::DUPLICATE_ID;
     }
-    if block.item_components.is_some() {
+    if block.item_components.is_some() || block.item_tick.is_some() {
         return code::INVALID_DEFINITION;
     }
     if flower_pot {
@@ -5056,17 +5058,25 @@ pub unsafe extern "C" fn on_item_tick(
     }
     // SAFETY: the registrar and ID are borrowed for this registration.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    let Some(definition) = staging
+    let hook = if let Some(definition) = staging
         .content_items
         .iter_mut()
         .find(|entry| entry.id == item)
-    else {
+    {
+        &mut definition.item_tick
+    } else if let Some(definition) = staging
+        .content
+        .iter_mut()
+        .find(|entry| entry.id == item && entry.item_alias.is_none())
+    {
+        &mut definition.item_tick
+    } else {
         return code::INVALID_DEFINITION;
     };
-    if definition.item_tick.is_some() {
+    if hook.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.item_tick = Some((max_y_exclusive, callback));
+    *hook = Some((max_y_exclusive, callback));
     code::OK
 }
 
@@ -7069,10 +7079,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter()
         .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
         .collect();
-    let item_ticks: Vec<_> = items
-        .iter_mut()
-        .filter_map(|(_, item)| item.item_tick.take().map(|hook| (item.id.clone(), hook)))
-        .collect();
+    let item_ticks: Vec<_> =
+        items
+            .iter_mut()
+            .filter_map(|(_, item)| item.item_tick.take().map(|hook| (item.id.clone(), hook)))
+            .chain(blocks.iter_mut().filter_map(|(_, block)| {
+                block.item_tick.take().map(|hook| (block.id.clone(), hook))
+            }))
+            .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -13920,6 +13934,7 @@ mod tests {
             potted_plant: false,
             stripped_to: None,
             item_components: None,
+            item_tick: None,
             states: template
                 .states
                 .iter()
@@ -14345,6 +14360,7 @@ mod tests {
             potted_plant: false,
             stripped_to: None,
             item_components: None,
+            item_tick: None,
             states: vec![state],
             material: None,
             falling: false,
