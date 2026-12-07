@@ -269,7 +269,10 @@ profile or entry setting on exit. Reduced debug information blocks this option.
 `hide_hud` temporarily suppresses the HUD and first-person hand, retaining
 intentional menu screens. Isolated test clients disable toasts, tutorial,
 onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
-FOV. Reference adapter capability support must be verified separately.
+FOV. For scenarios that intentionally capture notifications, set
+`MODDEDMC_TESTKIT_SHOW_TOASTS=1` in the native testkit launch environment.
+Other runs keep the default toast suppression. Reference adapter capability
+support must be verified separately.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately; unavailable metrics are null, not zero.

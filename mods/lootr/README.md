@@ -899,12 +899,14 @@ The Lootr and SDK tests and the companion suite passed.
   exact map-decoration locks therefore deny rather than claim a match.
   Complete Java registry/codec equivalence for unsupported components
   and dynamic holders is not established.
-- The 99 Lootr unit tests passed with the original-assets feature. The
+- The 99 Lootr unit tests passed with the original-assets feature, and the
+  168 SDK unit tests passed. The
   live lock, concurrent team-viewer, independent team-provider, and
   custom-trapped chest/barrel scenarios passed. Pot projectile settlement
   and unknown-table repair passed; the original two-sherd stack survives
   normalization and restart without permitting repeat drops for one owner.
-  Logs are in `run/lootr-r4/`.
+  Logs are in `run/lootr-r4/`. The rebuilt host and package also passed
+  the live lock scenario in `run/lootr-r5-lock/`.
 - `scripts/test-lootr-simulated-break.ps1 -Package <lootr.mmc>` runs the
   actual native package in two isolated host test processes. With
   `break_mode=never`, a protected chest is preserved when
@@ -925,6 +927,13 @@ The Lootr and SDK tests and the companion suite passed.
   to the hotbar. Reopening showed an empty claim and cursor. The server
   item-count check and client inventory assertions both passed. Report
   and captures are under `target/client-runs-lootr-cursor/`.
+- `tests/client/lootr-release-art-extras.txt` passed with
+  `MODDEDMC_TESTKIT_SHOW_TOASTS=1`. The inspected captures show the
+  release refresh toast with its 15-second countdown, the claimed
+  archaeology texture, and the dropped wooden sword after brushing.
+  The test also checks that the item preview disappears and that no
+  rendering errors occur. Report and captures are under
+  `target/client-runs-lootr-art-extras-2/`.
 
 Remaining evidence limits: the historical v1 producer did not write a
 saved-data archive and its original package is not present in this
@@ -933,8 +942,8 @@ global saved-data limits still constrain large-world persistence.
 The release JAR lacks the trophy model's two referenced textures.
 Native minecart and item-frame claim behavior is tested, but the original
 entity-specific claim renderers and inventory-wide vanilla-texture setting
-are not verified as release-identical. Toast and fully claimed archaeology
-art require their own real-client visual acceptance.
+are not verified as release-identical. The decay-specific toast has not
+been captured separately.
 
 #### Authorized release-art packaging
 

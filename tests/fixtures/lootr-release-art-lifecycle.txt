@@ -1,0 +1,3 @@
+refresh_all=true
+refresh_value=300
+refresh_perform_while_ticking=false
