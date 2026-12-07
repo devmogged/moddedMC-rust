@@ -12,7 +12,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World},
     effects::{self, ParticleOption},
     entities::Entity,
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
     stacks,
 };
@@ -273,6 +273,39 @@ fn is_headstock(content: Content, state: u32) -> bool {
     content
         .describe_state(state)
         .is_some_and(|state| state.starts_with("railways:copycat_headstock["))
+}
+
+pub(super) fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
+    if content::require().is_ok_and(|content| is_headstock(content, context.state)) {
+        if context.creative {
+            super::suppress_drop(context.world, context.position);
+        } else {
+            super::suppressed(context.world, context.position);
+        }
+    }
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    let Ok(content) = content::require() else {
+        return;
+    };
+    if event.reason != content::STATE_CHANGED
+        || !is_headstock(content, event.previous)
+        || is_headstock(content, event.state)
+        || super::suppressed(world, event.position)
+    {
+        return;
+    }
+    let stored = || {
+        let data: Compound = fastnbt::from_bytes(&world.entity(event.position)?).ok()?;
+        let Value::Compound(stack) = data.get(CONSUMED)? else {
+            return None;
+        };
+        fastnbt::to_bytes(stack).ok()
+    };
+    if let (Some(stack), Ok(stacks)) = (stored(), stacks::require()) {
+        stacks.spawn(world, center(event.position), [0.0, 0.125, 0.0], &stack);
+    }
 }
 
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
