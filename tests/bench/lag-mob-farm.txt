@@ -1,0 +1,37 @@
+# Mob farm lag benchmark: 4-tier dark spawning tower with magma kill chamber
+# (natural spawning at the hostile mob cap) plus 200 persistent hostile mobs in nearby chunks.
+# Compatible with both Vanilla 26.3 and moddedMC via scripts/perf.ps1.
+datapack tests/bench/fixtures/lag-mob-farm perf_mobs
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs true
+cmd gamerule minecraft:max_entity_cramming 0
+cmd gamerule minecraft:advance_time false
+cmd time set 18000
+cmd weather clear 100000
+cmd forceload add 4080 4080 4112 4144
+await-cmd 120 Test passed && execute if loaded 4080 200 4080 if loaded 4112 200 4080 if loaded 4080 200 4144 if loaded 4112 200 4144
+botstart observer
+await 120 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 4096.5 218 4134.5 180 0
+await 60 \[bot\] teleported to .*4096\.5.*218.*4134\.5
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+wait 5
+bot expect block 4096 218 4134 minecraft:air
+await 10 \[bot\] did: expect block 4096 218 4134 minecraft:air
+cmd function perf_mobs:setup
+await 180 (Executed [0-9]+ command|perf-mob-farm-ready)
+await-cmd 10 count: 200\b && execute if entity @e[tag=perf_mob]
+wait 15
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+await-cmd 10 count: 200\b && execute if entity @e[tag=perf_mob]
+bot quit
+stop

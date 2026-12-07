@@ -45,6 +45,9 @@ client join
 client wait_resource_pack
 client camera {"pos":[-1.5,100,4.5],"yaw":180,"pitch":12}
 client wait_chunks
+tick 20
+client assert_item_displays {"pos":[-1,100,0],"model":"minecraft:diamond","count":1,"min_sky_light":14}
+client wait_ticks {"ticks":5}
 client screenshot {"name":"factory-promise-before-restart","hide_hud":true}
 client disconnect
 restart
@@ -68,6 +71,8 @@ cmd data get block -1 100 0 bottom_left.LastLevel
 expect following block data: 1$
 cmd data get block -1 100 0 bottom_left.LastPromised
 expect following block data: 1$
+client assert_item_displays {"pos":[-1,100,0],"model":"minecraft:diamond","count":1,"min_sky_light":14}
+client wait_ticks {"ticks":5}
 client screenshot {"name":"factory-promise-retained","hide_hud":true}
 cmd item replace block 5 100 -5 container.0 with minecraft:diamond 2
 tick 80
@@ -75,6 +80,7 @@ cmd data get block -1 100 0 bottom_left.LastPromised
 expect following block data: 0$
 cmd data get block -1 100 0 bottom_left.Satisfied
 expect following block data: 1b$
+client wait_ticks {"ticks":5}
 client screenshot {"name":"factory-promise-observed-arrival","hide_hud":true}
 client assert_no_render_errors
 stop
