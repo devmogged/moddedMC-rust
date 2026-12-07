@@ -65,7 +65,7 @@ pub(super) fn return_held(
     if let Some(recipient) = recipient {
         claims.entry(id).or_insert(Claim::Player(recipient));
     } else if let Some(view) = operator.view() {
-        let drop = mobs.boolean_gamerule(world, "minecraft:do_mob_loot") == Some(true);
+        let drop = mobs.boolean_gamerule(world, "minecraft:mob_drops") == Some(true);
         claims.insert(
             id,
             Claim::Death {
@@ -120,20 +120,18 @@ fn settle_one(
             .give_archive(world, player, &stack, key, &before, &after)
             .then_some(());
     }
+    let Some(position) = drop else {
+        return (save.commit(&world, key, &after) == Some(true)).then_some(());
+    };
+    // Train ticks can update the shared record after its last disk save.
+    (save.commit(&world, key, &before) == Some(true)).then_some(())?;
     let archive = ArchiveEdit {
         key,
         expected: Some(&before),
         replacement: &after,
     };
-    let stacks = [stack.as_slice()];
     block_output::require_archive_drops()
         .ok()?
-        .spawn(
-            world,
-            drop.unwrap_or([0.0; 3]),
-            if drop.is_some() { &stacks } else { &[] },
-            archive,
-            None,
-        )
+        .spawn(world, position, &[&stack], archive, None)
         .then_some(())
 }
