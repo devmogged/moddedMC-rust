@@ -203,7 +203,7 @@ pub(super) fn extend(args: &mut UseBlock<'_>, ids: &States) -> BlockUseResult {
         return if args.sneaking {
             reel(args, ids).unwrap_or(BlockUseResult::Pass)
         } else {
-            BlockUseResult::Pass
+            ring_bell(args, ids)
         };
     }
     #[derive(Deserialize)]
@@ -265,6 +265,41 @@ pub(super) fn extend(args: &mut UseBlock<'_>, ids: &States) -> BlockUseResult {
         }
         return BlockUseResult::Success;
     }
+}
+
+fn ring_bell(args: &UseBlock<'_>, ids: &States) -> BlockUseResult {
+    for dy in 1..=24 {
+        let pos = offset(args.position, 0, dy, 0);
+        let Some(state) = at(args.world, pos) else {
+            break;
+        };
+        if ids.rope.contains(&Some(state)) {
+            continue;
+        }
+        let Some(name) = super::super::CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state))
+        else {
+            break;
+        };
+        let Some(properties) = name.strip_prefix("minecraft:bell[") else {
+            break;
+        };
+        let direction = properties
+            .trim_end_matches(']')
+            .split(',')
+            .find_map(|property| property.strip_prefix("facing="));
+        let clockwise = match direction {
+            Some("north") => 5,
+            Some("east") => 3,
+            Some("south") => 4,
+            Some("west") => 2,
+            _ => return BlockUseResult::Pass,
+        };
+        args.world.ring_bell(pos, state, clockwise);
+        return BlockUseResult::Success;
+    }
+    BlockUseResult::Pass
 }
 
 fn reel(args: &UseBlock<'_>, ids: &States) -> Option<BlockUseResult> {

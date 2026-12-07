@@ -2505,6 +2505,8 @@ pub struct BlockWorldV1 {
     pub replace_for_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
     /// Native snow exposure at a loaded cell. -1 unavailable, 0 dry/rain, 1 snow.
     pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Ring an exact loaded native bell in a horizontal direction.
+    pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -2644,7 +2646,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, snowing_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, ring_bell) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2701,6 +2703,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, surface_map_colors), 816);
         assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
         assert_eq!(offset_of!(BlockWorldV1, snowing_at), 832);
+        assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -6550,6 +6553,29 @@ pub type DispenseMobFn =
 pub struct DispenseMobsV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, DispenseMobFn) -> i32,
+}
+
+pub const DISPENSE_TARGET: &str = "moddedmc:dispense_target";
+
+/// Borrowed for a registered target block's synchronous dispenser action.
+#[repr(C)]
+pub struct DispenseTargetEvent {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub stack: Str,
+    pub transaction: *mut c_void,
+    /// Settle the exact selected native slot and target entity in one journal decision.
+    pub compare: unsafe extern "C" fn(*mut c_void, *const ContentEntityEdit, Str) -> bool,
+}
+
+pub type DispenseTargetFn = unsafe extern "C" fn(*const DispenseTargetEvent);
+
+/// Register a custom target block to intercept dispenser actions before item dispatch.
+#[repr(C)]
+pub struct DispenseTargetV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, DispenseTargetFn) -> i32,
 }
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";

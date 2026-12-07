@@ -304,6 +304,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     surface_map_colors,
     replace_for_entity,
     snowing_at,
+    ring_bell,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -2073,6 +2074,31 @@ unsafe extern "C" fn snowing_at(raw: WorldRef, pos: Pos) -> i32 {
     i32::from(world.has_precipitation_at(&position) && !world.is_raining_at(&position))
 }
 
+unsafe extern "C" fn ring_bell(raw: WorldRef, pos: Pos, expected: u32, direction: u8) -> bool {
+    use pumpkin_core::block::blocks::redstone::bell;
+    use pumpkin_data::block_properties::HorizontalFacing;
+
+    let direction = match direction {
+        2 => HorizontalFacing::North,
+        3 => HorizontalFacing::South,
+        4 => HorizontalFacing::West,
+        5 => HorizontalFacing::East,
+        _ => return false,
+    };
+    // SAFETY: the world is borrowed for this synchronous call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if !world
+        .get_block_state_id_if_loaded(&pos)
+        .is_some_and(|state| state.as_u32() == expected && state.to_block().id == Block::BELL.id)
+    {
+        return false;
+    }
+    bell::ring_bell(pos, &world, Some(direction), None)
+}
+
 unsafe extern "C" fn noise_column_top(
     raw: WorldRef,
     x: i32,
@@ -2264,6 +2290,7 @@ pub struct Registration {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
+    dispense_target: Option<abi::DispenseTargetFn>,
     random_tick: Option<abi::ContentRandomTick>,
     active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     scheduled_tick: Option<ScheduledBlockCallbacks>,
@@ -2433,6 +2460,7 @@ struct RuntimeBlock {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
+    dispense_target: Option<abi::DispenseTargetFn>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
     land: Option<abi::BlockLandFn>,
@@ -3020,6 +3048,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output_candidates: None,
         item_output_view: None,
         item_stack_access: None,
+        dispense_target: None,
         physics: None,
         sound_profile: None,
         landing_damage_multiplier: None,
@@ -4799,6 +4828,30 @@ pub unsafe extern "C" fn register_dispense_mob(
 ) -> i32 {
     // SAFETY: these are the registration's borrowed arguments.
     unsafe { register_dispenser_action(reg, item, DispenserAction::RestoreMob(callback)) }
+}
+
+pub unsafe extern "C" fn register_dispense_target(
+    reg: Reg,
+    block: Str,
+    callback: abi::DispenseTargetFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and block identifier are borrowed for registration.
+    let (staging, block) = unsafe { (native::staging(reg), block.str()) };
+    let Some(definition) = staging
+        .content
+        .iter_mut()
+        .find(|definition| definition.id == block)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.dispense_target.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.dispense_target = Some(callback);
+    code::OK
 }
 
 unsafe fn register_dispenser_action(reg: Reg, item: Str, action: DispenserAction) -> i32 {
@@ -6957,6 +7010,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
                 item_stack_access: block.item_stack_access,
+                dispense_target: block.dispense_target,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
                 land: block.land,
@@ -7665,6 +7719,10 @@ pub fn item_stack_access(
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
+}
+
+pub fn dispenser_target_callback(state: BlockStateId) -> Option<abi::DispenseTargetFn> {
+    runtime_block(state.to_block().id)?.dispense_target
 }
 
 pub fn block_owner(block: &Block) -> Option<&'static str> {
@@ -13695,6 +13753,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             item_stack_access: None,
+            dispense_target: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,
@@ -14076,6 +14135,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             item_stack_access: None,
+            dispense_target: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,

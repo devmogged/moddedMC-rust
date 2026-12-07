@@ -16,6 +16,11 @@ pub static DISPENSE_MOBS: abi::DispenseMobsV1 = abi::DispenseMobsV1 {
     register: crate::content::register_dispense_mob,
 };
 
+pub static DISPENSE_TARGET: abi::DispenseTargetV1 = abi::DispenseTargetV1 {
+    size: size_of::<abi::DispenseTargetV1>(),
+    register: crate::content::register_dispense_target,
+};
+
 pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     size: size_of::<abi::ProjectileWorldV1>(),
     register_dispense: crate::content::register_dispense,
@@ -369,6 +374,112 @@ unsafe extern "C" fn firework_payload(
         fireworks.explosions.len(),
     );
     true
+}
+
+struct TargetTransaction<'a> {
+    world: &'a World,
+    source: BlockPos,
+    source_state: u32,
+    slot: u32,
+    expected: &'a ItemStack,
+    target: BlockPos,
+    target_state: u32,
+    committed: bool,
+}
+
+unsafe extern "C" fn compare_target(
+    context: *mut std::ffi::c_void,
+    edit: *const abi::ContentEntityEdit,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the host lends the transaction and the mod lends its edit for this call.
+    let (Some(context), Some(edit)) = (
+        unsafe { context.cast::<TargetTransaction<'_>>().as_mut() },
+        unsafe { edit.as_ref() },
+    ) else {
+        return false;
+    };
+    if context.committed
+        || crate::content::block_pos(edit.position) != context.target
+        || edit.state != context.target_state
+    {
+        return false;
+    }
+    let replacement = if replacement.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = crate::stacks::read_exact_stack(replacement) {
+        stack
+    } else {
+        return false;
+    };
+    let Some(edit) = crate::menu_checkpoint::transfer::block::decode_participant(edit) else {
+        return false;
+    };
+    context.committed = crate::containers::replace_dispenser_slot(
+        context.world,
+        context.source,
+        context.source_state,
+        context.slot,
+        context.expected,
+        &replacement,
+        edit,
+    );
+    context.committed
+}
+
+pub fn dispense_target(
+    world: &Arc<World>,
+    source: &BlockPos,
+    facing: Facing,
+    slot: usize,
+    stack: &ItemStack,
+) -> bool {
+    use pumpkin_data::{Block, block_properties::DispenserLikeProperties};
+
+    let Some(source_state) = world.get_block_state_id_if_loaded(source) else {
+        return false;
+    };
+    if source_state.to_block().id != Block::DISPENSER.id
+        || DispenserLikeProperties::from_state_id(source_state).facing != facing
+    {
+        return false;
+    }
+    let target = source.offset(facing.to_block_direction().to_offset());
+    let Some(target_state) = world.get_block_state_id_if_loaded(&target) else {
+        return false;
+    };
+    let (Some(callback), Some(saved), Ok(slot)) = (
+        crate::content::dispenser_target_callback(target_state),
+        stack.to_nbt(),
+        u32::try_from(slot),
+    ) else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let mut context = TargetTransaction {
+        world,
+        source: *source,
+        source_state: source_state.as_u32(),
+        slot,
+        expected: stack,
+        target,
+        target_state: target_state.as_u32(),
+        committed: false,
+    };
+    let event = abi::DispenseTargetEvent {
+        world: Arc::as_ptr(world).cast(),
+        position: crate::native::pos(target),
+        state: context.target_state,
+        stack: Str::new(&bytes),
+        transaction: ptr::from_mut(&mut context).cast(),
+        compare: compare_target,
+    };
+    // SAFETY: event, stack and transaction are borrowed until the callback returns.
+    unsafe { callback(&event) };
+    context.committed
 }
 
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {

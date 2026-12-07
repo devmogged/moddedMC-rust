@@ -147,6 +147,7 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::CompareState)?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
+    content.require_extension(WorldExtension::RingBell)?;
     content.require_sneak_use()?;
     ropes::start()?;
     let interaction = interaction::require()?;

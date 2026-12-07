@@ -16,6 +16,7 @@ use moddedmc_api::{
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     item_input::{self, Offer, Take},
     player_transactions::{self, BlockEntityEdit, DurableBlockOverflowGive},
+    projectile_world::{self, DispenseTarget, DispenseTargetBehaviour, TargetDispense},
     resources::{self, Resources},
     services::{self, farmersdelight_board},
     stacks::{self, Displays, ItemStacks, StacksExtension},
@@ -46,6 +47,7 @@ struct Host {
     resources: Resources,
     fluids: FluidWorld,
     displays: Displays,
+    dispenser: DispenseTarget,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -169,6 +171,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         resources: resources::require()?,
         fluids: fluid_world::require()?,
         displays: stacks::require_displays()?,
+        dispenser: projectile_world::require_dispense_target()?,
     });
     Ok(())
 }
@@ -217,7 +220,11 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    content.allow_sneak_use(registry, ID)
+    content.allow_sneak_use(registry, ID)?;
+    HOST.get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .dispenser
+        .register::<BoardDispenser>(registry, ID)
 }
 
 fn states() -> Option<&'static [[u32; 2]; 4]> {
@@ -741,6 +748,38 @@ fn publish_cut(host: &Host, world: World<'_>, pos: Pos, facing: usize, cut: &Pre
         cut.volume,
         cut.pitch,
     );
+}
+
+struct BoardDispenser;
+
+impl DispenseTargetBehaviour for BoardDispenser {
+    fn dispense(action: TargetDispense<'_>) {
+        let Some(host) = HOST.get() else {
+            return;
+        };
+        let Some(facing) = facing(action.state) else {
+            return;
+        };
+        let Some(snapshot) = action.world.entity_snapshot(action.position) else {
+            return;
+        };
+        if snapshot.state != action.state {
+            return;
+        }
+        let Some(board) = Board::load(&snapshot.nbt) else {
+            return;
+        };
+        let Ok(cut) = prepare_cut(host, &board, action.stack, false) else {
+            return;
+        };
+        let Some(data) = cut.next.encode(&snapshot) else {
+            return;
+        };
+        if action.compare(&snapshot, &data, &cut.worn) {
+            publish_cut(host, action.world, action.position, facing, &cut);
+            changed(action.world, action.position, facing, &cut.next);
+        }
+    }
 }
 
 pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
