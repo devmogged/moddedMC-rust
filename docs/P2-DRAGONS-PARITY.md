@@ -1251,7 +1251,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Accepted dragon damage now records the living causing entity, direct living entity, or
    direct projectile's resolved living owner in that order, independently of native anger flags;
    a player attacker also receives the encounter advancement (DragonEntity.java:1377–1394).
-   Remaining server work includes exact incoming projectile pre/post-hit handling, unresolved owner references,
+   Native projectile owner UUIDs are now exposed independently of loaded entity IDs.
+   Dragon retaliation, perception, family defense, rider damage checks, Nulljaw interception
+   and venom-arrow checks resolve those references in their current world. Unloaded or
+   cross-world owners remain unrecognized rather than becoming unrelated attackers.
+   Remaining server work includes exact incoming projectile pre/post-hit handling,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
@@ -1277,6 +1281,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    target's horizontal course and height, with alignment-based thrust capped
    by the released approach modifier. Alignment feedback uses the preceding
    ability tick in the Rust goal loop; live verification is pending.
+   Raevyx beam setup now tracks the predicted fleeing target's course, applies
+   attribute-scaled braking and pursuit, steers active passes by the smoothed
+   shot direction, and commits water passes to source-derived entry/exit lanes
+   with clearance checks and firing alignment. Live combat verification is pending.
    Species-specific flight and breach eligibility, approach and recovery transitions,
    owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for

@@ -4521,7 +4521,9 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     };
     let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
         entities
-            .with_entity(world, direct, |e| e.projectile_owner())
+            .with_entity(world, direct, |e| {
+                crate::combat::projectile_owner_in_world(world, e)
+            })
             .flatten()
             .and_then(living)
     });

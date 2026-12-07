@@ -44,9 +44,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn before_impact(world: World<'_>, arrow: Entity<'_>, target: Option<Entity<'_>>) -> bool {
-    let (Some(target), Some(owner), Some(entities), Some(mobs)) =
-        (target, arrow.projectile_owner(), ENTITIES.get(), MOBS.get())
-    else {
+    let (Some(target), Some(owner), Some(entities), Some(mobs)) = (
+        target,
+        crate::combat::projectile_owner_in_world(world, arrow),
+        ENTITIES.get(),
+        MOBS.get(),
+    ) else {
         return false;
     };
     if target

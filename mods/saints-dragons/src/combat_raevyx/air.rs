@@ -878,7 +878,8 @@ fn tick_course(
             }
         }
         Phase::BeamSetup => {
-            if (!beam_open && !(surface && ready_beam && beam_ok && visible && c.water_beam.is_some()))
+            if (!beam_open
+                && !(surface && ready_beam && beam_ok && visible && c.water_beam.is_some()))
                 || age >= if surface { 100 } else { 60 }
                 || failed
                 || (!target_air && c.route.is_some() && f::length(offset(c.anchor, center)) > 12.0)
@@ -896,8 +897,15 @@ fn tick_course(
                 if surface {
                     if c.water_beam.is_none() {
                         c.water_beam = water_beam_lane(
-                            world, mob, view, center, velocity, feet[1], c.last_anchor[1],
-                            c.side, flight_speed,
+                            world,
+                            mob,
+                            view,
+                            center,
+                            velocity,
+                            feet[1],
+                            c.last_anchor[1],
+                            c.side,
+                            flight_speed,
                         );
                         c.anchor = center;
                     }
@@ -916,7 +924,8 @@ fn tick_course(
                         view,
                         center,
                         velocity,
-                        mob.body().map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5),
+                        mob.body()
+                            .map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5),
                         c.side,
                         flight_speed,
                     );
@@ -1067,7 +1076,9 @@ fn tick_course(
                 }
             } else {
                 let mut target_feet = f::predict(center, velocity, 3.0, 6.0);
-                target_feet[1] -= mob.body().map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5);
+                target_feet[1] -= mob
+                    .body()
+                    .map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5);
                 if !target_air {
                     target_feet[1] = feet[1] + if surface { 10.0 } else { c.height * 0.75 };
                 }
@@ -1209,9 +1220,14 @@ fn tick_course(
                 })
             });
         c.aligned = beam_alignment(c.aligned, shot);
-        let in_position = !surface || c.water_beam.as_ref().is_some_and(|lane| {
-            lane.entered && f::dot(f::unit([view.motion[0], 0.0, view.motion[2]]), lane.direction) > 0.5
-        });
+        let in_position = !surface
+            || c.water_beam.as_ref().is_some_and(|lane| {
+                lane.entered
+                    && f::dot(
+                        f::unit([view.motion[0], 0.0, view.motion[2]]),
+                        lane.direction,
+                    ) > 0.5
+            });
         if shot.obstructed() && in_position {
             c.next_beam = now + if surface { 40 } else { 100 };
             c.enter(
@@ -1241,8 +1257,14 @@ struct WaterBeamLane {
 
 #[allow(clippy::too_many_arguments)]
 fn water_beam_lane(
-    world: World<'_>, mob: Entity<'_>, view: EntityView, center: f::Point,
-    velocity: f::Point, surface: f64, target_y: f64, preferred_side: f64,
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    center: f::Point,
+    velocity: f::Point,
+    surface: f64,
+    target_y: f64,
+    preferred_side: f64,
     flight_speed: f64,
 ) -> Option<WaterBeamLane> {
     let mut center = f::predict(center, velocity, 4.0, 8.0);
@@ -1261,7 +1283,12 @@ fn water_beam_lane(
         let side_offset = f::scale(lateral, side * 12.0);
         let entry = add(add(center, f::scale(direction, -run_in)), side_offset);
         let exit = add(add(center, f::scale(direction, 18.0)), side_offset);
-        let (Some(entry), Some(exit)) = (f::fit(world, mob, view, entry), f::fit(world, mob, view, exit)) else { continue };
+        let (Some(entry), Some(exit)) = (
+            f::fit(world, mob, view, entry),
+            f::fit(world, mob, view, exit),
+        ) else {
+            continue;
+        };
         if entry[1] < surface + 0.75 || exit[1] < surface + 0.75 {
             continue;
         }
@@ -1272,7 +1299,13 @@ fn water_beam_lane(
         if crate::flight_route::motion_clear(world, mob, body, view.position, shift)
             && crate::flight_route::motion_clear(world, mob, entry_body, entry, offset(exit, entry))
         {
-            return Some(WaterBeamLane { entry, exit, direction, modifier: pass_speed / flight_speed, entered: false });
+            return Some(WaterBeamLane {
+                entry,
+                exit,
+                direction,
+                modifier: pass_speed / flight_speed,
+                entered: false,
+            });
         }
     }
     None
@@ -1314,15 +1347,31 @@ fn aerial_beam_setup(
     );
     let destination = add(
         add(center, [0.0, -half_height, 0.0]),
-        add(f::scale(course, -28.0), f::scale(f::side(course), side * 4.0)),
+        add(
+            f::scale(course, -28.0),
+            f::scale(f::side(course), side * 4.0),
+        ),
     );
     let closing = f::dot(velocity, course) > 0.6 && f::dot(to_target, course) > 40.0;
-    (destination, if closing { 11.0 } else { beam_tracking_modifier(velocity, flight_speed) }, closing)
+    (
+        destination,
+        if closing {
+            11.0
+        } else {
+            beam_tracking_modifier(velocity, flight_speed)
+        },
+        closing,
+    )
 }
 
 // DragonCombatAim.steerFlightPass / flightPassSpeed. The smoothed shot
 // controls the next six-tick course; target spacing controls thrust.
-fn steering_beam_pass(view: EntityView, target_feet: f::Point, shot: f::Point, side: f64) -> f::Point {
+fn steering_beam_pass(
+    view: EntityView,
+    target_feet: f::Point,
+    shot: f::Point,
+    side: f64,
+) -> f::Point {
     let motion = view.motion[0].hypot(view.motion[2]);
     let heading = if motion > 0.1 {
         f::horizontal(view.motion, f::forward(view.body_yaw))
@@ -1337,13 +1386,24 @@ fn steering_beam_pass(view: EntityView, target_feet: f::Point, shot: f::Point, s
     } else {
         heading
     };
-    let wanted = f::unit(add(f::scale(toward, ahead.max(distance)), f::scale(f::side(toward), side)));
+    let wanted = f::unit(add(
+        f::scale(toward, ahead.max(distance)),
+        f::scale(f::side(toward), side),
+    ));
     let course = super::turn_aim(heading, wanted, 72.0);
     let height = (delta[1] * (ahead / distance.max(1.0)).min(1.0)).clamp(-ahead * 0.5, ahead * 0.5);
-    add(add(view.position, f::scale(course, ahead)), [0.0, height, 0.0])
+    add(
+        add(view.position, f::scale(course, ahead)),
+        [0.0, height, 0.0],
+    )
 }
 
-fn beam_pass_modifier(view: EntityView, target_feet: f::Point, velocity: f::Point, flight_speed: f64) -> f64 {
+fn beam_pass_modifier(
+    view: EntityView,
+    target_feet: f::Point,
+    velocity: f::Point,
+    flight_speed: f64,
+) -> f64 {
     let delta = offset(target_feet, view.position);
     let toward = f::horizontal(delta, f::forward(view.body_yaw));
     let target_speed = f::dot(velocity, toward);
@@ -1356,8 +1416,12 @@ fn beam_pass_modifier(view: EntityView, target_feet: f::Point, velocity: f::Poin
 
 #[test]
 fn beam_lane_follows_a_fleeing_air_target_and_brakes_with_actual_speed() {
-    let view = EntityView { motion: [0.0, 0.0, 1.0], ..Default::default() };
-    let (destination, speed, closing) = aerial_beam_setup(view, [0.0, 10.0, 50.0], [0.0, 0.0, 1.0], 2.0, 1.0, 0.5);
+    let view = EntityView {
+        motion: [0.0, 0.0, 1.0],
+        ..Default::default()
+    };
+    let (destination, speed, closing) =
+        aerial_beam_setup(view, [0.0, 10.0, 50.0], [0.0, 0.0, 1.0], 2.0, 1.0, 0.5);
     assert_eq!(destination, [-4.0, 8.0, 25.0]);
     assert_eq!(speed, 11.0);
     assert!(closing);
