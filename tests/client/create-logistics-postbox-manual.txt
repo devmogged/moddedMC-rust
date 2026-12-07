@@ -21,7 +21,9 @@ client hotbar_select {"slot":2}
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":1,"min_sky_light":14}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag","minecraft:custom_data":{"moddedmc:display_light_exterior":1b}}}}]
+expect ^Test passed\. Count: 1$
 client screenshot {"name":"postbox-empty-closed","hide_hud":true}
 client look_at {"pos":[0.5,150.4,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
@@ -91,9 +93,23 @@ cmd data get entity TestClient Inventory
 expect following entity data:.*count: 3, id: "minecraft:stone".*package_address: "Depot".*count: 17, id: "minecraft:diamond".*count: 1, id: "create:cardboard_package_12x12"
 cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/postbox_flag"}}}]
 expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":1,"min_sky_light":14}
 client assert_sound {"id":"create:contraption_disassemble","since_tick":0}
 client assert_result {"pointer":"/count","equals":1}
 client screenshot {"name":"postbox-emptied","hide_hud":true}
+# The exterior flag should sample actual world light rather than use fullbright.
+cmd fill -5 154 -5 5 154 5 minecraft:stone
+cmd fill -5 150 -5 -5 153 5 minecraft:stone
+cmd fill 5 150 -5 5 153 5 minecraft:stone
+cmd fill -4 150 -5 4 153 -5 minecraft:stone
+cmd fill -4 150 5 4 153 5 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -5 154 -5 5 154 5 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":1,"min_sky_light":14}
+client screenshot {"name":"postbox-flag-daylight-restored","hide_hud":true}
 cmd setblock 0 150 0 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/postbox_flag","count":0}

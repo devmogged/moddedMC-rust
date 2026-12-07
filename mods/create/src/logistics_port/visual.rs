@@ -147,7 +147,7 @@ impl Flag {
             effects.play_sound(world, center(pos), id, SOUND_BLOCKS, volume, pitch);
         }
         if changed_facing || previous != self.chase.ticks || time.is_multiple_of(20) {
-            self.display.show(
+            self.display.show_exterior(
                 world,
                 FLAG,
                 &transform(pos, mount.orientation(), self.chase.progress()),
