@@ -305,6 +305,7 @@ impl Mod for SaintsDragons {
         moddedmc_api::container_loot::require()?.require_pools()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
+        stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;
         stacks.require_damage()?;
         let _ = STACKS.set(stacks);
         let _ = TAGS.set(tags::require()?);
@@ -670,6 +671,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     let now = moddedmc_api::tick_count();
     dance::sweep(now);
     ai::sweep(now);
+    taming::air_follow::sweep(now);
     combat::sweep(now);
     hunt::sweep(time);
     combat_stegonaut::sweep_aura(world);

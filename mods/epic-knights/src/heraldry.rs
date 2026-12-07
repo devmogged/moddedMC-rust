@@ -501,9 +501,12 @@ pub fn open_bag(
     ctx: &mut moddedmc_api::interaction::UseItem<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     use moddedmc_api::interaction::{self, UseResult};
-    let (Some(player), Ok(interaction), Some(bytes)) =
-        (ctx.player, interaction::require(), ctx.stack.read())
-    else {
+    let (Some(player), Ok(interaction), Ok(stacks), Some(bytes)) = (
+        ctx.player,
+        interaction::require(),
+        moddedmc_api::stacks::require(),
+        ctx.stack.read(),
+    ) else {
         return UseResult::Pass;
     };
     let Some(contents) = fastnbt::from_bytes::<Tag>(&bytes)
@@ -512,31 +515,40 @@ pub fn open_bag(
     else {
         return UseResult::Pass;
     };
-    // Keep remaining contents in the held bag until each give succeeds.
-    // The final stack replaces the bag, freeing its inventory slot.
-    for (index, item) in contents.iter().enumerate() {
-        let Some(saved) = fastnbt::to_bytes(item).ok() else {
-            return UseResult::Success;
-        };
-        if index + 1 == contents.len() {
-            let _ = ctx.stack.write(&saved);
-            return UseResult::Success;
-        }
-        let Some(remaining) = bag_stack(&contents[index + 1..]) else {
-            return UseResult::Success;
-        };
-        let Some(previous) = bag_stack(&contents[index..]) else {
-            return UseResult::Success;
-        };
-        if !ctx.stack.write(&remaining) {
-            return UseResult::Success;
-        }
-        if !interaction.give(player, &saved) {
-            let _ = ctx.stack.write(&previous);
-            return UseResult::Success;
+    // Decode every output before consuming the bag. The native give operation
+    // then offers them in slot order, with the used hand already empty.
+    let Some(saved) = contents
+        .iter()
+        .map(|item| {
+            let bytes = fastnbt::to_bytes(item).ok()?;
+            let info = stacks.info(&bytes)?;
+            (info.count > 0).then_some(bytes)
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return UseResult::Fail;
+    };
+    if !ctx.stack.write(&[]) {
+        return UseResult::Fail;
+    }
+    for (index, item) in saved.iter().enumerate() {
+        if !interaction.give(player, item) {
+            if index == 0 {
+                let _ = ctx.stack.write(&bytes);
+                return UseResult::Fail;
+            }
+            // Unexpected host refusal after an earlier successful insertion:
+            // keep the unoffered contents together rather than overwriting a
+            // returned item in the used hand.
+            if let (Some(remaining), Some(player)) =
+                (bag_stack(&contents[index..]), player.as_player())
+            {
+                let pos = player.position();
+                let _ = stacks.spawn(ctx.world, [pos.x, pos.y, pos.z], [0.0; 3], &remaining);
+            }
+            break;
         }
     }
-    let _ = ctx.stack.write(&[]);
     UseResult::Success
 }
 

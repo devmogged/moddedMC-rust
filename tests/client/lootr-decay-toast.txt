@@ -1,0 +1,36 @@
+# Capture the release's separate decay notification and no-drop replacement.
+# Run with the authorized release-art package and MODDEDMC_TESTKIT_SHOW_TOASTS=1.
+seed 20261207
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/lootr-release-art-decay.txt lootr/lifecycle.txt
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:chest[facing=north]
+cmd data merge block 0 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wooden_sword"}
+client close_screen
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"decay-notification","hide_hud":false}
+tick 310
+client-step 12 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"decay-complete","hide_hud":false}
+cmd execute if block 0 149 0 minecraft:chest[facing=north,type=single,waterlogged=false]
+expect Test passed
+cmd execute unless data block 0 149 0 LootrId
+expect Found no elements matching LootrId
+client assert_no_render_errors
+stop

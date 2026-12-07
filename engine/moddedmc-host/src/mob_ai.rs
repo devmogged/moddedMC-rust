@@ -189,7 +189,104 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_navigator,
     navigation_waypoint,
     set_aquatic_control,
+    request_jump,
+    prepare_pack_animal,
+    set_flight_control,
+    move_control_has_wanted,
+    set_climbing,
 };
+
+unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .jump_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .jump();
+    true
+}
+
+unsafe extern "C" fn prepare_pack_animal(
+    raw: EntityRef,
+    holder: i32,
+    stacks: *const Str,
+    count: usize,
+) -> bool {
+    use pumpkin_inventory::Inventory;
+    use pumpkin_nbt::compound::NbtCompound;
+    if count > 15 || (count != 0 && stacks.is_null()) {
+        return false;
+    }
+    // SAFETY: the entity and bounded stack descriptors are borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    let Some(horse) = mob.as_abstract_horse() else {
+        return false;
+    };
+    let carrier = base.get_entity();
+    let kind = carrier.entity_type;
+    if horse.is_baby()
+        || horse.is_tamed()
+        || horse.has_chest()
+        || carrier.has_leash_data()
+        || (kind != &EntityType::HORSE && kind != &EntityType::MULE && kind != &EntityType::LLAMA)
+        || (kind == &EntityType::HORSE && count != 0)
+    {
+        return false;
+    }
+    let Some(holder) = carrier.world.load().get_entity_by_id(holder) else {
+        return false;
+    };
+    if !pumpkin_core::entity::can_have_a_leash_attached_to(base, holder.as_ref()) {
+        return false;
+    }
+    let input = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller borrows count stack descriptors for this call; count and null were checked above.
+        unsafe { std::slice::from_raw_parts(stacks, count) }
+    };
+    let Some(cargo) = input
+        .iter()
+        .copied()
+        .map(crate::stacks::read_stack)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !carrier.leash_to_if_free(&holder) {
+        return false;
+    }
+    if kind == &EntityType::HORSE {
+        return horse.tame_and_saddle_for(None);
+    }
+    if kind == &EntityType::LLAMA {
+        // The llama's native mob NBT reader owns its strength/metadata/inventory
+        // update. Preserve its generated variant and other native fields.
+        let mut nbt = NbtCompound::new();
+        mob.mob_write_nbt(&mut nbt);
+        nbt.put_int("Strength", 5);
+        mob.mob_read_nbt(&nbt);
+    }
+    horse.set_tamed(true);
+    horse.set_chest(true);
+    horse.create_inventory();
+    let inventory = horse.inventory();
+    if cargo.len() > inventory.size() {
+        return false;
+    }
+    for (slot, stack) in cargo.into_iter().enumerate() {
+        inventory.set_stack(slot, stack);
+    }
+    true
+}
 
 unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for the duration of the call.
@@ -2974,6 +3071,68 @@ unsafe extern "C" fn set_aquatic_control(
     } else {
         Box::new(AquaticMoveControl::new(multiplier, yaw_limit, lava))
     };
+    true
+}
+
+unsafe extern "C" fn set_flight_control(
+    raw: EntityRef,
+    mode: u8,
+    multiplier: f64,
+    turn: i32,
+    flag: bool,
+) -> bool {
+    use pumpkin_core::entity::ai::control::{
+        MoveControlTrait, acceleration_flight_control::AccelerationFlightControl,
+        flying_move_control::FlyingMoveControl,
+    };
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    let control: Box<dyn MoveControlTrait> = match mode {
+        0 if (0..=180).contains(&turn) => Box::new(FlyingMoveControl::new(turn, flag)),
+        1 if multiplier.is_finite() && (0. ..=8.).contains(&multiplier) => {
+            Box::new(AccelerationFlightControl::new(multiplier, flag))
+        }
+        _ => return false,
+    };
+    *mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = control;
+    true
+}
+
+unsafe extern "C" fn move_control_has_wanted(raw: EntityRef) -> i32 {
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return -1;
+    };
+    i32::from(
+        mob.get_mob_entity()
+            .move_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .has_wanted(),
+    )
+}
+
+unsafe extern "C" fn set_climbing(raw: EntityRef, climbing: bool) -> bool {
+    // SAFETY: the entity handle is borrowed synchronously.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    mob.get_mob_entity().set_forced_climbing(climbing);
     true
 }
 

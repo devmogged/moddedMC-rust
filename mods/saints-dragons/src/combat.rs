@@ -367,10 +367,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::exit_invulnerable(mob)
     {
         return false;
@@ -384,10 +381,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::reactive_evade(world, mob, amount)
     {
         return false;
@@ -440,6 +434,9 @@ fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
         Some(
             "saintsdragons:ignivorus"
                 | "saintsdragons:raevyx"
+                | "saintsdragons:atroxiia"
+                | "saintsdragons:stegonaut"
+                | "saintsdragons:volitans"
                 | crate::wild::VARASUCHUS
                 | crate::CINDERVANE
         )
@@ -471,8 +468,9 @@ fn raevyx_rejects_damage_while_dying() {
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
-pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
-    if damage_type == "minecraft:lightning_bolt"
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) {
+    if (damage_type == "minecraft:lightning_bolt"
+        || damage_tag(damage_type, "minecraft:is_lightning"))
         && let Some(mobs) = MOBS.get()
         && mobs.kind(mob) == Some("saintsdragons:raevyx")
     {
@@ -482,6 +480,8 @@ pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _am
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
         && mob.flags() & ENTITY_ALIVE != 0
+        && !(kind == "saintsdragons:atroxiia"
+            && crate::stun::hold_threshold(mob, damage_type, amount).is_some())
         && (!current_rider_damage(world, mob)
             || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
     {
@@ -526,10 +526,24 @@ pub fn damage_accepted(
         species_hit_loot(world, mob, kind, damage_type);
     }
     crate::hunger::hit(world, mob, kind);
+    if is_dragon(kind) && crate::taming::is_tamed(mob) {
+        // DragonEntity.hurt refreshes the owner's codex on every accepted hit.
+        crate::codex::track(world, mob, true);
+    }
 }
 
 /// DragonEntity.hurt explicitly records the living attacker after accepted damage,
 /// including a projectile owner when the damage source has no living cause.
+pub(crate) fn projectile_owner_in_world(world: World<'_>, projectile: Entity<'_>) -> Option<i32> {
+    if let Some(uuid) = projectile.projectile_owner_uuid() {
+        // An unresolved reference must not turn into a living attacker or an
+        // unrelated runtime ID. Resolve in the world that owns the projectile.
+        MOBS.get()?.by_uuid(world, &uuid)
+    } else {
+        projectile.projectile_owner()
+    }
+}
+
 fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
@@ -559,7 +573,7 @@ fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
         && let Some(owner) = entities
             .with_entity(world, direct, |projectile| {
                 (projectile.is_projectile() == Some(true))
-                    .then(|| projectile.projectile_owner())
+                    .then(|| projectile_owner_in_world(world, projectile))
                     .flatten()
             })
             .flatten()
@@ -685,7 +699,8 @@ fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
     rider(causing)
         || (direct >= 0
             && entities.with_entity(world, direct, |e| {
-                e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
+                e.is_projectile() == Some(true)
+                    && projectile_owner_in_world(world, e).is_some_and(rider)
             }) == Some(true))
 }
 

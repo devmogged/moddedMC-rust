@@ -5,18 +5,24 @@ mods target/mods/siege-weapons.mmc
 start
 cmd forceload add 1028 1028
 cmd forceload add 1158 1028
-await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1158 301 1028
+await-cmd 60 ^Storage moddedmc:siege_blast/loaded has the following contents: && execute if loaded 1028 301 1028 if loaded 1158 301 1028 run data get storage moddedmc:siege_blast/loaded
 cmd gamerule minecraft:mob_griefing false
 cmd setblock 1028 301 1028 minecraft:stone
 await 15 Changed the block
 cmd fill 1153 302 1025 1166 302 1031 minecraft:stone
-await 15 Successfully filled|No blocks were filled
+await-cmd 60 ^Storage moddedmc:siege_blast/platform has the following contents: && execute if block 1153 302 1025 minecraft:stone if block 1166 302 1031 minecraft:stone run data get storage moddedmc:siege_blast/platform
 cmd summon minecraft:chicken 1158.5 303 1028.5 {NoAI:1b,NoGravity:1b,Tags:["blast66_inside"]}
 cmd summon minecraft:chicken 1163.5 303 1028.5 {NoAI:1b,NoGravity:1b,Tags:["blast66_outside"]}
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_inside]
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+await-cmd 60 ^Storage moddedmc:siege_blast/inside_initial has the following contents: && execute if entity @e[type=minecraft:chicken,tag=blast66_inside] run data get storage moddedmc:siege_blast/inside_initial
+cmd execute if entity @e[type=minecraft:chicken,tag=blast66_inside]
+await 60 ^Test passed\. Count: 1$
+await-cmd 60 ^Storage moddedmc:siege_blast/outside_initial has the following contents: && execute if entity @e[type=minecraft:chicken,tag=blast66_outside] run data get storage moddedmc:siege_blast/outside_initial
+cmd execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+await 60 ^Test passed\. Count: 1$
 cmd summon siegeweapons:catapult_projectile 1028.5 303 1028.5
 await 15 Summoned.*siegeweapons:catapult_projectile
-await-cmd 40 ^Test passed$ && execute unless entity @e[type=minecraft:chicken,tag=blast66_inside]
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+await-cmd 60 ^Storage moddedmc:siege_blast/inside_dead has the following contents: && execute unless entity @e[type=minecraft:chicken,tag=blast66_inside] run data get storage moddedmc:siege_blast/inside_dead
+await-cmd 60 ^Storage moddedmc:siege_blast/outside_survived has the following contents: && execute if entity @e[type=minecraft:chicken,tag=blast66_outside] run data get storage moddedmc:siege_blast/outside_survived
+cmd execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+await 60 ^Test passed\. Count: 1$
 stop

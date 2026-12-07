@@ -15,7 +15,7 @@ abstract class BackKeyKeyboardMixin {
     @WrapOperation(method = "keyPress", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/screens/Screen;keyPressed(Lnet/minecraft/client/input/KeyEvent;)Z"))
     private boolean moddedmc$backKey(Screen screen, KeyEvent event, Operation<Boolean> original) {
-        if (PlayerActions.merchantKey(screen, event)) return true;
+        if (PlayerActions.merchantKey(screen, event) || PlayerActions.inventoryHoverKey(screen, event)) return true;
         boolean handled = original.call(screen, event);
         return BackKey.keyboard(screen, event) || handled;
     }

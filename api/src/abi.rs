@@ -340,6 +340,8 @@ pub struct ScoreboardV1 {
     pub remove_team: unsafe extern "C" fn(Str) -> bool,
     /// Set only the friendly-fire option; an empty team name selects every existing team.
     pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Persist the native scoreboard before acknowledging a cross-store update.
+    pub flush: unsafe extern "C" fn() -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";
@@ -1072,6 +1074,14 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, crafting_remainder),
+            offset_of!(ItemStacksV1Match, registry_name) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, components_empty),
+            offset_of!(ItemStacksV1Match, crafting_remainder) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -1271,7 +1281,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 936);
         assert_eq!(offset_of!(EntitiesV1, fluid_depths), 944);
         assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
-        assert_eq!(size_of::<EntitiesV1>(), 960);
+        assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
+        assert_eq!(offset_of!(EntitiesV1, set_mob_collision_disabled), 968);
+        assert_eq!(size_of::<EntitiesV1>(), 976);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3312,6 +3324,10 @@ pub struct EntitiesV1 {
     pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
     /// Native yaw captured with the previous position at the last movement tick.
     pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
+    /// Stored native projectile owner, even while the owner entity is unloaded.
+    pub projectile_owner_uuid: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
+    /// Enable or disable native movement collision for any loaded non-player mob.
+    pub set_mob_collision_disabled: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(C)]
@@ -3419,6 +3435,8 @@ pub const ENTITY_ON_CLIMBABLE: u32 = 256;
 pub const ENTITY_BLOCKING: u32 = 512;
 /// A mob whose native attacking flag is set.
 pub const ENTITY_AGGRESSIVE: u32 = 1024;
+/// The native entity can be pushed by other entities.
+pub const ENTITY_PUSHABLE: u32 = 2048;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
@@ -4790,6 +4808,11 @@ pub struct ItemStacksV1Match {
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
     /// Canonical namespaced item identifier for a live numeric registry ID; false if unknown.
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
+    /// Native crafting remainder of a stack, including non-fuel ingredients.
+    pub crafting_remainder: unsafe extern "C" fn(Str, Sink) -> bool,
+    /// Whether the effective component map is empty, not just its serialized patch.
+    /// Returns -1 for an invalid stack.
+    pub components_empty: unsafe extern "C" fn(Str) -> i32,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
@@ -5153,6 +5176,18 @@ pub struct JournaledContainerExtractV1 {
     pub register: unsafe extern "C" fn(Reg, Str, ContainerExtractPlanFn) -> i32,
     /// Credit one item to the registered destination key and update the source.
     pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+pub const CONTAINER_ITEM_PLANS: &str = "moddedmc:container_item_plans";
+
+/// Plan an exact native-sized stack against an opted-in content container's saved image.
+/// A caller must journal the returned entity replacement with its own debit
+/// or credit; this interface never mutates a provider.
+#[repr(C)]
+pub struct ContainerItemPlansV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, Str, Sink) -> bool,
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, u8, Str, Sink) -> bool,
 }
 
 const _: () = {
@@ -5526,6 +5561,15 @@ pub struct ItemCustodyAuditV1 {
     /// Scan live and saved non-player storage across the save's worlds, and player Ender chests.
     /// False indicates a matching stack or an unavailable storage image. This may read region files.
     pub clear: unsafe extern "C" fn(WorldRef, *mut c_void, ItemCustodyConflictFn) -> bool,
+}
+
+/// Includes foreign save-global archives in the physical custody audit.
+#[repr(C)]
+pub struct ItemCustodyAuditV2 {
+    pub base: ItemCustodyAuditV1,
+    /// Exclude the caller's own archive key, whose references it audits itself.
+    pub clear_external:
+        unsafe extern "C" fn(WorldRef, u64, *mut c_void, ItemCustodyConflictFn) -> bool,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
@@ -7414,6 +7458,8 @@ pub struct MobsV1 {
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
     /// Remember a living attacker at the current game time.
     pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Override a registered rider's feet offset from its current direct vehicle.
+    pub set_rider_offset: unsafe extern "C" fn(EntityRef, i32, Vec3) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7853,6 +7899,13 @@ pub struct ArrowRecoveryV1Damage {
     pub modify_arrow_damage: unsafe extern "C" fn(EntityRef, EntityRef, f64) -> f64,
 }
 
+/// Native arrow damage with pre-impact ignition and rejection rollback.
+#[repr(C)]
+pub struct ArrowRecoveryV1Impact {
+    pub base: ArrowRecoveryV1Damage,
+    pub hurt_arrow: unsafe extern "C" fn(EntityRef, EntityRef, EntityRef, f32, u32) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());
@@ -7941,7 +7994,8 @@ pub mod carrier_behavior {
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
     pub const HOPPING: u8 = 8;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
+    pub const ROOSTING: u8 = 16;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING | ROOSTING;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -8337,8 +8391,12 @@ mod mobs_layout {
             offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset),
             offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_rider_offset) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -8495,6 +8553,16 @@ pub struct MobAiV1 {
     pub navigation_waypoint: unsafe extern "C" fn(EntityRef, *mut Vec3, *mut f64) -> bool,
     /// Select native aquatic movement control, or restore ground control at multiplier zero.
     pub set_aquatic_control: unsafe extern "C" fn(EntityRef, f32, f32, bool) -> bool,
+    /// Request a jump using the native mob jump controller.
+    pub request_jump: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Initialize a fresh equine as a leashed, optionally cargo-bearing pack animal.
+    pub prepare_pack_animal: unsafe extern "C" fn(EntityRef, i32, *const Str, usize) -> bool,
+    /// Select vanilla flight (mode 0) or direct acceleration flight (mode 1).
+    pub set_flight_control: unsafe extern "C" fn(EntityRef, u8, f64, i32, bool) -> bool,
+    /// Whether the native move controller currently has a wanted position.
+    pub move_control_has_wanted: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Add a transient native climbable state on a registered mob.
+    pub set_climbing: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(u8)]
@@ -8618,7 +8686,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 368);
+        assert_eq!(size_of::<MobAiV1>(), 408);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8628,6 +8696,11 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_navigator), 344);
         assert_eq!(offset_of!(MobAiV1, navigation_waypoint), 352);
         assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
+        assert_eq!(offset_of!(MobAiV1, request_jump), 368);
+        assert_eq!(offset_of!(MobAiV1, prepare_pack_animal), 376);
+        assert_eq!(offset_of!(MobAiV1, set_flight_control), 384);
+        assert_eq!(offset_of!(MobAiV1, move_control_has_wanted), 392);
+        assert_eq!(offset_of!(MobAiV1, set_climbing), 400);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
@@ -10478,6 +10551,10 @@ pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
 pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
+/// kind/inventory are zero for a player inventory slot; otherwise they identify
+/// the current registered managed view. u32::MAX means no hovered slot.
+pub type InventoryHoverCallback =
+    unsafe extern "C" fn(WorldRef, EntityRef, Str, u64, u64, u32, Str);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -10496,6 +10573,22 @@ pub struct PlayerActionsV1 {
         u8,
         PlayerActionCallback,
         MountedPointerCallback,
+    ) -> i32,
+}
+
+/// Player action bindings with authenticated inventory hover input.
+#[repr(C)]
+pub struct PlayerActionsV2 {
+    pub base: PlayerActionsV1,
+    /// A normal binding that also receives authenticated inventory hover input.
+    pub add_hover: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        InventoryHoverCallback,
     ) -> i32,
 }
 
@@ -10993,12 +11086,27 @@ pub struct ClientPresentationV1 {
     pub update_moving_audio: unsafe extern "C" fn(WorldRef, i32, Str, f32, f32, u32) -> bool,
     /// Publish a short private HUD hint while the player rides this mount.
     pub set_mount_hint: unsafe extern "C" fn(PlayerRef, i32, u16, Str) -> bool,
+    /// Lease a private crosshair-side item selection display for the current mount.
+    pub set_mount_choices:
+        unsafe extern "C" fn(PlayerRef, i32, u16, *const MountChoice, usize) -> bool,
+}
+
+/// One mounted item-picker choice, including its display count and selected state.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MountChoice {
+    /// Resource pack item-model identifier.
+    pub model: Str,
+    pub count: u32,
+    pub selected: bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
 const _: () = {
     assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_hint) == 32);
-    assert!(size_of::<ClientPresentationV1>() == 40);
+    assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_choices) == 40);
+    assert!(size_of::<ClientPresentationV1>() == 48);
+    assert!(size_of::<MountChoice>() == 24);
 };
 
 pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";

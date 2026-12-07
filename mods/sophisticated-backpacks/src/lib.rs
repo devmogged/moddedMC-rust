@@ -30,6 +30,7 @@ mod stack_effects;
 mod storage_config;
 mod tank;
 mod tier_config;
+mod tool_mappings;
 pub mod tool_swapper;
 mod transfers;
 mod xp;
@@ -68,6 +69,23 @@ const MAX_UPGRADES: u8 = tier_config::MAX_UPGRADES;
 const RETURN_PARENT: u64 = 8;
 const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
+const VOID_FLUID_PAGE: u8 = 200;
+const VOID_FLUID_TOGGLE: u64 = 7400;
+
+fn void_fluid_slot(page: u8) -> Option<usize> {
+    (VOID_FLUID_PAGE..VOID_FLUID_PAGE + MAX_UPGRADES)
+        .contains(&page)
+        .then(|| usize::from(page - VOID_FLUID_PAGE))
+}
+
+fn filter_page_slot(page: u8) -> Option<usize> {
+    (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
+        .contains(&page)
+        .then(|| usize::from(page - FILTER_PAGE))
+        .or_else(|| alchemy::extra_filter_slot(page))
+        .or_else(|| void_fluid_slot(page))
+}
+
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
         || mob_catcher::menu_page(page).is_some()
@@ -75,8 +93,7 @@ fn placed_page_supported(page: u8) -> bool {
         || page == processing::PAGE
         || processing::is_choice_page(page)
         || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
-        || (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
-        || alchemy::extra_filter_slot(page).is_some()
+        || filter_page_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
         || (MEMORY_PAGE..NOSORT_PAGE + UPGRADES).contains(&page)
         || processing::craft_index(page).is_some()
@@ -963,7 +980,7 @@ impl Store {
         expected: &Stack,
     ) -> Result<(u64, u8, Parent, bool), &'static str> {
         let page = ctx
-            .selector_page()
+            .child_page()
             .ok_or("Nested backpack selector is no longer valid.")?;
         if ctx.parent.is_some() || slot >= ctx.slots || !self.valid_context(ctx) {
             return Err("Nested backpack parent storage changed or is inaccessible.");
@@ -1226,11 +1243,12 @@ impl Context {
             .contains(&self.page)
             .then(|| self.page - SELECTOR)
     }
+    fn child_page(self) -> Option<u8> {
+        self.selector_page()
+            .or_else(|| (self.page < UPGRADES).then_some(self.page))
+    }
     fn filter_slot(self) -> Option<usize> {
-        (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
-            .contains(&self.page)
-            .then(|| usize::from(self.page - FILTER_PAGE))
-            .or_else(|| alchemy::extra_filter_slot(self.page))
+        filter_page_slot(self.page)
     }
     fn settings_page(self) -> Option<(bool, u8)> {
         if (MEMORY_PAGE..MEMORY_PAGE + UPGRADES).contains(&self.page) {
@@ -1293,7 +1311,13 @@ impl ActiveView {
         if self.context != context {
             return None;
         }
-        self.selector.as_ref()?.get(slot)
+        if context.selector_page().is_some() {
+            self.selector.as_ref()?.get(slot)
+        } else if context.page < UPGRADES && slot < context.slots {
+            self.projection.get(slot)
+        } else {
+            None
+        }
     }
 }
 static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
@@ -1302,6 +1326,7 @@ static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
 enum Destination {
     Page(u8),
     Child(usize),
+    HoveredChild(usize, u64),
     Parent,
     Link,
     Unlink,
@@ -1413,6 +1438,7 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) => placed_page_supported(page),
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
+        Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
         Destination::Link | Destination::Unlink | Destination::ClearLinker => page == 0,
         Destination::Process(_) => page == processing::PAGE,
@@ -1477,6 +1503,54 @@ enum OpenRequest {
 }
 type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+type CapabilityRefresh = HashMap<(usize, i32), Context>;
+static CAPABILITY_REFRESH: LazyLock<Mutex<CapabilityRefresh>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn queue_capability_refresh(world: World<'_>, context: Context) {
+    if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
+        pending.insert((world.id(), context.owner.entity), context);
+    }
+}
+
+fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
+    let contexts = if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
+        let keys: Vec<_> = pending
+            .keys()
+            .filter(|k| k.0 == world.id())
+            .copied()
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| pending.remove(&key))
+            .collect::<Vec<_>>()
+    } else {
+        return;
+    };
+    let Some(&kind) = KIND.get() else { return };
+    for context in contexts {
+        // Never reopen a closed or replaced menu. Run outside STORE_LOCK and
+        // after explicit navigation requests to preserve the native lock order.
+        host.entities
+            .with_entity(world, context.owner.entity, |entity| {
+                if let Some(player) = entity.as_player()
+                    && context.owner.matches(entity)
+                    && active(context)
+                    && host.cursor.get(&player, kind, context.menu).is_some()
+                {
+                    open(
+                        world,
+                        entity,
+                        context.owner,
+                        OpenRequest::From {
+                            context,
+                            destination: Destination::Page(context.page),
+                        },
+                        now,
+                    );
+                }
+            });
+    }
+}
 
 fn tier(id: &str) -> Option<u8> {
     TIERS
@@ -2086,7 +2160,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         let Some(id) = item_id(stack) else {
             return false;
         };
-        storage_config::allows(&id)
+        storage_config::allows(&id, stack)
             && (tier(&id).is_none() || (ctx.inception && carrier(stack).is_some()))
     }
 }
@@ -3103,9 +3177,14 @@ fn open(
                         false,
                     ))
                 }
-                Destination::Child(slot) => {
+                Destination::Child(slot) | Destination::HoveredChild(slot, _) => {
                     let expected = displayed_child(context, slot)
                         .ok_or("Nested backpack selector is no longer active.")?;
+                    if let Destination::HoveredChild(_, fingerprint) = destination
+                        && stack_fingerprint(&expected) != fingerprint
+                    {
+                        return Err("Hovered backpack changed. Try again.");
+                    }
                     let (id, tier, parent, initialized) =
                         store.select_child(context, slot, &expected)?;
                     if carries_id(entity, id)
@@ -3150,10 +3229,7 @@ fn open(
     let battery_slot = battery::index(page);
     let xp_slot = xp::index(page);
     let pump_slot = pump::index(page);
-    let filter_slot = (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
-        .contains(&page)
-        .then(|| usize::from(page - FILTER_PAGE))
-        .or_else(|| alchemy::extra_filter_slot(page));
+    let filter_slot = filter_page_slot(page);
     let storage_page = if selector {
         page - SELECTOR
     } else if page == processing::PAGE || choice_page || catcher_page.is_some() {
@@ -3362,6 +3438,9 @@ fn open(
         let Some(kind) = filters::kind(raw) else {
             return false;
         };
+        if void_fluid_slot(page).is_some() && kind.0 != filters::Kind::Void {
+            return false;
+        }
         if alchemy::page_start(page) > 0
             && (kind.0 != filters::Kind::Alchemy
                 || alchemy::page_start(page) >= settings.templates.len())
@@ -3424,9 +3503,19 @@ fn open(
                 }
             }
             let slot = filters::menu_slot(*kind, *advanced, settings.templates.len(), index, false);
-            stacks[slot] = template
-                .clone()
-                .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+            stacks[slot] = if void_fluid_slot(page).is_some() {
+                settings.void_fluids[index].as_ref().and_then(|fluid| {
+                    let label = if fluid.components.is_empty() {
+                        fluid.id.clone()
+                    } else {
+                        format!("{} (component-specific)", fluid.id)
+                    };
+                    linked::control_icon("minecraft:water_bucket", &label)
+                })
+            } else {
+                template.clone()
+            }
+            .or_else(|| marker("minecraft:gray_stained_glass_pane"));
             if *kind != filters::Kind::Deposit || !settings.storage {
                 controls.push(Control {
                     slot: slot as u8,
@@ -3522,6 +3611,14 @@ fn open(
             linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
             linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
             linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            VOID_FLUID_TOGGLE => linked::control_icon(
+                icon,
+                if void_fluid_slot(page).is_some() {
+                    "Item filters"
+                } else {
+                    "Fluid filters"
+                },
+            ),
             DISPLAY_ROTATE_LEFT => linked::control_icon(icon, "Rotate display counterclockwise"),
             DISPLAY_ROTATE_RIGHT => linked::control_icon(icon, "Rotate display clockwise"),
             DISPLAY_DEPTH_DOWN => linked::control_icon(icon, "Decrease display depth"),
@@ -3619,6 +3716,7 @@ fn open(
             );
         }
         if *kind == filters::Kind::Void {
+            control(53, VOID_FLUID_TOGGLE, "minecraft:water_bucket");
             control(
                 48,
                 VOID_MODE,
@@ -4267,6 +4365,15 @@ fn open(
             alchemy::page_start(page) / alchemy::PAGE_SLOTS + 1,
             settings.templates.len().div_ceil(alchemy::PAGE_SLOTS)
         )
+    } else if void_fluid_slot(page).is_some() {
+        format!(
+            "Void fluid filters: {}",
+            if filter.as_ref().is_some_and(|(_, f, _)| f.allow) {
+                "Allow"
+            } else {
+                "Block"
+            }
+        )
     } else if let Some((raw, settings, _)) = &filter {
         format!(
             "{}: {} / {:?}",
@@ -4843,6 +4950,20 @@ fn action(event: Action<'_>) {
                     destination: Destination::Page(UPGRADES),
                 },
             );
+        } else if event.tag == VOID_FLUID_TOGGLE {
+            let page = if void_fluid_slot(ctx.page).is_some() {
+                FILTER_PAGE
+            } else {
+                VOID_FLUID_PAGE
+            };
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(page + slot as u8),
+                },
+            );
         } else if matches!(event.tag, alchemy::PREVIOUS | alchemy::NEXT) {
             let start = alchemy::page_start(ctx.page);
             let next = if event.tag == alchemy::PREVIOUS {
@@ -5339,6 +5460,18 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     use filters::{Direction, Kind, Primary};
     match event.tag {
+        tag if kind == Kind::Void
+            && void_fluid_slot(ctx.page).is_some()
+            && (GHOST..FILTER_MODE).contains(&tag) =>
+        {
+            if !cursor
+                .as_deref()
+                .is_some_and(|cursor| filter.set_void_fluid((tag - GHOST) as usize, cursor))
+            {
+                event.player.action_bar("Select a fluid container.");
+                return;
+            }
+        }
         tag if kind == Kind::Alchemy => {
             let changed = if (GHOST..FILTER_MODE).contains(&tag) {
                 cursor.as_deref().is_some_and(|cursor| {
@@ -6276,6 +6409,7 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    placed_transfer::reconcile_orientation(world, now, events);
     placed_transfer::retire_sessions(world, events);
     if now.is_multiple_of(5) {
         retire_linked_sessions(world);
@@ -6337,6 +6471,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                 open(world, e, owner, request, now)
             });
         }
+        refresh_capability_views(world, host, now);
         alchemy::finish_due(world, now);
         nerfs::tick(world, host, now);
         if now.is_multiple_of(5) {
@@ -6518,14 +6653,25 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     if action != "sophisticatedbackpacks:open_backpack" {
         return;
     }
-    let Some(owner) = Owner::capture(player) else {
-        return;
-    };
     let Some((slot, raw, tier, identity)) = first_openable_bag(|slot| {
         let raw = player.player_inventory_stack(slot)?;
         let (tier, identity) = carrier(&raw)?;
         Some((slot, raw, tier, identity))
     }) else {
+        return;
+    };
+    open_player_slot(world, player, slot, &raw, tier, identity);
+}
+
+fn open_player_slot(
+    world: World<'_>,
+    player: Entity<'_>,
+    slot: u32,
+    raw: &[u8],
+    tier: u8,
+    identity: Identity,
+) {
+    let Some(owner) = Owner::capture(player) else {
         return;
     };
     if let Identity::Existing(bag) = identity {
@@ -6535,10 +6681,89 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    if let Some(bag) = transfers::initialize_slot(world, player, slot, &raw, tier) {
+    if let Some(bag) = transfers::initialize_slot(world, player, slot, raw, tier) {
         queue_root(world, owner, bag, tier);
     } else {
         requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
+    }
+}
+
+fn stack_fingerprint(stack: &Stack) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    stack.hash(&mut hash);
+    hash.finish()
+}
+
+fn hover_action(
+    world: World<'_>,
+    player: Entity<'_>,
+    action: &str,
+    kind: Option<MenuKind>,
+    inventory: u64,
+    slot: u32,
+    raw: &[u8],
+) {
+    if action != "sophisticatedbackpacks:open_backpack" {
+        return;
+    }
+    if kind.is_none() && inventory == 0 {
+        if !matches!(slot, 0..=35 | 38 | 40) {
+            return;
+        }
+        let Some((tier, identity)) = carrier(raw) else {
+            return;
+        };
+        if player
+            .player_inventory_stack(slot)
+            .is_some_and(|current| same_stack(&Some(current), &Some(raw.to_vec())))
+        {
+            open_player_slot(world, player, slot, raw, tier, identity);
+        }
+        return;
+    }
+    if KIND.get().copied() != kind || kind.is_none() {
+        return;
+    }
+    let Some(owner) = Owner::capture(player) else {
+        return;
+    };
+    let selection = ACTIVE.lock().ok().and_then(|views| {
+        let view = views
+            .values()
+            .find(|view| view.context.menu == inventory && view.context.owner == owner)?;
+        let context = view.context;
+        if slot == u32::MAX || raw.is_empty() || carrier(raw).is_none() {
+            return context.parent.map(|_| (context, Destination::Parent));
+        }
+        if context.parent.is_some()
+            || context.link.is_some()
+            || !context.inception
+            || context.page >= UPGRADES
+        {
+            return None;
+        }
+        let slot = usize::try_from(slot).ok()?;
+        let expected = view.displayed_child(context, slot)?;
+        if !same_stack(expected, &Some(raw.to_vec())) {
+            return None;
+        }
+        Some((
+            context,
+            Destination::HoveredChild(slot, stack_fingerprint(expected)),
+        ))
+    });
+    if let Some((context, destination)) = selection
+        && authorized_context(world, player, context)
+    {
+        queue(
+            world,
+            owner,
+            OpenRequest::From {
+                context,
+                destination,
+            },
+        );
     }
 }
 fn defaults(
@@ -7012,13 +7237,14 @@ impl Mod for Backpacks {
             )?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(
+            .add_hover(
                 reg,
                 "sophisticatedbackpacks:open_backpack",
                 "key.sophisticatedbackpacks.open_backpack",
                 "key.keyboard.b",
                 player_actions::ACTION_PRESSED,
                 key_action,
+                hover_action,
             )?;
         let actions =
             player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -8539,6 +8765,12 @@ mod tests {
             projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
+        // The ordinary storage page is also a valid nested hover source.
+        let storage_ctx = Context { page: 0, ..ctx };
+        let mut storage = store.clone();
+        let (id, _, parent, initialized) = storage.select_child(storage_ctx, 0, &child).unwrap();
+        assert_eq!((id, parent.slot, initialized), (2, 0, false));
+        assert!(storage.select_child(storage_ctx, 1, &child).is_err());
         assert!(
             view.displayed_child(
                 Context {

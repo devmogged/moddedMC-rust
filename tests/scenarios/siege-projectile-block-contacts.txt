@@ -2,22 +2,22 @@
 mods target/mods/siege-weapons.mmc
 start
 cmd forceload add 1024 1024
-await-cmd 60 ^Test passed$ && execute if loaded 1027 301 1029 if loaded 1034 301 1033
+await-cmd 60 ^Storage moddedmc:siege_contact/ready has the following contents: && execute if loaded 1027 301 1029 if loaded 1034 301 1033 run data get storage moddedmc:siege_contact/ready
 cmd gamerule minecraft:mob_griefing false
 cmd fill 1025 301 1025 1038 306 1038 minecraft:air
 cmd fill 1025 300 1025 1038 300 1038 minecraft:stone
 
 cmd setblock 1027 301 1029 minecraft:target
 cmd setblock 1028 301 1029 minecraft:copper_bulb
-await-cmd 15 ^Test passed$ && execute if block 1028 301 1029 minecraft:copper_bulb[lit=false]
+await-cmd 60 ^Storage moddedmc:siege_contact/unlit has the following contents: && execute if block 1028 301 1029 minecraft:copper_bulb[lit=false] run data get storage moddedmc:siege_contact/unlit
 cmd summon siegeweapons:ballista_projectile 1027.5 301.5 1026.5 {Motion:[0.0d,0.0d,3.0d]}
-await-cmd 15 ^Test passed$ && execute if block 1028 301 1029 minecraft:copper_bulb[lit=true]
+await-cmd 60 ^Storage moddedmc:siege_contact/lit has the following contents: && execute if block 1028 301 1029 minecraft:copper_bulb[lit=true] run data get storage moddedmc:siege_contact/lit
 
 cmd fill 1033 300 1033 1036 300 1033 minecraft:obsidian
 cmd fill 1033 304 1033 1036 304 1033 minecraft:obsidian
 cmd fill 1033 301 1033 1033 303 1033 minecraft:obsidian
 cmd fill 1036 301 1033 1036 303 1033 minecraft:obsidian
-await-cmd 15 ^Test passed$ && execute if block 1034 301 1033 minecraft:air
+await-cmd 60 ^Storage moddedmc:siege_contact/air has the following contents: && execute if block 1034 301 1033 minecraft:air run data get storage moddedmc:siege_contact/air
 cmd summon siegeweapons:catapult_fire_pot_projectile 1033.5 301.5 1030.5 {Motion:[0.0d,0.0d,3.0d]}
-await-cmd 25 ^Test passed$ && execute if block 1034 301 1033 minecraft:nether_portal[axis=x]
+await-cmd 60 ^Storage moddedmc:siege_contact/portal has the following contents: && execute if block 1034 301 1033 minecraft:nether_portal[axis=x] run data get storage moddedmc:siege_contact/portal
 stop

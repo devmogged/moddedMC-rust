@@ -79,6 +79,7 @@ public final class Companion implements ClientModInitializer {
         PlayerActions.register();
         BlockDisplayUse.register();
         PackScreens.register();
+        ExploredTerrain.register();
         NamedStatistics.register();
         NativeScreens.register();
         LoopMusic.register();
@@ -98,6 +99,7 @@ public final class Companion implements ClientModInitializer {
         dev.moddedmc.companion.rig.MountedView.register();
         LocalFov.register();
         MountHint.register();
+        MountChoices.register();
         EntityTeleport.register();
         CustomParticles.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK

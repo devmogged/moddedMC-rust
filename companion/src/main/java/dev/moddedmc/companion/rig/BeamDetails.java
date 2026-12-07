@@ -160,7 +160,7 @@ final class BeamDetails {
         Vec3 y=up.scale(Math.cos(angle)*size).subtract(right.scale(Math.sin(angle)*size));
         rectangle(m,out,center,x,y,1,g,b,alpha);
     }
-    private static void rectangle(PoseStack.Pose m,VertexConsumer out,Vec3 center,Vec3 x,Vec3 y,float r,float g,float b,float alpha) {
+    static void rectangle(PoseStack.Pose m,VertexConsumer out,Vec3 center,Vec3 x,Vec3 y,float r,float g,float b,float alpha) {
         Vec3[] points={center.subtract(x).subtract(y),center.subtract(x).add(y),center.add(x).add(y),center.add(x).subtract(y)};
         Vec3 n=y.cross(x).normalize();
         for(int side=0;side<2;side++) for(int i=0;i<4;i++) {

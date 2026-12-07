@@ -50,8 +50,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   Scouts scan a loaded 200-block box every 1,200 ticks, report visible players
   and aggregate troops by owner/team, and exclude friendly owners/groups/teams.
   Reports share combat's faction, treaty and aggression policy, including
-  Neutral enemy factions, and use faction names for player reports. Forced
-  chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
+  Neutral enemy factions, and use faction names for player reports. Scouts
+  do not inherit the upstream AbstractChunkLoaderEntity; messenger and leader
+  chunk tickets are described below. Messenger missions wait ten seconds, use loaded safe
   landing columns and then path to the recipient, notify and sound the second
   vanilla goat-horn variant once, and wait 75
   seconds for acknowledgement. Arrival and return use squared-distance
@@ -217,21 +218,49 @@ cost is 64 and its initial equipment follows the shieldman table.
   mount UUID (record v25) survives mounting, movement orders and reload.
   `/recruits remount` and its group variant reuse the remembered UUID with the
   same ownership, range and mount whitelist checks as explicit mounting.
+  As in AbstractRecruitEntity.canMountEntity, native abstract horses are
+  eligible even outside the whitelist, as are an owner's siege machines for
+  siege engineers and supported ships for captains. Other ship crew still
+  require a whitelisted vessel with a staffed helm. Cavalry classification
+  uses the native horse predicate rather than the spelling of an entity ID.
   Dismounting an actual rider keeps its UUID; cancelling a pending mount while
   unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
   2106–2115). Ownership changes clear the old mount selection.
   Deliberate dismounts also prevent incidental riding for the source's 180
   ticks; explicit accepted mount orders cancel this transient cooldown.
-  Custom vehicle controllers, automatic boat transfers and the source's
-  conditional boat jump (requires native jump-control access) remain absent.
+  The protect order checks its target's vehicle every second, approaches and
+  boards eligible boats (including admitted Small Ships seats), and disembarks
+  when the target does. Mounted equines board as a unit with their riders;
+  captains already aboard a boat retain their helm. Deliberate dismount
+  cooldowns suppress automatic boarding. Collision-triggered jump requests use
+  the native mob jump controller during protection. Custom vehicles use their
+  native admitted seat and movement rules rather than a Java addon controller.
+  A protected rider entering a non-boat vehicle does not count as disembarking
+  on land and therefore does not cause automatic boat dismounting.
+  If a guard observes the protected entity dead while it is loaded, it clears
+  the protection order, holds its current position and notifies the owner.
+  Missing targets remain eligible for protection after reload or reconnect;
+  army companions still use roster reconciliation to release their assignment.
+  `tests/scenarios/recruits-protect-death-and-equine.txt` passed on the rebuilt
+  package: a recruit mounts a native skeleton horse outside the default
+  whitelist, then observes the death of a new protection target and reports
+  it to the owner even during the deliberate-dismount cooldown.
+  The live protect-boat scenario verifies boarding the free seat in an occupied
+  vanilla boat, automatic disembarking and reboarding, and resumed boarding
+  after a server restart.
+  `tests/scenarios/recruits-protect-boat-transfer.txt` also passed against the
+  rebuilt round-five package: transfer from oak to birch boats, skip the
+  unlisted chest boat, deliberate dismount, automatic reboarding after 240
+  sprinted ticks, and automatic disembark when the protected rider leaves.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
   `/recruits move` and `/recruits group <color> move` select the first
-  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  block outline or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
-  recruits navigate toward it at speed 1.05, retry every ten ticks relative
+  recruits navigate toward it at speed 1.05, retry every ten ticks on foot
+  and five ticks when mounted, relative
   to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
   Switching movement states or assigning a new face or formation post cancels the
@@ -243,11 +272,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   `RecruitMoveToPosGoal.java:23–48` and
   `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
   The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
-  The port combines the host collider ray with native fluid-shape clipping,
-  including flowing and waterlogged fluid. Solid outline shapes without
-  collision remain a limitation of the host collider ray;
-  mounted movement, collision-triggered jumping and inventory-driven upkeep
-  interruption remain unsupported.
+  The port uses the host outline-and-fluid ray, including non-colliding solid
+  outlines, flowing and waterlogged fluid. Explicit movement yields while
+  an assigned upkeep visit is due and resumes after it. Horizontal collisions
+  request a jump through the native mob controller.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
@@ -349,7 +377,12 @@ The focused bed and arrow scenarios passed on the server built from
 3. Player incoming damage and recruit combat enforce saved treaties and team
    permissions. Significant allowed hits can declare war. Vanilla village
    trades check the player's embargo against the merchant's scoreboard team.
-   Faction archives and native scoreboard writes still use separate saves.
+   The faction archive is authoritative. Disband tombstones remain saved until
+   the native scoreboard deletion has been checkpointed; failed or unavailable
+   checkpoints retry without permitting faction ID reuse. Active faction teams
+   are reconciled from their saved members and settings after reload.
+   `tests/scenarios/recruits-faction-restart.txt` passed: create and flush a
+   faction, disband it, kill the server, restart, and recreate the same ID.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
    equipment menu edits six gear slots and nine reserve slots. The vanilla
@@ -426,8 +459,9 @@ The focused bed and arrow scenarios passed on the server built from
   armor, truncated twice movement speed, four for the weapon, ten for an
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
-  saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  saved equipment and class/level speed; native custom modifiers are not
+  reproduced. Earned costs can exceed 1,453 and saturate at the saved u16
+  record's limit. Dismissal of
   standalone recruits now retains the entity, equipment and experience,
   clears ownership, group and active movement, and recalculates the hire
   price using the same saved-state formula. They can be hired again after
@@ -455,8 +489,15 @@ The focused bed and arrow scenarios passed on the server built from
   progress. Old state versions remain readable. Followers path toward the
   loaded commander, and native combat interrupts movement. Hiring clears
   the patrol state. The patrol guards use existing vanilla carrier equipment
-  state. Naval captain control, mounted cavalry, civilian caravan logistics,
-  group tactics and supplies remain incomplete.
+  state. Caravan rolls also spawn seven civilian villagers and two wandering
+  traders, with a persisted commander UUID and a native follow goal that
+  resumes when the commander is loaded. Their villagers are excluded from
+  automatic noble conversion. Four civilian escorts also lead two pack
+  animals each (llamas, mules, horses, then mules). Native leashes, saddles,
+  chests, strength-five llamas and randomized release cargo persist through
+  vanilla entity saves. The live caravan restart scenario confirmed the
+  seven civilian records, two traders, two chested strength-five llamas and
+  four chested mules after a save and restart, and both horses before saving.
 
 - `villages.rs` ports the automatic conversion paths in VillagerEvents.java
   and VillagerBecomeNobleGoal.java. It scans loaded entities near players
@@ -474,8 +515,9 @@ The focused bed and arrow scenarios passed on the server built from
   then journals source retirement and defender or noble publication together.
   Player-created golems keep their native behavior. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
-  Native custom professions, POI/home/meeting memories, and exact entity-tick
-  coverage need host hooks. The pinned
+  Noble conversion inherits native home and meeting-point memories when
+  present; the native replacement transaction releases the old villager's
+  POIs. Custom professions and exact entity-tick coverage remain open. The pinned
   upstream tree contains no recruitment camp structures, loot or generation
   implementation to port; do not invent camp assets. The existing manual
   worksite and noble-trade paths remain available.
@@ -659,8 +701,9 @@ The focused bed and arrow scenarios passed on the server built from
   ten-block radius of the owner and retries navigation at speed 1.15 until
   within that radius, with an immediate first path request and ten-tick
   retries relative to goal start (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
-  the deterministic formation destination approximation. Mounted ranges and
-  arbitrary protected entities remain unsupported. `RecruitWanderGoal` records its current
+  the deterministic formation destination approximation. Mounted equines
+  increase the protect range to twenty blocks, and explicit protect-entity
+  orders resolve arbitrary loaded living target UUIDs. `RecruitWanderGoal` records its current
   origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Ground wandering samples up to ten horizontal offsets
@@ -746,7 +789,9 @@ The focused bed and arrow scenarios passed on the server built from
   spare selection uses effective stack attack, armor and toughness modifiers
   where native component reads are available. Broken gear consumes the
   selected reserve stack while preserving the other inventory slots.
-  Proactive upgrades from arbitrary inventories remain open.
+  Upstream upkeep calls wantsToPickUp before canEquipItem; ordinary weapons,
+  shields and armor are admitted only when their slot is empty. Proactive
+  upgrades of occupied slots from arbitrary inventories are not release behavior.
   The forced-crash scenario checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
@@ -756,8 +801,14 @@ The focused bed and arrow scenarios passed on the server built from
   saved but `/recruits status` returned zero and no recruit was found.
   The current engine dispatches `save-all flush` to
   `save_all_with_flush(true)` and waits for its result before reporting
-  success. The original immediate-crash scenario is still needed on this
-  branch's build to confirm the recruit and payment both survive.
+  success. Round five's live run of `recruits-recruit-crash-checkpoint.txt`
+  confirmed the recruit, payment and armor survive an immediate crash after
+  the save acknowledgement. Injected crashes before and after the equipment
+  transfer commit preserved the expected ownership of both stacks, including
+  the returned iron chestplate's damage component. The final dismissal still
+  fails: the interaction reports `Cannot dismiss safely at this location`,
+  the recruit remains owned and the original villager is not restored. The
+  dismissal assertions remain in the fixture; the full scenario is not passing.
 
 ### Shield and typed ammunition parity
 
@@ -818,7 +869,9 @@ The focused bed and arrow scenarios passed on the server built from
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
   Forced orders use the recruit's saved command state. A broken shield draws
-  one compatible stack from the saved reserve. Live verification is pending.
+  one compatible stack from the saved reserve. The live spare-shield restart
+  scenario confirmed that a shield at damage 335 breaks after reload and
+  the saved spare is equipped with its original damage component (21).
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
@@ -837,12 +890,15 @@ The focused bed and arrow scenarios passed on the server built from
   reserve. Infinity applies the same consumption exception as before.
 - Bowmen and nomads snapshot Flame from the selected ammunition before
   consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
-  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
-  victims for 100 ticks after accepted damage, using existing host ignition.
+  A Flame shot ignites its carrier for 2,000 ticks and hostile victims for
+  100 ticks before native damage; rejected damage restores the previous fire
+  timer.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight extinguishes the arrow and clears the victim ignition
-  when the existing fluid sample detects water. Rain extinguishing and
-  native pre-damage combustion with rollback remain open.
+  when the current block contains water or the host reports local rain.
+  The live friendly-cover scenario passed on the new arrow interface:
+  a friendly villager and shielded target retained their health, and the
+  hostile target took damage after the cover was removed.
 - The host's appended typed arrow interface uses native duration, effect
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
@@ -859,8 +915,15 @@ The focused bed and arrow scenarios passed on the server built from
   Paged chat export/import preserves coordinates, waits and order in chunks of
   three points; each import must match the destination's next index, so a replay
   is rejected. The archive rejects malformed JSON instead of overwriting it.
-  The companion editor is described below. Upstream local NBT route files
-  and item-based routes remain unavailable.
+  Route mutations, including each acknowledged import segment and roster edits,
+  synchronously commit the save snapshot before returning success.
+  The companion editor is described below. A local migration tool reads the
+  upstream uncompressed NBT route files and produces indexed import commands;
+  it can also write legacy NBT from exported waypoint segments. It never sends
+  local file paths to the server or overwrites an existing file. See the route
+  migration instructions below. Waypoint display names and source UUIDs are
+  not represented in the native route archive. The pinned Java release uses
+  client route files and transfer messages, with no registered route item.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
@@ -883,7 +946,8 @@ The focused bed and arrow scenarios passed on the server built from
   A bounded surface search routes the hull around land and rejects unloaded
   water. The captain looks for visible enemies within 100 blocks of the helm
   and prioritizes the nearest occupied hostile Small Ships hull over land
-  targets. The original full-world map presentation remains open.
+  targets. The companion route map also supports client-side explored terrain
+  across the full coordinate range (see Patrol route map below).
 
 ## Named groups (Recruits 1.15.2)
 
@@ -944,7 +1008,9 @@ The focused bed and arrow scenarios passed on the server built from
   their ratio. Detection assigns vanilla villagers and unowned nobles to
   the territory's faction. The main attacker and health survive normal
   saves. The route terrain preview tints sampled ordinary, admin, and besieged
-  territories. Addon siege events and villager hide/meet brain transitions remain open.
+  territories. The native villager alarm interface drives hide/meet brain
+  transitions after the territory state is saved. Optional Java-addon siege
+  events are not exposed to native mods.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection
@@ -997,16 +1063,22 @@ the visit checks the commander, current assignment, ownership epoch and
 dimension, and the host journals the order consumption and recruit state
 together once a mob checkpoint is available. The commander can resume patrol
 while missing members are still unloaded. Remounting deferred crew after the
-ship has departed and live restart evidence remain open.
+ship has departed uses the persisted commander assignment: after upkeep ends,
+the recruit resumes protection of the captain and the automatic boat transfer
+retries on proximity to the occupied hull. This does not teleport crew to an
+unloaded ship; the crew must reach the vessel. The protect-boat restart scenario
+verifies the shared automatic boarding path in a vanilla boat; a full Small Ships
+deferred-crew resupply voyage across restart remains unverified. Recruits and
+Small Ships pass joint startup.
 
 
 ## This branch's gameplay checks
 
-1. Use the unloaded-group scenario to split two saved members while both
-   chunks are unloaded. Queue a formation for the original group and a
-   dismissal for the new group, restart, and
-   check that the original group still has one member and no reserve member
-   is owned.
+1. Passed: `tests/scenarios/recruits-unloaded-groups.txt` explicitly restarts
+   far from the original units and verifies their chunks are not loaded before
+   splitting the saved roster. It queues a formation for one group and a
+   dismissal for the other, restarts again, then confirms exactly one owned
+   recruit remains in the original group and none in the reserve.
 2. Run `tests/client/recruits-native-screens.txt` with the Recruits package in
    the subject mods directory. It checks the worksite and faction dialog
    titles and captures the actual screens. Open an unhired recruit with an
@@ -1037,5 +1109,31 @@ wait seconds directly. Numbered edits replace, reorder and remove waypoints or
 change their wait time. The editor also supports renaming, clipboard segments
 and transfer to another player in the same world. The server accepts changes
 against the opened route revision and checks ownership on every action.
-The source's continuously explored map and exact terrain palette still need
-client presentation.
+The companion samples received chunks even when the map is closed and saves
+terrain colors and surface heights in independently checkpointed local regions,
+scoped to server address, player UUID and dimension. Scroll to zoom and
+right-drag to pan across the world. Previously visited terrain remains visible
+after disconnect and can supply explicit waypoint coordinates without loading
+server chunks. The original texture-derived palette and exact world-map HUD
+are not reproduced; this uses native block map colors and the initial server
+claim overlay. Replacing a world at the same server address may require
+clearing the corresponding local exploration cache.
+
+### Legacy route files
+
+From this repository, run `cargo run -p recruits --example route_file -- import
+<path-to-route.nbt>`. Copy the generated commands into chat in order, stopping
+if route creation fails (for example, a route with that name already exists).
+The route name, ordered coordinates and WAIT seconds are preserved. To export
+back to the Java release, save the command output from
+`/recruits route export <name> 1`, then indices 4, 7, etc., in a text file and
+run `cargo run -p recruits --example route_file -- export "<name>"
+<segments.txt> <new-route.nbt>`. Bare copied segments also work in order.
+The release assigns a UUID on load; generated waypoint names are numbered.
+Malformed files, out-of-range coordinates/waits and more than 512 points are
+rejected before output.
+
+The route-file conversion tests pass in both directions.
+`tests/scenarios/recruits-route-restart.txt` also passed: import three ordered
+waypoints, reject a repeated segment, kill the server immediately after the
+successful import, and verify all three positions and waits on restart.

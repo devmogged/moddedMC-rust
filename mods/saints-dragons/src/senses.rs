@@ -831,7 +831,7 @@ fn projectile_source(
     projectile: Entity<'_>,
 ) -> Option<Option<[u8; 16]>> {
     let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
-    let Some(owner) = projectile.projectile_owner() else {
+    let Some(owner) = crate::combat::projectile_owner_in_world(world, projectile) else {
         return Some(None);
     };
     entities
@@ -1706,6 +1706,7 @@ pub(crate) fn free(mob: Entity<'_>) -> bool {
         && !crate::stun::volitans_stunned(mob)
         && !crate::stun::ignivorus_stunned(mob)
         && !crate::stun::atroxiia_stunned(mob)
+        && !crate::stun::raevyx_stunned(mob)
         && mob.vehicle().is_none()
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
         && taming::order_name(mob) != "stay"
@@ -1958,7 +1959,7 @@ fn resting_for_disturbance(clip: Option<&str>) -> bool {
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
-    if !hunger::DRAGONS.contains(&name) {
+    if !hunger::DRAGONS.contains(&name) || mob.flags() & ENTITY_ALIVE == 0 {
         return;
     }
     refresh_mounted_target(world, mob);
@@ -1974,6 +1975,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let now = tick_count();
     let cursor = memory(mob.id(), |m| {
         m.seen = now;
+        // DragonVision expires projectile identities even on ticks without new evidence.
+        m.projectiles
+            .retain(|_, seen| now.saturating_sub(*seen) <= 80);
         if m.heard.is_some_and(|(_, until, _)| until <= now) {
             m.heard = None;
         }
@@ -2043,7 +2047,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             }) {
                                 return None;
                             }
-                            let owner = e.projectile_owner()?;
+                            let owner = crate::combat::projectile_owner_in_world(world, e)?;
                             entities
                                 .with_entity(world, owner, |e| Some((e.id(), mobs.uuid(e)?)))
                                 .flatten()
@@ -2095,8 +2099,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 continue;
             }
             let ambient_accepted = memory(mob.id(), |m| {
-                if m.heard.is_some_and(|(at, _, old)| {
-                    observed < at || (observed.saturating_sub(at) < 10 && old > c)
+                if m.heard.is_some_and(|(at, until, old)| {
+                    observed < at
+                        || (observed < until && observed.saturating_sub(at) < 10 && old > c)
                 }) {
                     return false;
                 }
@@ -2252,9 +2257,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     })
                     .and(source_uuid);
                 let target_accepted = target_source.is_some_and(|uuid| {
-                    if m.heard_target.is_some_and(|(old_uuid, time, _, old)| {
-                        old_uuid == uuid
-                            && (observed < time || (observed.saturating_sub(time) < 10 && old > c))
+                    if m.heard_target.is_some_and(|(_, time, until, old)| {
+                        observed < time
+                            || (observed < until && observed.saturating_sub(time) < 10 && old > c)
                     }) {
                         return false;
                     }

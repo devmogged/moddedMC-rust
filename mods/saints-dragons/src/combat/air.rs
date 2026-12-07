@@ -48,6 +48,57 @@ pub(crate) fn predict(at: Point, motion: Point, ticks: f64, cap: f64) -> Point {
     let lead = scale(motion, ticks);
     add(at, scale(unit(lead), length(lead).min(cap)))
 }
+
+/// DragonCombatAim.steerFlightPass: bounded, shot-directed six-tick course.
+pub(crate) fn ranged_pass_destination(
+    view: EntityView,
+    target_feet: Point,
+    shot: Point,
+    lateral: f64,
+    turn_degrees: f64,
+) -> Point {
+    let speed = view.motion[0].hypot(view.motion[2]);
+    let heading = if speed > 0.1 {
+        horizontal(view.motion, forward(view.body_yaw))
+    } else {
+        forward(view.body_yaw)
+    };
+    let ahead = (speed * 16.0).clamp(16.0, 32.0);
+    let delta = offset(target_feet, view.position);
+    let distance = delta[0].hypot(delta[2]);
+    let toward = horizontal(shot, heading);
+    let wanted = unit(add(
+        scale(toward, ahead.max(distance)),
+        scale(side(toward), lateral),
+    ));
+    let perpendicular = side(heading);
+    let angle = dot(wanted, perpendicular)
+        .atan2(dot(wanted, heading))
+        .clamp(-turn_degrees.to_radians(), turn_degrees.to_radians());
+    let course = add(
+        scale(heading, angle.cos()),
+        scale(perpendicular, angle.sin()),
+    );
+    let height = (delta[1] * (ahead / distance.max(1.0)).min(1.0)).clamp(-ahead * 0.5, ahead * 0.5);
+    add(add(view.position, scale(course, ahead)), [0.0, height, 0.0])
+}
+
+/// DragonCombatAim.flightPassSpeed, in blocks per tick (not a modifier).
+pub(crate) fn ranged_pass_speed(
+    view: EntityView,
+    target_feet: Point,
+    target_velocity: Point,
+    maximum_speed: f64,
+    firing_distance: f64,
+) -> f64 {
+    let delta = offset(target_feet, view.position);
+    let toward = horizontal(delta, forward(view.body_yaw));
+    let target_speed = dot(target_velocity, toward);
+    let closing = (dot(view.motion, toward) - target_speed).max(0.0);
+    let braking = closing * 6.0 + closing * closing / 0.24;
+    let gap = delta[0].hypot(delta[2]) - firing_distance - braking;
+    maximum_speed.min((target_speed + gap * 0.1).max(0.2))
+}
 pub(crate) fn dive(view: EntityView, target: Point) -> bool {
     view.position[1] - target[1] >= 7.0
         && (view.position[0] - target[0]).hypot(view.position[2] - target[2]) <= 42.0
@@ -290,6 +341,7 @@ pub(crate) struct TacticalFlight {
     landing_retry: u64,
     recovery_until: u64,
     maternal_anchor: Option<Point>,
+    water_landing: Option<f64>,
 }
 // An action owns movement before the maternal request; a maternal request
 // precedes ordinary combat pursuit, even when the target is not visible.
@@ -330,7 +382,13 @@ impl TacticalFlight {
         if let Some(anchor) = self.maternal_anchor {
             land_at(world, mob, view, anchor, 0.0, speed);
         } else {
-            land(world, mob, view, target, speed);
+            let point = if let Some(separation) = self.water_landing {
+                crate::landing::choose_water(world, mob, view, target, separation)
+            } else {
+                crate::landing::choose_tactical(world, mob, view, target)
+            };
+            let motion = crate::landing::motion_to(world, mob, view, point, speed);
+            apply_landing_motion(mob, view, motion);
         }
     }
 
@@ -377,6 +435,10 @@ impl TacticalFlight {
         }
         let anchor = crate::combat_volitans::water::anchor(world, id);
         let target = movement_view(world, id, target);
+        let target_wet = anchor.is_some_and(|a| a.wet) || water(world, target.position);
+        if !target_wet && self.water_landing.take().is_some() {
+            crate::landing::forget(mob.id());
+        }
         let separation = offset(target.position, view.position);
         let distance = length(separation);
         let separated = visible
@@ -506,16 +568,27 @@ impl TacticalFlight {
                     crate::landing::forget(mob.id());
                 }
             }
-            if !needs
+            let water_entry = target_wet
+                && crate::MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans");
+            if water_entry && now >= self.landing_retry {
+                let width = mob.body().map_or(0.0, |b| b.max[0] - b.min[0]);
+                let target_width = anchor.map_or(0.6, |a| a.width);
+                let separation = ((width + target_width) * 0.5 + 2.0).max(5.0);
+                self.water_landing = Some(separation);
+                if crate::landing::choose_water(world, mob, view, target.position, separation)
+                    .is_some()
+                {
+                    scores[2] = Some(140);
+                }
+            } else if !needs
                 && !surface
+                && !target_wet
                 && self.medium.settled(now)
                 && since >= profile.air_ticks
                 && now >= self.landing_retry
             {
-                let separation = mob
-                    .body()
-                    .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
-                if crate::landing::choose(world, mob, view, target.position, separation).is_some() {
+                self.water_landing = None;
+                if crate::landing::choose_tactical(world, mob, view, target.position).is_some() {
                     scores[2] = Some(
                         82 + profile.ground_bias - self.air_preference
                             + if ranged { 0 } else { 25 }
@@ -570,13 +643,17 @@ pub(crate) fn land_at(
     separation: f64,
     speed: f64,
 ) {
+    let motion = crate::landing::motion(world, mob, view, target, separation, speed);
+    apply_landing_motion(mob, view, motion);
+}
+
+fn apply_landing_motion(mob: Entity<'_>, view: EntityView, motion: Point) {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = crate::landing::motion(world, mob, view, target, separation, speed);
     update_pitch(mob, view, motion, false);
     mob.reset_fall_distance();
     mob.change(&EntityChange {

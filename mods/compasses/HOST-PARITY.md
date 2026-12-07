@@ -79,7 +79,11 @@ The appended worldgen registry snapshot API supplies all registered entries
 and their generating dimensions, including known-empty sets. The mod applies
 config and hidden tags, displays the metadata in each target's tooltip, and
 intersects eligibility with the live dimension's locator list before admitting
-a search. The menu uses canonical IDs in sorted order. An unavailable entry is
+a search. The menu defaults to canonical ID order and can cycle source, generating
+dimension, XP cost and (Explorer) structure group order. Close the dialog and
+use `/compasses filter <text>` to narrow the current catalog by ID, name,
+dimension or group; the empty command resets it. These operations retain the
+exact original catalog for validation and issue a fresh page token. An unavailable entry is
 informational: clicking it refuses the search before XP or stack mutation.
 Every navigation and search rechecks registry metadata, current eligibility,
 group order, dimension and exact stack state. An unavailable snapshot fails
@@ -167,3 +171,16 @@ and had no tracker component. `compasses-absent.txt` exhausted Explorer's
 vanilla desert-pyramid search after a datapack placement override, retained
 a 12,500-block radius with no tracker, and then found the namespaced
 pyramid at the expected coordinates.
+
+## Authorized original art
+
+`scripts/pack-compasses.ps1 -Authorized` stages both releases' 32 original
+texture and model frames and language files from the ignored cache. The original
+custom angle predicate is adapted to the stock client's spawn/lodestone
+dispatch using the same frame thresholds and model identities. The host accepts
+this bounded descriptor and resolves every referenced frame. The ordinary
+package retains its vanilla-compass fallback when release assets are absent.
+No release jar or artwork is committed. Live needle animation with the staged
+pack still needs a graphical check.
+
+Nature's Compass also exposes live biome tag memberships in target tooltips, filtering, and its tag sort mode. The exact climate columns (temperature and rainfall) still need an authoritative generic biome metadata interface; no fixed biome values are substituted.

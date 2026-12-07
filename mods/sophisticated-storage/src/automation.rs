@@ -58,7 +58,74 @@ pub(crate) fn register(
         .chain([controller::ID])
         .chain(storage_io::OUTPUTS)
         .collect();
-    input.register_output_view(registry, &output_views, output_page, output_limit)
+    input.register_output_view(registry, &output_views, output_page, output_limit)?;
+    // Pure single-cell plans let an external portable inventory journal its
+    // own archive and this storage's exact postimage together.
+    let storage_blocks: Vec<_> = STORAGE.iter().map(|storage| storage.id).collect();
+    if let Ok(insert) = moddedmc_api::containers::require_journaled_insert() {
+        insert.register(registry, &storage_blocks, plan_insert)?;
+    }
+    if let Ok(extract) = moddedmc_api::containers::require_journaled_extract() {
+        extract.register(registry, &storage_blocks, plan_extract)?;
+    }
+    Ok(())
+}
+
+fn plan_inventory(
+    state: u32,
+    entity: &[u8],
+) -> Option<(&'static crate::blocks::Storage, Inventory)> {
+    let storage = storage(state)?;
+    if crate::double_chests::is_double(state) || crate::packing::is_packed_bytes(entity) {
+        return None;
+    }
+    let inventory = Inventory::read(entity, storage.slots)?;
+    // Compaction needs world recipe lookup and follow-up scheduling. Do not
+    // silently omit those effects in a pure single-cell provider.
+    if crate::stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .any(|entry| {
+            matches!(entry, fastnbt::Value::Compound(stack) if filters::item_id(stack)
+            .is_some_and(|id| crate::compacting::label(id).is_some()))
+        })
+    {
+        return None;
+    }
+    Some((storage, inventory))
+}
+
+fn plan_insert(plan: moddedmc_api::containers::InsertPlan<'_>) -> Option<Vec<u8>> {
+    let (storage, mut inventory) = plan_inventory(plan.state, plan.entity)?;
+    if !shulkers::accepts(storage, plan.stack)
+        || !filters::allows(&inventory, plan.stack, Transfer::Input)
+    {
+        return None;
+    }
+    let info = API.get()?.stacks.info(plan.stack)?;
+    if info.count != 1 {
+        return None;
+    }
+    let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
+    let limit = stack_limit(base, plan.stack, info.max_count);
+    voiding::insert(&mut inventory, storage, plan.stack, limit)?;
+    inventory.encode()
+}
+
+fn plan_extract(
+    plan: moddedmc_api::containers::ExtractPlan<'_>,
+) -> Option<moddedmc_api::containers::ExtractedItem> {
+    let (_, mut inventory) = plan_inventory(plan.state, plan.entity)?;
+    let slot = usize::try_from(plan.slot).ok()?;
+    let (_, resource) = inventory.preview(slot)?;
+    if !filters::allows(&inventory, &resource, Transfer::Output) {
+        return None;
+    }
+    let stack = inventory.take_one(slot, None)?;
+    inventory.take_one(slot, Some(&stack))?;
+    Some(moddedmc_api::containers::ExtractedItem {
+        entity: inventory.encode()?,
+        stack,
+    })
 }
 
 fn is_routed(state: u32) -> bool {

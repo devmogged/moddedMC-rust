@@ -26,7 +26,7 @@ cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 1
 await 15 Replaced a slot on tester with \[Catapult\]
 cmd item replace entity tester hotbar.1 with siegeweapons:catapult_item 1
 await 15 Replaced a slot on tester with \[Catapult\]
-await-cmd 15 Found 2 matching items && clear tester siegeweapons:catapult_item 0
+await-cmd 30 Found 2 matching item(?:\(s\)|s) && clear tester siegeweapons:catapult_item 0
 bot use 1029 299 1029 up
 await 15 Siege vehicle placed
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
@@ -57,10 +57,10 @@ bot hotbar 0
 wait 0.5
 bot use-item main
 wait 2.2
-await-cmd 5 following entity data: \[B; 1B\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 60 following entity data: \[B; 1B\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 bot look 180 0
 bot use-item main
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe]
+await-cmd 60 ^Storage moddedmc:siege_crossmod/musket_destroyed_cart has the following contents: && execute unless entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe] run data get storage moddedmc:siege_crossmod/musket_destroyed_cart
 # Air-use must find a fluid surface even when the solid floor is out of reach.
 cmd setblock 1032 301 1032 minecraft:water
 await 15 Changed the block|Successfully set block

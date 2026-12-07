@@ -86,12 +86,14 @@ impl Config {
         })
     }
 
-    fn allows(&self, id: &str) -> bool {
+    fn allows(&self, id: &str, non_nestable: impl FnOnce() -> bool) -> bool {
         !self.disallowed_items.contains(id)
             && !(self.container_items_disallowed
-                && id
+                && tier(id).is_none()
+                && (id
                     .strip_prefix("minecraft:")
-                    .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box")))
+                    .is_some_and(|id| id == "shulker_box" || id.ends_with("_shulker_box"))
+                    || non_nestable()))
     }
 
     fn limit(&self, key: &str) -> usize {
@@ -143,8 +145,17 @@ fn config() -> &'static Config {
     CONFIG.get_or_init(Config::default)
 }
 
-pub(super) fn allows(id: &str) -> bool {
-    config().allows(id)
+pub(super) fn allows(id: &str, raw: &[u8]) -> bool {
+    // Native ports can declare the Java canFitInsideContainerItems=false
+    // property through a live registry item tag. It is an item-type rule,
+    // independent of whether this particular stack contains any items.
+    config().allows(id, || {
+        HOST.get().is_some_and(|host| {
+            host.stacks
+                .in_tag(raw, "moddedmc:non_nestable_container_items")
+                == Some(true)
+        })
+    })
 }
 
 pub(super) fn group_limits() -> [usize; 9] {
@@ -172,14 +183,16 @@ mod tests {
 
     #[test]
     fn configuration_admits_release_defaults_and_blocks_only_new_excess() {
-        assert!(Config::default().allows("minecraft:red_shulker_box"));
+        assert!(Config::default().allows("minecraft:red_shulker_box", || false));
         let config = Config::parse(serde_json::from_str(
             r#"{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["magnet_upgrade|1","stack_upgrades|5"]}"#
         ).unwrap()).unwrap();
-        assert!(!config.allows("minecraft:red_shulker_box"));
-        assert!(!config.allows("minecraft:diamond"));
-        assert!(config.allows("minecraft:iron_ingot"));
-        assert!(config.allows("sophisticatedbackpacks:backpack"));
+        assert!(!config.allows("minecraft:red_shulker_box", || false));
+        assert!(!config.allows("minecraft:diamond", || false));
+        assert!(config.allows("minecraft:iron_ingot", || false));
+        assert!(!config.allows("othermod:sealed_container", || true));
+        assert!(Config::default().allows("othermod:sealed_container", || true));
+        assert!(config.allows("sophisticatedbackpacks:backpack", || true));
         assert_eq!(config.limit("stack_upgrades"), 5);
         assert_eq!(config.limit("furnace_upgrades"), usize::MAX);
         let magnet = marker("sophisticatedbackpacks:magnet_upgrade");

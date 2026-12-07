@@ -3,7 +3,10 @@
 use std::{fs, io::ErrorKind};
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry, brewing,
+    content::World,
+    effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
+    entities::Entity,
     items::{self, Item},
     villager_trades,
 };
@@ -69,6 +72,89 @@ const COOKED: Item<'static> = Item {
     model: "quark:item/cooked_crab_leg",
 };
 
+const RESILIENCE: &str = "quark:resilience";
+const COLOR: i32 = 0x5b1a04;
+const FORMS: [&str; 3] = [
+    "minecraft:potion",
+    "minecraft:splash_potion",
+    "minecraft:lingering_potion",
+];
+const POTIONS: [(&str, i32, u8); 3] = [
+    ("quark.resilience", 3600, 0),
+    ("quark.long_resilience", 9600, 0),
+    ("quark.strong_resilience", 1800, 1),
+];
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    brewing::require()?;
+    effects::require()?.require_custom_effects()
+}
+
+fn potion(form: &str, name: &str) -> Result<Vec<u8>, RegistrationError> {
+    let contents = if name.starts_with("minecraft:") {
+        fastnbt::nbt!({ "potion": name })
+    } else {
+        fastnbt::nbt!({ "custom_name": name, "custom_color": COLOR })
+    };
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": form,
+        "count": 1i32,
+        "components": { "minecraft:potion_contents": contents }
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
+fn register_brewing(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    effects::require()
+        .map_err(missing)?
+        .register_custom_effect(
+            reg,
+            RESILIENCE,
+            EffectCategory::Beneficial,
+            COLOR as u32,
+            &[EffectModifier {
+                attribute: "minecraft:knockback_resistance",
+                id: "quark:resilience_knockback_resistance",
+                amount: 0.5,
+                operation: EffectModifierOperation::AddValue,
+            }],
+            |_: World<'_>, _: Entity<'_>, _: EffectInstance| true,
+        )?;
+    let brewing = brewing::require().map_err(missing)?;
+    for (name, duration, amplifier) in POTIONS {
+        brewing.add_named_effect(reg, name, RESILIENCE, duration, amplifier)?;
+        for (form, ingredient, output) in [
+            (FORMS[0], "minecraft:gunpowder", FORMS[1]),
+            (FORMS[1], "minecraft:dragon_breath", FORMS[2]),
+        ] {
+            brewing.add_recipe(
+                reg,
+                &potion(form, name)?,
+                ingredient,
+                &potion(output, name)?,
+            )?;
+        }
+    }
+    // PotionBrewing's mixes retain the container type (including splash and lingering).
+    for form in FORMS {
+        for (input, ingredient, output) in [
+            ("minecraft:water", "quark:crab_shell", "minecraft:mundane"),
+            ("minecraft:awkward", "quark:crab_shell", POTIONS[0].0),
+            (POTIONS[0].0, "minecraft:redstone", POTIONS[1].0),
+            (POTIONS[0].0, "minecraft:glowstone_dust", POTIONS[2].0),
+        ] {
+            brewing.add_recipe(
+                reg,
+                &potion(form, input)?,
+                ingredient,
+                &potion(form, output)?,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let config = Config::load();
     if !config.enabled {
@@ -100,6 +186,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 model: "quark:item/crab_shell",
             },
         )?;
+        register_brewing(registry)?;
     }
     if config.add_fisherman_trade {
         villager_trades::require().map_err(unavailable)?.register(

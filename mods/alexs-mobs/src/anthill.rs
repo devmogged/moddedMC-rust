@@ -423,7 +423,13 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         .map(|(pos, _)| pos)
 }
 
-pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool {
+pub(super) fn return_ant(
+    world: World<'_>,
+    pos: Pos,
+    mob: Entity<'_>,
+    queen: bool,
+    carrying: bool,
+) -> bool {
     let (Ok(storage), Some(now), Some(snapshot)) = (
         mobs::require_storage(),
         world.game_time(),
@@ -442,27 +448,30 @@ pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool
     let Some(saved) = storage.save(mob) else {
         return false;
     };
-    let release = now.saturating_add(101);
+    let release = now.saturating_add(if carrying { 101 } else { 201 });
+    if carrying {
+        colony.leaves = colony.leaves.saturating_add(1);
+        if colony.leaves >= super::config::leafcutter_repopulate_feedings()
+            && colony.occupants.len().saturating_add(2) <= capacity
+            && active_workers(world, pos).saturating_add(colony.occupants.len())
+                < capacity.div_ceil(2)
+            && colony.occupants.iter().any(|ant| ant.queen)
+        {
+            colony.leaves = 0;
+            colony.occupants.push(Occupant {
+                queen: false,
+                release,
+                saved: None,
+            });
+        }
+    }
     colony.occupants.push(Occupant {
-        queen: false,
+        queen,
         release,
         saved: Some(fastnbt::ByteArray::new(
             saved.into_iter().map(|byte| byte as i8).collect(),
         )),
     });
-    colony.leaves = colony.leaves.saturating_add(1);
-    if colony.leaves >= super::config::leafcutter_repopulate_feedings()
-        && colony.occupants.len() < capacity.div_ceil(2)
-        && colony.occupants.iter().any(|ant| ant.queen)
-        && active_workers(world, pos).saturating_add(colony.occupants.len()) <= capacity.div_ceil(2)
-    {
-        colony.leaves = 0;
-        colony.occupants.push(Occupant {
-            queen: false,
-            release,
-            saved: None,
-        });
-    }
     if !super::compare_block_entity_fields(world, pos, &snapshot, &colony) {
         return false;
     }
@@ -476,7 +485,7 @@ pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool
         return false;
     }
     schedule(world, pos, now);
-    if random_probability() < super::config::leafcutter_fungus_grow_chance() {
+    if carrying && random_probability() < super::config::leafcutter_fungus_grow_chance() {
         grow_fungus(world, pos);
     }
     world.emit_game_event("minecraft:block_activate", center(pos), None);

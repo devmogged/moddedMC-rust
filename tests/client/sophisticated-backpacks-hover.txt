@@ -1,0 +1,36 @@
+# The hovered bag, not the first carried bag, opens from an inventory screen.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:copper_backpack
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond 7
+client open_screen {"screen":"inventory"}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":37}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Iron Backpack (1/2)"}
+# Install Inception, then move the copper backpack into the parent.
+client-step 8 slot_click {"slot":49,"button":0}
+client-step 8 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":45,"button":0}
+client-step 8 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client-step 12 screen_key {"key":"key.keyboard.b","slot":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Nested Copper Backpack (1/1)"}
+client-step 8 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client screenshot {"name":"hovered-nested-backpack"}
+client-step 8 close_screen
+client assert_no_render_errors
+stop

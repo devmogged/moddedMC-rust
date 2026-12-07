@@ -6,6 +6,7 @@ mod audio;
 mod cart_inventory;
 mod config;
 mod physics;
+mod release_visuals;
 pub mod siege_table;
 mod vehicle_interactions;
 
@@ -322,7 +323,27 @@ impl ProjectileFactory for SiegeProjectileFactory {
         projectile.owner = summon.uuid("Owner").unwrap_or_default();
         projectile.left_owner = summon.number("LeftOwner").is_some_and(|n| n != 0.);
         if ammo == Ammunition::BallistaBolt {
-            projectile.set_summoned_arrow_damage(summon.number("damage"));
+            let piercing = summon.number("PierceLevel").unwrap_or(0.);
+            let pickup = summon.number("pickup").unwrap_or_else(|| {
+                if summon.number("player").is_some_and(|n| n != 0.) {
+                    1.
+                } else {
+                    0.
+                }
+            });
+            if !(0.0..=127.0).contains(&piercing)
+                || piercing.fract() != 0.0
+                || !(0.0..=2.0).contains(&pickup)
+                || pickup.fract() != 0.0
+            {
+                return None;
+            }
+            projectile.set_summoned_arrow(
+                summon.number("damage"),
+                summon.number("crit").is_some_and(|n| n != 0.),
+                piercing as u8,
+                pickup as u8,
+            );
         }
         if !projectile.validate() {
             return None;
@@ -361,7 +382,8 @@ fn named_projectiles_create_ownerless_release_defaults() {
         assert!(!projectile.allows_pickup());
         if ammo == Ammunition::BallistaBolt {
             assert_eq!(projectile.entity_hit_limit(), 1);
-            assert_eq!(projectile.impact_damage(1.), projectile.damage.ceil());
+            assert_eq!(projectile.impact_damage(1.), 2.0);
+            assert!(!projectile.bolt_has_punch());
         }
     }
     assert!(factory_payload("siegeweapons:unknown", [0.; 3], config).is_none());
@@ -615,6 +637,7 @@ impl Mod for SiegeWeapons {
             )?;
         }
 
+        release_visuals::register(apis.items, registry)?;
         apis.interaction.on_use_block(registry, siege_table::used)?;
         apis.content.on_tick(registry, tick_content)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
@@ -1107,7 +1130,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             .entity
                             .view()
                             .map_or([0.0; 3], |view| view.position);
-                        draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
+                        draw_cart(runtime, event.world, event.actor, position, &cart);
                         return true;
                     }
                     let driver = event.actor.entity.seat_occupant(0).and_then(|id| {
@@ -1186,7 +1209,7 @@ fn on_actor(event: Event<'_>) -> bool {
                     if cart.health < cart.max_health() * 0.5 {
                         smoke_if_due(runtime, &event, position);
                     }
-                    draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
+                    draw_cart(runtime, event.world, event.actor, position, &cart);
                     true
                 }
             }
@@ -1641,6 +1664,18 @@ fn draw_machine(
     position: [f64; 3],
     machine: &Machine,
 ) {
+    if release_visuals::machine(runtime, world, actor, position, machine) {
+        update_visuals(
+            runtime,
+            world,
+            actor.uuid,
+            position,
+            (machine.yaw, machine.pitch, 0.),
+            Vec::new(),
+        );
+        draw_controls(runtime, world, actor, position, machine);
+        return;
+    }
     let planks = runtime.apis.content.state("minecraft:oak_planks");
     let log = runtime.apis.content.state("minecraft:oak_log");
     let Some(planks) = planks else { return };
@@ -1845,6 +1880,21 @@ fn draw_projectile(
     actor: native_entity::Actor<'_>,
     projectile: &Projectile,
 ) {
+    if release_visuals::projectile(runtime, world, actor, projectile) {
+        update_visuals(
+            runtime,
+            world,
+            actor.uuid,
+            projectile.position,
+            (0., 0., 0.),
+            Vec::new(),
+        );
+        runtime
+            .apis
+            .projectile_commands
+            .set_presentation(actor.entity, "", None);
+        return;
+    }
     let uuid = actor.uuid;
     let fallback = runtime.apis.content.state("minecraft:stone");
     let Some(fallback) = fallback else { return };
@@ -1889,7 +1939,25 @@ fn draw_projectile(
         .set_presentation(actor.entity, "", display);
 }
 
-fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64; 3], cart: &Cart) {
+fn draw_cart(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    position: [f64; 3],
+    cart: &Cart,
+) {
+    let uuid = actor.uuid;
+    if release_visuals::cart(runtime, world, actor, position, cart) {
+        update_visuals(
+            runtime,
+            world,
+            uuid,
+            position,
+            (cart.yaw, 0., cart.steering),
+            Vec::new(),
+        );
+        return;
+    }
     let Some(planks) = runtime.apis.content.state("minecraft:oak_planks") else {
         return;
     };
@@ -2040,6 +2108,15 @@ fn update_visuals(
         wheel_angle: 0.0,
     });
     if visual.ids.len() != parts.len() {
+        for id in visual
+            .ids
+            .iter()
+            .skip(parts.len())
+            .copied()
+            .filter(|id| *id != 0)
+        {
+            runtime.apis.displays.remove(world, id);
+        }
         visual.ids.resize(parts.len(), 0);
         visual.states.resize(parts.len(), 0);
     }
@@ -2086,6 +2163,7 @@ fn update_visuals(
 }
 
 fn clear_visuals(runtime: Runtime, world: World<'_>, uuid: [u8; 16]) {
+    release_visuals::remove(runtime, world, uuid);
     let visual = VISUALS
         .get_or_init(|| Mutex::new(BTreeMap::new()))
         .lock()
@@ -2251,7 +2329,7 @@ fn tick_projectile(
         });
         if !projectile.tick_embedded(supported)
             || (supported
-                && projectile.allows_pickup()
+                && (projectile.allows_pickup() || projectile.creative_pickup())
                 && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
@@ -2425,7 +2503,7 @@ fn tick_projectile(
                             let accepted = result
                                 .map(|result| result == projectile_world::EntityImpact::Accepted);
                             if accepted == Some(true)
-                                && projectile.ammunition == Ammunition::BallistaBolt
+                                && projectile.bolt_has_punch()
                                 && let Some(view) = target.view()
                                 && view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
                                 && let Some(motion) = bolt_knockback(
@@ -2729,6 +2807,11 @@ fn recover_bolt(
                         || runtime.apis.mobs.game_mode(target) == Some(3)
                     {
                         return false;
+                    }
+                    if projectile.creative_pickup() {
+                        // Creative-only pickup removes the bolt without issuing
+                        // an item; ordinary pickup still uses the durable claim.
+                        return runtime.apis.mobs.game_mode(target) == Some(1);
                     }
                     // Credit the entire stack and checkpoint the consumed marker
                     // together. A restart before discard cannot award it twice.

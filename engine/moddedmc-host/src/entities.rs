@@ -1286,17 +1286,60 @@ fn live_controlled_projectile(carrier: &Entity) -> bool {
     !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
-pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Damage = abi::ArrowRecoveryV1Damage {
-    base: abi::ArrowRecoveryV1Typed {
-        base: abi::ArrowRecoveryV1 {
-            size: std::mem::size_of::<abi::ArrowRecoveryV1Damage>(),
-            step_recoverable_arrow,
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Impact = abi::ArrowRecoveryV1Impact {
+    base: abi::ArrowRecoveryV1Damage {
+        base: abi::ArrowRecoveryV1Typed {
+            base: abi::ArrowRecoveryV1 {
+                size: std::mem::size_of::<abi::ArrowRecoveryV1Impact>(),
+                step_recoverable_arrow,
+            },
+            spawn_typed_arrow,
+            apply_arrow_effects,
         },
-        spawn_typed_arrow,
-        apply_arrow_effects,
+        modify_arrow_damage,
     },
-    modify_arrow_damage,
+    hurt_arrow,
 };
+
+unsafe extern "C" fn hurt_arrow(
+    raw: abi::EntityRef,
+    direct: abi::EntityRef,
+    causing: abi::EntityRef,
+    amount: f32,
+    fire_ticks: u32,
+) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    if !amount.is_finite() || amount < 0.0 || fire_ticks > 12000 {
+        return false;
+    }
+    // SAFETY: all three entity references are borrowed for the call.
+    let (Some(target), Some(arrow), Some(shooter)) =
+        (unsafe { entity(raw) }, unsafe { entity(direct) }, unsafe {
+            entity(causing)
+        })
+    else {
+        return false;
+    };
+    let carrier = target.get_entity();
+    let world = carrier.world.load();
+    if arrow.cast_any().downcast_ref::<ArrowEntity>().is_none()
+        || !live_controlled_projectile(arrow.get_entity())
+        || !Arc::ptr_eq(&world, &arrow.get_entity().world.load())
+        || !Arc::ptr_eq(&world, &shooter.get_entity().world.load())
+    {
+        return false;
+    }
+    let previous = carrier.fire_ticks.load(Ordering::Relaxed);
+    if fire_ticks != 0 {
+        target.set_on_fire_for(fire_ticks as f32 / 20.0);
+    }
+    // SAFETY: the references and static damage key are valid for the synchronous call.
+    let accepted = unsafe { hurt_from(raw, direct, causing, Str::from("minecraft:arrow"), amount) };
+    if !accepted && fire_ticks != 0 {
+        carrier.fire_ticks.store(previous, Ordering::Relaxed);
+    }
+    accepted
+}
 
 unsafe extern "C" fn modify_arrow_damage(
     raw: abi::EntityRef,
@@ -1781,6 +1824,20 @@ pub unsafe extern "C" fn projectile_owner(raw: abi::EntityRef) -> i32 {
         .map_or(-1, |owner| owner.get_entity().entity_id)
 }
 
+pub unsafe extern "C" fn projectile_owner_uuid(raw: abi::EntityRef, out: *mut [u8; 16]) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(owner), Some(out)) = (
+        unsafe { entity(raw) }
+            .and_then(EntityBase::get_projectile_owner)
+            .and_then(|reference| reference.uuid()),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = *owner.as_bytes();
+    true
+}
+
 pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())
@@ -1834,6 +1891,17 @@ pub unsafe extern "C" fn previous_yaw(raw: abi::EntityRef, out: *mut f32) -> boo
         return false;
     };
     *out = base.get_entity().last_yaw.load();
+    true
+}
+
+pub unsafe extern "C" fn set_mob_collision_disabled(raw: abi::EntityRef, disabled: bool) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
+        return false;
+    };
+    base.get_entity()
+        .no_physics
+        .store(disabled, Ordering::Relaxed);
     true
 }
 
@@ -2171,6 +2239,9 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
         .is_some_and(|mob| mob.get_mob_entity().is_attacking())
     {
         flags |= abi::ENTITY_AGGRESSIVE;
+    }
+    if base.is_pushable() {
+        flags |= abi::ENTITY_PUSHABLE;
     }
     flags
 }
@@ -3437,11 +3508,9 @@ fn start_riding_resolved(
         }
         below = next.get_entity().get_vehicle();
     }
-    // Preserve vanilla single-rider admission unless the vehicle configures a capacity.
-    if !force
-        && (rider.sneaking.load(Ordering::Relaxed)
-            || (vehicle.forced_passenger_limit().is_none() && !riders(target).is_empty()))
-    {
+    // Let native admission enforce each vehicle's actual capacity (for example,
+    // two seats in an ordinary boat and one in a chest boat).
+    if !force && rider.sneaking.load(Ordering::Relaxed) {
         return false;
     }
     target.add_passenger_in_seat(vehicle.clone(), rider_arc, force, seat) && rides_target(rider)

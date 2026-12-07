@@ -424,13 +424,26 @@ pub(super) fn key_swap(world: World<'_>, player: Entity<'_>) {
             let kind = mob.type_id();
             let animal = host.mobs.love_ticks(mob).is_some();
             let shearable = host.mobs.ready_for_shearing(mob);
+            let living = host.mobs.health(mob).is_some();
+            let tameable = host
+                .mobs
+                .tame_status(mob, moddedmc_api::mobs::TameFamily::TamableAnimal)
+                .is_some();
             swap_for_target(world, player, kind, |_, raw| {
-                match item_id(raw).as_deref() {
-                    Some("minecraft:bucket") => kind == "minecraft:cow",
-                    Some("minecraft:lead") => animal,
-                    Some("minecraft:shears") => shearable,
-                    _ => false,
-                }
+                (shearable && is_shears(host, raw))
+                    || crate::tool_mappings::matches(
+                        host,
+                        crate::tool_mappings::Kind::Entity,
+                        kind,
+                        raw,
+                        |predicate| match predicate {
+                            "animal" => animal,
+                            "living" => living,
+                            "bee" => kind == "minecraft:bee",
+                            "tameable" => tameable,
+                            _ => false,
+                        },
+                    )
             });
         });
         return;
@@ -452,14 +465,40 @@ pub(super) fn key_swap(world: World<'_>, player: Entity<'_>) {
         return;
     };
     let block = description.split('[').next().unwrap_or(&description);
+    let rail = host.tags.contains("block", "minecraft:rails", block);
+    let item_handler = moddedmc_api::containers::require()
+        .ok()
+        .is_some_and(|containers| {
+            containers
+                .at(world, hit.block, moddedmc_api::abi::NO_FACE)
+                .is_some()
+        });
     swap_for_target(world, player, block, |_, raw| {
         world.can_transform_block(hit.block, 1, raw) == Some(true)
-            || (item_id(raw).as_deref() == Some("minecraft:shears")
+            || (is_shears(host, raw)
                 && matches!(
                     block,
                     "minecraft:beehive" | "minecraft:bee_nest" | "minecraft:pumpkin"
                 ))
+            || crate::tool_mappings::matches(
+                host,
+                crate::tool_mappings::Kind::Block,
+                block,
+                raw,
+                |predicate| match predicate {
+                    "all" => true,
+                    "rail" => rail,
+                    "item_handler" => item_handler,
+                    _ => false,
+                },
+            )
     });
+}
+
+fn is_shears(host: &Host, raw: &[u8]) -> bool {
+    item_id(raw).is_some_and(|id| {
+        id == "minecraft:shears" || host.tags.contains("item", "c:tools/shear", &id)
+    })
 }
 
 static LAST_BLOCK: LazyLock<Mutex<HashMap<MiningTargetKey, String>>> =

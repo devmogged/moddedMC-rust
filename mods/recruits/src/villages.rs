@@ -168,7 +168,10 @@ pub(crate) fn tick(world: World<'_>) {
             .with_entity(world, id, |mob| {
                 let villager = units::is_villager_type(mob.type_id());
                 if villager {
-                    if !config::noble_spawns() || mobs.mob_sleeping(mob) == Some(true) {
+                    if !config::noble_spawns()
+                        || mobs.mob_sleeping(mob) == Some(true)
+                        || crate::patrols::caravan_member(mob)
+                    {
                         return None;
                     }
                 } else if !config::golem_override()

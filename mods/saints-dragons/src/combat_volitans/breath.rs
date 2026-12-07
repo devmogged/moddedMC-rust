@@ -10,7 +10,7 @@ pub(super) const SPEED: f64 = 1.6;
 pub(super) const DRAG: f64 = 0.997;
 pub(super) const LIFETIME: u32 = 28;
 
-fn range() -> f64 {
+pub(super) fn range() -> f64 {
     SPEED * (1.0 - DRAG.powi(LIFETIME as i32 - 1)) / (1.0 - DRAG)
 }
 
@@ -28,6 +28,120 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     ]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Shot {
+    Aligned,
+    Aligning,
+    Blocked,
+}
+
+/// DragonCombatAim.assess with VolitansBreathStream's expanding square profile.
+pub(super) fn assess(
+    origin: Vec3,
+    direction: Vec3,
+    body: moddedmc_api::abi::EntityBody,
+    visible: impl FnOnce(Vec3) -> bool,
+) -> Shot {
+    use crate::combat::air::dot;
+    let closest = |p: Vec3| std::array::from_fn(|i| p[i].clamp(body.min[i], body.max[i]));
+    if length_squared(offset(closest(origin), origin)) > range().powi(2) {
+        return Shot::Blocked;
+    }
+    let forward = unit(direction);
+    if length_squared(forward) < 1.0e-6 {
+        return Shot::Blocked;
+    }
+    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+    let right = unit(cross(
+        forward,
+        if forward[1].abs() > 0.99 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        },
+    ));
+    let up = unit(cross(right, forward));
+    let delta = offset(center, origin);
+    let along = dot(delta, forward);
+    let projected = |axis: Vec3| {
+        (0..3)
+            .map(|i| axis[i].abs() * (body.max[i] - body.min[i]) * 0.5)
+            .sum::<f64>()
+    };
+    let radius = half(along);
+    let aligned = along + projected(forward) >= 0.0
+        && along - projected(forward) <= range()
+        && dot(delta, right).abs() <= radius + projected(right)
+        && dot(delta, up).abs() <= radius + projected(up);
+    let contact = if aligned {
+        closest(add(origin, scale(forward, along.clamp(0.0, range()))))
+    } else {
+        center
+    };
+    if !visible(contact) {
+        Shot::Blocked
+    } else if aligned {
+        Shot::Aligned
+    } else {
+        Shot::Aligning
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ShotGrace {
+    lost: u32,
+    aligning: u32,
+    blocked: u32,
+}
+
+impl ShotGrace {
+    pub(super) fn allows(&mut self, shot: Shot) -> bool {
+        self.lost = if shot == Shot::Aligned {
+            0
+        } else {
+            self.lost + 1
+        };
+        self.aligning = if shot == Shot::Aligning {
+            self.aligning + 1
+        } else {
+            0
+        };
+        self.blocked = if shot == Shot::Blocked {
+            self.blocked + 1
+        } else {
+            0
+        };
+        self.aligning < 20 && self.blocked < 12 && self.lost < 32
+    }
+}
+
+#[test]
+fn broad_shot_uses_covered_box_and_bounds_consecutive_loss() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [1.0, -1.0, 15.0],
+        max: [3.0, 1.0, 17.0],
+        ..Default::default()
+    };
+    assert_eq!(
+        assess([0.0; 3], [0.0, 0.0, 1.0], body, |p| p[0] == 1.0),
+        Shot::Aligned
+    );
+    assert_eq!(
+        assess([0.0; 3], [1.0, 0.0, 0.0], body, |_| true),
+        Shot::Aligning
+    );
+    let mut grace = ShotGrace::default();
+    for _ in 0..11 {
+        assert!(grace.allows(Shot::Blocked));
+    }
+    assert!(!grace.allows(Shot::Blocked));
+    assert!(grace.allows(Shot::Aligned));
+    for _ in 0..19 {
+        assert!(grace.allows(Shot::Aligning));
+    }
+    assert!(!grace.allows(Shot::Aligning));
 }
 
 fn bounds(start: Vec3, end: Vec3, extent: Vec3) -> CollisionBox {

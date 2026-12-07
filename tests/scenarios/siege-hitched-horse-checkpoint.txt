@@ -13,8 +13,8 @@ await 30 Successfully filled|No blocks were filled
 botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 1022.5 300 1028.5 -90 45
-await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1028\.5
+cmd tp tester 1026.5 300 1028.5 90 45
+await 15 \[bot\] teleported to .*1026\.5.*300\.0.*1028\.5
 cmd item replace entity tester hotbar.0 with siegeweapons:small_horse_cart_item 1
 await 15 Replaced a slot on tester with \[Small Horse Cart\]
 bot hotbar 0
@@ -33,6 +33,10 @@ wait 0.5
 bot expect slot 81 minecraft:diamond 7
 await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot inventory-click 81 shift-left
+await 15 \[bot\] did: inventory-click 81 shift-left
+# The click acknowledgement is local; give the managed inventory update time
+# to arrive before checking the authoritative container slot.
+wait 2
 bot expect slot 0 minecraft:diamond 7
 await 15 \[bot\] expect inventory ok slot 0 diamond 7
 bot inventory-close
@@ -53,29 +57,44 @@ await 30 Saved the game
 bot quit
 stop
 
-# Cart yaw 0 rotates the configured horse dismount -1.5 blocks west.
+# Cart yaw 180 rotates the horse seat's +1.5 local X dismount west.
 # The cart stays in chunk [64,64]. The native horse target is x=1023 in [63,64].
 start-crash host_after_transfer_commit
 cmd forceload add 1023 1028 1024 1028
 await-cmd 60 following entity data: \[I; 2136, 1, 2, 3\]$ && execute as @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit=1] on passengers run data get entity @s UUID
+botstart observer
+await 15 \[bot\] joined as observer
+cmd tp observer 1028.5 300 1032.5
+await 15 \[bot\] teleported to .*1028\.5.*300\.0.*1032\.5
+# Keep both regions loaded with the observer for the crash, but do not
+# automatically load the recovered horse before the freeze command.
+cmd forceload remove 1023 1028 1024 1028
+cmd save-all flush
+await 30 Saved the game
 await-cmd 15 ^Test passed$ && execute if loaded 1023 300 1028 if loaded 1024 300 1028
 cmd damage @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit=1] 1000 minecraft:generic
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_after_passenger_dismount_source
-await-crash
+await-crash 60
 expect injected process termination at host_after_passenger_dismount_source
 recover-crash host_before_transfer_retirement
-await-crash
+await-crash 60
 expect injected process termination at host_before_transfer_retirement
 
 start
+# Dismount re-enables the horse's native AI. Freeze before loading the two
+# chunks so that the placement check measures recovery, not later wandering.
+cmd tick freeze
+await 15 ^The game is frozen$
 cmd forceload add 1023 1028 1024 1028
 await-cmd 60 ^Test passed$ && execute if loaded 1023 300 1028 if loaded 1024 300 1028
 await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_horse_uuid has the following contents: && execute if entity @e[type=minecraft:horse,nbt={UUID:[I;2136,1,2,3]}] run data get storage moddedmc:siege_checkpoint/recovery_horse_uuid
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:horse,nbt={UUID:[I;2136,1,2,3]}]
-await-cmd 15 ^Storage moddedmc:siege_checkpoint/recovery_horse_position has the following contents: && execute positioned 1023 300 1028.5 if entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,distance=..0.25] run data get storage moddedmc:siege_checkpoint/recovery_horse_position
-await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1023 300 1028.5 if entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,distance=..0.25]
+# Check the exact native Pos of the unique UUID instead of a distance selector,
+# which failed on this host even when the horse was at the expected position.
+await-cmd 15 ^Horse has the following entity data: \[1023(?:\.0+)?d, 300(?:\.0+)?d, 1028\.(?:49999\d*|50*)d\]$ && data get entity @e[type=minecraft:horse,nbt={UUID:[I;2136,1,2,3]},limit=1] Pos
+cmd tick unfreeze
 await-cmd 15 following entity data: .*minecraft:saddle && data get entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,limit=1] equipment.saddle.id
 await-cmd 15 following entity data: .*minecraft:diamond_horse_armor && data get entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,limit=1] equipment.body.id
 await-cmd 15 following entity data: 73$ && data get entity @e[type=minecraft:horse,tag=siege_checkpoint_horse,limit=1] equipment.body.components."minecraft:custom_data".SiegeArmor

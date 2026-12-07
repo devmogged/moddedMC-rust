@@ -28,6 +28,10 @@ fn load(mob: Entity<'_>) -> Work {
         .unwrap_or_default()
 }
 
+pub(super) fn carrying(mob: Entity<'_>) -> bool {
+    load(mob).carrying
+}
+
 fn save(mob: Entity<'_>, work: &Work) -> bool {
     serde_json::to_vec(work).is_ok_and(|bytes| mob.set_opaque_data(WORK, &bytes))
 }
@@ -47,7 +51,7 @@ pub fn set_home(mob: Entity<'_>, home: Pos, stay_out: bool, world: World<'_>) ->
     )
 }
 
-pub fn tick(world: World<'_>, mob: Entity<'_>) {
+pub fn tick(world: World<'_>, mob: Entity<'_>, queen: bool) {
     let (Ok(mobs), Ok(ai), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -65,10 +69,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let mut work = load(mob);
-    if work.carrying {
-        if let Ok(presentation) = mobs::require_presentation() {
-            presentation.set(world, mob, "carrying_leaf", "");
-        }
+    if work.carrying || queen {
         if now < work.stay_out_until {
             return;
         }
@@ -91,7 +92,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         let entrance = [f64::from(x) + 0.5, f64::from(y) + 1., f64::from(z) + 0.5];
         if super::pack2_items::distance(view.position, entrance) < 1.8 {
-            if super::anthill::return_worker(world, pos, mob) {
+            if super::anthill::return_ant(world, pos, mob, queen, work.carrying) {
                 return;
             }
             ai.stop(mob);

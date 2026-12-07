@@ -46,6 +46,7 @@ struct Course {
     blocked: u8,
     contained: u8,
     aligned: u8,
+    water_beam: Option<WaterBeamLane>,
     next_beam: u64,
     next_roar: u64,
     next_roar_roll: u64,
@@ -87,6 +88,7 @@ impl Course {
             blocked: 0,
             contained: 0,
             aligned: 0,
+            water_beam: None,
             next_beam: 0,
             next_roar: 0,
             next_roar_roll: 0,
@@ -97,6 +99,9 @@ impl Course {
         }
     }
     fn enter(&mut self, phase: Phase, now: u64) {
+        if !matches!(phase, Phase::BeamSetup | Phase::BeamPass) {
+            self.water_beam = None;
+        }
         self.phase = phase;
         self.since = now;
         self.route = None;
@@ -703,7 +708,8 @@ fn tick_course(
         },
     ) >= 0.10;
     let ready_beam = state.active.is_none() && state.ai_beam_ready() && now >= c.next_beam && !prey;
-    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&distance);
+    let beam_distance = f::length(offset(c.last_anchor, view.position));
+    let beam_open = ready_beam && beam_ok && visible && (16.0..=54.4).contains(&beam_distance);
     let facing = f::dot(
         f::forward(view.yaw),
         f::horizontal(delta, f::forward(view.yaw)),
@@ -732,7 +738,10 @@ fn tick_course(
         return None;
     }
     // An already active attack owns its pass even if the target moves outside the orbit.
-    if state.active == Some(Attack::Beam) && c.phase != Phase::BeamPass {
+    if state.active == Some(Attack::Beam)
+        && matches!(c.phase, Phase::Chase | Phase::Orbit | Phase::BeamSetup)
+        && (!surface || c.water_beam.is_some())
+    {
         c.enter(Phase::BeamPass, now);
     } else if state.active.is_none()
         && maneuver > 46.0
@@ -770,6 +779,29 @@ fn tick_course(
         .is_some_and(|r| f::length(offset(r, view.position)) <= 5.0);
     let failed = c.blocked >= 12;
     let mut speed = 0.0;
+    let flight_speed = f::flight_speed(mob, "raevyx", 0.5);
+    let mut closing_beam = false;
+    let water_pass_overextended = |lane: WaterBeamLane| {
+        lane.following(view.motion)
+            && learning::predict(mob, 4.0, 6.0).is_some_and(|predicted| {
+                let clearance = (mob.body().map_or(2.5, |b| b.max[0] - b.min[0])
+                    + crate::ENTITIES
+                        .get()
+                        .and_then(|entities| entities.with_entity(world, id, |t| t.body()))
+                        .flatten()
+                        .map_or(0.6, |b| b.max[0] - b.min[0]))
+                    * 0.5
+                    + 3.0;
+                super::flight_pass_overextended(
+                    super::center(mob).unwrap_or(view.position),
+                    center,
+                    predicted,
+                    view.motion,
+                    f::forward(view.body_yaw),
+                    clearance,
+                )
+            })
+    };
     // Resolve one immediate phase transition per tick; committed waypoints survive target motion.
     match c.phase {
         Phase::Chase => {
@@ -871,27 +903,120 @@ fn tick_course(
             }
         }
         Phase::BeamSetup => {
-            if !beam_open
+            if (!beam_open
+                && !(surface
+                    && ready_beam
+                    && beam_ok
+                    && visible
+                    && c.water_beam
+                        .is_some_and(|lane| !lane.entered || !lane.following(view.motion))))
                 || age >= if surface { 100 } else { 60 }
                 || failed
                 || (!target_air && c.route.is_some() && f::length(offset(c.anchor, center)) > 12.0)
             {
                 c.next_beam = now + if surface { 40 } else { 100 };
-                c.enter(
-                    if maneuver <= 32.0 {
-                        Phase::MeleeCommit
-                    } else {
-                        Phase::Chase
-                    },
-                    now,
-                );
+                if surface {
+                    c.run = f::horizontal(view.motion, radial);
+                    c.escape(
+                        world,
+                        mob,
+                        view,
+                        feet,
+                        target_air,
+                        surface,
+                        view.position,
+                        now,
+                    );
+                    speed = 6.5 * 0.5;
+                } else {
+                    c.enter(
+                        if maneuver <= 32.0 {
+                            Phase::MeleeCommit
+                        } else {
+                            Phase::Chase
+                        },
+                        now,
+                    );
+                }
             } else {
-                if c.route.is_none() || target_air {
-                    let spacing = if target_air {
-                        expected.air_spacing()
+                if surface {
+                    if c.water_beam.is_none() {
+                        c.water_beam = water_beam_lane(
+                            world,
+                            mob,
+                            view,
+                            center,
+                            velocity,
+                            feet[1],
+                            c.last_anchor[1],
+                            c.side,
+                            flight_speed,
+                        );
+                        c.anchor = center;
+                    }
+                    if let Some(lane) = &mut c.water_beam {
+                        c.side = lane.side;
+                        if f::length(offset(lane.entry, view.position)) <= 5.0 {
+                            lane.entered = true;
+                        }
+                        c.route = Some(if lane.entered { lane.exit } else { lane.entry });
+                        speed = if lane.entered { lane.modifier } else { 4.0 } * 0.5;
                     } else {
-                        expected.air_spacing().max(c.height * 1.25)
-                    };
+                        c.next_beam = now + 40;
+                        c.run = f::horizontal(view.motion, radial);
+                        c.escape(
+                            world,
+                            mob,
+                            view,
+                            feet,
+                            target_air,
+                            surface,
+                            view.position,
+                            now,
+                        );
+                        speed = 6.5 * 0.5;
+                    }
+                    if c.phase == Phase::BeamSetup
+                        && c.water_beam.is_some_and(|lane| {
+                            (lane.entered
+                                && (f::length(offset(lane.exit, view.position)) <= 5.0
+                                    || water_pass_overextended(lane)))
+                                || (now.is_multiple_of(10)
+                                    && !lane.route_clear(world, mob, view, feet[1]))
+                        })
+                    {
+                        c.next_beam = now + 40;
+                        c.run = f::horizontal(view.motion, radial);
+                        c.escape(
+                            world,
+                            mob,
+                            view,
+                            feet,
+                            target_air,
+                            surface,
+                            view.position,
+                            now,
+                        );
+                        speed = 6.5 * 0.5;
+                    }
+                } else if target_air {
+                    let (destination, modifier, closing) = aerial_beam_setup(
+                        view,
+                        center,
+                        velocity,
+                        mob.body()
+                            .map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5),
+                        c.side,
+                        flight_speed,
+                    );
+                    closing_beam = closing;
+                    speed = modifier * 0.5;
+                    c.route = f::fit(world, mob, view, destination);
+                    if c.route.is_none() {
+                        c.enter(Phase::Chase, now);
+                    }
+                } else if c.route.is_none() {
+                    let spacing = expected.air_spacing().max(c.height * 1.25);
                     let mut dest = add(
                         add(
                             f::predict(feet, velocity, 3.0, 6.0),
@@ -899,25 +1024,31 @@ fn tick_course(
                         ),
                         f::scale(f::side(radial), c.side * 4.0 - expected.air_side()),
                     );
-                    if !target_air {
-                        dest = c.ground_height(
-                            world,
-                            mob,
-                            view,
-                            dest,
-                            feet[1] + if surface { 10.0 } else { c.height * 0.75 },
-                        );
-                    }
+                    dest = c.ground_height(
+                        world,
+                        mob,
+                        view,
+                        dest,
+                        feet[1] + if surface { 10.0 } else { c.height * 0.75 },
+                    );
                     if c.route.is_none() {
                         c.anchor = center;
                     }
                     c.route = f::fit(world, mob, view, dest);
                 }
-                speed = if target_air {
-                    (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.5, 5.5)
-                } else {
-                    0.35
-                };
+                if !target_air && !surface {
+                    let moving_into_shot = c.route.is_some_and(|destination| {
+                        f::dot(
+                            f::horizontal(offset(destination, view.position), f::forward(view.yaw)),
+                            f::horizontal(delta, f::forward(view.yaw)),
+                        ) > 0.85
+                    });
+                    speed = if !moving_into_shot || age > 0 {
+                        0.35 / flight_speed.max(0.1)
+                    } else {
+                        beam_tracking_modifier(velocity, flight_speed)
+                    } * 0.5;
+                }
             }
         }
         Phase::MeleeCommit => {
@@ -1000,7 +1131,15 @@ fn tick_course(
         Phase::BeamPass => {
             if (state.active != Some(Attack::Beam) && age >= 8)
                 || age >= 110
-                || (surface && age >= 60)
+                || (surface
+                    && (age >= 60
+                        || reached
+                        || failed
+                        || c.water_beam.is_none_or(|lane| {
+                            water_pass_overextended(lane)
+                                || now.is_multiple_of(10)
+                                    && !lane.route_clear(world, mob, view, feet[1])
+                        })))
             {
                 c.run = f::horizontal(view.motion, radial);
                 c.escape(
@@ -1016,25 +1155,30 @@ fn tick_course(
                 speed = 6.5 * 0.5;
             } else if failed {
                 c.enter(Phase::Chase, now);
-            } else {
-                if visible && (c.route.is_none() || age.is_multiple_of(6) || reached) {
-                    let course = f::horizontal(velocity, f::scale(radial, -1.0));
-                    let mut dest = add(
-                        add(f::predict(feet, velocity, 3.0, 6.0), f::scale(radial, 26.0)),
-                        f::scale(f::side(course), c.side * 4.0),
-                    );
-                    if !target_air {
-                        dest = c.ground_height(
-                            world,
-                            mob,
-                            view,
-                            dest,
-                            feet[1] + if surface { 10.0 } else { c.height * 0.75 },
-                        );
-                    }
-                    c.route = Some(dest);
+            } else if surface {
+                if let Some(lane) = &c.water_beam {
+                    c.route = Some(lane.exit);
+                    speed = lane.modifier * 0.5;
+                } else {
+                    c.enter(Phase::Chase, now);
                 }
-                speed = (velocity[0].hypot(velocity[2]) + 0.35).clamp(0.35, 5.5);
+            } else {
+                let mut target_feet = f::predict(center, velocity, 3.0, 6.0);
+                target_feet[1] -= mob
+                    .body()
+                    .map_or(0.0, |body| (body.max[1] - body.min[1]) * 0.5);
+                if !target_air {
+                    target_feet[1] = feet[1] + if surface { 10.0 } else { c.height * 0.75 };
+                }
+                if visible && (c.route.is_none() || age.is_multiple_of(6) || reached) {
+                    let shot = super::aim_angles(f64::from(view.head_yaw), f64::from(view.pitch));
+                    let dest = steering_beam_pass(view, target_feet, shot, c.side * 4.0);
+                    c.route = f::fit(world, mob, view, dest);
+                    if c.route.is_none() {
+                        c.enter(Phase::Chase, now);
+                    }
+                }
+                speed = beam_pass_modifier(view, target_feet, velocity, flight_speed) * 0.5;
             }
         }
         Phase::RoarPass => {
@@ -1104,9 +1248,13 @@ fn tick_course(
         } else {
             center
         };
-        let speed = speed * f::flight_speed(mob, "raevyx", 0.5) / 0.5;
+        let speed = speed * flight_speed / 0.5;
         let diving = c.phase == Phase::Chase && !surface && f::dive(view, feet);
-        let (brake, tolerance) = combat_arrival(c.phase, surface);
+        let (brake, tolerance) = if closing_beam {
+            (false, 0.0)
+        } else {
+            combat_arrival(c.phase, surface)
+        };
         if f::steer_flight(
             world,
             mob,
@@ -1135,7 +1283,7 @@ fn tick_course(
     }
     // Steering changes the body heading. Restore the independently tracked beam
     // head and check the actual mouth ray after that update.
-    if c.phase == Phase::BeamSetup && beam_open {
+    if c.phase == Phase::BeamSetup && (beam_open || (surface && c.water_beam.is_some())) {
         let origin = super::beam_fallback(view);
         let wanted = super::unit(offset(
             learning::predict(mob, 0.0, 2.0).unwrap_or(center),
@@ -1161,25 +1309,133 @@ fn tick_course(
             });
         c.aligned = beam_alignment(c.aligned, shot);
         let in_position = !surface
-            || reached
-            || c.route
-                .is_some_and(|r| f::length(offset(r, view.position)) <= 8.0);
+            || c.water_beam
+                .as_ref()
+                .is_some_and(|lane| lane.entered && lane.following(view.motion));
         if shot.obstructed() && in_position {
             c.next_beam = now + if surface { 40 } else { 100 };
-            c.enter(
-                if maneuver <= 32.0 {
-                    Phase::MeleeCommit
-                } else {
-                    Phase::Chase
-                },
-                now,
-            );
-        } else if c.aligned >= 3 && in_position {
+            if surface {
+                c.run = f::horizontal(view.motion, radial);
+                c.escape(
+                    world,
+                    mob,
+                    view,
+                    feet,
+                    target_air,
+                    surface,
+                    view.position,
+                    now,
+                );
+            } else {
+                c.enter(
+                    if maneuver <= 32.0 {
+                        Phase::MeleeCommit
+                    } else {
+                        Phase::Chase
+                    },
+                    now,
+                );
+            }
+        } else if beam_open && c.aligned >= 3 && in_position {
             c.enter(Phase::BeamPass, now);
             attack = Some(Attack::Beam);
         }
     }
     attack
+}
+
+#[derive(Clone, Copy)]
+struct WaterBeamLane {
+    entry: f::Point,
+    exit: f::Point,
+    direction: f::Point,
+    modifier: f64,
+    side: f64,
+    entered: bool,
+}
+
+impl WaterBeamLane {
+    fn following(self, motion: f::Point) -> bool {
+        let flat = [motion[0], 0.0, motion[2]];
+        f::dot(flat, flat) > 0.01 && f::dot(f::unit(flat), self.direction) > 0.5
+    }
+
+    fn route_clear(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        surface: f64,
+    ) -> bool {
+        let dest = if self.entered { self.exit } else { self.entry };
+        dest[1] >= surface + 0.75
+            && mob.body().is_some_and(|body| {
+                crate::flight_route::motion_clear(
+                    world,
+                    mob,
+                    body,
+                    view.position,
+                    offset(dest, view.position),
+                )
+            })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn water_beam_lane(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    center: f::Point,
+    velocity: f::Point,
+    surface: f64,
+    target_y: f64,
+    preferred_side: f64,
+    flight_speed: f64,
+) -> Option<WaterBeamLane> {
+    let mut center = f::predict(center, velocity, 4.0, 8.0);
+    center[1] = surface + 10.0;
+    let direction = f::horizontal(offset(center, view.position), f::forward(view.yaw));
+    let lateral = f::side(direction);
+    let height = center[1] - target_y;
+    let range_along_run = (54.4_f64.powi(2) - height * height - 144.0).max(0.0).sqrt() - 5.0;
+    if range_along_run < 24.0 || flight_speed <= 0.0 {
+        return None;
+    }
+    let pass_speed = (flight_speed * 4.5).min(range_along_run / 32.0);
+    let run_in = (pass_speed * 32.0).max(24.0);
+    let body = mob.body()?;
+    for side in [preferred_side, -preferred_side] {
+        let side_offset = f::scale(lateral, side * 12.0);
+        let entry = add(add(center, f::scale(direction, -run_in)), side_offset);
+        let exit = add(add(center, f::scale(direction, 18.0)), side_offset);
+        let (Some(entry), Some(exit)) = (
+            f::fit(world, mob, view, entry),
+            f::fit(world, mob, view, exit),
+        ) else {
+            continue;
+        };
+        if entry[1] < surface + 0.75 || exit[1] < surface + 0.75 {
+            continue;
+        }
+        let shift = offset(entry, view.position);
+        let mut entry_body = body;
+        entry_body.min = add(body.min, shift);
+        entry_body.max = add(body.max, shift);
+        if crate::flight_route::motion_clear(world, mob, body, view.position, shift)
+            && crate::flight_route::motion_clear(world, mob, entry_body, entry, offset(exit, entry))
+        {
+            return Some(WaterBeamLane {
+                entry,
+                exit,
+                direction,
+                modifier: pass_speed / flight_speed,
+                side,
+                entered: false,
+            });
+        }
+    }
+    None
 }
 
 fn beam_alignment(previous: u8, shot: BeamShot) -> u8 {
@@ -1188,6 +1444,91 @@ fn beam_alignment(previous: u8, shot: BeamShot) -> u8 {
     } else {
         0
     }
+}
+
+// RaevyxAirCombatBehaviour.commandBeamApproach: track a moving firing
+// lane behind the target's course, not a radial orbit around its last feet.
+fn beam_tracking_modifier(velocity: f::Point, flight_speed: f64) -> f64 {
+    ((velocity[0].hypot(velocity[2]) + 0.35) / flight_speed.max(0.1)).clamp(4.5, 11.0)
+}
+
+fn aerial_beam_setup(
+    view: EntityView,
+    center: f::Point,
+    velocity: f::Point,
+    half_height: f64,
+    side: f64,
+    flight_speed: f64,
+) -> (f::Point, f64, bool) {
+    let center = f::predict(center, velocity, 3.0, 6.0);
+    let to_target = offset(center, add(view.position, [0.0, half_height, 0.0]));
+    let course = f::horizontal(
+        if velocity[0] * velocity[0] + velocity[2] * velocity[2] > 0.09
+            && f::dot(velocity, to_target) > 0.0
+        {
+            velocity
+        } else {
+            to_target
+        },
+        f::forward(view.yaw),
+    );
+    let destination = add(
+        add(center, [0.0, -half_height, 0.0]),
+        add(
+            f::scale(course, -28.0),
+            f::scale(f::side(course), side * 4.0),
+        ),
+    );
+    let closing = f::dot(velocity, course) > 0.6 && f::dot(to_target, course) > 40.0;
+    (
+        destination,
+        if closing {
+            11.0
+        } else {
+            beam_tracking_modifier(velocity, flight_speed)
+        },
+        closing,
+    )
+}
+
+// DragonCombatAim.steerFlightPass / flightPassSpeed. The smoothed shot
+// controls the next six-tick course; target spacing controls thrust.
+fn steering_beam_pass(
+    view: EntityView,
+    target_feet: f::Point,
+    shot: f::Point,
+    side: f64,
+) -> f::Point {
+    f::ranged_pass_destination(view, target_feet, shot, side, 72.0)
+}
+
+fn beam_pass_modifier(
+    view: EntityView,
+    target_feet: f::Point,
+    velocity: f::Point,
+    flight_speed: f64,
+) -> f64 {
+    let flight_speed = flight_speed.max(0.01);
+    f::ranged_pass_speed(view, target_feet, velocity, flight_speed * 11.0, 26.0) / flight_speed
+}
+
+#[test]
+fn beam_lane_follows_a_fleeing_air_target_and_brakes_with_actual_speed() {
+    let view = EntityView {
+        motion: [0.0, 0.0, 1.0],
+        ..Default::default()
+    };
+    let (destination, speed, closing) =
+        aerial_beam_setup(view, [0.0, 10.0, 50.0], [0.0, 0.0, 1.0], 2.0, 1.0, 0.5);
+    assert_eq!(destination, [-4.0, 8.0, 25.0]);
+    assert_eq!(speed, 11.0);
+    assert!(closing);
+    let course = steering_beam_pass(view, [30.0, 30.0, 0.0], [1.0, 0.0, 0.0], 0.0);
+    assert!((course[0].hypot(course[2]) - 16.0).abs() < 1e-6);
+    assert!(course[2] > 0.0);
+    assert_eq!(course[1], 8.0);
+    assert!((beam_pass_modifier(view, [0.0, 0.0, 26.0], [0.0; 3], 0.5) - 0.4).abs() < 1e-6);
+    assert!((beam_pass_modifier(view, [0.0, 0.0, 26.0], [0.0; 3], 1.0) - 0.2).abs() < 1e-6);
 }
 
 #[test]

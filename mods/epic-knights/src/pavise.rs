@@ -42,6 +42,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         WorldExtension::BlockEntities,
         WorldExtension::FaceSturdy,
         WorldExtension::Destroy,
+        WorldExtension::MovementProperties,
+        WorldExtension::FluidId,
     ] {
         api.require_extension(extension)?;
     }
@@ -213,21 +215,16 @@ fn can_survive(world: World<'_>, pos: Pos, candidate: u32) -> bool {
     })
 }
 
-fn available(state: u32) -> bool {
-    CONTENT
-        .get()
-        .and_then(|api| api.describe_state(state))
-        .is_some_and(|id| {
-            matches!(
-                id.split('[').next(),
-                Some(
-                    "minecraft:air"
-                        | "minecraft:cave_air"
-                        | "minecraft:void_air"
-                        | "minecraft:water"
-                )
-            )
-        })
+fn replaceable(world: World<'_>, pos: Pos) -> bool {
+    world
+        .block_movement_properties(pos)
+        .is_some_and(|properties| properties.replaceable)
+}
+
+// PaviseItem.placeBlock permits ordinary air or a cell containing water
+// above the lower block, not every replaceable block.
+fn upper_available(state: &str, fluid: &str) -> bool {
+    state == "minecraft:air" || matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
 }
 
 fn kind(state: u32) -> Option<(bool, u8)> {
@@ -319,7 +316,7 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !player.may_build() || ctx.stack.count() == 0 {
         return UseResult::Fail;
     }
-    let pos = if state(ctx.world, ctx.position).is_some_and(available) {
+    let pos = if replaceable(ctx.world, ctx.position) {
         ctx.position
     } else if let Some(pos) = offset(ctx.position, ctx.face) {
         pos
@@ -332,7 +329,12 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let (Some(old), Some(old_top)) = (state(ctx.world, pos), state(ctx.world, top)) else {
         return UseResult::Fail;
     };
-    if !available(old) || !available(old_top) || !ctx.world.face_sturdy(below, 1) {
+    if !replaceable(ctx.world, pos)
+        || !api.describe_state(old_top).is_some_and(|state| {
+            upper_available(&state, &ctx.world.fluid_id(top).unwrap_or_default())
+        })
+        || !ctx.world.face_sturdy(below, 1)
+    {
         return UseResult::Fail;
     }
     let Some(raw) = ctx.stack.read() else {
@@ -345,14 +347,14 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     ) else {
         return UseResult::Fail;
     };
-    for (cell, upper_half) in [(pos, false), (top, true)] {
-        let bounds = shape(r, upper_half);
-        let origin = [cell.x, cell.y, cell.z].map(f64::from);
-        let min = std::array::from_fn(|i| origin[i] + bounds.min[i]);
-        let max = std::array::from_fn(|i| origin[i] + bounds.max[i]);
-        if player.collision_box_clear(center(cell), min, max) != Some(true) {
-            return UseResult::Fail;
-        }
+    // Java checks only the initial lower placement shape. The saved
+    // BLOCK_STATE rotation and upper collision are applied after admission.
+    let bounds = shape(rotation(view.yaw), false);
+    let origin = [pos.x, pos.y, pos.z].map(f64::from);
+    let min = std::array::from_fn(|i| origin[i] + bounds.min[i]);
+    let max = std::array::from_fn(|i| origin[i] + bounds.max[i]);
+    if player.collision_box_clear(center(pos), min, max) != Some(true) {
+        return UseResult::Fail;
     }
     let Some(saved) = saved_stack(&raw) else {
         return UseResult::Fail;
@@ -667,6 +669,24 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upper_placement_requires_ordinary_air_or_water() {
+        assert!(upper_available("minecraft:air", "minecraft:empty"));
+        assert!(upper_available(
+            "minecraft:water[level=1]",
+            "minecraft:water"
+        ));
+        assert!(upper_available(
+            "minecraft:oak_fence[waterlogged=true]",
+            "minecraft:water"
+        ));
+        assert!(!upper_available("minecraft:short_grass", "minecraft:empty"));
+        assert!(!upper_available("minecraft:cave_air", "minecraft:empty"));
+        assert!(!upper_available(
+            "minecraft:lava[level=0]",
+            "minecraft:lava"
+        ));
+    }
     #[test]
     fn pavise_display_keeps_order_and_does_not_change_saved_stack() {
         let original = fastnbt::nbt!({
