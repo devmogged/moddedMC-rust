@@ -6980,9 +6980,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
-    #[cfg(feature = "perf-allocations")]
     load_mods();
-    #[cfg(feature = "perf-allocations")]
     let Pending {
         mut blocks,
         player_break_outputs,
@@ -7182,7 +7180,6 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
-    #[cfg(feature = "perf-allocations")]
     crate::brewing::install()?;
     crate::worldgen_structure_replacements::install()?;
     install_fish_buckets(fish_buckets)?;
@@ -7249,7 +7246,6 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     if FLUID_IDENTITIES.set(fluid_identities).is_err() {
         return Err(io::Error::other("fluid identities already installed"));
     }
-    #[cfg(feature = "perf-allocations")]
     install_runtime(runtime)
 }
 
@@ -9592,6 +9588,55 @@ fn overlay_display(
     display
 }
 
+fn spawn_overlay(
+    world: &Arc<World>,
+    pos: BlockPos,
+    state: BlockStateId,
+    model: &content_pack::OverlayModel,
+    clip: &str,
+    offset: f32,
+) -> Overlay {
+    let display = overlay_display(
+        world,
+        pos,
+        &model.id,
+        model.orientation,
+        model.bounded,
+        model.rescaled,
+        model.selector,
+        model.position_tint,
+    );
+    let body = model.body.as_ref().map(|body| {
+        let display = overlay_display(
+            world,
+            pos,
+            &body.id,
+            body.orientation,
+            true,
+            body.rescaled,
+            None,
+            false,
+        );
+        world.spawn_entity_non_save(display.clone());
+        display
+    });
+    let mut overlay = Overlay {
+        entity: display,
+        body,
+        phase: 0.0,
+        state,
+        moving: true,
+        clip: String::new(),
+        static_offset: 0.0,
+    };
+    // Initial trackers must receive the transition clip with the model,
+    // rather than briefly rendering the destination's idle pose.
+    update_overlay_clip(&mut overlay, clip);
+    overlay.set_static_offset(offset);
+    world.spawn_entity_non_save(overlay.entity.clone());
+    overlay
+}
+
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
         let displays = lock(&WORLDS)
@@ -9632,52 +9677,12 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         } else {
             0.0
         };
-        let overlay = displays.entry(pos).or_insert_with(|| {
-            let display = overlay_display(
-                world,
-                pos,
-                &model.id,
-                model.orientation,
-                model.bounded,
-                model.rescaled,
-                model.selector,
-                model.position_tint,
-            );
-            let body = model.body.as_ref().map(|body| {
-                let display = overlay_display(
-                    world,
-                    pos,
-                    &body.id,
-                    body.orientation,
-                    true,
-                    body.rescaled,
-                    None,
-                    false,
-                );
-                world.spawn_entity_non_save(display.clone());
-                display
-            });
-            let mut overlay = Overlay {
-                entity: display,
-                body,
-                phase: 0.0,
-                state,
-                moving: true,
-                clip: String::new(),
-                static_offset: 0.0,
-            };
-            // Initial trackers must receive the transition clip with the model,
-            // rather than briefly rendering the destination's idle pose.
-            update_overlay_clip(
-                &mut overlay,
-                animations.get(&pos).map_or("", String::as_str),
-            );
-            overlay.set_static_offset(offset);
-            world.spawn_entity_non_save(overlay.entity.clone());
-            overlay
-        });
+        let clip = animations.get(&pos).map_or("", String::as_str);
+        let overlay = displays
+            .entry(pos)
+            .or_insert_with(|| spawn_overlay(world, pos, state, model, clip, offset));
         overlay.set_static_offset(offset);
-        update_overlay_clip(overlay, animations.get(&pos).map_or("", String::as_str));
+        update_overlay_clip(overlay, clip);
         if model.bounded {
             continue;
         }

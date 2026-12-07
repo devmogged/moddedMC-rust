@@ -34,7 +34,11 @@ fn valid_service_name(name: &str, owner: &str) -> bool {
         return false;
     };
     // The Small Ships service ABI uses the mod's registry namespace.
-    let namespace_owner = if namespace == "smallships" { "small-ships" } else { namespace };
+    let namespace_owner = if namespace == "smallships" {
+        "small-ships"
+    } else {
+        namespace
+    };
     namespace_owner == owner
         && !path.is_empty()
         && path.len() <= 128
