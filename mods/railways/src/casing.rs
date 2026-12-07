@@ -21,6 +21,7 @@ const RADIUS: i32 = 2;
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
     moddedmc_api::block_displays::require()?;
+    moddedmc_api::block_displays::require_static_offsets()?;
     player_transactions::require()?.require_block_drop()?;
     player_transactions::require_durable_block_overflow_give()?;
     Ok(())

@@ -25,12 +25,21 @@ client wait_resource_pack
 client wait_chunks
 client camera {"pos":[10.5,157.5,8.5],"yaw":180,"pitch":89}
 client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,0.5f,0.0f]}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/48","count":1}
 client screenshot {"name":"railways-wide-crossing-uncased","hide_hud":true}
 cmd data merge block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_slab"}
 client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,1.0f,0.0f]}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/124","count":1}
 client screenshot {"name":"railways-wide-crossing-cased","hide_hud":true}
 cmd data merge block 10 151 8 {RailwaysAlternateCasing:1b}
 client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,0.6875f,0.0f]}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/48","count":1}
 client screenshot {"name":"railways-wide-crossing-alternate","hide_hud":true}
 cmd data merge block 10 151 8 {RailwaysAlternateCasing:0b}
 client-step 30 wait_ticks {"ticks":25}
@@ -51,6 +60,15 @@ cmd execute if data block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_
 expect Test passed
 client camera {"pos":[10.5,157.5,8.5],"yaw":180,"pitch":89}
 client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,1.0f,0.0f]}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/124","count":1}
 client screenshot {"name":"railways-wide-crossing-cased-restart","hide_hud":true}
+cmd data remove block 10 151 8 RailwaysCasing
+client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 10.5 151 8.5 if entity @e[type=minecraft:item_display,distance=..0.05,nbt={transformation:{translation:[0.0f,0.5f,0.0f]}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/48","count":1}
+client screenshot {"name":"railways-wide-crossing-removed","hide_hud":true}
 client assert_no_render_errors
 stop
