@@ -1330,7 +1330,9 @@ impl Trigger {
 }
 
 fn action_controller(name: &str) -> usize {
-    if name.starts_with("fireball_") {
+    if name == "eat" {
+        4
+    } else if name.starts_with("fireball_") {
         3
     } else if matches!(
         name,
@@ -1511,7 +1513,7 @@ fn landing_altitude_with_depth(
     altitude.max(0.0)
 }
 
-pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str, hurt: bool) {
+pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static str) {
     let Some(mobs) = crate::MOBS.get() else {
         return;
     };
@@ -1582,7 +1584,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     });
     let pending = state.pending_triggers.remove(&(id, mob.id()));
     let rest = crate::roost::sleep_clip(mob.id());
-    let eating = crate::baby::eating_clip(mob.id());
     let bulldoze = matches!(base, "bulldozing" | "bulldozer_idle");
     let State { clips, rig, .. } = &mut *state;
     let entry = clips
@@ -1636,7 +1637,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     {
         selected[2] = Some("fire_breath_stop");
     }
-    selected[4] = if hurt { Some("hurt") } else { eating };
     entry.bulldoze = bulldoze;
     entry.grounded = view.on_ground;
     if matches!(base, "stunned" | "die") || now < entry.seen {
@@ -1645,7 +1645,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         for (i, (controller, clip)) in entry.controllers.iter_mut().zip(selected).enumerate() {
             // Fireball events own the fast-action clock. Sampling only keeps
             // charge liveness current so the rig can expire an interrupted charge.
-            controller.observe(clip, now, if i == 3 { None } else { rig.as_ref() });
+            // Interaction events use triggerHitboxAnimation in the release.
+            // Generic hurt and hunting animations are visual-only.
+            if i != 4 {
+                controller.observe(clip, now, if i == 3 { None } else { rig.as_ref() });
+            }
         }
         if let Some(pending) = pending
             && let Some(rig) = rig.as_ref()

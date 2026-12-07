@@ -149,6 +149,7 @@ pub(super) fn advance_transition(
             s.phase_ready = 0;
             s.locked_until = now() + 17;
             s.phase_animation = Some(true);
+            crate::multipart::trigger(world, mob, "phase2_enter");
             tracked_sound(world, mob, view.position, "phase2_enter", 1.0, 1.0, 47);
         }
         return true;

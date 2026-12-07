@@ -1229,6 +1229,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 1. **Ignivorus collision and breath** ([#190](https://github.com/devmogged/moddedMC-rust/issues/190)).
    Explicit ability events drive breath, melee, leap impact, fireball and Skyfall collision clips.
+   Phase transitions, rider bulldozing and accepted feeding/breeding also start
+   their collision clocks at the action event. Generic hurt and hunting eat
+   clips remain visual-only, as they use triggerAnim rather than
+   triggerHitboxAnimation in HurtAbility and DragonHuntAndEatBehaviour.
    Breath impacts, movement clearance and bulldozing use an entity-attributed native block break.
    Breath aim now turns the head by the released rules and samples the mouth again before testing
    the shot. Moving flyers keep their body's flight heading. The breath sight check accepts a

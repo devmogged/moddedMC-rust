@@ -3253,6 +3253,15 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             if !s.phase_two {
                 s.phase_ready = now() + 40;
             }
+            crate::multipart::trigger(
+                world,
+                mob,
+                if s.phase_two {
+                    "phase2_enter"
+                } else {
+                    "phase2_exit"
+                },
+            );
             tracked_sound(
                 world,
                 mob,
@@ -3279,6 +3288,15 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                     s.bulldoze_ready = now() + 40;
                     s.bulldoze_hits.clear();
                 }
+                crate::multipart::trigger(
+                    world,
+                    mob,
+                    if s.bulldoze {
+                        "bulldozer_enter"
+                    } else {
+                        "bulldozer_exit"
+                    },
+                );
                 tracked_sound(
                     world,
                     mob,
@@ -3866,6 +3884,7 @@ fn tick_wild_phase(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     };
     if s.wild_phase_target.is_some_and(dead) || current.is_some_and(dead) {
         if s.phase_two {
+            crate::multipart::trigger(world, mob, "phase2_exit");
             tracked_sound(
                 world,
                 mob,
