@@ -18,6 +18,7 @@ use moddedmc_api::{
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearance};
 
+pub(crate) mod air_follow;
 pub(crate) mod cargo;
 mod ground_follow;
 
@@ -2032,6 +2033,21 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
         return crate::nulljaw_pack::follow_owner(phase, world, mob, state.owner);
     }
+    if let Some(kind) = mobs.kind(mob)
+        && air_follow::supported(kind)
+    {
+        if phase == goal_phase::STOP {
+            ai.stop(mob);
+            return air_follow::follow(phase, world, mob, -1, kind);
+        }
+        if released_in_flight(mob) || state.order != Order::Follow {
+            return false;
+        }
+        let Some(owner_id) = mobs.by_uuid(world, &state.owner) else {
+            return false;
+        };
+        return air_follow::follow(phase, world, mob, owner_id, kind);
+    }
     if phase == goal_phase::STOP {
         ai.stop(mob);
         return false;
@@ -2095,11 +2111,24 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
+fn ground_follow_tuning(
+    baby: bool,
+    distance_squared: f64,
+    flying_species: bool,
+) -> (f64, f64, f64) {
+    let (base, max): (f64, f64) = if distance_squared > 100.0 {
+        (1.1, 1.6)
+    } else {
+        (0.7, 1.0)
+    };
     (
         if baby { 10.0 } else { 20.0 },
         8.0,
-        if distance_squared > 100.0 { 1.1 } else { 0.7 },
+        if flying_species {
+            (base * (1.0 + distance_squared.sqrt() / 50.0)).min(max)
+        } else {
+            base
+        },
     )
 }
 
@@ -2141,9 +2170,17 @@ mod tests {
 
     #[test]
     fn ground_owner_follow_uses_released_hysteresis_and_speed() {
-        assert_eq!(ground_follow_tuning(false, 401.0), (20.0, 8.0, 1.1));
-        assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7));
-        assert_eq!(ground_follow_tuning(true, 100.01), (10.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(false, 2500.0, true), (20.0, 8.0, 1.6));
+        assert_eq!(
+            ground_follow_tuning(true, 100.0, true),
+            (10.0, 8.0, 0.7 * 1.2)
+        );
+        assert_eq!(
+            ground_follow_tuning(true, 121.0, true),
+            (10.0, 8.0, 1.1 * 1.22)
+        );
+        assert_eq!(ground_follow_tuning(false, 2500.0, false), (20.0, 8.0, 1.1));
+        assert_eq!(ground_follow_tuning(true, 100.0, false), (10.0, 8.0, 0.7));
     }
 
     #[test]
