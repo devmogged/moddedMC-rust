@@ -4,9 +4,9 @@ mods target\mods\musketmod.mmc
 start
 expect-all registered content item musketmod:pistol$ && registered content item musketmod:musket$
 botstart alice
-wait 2
+await 30 \[bot\] joined as alice
 botstart bob
-wait 2
+await 30 \[bot\] joined as bob
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd item replace entity alice hotbar.0 with musketmod:pistol
@@ -19,16 +19,11 @@ bot use-item main
 botselect bob
 bot hotbar 0
 bot use-item main
-wait 2.2
-cmd clear alice musketmod:cartridge 0
-await 3 Found 1 matching item
-cmd clear bob musketmod:cartridge 0
-await 3 Found 3 matching item
-cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-await 3 following entity data: \[B; 1B\]
-cmd data get entity bob Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
-await 3 following entity data: \[B; 1B\]
-reject (?i)panic|panicked|\[bot\] error:
+await-cmd 25 alice has the following entity data: \[B; 1B\] && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 25 bob has the following entity data: \[B; 1B\] && data get entity bob Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found 1 matching item.*on player alice && clear alice musketmod:cartridge 0
+await-cmd 5 Found 3 matching item.*on player bob && clear bob musketmod:cartridge 0
+reject (?i)panic|panicked|\[bot\] error:|Reload failed
 botselect bob
 bot quit
 botselect alice
