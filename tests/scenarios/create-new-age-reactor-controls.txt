@@ -118,6 +118,15 @@ await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reacto
 bot use 2541 100 2540 south
 await-cmd 5 ^Test passed && execute if block 2541 100 2540 minecraft:air
 await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+# Even an inactive rod may not be picked up without build permission.
+cmd setblock 2541 100 2540 create_new_age:reactor_rod[axis=z,lit=false]
+cmd gamemode adventure tester
+wait 0.5
+bot use 2541 100 2540 south
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 2541 100 2540 create_new_age:reactor_rod[lit=false]
+await-cmd 5 Found 1 matching item && clear tester create_new_age:reactor_rod 0
+cmd setblock 2541 100 2540 minecraft:air
 bot input none
 cmd save-all flush
 stop

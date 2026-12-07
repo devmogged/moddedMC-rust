@@ -1,0 +1,44 @@
+# Daylight on the exact rooted and hanging tomato models, with a vanilla crop control.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+world-file ../fixtures/farmersdelight-rope-config/rope-tag/pack.mcmeta datapacks/rope-tag/pack.mcmeta
+world-file ../fixtures/farmersdelight-rope-config/rope-tag/data/farmersdelight/tags/block/ropes.json datapacks/rope-tag/data/farmersdelight/tags/block/ropes.json
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 0 100 0 minecraft:farmland[moisture=7]
+cmd setblock 0 101 0 farmersdelight:tomatoes[age=3,ropelogged=false]
+cmd setblock 0 102 0 minecraft:iron_bars
+cmd setblock 3 100 0 minecraft:farmland[moisture=7]
+cmd setblock 3 101 0 minecraft:wheat[age=7]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/tomatoes_stage3","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 sneak {"phase":"hold","ticks":4}
+client look_at {"pos":[0.5,101.08,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,101,0]}}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
+cmd execute if block 0 102 0 farmersdelight:tomatoes_on_rope[age=0]
+expect Test passed
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client screenshot {"name":"tomato-lighting-noon","hide_hud":true}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/tomatoes_stage3","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_model {"pos":[0,102,0],"expected":"farmersdelight:block/tomatoes_on_rope_stage0","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_model {"pos":[3,101,0],"lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_no_render_errors
+stop
