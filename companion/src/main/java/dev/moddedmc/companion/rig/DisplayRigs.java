@@ -20,6 +20,7 @@ import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.util.GeckoLibUtil;
 import com.geckolib.util.RenderUtil;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonElement;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.mojang.serialization.Codec;
@@ -37,8 +38,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -55,10 +61,13 @@ import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,6 +82,7 @@ public final class DisplayRigs {
     private static final DataTicket<Integer> EQUIPMENT = DataTicket.create("moddedmc_rig_equipment", Integer.class);
     private static final DataTicket<SeatFrame> SEATS = DataTicket.create("moddedmc_rig_seats", SeatFrame.class);
     private static final DataTicket<Boolean> LAYERED = DataTicket.create("moddedmc_rig_layered", Boolean.class);
+    private static final DataTicket<CompoundTag> BONE_POSE = DataTicket.create("moddedmc_rig_bone_pose", CompoundTag.class);
     private static final RigFrame HIDDEN = (pose, collector, camera) -> {};
     private static final Map<ItemDisplay, RigInstance> INSTANCES = new WeakHashMap<>();
     private static BakedModelCache modelCache;
@@ -81,6 +91,82 @@ public final class DisplayRigs {
     private static Set<Identifier> hiddenParts = Set.of();
 
     private DisplayRigs() {}
+
+    private static boolean validAngle(float value) {
+        return Float.isFinite(value) && Math.abs(value) <= 64;
+    }
+
+    /** Opt-in item models use the same release geometry and authored display transforms. */
+    public static boolean appendItem(ItemStackRenderState state, ItemStack stack, ItemDisplayContext context) {
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null) return false;
+        refresh();
+        var renderer = rigs.get(id);
+        if (renderer == null || renderer.itemTransforms.isEmpty()) return false;
+        state.appendModelIdentityElement(id);
+        state.appendModelIdentityElement(renderer);
+        var layer = state.newLayer();
+        layer.setUsesBlockLight(true);
+        layer.setItemTransform(renderer.itemTransforms.getOrDefault(context.getSerializedName(), ItemTransform.NO_TRANSFORM));
+        layer.setExtents(() -> RigItem.BOUNDS);
+        layer.setupSpecialModel(RigItem.INSTANCE, id);
+        return true;
+    }
+
+    private static final class RigItem implements SpecialModelRenderer<Identifier> {
+        private static final RigItem INSTANCE = new RigItem();
+        private static final Vector3fc[] BOUNDS = {
+                new Vector3f(-1, -1, -1), new Vector3f(1, 1, 1)
+        };
+
+        @Override public Identifier extractArgument(ItemStack stack) {
+            return stack.get(DataComponents.ITEM_MODEL);
+        }
+
+        @Override public void submit(Identifier id, PoseStack poses, SubmitNodeCollector collector,
+                                     int light, int overlay, boolean foil, int outline) {
+            if (id == null) return;
+            var renderer = rigs.get(id);
+            if (renderer == null || renderer.itemTransforms.isEmpty()) return;
+            var frame = new Preview().extractStatic(id, 0, light);
+            if (frame == null) return;
+            poses.pushPose();
+            try {
+                poses.rotate(Axis.YP.rotationDegrees(renderer.itemYaw));
+                frame.submit(poses, collector, new CameraRenderState());
+            } finally {
+                poses.popPose();
+            }
+        }
+
+        @Override public void getExtents(Consumer<Vector3fc> points) {
+            for (var point : BOUNDS) points.accept(point);
+        }
+    }
+
+    private static Vector3f itemVector(JsonElement raw, float fallback, float multiplier, float limit) {
+        if (raw == null) return new Vector3f(fallback);
+        var array = raw.getAsJsonArray();
+        if (array.size() != 3) throw new IllegalArgumentException("Expected three item transform components");
+        var result = new Vector3f(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat()).mul(multiplier);
+        if (!result.isFinite() || Math.abs(result.x) > limit || Math.abs(result.y) > limit || Math.abs(result.z) > limit)
+            throw new IllegalArgumentException("Invalid item transform");
+        return result;
+    }
+
+    private static Map<String, ItemTransform> itemTransforms(JsonElement raw) {
+        if (raw == null) return Map.of();
+        var entries = raw.getAsJsonObject();
+        if (entries.size() > 10) throw new IllegalArgumentException("Too many item transforms");
+        var result = new HashMap<String, ItemTransform>();
+        for (var entry : entries.entrySet()) {
+            var transform = entry.getValue().getAsJsonObject();
+            result.put(entry.getKey(), new ItemTransform(itemVector(transform.get("rotation"), 0, 1, 360),
+                    itemVector(transform.get("translation"), 0, 1f / 16, 5),
+                    itemVector(transform.get("scale"), 1, 1, 4)));
+        }
+        return Map.copyOf(result);
+    }
 
     /** Suppress a carrier only while its released rig is available and tracked. */
     public static boolean hasCarrierRig(Entity carrier) {
@@ -217,6 +303,10 @@ public final class DisplayRigs {
         private String entityId;
 
         public RigFrame extract(Identifier model, String texture, String id, float delta) {
+            return extract(model, texture, id, delta, 0xf000f0);
+        }
+
+        private RigFrame extract(Identifier model, String texture, String id, float delta, int light) {
             refresh();
             RigRenderer renderer = rigs.get(model);
             if (renderer == null) return null;
@@ -230,9 +320,31 @@ public final class DisplayRigs {
             if (live != null) rig.selectAppearance(live.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA));
             else rig.texture = renderer.textures.getOrDefault(texture, renderer.definition.texture());
             var state = renderer.createRenderState(rig, live);
-            state.addGeckolibData(DataTickets.PACKED_LIGHT, 0xf000f0);
+            state.addGeckolibData(DataTickets.PACKED_LIGHT, light);
             renderer.fillRenderState(rig, live, state, delta);
             return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        }
+
+        /** Static previews can use the original renderer's origin and scale without a live actor. */
+        public RigFrame extractStatic(Identifier model, float delta) {
+            return extractStatic(model, delta, 0xf000f0);
+        }
+
+        private RigFrame extractStatic(Identifier model, float delta, int light) {
+            var frame = extract(model, "", "", delta, light);
+            if (frame == null) return null;
+            var definition = rig.renderer.definition;
+            return (pose, collector, camera) -> {
+                pose.pushPose();
+                try {
+                    pose.translate(0, definition.yOffset(), 0);
+                    if (definition.yawOffset() != 0) pose.rotate(Axis.YP.rotationDegrees(definition.yawOffset()));
+                    pose.scale(definition.scale(), definition.scale(), definition.scale());
+                    frame.submit(pose, collector, camera);
+                } finally {
+                    pose.popPose();
+                }
+            };
         }
 
         private static ItemDisplay findDisplay(Identifier model, String id) {
@@ -282,7 +394,10 @@ public final class DisplayRigs {
                 definition.textures().forEach((name, id) -> {
                     if (resources.getResource(id).isPresent()) textures.put(name, id);
                 });
-                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback), Map.copyOf(textures)));
+                var itemDisplay = itemTransforms(json.getAsJsonObject().get("item_display"));
+                var itemYaw = json.getAsJsonObject().has("item_yaw") ? json.getAsJsonObject().get("item_yaw").getAsFloat() : 0f;
+                if (!Float.isFinite(itemYaw) || Math.abs(itemYaw) > 360) throw new IllegalArgumentException("Invalid item yaw");
+                loaded.put(FILES.fileToId(file), new RigRenderer(definition, Map.copyOf(playback), Map.copyOf(textures), itemDisplay, itemYaw));
                 hidden.addAll(definition.hideParts());
             } catch (IOException | RuntimeException error) {
                 LOGGER.warn("Ignoring invalid rig {}: {}", file, error.getMessage());
@@ -402,6 +517,7 @@ public final class DisplayRigs {
         private Map<Identifier, Integer> soundReady;
         private RawAnimation clip;
         private CompoundTag layerClips;
+        private CompoundTag bonePose;
         private Identifier texture, overlay;
         private CustomData appearanceData;
         private int mountId = -1;
@@ -431,6 +547,7 @@ public final class DisplayRigs {
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
             layerClips = preview ? null : renderer.definition.playback().layerClips(tag);
+            bonePose = preview || tag == null ? null : tag.getCompound("moddedmc:rig_bones").orElse(null);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
                     tag.getStringOr("moddedmc:rig_texture", ""), renderer.definition.texture());
             overlay = tag == null ? null : renderer.textures.get(tag.getStringOr("moddedmc:rig_overlay", ""));
@@ -512,8 +629,11 @@ public final class DisplayRigs {
         private final Map<String, RawAnimation> clips;
         private final RawAnimation defaultClip;
         private final Map<String, Identifier> textures;
+        private final Map<String, ItemTransform> itemTransforms;
+        private final float itemYaw;
 
-        private RigRenderer(Definition definition, Map<String, RawAnimation> clips, Map<String, Identifier> textures) {
+        private RigRenderer(Definition definition, Map<String, RawAnimation> clips, Map<String, Identifier> textures,
+                            Map<String, ItemTransform> itemTransforms, float itemYaw) {
             super(new GeoModel<>() {
                 @Override
                 public Identifier getModelResource(GeoRenderState state) {
@@ -533,6 +653,8 @@ public final class DisplayRigs {
             this.definition = definition;
             this.clips = clips;
             this.textures = textures;
+            this.itemTransforms = itemTransforms;
+            this.itemYaw = itemYaw;
             this.defaultClip = clips.get(definition.clip());
         }
 
@@ -560,6 +682,7 @@ public final class DisplayRigs {
             state.addGeckolibData(HIDE_GEOMETRY, !rig.preview && rig.hidden);
             state.addGeckolibData(EQUIPMENT, rig.equipment);
             if (rig.layerClips != null) state.addGeckolibData(LAYERED, true);
+            if (rig.bonePose != null) state.addGeckolibData(BONE_POSE, rig.bonePose);
             if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
                     && Minecraft.getInstance().level != null) {
                 Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
@@ -573,11 +696,29 @@ public final class DisplayRigs {
         public void applyAnimationControllers(RenderPassInfo<GeoRenderState> pass, BoneSnapshots bones) {
             if (!pass.getOrDefaultGeckolibData(LAYERED, false)) {
                 super.applyAnimationControllers(pass, bones);
-                return;
+            } else {
+                ControllerState[] states = pass.getGeckolibData(DataTickets.ANIMATION_CONTROLLER_STATES);
+                if (states != null) for (ControllerState state : states) RigAnimationLayers.apply(state, bones);
             }
-            ControllerState[] states = pass.getGeckolibData(DataTickets.ANIMATION_CONTROLLER_STATES);
-            if (states == null) return;
-            for (ControllerState state : states) RigAnimationLayers.apply(state, bones);
+            var pose = pass.getGeckolibData(BONE_POSE);
+            if (pose == null || pose.keySet().size() > 64) return;
+            for (String name : pose.keySet()) {
+                if (name.length() > 64) continue;
+                var bone = bones.get(name).orElse(null);
+                var transform = pose.getCompound(name).orElse(null);
+                if (bone == null || transform == null) continue;
+                // Absolute rotations in the baked rig's coordinate system.
+                transform.getFloat("x").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotX(value - bone.getBone().baseRotX()));
+                transform.getFloat("y").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotY(value - bone.getBone().baseRotY()));
+                transform.getFloat("z").filter(DisplayRigs::validAngle)
+                        .ifPresent(value -> bone.setRotZ(value - bone.getBone().baseRotZ()));
+                transform.getBoolean("visible").ifPresent(visible -> {
+                    bone.skipRender(!visible);
+                    bone.skipChildrenRender(!visible);
+                });
+            }
         }
 
         @Override

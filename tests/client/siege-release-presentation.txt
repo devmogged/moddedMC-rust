@@ -1,0 +1,52 @@
+# Requires the authorized release-assets package and the companion with GeckoLib.
+# Inspect logical type identities, release geometry, held items and the workshop.
+seed 20261207
+area -12 145 -12 12 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -12 149 -12 12 156 12 minecraft:air
+cmd fill -12 148 -12 -1 148 -1 minecraft:smooth_stone
+cmd fill 0 148 -12 12 148 -1 minecraft:smooth_stone
+cmd fill -12 148 0 -1 148 12 minecraft:smooth_stone
+cmd fill 0 148 0 12 148 12 minecraft:smooth_stone
+cmd setblock 0 149 5 siegeweapons:siege_table_block
+client join
+client wait_resource_pack {"required":true}
+client wait_chunks
+cmd summon siegeweapons:catapult -5.5 149 0.5 {UUID:[I;0,0,0,2201]}
+cmd summon siegeweapons:ballista -1.5 149 0.5 {UUID:[I;0,0,0,2202]}
+cmd summon siegeweapons:transport_cart 2.5 149 0.5 {UUID:[I;0,0,0,2203]}
+cmd summon siegeweapons:small_horse_cart 6.5 149 0.5 {UUID:[I;0,0,0,2204]}
+client camera {"pos":[0.5,149,-9.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000899","expected":{"logical_type":"siegeweapons:catapult","carrier_type":"minecraft:interaction"}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000089a","expected":{"logical_type":"siegeweapons:ballista","carrier_type":"minecraft:interaction"}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000089b","expected":{"logical_type":"siegeweapons:transport_cart","carrier_type":"minecraft:interaction"}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000089c","expected":{"logical_type":"siegeweapons:small_horse_cart","carrier_type":"minecraft:interaction"}}
+client screenshot {"name":"release-vehicles","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with siegeweapons:catapult_item
+cmd item replace entity TestClient hotbar.1 with siegeweapons:ballista_item
+cmd item replace entity TestClient hotbar.2 with siegeweapons:ballista_projectile_item
+cmd item replace entity TestClient hotbar.3 with siegeweapons:cobble_cluster_item
+cmd item replace entity TestClient hotbar.4 with siegeweapons:fire_pot_item
+cmd item replace entity TestClient hotbar.5 with siegeweapons:explosion_pot_item
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":12}
+client screenshot {"name":"release-held-and-hotbar"}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,149,8.5],"yaw":180,"pitch":24}
+client look_at {"pos":[0.5,149.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,5]}
+client-step 12 use
+client read_screen {"expected_menu_identity":"siegeweapons:siege_table_container"}
+client screenshot {"name":"release-workshop-first"}
+client-step 12 screen_click {"dx":-35,"dy":-50}
+client read_screen {"expected_menu_identity":"siegeweapons:siege_table_container"}
+client screenshot {"name":"release-workshop-next"}
+client-step 30 wait_ticks {"ticks":30}
+client screenshot {"name":"release-workshop-rotated"}
+client close_screen
+client assert_no_render_errors
+stop

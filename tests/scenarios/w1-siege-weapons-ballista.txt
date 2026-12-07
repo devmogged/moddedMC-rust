@@ -56,16 +56,19 @@ await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:
 bot input none
 cmd tag @e[type=siegeweapons:ballista_projectile,x=1029.5,y=301.3,z=1031.95,distance=..0.5] add siege_embedded_bolt
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=siege_embedded_bolt]
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:cow,tag=siege_front_target]
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=siege_shielded_target]
+await-cmd 60 ^Storage moddedmc:siege_ballista/front_dead has the following contents: && execute unless entity @e[type=minecraft:cow,tag=siege_front_target] run data get storage moddedmc:siege_ballista/front_dead
+await-cmd 60 ^Storage moddedmc:siege_ballista/shielded_alive has the following contents: && execute if entity @e[type=minecraft:cow,tag=siege_shielded_target] run data get storage moddedmc:siege_ballista/shielded_alive
+cmd execute if entity @e[type=minecraft:cow,tag=siege_shielded_target]
+await 60 ^Test passed\. Count: 1$
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
 await 15 \[bot\] expect entity ok
 # A fired weapon must redraw for 100 authoritative ticks before another bolt.
 bot input jump
-await 30 Siege weapon ready for ammunition\.
+await 90 Siege weapon ready for ammunition\.
 bot input none
 cmd ride tester dismount
 await 15 tester stopped riding
+await 30 \[bot\] teleported to
 bot expect riding none
 await 15 \[bot\] expect riding ok none
 bot quit

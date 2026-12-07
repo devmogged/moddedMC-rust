@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import java.nio.charset.StandardCharsets;
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,6 +26,16 @@ class MobPresentationTest {
         assertEquals("", state.overlay());
         assertEquals("spots", decode(VALID.replace("\"age\":20", "\"overlay\":\"spots\",\"age\":20")).overlay());
         assertEquals(20, state.age());
+    }
+
+    @Test
+    void registryIdentityUsesNamedCarrierAndIgnoresInternalVisualMarker() {
+        var carrier = Identifier.parse("minecraft:interaction");
+        var vehicle = decode(VALID.replace("alexsmobs:rattlesnake", "siegeweapons:catapult"));
+        var marker = decode(VALID.replace("alexsmobs:rattlesnake", "moddedmc:actor_visual"));
+        assertEquals(Identifier.parse("siegeweapons:catapult"), MobPresentation.registryIdentity(vehicle, carrier));
+        assertEquals(carrier, MobPresentation.registryIdentity(marker, carrier));
+        assertEquals(carrier, MobPresentation.registryIdentity(null, carrier));
     }
 
     @Test

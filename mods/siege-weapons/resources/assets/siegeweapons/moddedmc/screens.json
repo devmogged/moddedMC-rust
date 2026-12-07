@@ -1,6 +1,7 @@
 {
   "workshop": {
     "version": 1,
+    "menuId": "siegeweapons:siege_table_container",
     "title": "workshop",
     "width": 206,
     "height": 181,
@@ -36,8 +37,55 @@
     ],
     "buttons": []
   },
+  "release_workshop": {
+    "version": 1,
+    "menuId": "siegeweapons:siege_table_container",
+    "title": "Siege Table",
+    "width": 176,
+    "height": 223,
+    "texture": "textures/gui/siege_table.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "containerSlots": 18,
+    "stateSlot": 8,
+    "titleStyle": {"x": 5, "y": 5, "color": -12566464},
+    "inventory": {"x": 8, "y": 84, "hotbarY": 142},
+    "slots": [
+      {"index": 7, "x": 26, "y": 30},
+      {"index": 9, "x": 61, "y": 28, "hideWhen": "busy"},
+      {"index": 10, "x": 77, "y": 28, "hideWhen": "busy"},
+      {"index": 11, "x": 93, "y": 28, "hideWhen": "busy"},
+      {"index": 12, "x": 109, "y": 28, "hideWhen": "busy"},
+      {"index": 13, "x": 125, "y": 28, "hideWhen": "busy"},
+      {"index": 14, "x": 141, "y": 28, "hideWhen": "busy"},
+      {"index": 15, "x": 157, "y": 28, "hideWhen": "busy"}
+    ],
+    "labels": [],
+    "stateLabels": [{"x": 62, "y": 17, "key": "selection", "color": -12566464}],
+    "rotatingPreview": {
+      "slot": 7, "x": 5, "y": 15, "width": 56, "height": 38, "degreesPerTick": 1,
+      "choices": {
+        "siegeweapons:catapult_item": {"model": "siegeweapons:rig_catapult", "scale": 6.25, "offsetX": 1, "offsetY": -8},
+        "siegeweapons:ballista_item": {"model": "siegeweapons:rig_ballista", "scale": 16.25, "offsetX": -3, "offsetY": -8},
+        "siegeweapons:ballista_projectile_item": {"model": "siegeweapons:rig_ballista_projectile", "scale": 50, "offsetX": 1, "offsetY": -3},
+        "siegeweapons:cobble_cluster_item": {"model": "siegeweapons:rig_cluster_item", "scale": 75, "offsetX": 2, "offsetY": 2},
+        "siegeweapons:fire_pot_item": {"model": "siegeweapons:rig_catapult_fire_pot_projectile", "scale": 75, "offsetX": 2, "offsetY": 2},
+        "siegeweapons:explosion_pot_item": {"model": "siegeweapons:rig_catapult_explosion_pot_projectile", "scale": 75, "offsetX": 2, "offsetY": 2}
+      }
+    },
+    "layers": [],
+    "colorBars": [
+      {"x": 61, "y": 40, "width": 110, "height": 8, "background": -11184811, "foreground": -16711936, "fill": "release_progress", "visibleWhen": "busy"}
+    ],
+    "buttons": [
+      {"slot": 16, "x": 7, "y": 53, "width": 16, "height": 16, "enabledWhen": "idle", "label": "<", "vanilla": true},
+      {"slot": 17, "x": 45, "y": 53, "width": 16, "height": 16, "enabledWhen": "idle", "label": ">", "vanilla": true},
+      {"slot": 6, "x": 79, "y": 50, "width": 71, "height": 20, "enabledWhen": "idle", "label": "Craft", "vanilla": true, "requiredSlots": [9, 10, 11, 12, 13, 14, 15]}
+    ]
+  },
   "cart": {
     "version": 1,
+    "menuId": "siegeweapons:small_horse_cart_container",
     "title": "cart",
     "width": 188,
     "height": 223,

@@ -48,9 +48,15 @@ scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-assets
 
 The feature selects the release siege table model for the block and its
 inventory item. It also uses the six-row vanilla chest screen used by the
-release horse cart. The other original item models use the Forge
-`builtin/entity` renderer. The 26.3 companion still draws its own vehicle
-and ammunition models and workshop layout. For audio and subtitle
+release horse cart. The pack importer requires a JDK with `javap` for
+client art, and extracts the release's literal model builders into local
+GeckoLib geometry; no Forge classes execute. With GeckoLib installed, the
+companion renders the release workshop's rotating previews, vehicles and
+projectiles. The six registered release items also use the extracted
+geometry and their original Forge item-display context transforms through
+the companion's special item-renderer path. These are data-driven equivalents
+of the release renderers, not executing Forge renderer classes. Live visual
+acceptance remains separate. For audio and subtitle
 translations alone, omit `--client-art` and the Cargo feature. Keep the
 local ZIP and packaged mod private unless the rights holders allow distribution.
 
@@ -69,7 +75,7 @@ hopper pull. Entity damage checks passed at blast powers 66 and 1453.
 See [PARITY.md](PARITY.md) for the remaining gameplay and presentation checks.
 
 - The upstream cart entities are registered in `ModEntityTypes` but no cart items are registered in upstream `ModItems`. This port adds independent cart items and placement. The small horse cart has 54 shared storage slots. The companion cargo layout renders those slots, and native block hoppers use the same saved archive.
-- The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. The port uses independently authored visuals, including private trajectory particles and smoke below half health. The wheels turn with travel, and the companion provides workshop and cargo layouts. Exact original 3D models remain open. Original audio is an authorized local packaging option only; the distributed defaults remain vanilla aliases.
+- The native port uses stock vanilla block-display assemblies for visuals, including catapult arm movement. The port uses independently authored visuals, including private trajectory particles and smoke below half health. The wheels turn with travel, and the companion provides workshop and cargo layouts. The optional authorized release pack extracts the original geometry and item transforms; live visual comparison remains open. Original audio is an authorized local packaging option only; the distributed defaults remain vanilla aliases.
 - Direct catapult interactions accept vanilla cobblestone. The previous cobblestone-shot item remains registered for saved worlds.
 - Dry terrain hits dispatch the native `effects.mob_explosion` operation at the projectile's pre-movement position with the current (possibly halved) power, resolved causing entity, MOB griefing/drop-decay rules and normal native resistance, exposure and knockback. Fire pots ignite around the struck block before dispatching the incendiary 1.5-power explosion; explosive pots use 3.5 power without fire, cobble uses configured power, and cluster stones do not explode (AbstractCatapultProjectile.java:74–94,166–189,238–240; FirePotProjectile.java:15–36; ExplosionPotProjectile.java:16–37; CatapultCobbleProjectile.java:21–42; CatapultCobbleClusterProjectile.java:21–29). Submerged shots suppress both ignition and explosion. The host accepts zero-power MOB explosions and dispatches their event without area damage. The full 0 to 1453 configuration range is supported. Above 64, the host processes rays, entity effects, terrain and fire in bounded world-tick batches. Native physical actor carriers participate in the host explosion damage and knockback path; gameplay verification remains open.
 - Fire pots additionally light dry campfires, candles and candle cakes without altering their other properties, and search adjacent air for supported normal or soul fire (AbstractCatapultProjectile.java:313–350). The floor branch follows lines 334–339: air or `#minecraft:snow` (1.20.1 mappings identify `m_60795_` as isAir and `f_144279_` as SNOW), including non-replaceable tagged snow. It compares the exact loaded state before setting default fire, emits the placement event and sound only on success, and retains dry-cell, block-entity, solid-render support and survival guards. Adjacent and fixture ignition retain the native ignition path. Runtime and datapack tag acceptance remain open. The repair kit is a crafted wrapper for the upstream iron-nugget-in-hand plus plank-in-inventory interaction.

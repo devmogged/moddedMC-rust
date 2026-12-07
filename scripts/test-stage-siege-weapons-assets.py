@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.dont_write_bytecode = True
@@ -62,7 +63,9 @@ class StageTests(unittest.TestCase):
             root = Path(directory)
             jar, output = root / "source.jar", root / "pack.zip"
             digest = self.fixture(jar)
-            stage.stage(jar, output, digest, client_art=True)
+            with patch.object(stage.RIGS, "stage_rigs") as rigs:
+                stage.stage(jar, output, digest, client_art=True)
+                rigs.assert_called_once()
             with ZipFile(jar) as release, ZipFile(output) as pack:
                 for name in ("models/block/siege_table_block.json",
                              "textures/entity/catapult.png", "lang/en_us.json"):
