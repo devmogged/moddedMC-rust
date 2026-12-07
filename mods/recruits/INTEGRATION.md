@@ -50,8 +50,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   Scouts scan a loaded 200-block box every 1,200 ticks, report visible players
   and aggregate troops by owner/team, and exclude friendly owners/groups/teams.
   Reports share combat's faction, treaty and aggression policy, including
-  Neutral enemy factions, and use faction names for player reports. Forced
-  chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
+  Neutral enemy factions, and use faction names for player reports. Scouts
+  do not inherit the upstream AbstractChunkLoaderEntity; messenger and leader
+  chunk tickets are described below. Messenger missions wait ten seconds, use loaded safe
   landing columns and then path to the recipient, notify and sound the second
   vanilla goat-horn variant once, and wait 75
   seconds for acknowledgement. Arrival and return use squared-distance
@@ -232,10 +233,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
   `/recruits move` and `/recruits group <color> move` select the first
-  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  block outline or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
-  recruits navigate toward it at speed 1.05, retry every ten ticks relative
+  recruits navigate toward it at speed 1.05, retry every ten ticks on foot
+  and five ticks when mounted, relative
   to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
   Switching movement states or assigning a new face or formation post cancels the
@@ -247,11 +249,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   `RecruitMoveToPosGoal.java:23–48` and
   `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
   The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
-  The port combines the host collider ray with native fluid-shape clipping,
-  including flowing and waterlogged fluid. Solid outline shapes without
-  collision remain a limitation of the host collider ray;
-  mounted movement, collision-triggered jumping and inventory-driven upkeep
-  interruption remain unsupported.
+  The port uses the host outline-and-fluid ray, including non-colliding solid
+  outlines, flowing and waterlogged fluid. Explicit movement yields while
+  an assigned upkeep visit is due and resumes after it. Collision-triggered
+  jumping remains unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
@@ -667,8 +668,9 @@ The focused bed and arrow scenarios passed on the server built from
   ten-block radius of the owner and retries navigation at speed 1.15 until
   within that radius, with an immediate first path request and ten-tick
   retries relative to goal start (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
-  the deterministic formation destination approximation. Mounted ranges and
-  arbitrary protected entities remain unsupported. `RecruitWanderGoal` records its current
+  the deterministic formation destination approximation. Mounted equines
+  increase the protect range to twenty blocks, and explicit protect-entity
+  orders resolve arbitrary loaded living target UUIDs. `RecruitWanderGoal` records its current
   origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Ground wandering samples up to ten horizontal offsets
@@ -754,7 +756,9 @@ The focused bed and arrow scenarios passed on the server built from
   spare selection uses effective stack attack, armor and toughness modifiers
   where native component reads are available. Broken gear consumes the
   selected reserve stack while preserving the other inventory slots.
-  Proactive upgrades from arbitrary inventories remain open.
+  Upstream upkeep calls wantsToPickUp before canEquipItem; ordinary weapons,
+  shields and armor are admitted only when their slot is empty. Proactive
+  upgrades of occupied slots from arbitrary inventories are not release behavior.
   The forced-crash scenario checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
@@ -849,8 +853,8 @@ The focused bed and arrow scenarios passed on the server built from
   victims for 100 ticks after accepted damage, using existing host ignition.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight extinguishes the arrow and clears the victim ignition
-  when the existing fluid sample detects water. Rain extinguishing and
-  native pre-damage combustion with rollback remain open.
+  when the current block contains water or the host reports local rain.
+  Native pre-damage combustion with rollback remains open.
 - The host's appended typed arrow interface uses native duration, effect
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
@@ -872,7 +876,8 @@ The focused bed and arrow scenarios passed on the server built from
   it can also write legacy NBT from exported waypoint segments. It never sends
   local file paths to the server or overwrites an existing file. See the route
   migration instructions below. Waypoint display names and source UUIDs are
-  not represented in the native route archive; item-based routes remain open.
+  not represented in the native route archive. The pinned Java release uses
+  client route files and transfer messages, with no registered route item.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
@@ -957,7 +962,9 @@ The focused bed and arrow scenarios passed on the server built from
   their ratio. Detection assigns vanilla villagers and unowned nobles to
   the territory's faction. The main attacker and health survive normal
   saves. The route terrain preview tints sampled ordinary, admin, and besieged
-  territories. Addon siege events and villager hide/meet brain transitions remain open.
+  territories. The native villager alarm interface drives hide/meet brain
+  transitions after the territory state is saved. Optional Java-addon siege
+  events are not exposed to native mods.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection

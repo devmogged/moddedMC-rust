@@ -516,17 +516,16 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                 };
                 // Controlled arrows skip the native projectile tick, so sample
                 // the fluid at the current position instead of cached contact.
+                let block = Pos {
+                    x: pos[0].floor() as i32,
+                    y: pos[1].floor() as i32,
+                    z: pos[2].floor() as i32,
+                };
                 let in_water = matches!(
-                    world
-                        .fluid_id(Pos {
-                            x: pos[0].floor() as i32,
-                            y: pos[1].floor() as i32,
-                            z: pos[2].floor() as i32,
-                        })
-                        .as_deref(),
+                    world.fluid_id(block).as_deref(),
                     Some("minecraft:water" | "minecraft:flowing_water")
                 );
-                if in_water && shot.burning {
+                if shot.burning && (in_water || world.raining_at(block) == Some(true)) {
                     shot.burning = false;
                     let _ = mobs.set_on_fire(arrow, 0);
                 }

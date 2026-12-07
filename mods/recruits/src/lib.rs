@@ -184,9 +184,11 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::OutlineWithFluids)?;
         content.require_extension(WorldExtension::Surface)?;
         content.require_extension(WorldExtension::Random)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::LocalRain)?;
         content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

@@ -1479,8 +1479,8 @@ fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
 
 // RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
 // 1.15 only when farther than ten blocks from the protected entity.
-fn protect_needs_move(position: [f64; 3], owner: [f64; 3]) -> bool {
-    distance_squared(position, owner) > 100.0
+fn protect_needs_move(position: [f64; 3], owner: [f64; 3], horseback: bool) -> bool {
+    distance_squared(position, owner) > if horseback { 400.0 } else { 100.0 }
 }
 
 fn is_boat(entity: Entity<'_>) -> bool {
@@ -1497,7 +1497,7 @@ fn is_boat(entity: Entity<'_>) -> bool {
 // A mounted equine boards and disembarks with its rider still in the saddle.
 fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Recruit> {
     if state.order != Order::Protect
-        || state.upkeep.is_some()
+        || mob.flags() & ENTITY_ALIVE == 0
         || state.mission.is_some()
         || dismount_cooldown_active(mob, state)
     {
@@ -1688,7 +1688,8 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Protect {
-        let needs_move = protect_needs_move(position, owner_pos);
+        let needs_move =
+            protect_needs_move(position, owner_pos, mounted_position(world, mob).is_some());
         return match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
             goal_phase::START | goal_phase::TICK => {
@@ -2779,10 +2780,14 @@ fn clear_move_retry(id: i32) {
 // RecruitMoveToPosGoal.java:17-20,35-36: the retry timer starts with
 // each goal, rather than being aligned to the global server tick.
 fn move_retry_due(next: &mut u64, now: u64, starting: bool) -> bool {
+    move_retry_due_at(next, now, starting, 10)
+}
+
+fn move_retry_due_at(next: &mut u64, now: u64, starting: bool, interval: u64) -> bool {
     if !starting && now < *next {
         return false;
     }
-    *next = now.saturating_add(10);
+    *next = now.saturating_add(interval);
     true
 }
 
@@ -2801,14 +2806,17 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
         clear_move_retry(mob.id());
         return false;
     };
-    if state.owner.is_none() || state.order != Order::Wander {
+    if state.owner.is_none()
+        || state.order != Order::Wander
+        || crate::upkeep::needs_visit(world, mob, state)
+    {
         clear_move_retry(mob.id());
         return false;
     }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            let due = move_retry_due(
+            let due = move_retry_due_at(
                 MOVE_RETRY
                     .get_or_init(Default::default)
                     .lock()
@@ -2817,6 +2825,7 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
                     .or_default(),
                 tick_count(),
                 phase == goal_phase::START,
+                if mob.vehicle().is_some() { 5 } else { 10 },
             );
             if due {
                 let Some(current) = navigation_position(world, mob) else {
@@ -3477,11 +3486,13 @@ mod tests {
     #[test]
     fn protect_movement_uses_owner_distance_not_formation_slot() {
         let owner = [0., 64., 0.];
-        assert!(!protect_needs_move([9., 64., 0.], owner));
-        assert!(!protect_needs_move([10., 64., 0.], owner));
-        assert!(protect_needs_move([10.01, 64., 0.], owner));
-        assert!(!protect_needs_move([6., 72., 0.], owner));
-        assert!(protect_needs_move([6., 73., 0.], owner));
+        assert!(!protect_needs_move([9., 64., 0.], owner, false));
+        assert!(!protect_needs_move([10., 64., 0.], owner, false));
+        assert!(protect_needs_move([10.01, 64., 0.], owner, false));
+        assert!(!protect_needs_move([6., 72., 0.], owner, false));
+        assert!(protect_needs_move([6., 73., 0.], owner, false));
+        assert!(!protect_needs_move([20., 64., 0.], owner, true));
+        assert!(protect_needs_move([20.01, 64., 0.], owner, true));
     }
 
     #[test]
