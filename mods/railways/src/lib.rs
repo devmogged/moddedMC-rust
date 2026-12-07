@@ -314,6 +314,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == conductor::LENS {
+        return if context.sneaking
+            && context.player.is_some_and(|player| {
+                conductor::clear_lens(context.world, player, &mut context.stack)
+            }) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
     if context.item == handcar::ID {
         return match TRACKS.get().map(|tracks| tracks.use_item(context)) {
             Some(UseResult::Success) => UseResult::Success,
