@@ -288,7 +288,7 @@ struct Action {
     left_claw: bool,
     released: bool,
     learning_firing: u32,
-    learning_blocked: u32,
+    shot_grace: breath::ShotGrace,
     learning_outcome: learning::Outcome,
     breath_extended: bool,
 }
@@ -312,6 +312,9 @@ struct Shot {
 #[derive(Default)]
 struct Runtime {
     action: Option<Action>,
+    breath_aim: Option<(i32, u64, [f64; 3])>,
+    last_breath_mode: Option<bool>,
+    water_bursts: u8,
     melee_animation: [Option<TimedClip>; 3],
     movement_animation: Option<TimedClip>,
     slam_impact_animation: Option<TimedClip>,
@@ -1036,7 +1039,9 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
     };
     let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
         entities
-            .with_entity(world, direct, |e| e.projectile_owner())
+            .with_entity(world, direct, |e| {
+                crate::combat::projectile_owner_in_world(world, e)
+            })
             .flatten()
             .and_then(living)
     });
@@ -1938,13 +1943,14 @@ fn start(
         Attack::Ultimate | Attack::Flex => return,
     };
     let poison = kind == Attack::Breath
-        && poison_allowed(world, mob, id)
-        && energy(&s, time, true) >= 0.25
-        && !s.poison_last
-        && crate::ai::random(100) < 75;
+        && choose_breath_poison(
+            poison_allowed(world, mob, id) && energy(&s, time, true) >= 0.25,
+            rt.last_breath_mode,
+            rt.water_bursts,
+            crate::ai::random(100),
+        );
     if kind == Attack::Breath {
         refresh_breath(&mut s, time, poison);
-        s.poison_last = poison;
         s.breath_poison = poison;
     }
     if kind == Attack::Roar {
@@ -1981,7 +1987,7 @@ fn start(
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
         learning_firing: 0,
-        learning_blocked: 0,
+        shot_grace: breath::ShotGrace::default(),
         learning_outcome: learning::Outcome::Cancelled,
         breath_extended: false,
     };
@@ -1996,6 +2002,79 @@ fn aim(mob: Entity<'_>, view: EntityView) -> [f64; 3] {
     let yaw = f64::from(view.yaw).to_radians();
     let height = mob.body().map_or(1.5, |b| (b.max[1] - b.min[1]) * 0.7);
     add(view.position, [-yaw.sin() * 1.8, height, yaw.cos() * 1.8])
+}
+
+fn choose_breath_poison(useful: bool, last: Option<bool>, water_bursts: u8, roll: u64) -> bool {
+    useful
+        && last != Some(true)
+        && (water_bursts >= 2 || roll < if last == Some(false) { 75 } else { 50 })
+}
+
+/// Hold the previous shot during lost sight and update aim at most once per tick.
+fn track_ai_breath(
+    world: World<'_>,
+    mob: Entity<'_>,
+    rt: &mut Runtime,
+    view: EntityView,
+    target: i32,
+    aerial: bool,
+) -> (breath::Shot, [f64; 3], [f64; 3]) {
+    use crate::combat_raevyx::{direction_angles, turn_aim};
+    let tick = tick_count();
+    let old = rt
+        .breath_aim
+        .filter(|(id, last, _)| *id == target && tick.saturating_sub(*last) <= 2);
+    let mut direction = old.map_or_else(|| look_dir(view.head_yaw, view.pitch), |(_, _, dir)| dir);
+    let origin = breath_origin(mob, view, view.head_yaw, view.pitch);
+    let prediction = learning::predict(mob, 1.0, 2.0);
+    if let Some(predicted) = prediction {
+        let wanted = unit(offset(predicted, origin));
+        if old.is_none_or(|(_, last, _)| last != tick) && length_squared(wanted) > 1e-6 {
+            let reachable = if aerial {
+                wanted
+            } else {
+                let (yaw, pitch) = direction_angles(wanted, f64::from(view.body_yaw));
+                let error = (yaw - f64::from(view.body_yaw) + 180.0).rem_euclid(360.0) - 180.0;
+                look_dir(
+                    view.body_yaw + error.clamp(-70.0, 70.0) as f32,
+                    pitch.clamp(-90.0, 90.0) as f32,
+                )
+            };
+            direction = turn_aim(direction, reachable, 8.0);
+        }
+    }
+    rt.breath_aim = Some((target, tick, direction));
+    let (yaw, pitch) = direction_angles(direction, f64::from(view.head_yaw));
+    mob.change(&EntityChange {
+        mask: SET_HEAD_YAW,
+        head_yaw: yaw as f32,
+        ..Default::default()
+    });
+    mob.set_pitch(pitch as f32);
+    let origin = breath_origin(mob, mob.view().unwrap_or(view), yaw as f32, pitch as f32);
+    let shot = if prediction.is_some() {
+        ENTITIES
+            .get()
+            .and_then(|entities| entities.with_entity(world, target, |t| t.body()))
+            .flatten()
+            .map_or(breath::Shot::Blocked, |body| {
+                breath::assess(origin, direction, body, |contact| {
+                    crate::combat_raevyx::clear_line(world, mob, origin, contact)
+                })
+            })
+    } else {
+        breath::Shot::Blocked
+    };
+    (shot, origin, direction)
+}
+
+#[test]
+fn breath_mode_forces_water_after_poison_and_poison_after_two_water_bursts() {
+    assert!(choose_breath_poison(true, None, 0, 49));
+    assert!(!choose_breath_poison(true, None, 0, 50));
+    assert!(!choose_breath_poison(true, Some(true), 0, 0));
+    assert!(choose_breath_poison(true, Some(false), 2, 99));
+    assert!(!choose_breath_poison(false, Some(false), 2, 0));
 }
 /// Volitans.computeBreathOriginFallback; use an animated locator for the
 /// controlling owner when its report is fresh and near the expected mouth.
@@ -2372,7 +2451,7 @@ fn tick_combat(
     });
     let making_space =
         m == Medium::Water && gap <= 6.2 && rt.water.making_space(tick_count(), prey);
-    if let Some(a) = (!making_space)
+    let chosen = (!making_space)
         .then(|| {
             choose(
                 &s,
@@ -2390,7 +2469,14 @@ fn tick_combat(
             )
         })
         .flatten()
-    {
+        .filter(|&a| {
+            if a != Attack::Breath {
+                return true;
+            }
+            let (shot, origin, _) = track_ai_breath(world, mob, rt, view, id, false);
+            shot == breath::Shot::Aligned && distance(origin, center) <= breath::range() * 0.9
+        });
+    if let Some(a) = chosen {
         start(world, mob, rt, a, id, m, view);
         rt.burrow_route_progress = None;
         ai.stop(mob);
@@ -2532,9 +2618,17 @@ fn run_action(
             }
         }
         Attack::Breath => {
+            let (shot, origin, direction) =
+                track_ai_breath(world, mob, rt, v, a.target, m == Medium::Air);
             if !a.rider {
                 if gap < 4.5 || target.is_none_or(|(id, _)| id != a.target) {
-                    a.learning_outcome = learning::Outcome::Cancelled;
+                    a.learning_outcome = if gap < 4.5 && a.learning_firing >= 10 {
+                        learning::Outcome::Completed
+                    } else if gap < 4.5 {
+                        learning::Outcome::ResponseOnly
+                    } else {
+                        learning::Outcome::Cancelled
+                    };
                     let mut s = saved(mob);
                     s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
                     if age < BREATH_STARTUP {
@@ -2544,15 +2638,37 @@ fn run_action(
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
+                    rt.breath_aim = None;
                     return false;
                 }
-                if learning::predict(mob, 0.0, 2.0).is_none() {
-                    a.learning_blocked += 1;
-                } else {
-                    a.learning_blocked = 0;
-                }
-                if a.learning_blocked >= 12 {
-                    a.learning_outcome = learning::Outcome::Blocked;
+                let overextended = age >= BREATH_STARTUP
+                    && m == Medium::Air
+                    && target.is_some_and(|(_, (_, width, center, _))| {
+                        learning::predict(mob, 4.0, 6.0).is_some_and(|predicted| {
+                            let body = mob.body();
+                            let own_center = body.map_or(v.position, |b| {
+                                std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+                            });
+                            let clearance =
+                                (body.map_or(2.0, |b| b.max[0] - b.min[0]) + width) * 0.5 + 3.0;
+                            crate::combat_raevyx::flight_pass_overextended(
+                                own_center,
+                                center,
+                                predicted,
+                                v.motion,
+                                crate::combat::air::forward(v.body_yaw),
+                                clearance,
+                            )
+                        })
+                    });
+                if overextended || !a.shot_grace.allows(shot) {
+                    a.learning_outcome = if !overextended && shot == breath::Shot::Blocked {
+                        learning::Outcome::Blocked
+                    } else if a.learning_firing >= 10 {
+                        learning::Outcome::Completed
+                    } else {
+                        learning::Outcome::ResponseOnly
+                    };
                     let mut s = saved(mob);
                     s.ready[a.kind as usize] = now(world) + 40 + crate::ai::random(21) as i64;
                     if age < BREATH_STARTUP {
@@ -2562,6 +2678,7 @@ fn run_action(
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
+                    rt.breath_aim = None;
                     return false;
                 }
             }
@@ -2570,15 +2687,20 @@ fn run_action(
                 let mut s = saved(mob);
                 if age == BREATH_STARTUP {
                     refresh_breath(&mut s, time, a.poison);
+                    rt.last_breath_mode = Some(a.poison);
+                    rt.water_bursts = if a.poison {
+                        0
+                    } else {
+                        rt.water_bursts.saturating_add(1).min(2)
+                    };
+                    s.poison_last = a.poison;
                     learning::release(mob);
                 }
-                let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
-                let aim = learning::predict(mob, 1.0, 2.0)
-                    .filter(|center| length_squared(offset(*center, origin)) >= 1.0e-6);
+                let aligned = shot == breath::Shot::Aligned;
                 if age >= a.duration
                     && age < breath_duration()
                     && !a.breath_extended
-                    && aim.is_some()
+                    && aligned
                     && gap >= 10.0
                     && s.energy >= 0.4
                     && target.is_some_and(|(_, (tv, _, _, _))| length_squared(tv.motion) < 0.04)
@@ -2588,7 +2710,7 @@ fn run_action(
                     a.breath_extended = true;
                 }
                 if age >= a.duration.min(breath_duration())
-                    || (aim.is_some() && !drain_breath(&mut s, breath_drain(), a.poison))
+                    || !drain_breath(&mut s, breath_drain(), a.poison)
                 {
                     a.learning_outcome = if a.learning_firing >= 10 {
                         learning::Outcome::Completed
@@ -2600,6 +2722,7 @@ fn run_action(
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
+                    rt.breath_aim = None;
                     return false;
                 }
                 if breath_loop_due(age) {
@@ -2607,15 +2730,17 @@ fn run_action(
                 }
                 touch_breath(&mut s, time, a.poison);
                 save(mob, &s);
-                if let Some(center) = aim {
+                if aligned {
                     a.learning_firing += 1;
+                }
+                if length_squared(direction) >= 1.0e-6 {
                     let Some(tick) = breath_emission_tick(mob.age(), tick_count()) else {
                         return true;
                     };
                     rt.emit_breath(
                         tick,
                         origin,
-                        offset(center, origin),
+                        direction,
                         a.poison,
                         learning::token(mob),
                         crate::dragon_config::volitans_breath_stats(a.poison),
@@ -3181,7 +3306,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
         learning_firing: 0,
-        learning_blocked: 0,
+        shot_grace: breath::ShotGrace::default(),
         learning_outcome: learning::Outcome::Cancelled,
         breath_extended: false,
     };
@@ -4648,7 +4773,7 @@ mod tests {
             left_claw: true,
             released: false,
             learning_firing: 0,
-            learning_blocked: 0,
+            shot_grace: breath::ShotGrace::default(),
             learning_outcome: learning::Outcome::Cancelled,
             breath_extended: false,
         }

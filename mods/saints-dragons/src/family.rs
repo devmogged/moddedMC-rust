@@ -175,7 +175,7 @@ pub(crate) fn damage_accepted(world: World<'_>, mob: Entity<'_>) {
             let owner = entities
                 .with_entity(world, direct, |source| {
                     (source.is_projectile() == Some(true))
-                        .then(|| source.projectile_owner())
+                        .then(|| crate::combat::projectile_owner_in_world(world, source))
                         .flatten()
                 })
                 .flatten()?;

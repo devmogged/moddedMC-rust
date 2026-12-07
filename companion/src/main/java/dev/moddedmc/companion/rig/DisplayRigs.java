@@ -112,7 +112,15 @@ public final class DisplayRigs {
         RigRenderer renderer = rigs.get(itemModel);
         if (renderer == null) return hiddenParts.contains(itemModel) ? HIDDEN : null;
         var state = renderState(display, renderer, light, delta);
-        return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        var flash = renderer.definition.playback().billboardFlash().orElse(null);
+        if (flash == null) return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        var texture = renderer.textures.get(flash.texture());
+        var sample = BillboardFlash.sample(flash, display.tickCount + delta,
+                display.getUUID().getLeastSignificantBits() ^ 0x6A09E667F3BCC909L);
+        return (pose, collector, camera) -> {
+            BillboardFlash.submit(pose, collector, camera, texture, flash, sample);
+            renderer.performRenderPass(state, pose, collector, camera);
+        };
     }
 
     private static GeoRenderState renderState(ItemDisplay display, RigRenderer renderer, int light, float delta) {
@@ -126,7 +134,7 @@ public final class DisplayRigs {
         rig.selectAppearance(display.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA));
 
         var state = renderer.createRenderState(rig, display);
-        state.addGeckolibData(DataTickets.PACKED_LIGHT, light);
+        state.addGeckolibData(DataTickets.PACKED_LIGHT, renderer.definition.playback().fullBright() ? 0xf000f0 : light);
         renderer.fillRenderState(rig, display, state, delta);
         return state;
     }
@@ -310,10 +318,25 @@ public final class DisplayRigs {
         ).apply(instance, Definition::new));
     }
 
-    record Playback(int transitionTicks, List<Layer> controllers) {
+    record Playback(int transitionTicks, List<Layer> controllers, boolean fullBright,
+                    List<String> textureCycle, int textureCycleTicks,
+                    Optional<BillboardFlash.Style> billboardFlash) {
+        Playback(int transitionTicks, List<Layer> controllers, boolean fullBright,
+                 List<String> textureCycle, int textureCycleTicks) {
+            this(transitionTicks, controllers, fullBright, textureCycle, textureCycleTicks, Optional.empty());
+        }
+
+        Playback(int transitionTicks, List<Layer> controllers) {
+            this(transitionTicks, controllers, false, List.of(), 1);
+        }
+
         static final MapCodec<Playback> CODEC = RecordCodecBuilder.<Playback>mapCodec(instance -> instance.group(
                 Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Playback::transitionTicks),
-                Layer.CODEC.listOf(0, 16).optionalFieldOf("controllers", List.of()).forGetter(Playback::controllers)
+                Layer.CODEC.listOf(0, 16).optionalFieldOf("controllers", List.of()).forGetter(Playback::controllers),
+                Codec.BOOL.optionalFieldOf("full_bright", false).forGetter(Playback::fullBright),
+                Codec.STRING.listOf(0, 32).optionalFieldOf("texture_cycle", List.of()).forGetter(Playback::textureCycle),
+                Codec.intRange(1, 1200).optionalFieldOf("texture_cycle_ticks", 1).forGetter(Playback::textureCycleTicks),
+                BillboardFlash.Style.CODEC.optionalFieldOf("billboard_flash").forGetter(Playback::billboardFlash)
         ).apply(instance, Playback::new)).validate(playback -> {
             var names = new HashSet<String>();
             names.add("display");
@@ -327,6 +350,12 @@ public final class DisplayRigs {
 
         CompoundTag layerClips(CompoundTag tag) {
             return tag == null || controllers.isEmpty() ? null : tag.getCompound("moddedmc:rig_clips").orElse(null);
+        }
+
+        String textureFrame(double age) {
+            if (textureCycle.isEmpty()) return "";
+            int frame = (int)(Math.max(0, age) / textureCycleTicks) % textureCycle.size();
+            return textureCycle.get(frame);
         }
     }
 
@@ -522,7 +551,8 @@ public final class DisplayRigs {
         @Override
         public void addRenderData(RigInstance rig, ItemDisplay display, GeoRenderState state, float delta) {
             state.addGeckolibData(DataTickets.TICK, display == null ? 0d : display.tickCount + (double) delta);
-            state.addGeckolibData(TEXTURE, rig.texture);
+            String frame = definition.playback().textureFrame(display == null ? 0 : display.tickCount + (double)delta);
+            state.addGeckolibData(TEXTURE, textures.getOrDefault(frame, rig.texture));
             if (!rig.preview && rig.overlay != null) state.addGeckolibData(OVERLAY, rig.overlay);
             state.addGeckolibData(PREVIEW, rig.preview);
             if (rig.still) definition.previewGeometry().filter(modelCache.cache()::containsKey)

@@ -530,6 +530,16 @@ pub fn damage_accepted(
 
 /// DragonEntity.hurt explicitly records the living attacker after accepted damage,
 /// including a projectile owner when the damage source has no living cause.
+pub(crate) fn projectile_owner_in_world(world: World<'_>, projectile: Entity<'_>) -> Option<i32> {
+    if let Some(uuid) = projectile.projectile_owner_uuid() {
+        // An unresolved reference must not turn into a living attacker or an
+        // unrelated runtime ID. Resolve in the world that owns the projectile.
+        MOBS.get()?.by_uuid(world, &uuid)
+    } else {
+        projectile.projectile_owner()
+    }
+}
+
 fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
@@ -559,7 +569,7 @@ fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
         && let Some(owner) = entities
             .with_entity(world, direct, |projectile| {
                 (projectile.is_projectile() == Some(true))
-                    .then(|| projectile.projectile_owner())
+                    .then(|| projectile_owner_in_world(world, projectile))
                     .flatten()
             })
             .flatten()
@@ -685,7 +695,8 @@ fn current_rider_damage(world: World<'_>, mob: Entity<'_>) -> bool {
     rider(causing)
         || (direct >= 0
             && entities.with_entity(world, direct, |e| {
-                e.is_projectile() == Some(true) && e.projectile_owner().is_some_and(rider)
+                e.is_projectile() == Some(true)
+                    && projectile_owner_in_world(world, e).is_some_and(rider)
             }) == Some(true))
 }
 

@@ -1,7 +1,7 @@
 //! Volitans aerial combat: pursuit, approach, attack and breath recovery.
 use super::{
-    Attack, Medium, Runtime, Target, aim, breath_available, clear_line, learning, now,
-    poison_allowed, run_action, saved, start,
+    Attack, Medium, Runtime, Target, aim, breath, breath_available, clear_line, learning, look_dir,
+    now, poison_allowed, run_action, saved, start, track_ai_breath,
 };
 use crate::{
     combat::air as f,
@@ -14,7 +14,6 @@ use moddedmc_api::{
 };
 
 const SPEED: f64 = 0.38;
-const BREATH_RANGE: f64 = 37.8;
 
 fn takeoff_destination(
     position: f::Point,
@@ -74,6 +73,9 @@ pub(super) struct Course {
     retry_breath: u64,
     next_breath: u64,
     egress: Option<(u64, f::Point)>,
+    takeoff: Option<f::Point>,
+    breath_pass: Option<(u64, f::Point)>,
+    pass_direction: Option<f::Point>,
     side: f64,
     tactic: f::TacticalFlight,
 }
@@ -150,7 +152,7 @@ impl Course {
         view: EntityView,
         target: Option<Target>,
         gap: f64,
-        expectation: learning::Expectation,
+        _expectation: learning::Expectation,
     ) {
         let tick = tick_count();
         let Some((id, (v, _, center, prey))) = target else {
@@ -174,6 +176,7 @@ impl Course {
             };
         }
         let visible = clear_line(world, aim(mob, view), center);
+        let firing_range = breath::range() * 0.9;
         let movement_anchor = super::water::anchor(world, id);
         let anchor = movement_anchor
             .filter(|anchor| anchor.id != id)
@@ -189,20 +192,23 @@ impl Course {
         }
         if view.on_ground {
             // VolitansAirCombatBehaviour tries the forward lane before the vertical one.
-            let destination = mob.body().and_then(|body| {
-                takeoff_destination(view.position, anchor.position, |candidate| {
-                    f::fit(world, mob, view, candidate).filter(|&fitted| {
-                        fitted[1] >= view.position[1] + 3.0
-                            && crate::flight::corridor_clear(
-                                world,
-                                body,
-                                view.position,
-                                view.position,
-                                fitted,
-                            )
+            let destination = self.takeoff.or_else(|| {
+                mob.body().and_then(|body| {
+                    takeoff_destination(view.position, anchor.position, |candidate| {
+                        f::fit(world, mob, view, candidate).filter(|&fitted| {
+                            fitted[1] >= view.position[1] + 3.0
+                                && crate::flight::corridor_clear(
+                                    world,
+                                    body,
+                                    view.position,
+                                    view.position,
+                                    fitted,
+                                )
+                        })
                     })
                 })
             });
+            self.takeoff = destination;
             let Some(destination) = destination else {
                 f::hold(mob);
                 return;
@@ -222,12 +228,12 @@ impl Course {
             );
             return;
         }
+        self.takeoff = None;
         let mut feet = self.last_seen.unwrap_or(view.position);
         let surface = visible && movement_anchor.is_some_and(|a| a.wet);
         if surface {
             feet[1] = f::surface_height(world, feet).unwrap_or(view.position[1] - 10.0);
         }
-        let radial = f::horizontal(offset(view.position, feet), f::forward(view.body_yaw));
         let distance = f::length(offset(view.position, feet));
         let ground = !self.tactic.target_air() || surface;
         let velocity = if visible { anchor.motion } else { [0.0; 3] };
@@ -235,17 +241,32 @@ impl Course {
         if ground {
             predicted[1] += 8.0;
         }
-        let lane = if surface {
+        let surface_lane = if surface {
             f::surface_lane(world, mob, view, feet, 24.0, 10.0, self.side).unwrap_or(view.position)
         } else {
-            add(
-                add(
-                    predicted,
-                    f::scale(radial, 18.0 + expectation.spacing() * 0.5),
-                ),
-                f::scale(f::side(radial), self.side * 4.0),
-            )
+            predicted
         };
+        let body_height = mob.body().map_or(0.0, |b| b.max[1] - b.min[1]);
+        let anchor_center = movement_anchor.map_or(center, |a| a.center);
+        let target_feet = add(anchor_center, [0.0, -body_height * 0.5, 0.0]);
+        let approach_heading = f::horizontal(
+            offset(
+                anchor_center,
+                add(view.position, [0.0, body_height * 0.5, 0.0]),
+            ),
+            f::forward(view.body_yaw),
+        );
+        let mut breath_lane = add(
+            add(
+                f::predict(target_feet, velocity, 4.0, 6.0),
+                f::scale(approach_heading, -18.0),
+            ),
+            f::scale(f::side(approach_heading), self.side * 4.0),
+        );
+        if ground {
+            breath_lane[1] = feet[1] + 8.0;
+        }
+        let flight_speed = f::flight_speed(mob, "volitans", SPEED).max(0.01);
         let steer = |dest, speed, leg: AirLeg| {
             let (brake, diving, tolerance, purpose) = leg.request();
             f::steer_flight(
@@ -254,7 +275,7 @@ impl Course {
                 view,
                 dest,
                 Some(if visible { center } else { feet }),
-                speed * f::flight_speed(mob, "volitans", SPEED) / SPEED,
+                speed * flight_speed / SPEED,
                 30.0,
                 brake,
                 diving,
@@ -289,11 +310,58 @@ impl Course {
             if run_action(world, mob, rt, &mut a, view, target, gap, Medium::Air) {
                 rt.action = Some(a);
                 if kind == Attack::Breath {
-                    steer(
-                        lane,
-                        (0.42 + f::length(velocity)).clamp(0.42, 1.25),
-                        AirLeg::BreathPass,
-                    );
+                    if !visible {
+                        if let Some((_, dest)) = self.breath_pass {
+                            steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
+                        }
+                        return;
+                    }
+                    let raw = self
+                        .breath_pass
+                        .filter(|(until, _)| tick < *until)
+                        .map_or_else(
+                            || {
+                                let predicted =
+                                    learning::predict(mob, 3.0, 6.0).unwrap_or(anchor_center);
+                                let shot = rt.breath_aim.map_or_else(
+                                    || look_dir(view.head_yaw, view.pitch),
+                                    |(_, _, direction)| direction,
+                                );
+                                let mut destination = f::ranged_pass_destination(
+                                    view,
+                                    add(predicted, [0.0, -body_height * 0.5, 0.0]),
+                                    shot,
+                                    self.side * 4.0,
+                                    48.0,
+                                );
+                                if ground {
+                                    destination[1] = feet[1] + 8.0;
+                                }
+                                destination
+                            },
+                            |(_, p)| p,
+                        );
+                    if self.breath_pass.is_none_or(|(until, _)| tick >= until) {
+                        self.breath_pass = Some((tick + 6, raw));
+                    }
+                    self.pass_direction = Some(f::horizontal(
+                        if view.motion[0].hypot(view.motion[2]) > 0.1 {
+                            view.motion
+                        } else {
+                            offset(raw, view.position)
+                        },
+                        f::forward(view.body_yaw),
+                    ));
+                    if let Some(dest) = f::fit(world, mob, view, raw) {
+                        let maximum = (0.42 + f::length(velocity)).clamp(0.42, 1.25);
+                        let speed =
+                            f::ranged_pass_speed(view, anchor.position, velocity, maximum, 18.0);
+                        steer(dest, speed * SPEED / flight_speed, AirLeg::BreathPass);
+                        track_ai_breath(world, mob, rt, mob.view().unwrap_or(view), id, true);
+                    } else {
+                        self.retry_breath = tick + 60;
+                        f::hold(mob);
+                    }
                 } else if kind.melee() {
                     melee();
                 } else {
@@ -301,19 +369,32 @@ impl Course {
                 }
             } else if kind == Attack::Breath {
                 learning::defer(mob, a.learning_outcome, 30);
-                let dest = add(
-                    add(view.position, f::scale(f::forward(view.body_yaw), 18.0)),
-                    f::scale(f::side(radial), self.side * 6.0),
-                );
-                self.egress = Some((tick + 24, dest));
+                self.breath_pass = None;
+                let heading = self.pass_direction.take();
+                let dest = heading.map(|heading| {
+                    add(
+                        add(view.position, f::scale(heading, 18.0)),
+                        f::scale(f::side(heading), self.side * 6.0),
+                    )
+                });
+                self.egress = dest.map(|dest| (tick + 24, dest));
                 self.align_since = None;
-                steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
+                if let Some(dest) = dest.and_then(|dest| f::fit(world, mob, view, dest)) {
+                    let maximum = (0.42 + f::length(velocity)).clamp(0.42, 1.25);
+                    steer(dest, maximum * SPEED / flight_speed, AirLeg::BreathPass);
+                }
             }
             return;
         }
         if let Some((until, dest)) = self.egress {
             if tick < until {
-                steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
+                if let Some(dest) = f::fit(world, mob, view, dest) {
+                    let maximum = (0.42 + f::length(velocity)).clamp(0.42, 1.25);
+                    steer(dest, maximum * SPEED / flight_speed, AirLeg::BreathPass);
+                } else {
+                    self.egress = None;
+                    f::hold(mob);
+                }
                 return;
             }
             self.egress = None;
@@ -323,10 +404,6 @@ impl Course {
         let time = now(world);
         let ready = |a: Attack| time >= s.cadence && time >= s.ready[a as usize];
         let major = time >= s.major;
-        let facing = f::dot(
-            f::forward(view.body_yaw),
-            f::horizontal(offset(center, view.position), f::forward(view.body_yaw)),
-        );
         if visible && gap <= 6.0 {
             let roll = crate::ai::random(100);
             let attack = if prey {
@@ -351,33 +428,46 @@ impl Course {
             && ready(Attack::Breath)
             && breath_available(&s, time, poison_allowed(world, mob, id)) >= 0.25
             && tick >= self.retry_breath
-            && distance <= BREATH_RANGE + 8.0
+            && distance <= firing_range + 8.0
         {
             let since = *self.align_since.get_or_insert(tick);
+            let (shot, origin, _) = track_ai_breath(world, mob, rt, view, id, true);
             if gap >= 7.0
-                && f::length(offset(center, aim(mob, view))) <= BREATH_RANGE
-                && facing >= 0.90
+                && f::length(offset(center, origin)) <= firing_range
+                && shot == breath::Shot::Aligned
                 && tick >= self.next_breath
             {
                 start(world, mob, rt, Attack::Breath, id, Medium::Air, view);
                 self.next_breath = tick + 8;
                 self.align_since = None;
-                steer(lane, 0.85 * SPEED, AirLeg::BreathPass);
+                self.side = if crate::ai::random(2) == 0 { -1.0 } else { 1.0 };
+                self.breath_pass = None;
+                self.pass_direction = None;
+                if let Some(dest) = f::fit(world, mob, view, breath_lane) {
+                    steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
+                    track_ai_breath(world, mob, rt, mob.view().unwrap_or(view), id, true);
+                }
                 return;
             }
-            if tick.saturating_sub(since) < 40 {
+            if shot != breath::Shot::Blocked && tick.saturating_sub(since) < 40 {
                 let closing = self.tactic.target_air()
                     && velocity[0] * velocity[0] + velocity[2] * velocity[2] > 0.04
-                    && f::length(offset(lane, view.position)) > 12.0;
-                steer(
-                    lane,
-                    0.85 * SPEED,
-                    if closing {
-                        AirLeg::BreathPass
-                    } else {
-                        AirLeg::BreathAlign
-                    },
-                );
+                    && f::length(offset(breath_lane, view.position)) > 12.0;
+                if let Some(dest) = f::fit(world, mob, view, breath_lane) {
+                    steer(
+                        dest,
+                        if closing { 2.3 * SPEED } else { 0.85 * SPEED },
+                        if closing {
+                            AirLeg::BreathPass
+                        } else {
+                            AirLeg::BreathAlign
+                        },
+                    );
+                    track_ai_breath(world, mob, rt, mob.view().unwrap_or(view), id, true);
+                } else {
+                    self.retry_breath = tick + 60;
+                    f::hold(mob);
+                }
                 return;
             }
             self.retry_breath = tick + 40;
@@ -398,7 +488,7 @@ impl Course {
             }
         }
         if surface {
-            steer(lane, 0.7, AirLeg::Surface);
+            steer(surface_lane, 0.7, AirLeg::Surface);
             return;
         }
         let dive = f::dive(view, feet);

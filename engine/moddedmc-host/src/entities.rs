@@ -1781,6 +1781,20 @@ pub unsafe extern "C" fn projectile_owner(raw: abi::EntityRef) -> i32 {
         .map_or(-1, |owner| owner.get_entity().entity_id)
 }
 
+pub unsafe extern "C" fn projectile_owner_uuid(raw: abi::EntityRef, out: *mut [u8; 16]) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(owner), Some(out)) = (
+        unsafe { entity(raw) }
+            .and_then(EntityBase::get_projectile_owner)
+            .and_then(|reference| reference.uuid()),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    *out = *owner.as_bytes();
+    true
+}
+
 pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())

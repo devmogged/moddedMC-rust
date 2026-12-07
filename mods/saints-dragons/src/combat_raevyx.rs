@@ -1055,7 +1055,7 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, amount: f32, push: [f64; 3]
 }
 
 /// Collider ray, ignoring fluids and other entities for line of sight.
-fn clear_line(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+pub(crate) fn clear_line(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let distance_squared = flight::length_squared(flight::offset(to, from));
     if distance_squared < 1.0e-8 {
         return true;
@@ -2653,7 +2653,7 @@ fn locked_rider_yaw_follows_the_shortest_turn() {
     assert!((locked_rider_yaw(-170.0, 170.0) + 173.6).abs() < 1e-4);
 }
 
-fn direction_angles(dir: [f64; 3], fallback_yaw: f64) -> (f64, f64) {
+pub(crate) fn direction_angles(dir: [f64; 3], fallback_yaw: f64) -> (f64, f64) {
     let horizontal = dir[0].hypot(dir[2]);
     let yaw = if horizontal < 1e-4 {
         fallback_yaw
@@ -2924,7 +2924,7 @@ fn flight_pass_cancellable(beam_aerial: bool, airborne: bool, wet: bool, age: i3
     beam_aerial && airborne && !wet && age > 20
 }
 
-fn flight_pass_overextended(
+pub(crate) fn flight_pass_overextended(
     origin: [f64; 3],
     target: [f64; 3],
     predicted: [f64; 3],
@@ -2976,7 +2976,7 @@ fn beam_stop_effects(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     sound(world, mob, "lightning_beam_stop", 1.0);
 }
 
-fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
+pub(crate) fn turn_aim(current: [f64; 3], wanted: [f64; 3], degrees: f64) -> [f64; 3] {
     let angle = dot(current, wanted).clamp(-1.0, 1.0).acos();
     let step = degrees.to_radians();
     if angle <= step {
@@ -4521,7 +4521,9 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     };
     let attacker = living(causing).or_else(|| living(direct)).or_else(|| {
         entities
-            .with_entity(world, direct, |e| e.projectile_owner())
+            .with_entity(world, direct, |e| {
+                crate::combat::projectile_owner_in_world(world, e)
+            })
             .flatten()
             .and_then(living)
     });

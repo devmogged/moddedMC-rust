@@ -513,6 +513,19 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
     u32::from(ticks)
 }
 
+unsafe extern "C" fn crafting_remainder(stack: Str, out: Sink) -> bool {
+    let Some(saved) = read_stack(stack)
+        .and_then(|stack| stack.crafting_remainder())
+        .and_then(|stack| stack.to_nbt())
+    else {
+        return false;
+    };
+    let data = Nbt::from(saved).write_canonical();
+    // SAFETY: saved NBT is borrowed until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&data)) };
+    true
+}
+
 unsafe extern "C" fn has_maxed_enchantment(stack: Str) -> bool {
     read_stack(stack).is_some_and(|stack| {
         stack
@@ -1625,6 +1638,7 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     in_tag,
     registry_id,
     registry_name,
+    crafting_remainder,
 };
 
 pub static ITEM_INSPECTION: abi::ItemInspectionV1Mining = abi::ItemInspectionV1Mining {

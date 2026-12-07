@@ -1072,6 +1072,10 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, crafting_remainder),
+            offset_of!(ItemStacksV1Match, registry_name) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -1271,7 +1275,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 936);
         assert_eq!(offset_of!(EntitiesV1, fluid_depths), 944);
         assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
-        assert_eq!(size_of::<EntitiesV1>(), 960);
+        assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
+        assert_eq!(size_of::<EntitiesV1>(), 968);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3312,6 +3317,8 @@ pub struct EntitiesV1 {
     pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
     /// Native yaw captured with the previous position at the last movement tick.
     pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
+    /// Stored native projectile owner, even while the owner entity is unloaded.
+    pub projectile_owner_uuid: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
 }
 
 #[repr(C)]
@@ -4790,6 +4797,8 @@ pub struct ItemStacksV1Match {
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
     /// Canonical namespaced item identifier for a live numeric registry ID; false if unknown.
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
+    /// Native crafting remainder of a stack, including non-fuel ingredients.
+    pub crafting_remainder: unsafe extern "C" fn(Str, Sink) -> bool,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";

@@ -17,6 +17,9 @@ pub const MAGMA: &str = "saintsdragons:ignivorus_magma_pillar_display";
 pub const AMETHYST: &str = "saintsdragons:amethyst_pillar_display";
 const ARC: &str = "saintsdragons:lightning_arc_display";
 pub const FIREBALL: &str = "saintsdragons:cindervane_fireball_display";
+pub const IGNIVORUS_FIREBALL_1: &str = "saintsdragons:ignivorus_fireball_1_display";
+pub const IGNIVORUS_FIREBALL_2: &str = "saintsdragons:ignivorus_fireball_2_display";
+pub const IGNIVORUS_FIREBALL_3: &str = "saintsdragons:ignivorus_fireball_3_display";
 pub const POISON_ORB: &str = "saintsdragons:volitans_poison_orb_display";
 pub const SPINE: &str = "saintsdragons:volitans_spine_display";
 pub const VENOM_ARROW: &str = "saintsdragons:arrow_of_venom_display";
@@ -27,6 +30,9 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
         AMETHYST,
         ARC,
         FIREBALL,
+        IGNIVORUS_FIREBALL_1,
+        IGNIVORUS_FIREBALL_2,
+        IGNIVORUS_FIREBALL_3,
         POISON_ORB,
         SPINE,
         VENOM_ARROW,

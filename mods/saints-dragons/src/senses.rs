@@ -831,7 +831,7 @@ fn projectile_source(
     projectile: Entity<'_>,
 ) -> Option<Option<[u8; 16]>> {
     let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
-    let Some(owner) = projectile.projectile_owner() else {
+    let Some(owner) = crate::combat::projectile_owner_in_world(world, projectile) else {
         return Some(None);
     };
     entities
@@ -2043,7 +2043,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             }) {
                                 return None;
                             }
-                            let owner = e.projectile_owner()?;
+                            let owner = crate::combat::projectile_owner_in_world(world, e)?;
                             entities
                                 .with_entity(world, owner, |e| Some((e.id(), mobs.uuid(e)?)))
                                 .flatten()
