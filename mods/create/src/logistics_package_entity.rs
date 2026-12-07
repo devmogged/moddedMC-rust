@@ -404,6 +404,7 @@ fn event(event: Event<'_>) -> bool {
                 if !event.actor.set_data(&saved) {
                     return false;
                 }
+                destroy_effects(&event, item, view.position);
                 remove_visual(&event);
                 if next.spill.is_empty() {
                     event.actor.entity.discard();
@@ -436,6 +437,35 @@ fn event(event: Event<'_>) -> bool {
         render(&event, item, view.position);
     }
     true
+}
+
+fn destroy_effects(event: &Event<'_>, item: &Value, position: [f64; 3]) {
+    let (Some(effects), Ok(stack)) = (crate::EFFECTS.get(), fastnbt::to_bytes(item)) else {
+        return;
+    };
+    let _ = effects.play_sound(
+        event.world,
+        position.map(|coordinate| coordinate.floor() + 0.5),
+        "create:package_pop",
+        moddedmc_api::effects::SOUND_BLOCKS,
+        1.,
+        1.,
+    );
+    let Some(body) = event.actor.entity.body() else {
+        return;
+    };
+    // PackageDestroyPacket uses one item particle at the bounding-box center
+    // plus four times its random velocity, independently on each axis.
+    let motion: [f64; 3] = std::array::from_fn(|_| {
+        let roll = event
+            .actor
+            .entity
+            .world_random_int(1 << 24)
+            .unwrap_or(1 << 23);
+        (f64::from(roll) / f64::from(1 << 24) - 0.5) * 0.25
+    });
+    let origin = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5 + motion[i] * 4.);
+    let _ = effects.item_stack_particles(event.world, &stack, origin, motion, 1., 0, None);
 }
 
 fn inside_water(event: &Event<'_>) -> bool {
