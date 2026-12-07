@@ -618,8 +618,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
   Exact single-list reuse, quantity three, two emeralds and eight source
   diamonds survived restart; both captures show the added-to-list action bar
-  and correct hotbar items. Released checkout and full shop UI remain open.
-  Shop checkout is implemented below.
+  and correct hotbar items. The real-client checkout fixture also passes
+  88/88 on the same frozen candidate, including insufficient payment, stale
+  stock, exact payment from two slots (five custom emeralds untouched), a
+  two-diamond Depot package, six diamonds retained, and restart-safe payment
+  collection. All four screenshots show the corresponding action-bar messages,
+  retained inventory and dispatched package. Report:
+  `cache/70-current-shop-checkout-client-v1/a9033aad67ae20646d078324ff8ce9c6/run-000001a2510985a1-33af021f0a0f4f4290f9e7f37036e5d6/report.json`.
+  The full released shop UI remains open.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
