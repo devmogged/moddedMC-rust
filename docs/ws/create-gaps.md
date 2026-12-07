@@ -798,8 +798,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Fresh/restart pulse regression with reciprocal links and an exact frozen
   tick passes (`run/70-factory-pulse-assets-v2`, SHA-256
   `9833F9D536F566D7A001C83785D21809222A4DEAB78E6046E9F0761244B9D687`).
-  The host still omits the block PNG's animation metadata (#1383), so
-  actual texture scrolling is not yet accepted.
+  The current generated pack includes all eight animated models and the
+  released animated PNG (byte-identical SHA-256
+  `14057BEC518A17D744C9260D7BE6241FC3D1B889A534FBF0923094C925EE560B`),
+  with semantically identical interpolation and two-tick metadata (#1383).
+  Actual UV animation cadence remains to verify.
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   A fixed-camera real-client pulse capture is defined in
   `tests/client/create-logistics-factory-pulse.txt`; the revised capture checks
@@ -816,7 +819,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   sample skylight 15. Three inspected captures show lit brass bodies, but
   dark, offset filter icons and no visually distinguishable peak pulse. Report:
   `cache/70-factory-lit-client-v2/1f1430ea852efbbef787f7c0ca48783b/run-000001a251164030-ef7deb6f37c34465a984e6f8154276d4/report.json`.
-  Filter projection and visible pulse parity remain open.
+  The subsequent fix compensates the 26.3 ItemDisplayRenderer's extra
+  Y(180) for asymmetric panel/connection block models and marks only the
+  transient projected filter and connection stacks for exterior lighting.
+  All mounts/slots are unit-checked against the released inset center.
+  On the rebuilt archive SHA-256
+  `743DBEA33AE29990213E8FF49B9BFEE4CBD34AD6FB99D700727E931BD046AD7E`
+  and server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`,
+  the expanded client scenario passes 55/55. All six bodies/filters extract
+  skylight 15, the saved filter remains unchanged, and the three inspected
+  screenshots show centered, bright filters, aligned paths, blue idle paths,
+  white/red peak feedback and a return to blue. Report:
+  `cache/70-factory-aligned-client-v1/1f1430ea852efbbef787f7c0ca48783b/run-000001a2514237b7-a6f8162479754c45b7ced2fa0ff868c4/report.json`.
+  Additive bulb glow, dynamic shapes and UV cadence remain open.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network
