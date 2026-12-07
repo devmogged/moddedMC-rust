@@ -873,7 +873,9 @@ fn build_pack(
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
+    let mut display_visibility_tags = BTreeMap::new();
     let mut reveal_catalogs = HashMap::new();
+    let mut reveal_tag_catalogs = HashMap::new();
     let mut overlay_sources = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
@@ -896,6 +898,22 @@ fn build_pack(
             })
             .get(path)
             .filter(|items| !items.is_empty() && items.iter().all(|item| valid_model(item)));
+        let reveal_tags = reveal_tag_catalogs
+            .entry(namespace)
+            .or_insert_with(|| {
+                let path = format!("assets/{namespace}/moddedmc/held_item_visibility_tags.json");
+                shipped_asset(&path)
+                    .and_then(|asset| read_shipped_asset(&asset))
+                    .and_then(|bytes| {
+                        serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes).ok()
+                    })
+                    .unwrap_or_default()
+            })
+            .get(path)
+            .filter(|tags| {
+                !tags.is_empty() && tags.iter().all(|tag| crate::valid_resource_id(tag))
+            });
+        let gated = reveal.is_some() || reveal_tags.is_some();
         if block.has_item {
             let item_path = format!("assets/{namespace}/items/{path}.json");
             if !pack.standalone_item_definition(namespace, path, &item_path)? {
@@ -997,7 +1015,7 @@ fn build_pack(
                 pack.model(&assets.model)
             };
             let oversized = pack.half_size_models.contains(model);
-            let carrier_model = if oversized || reveal.is_some() {
+            let carrier_model = if oversized || gated {
                 EMPTY_MODEL
             } else {
                 model
@@ -1009,8 +1027,7 @@ fn build_pack(
                 carrier_model,
                 assets,
             );
-            let static_display =
-                (oversized || reveal.is_some()) && assets.rotating_model.is_empty();
+            let static_display = (oversized || gated) && assets.rotating_model.is_empty();
             let display_model = if static_display {
                 model
             } else {
@@ -1025,13 +1042,12 @@ fn build_pack(
                     } else {
                         &assets.overflow_body
                     });
-                    let carrier_display_model = if reveal.is_some()
-                        || pack.half_size_models.contains(carrier_display_model)
-                    {
-                        EMPTY_MODEL
-                    } else {
-                        carrier_display_model
-                    };
+                    let carrier_display_model =
+                        if gated || pack.half_size_models.contains(carrier_display_model) {
+                            EMPTY_MODEL
+                        } else {
+                            carrier_display_model
+                        };
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
@@ -1044,6 +1060,9 @@ fn build_pack(
                 let model_id = format!("{namespace}:{item}");
                 if let Some(items) = reveal {
                     display_visibility.insert(model_id.clone(), items.clone());
+                }
+                if let Some(tags) = reveal_tags {
+                    display_visibility_tags.insert(model_id.clone(), tags.clone());
                 }
                 if *overlay_sources
                     .entry(namespace)
@@ -1114,6 +1133,15 @@ fn build_pack(
             "assets/moddedmc/moddedmc/display_visibility.json",
             &json!(display_visibility),
         )?;
+    }
+    if !display_visibility_tags.is_empty() {
+        pack.json(
+            "assets/moddedmc/moddedmc/display_visibility_tags.json",
+            &json!(display_visibility_tags),
+        )?;
+        crate::visibility_tags::configure(
+            display_visibility_tags.into_values().flatten().collect(),
+        );
     }
     pack.furnace_animation_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;

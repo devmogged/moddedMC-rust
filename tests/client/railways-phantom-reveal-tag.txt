@@ -1,0 +1,76 @@
+# A world datapack changes the effective reveal tag while the real viewer stays connected.
+seed 20261126
+area -7 146 -6 7 157 7
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/railways-phantom-reveal/pack.mcmeta datapacks/phantom-reveal/pack.mcmeta
+world-file ../fixtures/railways-phantom-reveal/phantom_track_revealing.json datapacks/phantom-reveal/data/railways/tags/item/phantom_track_revealing.json
+world-file ../fixtures/railways-phantom-reveal/phantom_test_tools.json datapacks/phantom-reveal/data/railways/tags/item/phantom_test_tools.json
+world-file ../fixtures/railways-phantom-reveal/pack.mcmeta datapacks/phantom-empty/pack.mcmeta
+world-file ../fixtures/railways-phantom-reveal/empty.json datapacks/phantom-empty/data/railways/tags/item/phantom_track_revealing.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -6 7 155 7 minecraft:air
+cmd fill -7 148 -6 7 148 7 minecraft:smooth_stone
+cmd setblock -2 149 2 railways:track_phantom[shape=zo]
+cmd datapack disable "file/phantom-reveal"
+cmd datapack disable "file/phantom-empty"
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":18}
+client hotbar_select {"slot":0}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd datapack enable "file/phantom-reveal" last
+client-step 60 wait_ticks {"ticks":60}
+# replace=true removes the default member even if the client still holds it.
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+client screenshot {"name":"phantom-default-replaced","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client screenshot {"name":"phantom-vanilla-member","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:carrot
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient weapon.offhand with railways:paint_brush
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client screenshot {"name":"phantom-modded-offhand","hide_hud":true}
+cmd datapack enable "file/phantom-empty" last
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd datapack disable "file/phantom-empty"
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd datapack disable "file/phantom-reveal"
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient weapon.offhand with railways:track_phantom
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd datapack enable "file/phantom-reveal" last
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient weapon.offhand with railways:paint_brush
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client screenshot {"name":"phantom-tag-restart","hide_hud":true}
+client assert_no_render_errors
+stop
