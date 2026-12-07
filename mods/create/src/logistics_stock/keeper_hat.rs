@@ -2,9 +2,7 @@
 //! The release model is loaded from the original asset jar by the content pack.
 use super::{is_ticker, read, shift};
 use crate::{
-    addon_burner_hats, blaze_burner,
-    display_model::ModelDisplay,
-    steam_engine::{compose, rotate_vector, spin},
+    addon_burner_hats, blaze_burner, display_model::ModelDisplay, steam_engine::rotate_vector,
 };
 use moddedmc_api::{
     Pos,
@@ -30,9 +28,11 @@ fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
     // head, then translates its origin to the block center. Item displays
     // center JSON geometry on (8,8,8); compensate that model-space offset.
     let rotation = crate::motor_orientation(facing ^ 1);
-    // Item displays flip the centered add-on models on both horizontal axes.
-    let center = if chef { [-0.5, 0.5, -0.5] } else { [0.5; 3] };
-    let offset = rotate_vector(rotation, center);
+    // ItemDisplayRenderer adds Y(180) after the supplied rotation. The
+    // centered model's origin becomes (+0.5,-0.5,+0.5) before our rotation,
+    // so translate by its negative. Keep the opposite-to-head rotation:
+    // the released hat's brim is on +Z, whereas the head's face is on -Z.
+    let offset = rotate_vector(rotation, [-0.5, 0.5, -0.5]);
     let height = if chef { 14.0 / 16.0 } else { 12.0 / 16.0 };
     ItemDisplay {
         position: [
@@ -40,13 +40,7 @@ fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
             f64::from(pos.y) + height + f64::from(offset[1]),
             f64::from(pos.z) + 0.5 + f64::from(offset[2]),
         ],
-        // The item renderer applies Y(180) after our rotation. The released
-        // logistics model is centered on (0,0,0), unlike the add-on model.
-        rotation: if chef {
-            rotation
-        } else {
-            compose(rotation, spin(1, std::f32::consts::PI))
-        },
+        rotation,
         scale: 1.,
         context: 0,
         interpolation: 0,
@@ -144,8 +138,13 @@ mod tests {
                 assert!((pose.position[i] + f64::from(offset[i]) - expected[i]).abs() < 1e-6);
             }
             let forward = rotate_vector(pose.rotation, [0., 0., -1.]);
-            let expected_forward =
-                rotate_vector(crate::motor_orientation(facing ^ 1), [0., 0., 1.]);
+            let expected_forward = match facing {
+                2 => [0., 0., -1.],
+                3 => [0., 0., 1.],
+                4 => [-1., 0., 0.],
+                5 => [1., 0., 0.],
+                _ => unreachable!(),
+            };
             for i in 0..3 {
                 assert!((forward[i] - expected_forward[i]).abs() < 1e-6);
             }
