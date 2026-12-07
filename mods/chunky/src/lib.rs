@@ -530,15 +530,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Selections and running tasks, by world name.
+/// One command selection, shared across dimensions as in Chunky.
 #[derive(Clone, Default)]
 struct CommandSelection {
     selection: Selection,
     csv_name: Option<String>,
 }
 
-static SELECTIONS: LazyLock<Mutex<HashMap<String, CommandSelection>>> =
-    LazyLock::new(Default::default);
+static COMMAND_SELECTION: LazyLock<Mutex<CommandSelection>> = LazyLock::new(Default::default);
 
 struct Tasks {
     stopping: bool,
@@ -1564,7 +1563,7 @@ impl Mod for Chunky {
                 }
             }
             DEBUG_MAP => {
-                let selection = lock(&SELECTIONS).get(name).cloned().unwrap_or_default().selection;
+                let selection = lock(&COMMAND_SELECTION).selection;
                 match generation_map::start(api.chunks, name.to_owned(), selection) {
                     Ok(()) => (format!("[Chunky] Scanning chunks for a generation map of {name}."), 1),
                     Err(error) => (format!("[Chunky] Couldn't start a generation map: {error}"), 0),
@@ -1610,9 +1609,9 @@ impl Mod for Chunky {
                     (update_selection(name, |s| {
                         s.center_x = bounds.border_center_x;
                         s.center_z = bounds.border_center_z;
-                        s.shape = Shape::Square;
                         let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
-                        s.set_radii(radius, radius);
+                        s.radius = radius;
+                        s.radius_z = None;
                     }), 1)
                 }
                 None => ("[Chunky] World bounds are unavailable.".to_owned(), 0),
@@ -1643,8 +1642,8 @@ impl Mod for Chunky {
                 )
             }
             RADIUS => {
-                let mut selections = lock(&SELECTIONS);
-                let s = &mut selections.entry(name.to_owned()).or_default().selection;
+                let mut selection = lock(&COMMAND_SELECTION);
+                let s = &mut selection.selection;
                 let radii = api.commands.string(&command, "x").and_then(|x| {
                     let x = radius_input(&x, s.radius)?;
                     let z = match api.commands.string(&command, "z") {
@@ -1687,11 +1686,7 @@ impl Mod for Chunky {
             SELECTION => (
                 describe_selection(
                     name,
-                    lock(&SELECTIONS)
-                        .get(name)
-                        .cloned()
-                        .unwrap_or_default()
-                        .selection,
+                    lock(&COMMAND_SELECTION).selection,
                 ),
                 1,
             ),
@@ -1823,8 +1818,8 @@ impl Mod for Chunky {
                 } else {
                     None
                 };
-                let mut selections = lock(&SELECTIONS);
-                let configured = selections.entry(name.to_owned()).or_default();
+                let mut selection = lock(&COMMAND_SELECTION);
+                let configured = &mut *selection;
                 configured.selection.pattern = pattern;
                 configured.csv_name = csv_name;
                 (format!("[Chunky] Pattern for {name}: {label}."), 1)
@@ -1846,7 +1841,7 @@ fn start_selection(
     command: &Command<'_>,
     name: &str,
 ) -> Option<CommandSelection> {
-    let mut configured = lock(&SELECTIONS).get(name).cloned().unwrap_or_default();
+    let mut configured = lock(&COMMAND_SELECTION).clone();
     let s = &mut configured.selection;
     if let Some(shape) = commands.string(command, "shape") {
         s.shape = Shape::parse(&shape)?;
@@ -1862,6 +1857,10 @@ fn start_selection(
     if let Some(z) = commands.string(command, "radius_z") {
         s.radius_z = Some(measure(&z).filter(|v| *v >= 0.0)?);
     }
+    *lock(&COMMAND_SELECTION) = configured.clone();
+    if commands.string(command, "world").is_some() {
+        *lock(&SELECTED_WORLD) = Some(name.to_owned());
+    }
     Some(configured)
 }
 
@@ -1869,7 +1868,6 @@ fn start_task(chunks: Chunks, name: &str, configured: CommandSelection) -> (Stri
     let mut selection = configured.selection;
     selection.pattern = selection.effective_pattern();
     if launch(chunks, name, selection, 0, configured.csv_name.clone()) {
-        lock(&SELECTIONS).insert(name.to_owned(), configured);
         (
             format!(
                 "[Chunky] Task started for {name} at {}, {} with radius {}.",
@@ -1883,8 +1881,8 @@ fn start_task(chunks: Chunks, name: &str, configured: CommandSelection) -> (Stri
 }
 
 fn update_selection(name: &str, change: impl FnOnce(&mut Selection)) -> String {
-    let mut selections = lock(&SELECTIONS);
-    let s = &mut selections.entry(name.to_owned()).or_default().selection;
+    let mut selection = lock(&COMMAND_SELECTION);
+    let s = &mut selection.selection;
     change(s);
     describe_selection(name, *s)
 }
@@ -1919,11 +1917,7 @@ fn set_rate_limit(name: &str, rate: u32) -> std::io::Result<()> {
         selection.rate_limit = rate;
         write_checkpoint(name, selection, done)?;
     }
-    lock(&SELECTIONS)
-        .entry(name.to_owned())
-        .or_default()
-        .selection
-        .rate_limit = rate;
+    lock(&COMMAND_SELECTION).selection.rate_limit = rate;
     Ok(())
 }
 

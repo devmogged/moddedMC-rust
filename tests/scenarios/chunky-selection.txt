@@ -29,5 +29,13 @@ await 5 center -20, 256, radius 32, 48, ellipse
 cmd chunky start minecraft:overworld ellipse -1.25c 0.5r 2c 3c
 await 10 Task started for minecraft:overworld
 await 45 Task finished for minecraft:overworld. Processed: 35 chunks
+cmd chunky world minecraft:the_nether
+await 5 Selected world minecraft:the_nether
+cmd chunky selection
+await 5 center -20, 256, radius 32, 48, ellipse
+cmd chunky worldborder minecraft:overworld
+await 5 center 128.5, -63.5, radius 128, ellipse
+cmd chunky selection
+await 5 center 128.5, -63.5, radius 128, ellipse
 reject (?i)panicked
 stop

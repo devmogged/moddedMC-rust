@@ -712,9 +712,15 @@ fn fluid_void_mode(
             .iter()
             .flatten()
             .filter_map(|raw| filters::Filter::read(raw))
-            .flat_map(|filter| filter.templates.into_iter().flatten())
-            .filter_map(|raw| filter_resource(&raw))
-            .any(|resource| resource.id == fluid);
+            .any(|filter| {
+                filter.void_fluids.iter().flatten().any(|f| f.id == fluid)
+                    || filter
+                        .templates
+                        .iter()
+                        .flatten()
+                        .filter_map(|raw| filter_resource(raw))
+                        .any(|resource| resource.id == fluid)
+            });
         if !known {
             return None;
         }
@@ -727,7 +733,11 @@ fn fluid_void_mode(
         if !filter.enabled {
             return None;
         }
-        let mut matched = false;
+        let mut matched = filter
+            .void_fluids
+            .iter()
+            .flatten()
+            .any(|resource| resource.id == fluid && resource.components == components);
         let mut unknown = false;
         for template in filter.templates.iter().flatten() {
             if let Some(resource) = filter_resource(template) {
@@ -1090,6 +1100,34 @@ mod tests {
             Some(1000)
         );
         assert_eq!(amount(&bag, 0), 1000);
+    }
+
+    #[test]
+    fn explicit_void_fluid_filters_preserve_component_identity_and_item_templates() {
+        let raw = marker("sophisticatedbackpacks:void_upgrade").unwrap();
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        assert!(filter.set_void_fluid(0, &bucket("minecraft:water_bucket", 1).unwrap()));
+        assert!(filter.templates.iter().all(Option::is_none));
+        filter.void_fluids[1] = Some(filters::VoidFluid {
+            id: "example:oil".into(),
+            components: b"warm".to_vec(),
+        });
+        let saved = filter.write(&raw).unwrap();
+        assert_eq!(filters::Filter::read(&saved).unwrap(), filter);
+        let upgrades = [Some(saved)];
+        assert_eq!(
+            fluid_void_mode(&upgrades, "minecraft:water", &[]),
+            Some(filter.void_mode)
+        );
+        assert_eq!(
+            fluid_void_mode(&upgrades, "example:oil", b"warm"),
+            Some(filter.void_mode)
+        );
+        assert_eq!(fluid_void_mode(&upgrades, "example:oil", b"cold"), None);
+        assert_eq!(fluid_void_mode(&upgrades, "example:oil", &[]), None);
+        assert!(filter.set_void_fluid(0, &[]));
+        assert!(filter.void_fluids[0].is_none());
+        assert!(!filter.set_void_fluid(0, &marker("minecraft:stone").unwrap()));
     }
 
     #[test]

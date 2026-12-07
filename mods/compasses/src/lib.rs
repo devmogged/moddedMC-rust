@@ -1,5 +1,5 @@
 //! Partial native ports of Nature's Compass 3.3.1 and Explorer's Compass 3.3.2.
-//! The original releases are CC BY-NC-SA 4.0. No upstream artwork is included.
+//! The original releases are CC BY-NC-SA 4.0; authorized art is staged at pack time.
 pub mod biome_search;
 pub mod biome_spiral;
 mod config;
@@ -11,8 +11,9 @@ pub mod structure_search;
 pub mod teleport;
 
 use moddedmc_api::{
-    InterfaceUnavailable, Menu, MenuButton, Mod, Player, Pos, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Menu, MenuButton, Mod, Player, Pos, RegistrationError, Registry,
     chunks::{self, ChunkTickets},
+    commands::{self, Argument, Branch, Commands, Node},
     content::{self, Content, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
@@ -32,6 +33,7 @@ use std::{
 };
 
 struct Host {
+    commands: Commands,
     items: ItemDefaults,
     content: Content,
     entities: Entities,
@@ -75,6 +77,7 @@ fn structure_groups(host: &Host, world: World<'_>) -> Vec<group_search::Group> {
 struct Catalog {
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
+    tags: HashMap<String, Vec<String>>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -87,6 +90,7 @@ impl Catalog {
         Self {
             targets,
             dimensions: HashMap::new(),
+            tags: HashMap::new(),
             unavailable: HashSet::new(),
             groups,
             offered_groups,
@@ -133,10 +137,20 @@ impl Catalog {
         let local: HashSet<_> = local.into_iter().collect();
         let mut targets = Vec::new();
         let mut dimensions = HashMap::new();
+        let mut tags = HashMap::new();
         let mut unavailable = HashSet::new();
         for entry in global.visible(&hidden, |id| options.blocked(id)) {
             if !entry.may_generate_in(dimension) || !local.contains(&entry.id) {
                 unavailable.insert(entry.id.clone());
+            }
+            if item == NATURE {
+                let mut memberships = host
+                    .tags
+                    .memberships(registry, &entry.id)
+                    .unwrap_or_default();
+                memberships.sort_unstable();
+                memberships.dedup();
+                tags.insert(entry.id.clone(), memberships);
             }
             targets.push(entry.id.clone());
             dimensions.insert(entry.id.clone(), entry.generating_dimensions.clone());
@@ -155,6 +169,7 @@ impl Catalog {
         Some(Self {
             targets,
             dimensions,
+            tags,
             unavailable,
             groups,
             offered_groups,
@@ -165,6 +180,7 @@ impl Catalog {
 const MAX_JOBS: usize = 32;
 const MENU_TTL: u64 = 1200;
 const PAGE: usize = 18;
+const FILTER: u64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuPage {
@@ -182,6 +198,41 @@ impl MenuPage {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum TargetSort {
+    #[default]
+    Name,
+    Source,
+    Tags,
+    Dimension,
+    Cost,
+    Group,
+}
+
+impl TargetSort {
+    fn next(self, item: &str) -> Self {
+        match self {
+            Self::Name => Self::Source,
+            Self::Source if item == NATURE => Self::Tags,
+            Self::Source | Self::Tags => Self::Dimension,
+            Self::Dimension => Self::Cost,
+            Self::Cost if item == EXPLORER => Self::Group,
+            Self::Cost | Self::Group => Self::Name,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => "Name",
+            Self::Source => "Source",
+            Self::Tags => "Tags",
+            Self::Dimension => "Dimension",
+            Self::Cost => "XP cost",
+            Self::Group => "Group",
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Selection {
     item: &'static str,
@@ -190,10 +241,13 @@ struct Selection {
     // exact displayed dialog. Navigating must not rewrite the inventory.
     token: u128,
     page: MenuPage,
+    sort: TargetSort,
+    filter: String,
     state: State,
     expected: Vec<u8>,
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
+    tags: HashMap<String, Vec<String>>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -202,6 +256,45 @@ struct Selection {
 }
 
 impl Selection {
+    fn displayed_targets(&self) -> Vec<&String> {
+        let matches = |value: &str| value.to_ascii_lowercase().contains(&self.filter);
+        let group_id = |id: &str| group_search::group_for(&self.groups, id).map(|g| g.id.as_str());
+        let mut targets: Vec<_> = self
+            .targets
+            .iter()
+            .filter(|id| {
+                matches(id)
+                    || matches(&id.replace('_', " "))
+                    || self
+                        .dimensions
+                        .get(*id)
+                        .is_some_and(|dims| dims.iter().any(|dim| matches(dim)))
+                    || self
+                        .tags
+                        .get(*id)
+                        .is_some_and(|tags| tags.iter().any(|tag| matches(tag)))
+                    || group_id(id).is_some_and(matches)
+            })
+            .collect();
+        // Canonical catalog order remains unchanged for stale-catalog checks.
+        match self.sort {
+            TargetSort::Name => {}
+            TargetSort::Source => targets.sort_by(|a, b| {
+                let source = |id: &str| id.find(':').unwrap_or(0);
+                a[..source(a)].cmp(&b[..source(b)])
+            }),
+            TargetSort::Tags => targets.sort_by_key(|id| self.tags.get(*id)),
+            TargetSort::Dimension => targets.sort_by_key(|id| self.dimensions.get(*id)),
+            TargetSort::Cost => targets.sort_by_key(|id| {
+                options(self.item).map_or(0, |opts| {
+                    opts.costs.quote(config::SearchIntent::Target(id)).levels
+                })
+            }),
+            TargetSort::Group => targets.sort_by_key(|id| group_id(id)),
+        }
+        targets
+    }
+
     fn group_for_action<'a>(
         &self,
         groups: &'a [group_search::Group],
@@ -230,6 +323,7 @@ impl Selection {
     fn catalog_matches(&self, catalog: &Catalog) -> bool {
         self.targets == catalog.targets
             && self.dimensions == catalog.dimensions
+            && self.tags == catalog.tags
             && self.unavailable == catalog.unavailable
             && self.groups == catalog.groups
             && self.offered_groups == catalog.offered_groups
@@ -263,11 +357,12 @@ impl Selection {
     fn allows(&self, kind: &str, index: usize) -> bool {
         match (self.page, kind) {
             (MenuPage::Targets(page), "pick") => {
-                MenuPage::contains(page, index, self.targets.len())
+                MenuPage::contains(page, index, self.displayed_targets().len())
             }
             (MenuPage::Targets(page), "page") => {
-                MenuPage::adjacent(page, index, self.targets.len())
+                MenuPage::adjacent(page, index, self.displayed_targets().len())
             }
+            (MenuPage::Targets(_), "sort" | "filter") => index == 0,
             (MenuPage::Targets(_), "groups") => index == 0 && !self.offered_groups.is_empty(),
             (MenuPage::Targets(_), "next") => index == 0 && self.can_next(),
             (_, "teleport") => index == 0 && self.state.tracker().is_some(),
@@ -408,7 +503,7 @@ impl Runtime {
             return None;
         }
         let selection = self.menus.remove(owner)?;
-        if matches!(kind, "page" | "groups") {
+        if matches!(kind, "page" | "groups" | "sort" | "filter") {
             self.navigation
                 .insert(owner.into(), (token, selection.expires));
         }
@@ -489,9 +584,10 @@ fn wear_message(item: &str, state: &State) -> Option<String> {
 fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
     let nonce = selection.token;
     let start = page.saturating_mul(PAGE);
-    let mut buttons: Vec<_> = selection
-        .targets
+    let targets = selection.displayed_targets();
+    let mut buttons: Vec<_> = targets
         .iter()
+        .copied()
         .enumerate()
         .skip(start)
         .take(PAGE)
@@ -507,6 +603,10 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
                     "No generating dimensions".into()
                 } else {
                     format!("Generates in: {}", dimensions.join(", "))
+                };
+                let generation = match selection.tags.get(id).filter(|tags| !tags.is_empty()) {
+                    Some(tags) => format!("{generation}. Tags: {}", tags.join(", ")),
+                    None => generation,
                 };
                 if selection.unavailable.contains(id) {
                     format!("{generation}. Target is not available in this dimension.")
@@ -528,7 +628,7 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
             action: format!("compasses:page/{nonce:x}/{}", page - 1),
         });
     }
-    if start + PAGE < selection.targets.len() {
+    if start + PAGE < targets.len() {
         buttons.push(MenuButton {
             label: "Next page".into(),
             tooltip: String::new(),
@@ -556,6 +656,11 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
     if teleport::offered(player, selection) {
         buttons.push(teleport::button(nonce));
     }
+    buttons.push(MenuButton {
+        label: format!("Sort: {}", selection.sort.label()),
+        tooltip: "Cycle target sort order".into(),
+        action: format!("compasses:sort/{nonce:x}/0"),
+    });
     let mut body = match selection.state.status {
         Status::Found => selection
             .state
@@ -601,6 +706,10 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         body.push(' ');
         body.push_str(&wear);
     }
+    if !selection.filter.is_empty() {
+        body.push_str(&format!(" Filter: {}.", selection.filter));
+    }
+    body.push_str(" Close the dialog and use /compasses filter <text> to search; /compasses filter clears the filter.");
     player.show_menu(&Menu {
         title: if selection.item == NATURE {
             "Nature's Compass"
@@ -766,10 +875,13 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         entity: entity.id(),
         token: state::nonce(),
         page: MenuPage::Targets(0),
+        sort: TargetSort::default(),
+        filter: String::new(),
         state,
         expected,
         targets: catalog.targets,
         dimensions: catalog.dimensions,
+        tags: catalog.tags,
         unavailable: catalog.unavailable,
         groups: catalog.groups,
         offered_groups: catalog.offered_groups,
@@ -1215,6 +1327,57 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     }
 }
 
+fn navigate(player: &Player<'_>, mut selection: Selection, token: u128) -> bool {
+    let valid = HOST
+        .get()
+        .and_then(|host| {
+            if !host
+                .stacks
+                .contains(player, selection.item, &selection.expected)
+            {
+                return Some(Err("Compass or dimension changed. Open the compass again."));
+            }
+            player.with_entity_context(|world, entity| {
+                if entity.id() != selection.entity
+                    || world.dimension_id() != Some(selection.dimension.as_str())
+                {
+                    return Err("Compass or dimension changed. Open the compass again.");
+                }
+                let catalog = options(selection.item)
+                    .and_then(|opts| Catalog::current(host, world, selection.item, opts))
+                    .ok_or("Compass lookup is unavailable in this world.")?;
+                if !selection.catalog_matches(&catalog) {
+                    return Err("Compass catalog changed. Open the compass again.");
+                }
+                Ok(())
+            })
+        })
+        .unwrap_or(Err("Compass or dimension changed. Open the compass again."));
+    if let Err(message) = valid {
+        with_runtime(|rt| rt.abandon_navigation(player.name(), token));
+        player.send_message(message);
+        return false;
+    }
+    selection.token = state::nonce();
+    // If another held-item use already opened a new menu, never
+    // overwrite it with the older page navigation.
+    let published = with_runtime(|rt| {
+        rt.publish_navigation(
+            player.name(),
+            token,
+            moddedmc_api::tick_count(),
+            selection.clone(),
+        )
+    });
+    if published {
+        match selection.page {
+            MenuPage::Groups(page) => open_group_menu(player, &selection, page),
+            MenuPage::Targets(page) => open_menu(player, &selection, page),
+        }
+    }
+    published
+}
+
 struct Compasses;
 
 impl Mod for Compasses {
@@ -1231,7 +1394,10 @@ impl Mod for Compasses {
         )?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::HeldTracker)?;
+        let commands = commands::require()?;
+        commands.require_tree()?;
         let _ = HOST.set(Host {
+            commands,
             items: items::require_defaults()?,
             content,
             entities,
@@ -1283,7 +1449,7 @@ impl Mod for Compasses {
             ),
         ]))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-        // Use a vanilla compass carrier until the licensed 32-frame models are delivered to clients.
+        // A vanilla carrier remains the fallback when release artwork is not staged.
         for (id, name) in [
             ("naturescompass:naturescompass", "Nature's Compass"),
             ("explorerscompass:explorerscompass", "Explorer's Compass"),
@@ -1318,9 +1484,68 @@ impl Mod for Compasses {
                 }
             }
         }
+        host.commands.add_tree(
+            registry,
+            "compasses",
+            "Filter the current compass catalog",
+            0,
+            None,
+            &[
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "filter",
+                        argument: Argument::Literal,
+                        tag: Some(FILTER),
+                    },
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: Some(0),
+                        name: "query",
+                        argument: Argument::Greedy,
+                        tag: Some(FILTER),
+                    },
+                    op_level: 0,
+                },
+            ],
+        )?;
         host.interaction.on_use_item(registry, use_item)?;
         host.content.on_tick(registry, tick)?;
         Ok(())
+    }
+
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag != FILTER {
+            return 0;
+        }
+        let (Some(host), Some(player)) = (HOST.get(), command.player) else {
+            return 0;
+        };
+        let filter = host.commands.string(&command, "query").unwrap_or_default();
+        if filter.len() > 128 {
+            command.reply("Compass filter must be at most 128 bytes.");
+            return 0;
+        }
+        let selection = with_runtime(|rt| {
+            let token = rt.menus.get(player.name())?.token;
+            rt.take_action(
+                player.name(),
+                token,
+                moddedmc_api::tick_count(),
+                "filter",
+                0,
+            )
+        });
+        let Some(mut selection) = selection else {
+            command.reply("Open a compass target catalog first.");
+            return 0;
+        };
+        let token = selection.token;
+        selection.filter = filter.trim().to_ascii_lowercase();
+        selection.page = MenuPage::Targets(0);
+        i32::from(navigate(&player, selection, token))
     }
 
     fn menu_click(&self, player: Player<'_>, action: &str) {
@@ -1332,7 +1557,7 @@ impl Mod for Compasses {
         else {
             return;
         };
-        if parts.next().is_some() {
+        if parts.next().is_some() || kind == "filter" {
             return;
         }
         let (Ok(token), Ok(index)) = (u128::from_str_radix(token, 16), index.parse::<usize>())
@@ -1355,63 +1580,23 @@ impl Mod for Compasses {
             teleport::request(&player, selection);
             return;
         }
-        if kind == "page" || kind == "groups" {
-            let valid = HOST
-                .get()
-                .and_then(|host| {
-                    if !host
-                        .stacks
-                        .contains(&player, selection.item, &selection.expected)
-                    {
-                        return Some(Err("Compass or dimension changed. Open the compass again."));
-                    }
-                    player.with_entity_context(|world, entity| {
-                        if entity.id() != selection.entity
-                            || world.dimension_id() != Some(selection.dimension.as_str())
-                        {
-                            return Err("Compass or dimension changed. Open the compass again.");
-                        }
-                        let catalog = options(selection.item)
-                            .and_then(|opts| Catalog::current(host, world, selection.item, opts))
-                            .ok_or("Compass lookup is unavailable in this world.")?;
-                        if !selection.catalog_matches(&catalog) {
-                            return Err("Compass catalog changed. Open the compass again.");
-                        }
-                        Ok(())
-                    })
-                })
-                .unwrap_or(Err("Compass or dimension changed. Open the compass again."));
-            if let Err(message) = valid {
-                with_runtime(|rt| rt.abandon_navigation(player.name(), token));
-                player.send_message(message);
-                return;
-            }
-            selection.page = if kind == "groups" {
-                MenuPage::Groups(index)
-            } else {
-                MenuPage::Targets(index)
-            };
-            selection.token = state::nonce();
-            // If another held-item use already opened a new menu, never
-            // overwrite it with the older page navigation.
-            let published = with_runtime(|rt| {
-                rt.publish_navigation(
-                    player.name(),
-                    token,
-                    moddedmc_api::tick_count(),
-                    selection.clone(),
-                )
-            });
-            if published {
-                match selection.page {
-                    MenuPage::Groups(page) => open_group_menu(&player, &selection, page),
-                    MenuPage::Targets(page) => open_menu(&player, &selection, page),
+        if matches!(kind, "page" | "groups" | "sort") {
+            selection.page = match kind {
+                "groups" => MenuPage::Groups(index),
+                "sort" => {
+                    selection.sort = selection.sort.next(selection.item);
+                    MenuPage::Targets(0)
                 }
-            }
+                _ => MenuPage::Targets(index),
+            };
+            navigate(&player, selection, token);
             return;
         }
         let target = match kind {
-            "pick" => selection.targets.get(index).cloned().map(|id| (id, false)),
+            "pick" => selection
+                .displayed_targets()
+                .get(index)
+                .map(|id| ((*id).to_owned(), false)),
             "gpick" => selection
                 .offered_groups
                 .get(index)
@@ -1509,16 +1694,64 @@ mod dialog_tests {
             entity: 1,
             token,
             page: MenuPage::Targets(0),
+            sort: TargetSort::default(),
+            filter: String::new(),
             expected: state.encode(EXPLORER).unwrap(),
             state,
             targets: (0..PAGE + 1).map(|i| format!("test:target_{i}")).collect(),
             dimensions: HashMap::new(),
+            tags: HashMap::new(),
             unavailable: HashSet::new(),
             groups: vec![],
             offered_groups: vec![],
             dimension: "minecraft:overworld".into(),
             expires: 100,
         }
+    }
+
+    #[test]
+    fn target_filter_sort_and_page_authorization_share_the_same_order() {
+        let mut selection = test_selection(1);
+        selection.targets = vec!["z:pine_forest".into(), "a:plains".into(), "z:desert".into()];
+        selection.filter = "pine forest".into();
+        assert_eq!(selection.displayed_targets(), vec![&selection.targets[0]]);
+        assert!(selection.allows("pick", 0));
+        assert!(!selection.allows("pick", 1));
+        selection.filter.clear();
+        selection.sort = TargetSort::Source;
+        assert_eq!(
+            selection.displayed_targets(),
+            vec![
+                &selection.targets[1],
+                &selection.targets[0],
+                &selection.targets[2]
+            ]
+        );
+        assert!(selection.allows("sort", 0));
+        selection.tags.insert(
+            selection.targets[0].clone(),
+            vec!["minecraft:is_forest".into()],
+        );
+        selection.tags.insert(
+            selection.targets[1].clone(),
+            vec!["minecraft:is_overworld".into()],
+        );
+        selection.tags.insert(
+            selection.targets[2].clone(),
+            vec!["minecraft:is_desert".into()],
+        );
+        selection.filter = "is_forest".into();
+        assert_eq!(selection.displayed_targets(), vec![&selection.targets[0]]);
+        selection.filter.clear();
+        selection.sort = TargetSort::Tags;
+        assert_eq!(
+            selection.displayed_targets(),
+            vec![
+                &selection.targets[2],
+                &selection.targets[0],
+                &selection.targets[1]
+            ]
+        );
     }
 
     #[test]

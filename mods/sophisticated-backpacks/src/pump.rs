@@ -453,33 +453,46 @@ fn external_handlers(
             continue;
         }
         let opposite = (face as u8) ^ 1;
-        let Some(remote) = handlers.tanks(world, target, opposite) else {
-            continue;
+        let exact = handlers.resources(world, target, opposite);
+        let remote = if exact.is_none() {
+            let Some(remote) = handlers.tanks(world, target, opposite) else {
+                continue;
+            };
+            remote
+        } else {
+            Vec::new()
         };
         let source = world.entity_snapshot(target);
         let sources: Vec<(Fluid, u32)> = if pump.input {
-            remote
-                .iter()
-                .flat_map(|tank| {
-                    let inferred = pump.filters.iter().enumerate().filter_map(|(index, id)| {
-                        (id.as_deref() == Some(tank.fluid.as_str()))
-                            .then(|| pump.filter_components.get(index))
-                            .flatten()
-                            .filter(|components| !components.is_empty())
-                    });
-                    std::iter::once(&[][..])
-                        .chain(inferred.map(Vec::as_slice))
-                        .map(|components| {
-                            (
-                                Fluid {
-                                    id: tank.fluid.clone(),
-                                    components: components.to_vec(),
-                                },
-                                tank.amount,
-                            )
-                        })
-                })
-                .collect()
+            if let Some(tanks) = &exact {
+                tanks
+                    .iter()
+                    .filter_map(|tank| Some((tank.fluid.clone()?, tank.amount)))
+                    .collect()
+            } else {
+                remote
+                    .iter()
+                    .flat_map(|tank| {
+                        let inferred = pump.filters.iter().enumerate().filter_map(|(index, id)| {
+                            (id.as_deref() == Some(tank.fluid.as_str()))
+                                .then(|| pump.filter_components.get(index))
+                                .flatten()
+                                .filter(|components| !components.is_empty())
+                        });
+                        std::iter::once(&[][..])
+                            .chain(inferred.map(Vec::as_slice))
+                            .map(|components| {
+                                (
+                                    Fluid {
+                                        id: tank.fluid.clone(),
+                                        components: components.to_vec(),
+                                    },
+                                    tank.amount,
+                                )
+                            })
+                    })
+                    .collect()
+            }
         } else {
             routes
                 .iter()
@@ -504,6 +517,13 @@ fn external_handlers(
             if let Some(expected) = &source {
                 let limit = if pump.input {
                     amount
+                } else if let Some(tanks) = &exact {
+                    tanks
+                        .iter()
+                        .filter(|tank| tank.fluid.is_none() || tank.fluid.as_ref() == Some(&fluid))
+                        .map(|tank| tank.capacity.saturating_sub(tank.amount))
+                        .fold(0, u32::saturating_add)
+                        .min(amount)
                 } else {
                     remote
                         .iter()

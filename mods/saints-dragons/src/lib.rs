@@ -671,6 +671,7 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     let now = moddedmc_api::tick_count();
     dance::sweep(now);
     ai::sweep(now);
+    taming::air_follow::sweep(now);
     combat::sweep(now);
     hunt::sweep(time);
     combat_stegonaut::sweep_aura(world);

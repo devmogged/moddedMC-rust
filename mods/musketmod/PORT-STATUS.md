@@ -1,6 +1,6 @@
 # Musket Mod 1.5.4 native port
 
-Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound aliases are used by default.
+Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. The release packer stages the original models, textures, translations and audio at pack time; no original game assets are checked into this repository. Vanilla carriers and stock sound aliases remain available with the ordinary packer.
 
 Release rechecked 2026-12-06: [original CurseForge project](https://www.curseforge.com/minecraft/mc-mods/ewewukeks-musket-mod/files/all) still lists 1.21.1-NeoForge-1.5.4 as its latest release.
 
@@ -20,14 +20,13 @@ Server configuration: edit the upstream-style `key = value` settings in `<server
 
 Successful player shots emit the ten forward-moving poof particles from `GunItem.java:436-445`, including the biased distance, position jitter and distance-dependent velocity. The plume follows the live dominant arm and chosen hand, with the source's pitch-relative downward offset.
 
-Operators with permission to use the original audio can stage only the release sound definitions, samples and credits from a local 1.5.4 source checkout:
+Build the full release presentation from the authorized cached NeoForge 1.5.4 JAR (or the exact cached source commit):
 
 ```powershell
-python mods/musketmod/stage-audio.py cache/musketmod-1.5.4-src target/musketmod-audio.zip --authorized
-scripts/pack-mod.ps1 -Crate musketmod -AssetPack target/musketmod-audio.zip -ReplaceSoundDefinitions assets/musketmod/sounds.json
+scripts/pack-musketmod.ps1
 ```
 
-Do not commit or redistribute the staged archive. Audible client verification of the optional pack remains pending.
+Pass `-ReleaseJar` to select another local copy of the same release. The packer converts the legacy model predicates to 26.3 item definitions, preserving the last matching override, and imports the release sounds. The host resolves the explicit item definitions and their model dependencies; its validator accepts payload-free boolean conditions from the descriptor's own namespace. The five bundled stock definitions also use this host path. Do not commit the staged archive or game assets. The audio-only staging script remains available. Live audiovisual verification is pending.
 
 Additional implemented mechanics:
 - Legacy configurations are upgraded to version 4 at startup, replacing only the three obsolete source defaults. Live reload uses the host lifecycle hook and retains the entire previous snapshot on rejection.
@@ -45,7 +44,7 @@ Additional implemented mechanics:
 ## Client presentation
 
 - Holding Use through reload keeps the gun ready until the next press. Hold Use with a ready scoped musket in first person to enter the scope. Press Attack while scoped to fire through the ordinary server item-use path. The companion applies scope FOV, recoil, scope sounds and slow movement while aiming.
-- The companion recognizes loaded, loading and aiming states for all five guns. It renders the first-person reload and cocking motion and applies charging and holding arm poses to pillagers and skeletons, including a gun held in the off hand. Bundled models use stock item textures.
+- The companion recognizes loaded, loading and aiming states for all five guns. It renders the first-person reload and cocking motion and applies charging and holding arm poses to pillagers and skeletons, including a gun held in the off hand. The release pack uses the original model variants and textures; the ordinary pack uses stock models.
 - Confirmed block impacts generate block-state debris and material break sounds, with a lava droplet for Flame. Water entry adds splash particles and submerged movement adds bubbles. Fly-by and water-hit sounds follow the authoritative server collision path. The client renders the resulting vanilla particle and sound packets.
 
 ## Issue #191 verification
@@ -66,7 +65,7 @@ The takeover integrated `origin/main` at `77465b068` in server commit `d21a705dc
 1. Review the scope overlay, FOV, movement and recoil. Repeat in third person, underwater and with the opposite dominant arm.
 2. Compare the five guns' loading, ready and aiming models and their ramrod and cocking animations. Interrupt and resume a reload, repeat with Quick Charge III, then check a bayonet swing and the offhand pistol.
 3. Watch armed pillagers and skeletons approach, reload and fire with their main and off hands. Check the pose transitions and muzzle origin.
-4. Fire across another player's view, into water, and at glass and stone. Check fly-by and entry sounds, bubbles, debris matching each surface and distinct impact sounds. Repeat with Flame and the optional authorized audio pack if available.
+4. Fire across another player's view, into water, and at glass and stone. Check fly-by and entry sounds, bubbles, debris matching each surface and distinct impact sounds. Repeat with Flame and the authorized release pack. Controlled projectile carriers still use vanilla projectile presentation; the original bullet renderer has not been ported.
 
 ### Scoped camera
 

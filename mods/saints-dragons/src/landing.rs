@@ -31,6 +31,38 @@ struct Search {
     selected: Option<Point>,
     retry_until: u64,
     touched: u64,
+    mode: SearchMode,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum SearchMode {
+    #[default]
+    Ordinary,
+    Tactical,
+    Water,
+    Owner {
+        radius: f64,
+    },
+}
+
+impl SearchMode {
+    fn radius(self) -> usize {
+        match self {
+            Self::Ordinary => 32,
+            Self::Tactical | Self::Water => 24,
+            Self::Owner { radius } => radius.ceil() as usize,
+        }
+    }
+
+    fn allows(self, point: Point, anchor: Point) -> bool {
+        match self {
+            Self::Ordinary | Self::Water => true,
+            Self::Tactical => tactical_allowed(point, anchor),
+            Self::Owner { radius } => {
+                let d = offset(point, anchor);
+                d[0].hypot(d[2]) <= radius && d[1].abs() <= 4.0
+            }
+        }
+    }
 }
 static SEARCHES: LazyLock<Mutex<HashMap<i32, Search>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -293,11 +325,17 @@ fn site(
     col: Pos,
     anchor: Point,
     water: bool,
+    mode: SearchMode,
 ) -> Option<(Point, bool)> {
     let (min_y, max_y) = moddedmc_api::worldgen_lookup::require()
         .ok()
         .and_then(|lookup| lookup.height_bounds(world))?;
-    let reference = anchor[1].max(at[1]).floor() as i32;
+    let reference = if mode == SearchMode::Tactical {
+        anchor[1]
+    } else {
+        anchor[1].max(at[1])
+    }
+    .floor() as i32;
     let surface = world.surface_height(col.x, col.z, heightmap::MOTION_BLOCKING)?;
     let top = reference.min(max_y - 1).min(surface - 1);
     let bottom = min_y.max(top - 96);
@@ -310,14 +348,18 @@ fn site(
         match column_surface(&fluid, shape.is_empty(), y < reference, water) {
             ColumnSurface::Continue => continue,
             ColumnSurface::Blocked => return None,
-            ColumnSurface::Dry if !world.face_sturdy(pos, 1) => return None,
+            ColumnSurface::Dry if mode == SearchMode::Water || !world.face_sturdy(pos, 1) => {
+                return None;
+            }
             ColumnSurface::Dry | ColumnSurface::Water => {
                 let point = [
                     f64::from(col.x) + 0.5,
                     f64::from(y) + 1.0,
                     f64::from(col.z) + 0.5,
                 ];
-                return valid(world, mob, body, at, point, water).map(|is_water| (point, is_water));
+                return valid(world, mob, body, at, point, water)
+                    .filter(|is_water| mode != SearchMode::Water || *is_water)
+                    .map(|is_water| (point, is_water));
             }
         }
     }
@@ -346,12 +388,12 @@ fn column_surface(
     }
 }
 
-fn sample(index: usize) -> Option<(f64, f64)> {
+fn sample(index: usize, radius: usize) -> Option<(f64, f64)> {
     if index == 0 {
         return Some((0.0, 0.0));
     }
     let ring = (index - 1) / 16 + 1;
-    if ring > 8 {
+    if ring * 4 > radius {
         return None;
     }
     let angle = ((index - 1) % 16) as f64 * std::f64::consts::TAU / 16.0;
@@ -369,8 +411,75 @@ pub(crate) fn choose(
     anchor: Point,
     separation: f64,
 ) -> Option<Point> {
+    choose_mode(world, mob, v, anchor, separation, SearchMode::Ordinary)
+}
+
+/// Tactical landing samples the target's own elevation and uses the released
+/// bounded search rather than the autonomous flight's 32-block score search.
+pub(crate) fn choose_tactical(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    anchor: Point,
+) -> Option<Point> {
+    choose_mode(world, mob, v, anchor, 0.0, SearchMode::Tactical)
+}
+
+pub(crate) fn choose_water(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    anchor: Point,
+    separation: f64,
+) -> Option<Point> {
+    choose_mode(world, mob, v, anchor, separation, SearchMode::Water)
+}
+
+pub(crate) fn choose_owner(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    anchor: Point,
+    stop: f64,
+    radius: f64,
+) -> Option<Point> {
+    choose_mode(world, mob, v, anchor, stop, SearchMode::Owner { radius })
+}
+
+fn tactical_allowed(point: Point, anchor: Point) -> bool {
+    let d = offset(point, anchor);
+    d[0].hypot(d[2]) <= 24.0 && d[1].abs() <= 3.5
+}
+
+fn tactical_sample(index: usize, mut draw: impl FnMut(u64) -> u64) -> Option<(f64, f64)> {
+    if index == 0 {
+        return Some((0.0, 0.0));
+    }
+    let radius = ((index - 1) / 18 + 1) * 4;
+    if radius > 24 {
+        return None;
+    }
+    let width = (2 * radius + 1) as u64;
+    Some((
+        draw(width) as f64 - radius as f64,
+        draw(width) as f64 - radius as f64,
+    ))
+}
+
+fn choose_mode(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    anchor: Point,
+    separation: f64,
+    mode: SearchMode,
+) -> Option<Point> {
     let body = mob.body()?;
-    let water = crate::MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans");
+    let water = mode != SearchMode::Tactical
+        && crate::MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans");
+    if mode == SearchMode::Water && !water {
+        return None;
+    }
     let now = tick_count();
     let mut searches = SEARCHES.lock().unwrap_or_else(PoisonError::into_inner);
     if now.is_multiple_of(100) {
@@ -379,7 +488,8 @@ pub(crate) fn choose(
     let s = searches
         .entry(mob.id())
         .or_insert_with(|| Search::new(anchor, v.position, separation, now));
-    if length_squared(offset(s.anchor, anchor)) > 16.0
+    if s.mode != mode
+        || length_squared(offset(s.anchor, anchor)) > 16.0
         || s.separation != separation
         || (!s.cooling_down(now) && now.saturating_sub(s.touched) > 2)
     {
@@ -392,15 +502,26 @@ pub(crate) fn choose(
     if s.sample == 0 && s.selected.is_none() {
         *s = Search::new(anchor, v.position, separation, now);
     }
+    s.mode = mode;
     s.touched = now;
     if let Some(point) = s.selected {
-        if !now.is_multiple_of(20) || valid(world, mob, body, v.position, point, water).is_some() {
+        if mode.allows(point, anchor)
+            && (!now.is_multiple_of(20)
+                || valid(world, mob, body, v.position, point, water)
+                    .is_some_and(|is_water| mode != SearchMode::Water || is_water))
+        {
             return Some(point);
         }
         *s = Search::new(anchor, v.position, separation, now);
+        s.mode = mode;
     }
     for _ in 0..4 {
-        let Some((x, z)) = sample(s.sample) else {
+        let next = if mode == SearchMode::Tactical {
+            tactical_sample(s.sample, crate::ai::random)
+        } else {
+            sample(s.sample, mode.radius())
+        };
+        let Some((x, z)) = next else {
             return s.finish(now);
         };
         s.sample += 1;
@@ -416,7 +537,15 @@ pub(crate) fn choose(
             col,
             s.anchor,
             water && s.best.is_none(),
+            mode,
         ) {
+            if !mode.allows(point, anchor) {
+                continue;
+            }
+            if mode == SearchMode::Tactical {
+                s.selected = Some(point);
+                return s.selected;
+            }
             s.consider(point, is_water);
         }
     }
@@ -449,10 +578,21 @@ pub fn motion(
     separation: f64,
     speed: f64,
 ) -> Point {
+    let point = choose(world, mob, v, anchor, separation);
+    motion_to(world, mob, v, point, speed)
+}
+
+pub(crate) fn motion_to(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    point: Option<Point>,
+    speed: f64,
+) -> Point {
     let Some(body) = mob.body() else {
         return [0.0; 3];
     };
-    let Some(point) = choose(world, mob, v, anchor, separation) else {
+    let Some(point) = point else {
         // Wait for a valid site rather than blindly sinking into an obstacle.
         return [0.0, 0.03, 0.0];
     };
@@ -503,6 +643,20 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tactical_search_starts_at_target_and_stays_within_released_bounds() {
+        assert_eq!(
+            tactical_sample(0, |_| panic!("center needs no random draw")),
+            Some((0.0, 0.0))
+        );
+        assert_eq!(tactical_sample(1, |_| 0), Some((-4.0, -4.0)));
+        assert_eq!(tactical_sample(108, |n| n - 1), Some((24.0, 24.0)));
+        assert_eq!(tactical_sample(109, |_| 0), None);
+        assert!(tactical_allowed([24.0, 3.5, 0.0], [0.0; 3]));
+        assert!(!tactical_allowed([24.0, 0.0, 24.0], [0.0; 3]));
+        assert!(!tactical_allowed([0.0, 3.51, 0.0], [0.0; 3]));
+    }
 
     #[test]
     fn landing_columns_stop_on_blocked_support_or_fluid() {

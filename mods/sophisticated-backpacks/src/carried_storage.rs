@@ -74,6 +74,30 @@ struct Held {
     inventory: InventorySnapshot,
     root: u64,
     members: Vec<u64>,
+    view: Option<Context>,
+}
+
+// Admit one matching carried view, never a competing endpoint of the same
+// linked archive. The host compares the inventory/cursor and archive together.
+fn admitted_view(
+    store: &Store,
+    id: u64,
+    owner: Owner,
+    views: impl IntoIterator<Item = Context>,
+) -> Option<Option<Context>> {
+    let root = store.canonical(id);
+    let mut matching = views
+        .into_iter()
+        .filter(|context| store.canonical(context.root().0) == root);
+    let Some(view) = matching.next() else {
+        return Some(None);
+    };
+    (matching.next().is_none()
+        && view.owner == owner
+        && view.placed.is_none()
+        && view.root().0 == id
+        && store.valid_context(view))
+    .then_some(Some(view))
 }
 
 impl Held {
@@ -95,13 +119,21 @@ impl Held {
         let (id, tier) = single_bag(expected)?;
         let root = store.canonical(id);
         if store.root_lockout(id, tier).is_some()
-            || !store.idle_upgrade_root(root)
             || !unique_carrier(inventory.slots.iter().cloned(), id, tier)
             || stack_bag(&inventory.cursor).is_some_and(|(other, _)| other == id)
             || !no_foreign_carrier(world, Some(player.id()), id)
         {
             return None;
         }
+        let view = {
+            let views = ACTIVE.try_lock().ok()?;
+            admitted_view(
+                &store,
+                id,
+                Owner::capture(player)?,
+                views.values().map(|v| v.context),
+            )?
+        };
         let mut members = inception::held_members(&store, root, &inventory);
         members.retain(|&member| member == root || no_foreign_carrier(world, None, member));
         Some(Self {
@@ -111,6 +143,7 @@ impl Held {
             inventory,
             root,
             members,
+            view,
         })
     }
 
@@ -136,7 +169,7 @@ impl Held {
     }
 
     fn commit(&self, world: World<'_>, player: Entity<'_>) -> Option<()> {
-        transfers::commit(
+        if !transfers::commit(
             world,
             player,
             HOST.get()?,
@@ -147,8 +180,13 @@ impl Held {
             &self.inventory.slots,
             None,
             None,
-        )?
-        .then_some(())
+        )? {
+            return None;
+        }
+        if let Some(view) = self.view {
+            queue_capability_refresh(world, view);
+        }
+        Some(())
     }
 }
 
@@ -437,4 +475,44 @@ unsafe extern "C" fn transfer_items(
         })
     }
     .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_carrier_access_requires_the_exact_owned_endpoint() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(0));
+        let owner = Owner {
+            entity: 7,
+            uuid: [7; 16],
+        };
+        let context = Context {
+            bag: 1,
+            owner,
+            tier: 0,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: None,
+            placed: None,
+        };
+        assert!(matches!(admitted_view(&store, 1, owner, []), Some(None)));
+        assert!(admitted_view(&store, 1, owner, [context]).is_some_and(|v| v == Some(context)));
+        assert!(admitted_view(&store, 1, owner, [context, context]).is_none());
+        let stranger = Owner {
+            entity: 8,
+            uuid: [8; 16],
+        };
+        assert!(admitted_view(&store, 1, stranger, [context]).is_none());
+        // A lower tier cannot claim a higher-tier archive.
+        store.bags.insert(1, Bag::new(5));
+        assert!(admitted_view(&store, 1, owner, [context]).is_none());
+    }
 }
