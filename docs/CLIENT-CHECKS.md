@@ -641,9 +641,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   diamond display. Inspected screenshots show the red cloth, diamond and gold
   price item; the oversized carrier selection outline is still visible.
   The [hotbar basket client fixture](../tests/client/create-logistics-shop-hotbar.txt)
-  reaches the shop but the host rejects the guarded transaction because the
-  isolated harness disables player-data saving (#1517). Retry with persisted
-  player data; verify creation, hotbar reuse, conservation and restart.
+  passes 67/67 with player-data saving enabled on candidate `18ae139738`.
+  Ordinary client input creates and reuses a single list across hotbar slots,
+  increments its purchase count to three, retains both emeralds and all eight
+  source diamonds, and preserves the list across restart. Two inspected
+  screenshots show the held list, hotbar and added-to-list action bar.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed
