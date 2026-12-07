@@ -4489,7 +4489,7 @@ receives the server's profile name and UUID (or no profile for a non-player),
 exact canonical stack NBT and the native equipment slot index. It may deny
 an equip without changing vanilla component/slot checks or ordinary storage.
 Pickup, shift-click, swap, drag, creative equipment writes, right-click
-equip and dispenser admission share the predicate. A denied predicted equip
+equip, dispenser admission and equipped item transactions share the predicate. A denied predicted equip
 is corrected from the server inventory; the callback must not mutate inventory
 or perform I/O.
 
