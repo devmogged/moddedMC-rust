@@ -288,11 +288,11 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV
     compare_archive: compare_entities_archive,
 };
 
-pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Replacement =
-    abi::MultiEntityCasV2Replacement {
+pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Removal = abi::MultiEntityCasV2Removal {
+    base: abi::MultiEntityCasV2Replacement {
         base: abi::MultiEntityCasV2Placement {
             base: abi::MultiEntityCasV2 {
-                size: size_of::<abi::MultiEntityCasV2Replacement>(),
+                size: size_of::<abi::MultiEntityCasV2Removal>(),
                 compare: compare_entities,
                 compare_archive: compare_entities_archive,
                 compare_player: crate::player_transactions::compare_multi_cells,
@@ -300,7 +300,9 @@ pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Replacement =
             place_player: crate::player_transactions::compare_player_placement,
         },
         replace_player: crate::player_transactions::compare_player_replacement,
-    };
+    },
+    remove_player: crate::player_transactions::compare_player_removal,
+};
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
@@ -471,6 +473,39 @@ pub fn decode_replacement(edit: &abi::OutputCellEdit) -> Option<CellSettlement> 
         replacement: CellImage {
             state: after,
             entity: replacement,
+        },
+    })
+}
+
+pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    let fluid = if before.is_waterlogged() {
+        pumpkin_data::Block::WATER.default_state.id
+    } else {
+        BlockStateId::AIR
+    };
+    if before.is_vanilla()
+        || pumpkin_core::world::is_protected_cell(before)
+        || edit.replacement.len != 0
+        || after != fluid
+    {
+        return None;
+    }
+    let original = crate::block_output::optional_entity(edit.expected)?;
+    if (edit.incarnation == 0) != original.is_none() {
+        return None;
+    }
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: original,
+        },
+        replacement: CellImage {
+            state: after,
+            entity: None,
         },
     })
 }

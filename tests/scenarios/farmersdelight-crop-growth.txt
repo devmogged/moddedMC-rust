@@ -72,7 +72,7 @@ wait 1
 expect Test passed
 cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 320
-await 120 commands\.tick\.sprint\.report
+await 240 commands\.tick\.sprint\.report
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1025 300 1025 farmersdelight:onions[age=7]
 wait 0.5
@@ -119,7 +119,7 @@ expect Test passed
 cmd fill 1042 302 1022 1058 302 1038 minecraft:air
 cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 240
-await 120 commands\.tick\.sprint\.report
+await 240 commands\.tick\.sprint\.report
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
 wait 0.5

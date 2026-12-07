@@ -1,0 +1,75 @@
+# A Survival player reels from the lowest segment, preserves water, and cannot duplicate ropes.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:rope
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+wait 3
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd fill 1024 300 1024 1030 306 1030 minecraft:air
+cmd setblock 1027 304 1025 farmersdelight:rope
+cmd setblock 1027 303 1025 farmersdelight:rope
+cmd setblock 1027 302 1025 farmersdelight:rope[waterlogged=true]
+cmd gamemode survival tester
+cmd clear tester
+bot input sneak
+wait 0.25
+bot use 1027 304 1025 north
+bot input none
+await-cmd 5 Test passed && execute if block 1027 302 1025 minecraft:water[level=0]
+await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 1 matching item
+# Put the collected rope away, since holding a rope extends rather than reels.
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+bot input sneak
+wait 0.25
+bot use 1027 304 1025 north
+bot input none
+await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect No items were found
+cmd clear tester
+cmd gamemode adventure tester
+bot input sneak
+wait 0.25
+bot use 1027 304 1025 north
+bot input none
+await-cmd 5 Test passed && execute if block 1027 303 1025 farmersdelight:rope
+cmd gamemode creative tester
+bot input sneak
+wait 0.25
+bot use 1027 304 1025 north
+bot input none
+await-cmd 5 Test passed && execute if block 1027 303 1025 minecraft:air
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect No items were found
+cmd gamemode survival tester
+bot input sneak
+wait 0.25
+bot use 1027 304 1025 north
+bot input none
+await-cmd 5 Test passed && execute if block 1027 304 1025 minecraft:air
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 1 matching item
+bot quit
+stop
+start
+expect registered content block farmersdelight:rope
+cmd forceload add 1024 1024
+await-cmd 10 Test passed && execute if block 1027 304 1025 minecraft:air
+await-cmd 5 Test passed && execute if block 1027 302 1025 minecraft:water[level=0]
+botstart tester
+wait 4
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 1 matching item
+stop

@@ -318,6 +318,28 @@ fn extract_trial(
     )
 }
 
+fn replace_trial(
+    slot: usize,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || !current
+            .get(slot)
+            .is_some_and(|stack| super::same_stack(stack, expected))
+    {
+        return None;
+    }
+    *trial.get_mut(slot)? = replacement.clone();
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
 struct NativeCell {
     position: BlockPos,
     state: BlockStateId,
@@ -476,18 +498,72 @@ unsafe extern "C" fn compare<const TICKING: bool>(
     else {
         return false;
     };
-    let Some((native, index, handler, physical)) = resolve(
+    settle_native::<TICKING>(
         world,
         block_pos(position),
         expected_state,
         face,
         slot,
-        TICKING,
-    ) else {
+        &expected,
+        if insert {
+            NativeDelta::Insert(&moved)
+        } else {
+            NativeDelta::Extract(&moved)
+        },
+        &content,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum NativeDelta<'a> {
+    Insert(&'a ItemStack),
+    Extract(&'a ItemStack),
+    Replace(&'a ItemStack),
+}
+
+/// The dispenser tick supplies the exact selected native slot. No sided transfer or loot unpacking.
+pub fn replace_dispenser_slot(
+    world: &World,
+    position: BlockPos,
+    expected_state: u32,
+    slot: u32,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+    content: ContentEntitySettlement,
+) -> bool {
+    settle_native::<false>(
+        world,
+        position,
+        expected_state,
+        NO_FACE,
+        slot,
+        expected,
+        NativeDelta::Replace(replacement),
+        &[content],
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn settle_native<const TICKING: bool>(
+    world: &World,
+    position: BlockPos,
+    expected_state: u32,
+    face: u8,
+    slot: u32,
+    expected: &ItemStack,
+    delta: NativeDelta<'_>,
+    content: &[ContentEntitySettlement],
+) -> bool {
+    let Some((native, index, handler, physical)) =
+        resolve(world, position, expected_state, face, slot, TICKING)
+    else {
         return false;
     };
     let positions = native.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let cell = &native[index];
+    if matches!(delta, NativeDelta::Replace(_)) && cell.state.to_block().id != Block::DISPENSER.id {
+        return false;
+    }
     let ticks = ticking_inventory(cell.entity.resource_location());
     let _tick_gate = if ticks {
         let Some(gate) = world.try_block_entity_tick_checkpoint() else {
@@ -501,7 +577,7 @@ unsafe extern "C" fn compare<const TICKING: bool>(
     let applied = with_mixed_content(
         world,
         &positions,
-        &content,
+        content,
         |server, dimension, _, checkpoints, edits, other| {
             if !native.iter().all(|cell| cell.still_live(world)) {
                 return false;
@@ -548,22 +624,26 @@ unsafe extern "C" fn compare<const TICKING: bool>(
             if ticks {
                 return cell.entity.try_inventory_checkpoint(
                     &mut |current, trial| {
-                        if insert {
-                            // For the admitted cooking inventories, slot() applied the face
-                            // mapping and the inventory-aware check is the native placement rule.
-                            archive_insert::insert_delta(
-                                &handler, physical, &expected, &moved, current, trial, false,
-                            )
-                        } else {
-                            expected.are_items_and_components_equal(&moved)
-                                && archive_insert::extract_delta(
-                                    &handler,
-                                    physical,
-                                    &expected,
-                                    moved.item_count,
-                                    current,
-                                    trial,
+                        match delta {
+                            NativeDelta::Insert(moved) => {
+                                // For the admitted cooking inventories, slot() applied the face
+                                // mapping and the inventory-aware check is the native placement rule.
+                                archive_insert::insert_delta(
+                                    &handler, physical, expected, moved, current, trial, false,
                                 )
+                            }
+                            NativeDelta::Extract(moved) => {
+                                expected.are_items_and_components_equal(moved)
+                                    && archive_insert::extract_delta(
+                                        &handler,
+                                        physical,
+                                        expected,
+                                        moved.item_count,
+                                        current,
+                                        trial,
+                                    )
+                            }
+                            NativeDelta::Replace(_) => false,
                         }
                     },
                     &mut persist,
@@ -574,14 +654,16 @@ unsafe extern "C" fn compare<const TICKING: bool>(
             handler
                 .container
                 .try_update_inventory(&mut |current, trial| {
-                    let after = if insert {
-                        insert_trial(
-                            &handler, physical, &expected, &moved, &before, current, trial,
-                        )
-                    } else {
-                        extract_trial(
-                            &handler, physical, &expected, &moved, &before, current, trial,
-                        )
+                    let after = match delta {
+                        NativeDelta::Insert(moved) => insert_trial(
+                            &handler, physical, expected, moved, &before, current, trial,
+                        ),
+                        NativeDelta::Extract(moved) => extract_trial(
+                            &handler, physical, expected, moved, &before, current, trial,
+                        ),
+                        NativeDelta::Replace(replacement) => {
+                            replace_trial(physical, expected, replacement, &before, current, trial)
+                        }
                     };
                     after.is_some_and(|after| persist(&before, &after))
                 })
@@ -736,6 +818,40 @@ mod tests {
         let mut actual = NbtCompound::new();
         hopper.write_internal(&mut actual);
         assert_eq!(expected, Some(actual));
+    }
+
+    #[test]
+    fn dispenser_replacement_rejects_stale_tools_and_preserves_other_slots() {
+        use pumpkin_core::block::entities::dispenser::DispenserBlockEntity;
+
+        let dispenser = DispenserBlockEntity::new(BlockPos::new(1, 64, 2));
+        let tool = ItemStack::new(1, &Item::IRON_AXE);
+        let mut worn = tool.clone();
+        let _ = worn.damage_item(1);
+        let other = ItemStack::new(8, &Item::DIAMOND);
+        dispenser.set_stack(3, tool.clone());
+        dispenser.set_stack(4, other.clone());
+        let mut before = NbtCompound::new();
+        dispenser.write_internal(&mut before);
+        assert!(!dispenser.try_update_inventory(&mut |current, trial| {
+            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
+        }));
+        assert!(same_stack(&dispenser.get_stack(3), &tool));
+        assert!(dispenser.try_update_inventory(&mut |current, trial| {
+            let Some(after) = replace_trial(3, &tool, &worn, &before, current, trial) else {
+                return false;
+            };
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            true
+        }));
+        assert!(same_stack(&dispenser.get_stack(3), &worn));
+        let mut before = NbtCompound::new();
+        dispenser.write_internal(&mut before);
+        assert!(dispenser.try_update_inventory(&mut |current, trial| {
+            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
+        }));
+        assert!(dispenser.get_stack(3).is_empty());
+        assert!(same_stack(&dispenser.get_stack(4), &other));
     }
 
     #[test]

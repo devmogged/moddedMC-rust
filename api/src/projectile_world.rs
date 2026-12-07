@@ -468,6 +468,92 @@ pub trait DispenseBehaviour {
     fn dispense(world: World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8;
 }
 
+/// A registered target owns all dispenser attempts, including failed ones.
+#[derive(Clone, Copy)]
+pub struct DispenseTarget(&'static abi::DispenseTargetV1);
+
+pub fn require_dispense_target() -> Result<DispenseTarget, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published complete V1 table.
+    unsafe { require_interface(abi::DISPENSE_TARGET, 1) }.map(DispenseTarget)
+}
+
+pub trait DispenseTargetBehaviour {
+    fn dispense(action: TargetDispense<'_>);
+}
+
+pub struct TargetDispense<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub stack: &'a [u8],
+    event: &'a abi::DispenseTargetEvent,
+}
+
+impl TargetDispense<'_> {
+    /// Compare the target's exact entity and selected native stack before publication.
+    /// Empty replacement bytes mean the selected stack was exhausted or broken.
+    pub fn compare(
+        &self,
+        snapshot: &content::EntitySnapshot,
+        replacement_entity: &[u8],
+        replacement_stack: &[u8],
+    ) -> bool {
+        if self.state != snapshot.state {
+            return false;
+        }
+        let edit = abi::ContentEntityEdit {
+            position: self.position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            expected: abi::Str::new(&snapshot.nbt),
+            replacement: abi::Str::new(replacement_entity),
+        };
+        // SAFETY: the event, transaction and all descriptors are borrowed synchronously.
+        unsafe {
+            (self.event.compare)(
+                self.event.transaction,
+                &edit,
+                abi::Str::new(replacement_stack),
+            )
+        }
+    }
+}
+
+impl DispenseTarget {
+    pub fn register<B: DispenseTargetBehaviour>(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch<B: DispenseTargetBehaviour>(
+            event: *const abi::DispenseTargetEvent,
+        ) {
+            crate::guard("dispense target", (), || {
+                // SAFETY: the host borrows the event and exact stack for the callback.
+                let Some(event) = (unsafe { event.as_ref() }) else {
+                    return;
+                };
+                let Some(world) = World::borrowed(event.world) else {
+                    return;
+                };
+                B::dispense(TargetDispense {
+                    world,
+                    position: event.position,
+                    state: event.state,
+                    // SAFETY: the exact stack bytes remain valid for this synchronous callback.
+                    stack: unsafe { event.stack.bytes() },
+                    event,
+                });
+            });
+        }
+        // SAFETY: the registrar and block identifier are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, s(block), dispatch::<B>)
+        })
+    }
+}
+
 impl ProjectileWorld {
     /// Register an action for an item already staged by this mod. Facing uses the
     /// vanilla direction IDs: down, up, north, south, west, east (0 through 5).

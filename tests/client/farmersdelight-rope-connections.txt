@@ -1,0 +1,52 @@
+# Observe the original rope multipart geometry after placement and reload.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 0 105 0 minecraft:stone
+cmd setblock 0 104 0 minecraft:bell[attachment=ceiling,facing=north]
+cmd setblock 0 103 0 farmersdelight:rope[east=true,tied_to_bell=true]
+cmd setblock 1 103 0 farmersdelight:rope[west=true]
+cmd setblock 0 102 0 farmersdelight:rope
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 20 wait_ticks {"ticks":20}
+client wait_chunks
+cmd execute if block 0 103 0 farmersdelight:rope[east=true,tied_to_bell=true]
+expect Test passed
+cmd execute if block 1 103 0 farmersdelight:rope[west=true]
+expect Test passed
+client assert_model {"pos":[0,103,0],"expected":"farmersdelight:block/rope_connected_12"}
+client assert_model {"pos":[1,103,0],"expected":"farmersdelight:block/rope_connected_08"}
+client screenshot {"name":"rope-connected-bell","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:rope 3
+client look_at {"pos":[0.5,102.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 101 0 farmersdelight:rope
+expect Test passed
+cmd clear TestClient farmersdelight:rope 0
+expect Found 2 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+cmd execute if block 0 103 0 farmersdelight:rope[east=true,tied_to_bell=true]
+expect Test passed
+cmd execute if block 0 101 0 farmersdelight:rope
+expect Test passed
+client assert_model {"pos":[0,103,0],"expected":"farmersdelight:block/rope_connected_12"}
+client assert_model {"pos":[1,103,0],"expected":"farmersdelight:block/rope_connected_08"}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/rope_post"}
+client screenshot {"name":"rope-restarted","hide_hud":true}
+client assert_no_render_errors
+stop
