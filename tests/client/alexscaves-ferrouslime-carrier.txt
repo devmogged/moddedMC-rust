@@ -1,0 +1,30 @@
+# Ferrouslime geometry and persistence on a real Java 26.3 client.
+# This deliberately tests the current carrier, not the pending dynamic renderer (#2148).
+seed 1516
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1516],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
+client-step 10 wait_ticks {"ticks":10}
+cmd attribute 00000000-0000-0000-0000-0000000005ec minecraft:scale base set 1.2
+client-step 5 wait_ticks {"ticks":5}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"pickable":true},"ranges":{"width":[1.019,1.021],"height":[1.019,1.021]}}
+client screenshot {"name":"ferrouslime-carrier-bounds","hide_hud":true,"show_hitboxes":true}
+client disconnect
+restart
+client reconnect
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"pickable":true},"ranges":{"width":[1.019,1.021],"height":[1.019,1.021]}}
+client screenshot {"name":"ferrouslime-carrier-restart","hide_hud":true,"show_hitboxes":true}
+client assert_no_render_errors
+stop
