@@ -80,7 +80,35 @@ fn fuel_empty(ticks: &u32) -> bool {
     *ticks == 0
 }
 
+fn block_pathfinding_gauges(blocks: &Blocks) -> Option<u8> {
+    let mut common = None;
+    for block in &blocks.block_list {
+        let entry = blocks.palette.get(block.palette_index())?;
+        if let Some(gauges) = super::bogey::pathfinding_gauges(&entry.name) {
+            common = Some(common.map_or(gauges, |mask| mask & gauges));
+        }
+    }
+    common
+}
+
 impl Train {
+    pub(super) fn pathfinding_gauges(&self) -> u8 {
+        if self.carriages.is_empty() {
+            return 0;
+        }
+        self.carriages
+            .iter()
+            .try_fold(super::bogey::ALL_GAUGES, |common, carriage| {
+                let gauges = if let Some(id) = &carriage.portable {
+                    super::portable::definition(id)?.pathfinding_gauges()
+                } else {
+                    block_pathfinding_gauges(&carriage.blocks)?
+                };
+                Some(common & gauges)
+            })
+            .unwrap_or(0)
+    }
+
     pub(super) fn capture(
         world: World<'_>,
         content: Content,
@@ -467,6 +495,58 @@ impl Train {
             carriage.wheels = points;
         }
         Some(())
+    }
+
+    /// Remap every wheel onto the same replacement graph, or leave the train
+    /// unchanged. Older, never-moved trains were assembled on straight track.
+    pub(super) fn reattach_wheels(&mut self, network: &RailwayData) -> Option<bool> {
+        if self.wheel_count() == 0 {
+            return None;
+        }
+        if let Some(graph) = self.graph(network).filter(|graph| {
+            self.carriages
+                .iter()
+                .flat_map(|carriage| carriage.wheels.iter().flatten())
+                .all(|wheel| wheel.valid_on(graph))
+        }) {
+            let mut changed = false;
+            for wheel in self
+                .carriages
+                .iter_mut()
+                .flat_map(|carriage| carriage.wheels.iter_mut().flatten())
+            {
+                changed |= wheel.remember_geometry(graph);
+            }
+            return Some(changed);
+        }
+        let wheels = {
+            let mut matches = network.graphs.iter().filter_map(|saved| {
+                self.carriages
+                    .iter()
+                    .map(|carriage| {
+                        carriage
+                            .wheels
+                            .iter()
+                            .map(|pair| {
+                                Some([
+                                    pair[0].reattach(&saved.graph, carriage.frame.is_none())?,
+                                    pair[1].reattach(&saved.graph, carriage.frame.is_none())?,
+                                ])
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .collect::<Option<Vec<_>>>()
+            });
+            let wheels = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            wheels
+        };
+        for (carriage, points) in self.carriages.iter_mut().zip(wheels) {
+            carriage.wheels = points;
+        }
+        Some(true)
     }
 
     /// Move the leading wheel first, then follow its route with the rest of the train.
@@ -890,4 +970,99 @@ fn flywheel_angle(angle: f32, direction: u8, distance: f64) -> f32 {
         1.0
     };
     (f64::from(angle) + sign * (distance / WHEEL_RADIUS).to_degrees()).rem_euclid(360.0) as f32
+}
+
+#[cfg(test)]
+mod gauge_tests {
+    use super::*;
+    use moddedmc_api::services::create_tracks::Gauge;
+
+    #[test]
+    fn routing_uses_occupied_bogey_blocks_not_unused_palette_entries() {
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
+            "BlockList": [{"Pos": 0, "State": 1}]
+        }))
+        .unwrap();
+        assert_eq!(block_pathfinding_gauges(&blocks), None);
+
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
+            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 1}]
+        }))
+        .unwrap();
+        assert_eq!(
+            block_pathfinding_gauges(&blocks),
+            Some(1 << Gauge::Standard as u8)
+        );
+    }
+
+    #[test]
+    fn invalid_palette_reference_cannot_grant_a_route() {
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}],
+            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 9}]
+        }))
+        .unwrap();
+        assert_eq!(block_pathfinding_gauges(&blocks), None);
+    }
+
+    #[test]
+    fn wheel_migration_requires_every_wheel_on_one_replacement_graph() {
+        use super::super::{graph::TrackNodeLocation, save::RailwayGraph};
+        let node =
+            |x| TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 8.0, z: 2.5 }, 0);
+        let [a, b, c] = [node(0.0), node(8.0), node(16.0)];
+        let up = Vec3 {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        };
+        let mut original = TrackGraph::default();
+        for n in [&a, &c] {
+            original.create_node_if_absent(n.clone(), up);
+        }
+        original.connect_nodes(&a, &c, "create:andesite");
+        let edge = original.edge(&c, &a).unwrap();
+        let before = [
+            TravellingPoint::new(edge, 9.0),
+            TravellingPoint::new(edge, 7.0),
+        ];
+        let mut train = Train::portable(
+            Selection {
+                dimension: "minecraft:overworld".into(),
+                target: [8, 8, 2],
+                front: true,
+                curve: None,
+            },
+            "railways:handcar",
+            [0; 16],
+            &original,
+            before.clone(),
+        )
+        .unwrap();
+        let mut split = TrackGraph::default();
+        for n in [&a, &b, &c] {
+            split.create_node_if_absent(n.clone(), up);
+        }
+        split.connect_nodes(&a, &b, "railways:phantom");
+        let mut network = RailwayData {
+            graphs: vec![RailwayGraph {
+                uuid: [1; 4],
+                color: 0,
+                graph: split,
+            }],
+        };
+        assert_eq!(train.reattach_wheels(&network), None);
+        assert_eq!(train.carriages[0].wheels, vec![before.clone()]);
+        network.graphs[0]
+            .graph
+            .connect_nodes(&b, &c, "create:andesite");
+        assert_eq!(train.reattach_wheels(&network), Some(true));
+        let graph = &network.graphs[0].graph;
+        for (previous, current) in before.iter().zip(&train.carriages[0].wheels[0]) {
+            assert_eq!(previous.location(&original), current.location(graph));
+        }
+        assert_eq!(train.reattach_wheels(&network), Some(false));
+    }
 }

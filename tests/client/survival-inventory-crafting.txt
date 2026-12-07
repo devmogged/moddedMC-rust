@@ -1,0 +1,96 @@
+# Shift-craft six logs in the real player inventory, then craft and place a table.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack {"timeout_ms":120000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 6
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/36/count","equals":6}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/44/count","equals":24}
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 24 matching item
+client-step 5 slot_click {"slot":44,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":2,"button":1}
+client-step 5 slot_click {"slot":3,"button":1}
+client-step 5 slot_click {"slot":4,"button":1}
+client-step 5 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"survival-player-grid-table"}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":44,"button":0}
+client-step 5 slot_click {"slot":10,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":3,"button":1}
+client-step 5 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":11,"button":0}
+client close_screen
+cmd clear TestClient minecraft:crafting_table 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:stick 0
+expect Found 4 matching item
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.95,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 0 minecraft:crafting_table
+expect ^Test passed
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 5 slot_click {"slot":11,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":2,"button":1}
+client-step 5 slot_click {"slot":3,"button":1}
+client-step 5 slot_click {"slot":11,"button":0}
+client-step 5 slot_click {"slot":12,"button":0}
+client-step 5 slot_click {"slot":5,"button":1}
+client-step 5 slot_click {"slot":8,"button":1}
+client-step 5 slot_click {"slot":12,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wooden_pickaxe"}
+client screenshot {"name":"survival-wooden-pickaxe"}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":45,"button":0}
+client close_screen
+cmd clear TestClient minecraft:wooden_pickaxe 0
+expect Found 1 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"timeout_ms":120000}
+client wait_chunks
+cmd clear TestClient minecraft:wooden_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 15 matching item
+cmd clear TestClient minecraft:stick 0
+expect Found 2 matching item
+cmd execute if block 0 150 0 minecraft:crafting_table
+expect ^Test passed
+client assert_no_render_errors
+stop

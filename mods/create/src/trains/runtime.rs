@@ -22,9 +22,33 @@ struct TrackDefinition {
     id: String,
     material: String,
     gauge: Gauge,
+    universal: bool,
+}
+
+impl TrackDefinition {
+    fn permits_pathfinding(&self, gauges: u8) -> bool {
+        // Create rejects an empty intersection of bogey gauges before searching;
+        // Railways' universal material only bypasses the per-edge gauge check.
+        gauges != 0 && (self.universal || gauges & (1 << self.gauge as u8) != 0)
+    }
 }
 
 static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
+
+pub(super) fn declare_universal_material(material: &str) -> bool {
+    let mut addons = ADDONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(track) = addons.iter_mut().find(|track| track.material == material) else {
+        return false;
+    };
+    track.universal = true;
+    true
+}
+
+pub(super) fn permits_pathfinding(content: Content, material: &str, gauges: u8) -> bool {
+    let tracks = states(content);
+    let track = tracks.by_material.get(material).copied().unwrap_or(BASE);
+    tracks.definitions[track].permits_pathfinding(gauges)
+}
 const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
     min: [0, 0, 0],
     max: [16, 2, 16],
@@ -201,6 +225,7 @@ pub(super) fn register_addon(
         id: track.id.to_owned(),
         material: track.material.to_owned(),
         gauge,
+        universal: false,
     });
     Ok(())
 }
@@ -388,6 +413,7 @@ fn states(content: Content) -> &'static TrackStates {
             id: ID.into(),
             material: ANDESITE.into(),
             gauge: Gauge::Standard,
+            universal: false,
         });
         result
             .definitions
@@ -464,6 +490,25 @@ pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn universal_track_accepts_any_nonempty_common_bogey_gauge() {
+        let mut track = TrackDefinition {
+            id: "test:track".into(),
+            material: "test:material".into(),
+            gauge: Gauge::Standard,
+            universal: false,
+        };
+        assert!(track.permits_pathfinding(1 << Gauge::Standard as u8));
+        assert!(!track.permits_pathfinding(1 << Gauge::Narrow as u8));
+        assert!(!track.permits_pathfinding(0));
+        track.universal = true;
+        for gauge in [Gauge::Standard, Gauge::Narrow, Gauge::Wide, Gauge::Monorail] {
+            assert!(track.permits_pathfinding(1 << gauge as u8));
+        }
+        let incompatible = (1 << Gauge::Standard as u8) & (1 << Gauge::Narrow as u8);
+        assert!(!track.permits_pathfinding(incompatible));
+    }
 
     #[test]
     fn all_76_create_blockstate_variants_are_unique_and_default_to_zo() {

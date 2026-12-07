@@ -20,7 +20,9 @@ const RADIUS: i32 = 2;
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
+    content::require()?.require_external_nbt_events()?;
     moddedmc_api::block_displays::require()?;
+    moddedmc_api::block_displays::require_static_offsets()?;
     player_transactions::require()?.require_block_drop()?;
     player_transactions::require_durable_block_overflow_give()?;
     Ok(())
@@ -305,7 +307,12 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         _ => None,
     };
     let success = if context.with_item {
-        let old_stack = context.stack.read()?;
+        let Some(old_stack) = context.stack.read() else {
+            // Railways-owned tracks must explicitly request the default empty-hand
+            // callback; passing here skips it and prevents casing removal.
+            return (context.main_hand && current.is_some())
+                .then_some(BlockUseResult::TryEmptyHand);
+        };
         let mut stack: Compound = fastnbt::from_bytes(&old_stack).ok()?;
         let Value::String(item) = stack.get("id")? else {
             return None;

@@ -2627,9 +2627,53 @@ struct WorldState {
     blocks: HashMap<BlockPos, BlockStateId>,
     chunk_blocks: HashMap<Vector2<i32>, HashSet<BlockPos>>,
     displays: HashMap<BlockPos, Overlay>,
+    static_offsets: Arc<HashMap<BlockPos, f32>>,
     rotation: HashMap<BlockPos, (u8, f32)>,
     animations: HashMap<BlockPos, String>,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
+}
+
+impl WorldState {
+    fn clear_static_offset(&mut self, pos: BlockPos) {
+        if self.static_offsets.contains_key(&pos) {
+            Arc::make_mut(&mut self.static_offsets).remove(&pos);
+        }
+    }
+
+    fn set_static_offset(&mut self, pos: BlockPos, expected: u32, offset: f32) -> bool {
+        if self
+            .blocks
+            .get(&pos)
+            .is_none_or(|state| state.as_u32() != expected)
+        {
+            return false;
+        }
+        if offset == 0.0 {
+            self.clear_static_offset(pos);
+        } else if self.static_offsets.get(&pos) != Some(&offset) {
+            Arc::make_mut(&mut self.static_offsets).insert(pos, offset);
+        }
+        true
+    }
+}
+
+#[test]
+fn static_display_offset_rejects_stale_state_and_keeps_render_snapshot() {
+    let mut state = WorldState::default();
+    let pos = block_pos(Pos { x: 1, y: 2, z: 3 });
+    let expected = BlockStateId::AIR.as_u32();
+    assert!(!state.set_static_offset(pos, expected, 0.5));
+    state.blocks.insert(pos, BlockStateId::AIR);
+    assert!(state.set_static_offset(pos, expected, 0.5));
+    let frame = Arc::clone(&state.static_offsets);
+    assert!(!state.set_static_offset(pos, u32::MAX, 0.1875));
+    assert!(state.set_static_offset(pos, expected, 0.1875));
+    assert_eq!(frame.get(&pos), Some(&0.5));
+    assert_eq!(state.static_offsets.get(&pos), Some(&0.1875));
+    assert!(state.set_static_offset(pos, expected, 0.0));
+    assert!(!state.static_offsets.contains_key(&pos));
+    state.blocks.remove(&pos);
+    assert!(!state.set_static_offset(pos, expected, 0.5));
 }
 
 struct Overlay {
@@ -2639,6 +2683,7 @@ struct Overlay {
     state: BlockStateId,
     moving: bool,
     clip: String,
+    static_offset: f32,
 }
 
 pub const fn block_pos(pos: Pos) -> BlockPos {
@@ -8759,6 +8804,7 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
                 && let Some(old) = w.blocks.remove(&pos)
             {
                 remove_chunk_block(w, pos);
+                w.clear_static_offset(pos);
                 w.rotation.remove(&pos);
                 w.animations.remove(&pos);
                 w.door_motions.remove(&pos);
@@ -9071,9 +9117,13 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         if Block::from_state_id(old) != Block::from_state_id(state) {
             w.animations.remove(&pos);
         }
+        if old != state || reason == abi::MOVED_STATE_CHANGED {
+            w.clear_static_offset(pos);
+        }
     } else {
         w.blocks.remove(&pos);
         remove_chunk_block(w, pos);
+        w.clear_static_offset(pos);
         w.rotation.remove(&pos);
         w.animations.remove(&pos);
     }
@@ -9429,12 +9479,13 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         }
         return;
     }
-    let Some((blocks, rotation, animations, mut displays)) = ({
+    let Some((blocks, rotation, animations, static_offsets, mut displays)) = ({
         lock(&WORLDS).get_mut(&world.uuid).map(|w| {
             (
                 w.blocks.clone(),
                 w.rotation.clone(),
                 w.animations.clone(),
+                Arc::clone(&w.static_offsets),
                 std::mem::take(&mut w.displays),
             )
         })
@@ -9452,6 +9503,11 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     for (pos, state) in blocks {
         let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
+        };
+        let offset = if model.static_display {
+            static_offsets.get(&pos).copied().unwrap_or_default()
+        } else {
+            0.0
         };
         let overlay = displays.entry(pos).or_insert_with(|| {
             let display = overlay_display(
@@ -9485,6 +9541,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 state,
                 moving: true,
                 clip: String::new(),
+                static_offset: 0.0,
             };
             // Initial trackers must receive the transition clip with the model,
             // rather than briefly rendering the destination's idle pose.
@@ -9492,9 +9549,11 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 &mut overlay,
                 animations.get(&pos).map_or("", String::as_str),
             );
+            overlay.set_static_offset(offset);
             world.spawn_entity_non_save(overlay.entity.clone());
             overlay
         });
+        overlay.set_static_offset(offset);
         update_overlay_clip(overlay, animations.get(&pos).map_or("", String::as_str));
         if model.bounded {
             continue;
@@ -9522,6 +9581,18 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     }
     if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
         w.displays = displays;
+    }
+}
+
+impl Overlay {
+    fn set_static_offset(&mut self, offset: f32) {
+        if self.static_offset != offset {
+            // The bounded overlay is centered at y + 0.5 by overlay_display.
+            self.entity
+                .display
+                .set_translation(Vector3::new(0.0, 0.5 + offset, 0.0));
+            self.static_offset = offset;
+        }
     }
 }
 
@@ -10716,6 +10787,40 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
         w.animations.insert(pos, clip.to_owned());
     }
     true
+}
+
+pub unsafe extern "C" fn set_static_display_offset(
+    raw: WorldRef,
+    pos: Pos,
+    expected: u32,
+    offset: f32,
+) -> bool {
+    // SAFETY: the caller lends the world during this synchronous operation.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !offset.is_finite() || !(-4.0..=4.0).contains(&offset) {
+        return false;
+    }
+    if RUNTIME
+        .get()
+        .and_then(|runtime| runtime.overlays.get(&expected))
+        .is_none_or(|model| !model.static_display)
+    {
+        return false;
+    }
+    let pos = block_pos(pos);
+    if world
+        .get_block_state_id_if_loaded(&pos)
+        .is_none_or(|state| state.as_u32() != expected)
+    {
+        return false;
+    }
+    let mut worlds = lock(&WORLDS);
+    let Some(w) = worlds.get_mut(&world.uuid) else {
+        return false;
+    };
+    w.set_static_offset(pos, expected, offset)
 }
 
 unsafe extern "C" fn has_neighbor_signal(raw: WorldRef, pos: Pos) -> bool {

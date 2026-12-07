@@ -83,6 +83,10 @@ pub(super) fn declare_sound(item: &str, sound: &str) -> bool {
 }
 
 impl Definition {
+    pub(super) fn pathfinding_gauges(&self) -> u8 {
+        1 << self.gauge as u8
+    }
+
     pub(super) fn wheel_angle(&self, angle: f32, distance: f64) -> f32 {
         (f64::from(angle) + (distance / self.radius).to_degrees()).rem_euclid(360.0) as f32
     }

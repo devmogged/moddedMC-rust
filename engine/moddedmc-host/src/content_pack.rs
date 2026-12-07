@@ -204,6 +204,7 @@ pub struct StateAssets {
     pub x: i16,
     pub y: i16,
     pub orientation: [f32; 4],
+    /// The carrier allocator moved a complete static model into `rotating_model`.
     pub bounded: bool,
     pub uvlock: bool,
     pub straight_stair_display: bool,
@@ -229,6 +230,8 @@ pub struct OverlayModel {
     pub orientation: [f32; 4],
     pub bounded: bool,
     pub rescaled: bool,
+    /// A complete static block model whose visible carrier is empty.
+    pub static_display: bool,
     pub selector: Option<OverlaySelector>,
     pub body: Option<StaticBody>,
     pub position_tint: bool,
@@ -786,6 +789,7 @@ fn build_pack(
                         orientation: [0.0, 0.0, 0.0, 1.0],
                         bounded: true,
                         rescaled: false,
+                        static_display: false,
                         selector: flags.map(OverlaySelector::Multipart),
                         body: None,
                         position_tint,
@@ -830,6 +834,7 @@ fn build_pack(
                         orientation: [0.0, 0.0, 0.0, 1.0],
                         bounded: true,
                         rescaled: false,
+                        static_display: false,
                         selector: assets.wall.map(OverlaySelector::Wall),
                         body: None,
                         position_tint,
@@ -950,6 +955,10 @@ fn build_pack(
                         orientation,
                         bounded: static_display || assets.bounded,
                         rescaled: pack.half_size_models.contains(display_model),
+                        // Exhausted carriers also use a bounded item display for
+                        // the complete static model, even without an oversized
+                        // source model. Its placed carrier is empty as well.
+                        static_display: static_display || assets.bounded,
                         selector: None,
                         body,
                         position_tint,
@@ -1070,6 +1079,7 @@ fn extend_pane_overlays(
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
                 rescaled: false,
+                static_display: false,
                 selector: None,
                 body: None,
                 position_tint: false,

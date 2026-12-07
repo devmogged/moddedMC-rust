@@ -270,15 +270,18 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     }
 }
 
-pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Use = abi::BlockDisplaysV1Use {
-    base: abi::BlockDisplaysV1 {
-        size: size_of::<abi::BlockDisplaysV1Use>(),
-        spawn,
-        update,
-        set_state,
-        remove,
+pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Offset = abi::BlockDisplaysV1Offset {
+    base: abi::BlockDisplaysV1Use {
+        base: abi::BlockDisplaysV1 {
+            size: size_of::<abi::BlockDisplaysV1Offset>(),
+            spawn,
+            update,
+            set_state,
+            remove,
+        },
+        enable_use,
+        next_click,
+        next_click_with_player,
     },
-    enable_use,
-    next_click,
-    next_click_with_player,
+    set_static_offset: crate::content::set_static_display_offset,
 };
