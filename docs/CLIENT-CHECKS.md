@@ -1831,3 +1831,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   the archive SHA-256 was `169664A26C98EC907838E0E489291EFC1276817B1BDC4A0B010C1DB8F422577F` and
   the report SHA-256 was `69C28F21D4D5B95BAE5A4323A090E4F19C55122592139A21911FC7C788E21A1C`.
   Evidence is under `cache/sol-quark-static-client-crab-items-02` in the Sol Quark worktree.
+
+### Full-pack terrain carrier checks
+
+- **[review]** In `tests/client/alexscaves-static-building.txt`, supply the local Create and Alex?s Caves release JARs and stage the 32 compatible BUJA archives. At `(-1, 150, 3)`, verify the north-facing chiseled limestone renders with the intended orientation and lighting, then capture the plants and amber view. The latest run resolved radrock, underweed and amber and stopped when the baked-model assertion saw the shared jukebox carrier at the limestone position. Check for a fallback item display before treating this as missing geometry.
