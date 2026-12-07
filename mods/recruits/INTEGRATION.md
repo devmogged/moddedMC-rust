@@ -240,6 +240,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   The live protect-boat scenario verifies boarding the free seat in an occupied
   vanilla boat, automatic disembarking and reboarding, and resumed boarding
   after a server restart.
+  `tests/scenarios/recruits-protect-boat-transfer.txt` also passed against the
+  rebuilt round-five package: transfer from oak to birch boats, skip the
+  unlisted chest boat, deliberate dismount, automatic reboarding after 240
+  sprinted ticks, and automatic disembark when the protected rider leaves.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
