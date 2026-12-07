@@ -29,6 +29,7 @@ pub mod create_package_unpack;
 pub mod create_polishing;
 pub mod create_recipe_conversion;
 pub mod create_schedule_conditions;
+pub mod create_signal_displays;
 pub mod create_threshold_observables;
 pub mod create_tracks;
 pub mod create_transport;
