@@ -336,6 +336,17 @@ fn visit_item_definition<'a>(
                 }
                 for tint in tints {
                     let tint = tint.as_object()?;
+                    if tint.get("type")?.as_str()? == "minecraft:constant" {
+                        if tint.len() != 2
+                            || tint
+                                .get("value")?
+                                .as_i64()
+                                .is_none_or(|n| i32::try_from(n).is_err())
+                        {
+                            return None;
+                        }
+                        continue;
+                    }
                     if tint
                         .get("default")?
                         .as_i64()
@@ -3107,7 +3118,11 @@ impl Pack {
             self.missing = true;
             return PLACEHOLDER;
         };
+        if !self.normalize_legacy_model(namespace, path, id, &mut model) {
+            return PLACEHOLDER;
+        }
         let half_size = self.fit_model_geometry(namespace, path, &mut model);
+        self.resolve_explicit_missing_texture(id, &mut model);
         if let Some(textures) = model.get_mut("textures").and_then(Value::as_object_mut) {
             // 26.3 cuboid models cannot mix the block and item atlases. Legacy
             // entity sprites are not in either atlas. Give these model-only
@@ -3172,6 +3187,71 @@ impl Pack {
         } else {
             self.missing = true;
             PLACEHOLDER
+        }
+    }
+
+    fn normalize_legacy_model(
+        &mut self,
+        namespace: &str,
+        path: &str,
+        id: &str,
+        model: &mut Value,
+    ) -> bool {
+        // Legacy Forge's built-in entity renderer is not a stock 26.3 model.
+        // Prefer the original inventory sprite; otherwise use the existing
+        // explicit placeholder until the port supplies its real renderer.
+        if !matches!(
+            model.get("parent").and_then(Value::as_str),
+            Some("builtin/entity" | "minecraft:builtin/entity")
+        ) {
+            return true;
+        }
+        let sprite = format!("assets/{namespace}/textures/{path}.png");
+        if path.starts_with("item/")
+            && let Some(data) = self.read_asset(namespace, &sprite)
+        {
+            self.files.insert(sprite, data);
+            *model = json!({"parent":"minecraft:item/generated","textures":{"layer0":id}});
+            true
+        } else {
+            tracing::warn!(
+                "moddedmc: legacy special renderer unavailable for {id}; using explicit placeholder"
+            );
+            self.missing = true;
+            false
+        }
+    }
+
+    fn resolve_explicit_missing_texture(&mut self, id: &str, model: &mut Value) {
+        // Preserve the visible missing-material state without emitting an invalid
+        // model reference to Java. This is not a replacement for the missing art.
+        if model.get("textures").is_some_and(Value::is_object)
+            && model["textures"].get("missing").is_none()
+            && matches!(
+                model.get("parent").and_then(Value::as_str),
+                Some("block/block" | "minecraft:block/block")
+            )
+            && model
+                .get("elements")
+                .and_then(Value::as_array)
+                .is_some_and(|elements| {
+                    elements.iter().any(|element| {
+                        element
+                            .get("faces")
+                            .and_then(Value::as_object)
+                            .is_some_and(|faces| {
+                                faces.values().any(|face| {
+                                    face.get("texture").and_then(Value::as_str) == Some("#missing")
+                                })
+                            })
+                    })
+                })
+        {
+            model["textures"]["missing"] = json!(PLACEHOLDER);
+            self.missing = true;
+            tracing::warn!(
+                "moddedmc: undefined #missing texture in {id}; using explicit placeholder"
+            );
         }
     }
 
@@ -4162,6 +4242,59 @@ mod item_definition_tests {
         assert!(item_definition_models(&definition, "other").is_none());
         definition["model"]["index"] = json!(0);
         assert!(item_definition_models(&definition, "fixture").is_none());
+    }
+
+    #[test]
+    fn constant_item_tints_use_fixed_signed_rgb_values() {
+        let mut definition = json!({"model": {
+            "type": "minecraft:model", "model": "fixture:item/egg",
+            "tints": [{"type":"minecraft:constant", "value":2500397}, {"type":"minecraft:constant", "value":5461356}]
+        }});
+        assert_eq!(
+            item_definition_models(&definition, "fixture"),
+            Some(vec!["fixture:item/egg"])
+        );
+        definition["model"]["tints"][0]["value"] = json!(i64::from(i32::MAX) + 1);
+        assert!(item_definition_models(&definition, "fixture").is_none());
+    }
+
+    #[test]
+    fn unresolved_legacy_special_models_use_a_valid_placeholder() {
+        let mut pack = Pack::default();
+        let mut model = json!({"parent":"builtin/entity"});
+        assert!(!pack.normalize_legacy_model(
+            "fixture",
+            "item/nonexistent",
+            "fixture:item/nonexistent",
+            &mut model
+        ));
+        assert!(pack.missing);
+        let mut modern = json!({"parent":"minecraft:item/generated"});
+        assert!(pack.normalize_legacy_model(
+            "fixture",
+            "item/nonexistent",
+            "fixture:item/nonexistent",
+            &mut modern
+        ));
+        assert_eq!(modern["parent"], "minecraft:item/generated");
+    }
+
+    #[test]
+    fn legacy_missing_face_is_explicit_without_replacing_defined_materials() {
+        let mut pack = Pack::default();
+        let mut model = json!({"parent":"block/block", "textures":{"particle":"minecraft:block/stone"},
+            "elements":[{"faces":{"north":{"texture":"#missing"},"south":{"texture":"#particle"}}}]});
+        pack.resolve_explicit_missing_texture("fixture:block/quarry", &mut model);
+        assert_eq!(model["textures"]["missing"], super::PLACEHOLDER);
+        assert_eq!(model["textures"]["particle"], "minecraft:block/stone");
+        assert_eq!(
+            model["elements"][0]["faces"]["south"]["texture"],
+            "#particle"
+        );
+        assert!(pack.missing);
+        model["textures"]["missing"] = json!("minecraft:block/iron_block");
+        pack.resolve_explicit_missing_texture("fixture:block/quarry", &mut model);
+        assert_eq!(model["textures"]["missing"], "minecraft:block/iron_block");
     }
 
     #[test]

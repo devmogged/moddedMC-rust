@@ -55,17 +55,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
         entities.mob_geometry(registry, &row.id, row.dimensions, false, "")?;
         if let Some(egg) = row.egg {
-            let path = egg
-                .id
-                .strip_prefix("alexscaves:")
-                .ok_or(RegistrationError::InvalidDefinition)?;
+            if !egg.id.starts_with("alexscaves:") {
+                return Err(RegistrationError::InvalidDefinition);
+            }
             items.add_item(
                 registry,
                 &Item {
                     id: &egg.id,
                     display_name: &egg.name,
                     carrier: "minecraft:pig_spawn_egg",
-                    model: &format!("alexscaves:item/{path}"),
+                    // The local legacy asset pack supplies the original two-layer
+                    // egg and source colors. A stock carrier is the fallback.
+                    model: "minecraft:item/pig_spawn_egg",
                 },
             )?;
             eggs.bind(registry, &egg.id, &row.id)?;

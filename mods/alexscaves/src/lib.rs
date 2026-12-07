@@ -28,6 +28,7 @@ mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod face_decor;
+mod ferrouslime;
 mod formations;
 mod galena;
 mod heart;
@@ -98,6 +99,7 @@ impl Mod for AlexsCaves {
         primordial_flora::require(content)?;
         tesla_bulb::require(content)?;
         mob_catalog::require()?;
+        ferrouslime::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
         dinosaur_chops::require(content)?;
@@ -190,6 +192,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        ferrouslime::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
         content.on_tick(registry, tick)?;

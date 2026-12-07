@@ -4009,6 +4009,7 @@ fn lightning_v1_layout() {
 pub const SOUND_MASTER: u8 = 0;
 pub const SOUND_RECORDS: u8 = 2;
 pub const SOUND_BLOCKS: u8 = 4;
+pub const SOUND_HOSTILE: u8 = 5;
 pub const SOUND_NEUTRAL: u8 = 6;
 pub const SOUND_PLAYERS: u8 = 7;
 pub const SOUND_AMBIENT: u8 = 8;
@@ -7997,6 +7998,8 @@ pub mod carrier_behavior {
     pub const HOPPING: u8 = 8;
     pub const ROOSTING: u8 = 16;
     pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING | ROOSTING;
+    /// Suppress size-derived attributes on reload, touch damage, and vanilla splitting.
+    pub const SLIME: u8 = 32;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -8060,9 +8063,32 @@ pub struct MobLifecycleV1MonsterCategory {
     pub monster_category: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// Active native navigation waypoint and requested movement speed for this tick.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MobMoveTarget {
+    pub position: [f64; 3],
+    pub speed: f64,
+}
+
+/// The waypoint is null when navigation supplies no movement target this tick.
+pub type MobMoveControlFn = unsafe extern "C" fn(WorldRef, EntityRef, *const MobMoveTarget) -> bool;
+
+/// Append-only lifecycle extension for custom movement steering and experience rewards.
+#[repr(C)]
+pub struct MobLifecycleV1Control {
+    pub base: MobLifecycleV1MonsterCategory,
+    pub configure_move_control: unsafe extern "C" fn(Reg, Str, MobMoveControlFn) -> i32,
+    pub set_experience_reward: unsafe extern "C" fn(Reg, Str, u32) -> i32,
+}
+
 const _: () = assert!(
     std::mem::offset_of!(MobLifecycleV1MonsterCategory, monster_category)
         == size_of::<MobLifecycleV1Classification>()
+);
+const _: () = assert!(
+    std::mem::offset_of!(MobLifecycleV1Control, configure_move_control)
+        == size_of::<MobLifecycleV1MonsterCategory>()
 );
 
 /// Live movement-controller state at the native travel stage.
@@ -8424,13 +8450,16 @@ pub mod goal_phase {
     pub const TICK: u32 = 4;
 }
 
-/// What a running goal takes over (vanilla `Goal.Flag`); goals sharing one don't run together.
+/// What a running goal takes over and how often it ticks.
 pub mod goal_control {
     pub const MOVE: u32 = 1;
     pub const LOOK: u32 = 2;
     pub const JUMP: u32 = 4;
     /// The goal picks targets and runs in the target selector.
     pub const TARGET: u32 = 8;
+    /// Tick only on full selector updates, like a vanilla goal whose
+    /// requiresUpdateEveryTick returns false. This bit takes no controls.
+    pub const REDUCED_TICK: u32 = 16;
 }
 
 /// A goal phase for one mob; `key` is the mod's from its `GoalDefinition`. Runs every tick the
