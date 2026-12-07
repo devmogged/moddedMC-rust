@@ -2889,6 +2889,24 @@ pub fn fixture_staged_projectile_launch(
     ))
 }
 
+#[cfg(test)]
+pub fn fixture_native_projectile_launch(
+    mut image: Image,
+    expected: ItemStack,
+    count: u8,
+    creative: bool,
+    shot: &DropPlan,
+) -> Option<Transfer> {
+    let edit = projectile_debit(usize::from(image.selected), expected, count, creative)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_spawn_transfer(
+        image.player,
+        before,
+        after,
+        vec![publication(shot)?],
+    ))
+}
+
 pub fn publish_mob_from_hand(
     world: &World,
     player: &Player,
