@@ -19,6 +19,7 @@ use pumpkin_data::{
 use pumpkin_protocol::{
     VarInt, codec::item_stack_seralizer::ItemStackSerializer, ser::NetworkWriteExt,
 };
+use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -52,7 +53,8 @@ static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
 #[derive(Default)]
 struct AssetRoots {
     all: Vec<PathBuf>,
-    by_namespace: BTreeMap<String, Vec<PathBuf>>,
+    /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
+    by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
 
 impl AssetRoots {
@@ -68,27 +70,59 @@ impl AssetRoots {
     }
 
     fn find(&mut self, path: &str) -> Option<PathBuf> {
-        let roots: &[PathBuf] = if let Some((namespace, _)) = path
+        let Some((namespace, _)) = path
             .strip_prefix("assets/")
             .and_then(|path| path.split_once('/'))
-        {
-            self.by_namespace
-                .entry(namespace.to_owned())
-                .or_insert_with(|| {
-                    let directory = FilePath::new("assets").join(namespace);
-                    self.all
-                        .iter()
-                        .filter(|root| root.join(&directory).is_dir())
-                        .cloned()
-                        .collect()
-                })
-        } else {
-            &self.all
+        else {
+            return self
+                .all
+                .iter()
+                .map(|root| root.join(path))
+                .find(|file| file.is_file());
         };
-        roots
-            .iter()
-            .map(|root| root.join(path))
-            .find(|file| file.is_file())
+        // The pack build looks up about 100k paths, most of them absent. One directory walk per
+        // namespace replaces a filesystem probe per lookup.
+        let files = self
+            .by_namespace
+            .entry(namespace.to_owned())
+            .or_insert_with(|| {
+                let mut files = HashMap::new();
+                for (index, root) in self.all.iter().enumerate() {
+                    let mut prefix = format!("assets/{namespace}");
+                    list_asset_files(&root.join(&prefix), &mut prefix, &mut |file| {
+                        files.entry(file.to_owned()).or_insert(index);
+                    });
+                }
+                files
+            });
+        files.get(path).map(|&root| self.all[root].join(path))
+    }
+}
+
+/// Calls `found` with the `/`-separated path of every file below `directory`, whose path is
+/// `prefix`.
+fn list_asset_files(directory: &FilePath, prefix: &mut String, found: &mut impl FnMut(&str)) {
+    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let kind = entry.file_type().and_then(|kind| {
+            if kind.is_symlink() {
+                fs::metadata(entry.path()).map(|meta| meta.file_type())
+            } else {
+                Ok(kind)
+            }
+        });
+        let name = entry.file_name();
+        let (Ok(kind), Some(name)) = (kind, name.to_str()) else {
+            continue;
+        };
+        let len = prefix.len();
+        prefix.push('/');
+        prefix.push_str(name);
+        if kind.is_dir() {
+            list_asset_files(&entry.path(), prefix, found);
+        } else if kind.is_file() {
+            found(prefix);
+        }
+        prefix.truncate(len);
     }
 }
 
@@ -709,6 +743,7 @@ pub fn configure(
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let started = Instant::now();
     let mut pack = Pack::default();
+    pack.prefetch_models(blocks, items);
     pack.action_assets();
     pack.mob_assets();
     pack.namespace_assets(blocks, items)?;
@@ -1096,6 +1131,7 @@ fn build_pack(
             pack.carrier_variants(block, variants)?;
         }
     }
+    pack.prefetched = HashMap::new();
     if pack.missing {
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
@@ -1366,6 +1402,8 @@ struct Pack {
     visited: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
+    /// Shipped files read ahead of the build, taken on their first read.
+    prefetched: HashMap<String, Vec<u8>>,
 }
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, &'a StateAssets)>;
@@ -4009,10 +4047,48 @@ impl Pack {
     }
 
     fn read_asset(&mut self, namespace: &str, path: &str) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.prefetched.remove(path) {
+            return Some(bytes);
+        }
         if let Some(file) = shipped_asset(path) {
             return read_shipped_asset(&file);
         }
         self.read_jar_asset(namespace, path)
+    }
+
+    /// Reads every shipped model the content refers to on several threads. Opening tens of
+    /// thousands of small files one by one dominated the pack build.
+    fn prefetch_models(&mut self, blocks: &[BlockAssets], items: &[ItemAssets]) {
+        let ids = blocks
+            .iter()
+            .flat_map(|block| {
+                block
+                    .states
+                    .iter()
+                    .flat_map(|state| [&state.model, &state.rotating_model, &state.overflow_body])
+            })
+            .chain(blocks.iter().map(|block| &block.item_model))
+            .chain(items.iter().map(|item| &item.model));
+        let mut keys = HashSet::new();
+        for id in ids {
+            if let Some((namespace, path)) = id.split_once(':')
+                && namespace != "minecraft"
+                && namespace != "moddedmc"
+                && valid_model(id)
+            {
+                keys.insert(format!("assets/{namespace}/models/{path}.json"));
+            }
+        }
+        let files: Vec<_> = {
+            let mut roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+            keys.into_iter()
+                .filter_map(|key| Some((roots.find(&key)?, key)))
+                .collect()
+        };
+        self.prefetched = files
+            .into_par_iter()
+            .filter_map(|(file, key)| Some((key, read_shipped_asset(&file)?)))
+            .collect();
     }
 
     fn jar(&mut self, namespace: &str) -> Option<&mut AssetJar> {
@@ -4217,10 +4293,14 @@ fn language_path(directory: &str, name: &str) -> Option<String> {
 }
 
 pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
-    fs::metadata(file)
-        .is_ok_and(|meta| meta.len() <= MAX_ASSET)
-        .then(|| fs::read(file).ok())
-        .flatten()
+    let file = File::open(file).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len > MAX_ASSET {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(len).ok()?);
+    file.take(MAX_ASSET).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
 }
 
 type AssetJar = ZipArchive<BufReader<File>>;
