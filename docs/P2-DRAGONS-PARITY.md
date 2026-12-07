@@ -1197,7 +1197,7 @@ for #1936 awaits a real-client run.
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
-Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. Failed searches wait 100 ticks before retrying (`DragonAIMovementController.java:35,296-305,430-446`), including during Raevyx recovery flight; a changed destination clears the cooldown. Combat landing stall detection still approximates native route termination. The Rust search spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds and complete native route state transitions remain outstanding.
+Landing-site scoring (`DragonLandingSites.java:61-94`): autonomous and pack landing rank sampled columns by the released separation and distance weights, retain the first tie, and use water only as a fallback. Tactical landing searches dry columns within 24 blocks and 3.5 blocks vertically of the target; Volitans water entry uses a separate water-only search. Owner-follow landing scores columns within the owner-relative radius and height bound. Failed searches wait 100 ticks before retrying (`DragonAIMovementController.java:35,296-305,430-446`), including during Raevyx recovery flight; a changed destination clears the cooldown. Combat landing stall detection still approximates native route termination. Rust searches spread their scan across ticks with a fixed scoring origin.
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
 takeoff/landing locks, dive momentum and barrel-roll visual state during a ride.
@@ -1292,8 +1292,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    attribute-scaled braking and pursuit, steers active passes by the smoothed
    shot direction, and commits water passes to source-derived entry/exit lanes
    with clearance checks and firing alignment. Live combat verification is pending.
-   Species-specific flight and breach eligibility, approach and recovery transitions,
-   owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
+   Tamed flying dragons walk first, launch for airborne owners or sustained ground-route
+   failure, follow the owner's root vehicle, and land using owner-relative clearance,
+   stable ground contact and owner speed. The tactical search and Volitans water-entry
+   search now use their distinct released bounds and surface requirements. Live acceptance
+   of these transitions, remaining approach/recovery details and goal arbitration is pending.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
    Cindervane, Raevyx, Volitans, and Ignivorus. Each left the solid platform,
    hit its elevated attacker, and returned to native ground contact after the attacker died.

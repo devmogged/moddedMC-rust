@@ -18,6 +18,7 @@ use moddedmc_api::{
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, STACKS, TAGS, ai::random, appearance};
 
+pub(crate) mod air_follow;
 pub(crate) mod cargo;
 mod ground_follow;
 
@@ -2031,6 +2032,21 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
         return crate::nulljaw_pack::follow_owner(phase, world, mob, state.owner);
+    }
+    if let Some(kind) = mobs.kind(mob)
+        && air_follow::supported(kind)
+    {
+        if phase == goal_phase::STOP {
+            ai.stop(mob);
+            return air_follow::follow(phase, world, mob, -1, kind);
+        }
+        if released_in_flight(mob) || state.order != Order::Follow {
+            return false;
+        }
+        let Some(owner_id) = mobs.by_uuid(world, &state.owner) else {
+            return false;
+        };
+        return air_follow::follow(phase, world, mob, owner_id, kind);
     }
     if phase == goal_phase::STOP {
         ai.stop(mob);
