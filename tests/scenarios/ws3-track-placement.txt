@@ -2,7 +2,7 @@
 # Real block placement/orientation and chunk persistence; graph saves are not yet hooked.
 mods target\mods\create.mmc
 start
-expect registered content block create:track \(76 states\)
+expect registered content block create:track \(128 states\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

@@ -83,7 +83,7 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, boolean alignMotion, Spin spin) {}
+                           Burst burst, boolean alignMotion, Spin spin, int verticalFrames) {}
 
     private record Spin(int lifetimeChoices, float rollSpeed, float drag) {
         boolean valid(int lifetime) {
@@ -216,8 +216,17 @@ final class CustomParticles {
             if (sprite == atlas.missingSprite()) return null;
             sprites.add(sprite);
         }
+        int verticalFrames = 1;
+        if (entry.has("vertical_strip") && entry.get("vertical_strip").getAsBoolean()) {
+            if (sprites.size() != 1) return null;
+            var contents = sprites.getFirst().contents();
+            int width = contents.width(), height = contents.height();
+            if (width < 2 || height % width != 0) return null;
+            verticalFrames = height / width;
+            if (verticalFrames < 2 || verticalFrames > 256) return null;
+        }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, alignMotion, spin);
+                fadeOut, radialQuads, smoke, burst, alignMotion, spin, verticalFrames);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -309,6 +318,22 @@ final class CustomParticles {
                 zd *= profile.spin.drag;
             }
             if (++age >= lifetime) remove();
+        }
+
+        @Override protected float getV0() {
+            return profile.verticalFrames == 1 ? super.getV0() : stripV(0);
+        }
+
+        @Override protected float getV1() {
+            return profile.verticalFrames == 1 ? super.getV1() : stripV(1);
+        }
+
+        private float stripV(int end) {
+            int frames = profile.verticalFrames;
+            int frame = Math.min(frames - 1, age * frames / lifetime);
+            // Sample half a texel inside each frame to avoid bleeding from the next row.
+            float inset = (0.5f - end) / sprite.contents().height();
+            return sprite.getV((float) (frame + end) / frames + inset);
         }
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {

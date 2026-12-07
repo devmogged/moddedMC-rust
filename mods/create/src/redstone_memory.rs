@@ -331,6 +331,28 @@ fn clear_lamp_cluster(
     origin: Pos,
     time: u64,
 ) {
+    for_each_lamp_in_cluster(world, states, origin, |pos, lamp| {
+        if lamp.powering {
+            write(
+                world,
+                pos,
+                lamp,
+                Control {
+                    powering: false,
+                    ..lamp
+                },
+            );
+        }
+        pending.entry(pos).or_insert(time + 1);
+    });
+}
+
+fn for_each_lamp_in_cluster(
+    world: World<'_>,
+    states: &StateIds,
+    origin: Pos,
+    mut visit: impl FnMut(Pos, Control),
+) {
     let mut seen = HashSet::from([origin]);
     let mut queue = VecDeque::from([origin]);
     while let Some(pos) = queue.pop_front() {
@@ -348,18 +370,7 @@ fn clear_lamp_cluster(
             else {
                 continue;
             };
-            if lamp.powering {
-                write(
-                    world,
-                    next,
-                    lamp,
-                    Control {
-                        powering: false,
-                        ..lamp
-                    },
-                );
-            }
-            pending.entry(next).or_insert(time + 1);
+            visit(next, lamp);
             queue.push_back(next);
         }
     }
@@ -527,9 +538,12 @@ pub(crate) fn wrench(context: &UseOnBlock<'_>, states: &StateIds) -> Option<UseR
         powering: !control.powering,
         ..control
     };
-    Some(if write(context.world, context.position, control, next) {
-        UseResult::Success
-    } else {
-        UseResult::Fail
-    })
+    if !write(context.world, context.position, control, next) {
+        return Some(UseResult::Fail);
+    }
+    crate::wrench_rotate::play_rotate_sound(context);
+    for_each_lamp_in_cluster(context.world, states, context.position, |pos, _| {
+        context.world.update_neighbors(pos);
+    });
+    Some(UseResult::Success)
 }

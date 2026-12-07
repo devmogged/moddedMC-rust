@@ -9,8 +9,8 @@ use moddedmc_api::{
 use crate::{
     API, View,
     blocks::{Family, HORIZONTAL, Storage, horizontal_facing, storage},
-    inventory::Inventory,
-    packing,
+    inventory::{Compound, Inventory},
+    packing, stack_upgrades,
 };
 
 const LEFT: &str = "left";
@@ -191,6 +191,14 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         {
             continue;
         }
+        let ((left_pos, left), (right_pos, right)) = if half == LEFT {
+            ((pos, &current), (other_pos, &neighbor))
+        } else {
+            ((other_pos, &neighbor), (pos, &current))
+        };
+        let Some((left_data, right_data)) = join_upgrades(left, right) else {
+            continue;
+        };
         let (Some(next), Some(next_other)) = (chest.with_half(half), other.with_half(other_half))
         else {
             continue;
@@ -199,9 +207,23 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             return;
         }
         if world.compare_state(other_pos, neighbor.state, next_other) {
-            world.update_comparator_output(pos);
-            world.update_comparator_output(other_pos);
-            return;
+            let (left_state, right_state) = if half == LEFT {
+                (next, next_other)
+            } else {
+                (next_other, next)
+            };
+            if left_data.is_empty()
+                || compare_upgrades(
+                    world,
+                    (left_pos, left, left_state, &left_data),
+                    (right_pos, right, right_state, &right_data),
+                )
+            {
+                world.update_comparator_output(pos);
+                world.update_comparator_output(other_pos);
+                return;
+            }
+            world.compare_state(other_pos, next_other, neighbor.state);
         }
         if current.state != next {
             world.compare_state(pos, next, current.state);
@@ -216,6 +238,56 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             world.compare_state(pos, current.state, single);
         }
     }
+}
+
+fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
+    if !stack_upgrades::has_installed(&left) {
+        return Some((Vec::new(), Vec::new()));
+    }
+    let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
+    if stack_upgrades::has_installed(&right) {
+        return None;
+    }
+    stack_upgrades::move_installed(&mut left, &mut right);
+    Some((
+        fastnbt::to_bytes(&left).ok()?,
+        fastnbt::to_bytes(&right).ok()?,
+    ))
+}
+
+fn compare_upgrades(
+    world: World<'_>,
+    left: (Pos, &EntitySnapshot, u32, &[u8]),
+    right: (Pos, &EntitySnapshot, u32, &[u8]),
+) -> bool {
+    let (left_pos, left_saved, left_state, left_data) = left;
+    let (right_pos, right_saved, right_state, right_data) = right;
+    let left_saved = EntitySnapshot {
+        state: left_state,
+        ..left_saved.clone()
+    };
+    let right_saved = EntitySnapshot {
+        state: right_state,
+        ..right_saved.clone()
+    };
+    multi_entity_cas::require().is_ok_and(|cas| {
+        cas.compare(
+            world,
+            &[
+                Participant {
+                    position: left_pos,
+                    expected: &left_saved,
+                    replacement: left_data,
+                },
+                Participant {
+                    position: right_pos,
+                    expected: &right_saved,
+                    replacement: right_data,
+                },
+            ],
+        )
+    })
 }
 
 pub(crate) fn update_shape(event: NeighborShape<'_>) -> Option<u32> {
@@ -325,7 +397,7 @@ impl Container {
     pub(crate) fn page(&self, index: u8) -> Option<crate::pages::Page> {
         crate::pages::Page::new(
             self.slots(),
-            self.storage.menu_upgrades(),
+            self.storage.upgrade_slots,
             !self.storage.is_limited(),
             index,
         )
@@ -357,16 +429,12 @@ impl Container {
             page: page.index,
             reject_shulkers: self.storage.family == Family::Shulker,
             upgrade_start: page.item_count() as u8,
-            upgrade_slots: self.storage.menu_upgrades() as u8,
-            base_limit: if self.storage.menu_upgrades() != 0 {
-                fastnbt::from_bytes(&self.snapshot.nbt)
-                    .ok()
-                    .map_or(self.storage.multiplier * 64, |data| {
-                        crate::stack_upgrades::base_limit(self.storage, &data)
-                    })
-            } else {
-                self.storage.multiplier * 64
-            },
+            upgrade_slots: self.storage.upgrade_slots as u8,
+            base_limit: fastnbt::from_bytes(&self.snapshot.nbt)
+                .ok()
+                .map_or(self.storage.multiplier * 64, |data| {
+                    crate::stack_upgrades::base_limit(self.storage, &data)
+                }),
         }
     }
 

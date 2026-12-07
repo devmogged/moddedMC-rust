@@ -2330,6 +2330,17 @@ unsafe extern "C" fn melee_damage(item: abi::Str, target_kind: abi::Str, damage:
 }
 
 impl Interaction {
+    /// Apply ordinary food exhaustion to a live player.
+    pub fn add_player_exhaustion(self, player: Entity<'_>, amount: f32) {
+        if let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, add_exhaustion))
+        {
+            // SAFETY: the checked function borrows this entity for the call.
+            unsafe { ((&raw const (*api).add_exhaustion).read())(player.raw(), amount) };
+        }
+    }
+
     /// Add a saved stack to a live player, dropping any remainder.
     pub fn give(self, player: Entity<'_>, stack: &[u8]) -> bool {
         if self
@@ -2621,7 +2632,7 @@ impl Interaction {
         })
     }
 
-    /// Register one callback for bone meal applied to vanilla blocks. True handles the
+    /// Register a bone meal callback for vanilla blocks and this mod's own content. True handles the
     /// application; the server consumes one item and emits the normal growth feedback.
     /// The actor is absent for dispensers (and when the entities interface is unavailable).
     pub fn on_bonemeal(

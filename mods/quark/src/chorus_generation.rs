@@ -1,0 +1,248 @@
+//! The outer End's multi-chunk Chorus Vegetation patches.
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    worldgen_features::{self, Feature, Features, Placement, Region, Source, Step},
+};
+
+use crate::{CONTENT, module_enabled};
+
+const HIGHLANDS: &str = "minecraft:end_highlands";
+const MIDLANDS: &str = "minecraft:end_midlands";
+const SEED_XOR: i64 = 2093;
+const INNER_END_RADIUS: i64 = 1050;
+const SOURCE_CHUNK_RADIUS: i32 = 1; // ceil(4.1-489's default radius of seven blocks / 16).
+const SEARCH_TOP: i32 = 100;
+const SEARCH_BOTTOM: i32 = 40;
+const DITHER_START_SQUARED: f64 = 36.0;
+
+struct Config {
+    rarity: i32,
+    chunk_attempts: u32,
+    highlands_chance: f64,
+    midlands_chance: f64,
+    other_end_biomes_chance: f64,
+}
+
+impl Config {
+    fn load() -> Self {
+        let data = std::fs::read_to_string(moddedmc_api::data_dir().join("chorus-vegetation.json"))
+            .ok()
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+        let field = |name| data.as_ref().and_then(|config| config.get(name));
+        let chance = |name, default| {
+            field(name)
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(default)
+        };
+        Self {
+            rarity: field("rarity")
+                .and_then(serde_json::Value::as_i64)
+                .and_then(|rarity| i32::try_from(rarity).ok())
+                .unwrap_or(150),
+            chunk_attempts: field("chunkAttempts")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|attempts| u32::try_from(attempts).ok())
+                .unwrap_or(120),
+            highlands_chance: chance("highlandsChance", 1.0),
+            midlands_chance: chance("midlandsChance", 0.2),
+            other_end_biomes_chance: chance("otherEndBiomesChance", 0.0),
+        }
+    }
+
+    fn chance(&self, biome: &str) -> f64 {
+        match biome {
+            HIGHLANDS => self.highlands_chance,
+            MIDLANDS => self.midlands_chance,
+            _ => self.other_end_biomes_chance,
+        }
+    }
+}
+
+struct Host {
+    features: Features,
+    config: Config,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    if module_enabled("chorus-vegetation.json") {
+        let features = worldgen_features::require()?;
+        features.require_terrain()?;
+        let _ = HOST.set(Host {
+            features,
+            config: Config::load(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let Some(host) = HOST.get().filter(|host| host.config.rarity > 0) else {
+        return Ok(());
+    };
+    host.features.register(
+        registry,
+        &Feature {
+            id: "quark:chorus_vegetation",
+            dimensions: &["minecraft:the_end"],
+            biomes: &[],
+            tag: 0,
+            order: 0,
+            radius: 8,
+            step: Step::VegetalDecoration,
+            column_biome: false,
+            below_base_surface: false,
+        },
+        sources,
+        generate,
+    )
+}
+
+fn sources(source: Source) -> Vec<Pos> {
+    vec![Pos {
+        x: source.chunk_x * 16 + 8,
+        y: source.bottom_y,
+        z: source.chunk_z * 16 + 8,
+    }]
+}
+
+fn generate(region: &mut Region<'_>, placement: Placement) {
+    let src = placement.source;
+    // Zeta shares one random stream among all sources that decorate the target chunk.
+    if (src.chunk_x, src.chunk_z) != (placement.chunk_x, placement.chunk_z) {
+        return;
+    }
+    let Some((content, host)) = CONTENT.get().zip(HOST.get()) else {
+        return;
+    };
+    let [Some(end_stone), Some(weeds), Some(twist)] = [
+        "minecraft:end_stone",
+        "quark:chorus_weeds",
+        "quark:chorus_twist",
+    ]
+    .map(|id| content.state(id)) else {
+        return;
+    };
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let world_seed = src.world_seed as i64;
+    let mut world_random = JavaRandom::new(world_seed);
+    let x_seed = world_random.next_long();
+    let z_seed = world_random.next_long();
+    let chunk_seed = |x, z| {
+        x_seed
+            .wrapping_mul(i64::from(x))
+            .wrapping_add(z_seed.wrapping_mul(i64::from(z)))
+            ^ world_seed
+            ^ SEED_XOR
+    };
+    let mut random = JavaRandom::new(chunk_seed(src.chunk_x, src.chunk_z));
+    for x in src.chunk_x - SOURCE_CHUNK_RADIUS..=src.chunk_x + SOURCE_CHUNK_RADIUS {
+        for z in src.chunk_z - SOURCE_CHUNK_RADIUS..=src.chunk_z + SOURCE_CHUNK_RADIUS {
+            let corner = Pos {
+                x: x * 16,
+                y: src.top_y - 1,
+                z: z * 16,
+            };
+            if i64::from(corner.x).pow(2) + i64::from(corner.z).pow(2) < INNER_END_RADIUS.pow(2)
+                || JavaRandom::new(chunk_seed(x, z)).next_int(host.config.rarity) != 0
+                || region.biome_at(corner).as_deref() != Some(HIGHLANDS)
+            {
+                continue;
+            }
+            for _ in 0..host.config.chunk_attempts {
+                let mut place = Pos {
+                    x: src.chunk_x * 16 + random.next_int(16),
+                    y: src.top_y - 1,
+                    z: src.chunk_z * 16 + random.next_int(16),
+                };
+                let Some(biome) = region.biome_at(place) else {
+                    continue;
+                };
+                let mut chance = host.config.chance(&biome);
+                let distance =
+                    f64::from(place.x - corner.x).powi(2) + f64::from(place.z - corner.z).powi(2);
+                if distance > DITHER_START_SQUARED {
+                    chance *= 1.0
+                        - ((distance - DITHER_START_SQUARED) / 50.0).atan()
+                            / std::f64::consts::FRAC_PI_2;
+                }
+                if chance <= 0.0 || random.next_double() >= chance {
+                    continue;
+                }
+                place.y = SEARCH_TOP;
+                while place.y > SEARCH_BOTTOM && region.read(place) != Some(end_stone) {
+                    place.y -= 1;
+                }
+                if region.read(place) == Some(end_stone) {
+                    place.y += 1;
+                    if let Some(old) = region.read(place).filter(|old| air.contains(&Some(*old))) {
+                        let plant = if random.next_double() < 0.1 {
+                            twist
+                        } else {
+                            weeds
+                        };
+                        region.replace(place, old, plant);
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct JavaRandom(u64);
+
+impl JavaRandom {
+    const MULTIPLIER: u64 = 0x5deece66d;
+    const MASK: u64 = (1 << 48) - 1;
+
+    fn new(seed: i64) -> Self {
+        Self((seed as u64 ^ Self::MULTIPLIER) & Self::MASK)
+    }
+
+    fn next(&mut self, bits: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(Self::MULTIPLIER).wrapping_add(11) & Self::MASK;
+        (self.0 >> (48 - bits)) as u32
+    }
+
+    fn next_int(&mut self, bound: i32) -> i32 {
+        if bound & (bound - 1) == 0 {
+            return ((i64::from(bound) * i64::from(self.next(31))) >> 31) as i32;
+        }
+        loop {
+            let bits = self.next(31) as i32;
+            let value = bits % bound;
+            if (bits - value).wrapping_add(bound - 1) >= 0 {
+                return value;
+            }
+        }
+    }
+
+    fn next_long(&mut self) -> i64 {
+        let high = i64::from(self.next(32) as i32) << 32;
+        high.wrapping_add(i64::from(self.next(32) as i32))
+    }
+
+    fn next_double(&mut self) -> f64 {
+        let bits = (u64::from(self.next(26)) << 27) | u64::from(self.next(27));
+        bits as f64 / (1u64 << 53) as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JavaRandom;
+
+    #[test]
+    fn matches_java_random_for_chorus_seed_and_attempts() {
+        let mut random = JavaRandom::new(42);
+        assert_eq!(random.next_long(), -5025562857975149833);
+        assert_eq!(random.next_long(), -5843495416241995736);
+        assert_eq!(random.next_int(150), 120);
+        assert_eq!(random.next_int(16), 15);
+        assert_eq!(random.next_double(), 0.27707849007413665);
+    }
+}

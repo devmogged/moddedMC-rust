@@ -23,7 +23,7 @@ pub(crate) const STORAGE: &str = "create:portable_storage_interface";
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
 pub(crate) fn is_interface(id: &str) -> bool {
-    matches!(id, FLUID | STORAGE)
+    Kind::by_id(id).is_some()
 }
 
 pub(crate) fn is_storage(state: u32) -> bool {
@@ -37,22 +37,72 @@ pub(crate) fn same_port(a: u32, b: u32) -> bool {
 }
 
 pub(crate) fn fluid_states(content: Content) -> impl Iterator<Item = u32> {
-    Kind::Fluid
-        .variants()
+    Kind::all()
+        .filter(|kind| *kind != Kind::Storage)
+        .flat_map(Kind::variants)
         .filter_map(move |interface| interface.state(content))
+}
+
+/// The mounted tank family exposed by a fluid port.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum FluidPort {
+    Standard,
+    Addon(&'static str),
+}
+
+impl FluidPort {
+    pub(crate) fn accepts(self, family: &str) -> bool {
+        match self {
+            Self::Standard => matches!(
+                family,
+                crate::fluids::tank_runtime::ID | crate::fluids::tank_runtime::CREATIVE_ID
+            ),
+            Self::Addon(id) => family == id,
+        }
+    }
+}
+
+pub(crate) fn fluid_port(state: u32) -> Option<FluidPort> {
+    match Interface::from_state(state)?.kind {
+        Kind::Storage => None,
+        Kind::Fluid => Some(FluidPort::Standard),
+        Kind::Addon(id) => Some(FluidPort::Addon(
+            crate::fluids::addon_tanks::portable().get(id)?,
+        )),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Fluid,
     Storage,
+    Addon(&'static str),
 }
 
 impl Kind {
+    fn all() -> impl Iterator<Item = Self> {
+        [Self::Fluid, Self::Storage].into_iter().chain(
+            crate::fluids::addon_tanks::portable()
+                .keys()
+                .map(|id| Self::Addon(id)),
+        )
+    }
+
+    fn by_id(id: &str) -> Option<Self> {
+        match id {
+            FLUID => Some(Self::Fluid),
+            STORAGE => Some(Self::Storage),
+            _ => Some(Self::Addon(
+                crate::fluids::addon_tanks::portable().get_key_value(id)?.0,
+            )),
+        }
+    }
+
     fn id(self) -> &'static str {
         match self {
             Self::Fluid => FLUID,
             Self::Storage => STORAGE,
+            Self::Addon(id) => id,
         }
     }
 
@@ -181,8 +231,7 @@ impl Interface {
         let content = CONTENT.get()?;
         STATES
             .get_or_init(|| {
-                [Kind::Fluid, Kind::Storage]
-                    .into_iter()
+                Kind::all()
                     .flat_map(Kind::variants)
                     .filter_map(|interface| Some((interface.state(*content)?, interface)))
                     .collect()
@@ -220,7 +269,24 @@ impl Parts {
         interpolation: i32,
         transform: impl Fn(ItemDisplay) -> ItemDisplay,
     ) {
+        let addon_path;
+        let addon_middle;
+        let addon_top;
         let (middle, top) = match (interface.kind, interface.connected) {
+            (Kind::Addon(id), connected) => {
+                let Some((owner, path)) = id.split_once(':') else {
+                    return;
+                };
+                addon_path = format!("{owner}:moddedmc/parts/{path}");
+                let suffix = if connected {
+                    "middle_powered"
+                } else {
+                    "middle"
+                };
+                addon_middle = format!("{addon_path}/{suffix}");
+                addon_top = format!("{addon_path}/top");
+                (addon_middle.as_str(), addon_top.as_str())
+            }
             (Kind::Fluid, true) => (
                 "create:moddedmc/parts/portable_fluid_interface/middle_powered",
                 "create:moddedmc/parts/portable_fluid_interface/top",
@@ -419,16 +485,11 @@ pub(crate) struct Mounted {
 
 impl Mounted {
     pub(crate) fn capture(index: usize, local: [i32; 3], entry: &PaletteEntry) -> Option<Self> {
-        is_interface(&entry.name).then_some(())?;
         Some(Self {
             index,
             local,
             face: entry.facing()?,
-            kind: if entry.name == FLUID {
-                Kind::Fluid
-            } else {
-                Kind::Storage
-            },
+            kind: Kind::by_id(&entry.name)?,
             parts: Parts::default(),
         })
     }

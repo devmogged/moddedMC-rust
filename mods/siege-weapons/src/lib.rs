@@ -69,6 +69,9 @@ const BALLISTA_BOLT: &str = "siegeweapons:ballista_projectile_item";
 const REPAIR_KIT: &str = "siegeweapons:repair_kit";
 const TRANSPORT_CART_ITEM: &str = "siegeweapons:transport_cart_item";
 const SMALL_HORSE_CART_ITEM: &str = "siegeweapons:small_horse_cart_item";
+const SMALL_HORSE_CART: &str = "siegeweapons:small_horse_cart";
+const SMALL_HORSE_CART_WIDTH: f32 = 2.5;
+const SMALL_HORSE_CART_HEIGHT: f32 = 1.5;
 const MACHINE_INDEX_KEY: &str = "machines";
 const MAX_MACHINES: usize = 4096;
 const MAX_ACTIVE_VISUALS: usize = 512;
@@ -172,7 +175,6 @@ struct SiegeWeapons;
 const CATAPULT: &str = "siegeweapons:catapult";
 const BALLISTA: &str = "siegeweapons:ballista";
 const TRANSPORT_CART: &str = "siegeweapons:transport_cart";
-const SMALL_HORSE_CART: &str = "siegeweapons:small_horse_cart";
 
 impl ActorData {
     fn registry_id(&self) -> &'static str {
@@ -481,7 +483,7 @@ impl Mod for SiegeWeapons {
             (CATAPULT, WeaponKind::Catapult.dimensions()),
             (BALLISTA, WeaponKind::Ballista.dimensions()),
             (TRANSPORT_CART, (3.0, 3.0)),
-            (SMALL_HORSE_CART, (2.5, 1.5)),
+            (SMALL_HORSE_CART, (SMALL_HORSE_CART_WIDTH, SMALL_HORSE_CART_HEIGHT)),
         ] {
             apis.named_actors
                 .register_physical::<SiegeVehicleFactory>(registry, kind, width, height)?;
@@ -1295,7 +1297,12 @@ fn place_vehicle(
             (Some(WeaponKind::Ballista), None, width, height)
         }
         TRANSPORT_CART_ITEM => (None, Some(CartKind::Transport), 3.0, 3.0),
-        SMALL_HORSE_CART_ITEM => (None, Some(CartKind::SmallHorse), 2.5, 1.5),
+        SMALL_HORSE_CART_ITEM => (
+            None,
+            Some(CartKind::SmallHorse),
+            SMALL_HORSE_CART_WIDTH,
+            SMALL_HORSE_CART_HEIGHT,
+        ),
         _ => return false,
     };
     let Some(owner) = runtime.apis.mobs.uuid(player) else {

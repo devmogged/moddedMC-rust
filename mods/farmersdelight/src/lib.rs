@@ -24,6 +24,7 @@ mod pot;
 mod pot_unpack;
 mod prepared_foods;
 mod rope_fence;
+mod rotten_tomato;
 mod safety_net;
 mod skillet;
 mod soil;
@@ -132,14 +133,13 @@ const STORAGE_BLOCKS: [(&str, &str, &str); 7] = [
     ("rice_bag", "Rice Bag", "minecraft:white_wool"),
 ];
 
-const INGREDIENTS: [(&str, &str); 7] = [
+const INGREDIENTS: [(&str, &str); 6] = [
     ("straw", "Straw"),
     ("canvas", "Canvas"),
     ("tree_bark", "Tree Bark"),
     ("rice_panicle", "Rice Panicle"),
     ("cabbage_seeds", "Cabbage Seeds"),
     ("tomato_seeds", "Tomato Seeds"),
-    ("rotten_tomato", "Rotten Tomato"),
 ];
 
 fn consume_effect(effect: &food_values::Effect) -> Result<Value, RegistrationError> {
@@ -311,6 +311,7 @@ impl Mod for FarmersDelight {
         nourishment::start()?;
         baking::start()?;
         trades::start()?;
+        rotten_tomato::start()?;
         advancements::start()?;
         Ok(())
     }
@@ -468,6 +469,7 @@ impl Mod for FarmersDelight {
         tatami::register(*content, registry)?;
         safety_net::register(*content, registry)?;
         trades::register(registry)?;
+        rotten_tomato::register(registry)?;
         advancements::register(registry)
     }
 }

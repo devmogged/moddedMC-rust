@@ -1,0 +1,47 @@
+# Survival throws consume one tomato, raider impacts deal no damage, dispensers launch,
+# and a saved named projectile resumes its flight after restart.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 Test passed && execute if loaded 1024 199 1024
+cmd fill 1024 200 1024 1039 208 1039 minecraft:air
+cmd fill 1024 199 1024 1039 199 1039 minecraft:smooth_stone
+bot physics manual
+cmd tp tester 1026.5 200.1 1026.5 0 0
+await 15 \[bot\] teleported to .*1026\.5.*1026\.5
+bot physics-tick 10
+cmd gamemode survival tester
+cmd summon minecraft:pillager 1026.5 200 1032.5 {Tags:["tomato_raider"],NoAI:1b,PersistenceRequired:1b}
+cmd item replace entity tester hotbar.0 with farmersdelight:rotten_tomato 2
+bot hotbar 0
+bot look 0 0
+wait 0.5
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=false}]
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rotten_tomato 0
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=true}]
+await-cmd 8 data: 24(?:\.0)?f$ && data get entity @e[tag=tomato_raider,limit=1] Health
+cmd setblock 1032 201 1027 minecraft:dispenser[facing=east]
+cmd item replace block 1032 201 1027 container.0 with farmersdelight:rotten_tomato 2
+cmd setblock 1031 201 1027 minecraft:redstone_block
+await-cmd 8 data: 1$ && data get block 1032 201 1027 Items[0].count
+cmd tick freeze
+cmd summon farmersdelight:rotten_tomato 1033 208 1033 {Motion:[0.0d,-0.05d,0.0d]}
+await-cmd 8 Test passed && execute if entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..1]
+stop
+start
+cmd tick freeze
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..3]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/hit_raider_with_rotten_tomato=true}]
+cmd tick unfreeze
+await-cmd 12 Test passed && execute unless entity @e[type=farmersdelight:rotten_tomato,x=1033,y=208,z=1033,distance=..10]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

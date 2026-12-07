@@ -7,6 +7,7 @@
   "main/get_rich_soil",
   "main/harvest_ropelogged_tomato",
   "main/harvest_straw",
+  "main/hit_raider_with_rotten_tomato",
   "main/master_chef",
   "main/obtain_netherite_knife",
   "main/place_campfire",

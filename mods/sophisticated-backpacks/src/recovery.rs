@@ -244,13 +244,13 @@ mod tests {
     fn recovery_retires_the_previous_identity_without_cloning_storage() {
         let mut store = Store::default();
         let old = store.reserve(0).unwrap();
-        let expected = marker("minecraft:diamond");
-        store.bags.get_mut(&old).unwrap().items[0] = expected.clone();
+        let original_stack = marker("minecraft:diamond");
+        store.bags.get_mut(&old).unwrap().items[0] = original_stack.clone();
         let (new, stack) = reissue(&mut store, old).unwrap();
         assert!(new > old);
         assert_eq!(single_bag(&stack), Some((new, 0)));
         assert!(store.root_lockout(old, 0).is_some());
-        assert_eq!(store.bags[&new].items[0], expected);
+        assert_eq!(store.bags[&new].items[0], original_stack);
         let mut saved = Store::decode(&store.encode().unwrap()).unwrap();
         assert!(reissue(&mut saved, old).is_none());
     }

@@ -377,6 +377,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::NATIVE_ACTOR_IDENTITY, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::native_entity::ACTOR_IDENTITY).cast()
+        }
         (abi::NATIVE_MINECARTS, 1) => ptr::from_ref(&crate::native_minecarts::TABLE).cast(),
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
             native::request_pre_world();

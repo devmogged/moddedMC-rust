@@ -173,6 +173,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     let generation = worldgen_features::require()?;
     generation.require_terrain()?;
+    generation.require_pool_templates()?;
     let _ = HOST.set(Host {
         generation,
         tags: tags::require()?,
@@ -182,6 +183,22 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    // VillageStructures adds one weighted compost heap to each vanilla house pool.
+    for (biome, weight) in [
+        ("plains", 5),
+        ("snowy", 3),
+        ("savanna", 4),
+        ("desert", 3),
+        ("taiga", 4),
+    ] {
+        host.generation.add_pool_template(
+            reg,
+            &format!("minecraft:village/{biome}/houses"),
+            &format!("farmersdelight:village/houses/{biome}_compost_pile"),
+            weight,
+            false,
+        )?;
+    }
     for (index, patch) in PATCHES.iter().enumerate() {
         host.generation.register(
             reg,

@@ -131,6 +131,49 @@ pub static NAMED_ACTORS: abi::NamedProjectilesV3 = abi::NamedProjectilesV3 {
     assign: assign_named_actor,
 };
 
+pub static ACTOR_IDENTITY: abi::NativeActorIdentityV1 = abi::NativeActorIdentityV1 {
+    size: size_of::<abi::NativeActorIdentityV1>(),
+    bind: bind_actor_identity,
+};
+
+unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: bool) -> bool {
+    if id.len == 0 || id.len > 256 || id.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the current actor and ID are borrowed by the caller.
+    let (Some(carrier), name) = (
+        unsafe { content::entity(raw) }
+            .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>()),
+        unsafe { id.str() },
+    ) else {
+        return false;
+    };
+    let Some(NbtTag::String(owner)) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)
+    else {
+        return false;
+    };
+    let kind = lock(&KINDS).get(owner.as_ref()).map(|kind| kind.id);
+    if kind.is_none()
+        || lock(&PROJECTILES).get(name).map(|factory| factory.kind) != kind
+        || carrier
+            .named_entity_type()
+            .is_some_and(|current| current != name)
+    {
+        return false;
+    }
+    if carrier.named_entity_type().is_none() {
+        carrier.set_named_entity_type(name.to_owned());
+        carrier
+            .entity
+            .set_custom_data(DATA_NAMESPACE, TYPE_KEY, NbtTag::from(name));
+    }
+    carrier.entity.no_physics.store(!physics, Ordering::Relaxed);
+    carrier
+        .entity
+        .set_custom_data(DATA_NAMESPACE, PHYSICS_KEY, NbtTag::Byte(i8::from(physics)));
+    true
+}
+
 mod persistent_dismount;
 
 pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =

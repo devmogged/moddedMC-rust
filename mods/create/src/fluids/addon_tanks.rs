@@ -11,7 +11,7 @@ use moddedmc_api::{
     content::{Content, EntitySnapshot, World},
     services::{
         self, Services,
-        create_fluid_tanks::{NAME, Table, VERSION},
+        create_fluid_tanks::{FluidFilter, NAME, Table, VERSION},
     },
 };
 
@@ -78,10 +78,168 @@ type Tag = HashMap<String, Value>;
 static HOST: OnceLock<Services> = OnceLock::new();
 static DECLARED: Mutex<Option<HashMap<String, Spec>>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+static DECLARED_MULTIBLOCKS: Mutex<Vec<(String, FluidFilter)>> = Mutex::new(Vec::new());
+static MULTIBLOCKS: OnceLock<HashMap<String, FluidFilter>> = OnceLock::new();
+static DECLARED_PORTS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static PORTS: OnceLock<HashMap<String, String>> = OnceLock::new();
 static TABLE: Table = Table {
     size: std::mem::size_of::<Table>(),
     declare_state,
+    declare_multiblock,
+    declare_portable,
+    use_multiblock,
+    replaced_multiblock,
+    multiblock_events,
 };
+
+unsafe extern "C" fn multiblock_events(
+    world: abi::WorldRef,
+    tick: u64,
+    events: *const abi::ContentEvent,
+    count: usize,
+) {
+    if count == 0 || events.is_null() {
+        return;
+    }
+    let _ = catch_unwind(|| {
+        // SAFETY: the add-on forwards its live host world and content event slice.
+        unsafe {
+            let events = std::slice::from_raw_parts(events, count);
+            services::with_borrowed_world(world, |world| {
+                crate::with_world(world, |kinetics| {
+                    for event in events.iter().filter(|event| {
+                        [event.state, event.previous]
+                            .into_iter()
+                            .any(|state| crate::portable_interface::fluid_port(state).is_some())
+                    }) {
+                        kinetics.portable_interfaces.event(world, event);
+                    }
+                    if events.iter().any(|event| {
+                        super::runtime::is_tank(event.state)
+                            || super::runtime::is_tank(event.previous)
+                    }) {
+                        kinetics.fluid_tanks.tick(world, tick, events);
+                    }
+                });
+            });
+        }
+    });
+}
+
+unsafe extern "C" fn use_multiblock(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseBlock,
+) -> i32 {
+    // SAFETY: the add-on forwards a borrowed host block-use callback.
+    unsafe {
+        moddedmc_api::interaction::dispatch_block_use(world, player, stack, context, |context| {
+            super::runtime::use_item_on(context)
+                .unwrap_or(moddedmc_api::interaction::BlockUseResult::Pass)
+        })
+    }
+}
+
+unsafe extern "C" fn replaced_multiblock(world: abi::WorldRef, event: *const abi::ContentEvent) {
+    let _ = catch_unwind(|| {
+        // SAFETY: the add-on lends the live event and world until return.
+        if let Some(event) = unsafe { event.as_ref() } {
+            unsafe {
+                services::with_borrowed_world(world, |world| {
+                    super::tank_connectivity::replaced(world, event)
+                })
+            };
+        }
+    });
+}
+
+unsafe extern "C" fn declare_portable(raw_id: abi::Str, raw_tank: abi::Str) -> bool {
+    catch_unwind(|| {
+        if [raw_id, raw_tank]
+            .iter()
+            .any(|raw| raw.ptr.is_null() || !(3..=256).contains(&raw.len))
+        {
+            return false;
+        }
+        // SAFETY: both identifiers are borrowed for this registration call.
+        let (id, tank) = unsafe { (raw_id.str(), raw_tank.str()) };
+        let (Some((owner, path)), Some((tank_owner, _))) =
+            (id.split_once(':'), tank.split_once(':'))
+        else {
+            return false;
+        };
+        if owner.is_empty() || path.is_empty() || owner != tank_owner {
+            return false;
+        }
+        let tanks = DECLARED_MULTIBLOCKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !tanks.iter().any(|(declared, _)| declared == tank) {
+            return false;
+        }
+        let mut ports = DECLARED_PORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if PORTS.get().is_some() {
+            return false;
+        }
+        let Entry::Vacant(entry) = ports.get_or_insert_with(HashMap::new).entry(id.to_owned())
+        else {
+            return false;
+        };
+        entry.insert(tank.to_owned());
+        true
+    })
+    .unwrap_or(false)
+}
+
+pub(crate) fn portable() -> &'static HashMap<String, String> {
+    PORTS.get_or_init(|| {
+        let mut declared = DECLARED_PORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        declared.take().unwrap_or_default()
+    })
+}
+
+unsafe extern "C" fn declare_multiblock(id: abi::Str, accepts: FluidFilter) -> bool {
+    catch_unwind(|| {
+        if id.ptr.is_null() || !(3..=256).contains(&id.len) {
+            return false;
+        }
+        // SAFETY: the add-on borrows the identifier for this call.
+        let id = unsafe { id.str() };
+        let Some((namespace, path)) = id.split_once(':') else {
+            return false;
+        };
+        if namespace.is_empty()
+            || path.is_empty()
+            || namespace == "create"
+            || namespace == "minecraft"
+        {
+            return false;
+        }
+        let mut declared = DECLARED_MULTIBLOCKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if MULTIBLOCKS.get().is_some() || declared.iter().any(|(other, _)| other == id) {
+            return false;
+        }
+        declared.push((id.to_owned(), accepts));
+        true
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn multiblocks() -> &'static HashMap<String, FluidFilter> {
+    MULTIBLOCKS.get_or_init(|| {
+        let mut declared = DECLARED_MULTIBLOCKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *declared).into_iter().collect()
+    })
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = HOST.set(services::require_host()?);

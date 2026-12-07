@@ -12,6 +12,23 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Actors(&'static abi::NativeEntitiesV1);
 
+#[derive(Clone, Copy)]
+pub struct ActorIdentity(&'static abi::NativeActorIdentityV1);
+
+pub fn require_identity() -> Result<ActorIdentity, InterfaceUnavailable> {
+    // SAFETY: this is the published v1 native actor identity table.
+    unsafe { require_interface(abi::NATIVE_ACTOR_IDENTITY, 1) }.map(ActorIdentity)
+}
+
+impl ActorIdentity {
+    /// Attach a registered ID owned by this actor's mod and persist its collision mode.
+    /// Calling on Loaded also upgrades actors saved before the type was registered.
+    pub fn bind(self, actor: Actor<'_>, id: &str, physics: bool) -> bool {
+        // SAFETY: the actor and ID remain borrowed for the call.
+        unsafe { (self.0.bind)(actor.raw, id.into(), physics) }
+    }
+}
+
 /// Persistent inventory preimage and replacement for a journaled actor spawn.
 pub enum SpawnSource<'a> {
     /// Debit one or more main inventory or offhand slots.
