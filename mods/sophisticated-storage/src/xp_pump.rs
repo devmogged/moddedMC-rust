@@ -9,7 +9,7 @@ use moddedmc_api::{
     content::{self, ContentEvent, World},
     entities::{self, Entity},
     interaction,
-    player_transactions::{self, BlockEntityEdit, SlotEdit},
+    player_transactions::SlotEdit,
     stacks,
 };
 
@@ -49,7 +49,6 @@ static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require_player_experience()?;
     interaction::require_player_experience_transaction()?;
-    player_transactions::require()?.require_equipment()?;
     stacks::require_mending()?;
     moddedmc_api::tags::require()?;
     Ok(())
@@ -66,8 +65,9 @@ fn pump_settings(data: &Compound) -> impl Iterator<Item = &Compound> {
 }
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
-    let active = tanks::upgrade_view(world, pos)
-        .is_some_and(|(_, _, data)| pump_settings(&data).next().is_some());
+    let active = tanks::upgrade_view(world, pos).is_some_and(|(view, _, data)| {
+        view.position == pos && pump_settings(&data).next().is_some()
+    });
     if let Ok(mut loaded) = LOADED.lock() {
         let positions = loaded.entry(world.id()).or_default();
         if active {
@@ -161,7 +161,7 @@ fn balance(player: &Player<'_>) -> Option<i32> {
 }
 
 fn exchange(world: World<'_>, pos: Pos, player: &Player<'_>, points: i32, target: i32, limit: u32) {
-    let Some((saved, after, moved)) = tanks::plan_pump(
+    let Some((plan, moved)) = tanks::plan_pump(
         world,
         pos,
         points
@@ -177,10 +177,8 @@ fn exchange(world: World<'_>, pos: Pos, player: &Player<'_>, points: i32, target
         return;
     };
     let delta = (moved / MB_PER_POINT) as i32 * if points > target { -1 } else { 1 };
-    if transaction.compare_with(player, points, delta, || {
-        world.compare_entity(pos, &saved, &after)
-    }) {
-        tanks::refresh_contents(world, pos);
+    if transaction.compare_with(player, points, delta, || plan.commit(world)) {
+        plan.refresh(world);
     }
 }
 
@@ -197,7 +195,7 @@ fn mend(world: World<'_>, pos: Pos, player: Entity<'_>) -> Option<()> {
         .collect();
     let index = player.world_random_int(candidates.len() as i32)? as usize;
     let (slot, original, damage) = candidates.get(index)?;
-    let (saved, after, moved) = tanks::plan_pump(
+    let (plan, moved) = tanks::plan_pump(
         world,
         pos,
         damage * MB_PER_DURABILITY,
@@ -206,22 +204,17 @@ fn mend(world: World<'_>, pos: Pos, player: Entity<'_>) -> Option<()> {
     )?;
     let (repaired, replacement) = mending.repair(original, (moved / MB_PER_DURABILITY) as i32)?;
     if repaired * MB_PER_DURABILITY == moved
-        && player_transactions::require().ok()?.compare_equipped(
+        && plan.commit_with_slot(
             world,
             player,
-            &[SlotEdit {
+            SlotEdit {
                 slot: *slot,
                 expected: original,
                 replacement: &replacement,
-            }],
-            Some(BlockEntityEdit {
-                position: pos,
-                expected: &saved,
-                replacement: &after,
-            }),
+            },
         )
     {
-        tanks::refresh_contents(world, pos);
+        plan.refresh(world);
     }
     Some(())
 }

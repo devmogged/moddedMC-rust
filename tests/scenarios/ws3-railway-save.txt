@@ -2,7 +2,7 @@
 # Straight tracks create graphs automatically, including across chunk boundaries.
 mods target\mods\create.mmc
 start
-expect registered content block create:track \(76 states\)
+expect registered content block create:track \(128 states\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

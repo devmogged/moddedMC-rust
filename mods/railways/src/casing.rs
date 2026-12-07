@@ -1,4 +1,5 @@
-//! The invisible collision slabs alongside cased tracks.
+//! Track casing interactions, collision and presentation.
+mod render;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -19,6 +20,7 @@ const RADIUS: i32 = 2;
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
+    moddedmc_api::block_displays::require()?;
     player_transactions::require()?.require_block_drop()?;
     player_transactions::require_durable_block_overflow_give()?;
     Ok(())
@@ -83,7 +85,7 @@ fn offset(position: Pos, x: i32, z: i32) -> Pos {
     }
 }
 
-fn offsets(name: &str) -> Option<Vec<(i32, i32)>> {
+fn track_shape(name: &str) -> Option<(&str, &str)> {
     let (id, properties) = name.strip_suffix(']')?.split_once('[')?;
     if !(id == "create:track" || id.starts_with("railways:track_")) || id.ends_with("monorail") {
         return None;
@@ -91,6 +93,11 @@ fn offsets(name: &str) -> Option<Vec<(i32, i32)>> {
     let shape = properties
         .split(',')
         .find_map(|pair| pair.strip_prefix("shape="))?;
+    Some((id, shape))
+}
+
+fn offsets(name: &str) -> Option<Vec<(i32, i32)>> {
+    let (id, shape) = track_shape(name)?;
     let wide = id.ends_with("_wide");
     let radius = if wide { RADIUS } else { 1 };
     let offsets = match shape {
@@ -113,9 +120,19 @@ fn offsets(name: &str) -> Option<Vec<(i32, i32)>> {
     Some(offsets)
 }
 
+fn material(data: &Compound) -> Option<&str> {
+    match data.get(CASING)? {
+        Value::String(material) => Some(material),
+        _ => None,
+    }
+}
+
+fn alternate(data: &Compound) -> bool {
+    data.get(ALTERNATE) == Some(&Value::Byte(1))
+}
+
 fn active(data: &Compound) -> bool {
-    matches!(data.get(CASING), Some(Value::String(_)))
-        && data.get(ALTERNATE) != Some(&Value::Byte(1))
+    material(data).is_some() && !alternate(data)
 }
 
 fn place_collision(world: World<'_>, content: Content, position: Pos) {
@@ -206,12 +223,39 @@ fn refresh(world: World<'_>, content: Content, position: Pos, offsets: &[(i32, i
     }
 }
 
+fn refresh_track(world: World<'_>, content: Content, position: Pos, cased: bool) {
+    let Some(state) = state_at(world, position) else {
+        return;
+    };
+    let Some(name) = content.describe_state(state) else {
+        return;
+    };
+    let Some((id, properties)) = name.strip_suffix(']').and_then(|name| name.split_once('['))
+    else {
+        return;
+    };
+    let mut properties: Vec<_> = properties.split(',').collect();
+    let present = properties.contains(&"cased=true");
+    if present == cased {
+        return;
+    }
+    if cased {
+        properties.push("cased=true");
+    } else {
+        properties.retain(|property| *property != "cased=true");
+    }
+    if let Some(next) = content.state(&format!("{id}[{}]", properties.join(","))) {
+        world.compare_state(position, state, next);
+    }
+}
+
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
     let Ok(content) = content::require() else {
         return;
     };
     for event in events {
         if event.reason == content::UNLOADED {
+            render::remove(world, event.position);
             continue;
         }
         if let Some(offsets) = content
@@ -225,13 +269,21 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
             .describe_state(event.state)
             .and_then(|name| offsets(&name))
         else {
+            if content
+                .describe_state(event.previous)
+                .is_some_and(|name| track_shape(&name).is_some())
+            {
+                render::remove(world, event.position);
+            }
             continue;
         };
-        if world
+        let saved = world
             .entity_snapshot(event.position)
-            .and_then(|saved| fastnbt::from_bytes::<Compound>(&saved.nbt).ok())
-            .is_some_and(|data| active(&data))
-        {
+            .and_then(|saved| fastnbt::from_bytes::<Compound>(&saved.nbt).ok());
+        let cased = saved.as_ref().is_some_and(active);
+        refresh_track(world, content, event.position, cased);
+        refresh_render(world, content, event.position, saved.as_ref());
+        if cased {
             refresh(world, content, event.position, &offsets, true);
         }
     }
@@ -333,13 +385,29 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         }
     };
     if success {
-        refresh(world, content, position, &offsets, active(&data));
+        let cased = active(&data);
+        refresh_track(world, content, position, cased);
+        refresh_render(world, content, position, Some(&data));
+        refresh(world, content, position, &offsets, cased);
     }
     Some(if success {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
     })
+}
+
+fn refresh_render(world: World<'_>, content: Content, pos: Pos, data: Option<&Compound>) {
+    if let Some(track) = state_at(world, pos) {
+        render::refresh(
+            world,
+            content,
+            pos,
+            track,
+            data.and_then(material),
+            data.is_some_and(alternate),
+        );
+    }
 }
 
 fn is_casing(content: Content, item: &str) -> bool {

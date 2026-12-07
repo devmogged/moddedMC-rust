@@ -1,0 +1,27 @@
+# Inspect the mounted monorail frames and the large narrow and wide bogeys.
+seed 20261126
+area 1 148 1 16 162 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 161 15 minecraft:air
+cmd fill 4 153 7 4 153 11 railways:track_monorail[shape=zo]
+cmd fill 7 153 7 7 153 11 railways:track_monorail[shape=zo]
+cmd setblock 4 152 9 railways:mono_bogey[axis=z,upside_down=true]
+cmd setblock 7 154 9 railways:mono_bogey[axis=z,upside_down=false]
+cmd setblock 10 151 9 railways:narrow_scotch_bogey[axis=z]
+cmd setblock 13 151 9 railways:wide_scotch_bogey[axis=z]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151.0,15.5],"yaw":180,"pitch":-2}
+client wait_chunks
+client-step 35 wait_ticks {"ticks":20}
+client screenshot {"name":"railways-bogey-gauges","hide_hud":true}
+client assert_item_displays {"pos":[4,152,9],"model":"railways:moddedmc/display/mono_bogey/3","count":1}
+client assert_item_displays {"pos":[7,154,9],"model":"railways:moddedmc/display/mono_bogey/0","count":1}
+client assert_item_displays {"pos":[10,151,9],"model":"railways:moddedmc/display/narrow_scotch_bogey/0","count":1}
+client assert_item_displays {"pos":[13,151,9],"model":"railways:moddedmc/display/wide_scotch_bogey/0","count":1}
+client assert_no_render_errors
+stop

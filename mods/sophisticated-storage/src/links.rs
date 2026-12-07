@@ -116,7 +116,9 @@ pub(crate) fn register(
             },
             &defaults,
         )?;
-    interaction.on_pre_use_on_block(registry, tool_on_block)?;
+    interaction.on_pre_use_on_block(registry, |event| {
+        crate::tanks::held::placement_guard(event).unwrap_or_else(|| tool_on_block(event))
+    })?;
     interaction.on_use_item(registry, clear_tool)
 }
 

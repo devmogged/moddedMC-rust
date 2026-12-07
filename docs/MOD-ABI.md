@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-133 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+134 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -144,8 +144,8 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
-| [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at` |
+| [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
@@ -212,6 +212,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers`, `spawn_pool_weight` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2 | `on_summon`, `set_presentation` |
+| [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
@@ -704,6 +705,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `blast_resistance(world, pos, out)` | Byte 408. Vanilla block explosion resistance, including registered custom block physics overrides, excluding fluid resistance. Unloaded/out-of-height positions and invalid handles fail without writing. Require `WorldExtension::BlastResistance`; SDK returns `Option<f32>`. |
 | | `tnt_explosion(world, center, power, fire)` | Byte 416. Dispatch a source-less TNT-style explosion with optional vanilla fire placement, honoring the TNT drop decay gamerule and explosion events. Finite coordinates, loaded center, and power in (0, 64] required; invalid inputs return false (bounded synchronous work). True means dispatched, not necessarily uncancelled. Require `WorldExtension::TntExplosion`; SDK returns `Option<bool>`. |
 | | `fall_block(world, pos, expected)` | Byte 424. Convert an exact loaded, unsupported block to a native falling entity; normal entity-change events, gravity, landing, drops and save/load apply. Rejects stale states, unloaded source/support, air, liquid, vanilla block entities and custom blocks with nonempty saved data. Empty custom storage wrappers are supported. Returns the spawned entity ID or -1. Require `WorldExtension::FallingBlock`; SDK returns `Option<i32>`. |
+| | `fall_block_upward(world, pos, expected)` | Byte 776. The same exact-state operation checks the block above and creates a native falling entity with upward gravity and ceiling landing. The direction persists through world save and load. Require `WorldExtension::FallingBlockUpward`. |
 | | `filtered_outline(world, from, to, tag, out)` | Byte 432. Trace the empty-context block outline, ignoring fluids, entities and blocks outside the named block tag (vanilla plus datapacks). Vanilla interaction shapes override the face only. On a hit or miss, returns the exact location, block position, face (0–5), hit/inside flags and whether the returned position is tagged. Segments are limited to 256 blocks; invalid inputs, unknown tags and unloaded in-height cells fail without writing. Require `WorldExtension::FilteredOutline`; SDK returns `Option<abi::OutlineHit>`. |
 | | `outline(world, from, to, out)` | Byte 608. Same trace and bounds as `filtered_outline`, without the tag filter. Stops at the first block outline, including noncolliding blocks; ignores fluids and entities. The `tagged` field is always false. Require `WorldExtension::Outline`; SDK `World::outline` returns `Option<abi::OutlineHit>`. This uses the empty selection context, not a player-specific shape context. |
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
@@ -739,7 +741,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `compare_native_sign_line(world, pos, state, incarnation, front, line, expected_raw, expected_filtered, replacement)` | Byte 640. Atomically compare the live identity, state and both representations of a row before replacing it with literal UTF-8 text (at most 384 UTF-16 units). No component/click-event interpretation. Other rows, opposite face, wax, color, glow and active editor are preserved. Marks the chunk dirty and sends the live entity update to tracking clients. The mod supplies any narrower display length policy. Stale snapshots return false. SDK `World::compare_native_sign_line`. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
-| | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
+| | `fluid_id(world, position, out)` | `FluidState.getType()` registry id for vanilla and registered fluids, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
 | | `read_block_entity(world, position, out)` | Vanilla `saveWithFullMetadata` for any block entity: id, position and fields as Java NBT. During its synchronous replacement callback, also reads the previous entity's pending saved NBT if it has not been instantiated. False when there is none or the position is unloaded. Appended: require `WorldExtension::BlockEntities`. |
 | | `restore_block_entity(world, position, nbt)` | Replaces the entity of an already placed destination block with saved NBT, at the destination position. The saved id must match the entity the destination block made; at most `MAX_BLOCK_ENTITY_BYTES`. Marks the chunk dirty and sends clients the data. False when unloaded or mismatched. |
 | | `block_drops(world, position, tool, out)` | Vanilla `Block.getDrops(state, level, pos, blockEntity, null, tool)`: one saved stack per sink call, without breaking the block or spawning anything. Empty `tool` is an empty hand. False when unloaded or the tool is unreadable. Appended: require `WorldExtension::BlockDrops`. |
@@ -1237,10 +1239,13 @@ callback runs when the block type changes to that block, after the new state
 is present. Falling blocks and native sliding doors keep their own scheduler
 behavior and cannot register this callback. `schedule(world, position, delay)`
 uses the native chunk queue with normal priority and accepts 0 through
-`i32::MAX` ticks in a loaded chunk. A pending tick for the same position and
-block type retains its deadline. Saves keep the remaining delay. A due
-callback runs synchronously in scheduling order with the current block state
-if the block type still matches. World handles are borrowed for one call.
+`i32::MAX` ticks in a loaded chunk. The optional `schedule_with_priority`
+field at offset 32 accepts native priorities from `-3` (extremely high) to
+`3` (extremely low). Use `BlockTicks::require_priority` to negotiate it.
+A pending tick for the same position and block type retains its deadline
+and priority. Saves keep the remaining delay. Due callbacks run synchronously
+in priority and scheduling order with the current block state if the block
+type still matches. World handles are borrowed for one call.
 
 `ScheduledBlock::NEIGHBOR_CHANGED` installs a synchronous neighbor-change
 callback on a block registered for scheduled ticks. Require the appended
@@ -2574,6 +2579,14 @@ recipe manager. Jukebox variants retain the disc stack in the vehicle's saved
 data and play entity-bound record audio. Require the appended field with
 `Minecarts::require_block_use` before registration.
 
+## Native actor identity (`moddedmc:native_actor_identity` v1)
+
+`native_entity::require_identity()` gives mods access to `ActorIdentity::bind`.
+Bind a native actor to a named entity ID registered by the same mod.
+The host rejects mismatched owners and attempts to replace a different name.
+The name and collision mode persist across saves. Bind on the actor's Loaded
+event to restore an identity for actors created before the mod registered it.
+
 ### Held-item visibility for static blocks
 
 An `.mmc` can declare `assets/<namespace>/moddedmc/held_item_visibility.json`.
@@ -3166,6 +3179,11 @@ in-process placement contract, not a crash-atomic transaction. Add-ons must
 ignore moved-removal destruction callbacks and rebuild caches from authoritative
 NBT on load.
 
+The appended movement callback reports the current cell center, local up vector
+and displacement since the previous tick. It receives the captured state and
+coordinate-free NBT. Use it for effects while the block is on a contraption and
+keep Create state untouched during the callback.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
@@ -3198,6 +3216,21 @@ tank. Declared faces allow insertion and extraction. Create guards writes agains
 the entity state, incarnation and saved preimage and preserves other owner fields.
 This is a single-tank storage contract, not a general item-fluid capability or
 multi-tank callback interface.
+
+The appended declare_multiblock registers a separate vertical tank family
+with the standard bottom/shape/top state schema and controller NBT. The
+add-on registers every state and uses the block ID for its entity type.
+Create calls the process-lifetime fluid filter before incoming transfers.
+Families form and split independently, with the existing pipe and mounted
+tank storage. Changing the filter preserves fluid already stored.
+
+The owning add-on forwards block-use and pre-removal events through
+use_multiblock, replaced_multiblock, and multiblock_events. The portable declaration connects a
+matching pair of add-on interfaces to one declared mounted tank family.
+A port's connected state uses facing plus connected=true. Unconnected
+states have just facing. Export middle, middle_powered, and top as display
+parts under the port's block path.
+
 
 ### Create kinetics v1
 
@@ -3564,6 +3597,19 @@ Format receives a scalar value and emits plain UTF-8 text at sink key zero
 (at most 128 bytes, no control characters). Create copies it synchronously
 and uses it in the threshold interaction readout. Providers must not retain
 the context, world, or sink, and must not unwind across the ABI.
+
+### Blaze Burner hats
+
+Create publishes `create:burner_hats` v1. A declaration pairs an add-on
+block with the display models for active and smouldering burners. An optional
+conductor tag allows the model to apply through one intervening block. The
+stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
+display as burners, supported blocks and loaded chunks change.
+
+Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
+without registering a block or item in that namespace. Central Kitchen
+references the chef hat models from the pinned 2.6.2b jar. Provide that jar
+through `MODDEDMC_ASSET_JARS` or the local resource asset cache.
 
 ### Farmer's Delight heat providers
 
@@ -4083,12 +4129,29 @@ The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
 
+The appended signal_aspect query borrows the world and a loaded signal position
+and returns Create's last graph aspect (invalid or absent = 0, red = 1,
+yellow = 2, green = 3). Call Tracks::require_signal_aspect to require it.
+It does not rebuild the graph or depend on the signal light display.
+
+The appended declare_liquid_fuel entry lets one add-on identify its mounted
+fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
+callback returning running ticks for one measure of a fluid. Create consumes
+fuel in carriage order, reverses that order when driving backwards, and
+persists remaining running ticks with the train.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 
 ### Named projectiles (`moddedmc:named_projectiles` v1)
 
@@ -6985,10 +7048,17 @@ Call Tracks::require_mixed_crossing before registering.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
+
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 
 `interaction::require_mob_hand_transaction` requires the entity-use checkpoint.

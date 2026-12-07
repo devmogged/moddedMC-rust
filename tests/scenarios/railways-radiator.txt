@@ -1,0 +1,51 @@
+# The Radiator Fan rotates at rest, reacts to redstone, and stays with a moving bearing.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 101 2319.5 180 25
+await-cmd 20 ^Test passed$ && execute if loaded 2303 99 2312 if loaded 2315 106 2320
+cmd fill 2303 100 2312 2315 106 2320 minecraft:air
+cmd fill 2303 99 2312 2315 99 2320 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:smokestack_diesel
+await 6 Replaced a slot on tester with \[Radiator Fan\]
+bot use 2309 99 2317 up
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2317 railways:smokestack_diesel[facing=up,enabled=true]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2309.5,y=100.5,z=2317.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+cmd scoreboard objectives add rotor dummy
+cmd execute store result score #before rotor run data get entity @e[type=minecraft:item_display,x=2309.5,y=100.5,z=2317.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}},limit=1] transformation.left_rotation[1] 100000
+wait 0.5
+cmd execute store result score #after rotor run data get entity @e[type=minecraft:item_display,x=2309.5,y=100.5,z=2317.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}},limit=1] transformation.left_rotation[1] 100000
+await-cmd 6 ^Test passed$ && execute unless score #before rotor = #after rotor
+cmd setblock 2310 100 2317 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2317 railways:smokestack_diesel[enabled=false,powered=true]
+
+cmd setblock 2307 100 2317 create:creative_motor[facing=up]
+await-cmd 8 Speed=16\b && kinetics 2307 100 2317
+cmd kinetics 2307 100 2317 0
+await-cmd 8 Speed=0\b && kinetics 2307 100 2317
+cmd setblock 2307 101 2317 create:mechanical_bearing[facing=up]
+cmd setblock 2307 102 2317 minecraft:slime_block
+cmd setblock 2306 102 2317 railways:smokestack_diesel[facing=up,enabled=true]
+cmd kinetics 2307 100 2317 24
+await-cmd 12 ^Test passed$ && execute if block 2306 102 2317 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2307.5,y=102.5,z=2317.5,distance=0.8..1.2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2307.5,y=102.5,z=2317.5,distance=0.8..1.2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/casing"}}}]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2317 railways:smokestack_diesel[enabled=false,powered=true] if block 2306 102 2317 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2307.5,y=102.5,z=2317.5,distance=0.8..1.2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/fan"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2307.5,y=102.5,z=2317.5,distance=0.8..1.2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/radiator/casing"}}}]
+cmd setblock 2310 100 2317 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2317 railways:smokestack_diesel[enabled=true,powered=false]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -2,7 +2,7 @@
 # Run with shared pack-dev and original Create 6.0.10 assets.
 mods target\mods\create.mmc
 start
-expect registered content block create:track \(76 states\)
+expect registered content block create:track \(128 states\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

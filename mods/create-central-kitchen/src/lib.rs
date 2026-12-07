@@ -10,6 +10,7 @@ use moddedmc_api::{
     content::World,
     services::{
         create_arm::{self, ArmDeposits, ArmTransfers, Deposit},
+        create_burner_hats::{self, BurnerHats},
         create_heat::{self, BoilerHeatSources},
         farmersdelight_board::{self, Boards},
         farmersdelight_cookware::{self, Cookware, Portions},
@@ -24,6 +25,7 @@ const STOVE: &str = "farmersdelight:stove";
 struct Host {
     arm: ArmDeposits,
     transfers: ArmTransfers,
+    hats: BurnerHats,
     boards: Boards,
     cookware: Cookware,
     portions: Portions,
@@ -40,6 +42,7 @@ impl Mod for CentralKitchen {
         let _ = HOST.set(Host {
             arm: create_arm::require()?,
             transfers: create_arm::require_transfers()?,
+            hats: create_burner_hats::require()?,
             boards: farmersdelight_board::require()?,
             cookware: farmersdelight_cookware::require()?,
             portions: farmersdelight_cookware::require_portions()?,
@@ -57,6 +60,19 @@ impl Mod for CentralKitchen {
             return Err(RegistrationError::InvalidDefinition);
         }
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for (block, conductor) in [
+            (POT, Some("farmersdelight:heat_conductors")),
+            (SKILLET, None),
+        ] {
+            if !host.hats.declare(
+                block,
+                conductor,
+                "create_central_kitchen:moddedmc/parts/chef_hat",
+                "create_central_kitchen:moddedmc/parts/chef_hat_small",
+            ) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
         for facing in ["north", "east", "south", "west"] {
             for lit in [false, true] {
                 if !host

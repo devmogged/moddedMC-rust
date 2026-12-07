@@ -2,7 +2,7 @@
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{ContentEvent, World},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUseResult, UseOnBlock, UseResult},
 };
 
 pub const NAME: &str = "create:tracks";
@@ -40,6 +40,45 @@ pub struct Table {
     pub add_track_fixture: unsafe extern "C" fn(abi::UseBlockFn, abi::ContentTick) -> bool,
     pub bind_operator: unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 16]) -> i32,
     pub dispatch_train: unsafe extern "C" fn(abi::WorldRef, *const TrainDispatch) -> bool,
+    /// Set the default small bogey and its matching large bogey for one gauge.
+    /// The large ID is empty for a fixed-size monorail bogey.
+    pub add_bogey_sizes: unsafe extern "C" fn(u8, abi::Str, abi::Str) -> bool,
+    /// The current graph aspect at a loaded signal block. Zero means invalid or absent.
+    pub signal_aspect: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    pub declare_liquid_fuel: unsafe extern "C" fn(abi::Str, u32, bool, FuelTicks) -> bool,
+    /// Return schedules held by the operator. A null recipient drops them at the operator.
+    pub return_operator_schedules:
+        unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const [u8; 16]) -> bool,
+    pub declare_portable_train: unsafe extern "C" fn(*const PortableTrain) -> bool,
+    pub use_portable_in_air: abi::ItemUseFn,
+    pub declare_portable_train_sound: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
+}
+
+/// A solid deck, two spinning axles, and an animated lever on a single bogey.
+#[repr(C)]
+pub struct PortableTrain {
+    pub item: abi::Str,
+    pub deck_model: abi::Str,
+    pub axle_model: abi::Str,
+    pub lever_model: abi::Str,
+    pub wheel_spacing: f64,
+    pub wheel_radius: f64,
+    pub speed_scale: f64,
+    pub turn_scale: f64,
+    pub hunger_multiplier: f32,
+    pub gauge: Gauge,
+}
+
+/// Returns the running time of one measure of the borrowed fluid ID.
+pub type FuelTicks = unsafe extern "C" fn(abi::Str) -> u32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum SignalAspect {
+    Invalid = 0,
+    Red = 1,
+    Yellow = 2,
+    Green = 3,
 }
 
 #[repr(C)]
@@ -81,9 +120,108 @@ pub enum Gauge {
     Standard = 0,
     Narrow = 1,
     Wide = 2,
+    Monorail = 3,
 }
 
 impl Tracks {
+    /// Queue delivery after the empty-hand interaction releases the player's borrowed hand.
+    pub fn collect_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+        recipient: [u8; 16],
+    ) -> bool {
+        self.return_operator_schedules(world, operator, Some(&recipient))
+    }
+
+    pub fn drop_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+    ) -> bool {
+        self.return_operator_schedules(world, operator, None)
+    }
+
+    fn return_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+        recipient: Option<&[u8; 16]>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(Table, return_operator_schedules))
+        else {
+            return false;
+        };
+        // SAFETY: the checked member borrows the world, operator and optional UUID for the call.
+        unsafe {
+            ((&raw const (*api).return_operator_schedules).read())(
+                world.raw(),
+                operator.raw(),
+                recipient.map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+
+    /// Assign a loop that follows this portable train whenever it moves.
+    pub fn declare_portable_train_sound(self, item: &str, sound: &str) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_portable_train_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the provider copies both borrowed identifiers during registration.
+        unsafe {
+            ((&raw const (*table).declare_portable_train_sound).read())(item.into(), sound.into())
+        }
+    }
+
+    /// Register an item that the track service places directly on its graph.
+    ///
+    /// # Safety
+    /// The specification's strings must remain readable for this call.
+    pub unsafe fn declare_portable_train(self, train: &PortableTrain) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_portable_train))
+        else {
+            return false;
+        };
+        // SAFETY: the provider copies the specification and all model IDs during the call.
+        unsafe { ((&raw const (*table).declare_portable_train).read())(train) }
+    }
+
+    pub fn use_portable_in_air(self, context: &mut ItemUse<'_>) -> ItemUseResult {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, use_portable_in_air))
+        else {
+            return ItemUseResult::Pass;
+        };
+        // SAFETY: the provider uses the host's normal borrowed item-use context.
+        unsafe { context.forward((&raw const (*table).use_portable_in_air).read()) }
+    }
+
+    pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, add_bogey_sizes))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.add_bogey_sizes",
+                version: VERSION,
+            })
+    }
+
+    pub fn add_bogey_sizes(self, gauge: Gauge, small: &str, large: &str) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_bogey_sizes)) else {
+            return false;
+        };
+        // SAFETY: checked appended member and synchronously borrowed names.
+        unsafe { ((*api).add_bogey_sizes)(gauge as u8, small.into(), large.into()) }
+    }
+
     pub fn add_bogey(self, id: &str, gauge: Gauge, wheel_spacing: f64) -> bool {
         let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_bogey)) else {
             return false;
@@ -133,6 +271,57 @@ impl Tracks {
         };
         // SAFETY: the world and request are borrowed synchronously.
         unsafe { ((*api).dispatch_train)(world.raw(), request) }
+    }
+
+    pub fn require_signal_aspect(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, signal_aspect))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.signal_aspect",
+                version: VERSION,
+            })
+    }
+
+    pub fn signal_aspect(self, world: World<'_>, position: crate::Pos) -> SignalAspect {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, signal_aspect)) else {
+            return SignalAspect::Invalid;
+        };
+        // SAFETY: the checked field exists and the world is borrowed synchronously.
+        match unsafe { ((&raw const (*api).signal_aspect).read())(world.raw(), position) } {
+            1 => SignalAspect::Red,
+            2 => SignalAspect::Yellow,
+            3 => SignalAspect::Green,
+            _ => SignalAspect::Invalid,
+        }
+    }
+
+    /// Declare the mounted tank family and amount consumed to power a train.
+    ///
+    /// # Safety
+    /// The callback borrows a UTF-8 fluid ID and must remain callable while loaded.
+    pub unsafe fn declare_liquid_fuel(
+        self,
+        tank: &str,
+        measure: u32,
+        require_fuel: bool,
+        ticks: FuelTicks,
+    ) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_liquid_fuel))
+        else {
+            return false;
+        };
+        // SAFETY: the checked field borrows the family and stores a process-lifetime callback.
+        unsafe {
+            ((&raw const (*table).declare_liquid_fuel).read())(
+                tank.into(),
+                measure,
+                require_fuel,
+                ticks,
+            )
+        }
     }
 
     /// Register the standard track states and their normal placement callback.
