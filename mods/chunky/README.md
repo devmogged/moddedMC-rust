@@ -128,3 +128,9 @@ The optimized server and native package passed `chunky-selection.txt`
 cutoff, removes it with the zero-age and uninhabited filters, and removes
 zero on a repeated trim). The debug-map check also decoded a 5 by 7 PNG
 for a saved ellipse after restart.
+
+The command selection is shared across dimensions, matching the release's
+selection builder. Selecting a world preserves the center, radii, shape,
+pattern and rate limit; worldborder changes the bounds without resetting the
+shape. Start and trim arguments update the shared selection before execution,
+and confirmation uses its captured task selection without overwriting later edits.

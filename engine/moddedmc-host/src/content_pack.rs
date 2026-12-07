@@ -37,7 +37,7 @@ const MAX_CREATIVE_ENTRIES: usize = 4096;
 const MAX_ASSET: u64 = 8 * 1024 * 1024;
 const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
 const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
-const MAX_ITEM_DEFINITION_NODES: usize = 64;
+const MAX_ITEM_DEFINITION_NODES: usize = 80;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
@@ -369,6 +369,9 @@ fn visit_item_definition<'a>(
         "minecraft:condition" => {
             match object.get("property")?.as_str()? {
                 "minecraft:using_item" if object.len() == 4 => (),
+                "minecraft:has_component"
+                    if object.len() == 5
+                        && object.get("component")?.as_str()? == "minecraft:lodestone_tracker" => {}
                 "minecraft:custom_model_data"
                     if object.len() == 5 && object.get("index")?.as_u64()? < 64 => {}
                 property
@@ -385,19 +388,27 @@ fn visit_item_definition<'a>(
             visit_item_definition(object.get("on_false")?, namespace, depth + 1, nodes, models)?;
         }
         "minecraft:range_dispatch" => {
+            let property = object.get("property")?.as_str()?;
+            let scale = object.get("scale")?.as_f64()?;
+            let compass = property == "minecraft:compass";
             if object.len() != 5
-                || !matches!(
-                    object.get("property")?.as_str()?,
-                    "minecraft:use_duration"
-                        | "minecraft:crossbow/pull"
-                        | "moddedmc:configured_draw"
-                )
-                || !object.get("scale")?.as_f64()?.is_sign_positive()
+                || if compass {
+                    scale != 32.0
+                        || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
+                } else {
+                    !scale.is_sign_positive()
+                        || !matches!(
+                            property,
+                            "minecraft:use_duration"
+                                | "minecraft:crossbow/pull"
+                                | "moddedmc:configured_draw"
+                        )
+                }
             {
                 return None;
             }
             let entries = object.get("entries")?.as_array()?;
-            if entries.is_empty() || entries.len() > 10 {
+            if entries.is_empty() || entries.len() > if compass { 33 } else { 10 } {
                 return None;
             }
             let mut previous = f64::NEG_INFINITY;
@@ -410,7 +421,9 @@ fn visit_item_definition<'a>(
                 previous = threshold;
                 visit_item_definition(entry.get("model")?, namespace, depth + 1, nodes, models)?;
             }
-            visit_item_definition(object.get("fallback")?, namespace, depth + 1, nodes, models)?;
+            if !compass {
+                visit_item_definition(object.get("fallback")?, namespace, depth + 1, nodes, models)?;
+            }
         }
         "minecraft:select" if object.len() == 4 => {
             visit_item_definition_select(object, namespace, depth + 1, nodes, models)?;
@@ -3868,6 +3881,10 @@ fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
     assert_eq!(model["on_false"]["target"], "spawn");
     assert_eq!(model["on_true"]["target"], "lodestone");
     assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
+    assert_eq!(item_definition_models(&definition).unwrap().len(), 66);
+    let mut invalid = definition.clone();
+    invalid["model"]["on_true"]["target"] = json!("unsupported");
+    assert!(item_definition_models(&invalid).is_none());
 }
 
 pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
