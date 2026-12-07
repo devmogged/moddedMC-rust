@@ -8,7 +8,7 @@ cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 await 15 Successfully filled|No blocks were filled
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
-await 15 Successfully filled|No blocks were filled
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
 await 10 Changed the block
 botstart alice
@@ -26,6 +26,7 @@ bot hotbar 0
 bot use 1025 101 1025
 await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
+await 15 Added tag 'boat_guard'
 cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["protect_boat"]}
 cmd ride alice mount @e[tag=protect_boat,limit=1]
 await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=protect_boat]
@@ -36,6 +37,22 @@ cmd ride alice dismount
 wait 3
 cmd ride @e[tag=boat_guard,limit=1] dismount
 await 10 (?i)not riding anything|not riding
+cmd ride alice mount @e[tag=protect_boat,limit=1]
+await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=protect_boat]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+await 20 moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+await-cmd 45 Test passed && execute if entity @e[tag=boat_guard,limit=1] if entity @e[tag=protect_boat,limit=1]
+cmd ride alice dismount
+wait 3
 cmd ride alice mount @e[tag=protect_boat,limit=1]
 await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=protect_boat]
 bot quit
