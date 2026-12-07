@@ -37,7 +37,8 @@ class ScreenLayoutTest {
 
     @Test
     void easyVillagersLayoutsKeepMachineAndControlSlots() throws Exception {
-        String json = Files.readString(Path.of("../mods/easy-villagers/pack/screens.json"));
+        String json = Files.readString(Path.of("../mods/easy-villagers/resources/assets/"
+                + "easy_villagers/moddedmc/screens.json"));
         var trader = ScreenLayout.parse(json, "auto_trader");
         assertNotNull(trader);
         assertEquals(List.of(13, 17), trader.buttons().stream().map(ScreenLayout.Button::slot).toList());
