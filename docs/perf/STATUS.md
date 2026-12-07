@@ -17,7 +17,7 @@ The extended render distance is separate from simulation distance and from the v
 
 ## Resume point
 
-The latest 32-archive cave run passed at seed 20261126 and view distance 10. It measured 948 MB steady and 1.42 GB peak RSS. The official client resolved radrock, underweed and amber. Its next assertion, the north-facing chiseled limestone model, saw the shared jukebox carrier with no baked geometry. Rendering parity is still open.
+The latest 32-archive cave run passed at seed 20261126 and view distance 10. It measured 948 MB steady and 1.42 GB peak RSS. The official client resolved radrock, underweed and amber. Its next assertion, the north-facing chiseled limestone model, saw the shared jukebox carrier with no baked geometry. The first direct fallback probe timed out during the official client?s resource reload under concurrent machine load. The host suite passed 381 tests and the bot passed 14, including the carrier and overlay regressions. Clippy and the engine spawn-cap regression are pending.
 
 Start by checking whether the chiseled limestone?s fallback item display renders at `(-1, 150, 3)`, including its north-facing orientation. Use the official client test, the same 32 archives and the local Create and Alex?s Caves release JARs. Compare the unmodified carrier assignment if needed. After the client case passes, run the scoped overlay and spawn-cap regressions and Clippy, then repeat the ten-minute path with `-Companion` and a production build. The capacity matrix is staged locally in `cache/perf/run-capacity-reference.ps1`. The 33rd archive, Waystones, still requires the private build?s `moddedmc:player_pair_slots` interface.
 

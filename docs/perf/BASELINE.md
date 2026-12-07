@@ -87,6 +87,8 @@ The official companion client resolved limestone, radrock, abyssmarine, guanosto
 
 The next carrier order prioritized single-state shapes and terrain. The same cave fixture passed with zero radrock displays, 18.92 TPS, 947,965,952 bytes steady RSS and 1,424,338,944 bytes peak RSS. Three complete p99 windows ranged from 11.001 to 26.212 ms. The official companion client then resolved underweed and amber. It reached the north-facing chiseled limestone assertion and observed no baked geometry on the shared jukebox carrier. The remaining client assertions were skipped by the harness. Server source `d8979c7bc4`, engine `7ebfce9ad`, server SHA-256 `d272e9817f710b2987723c6bf83065a85abd01c930f58309fd19b6d8346a941e`. Raw run `moddedmc-20261207-105958-785`. Client report under `target/client-runs/b9788d1217d28e8b36b9a1332c17167b/run-000001a24f862aab-6fe45d363a16468794d06b834b7d4935/`.
 
+The fallback probe moved the chiseled limestone assertion to the item-display layer and added break and replacement checks for display cleanup. The first attempt timed out during resource reload before any of those assertions ran. The same worktree passed 381 host tests and 14 bot tests in the `pack` profile after updating the jukebox fixture to use the streaming pack writer.
+
 ## Matched storage fixture
 
 `perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
