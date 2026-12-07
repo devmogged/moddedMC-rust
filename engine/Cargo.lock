@@ -2156,6 +2156,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
+ "flate2",
  "libloading",
  "moddedmc-api",
  "pumpkin-config",
