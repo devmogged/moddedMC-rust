@@ -1305,7 +1305,7 @@ fn experience_fraction_publication(
 #[cfg(test)]
 #[test]
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-fn large_fraction_publication_retains_exact_orb_and_new_identity() {
+fn large_fraction_publication_retains_exact_orb_and_new_identity() -> Result<(), &'static str> {
     let id = uuid::Uuid::new_v4();
     let mut record = NbtCompound::new();
     record.put_uuid("UUID", id);
@@ -1323,7 +1323,7 @@ fn large_fraction_publication_retains_exact_orb_and_new_identity() {
     );
     let edit = experience_fraction_publication("", &record, 2476).unwrap();
     let Target::Publication(output) = edit.target else {
-        panic!("expected orb publication");
+        return Err("expected orb publication");
     };
     assert_ne!(id, output);
     assert!(edit.before.is_none());
@@ -1331,6 +1331,7 @@ fn large_fraction_publication_retains_exact_orb_and_new_identity() {
     assert_eq!(plan.record.get_short("Value"), Some(2476));
     assert_eq!(plan.record.get_int("Count"), Some(1));
     assert_eq!(plan.record.get_list("Pos"), record.get_list("Pos"));
+    Ok(())
 }
 
 pub fn experience_transfer(

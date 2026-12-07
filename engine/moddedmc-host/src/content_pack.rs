@@ -3893,9 +3893,9 @@ fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
     assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
     assert_eq!(
         item_definition_models(&definition, "minecraft")
-            .unwrap()
-            .len(),
-        66
+            .as_ref()
+            .map(Vec::len),
+        Some(66)
     );
     let mut invalid = definition.clone();
     invalid["model"]["on_true"]["target"] = json!("unsupported");
