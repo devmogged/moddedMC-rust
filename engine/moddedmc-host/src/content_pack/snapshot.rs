@@ -519,6 +519,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn restored_archive_retains_visibility_tags() -> io::Result<()> {
+        let cache = tempfile::tempdir()?;
+        let mut pack = super::super::Pack::default();
+        pack.files.insert("test".into(), b"data".to_vec());
+        let (archive, _) = Archive::prepare(&pack, cache.path())?;
+        let tags = BTreeSet::from(["railways:phantom_track_revealing".to_owned()]);
+        save(cache.path(), "test", &archive, &HashMap::new(), &tags, &[]);
+        let restored = load(cache.path(), "test").ok_or_else(|| io::Error::other("restore"))?;
+        assert_eq!(restored.visibility_tags, tags);
+        assert_eq!(restored.archive.sha256, archive.sha256);
+        Ok(())
+    }
+
+    #[test]
     fn overlay_table_round_trips() -> io::Result<()> {
         let archive: Archive = serde_json::from_value(serde_json::json!({
             "inputs": vec![7; 32], "sha1": vec![1; 20], "sha256": vec![2; 32], "size": 42,
