@@ -8,6 +8,7 @@
 
 mod actor_controls;
 mod actor_leashes;
+mod actor_prediction;
 mod actor_visual;
 #[cfg(feature = "perf-allocations")]
 mod allocations;
@@ -707,6 +708,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             remote_view::tick();
             custom_effects::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
+            actor_prediction::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
     }

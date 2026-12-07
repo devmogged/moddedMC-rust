@@ -176,8 +176,9 @@ unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: 
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
-    abi::NativeEntitiesV1PassengerSeats {
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1EmptyHandPrediction =
+    abi::NativeEntitiesV1EmptyHandPrediction {
+      base: abi::NativeEntitiesV1PassengerSeats {
         base: abi::NativeEntitiesV1PersistentDismount {
             base: abi::NativeEntitiesV1HorizontalVisual {
                 base: abi::NativeEntitiesV1PlayerSpawn {
@@ -192,7 +193,7 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
                                                     visual: abi::NativeEntitiesV1Visual {
                                                         base: abi::NativeEntitiesV1 {
                                                             size: size_of::<
-                                                                abi::NativeEntitiesV1PassengerSeats,
+                                                                abi::NativeEntitiesV1EmptyHandPrediction,
                                                             >(
                                                             ),
                                                             register: stage,
@@ -234,6 +235,8 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
             dismount_persistent: persistent_dismount::dismount_persistent,
         },
         on_passenger_seats,
+      },
+      enable_empty_hand_only: crate::actor_prediction::enable_empty_hand_only,
     };
 
 unsafe extern "C" fn seat_policies(

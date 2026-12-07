@@ -582,6 +582,16 @@ pub struct SleepingVisual<'a> {
 }
 
 impl Actor<'_> {
+    /// Predict occupied-hand interaction as PASS on the companion client.
+    /// Reapply on Loaded. The registered server use callback remains authoritative.
+    pub fn enable_empty_hand_prediction(self) -> bool {
+        let Some(table) = EMPTY_HAND_PREDICTION.get() else {
+            return false;
+        };
+        // SAFETY: the actor is borrowed through this call.
+        unsafe { (table.enable_empty_hand_only)(self.raw) }
+    }
+
     /// Configure one seat per offset and ordered dismount candidates, in local blocks.
     /// Reapply on Loaded; the configuration is runtime state.
     pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
@@ -715,6 +725,8 @@ static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceL
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
 static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
 static PASSENGER_SEATS: OnceLock<&'static abi::NativeEntitiesV1PassengerSeats> = OnceLock::new();
+static EMPTY_HAND_PREDICTION: OnceLock<&'static abi::NativeEntitiesV1EmptyHandPrediction> =
+    OnceLock::new();
 static PASSENGER_SEAT_CALLBACK: OnceLock<PassengerSeats> = OnceLock::new();
 
 /// Read-only native seat admission. Bit zero denotes the first stable seat.
@@ -1018,6 +1030,14 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    /// Require the identity-scoped client prediction extension at startup.
+    pub fn require_empty_hand_prediction(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: require_interface checks the complete appended table size.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = EMPTY_HAND_PREDICTION.set(table);
+        Ok(())
+    }
+
     /// Require conversion of newly spawned drops belonging to this mod.
     pub fn require_item_spawn(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: the published extension appends item spawn conversion.
