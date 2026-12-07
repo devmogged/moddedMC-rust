@@ -415,6 +415,80 @@ pub struct ExtractedItem {
     pub stack: Vec<u8>,
 }
 
+#[derive(Clone, Copy)]
+pub struct ContainerItemPlans(&'static abi::ContainerItemPlansV1);
+
+pub fn require_item_plans() -> Result<ContainerItemPlans, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ITEM_PLANS, 1) }.map(ContainerItemPlans)
+}
+
+impl ContainerItemPlans {
+    /// Returns the complete replacement if the entire offered stack is accepted.
+    pub fn insert(
+        self,
+        container: &Container<'_>,
+        expected: &crate::content::EntitySnapshot,
+        stack: &[u8],
+    ) -> Option<Vec<u8>> {
+        let mut result = Vec::new();
+        // SAFETY: descriptors and sink are borrowed synchronously.
+        unsafe {
+            (self.0.insert)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                expected.state,
+                abi::Str::new(&expected.nbt),
+                abi::Str::new(stack),
+                crate::content::sink(&mut result),
+            )
+        }
+        .then_some(result)
+    }
+
+    /// Returns the complete replacement and the actual extracted stack, at most amount.
+    pub fn extract(
+        self,
+        container: &Container<'_>,
+        expected: &crate::content::EntitySnapshot,
+        slot: u32,
+        amount: u8,
+    ) -> Option<ExtractedItem> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
+            // SAFETY: the sink context and bytes live until the synchronous call returns.
+            let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 2]>() };
+            if let Some(field) = fields.get_mut(key as usize) {
+                *field = Some(unsafe { raw.bytes() }.to_vec());
+            }
+        }
+        let mut fields: [Option<Vec<u8>>; 2] = [None, None];
+        // SAFETY: descriptors and sink are borrowed synchronously.
+        if !unsafe {
+            (self.0.extract)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                expected.state,
+                slot,
+                amount,
+                abi::Str::new(&expected.nbt),
+                abi::Sink {
+                    ctx: (&raw mut fields).cast(),
+                    put: collect,
+                },
+            )
+        } {
+            return None;
+        }
+        let [entity, stack] = fields;
+        Some(ExtractedItem {
+            entity: entity?,
+            stack: stack?,
+        })
+    }
+}
+
 type ExtractPlanner = fn(ExtractPlan<'_>) -> Option<ExtractedItem>;
 static EXTRACT_PLAN: std::sync::OnceLock<ExtractPlanner> = std::sync::OnceLock::new();
 

@@ -315,6 +315,12 @@ canonical saved stacks inside NBT byte arrays and JSON numeric arrays,
 including live custom block data and player container contents. Unknown
 top-level archive formats reject recovery. Host audit and restart scenarios
 still need to be run; custom binary encodings may require an explicit provider.
+Deposit/restock now use an exact provider cell plan and carrier-guarded
+archive transaction when the native slot journal is unavailable. The
+Sophisticated Storage single-cell provider implements the pure plans with
+its existing filters, stack limits and void rules; unsupported routed,
+double-chest and compaction providers reject instead of mutating live and
+trying to refund. Integrated provider and crash scenarios remain pending.
 
 1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Server scenarios reject a carrier in a chest, on the ground, or in a dormant Overworld chest while the player is in the Nether. Removing the ground carrier allows reissue with contents intact after restart. Forced recovery and custody inside opaque foreign storage remain open.
 2. Open carried and placed magnet views collected finite-delay drops and preserved the never-pickup control. The placed view reopened with the same six diamonds after restart. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.

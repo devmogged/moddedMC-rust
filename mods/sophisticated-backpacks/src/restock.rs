@@ -158,28 +158,6 @@ fn interaction_slots(store: &Store, members: &[u64]) -> Vec<(u64, usize)> {
     slots
 }
 
-fn refund(world: World<'_>, entity: Entity<'_>, request: Request, slot: u32, raw: &[u8]) {
-    let mut remainder = raw.to_vec();
-    if let Ok(containers) = containers::require() {
-        if let Some(source) = containers.at(world, request.position, request.face)
-            && let Some(rest) = source.insert(slot, &remainder, false)
-        {
-            remainder = rest;
-        }
-        if !remainder.is_empty()
-            && let Some(source) = containers.at(world, request.position, containers::NO_FACE)
-            && let Some(rest) = source.insert_stacked(&remainder, false)
-        {
-            remainder = rest;
-        }
-    }
-    if !remainder.is_empty()
-        && !interaction::require().is_ok_and(|api| api.give(entity, &remainder))
-    {
-        moddedmc_api::error("Restock upgrade could not return extracted items");
-    }
-}
-
 fn load(
     world: World<'_>,
     entity: Entity<'_>,
@@ -238,8 +216,31 @@ fn transfer_slot(
         .into_iter()
         .map(|id| Some((id, store.bags.get(&id)?)))
         .collect::<Option<Vec<_>>>()?;
-    let Some(raw) = source.extract(slot, u32::MAX, true) else {
-        return Some(false);
+    let journal = containers::require_ticking_archive_slot_transfer()
+        .or_else(|_| containers::require_archive_slot_transfer())
+        .ok()
+        .filter(|journal| journal.checkpointable(source, slot));
+    let provider = if journal.is_none() {
+        let Some(cell) = world.entity_snapshot(request.position) else {
+            return Some(false);
+        };
+        let Some(api) = containers::require_item_plans().ok() else {
+            return Some(false);
+        };
+        let Some(plan) = api.extract(source, &cell, slot, u8::MAX) else {
+            return Some(false);
+        };
+        Some((cell, api, plan))
+    } else {
+        None
+    };
+    let raw = if let Some((_, _, plan)) = &provider {
+        plan.stack.clone()
+    } else {
+        let Some(raw) = source.extract(slot, u32::MAX, true) else {
+            return Some(false);
+        };
+        raw
     };
     let Some((plans, amount)) = host.stacks.info(&raw).and_then(|info| {
         transfers::restock_plan_ordered(
@@ -254,10 +255,7 @@ fn transfer_slot(
     }) else {
         return Some(false);
     };
-    if let Ok(journal) = containers::require_ticking_archive_slot_transfer()
-        .or_else(|_| containers::require_archive_slot_transfer())
-        && journal.checkpointable(source, slot)
-    {
+    if let Some(journal) = journal {
         let expected = source.stack(slot)?;
         if !same_stack(&Some(expected.clone()), &Some(raw.clone())) {
             return Some(false);
@@ -277,38 +275,19 @@ fn transfer_slot(
             },
         ));
     }
-    // shortcut: needs host exact container-slot plus archive compare-and-commit
-    // for crash atomicity. Debit first; account for the actual native result
-    // (which can differ from the simulation) and refund on rejection.
-    let Some(taken) = source.extract(slot, amount, false) else {
-        return Some(false);
-    };
-    let planned = host.stacks.info(&taken).and_then(|info| {
-        transfers::restock_plan_ordered(
-            bag,
-            upgrade_slot,
-            upgrade_id,
-            targets.iter().copied(),
-            &taken,
-            info.max_count,
-            &host.stacks,
-        )
-    });
-    let Some((plans, moved)) = planned else {
-        refund(world, entity, request, slot, &taken);
-        return Some(false);
-    };
-    if stack_count(&taken).and_then(|n| u32::try_from(n).ok()) != Some(moved) {
-        // Some content handlers extract entire stacks regardless of amount.
-        // Never credit a partial result whose remainder cannot be committed.
-        refund(world, entity, request, slot, &taken);
-        return Some(false);
+    let (cell, api, mut plan) = provider?;
+    let expected = processing::with_amount(&raw, amount)?;
+    if !same_stack(&Some(expected.clone()), &Some(plan.stack.clone())) {
+        plan = api.extract(source, &cell, slot, u8::try_from(amount).ok()?)?;
+        if !same_stack(&Some(expected), &Some(plan.stack)) {
+            return Some(false);
+        }
     }
     for (id, mut trial) in plans {
         processing::automatic_compaction(world, &mut trial);
         store.bags.insert(id, trial);
     }
-    if transfers::commit(
+    transfers::commit_using(
         world,
         entity,
         host,
@@ -319,13 +298,17 @@ fn transfer_slot(
         &snapshot.slots,
         None,
         None,
-    ) == Some(true)
-    {
-        Some(true)
-    } else {
-        refund(world, entity, request, slot, &taken);
-        None
-    }
+        Some(transfers::TransferGuard::Placed(
+            player_transactions::CellEdit {
+                position: request.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(&plan.entity),
+            },
+        )),
+    )
 }
 
 fn interaction_inventory_ids(
@@ -441,6 +424,12 @@ fn deposit_slot(
             &host.stacks,
         );
     }
+    let Some(cell) = world.entity_snapshot(request.position) else {
+        return Some(0);
+    };
+    let Some(api) = containers::require_item_plans().ok() else {
+        return Some(0);
+    };
     let Some(simulated) = destination.insert_stacked(&offer, true) else {
         return Some(0);
     };
@@ -449,14 +438,12 @@ fn deposit_slot(
         return Some(0);
     }
     let debit = transfers::deposit_debit(bag, slot, planned)?;
-    let mut fields = stack_fields(&offer)?;
-    fields.insert("count".into(), Value::Int(i32::try_from(planned).ok()?));
-    let offered = fastnbt::to_bytes(&fields).ok()?;
-    // shortcut: needs host exact container-slot plus archive compare-and-commit
-    // for crash atomicity. Debit the saved bag before inserting into the world.
-    let original = store.bags.insert(storage_id, debit)?;
-    let debited = store.encode()?;
-    if transfers::commit(
+    let offered = processing::with_amount(&offer, planned)?;
+    let Some(replacement) = api.insert(destination, &cell, &offered) else {
+        return Some(0);
+    };
+    store.bags.insert(storage_id, debit);
+    if transfers::commit_using(
         world,
         entity,
         host,
@@ -467,42 +454,21 @@ fn deposit_slot(
         &snapshot.slots,
         None,
         None,
+        Some(transfers::TransferGuard::Placed(
+            player_transactions::CellEdit {
+                position: request.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(&replacement),
+            },
+        )),
     ) != Some(true)
     {
         return None;
     }
-    let remainder = destination
-        .insert_stacked(&offered, false)
-        .unwrap_or_else(|| offered.clone());
-    let Some(moved) = transfers::deposit_accepted(&offered, &remainder, &host.stacks) else {
-        moddedmc_api::error("Deposit upgrade received an invalid container remainder");
-        return None;
-    };
-    if moved != planned && original.infinity() == 0 {
-        // Restore the unaccepted portion to its original slot (including stacked
-        // counts), even if the backpack's input filter would reject it.
-        let restored = transfers::deposit_debit(&original, slot, moved)?;
-        store.bags.insert(storage_id, restored);
-        let restored = transfers::commit(
-            world,
-            entity,
-            host,
-            key,
-            Some(&debited),
-            &store,
-            &snapshot,
-            &snapshot.slots,
-            None,
-            None,
-        ) == Some(true);
-        if !restored {
-            if !interaction::require().is_ok_and(|api| api.give(entity, &remainder)) {
-                moddedmc_api::error("Deposit upgrade could not return rejected items");
-            }
-            return None;
-        }
-    }
-    Some(moved)
+    Some(planned)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -578,6 +544,7 @@ fn deposit(
     let mut stacks = 0;
     for storage_id in sources {
         let slots = store.bags.get(&storage_id)?.items.len();
+        let infinite = store.bags.get(&storage_id)?.infinity() != 0;
         for slot in 0..slots {
             let mut changed = false;
             // Native containers accept at most a vanilla-sized stack per offer.
@@ -597,6 +564,9 @@ fn deposit(
                     Some(0) => break,
                     Some(_) => changed = true,
                     None => return None,
+                }
+                if infinite {
+                    break;
                 }
             }
             stacks += usize::from(changed);

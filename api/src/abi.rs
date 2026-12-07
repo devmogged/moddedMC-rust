@@ -5155,6 +5155,18 @@ pub struct JournaledContainerExtractV1 {
     pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
 }
 
+pub const CONTAINER_ITEM_PLANS: &str = "moddedmc:container_item_plans";
+
+/// Plan an exact native-sized stack against an opted-in content container's saved image.
+/// A caller must journal the returned entity replacement with its own debit
+/// or credit; this interface never mutates a provider.
+#[repr(C)]
+pub struct ContainerItemPlansV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, Str, Sink) -> bool,
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, u8, Str, Sink) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
