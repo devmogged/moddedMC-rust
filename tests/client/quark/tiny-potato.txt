@@ -40,7 +40,14 @@ client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Angry Potato"}
 client close_screen
 client look_at {"pos":[2.5,150.18,0.39]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client assert_world_text {"text":"Shiny Blank Bob","visible":true}
 client screenshot {"name":"tiny-potato-targeted-name"}
+cmd data merge block 2 150 0 {name:"Soaryn"}
+tick 5
+client assert_world_text {"text":"Soaryn","visible":true}
+client assert_world_text {"text":"(soon)","visible":true}
+client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":0}
+client screenshot {"name":"tiny-potato-soaryn-subtitle"}
 cmd data merge block 2 150 0 {name:"Shiny Red Bob"}
 cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Shiny Blue Bob"]
 tick 5
@@ -53,6 +60,8 @@ client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_
 client screenshot {"name":"tiny-potato-rainbow-body"}
 cmd data merge block 2 150 0 {name:"Shiny Blank Bob"}
 client look_at {"pos":[0.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client assert_world_text {"text":"Shiny Blank Bob","visible":false}
 client screenshot {"name":"tiny-potato-name-off-target"}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
 client look_at {"pos":[0.5,150.18,0.39]}

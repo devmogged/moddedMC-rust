@@ -121,9 +121,12 @@ abstract class DisplayRendererMixin {
         int background = (int) (client.options.getBackgroundOpacity(0.25f) * 255f) << 24;
         pose.pushPose();
         pose.translate(0.0, 0.4, 0.0);
-        pose.mulPose(new org.joml.Matrix4f().rotation(camera.orientation));
+        pose.rotate(camera.orientation);
         float scale = 0.016666668f * 1.6f;
-        pose.scale(-scale, -scale, scale);
+        // 26.3's camera-facing text uses positive X and negative Y (see
+        // SubmitNodeCollection.submitNameTag). The old double-negative
+        // transform submits text facing away from the camera.
+        pose.scale(scale, -scale, scale);
         moddedmc$labelLine(name, pose, collector, state.lightCoords, background, Font.DisplayMode.NORMAL);
         var subtitle = TinyPotatoArt.subtitle(name);
         if (subtitle != null) {
