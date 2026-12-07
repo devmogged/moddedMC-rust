@@ -1,7 +1,4 @@
-use std::{
-    cell::RefCell,
-    hash::{BuildHasher, RandomState},
-};
+use std::hash::{BuildHasher, RandomState};
 
 use moddedmc_api::{
     Pos,
@@ -26,48 +23,11 @@ struct HeldItem {
     id: String,
 }
 
-struct SuppressedDrop {
-    dimension: String,
-    position: Pos,
-    tick: i64,
-}
-
-thread_local! {
-    static SUPPRESSED_DROP: RefCell<Option<SuppressedDrop>> = const { RefCell::new(None) };
-}
-
 fn is_crossing(state: u32) -> bool {
     content::require()
         .ok()
         .and_then(|content| content.describe_state(state))
         .is_some_and(|name| name.split('[').next() == Some(ID))
-}
-
-fn suppress_drop(world: World<'_>, position: Pos) {
-    let suppression = world
-        .dimension_id()
-        .zip(world.game_time())
-        .map(|(dimension, tick)| SuppressedDrop {
-            dimension: dimension.to_owned(),
-            position,
-            tick,
-        });
-    SUPPRESSED_DROP.set(suppression);
-}
-
-fn suppressed(world: World<'_>, position: Pos) -> bool {
-    SUPPRESSED_DROP.with_borrow_mut(|current| {
-        if current.as_ref().is_some_and(|entry| {
-            entry.position == position
-                && world.dimension_id() == Some(entry.dimension.as_str())
-                && world.game_time() == Some(entry.tick)
-        }) {
-            current.take();
-            true
-        } else {
-            false
-        }
-    })
 }
 
 fn track_stack(material: Option<&str>) -> Option<Vec<u8>> {
@@ -92,9 +52,9 @@ fn saved_items(world: World<'_>, position: Pos) -> Option<[Vec<u8>; 2]> {
 pub(super) fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
     if is_crossing(context.state) {
         if context.creative {
-            suppress_drop(context.world, context.position);
+            super::suppress_drop(context.world, context.position);
         } else {
-            suppressed(context.world, context.position);
+            super::suppressed(context.world, context.position);
         }
     }
 }
@@ -105,7 +65,7 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
         content::UNLOADED | content::MOVED_STATE_CHANGED
     ) || !is_crossing(event.previous)
         || is_crossing(event.state)
-        || suppressed(world, event.position)
+        || super::suppressed(world, event.position)
     {
         return;
     }
@@ -139,9 +99,9 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     ) else {
         return BlockUseResult::Fail;
     };
-    suppress_drop(context.world, context.position);
+    super::suppress_drop(context.world, context.position);
     let removed = context.world.destroy(context.position, false);
-    suppressed(context.world, context.position);
+    super::suppressed(context.world, context.position);
     if !removed {
         return BlockUseResult::Fail;
     }
