@@ -299,7 +299,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Damage, per-hand selection and entity collision parity remain pending.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
-  and spawn-egg behavior on destruction remain pending. Sneak-opening
+  and spawn-egg behavior on destruction pass the earlier candidate's
+  [water fixture](../tests/client/create-logistics-package-water.txt) (59/59)
+  and [egg spill fixture](../tests/client/create-logistics-package-destroy-eggs.txt)
+  (72/72): exact single particle/pop, surviving pig, Peaceful rejection,
+  retained drops and exact recovery across restart. Five captures inspected.
+  Current-base isolated validation remains. Sneak-opening
   [real-client scenario](../tests/client/create-logistics-package-eggs.txt)
   passes 70/70 on the earlier candidate: one pig, rejected zombie spawn,
   exact retained items, two pop sounds, ten particles of each exact package
