@@ -496,6 +496,7 @@ impl Mod for Quark {
         cut_vine::register(content, physics, registry)?;
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
+        oddities::tiny_potato::register_item_input(registry)?;
         automation_catalogue::register(content, physics, registry)?;
         ender_watcher::register(content, registry)?;
         gravisand::register(content, registry)?;

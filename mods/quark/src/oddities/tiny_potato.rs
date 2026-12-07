@@ -9,13 +9,16 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{self, ItemDisplay, ShapeBox},
     block_physics::BlockPhysics,
+    containers::{self, MixedItemTransfer},
     content::{
         Block, BlockMaterial, CloneItemResult, Content, ContentEvent, NativeBlockDrop, Placement,
         State, World, WorldExtension,
     },
     effects::{self, Effects},
     interaction::{self, BlockItemPlaced, BlockUseResult, InteractionExtension, UseBlock},
+    item_input::{self, HopperEntityOutput, HopperTransfer, Offer, Take},
     mobs::{self, Mobs, MobsExtension},
+    multi_entity_cas::Participant,
     player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
     resources,
     stacks::{self, Displays, ItemStacks},
@@ -39,6 +42,7 @@ struct Host {
     displays: Displays,
     effects: Effects,
     mobs: Mobs,
+    mixed: MixedItemTransfer,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 type DisplayMap = HashMap<(&'static str, Pos), [Option<i32>; 6]>;
@@ -61,6 +65,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     transactions.require_block_drop()?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::Dimension)?;
+    content.require_extension(WorldExtension::FluidId)?;
     content.require_dynamic_comparator_output()?;
     content.require_replaced()?;
     content.require_clone_item()?;
@@ -70,12 +75,16 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Advancements)?;
+    let input = item_input::require()?;
+    input.require_output()?;
+    input.require_hopper_transfer()?;
     let _ = HOST.set(Host {
         transactions,
         stacks: stacks::require()?,
         displays: stacks::require_displays()?,
         effects: effects::require()?,
         mobs,
+        mixed: containers::require_ticking_mixed_item_transfer()?,
     });
     Ok(())
 }
@@ -166,6 +175,35 @@ pub(crate) fn register(
     let interaction = interaction::require().map_err(invalid)?;
     interaction.on_use_block(reg, use_block)?;
     interaction.on_block_item_placed(reg, placed)
+}
+
+/// The SDK owns a single input callback per library; dispatch Quark's
+/// existing chute and optional potato through it rather than registering twice.
+pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let mut blocks = Vec::new();
+    if crate::chute::active() {
+        blocks.push(crate::chute::ID);
+    }
+    if HOST.get().is_some() {
+        blocks.push(ID);
+    }
+    if blocks.is_empty() {
+        return Ok(());
+    }
+    let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    input.register(reg, &blocks, |offer| {
+        if is_potato(offer.state) {
+            receive(offer)
+        } else {
+            crate::chute::receive(offer)
+        }
+    })?;
+    if HOST.get().is_some() {
+        input.register_output(reg, ID, 6, take)?;
+        input.register_hopper_transfer(reg, &[ID], transfer_hopper)?;
+        input.register_hopper_entity_output(reg, &[ID], plan_entity_output)?;
+    }
+    Ok(())
 }
 
 fn is_potato(state: u32) -> bool {
@@ -327,6 +365,155 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
                 (1 + count * 14 / 6) as u8
             }
         })
+}
+
+// Zeta exposes every slot from every face. Unlike a click on a particular
+// face, automated insertion takes the first empty slot in container order.
+fn plan_automation(potato: &mut Potato, item: &Stack, output: Option<u32>) -> bool {
+    if item.count() != 1 {
+        return false;
+    }
+    if let Some(slot) = output {
+        let Some(stored) = potato.slots.get_mut(slot as usize) else {
+            return false;
+        };
+        if stored.as_ref() != Some(item) {
+            return false;
+        }
+        *stored = None;
+    } else {
+        let Some(slot) = potato.slots.iter_mut().find(|slot| slot.is_none()) else {
+            return false;
+        };
+        *slot = Some(item.clone());
+    }
+    true
+}
+
+fn changed(world: World<'_>, pos: Pos, potato: &Potato) {
+    world.update_comparator_output(pos);
+    refresh(world, pos, potato);
+}
+
+fn receive(offer: Offer<'_>) -> u32 {
+    let Some(snapshot) = offer
+        .world
+        .entity_snapshot(offer.position)
+        .filter(|s| s.state == offer.state)
+    else {
+        return 0;
+    };
+    let Some(mut potato) = Potato::read(&snapshot.nbt) else {
+        return 0;
+    };
+    let Some(item) = Stack::read(offer.stack) else {
+        return 0;
+    };
+    if !plan_automation(&mut potato, &item, None) {
+        return 0;
+    }
+    if offer.simulate {
+        return 1;
+    }
+    let Some(bytes) = potato.bytes() else {
+        return 0;
+    };
+    if !offer
+        .world
+        .compare_entity(offer.position, &snapshot, &bytes)
+    {
+        return 0;
+    }
+    changed(offer.world, offer.position, &potato);
+    1
+}
+
+fn take(take: Take<'_>) -> Option<Vec<u8>> {
+    let snapshot = take.world.entity_snapshot(take.position)?;
+    if snapshot.state != take.state || !is_potato(take.state) {
+        return None;
+    }
+    let mut potato = Potato::read(&snapshot.nbt)?;
+    let item = potato.slots.get(take.slot as usize)?.as_ref()?.clone();
+    let bytes = item.bytes()?;
+    if let Some(expected) = take.expected {
+        if Stack::read(expected)? != item || !plan_automation(&mut potato, &item, Some(take.slot)) {
+            return None;
+        }
+        if !take
+            .world
+            .compare_entity(take.position, &snapshot, &potato.bytes()?)
+        {
+            return None;
+        }
+        changed(take.world, take.position, &potato);
+    }
+    Some(bytes)
+}
+
+fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    let Some(snapshot) = transfer
+        .world
+        .entity_snapshot(transfer.position)
+        .filter(|s| s.state == transfer.state && is_potato(s.state))
+    else {
+        return false;
+    };
+    let Some(mut potato) = Potato::read(&snapshot.nbt) else {
+        return false;
+    };
+    let Some(item) = Stack::read(transfer.item) else {
+        return false;
+    };
+    if !plan_automation(&mut potato, &item, transfer.output_slot) {
+        return false;
+    }
+    let Some(replacement) = potato.bytes() else {
+        return false;
+    };
+    let committed = host.mixed.compare_at(
+        transfer.world,
+        transfer.hopper,
+        containers::NO_FACE,
+        transfer.hopper_slot,
+        transfer.hopper_state,
+        transfer.expected,
+        transfer.item,
+        transfer.output_slot.is_some(),
+        &[Participant {
+            position: transfer.position,
+            expected: &snapshot,
+            replacement: &replacement,
+        }],
+    );
+    if committed {
+        changed(transfer.world, transfer.position, &potato);
+    }
+    committed
+}
+
+fn plan_entity_output(output: HopperEntityOutput<'_>) -> Option<Vec<u8>> {
+    if !is_potato(output.state) {
+        return None;
+    }
+    if output.committed {
+        if let Some(snapshot) = output
+            .world
+            .entity_snapshot(output.position)
+            .filter(|s| s.state == output.state && s.incarnation == output.incarnation)
+            && let Some(potato) = Potato::read(&snapshot.nbt)
+        {
+            changed(output.world, output.position, &potato);
+        }
+        return None;
+    }
+    let mut potato = Potato::read(output.saved)?;
+    let item = Stack::read(output.item)?;
+    if !plan_automation(&mut potato, &item, Some(output.slot)) {
+        return None;
+    }
+    potato.bytes()
 }
 
 fn placed(event: &mut BlockItemPlaced<'_>) {
@@ -532,8 +719,7 @@ fn exchange(event: &UseBlock<'_>) -> Option<Potato> {
     if !ok {
         return None;
     }
-    event.world.update_comparator_output(event.position);
-    refresh(event.world, event.position, &potato);
+    changed(event.world, event.position, &potato);
     Some(potato)
 }
 
@@ -822,6 +1008,33 @@ mod tests {
         );
         assert_eq!(child_relation("unknown"), "son");
         assert_eq!(child_relation("girlstater"), "daughter");
+    }
+    #[test]
+    fn automation_fills_all_slots_in_order_and_requires_exact_output() {
+        let mut potato = Potato {
+            root: Compound::new(),
+            slots: Default::default(),
+        };
+        let item = Stack(Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(1)),
+        ]));
+        let other = Stack(Compound::from([
+            ("id".into(), Value::String("minecraft:emerald".into())),
+            ("count".into(), Value::Int(1)),
+        ]));
+        for filled in 1..=6 {
+            assert!(plan_automation(&mut potato, &item, None));
+            assert!(potato.slots[..filled].iter().all(Option::is_some));
+            assert!(potato.slots[filled..].iter().all(Option::is_none));
+        }
+        assert!(!plan_automation(&mut potato, &other, None));
+        assert!(!plan_automation(&mut potato, &other, Some(2)));
+        assert!(!plan_automation(&mut potato, &item, Some(6)));
+        assert!(plan_automation(&mut potato, &item, Some(2)));
+        assert!(plan_automation(&mut potato, &other, None));
+        assert_eq!(potato.slots[2].as_ref(), Some(&other));
+        assert!(!plan_automation(&mut potato, &item.with_count(2), Some(0)));
     }
     #[test]
     fn face_storage_keeps_components_and_rejects_duplicate_slots() {

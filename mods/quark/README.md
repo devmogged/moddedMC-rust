@@ -1294,9 +1294,16 @@ release's six-slot container. Petting emits hearts and awards the pat
 advancement via the native manual-award interface; named sounds and
 child messages follow the reference.
 
+Automation follows Zeta's all-slots, all-faces container semantics:
+insertion chooses the first empty slot, and extraction checks the exact
+stored item. Native hoppers and droppers use the mixed durable transfer
+interface; hopper minecarts use the native output planner. The shared
+input dispatcher preserves the chute's existing insertion path.
+The automation scenario is `quark-tiny-potato-automation.txt`.
+
 The current item displays and static body are provisional. Named body
-models, rune glint, jump animation, targeted name rendering, automated
-container access and item-specific inventory behavior still require
+models, rune glint, jump animation, targeted name rendering and
+item-specific inventory behavior still require
 implementation and real-client comparison. No runtime result is claimed.
 The server and client fixtures are `quark-tiny-potato.txt` and
 `quark/tiny-potato.txt`; run with the Oddities opt-in and release asset
