@@ -29,7 +29,10 @@ client sneak {"phase":"release"}
 client-step 12 wait_ticks {"ticks":12}
 client assert_sound {"id":"create:package_pop","since_tick":0}
 client assert_result {"pointer":"/count","equals":1}
-client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_12x12","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
+# The wire ITEM_MODEL is the registered item ID; the generated item definition
+# resolves that ID to create:item/cardboard_package_12x12 and its released sprite.
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:cardboard_package_12x12","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
+client assert_result {"pointer":"/count","equals":10}
 cmd execute at TestClient if entity @e[type=minecraft:pig,distance=..2]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory
@@ -48,7 +51,8 @@ client sneak {"phase":"release"}
 client-step 12 wait_ticks {"ticks":12}
 client assert_sound {"id":"create:package_pop","since_tick":0}
 client assert_result {"pointer":"/count","equals":2}
-client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_10x8","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:cardboard_package_10x8","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
+client assert_result {"pointer":"/count","equals":10}
 cmd execute unless entity @e[type=minecraft:zombie,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
 expect ^Test passed$
 cmd data get entity TestClient Inventory
