@@ -391,6 +391,10 @@ Gradle offline test build also succeeded. The follow-up integrated host
 strict Clippy gate passed at `e359cc3f7` using an isolated checkout of the
 pinned engine `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2`. The Java 25
 client testkit build passed all 11 unit tests after the screen keyboard
-input extension. New crash-recovery, same-position facing, and hovered
-backpack client scenarios are committed. Their runtime execution is not
-established by these compilation and unit-test results.
+input extension. At `7ad6ec691`, strict backpack Clippy and all 319
+backpack unit tests passed, including the maximal accepted pure insertion
+prefix regression. New crash-recovery, same-position facing, and hovered
+backpack client scenarios are committed. Native host test/executable
+generation was stopped under shared-machine build contention after the
+successful host Clippy gate; the focused host custody tests and live
+server/client scenarios were not run.
