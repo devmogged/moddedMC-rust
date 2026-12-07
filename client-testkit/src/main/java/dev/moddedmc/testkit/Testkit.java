@@ -411,6 +411,21 @@ public final class Testkit implements FabricClientGameTest {
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
             }
+            if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
+                String identity = null;
+                if (screen != null) {
+                    try {
+                        identity = screen.getClass().getMethod("registryIdentity").invoke(screen).toString();
+                    } catch (ReflectiveOperationException ignored) {
+                        // Stock screens do not carry a companion layout ID.
+                    }
+                }
+                info.add("menu_identity", Wire.GSON.toJsonTree(identity));
+                if (a.has("expected_menu_identity") && !a.get("expected_menu_identity").equals(info.get("menu_identity"))) {
+                    throw fail("ASSERTION", "Expected menu identity " + a.get("expected_menu_identity")
+                            + ", got " + info.get("menu_identity"));
+                }
+            }
             if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
                 if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,

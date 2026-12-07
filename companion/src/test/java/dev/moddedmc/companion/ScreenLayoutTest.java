@@ -23,6 +23,10 @@ class ScreenLayoutTest {
         assertEquals(110, layout.colorBars().getFirst().width());
         assertEquals(7, layout.rotatingPreview().slot());
         assertEquals(6, layout.rotatingPreview().choices().size());
+        assertEquals("siegeweapons:siege_table_container", layout.menuId());
+        assertEquals(layout.menuId(), ScreenLayout.parse(json, "workshop").menuId());
+        assertEquals("siegeweapons:small_horse_cart_container", ScreenLayout.parse(json, "cart").menuId());
+        assertNull(ScreenLayout.parse(json.replace("siegeweapons:siege_table_container", "Invalid ID"), "release_workshop"));
         assertEquals(6.25f, layout.rotatingPreview().choices().get("siegeweapons:catapult_item").scale());
         assertNull(ScreenLayout.parse(json.replace("\"degreesPerTick\": 1", "\"degreesPerTick\": 100"), "release_workshop"));
         assertNull(ScreenLayout.parse(json.replace("\"requiredSlots\": [9", "\"requiredSlots\": [8"), "release_workshop"));

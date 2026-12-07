@@ -1,6 +1,7 @@
 {
   "workshop": {
     "version": 1,
+    "menuId": "siegeweapons:siege_table_container",
     "title": "workshop",
     "width": 206,
     "height": 181,
@@ -38,6 +39,7 @@
   },
   "release_workshop": {
     "version": 1,
+    "menuId": "siegeweapons:siege_table_container",
     "title": "Siege Table",
     "width": 176,
     "height": 223,
@@ -83,6 +85,7 @@
   },
   "cart": {
     "version": 1,
+    "menuId": "siegeweapons:small_horse_cart_container",
     "title": "cart",
     "width": 188,
     "height": 223,

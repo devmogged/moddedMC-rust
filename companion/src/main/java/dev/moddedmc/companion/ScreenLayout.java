@@ -14,7 +14,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
-                           RotatingPreview rotatingPreview) {
+                           RotatingPreview rotatingPreview, String menuId) {
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
@@ -52,6 +52,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
 
     private boolean valid() {
         if (version != 1 || title == null || title.length() > 256
+                || (menuId != null && !identifier(menuId))
                 || width < 1 || width > 512 || height < 1 || height > 512
                 || textureWidth < width || textureWidth > 4096
                 || textureHeight < height || textureHeight > 4096

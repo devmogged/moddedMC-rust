@@ -41,6 +41,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     public static final String PREFIX = "moddedmc:screen/";
     private final ScreenLayout layout;
     private final Identifier texture;
+    private final Identifier menuIdentity;
     private final Component namedTitle;
     private DisplayRigs.Preview preview;
     private DisplayRigs.Preview rotatingPreview;
@@ -68,6 +69,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         this.namedTitle = namedTitle;
         this.layout = layout;
         this.texture = Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
+        var declaredMenu = layout.menuId() == null ? null : Identifier.tryParse(layout.menuId());
+        this.menuIdentity = declaredMenu != null && declaredMenu.getNamespace().equals(id.getNamespace())
+                ? declaredMenu : id;
         var positions = new HashMap<Integer, ScreenLayout.Position>();
         for (var position : layout.slots()) positions.put(position.index(), position);
         int count = layout.containerSlots();
@@ -97,6 +101,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             menu.slots.set(i, slot);
         }
     }
+
+    /** Pack menu identity, independently of the vanilla chest packet type. */
+    public Identifier registryIdentity() { return menuIdentity; }
 
     private CompoundTag state() {
         if (layout.stateSlot() < 0) return new CompoundTag();

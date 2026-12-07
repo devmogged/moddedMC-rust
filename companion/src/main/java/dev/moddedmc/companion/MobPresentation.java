@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -105,6 +106,15 @@ public final class MobPresentation {
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
                 state.overlay(), state.age() + elapsed, state.fallback());
+    }
+
+    /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
+    public static Identifier registryIdentity(Entity entity) {
+        return registryIdentity(state(entity), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+    }
+
+    static Identifier registryIdentity(State state, Identifier carrier) {
+        return state == null || ACTOR_VISUAL.equals(state.kind()) ? carrier : state.kind();
     }
 
     public static boolean replacesFallback(Entity display) {
