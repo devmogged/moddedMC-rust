@@ -1355,7 +1355,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let changed = match tag - FIRST {
                 18 => {
                     if routes.identify_routes(owner)?
-                        && !saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?)
+                        && saved.commit(&world, *key, &serde_json::to_vec(&routes).ok()?)
+                            != Some(true)
                     {
                         return Some(Err("Could not save route identities"));
                     }
@@ -1393,7 +1394,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         return Some(Err("Unknown owned route"));
                     };
                     let bytes = serde_json::to_vec(&routes).ok()?;
-                    if !saved.write(&world, *key, &bytes) {
+                    if saved.commit(&world, *key, &bytes) != Some(true) {
                         return Some(Err("Could not save route identity"));
                     }
                     let route = routes
@@ -1418,7 +1419,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     }
                     // Persist the ID before putting it into the leader's state.
                     let bytes = serde_json::to_vec(&routes).ok()?;
-                    if !saved.write(&world, *key, &bytes) {
+                    if saved.commit(&world, *key, &bytes) != Some(true) {
                         return Some(Err("Could not save route identity"));
                     }
                     let Some(route) = routes.get(owner, &name) else {
@@ -1497,7 +1498,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 return Some(Err("Invalid route change, name, or waypoint limit"));
             }
             let bytes = serde_json::to_vec(&routes).ok()?;
-            Some(if saved.write(&world, *key, &bytes) {
+            Some(if saved.commit(&world, *key, &bytes) == Some(true) {
                 Ok(())
             } else {
                 Err("Could not save routes")
@@ -1588,7 +1589,7 @@ pub(crate) fn army_click(player: &Player<'_>, action: &str) {
             army.owner == owner && army.leader == leader && army.leader_epoch == epoch
         })?;
         army.enemy_action = policy;
-        if saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?) {
+        if saved.commit(&world, *key, &serde_json::to_vec(&routes).ok()?) == Some(true) {
             tactics::clear(world, leader);
             show_army(player, routes.army(owner, leader)?);
         }
@@ -1778,7 +1779,7 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
         };
         let write = |routes: &Routes| {
             let bytes = serde_json::to_vec(routes).ok()?;
-            saved.write(&world, *key, &bytes).then_some(())
+            (saved.commit(&world, *key, &bytes) == Some(true)).then_some(())
         };
         match op {
             "list" => {
@@ -2030,7 +2031,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
                 _ => false,
             };
             feedback = if changed {
-                if !saved.write(&world, key, &serde_json::to_vec(&routes).ok()?) {
+                if saved.commit(&world, key, &serde_json::to_vec(&routes).ok()?) != Some(true) {
                     return None;
                 }
                 match operation {

@@ -871,6 +871,8 @@ The focused bed and arrow scenarios passed on the server built from
   Paged chat export/import preserves coordinates, waits and order in chunks of
   three points; each import must match the destination's next index, so a replay
   is rejected. The archive rejects malformed JSON instead of overwriting it.
+  Route mutations, including each acknowledged import segment and roster edits,
+  synchronously commit the save snapshot before returning success.
   The companion editor is described below. A local migration tool reads the
   upstream uncompressed NBT route files and produces indexed import commands;
   it can also write legacy NBT from exported waypoint segments. It never sends
@@ -1017,7 +1019,10 @@ the visit checks the commander, current assignment, ownership epoch and
 dimension, and the host journals the order consumption and recruit state
 together once a mob checkpoint is available. The commander can resume patrol
 while missing members are still unloaded. Remounting deferred crew after the
-ship has departed and live restart evidence remain open.
+ship has departed uses the persisted commander assignment: after upkeep ends,
+the recruit resumes protection of the captain and the automatic boat transfer
+retries on proximity to the occupied hull. This does not teleport crew to an
+unloaded ship; the crew must reach the vessel. Live restart evidence remains open.
 
 
 ## This branch's gameplay checks
