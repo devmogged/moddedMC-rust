@@ -304,7 +304,9 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   passes 70/70 on the earlier candidate: one pig, rejected zombie spawn,
   exact retained items, two pop sounds, ten particles of each exact package
   model/sprite and restart. Three inspected screenshots show the pig and
-  retained eggs and diamonds. Isolated current-base validation remains.
+  retained eggs and diamonds. Isolated opening slice also passes 70/70 on
+  the same strict fixture with all three captures inspected; exact-archive
+  headless fresh/restart scenario passed after correcting staging (#2533).
 
 - **[review]** Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with
