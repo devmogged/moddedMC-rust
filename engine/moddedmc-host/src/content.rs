@@ -2823,6 +2823,7 @@ fn static_display_offset_rejects_stale_state_and_keeps_render_snapshot() {
     state.remove_block(pos);
     assert!(!state.set_static_offset(pos, expected, 0.5));
 }
+
 struct Overlay {
     entity: Arc<ItemDisplayEntity>,
     body: Option<Arc<ItemDisplayEntity>>,
