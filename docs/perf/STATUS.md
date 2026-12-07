@@ -13,6 +13,8 @@
 
 Measurements so far use default gameplay behavior. Preset comparisons are pending.
 
+The network target applies during play after the initial connection and resource-pack download. Compare settled play, exploration and active factory traffic in bytes per player per minute. Track one-second p95 and peak rates alongside those averages.
+
 The extended render distance is separate from simulation distance and from the view-distance-10 benchmarks. A radius of 2,048 chunks reaches 32,768 blocks from the player and covers about 13.2 million chunk positions in a circle. Measure a distance-dependent terrain representation before considering full-detail chunk streaming at that radius.
 
 ## Resume point
@@ -21,4 +23,4 @@ The latest 32-archive cave run passed at seed 20261126 and view distance 10. It 
 
 The shared disk hold currently pauses local builds and runs. Once it clears, run the engine spawn-cap, wide-state and shape-packet regressions, then build the production server and bot. Compare the same ten-minute route with companion flags 127 and 255 to isolate the section snapshot encoding and record bytes per payload channel. Run `tests/client/alexscaves-limestone-overlay.txt` with the same 32 archives and the local Create and Alex's Caves release JARs to check placement and removal on the official client. Run the staged capacity matrix in `cache/perf/run-capacity-reference.ps1` separately from exploration. The 33rd archive, Waystones, still requires the private build's `moddedmc:player_pair_slots` interface.
 
-The working branches are `sol/perf-baseline` and `sol/logical-mob-spawn-caps`. The landing sequence still needs the engine branch verified and merged before the public pack pointer moves.
+The standalone measurement branch is `sol/perf-harness`. The rebased prototypes are on `sol/perf-candidate` and `sol/perf-engine`. The engine changes need verification and merge before the public pack pointer moves.
