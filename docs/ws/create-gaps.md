@@ -611,8 +611,9 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lit after success and restart, and off when input is removed. Both packages
   are visible after success and restart. Extended model-presence checks remain
   pending; this does not establish full release rendering parity.
-  Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory identity and graphical comparator acceptance.
+  Remaining work: released GUI visuals, generic shared inventory identity,
+  and extended graphical comparator model-presence checks. Seated keeper
+  interaction has the separate acceptance evidence above.
   The shopping-list hotbar fixture passed 67/67 with persisted player data on
   candidate `18ae139738` (same archive/server hashes as the requester fixture
   above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.
