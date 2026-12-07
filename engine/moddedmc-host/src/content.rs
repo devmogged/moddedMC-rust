@@ -11384,6 +11384,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     fluid_depths: entity_fluid_depths,
     previous_yaw: crate::entities::previous_yaw,
     projectile_owner_uuid: crate::entities::projectile_owner_uuid,
+    reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

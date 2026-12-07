@@ -2458,6 +2458,17 @@ pub unsafe extern "C" fn reset_fall_distance(raw: abi::EntityRef) {
     }
 }
 
+pub unsafe extern "C" fn reset_player_floating_ticks(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is live for the callback.
+    let Some(player) = unsafe { entity(raw) }.and_then(EntityBase::get_player) else {
+        return false;
+    };
+    if let Some(client) = player.client.java() {
+        client.reset_flying_ticks();
+    }
+    true
+}
+
 pub unsafe extern "C" fn player_activity(
     raw: abi::EntityRef,
     out: *mut abi::PlayerActivity,
