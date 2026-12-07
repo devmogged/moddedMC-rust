@@ -21,6 +21,14 @@ await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:2b}].
 await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:3b}].id
 await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:4b}].id
 await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:5b}].id
+await-cmd 10 ^132, 150, 132 has the following block data: 1$ && data get block 132 150 132 Items[{Slot:0b}].count
+await-cmd 10 ^132, 150, 132 has the following block data: 1$ && data get block 132 150 132 Items[{Slot:5b}].count
+# Ordinary vanilla hopper transfers still run in the parallel block-entity phase.
+cmd setblock 136 149 132 minecraft:chest
+cmd setblock 136 150 132 minecraft:hopper[facing=down]
+cmd item replace block 136 150 132 container.0 with minecraft:copper_ingot 3
+await-cmd 15 ^136, 149, 132 has the following block data: 3$ && data get block 136 149 132 Items[0].count
+await-cmd 10 ^136, 150, 132 has the following block data: \[\]$ && data get block 136 150 132 Items
 cmd setblock 131 151 132 minecraft:redstone_block
 cmd save-all flush
 await 15 Saved the game
