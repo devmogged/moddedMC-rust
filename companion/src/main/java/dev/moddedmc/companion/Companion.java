@@ -87,6 +87,7 @@ public final class Companion implements ClientModInitializer {
         CarrierDimensions.register();
         LogicalBlockShapes.register();
         MobPresentation.register();
+        ActorUsePrediction.register();
         BlockEntityPresentation.register();
         MobModels.register();
         dev.moddedmc.companion.rig.DisplayMeshes.register();
