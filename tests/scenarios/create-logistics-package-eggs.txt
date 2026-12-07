@@ -3,6 +3,7 @@
 mods target\mods\create.mmc
 start
 cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
 botstart tester
 wait 3
 cmd gamemode creative tester
@@ -10,6 +11,11 @@ cmd tp tester 3050.5 104 3054.5
 wait 3
 cmd fill 3046 97 3046 3056 110 3060 minecraft:air
 cmd fill 3046 97 3046 3056 99 3060 minecraft:stone
+# Keep the spawned creature on the platform without modifying its entity data.
+cmd fill 3046 100 3046 3056 101 3046 minecraft:barrier
+cmd fill 3046 100 3060 3056 101 3060 minecraft:barrier
+cmd fill 3046 100 3047 3046 101 3059 minecraft:barrier
+cmd fill 3056 100 3047 3056 101 3059 minecraft:barrier
 cmd gamemode survival tester
 cmd clear tester
 cmd tp tester 3050.5 100 3052.5 180 0
@@ -22,7 +28,7 @@ bot input sneak
 wait 0.2
 cmd execute positioned 3050.5 100 3051.5 if entity @e[type=minecraft:pig,distance=..5]
 wait 0.5
-expect Test passed
+expect Test passed\. Count: 1$
 cmd data get entity tester Inventory
 wait 0.5
 expect tester has the following entity data: \[\{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]
@@ -38,7 +44,7 @@ wait 0.5
 expect Test passed
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"|tester has the following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
+expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
 cmd save-all
 wait 1
 stop
@@ -49,7 +55,10 @@ cmd tp tester 3050.5 100 3052.5 180 0
 wait 2
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"|tester has the following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
+expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]$
+cmd execute if entity @e[type=minecraft:pig,x=3047,y=100,z=3047,dx=8,dy=3,dz=12]
+wait 0.5
+expect Test passed\. Count: 1$
 cmd execute positioned 3050.5 100 3051.5 unless entity @e[type=minecraft:zombie,distance=..5]
 wait 0.5
 expect Test passed
