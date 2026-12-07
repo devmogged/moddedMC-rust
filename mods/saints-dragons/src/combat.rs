@@ -367,10 +367,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::exit_invulnerable(mob)
     {
         return false;
@@ -384,10 +381,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
         return false;
     }
     if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans")
-        && !matches!(
-            damage_type,
-            "minecraft:out_of_world" | "minecraft:generic_kill"
-        )
+        && !damage_tag(damage_type, "minecraft:bypasses_invulnerability")
         && crate::combat_volitans::reactive_evade(world, mob, amount)
     {
         return false;
@@ -440,6 +434,9 @@ fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
         Some(
             "saintsdragons:ignivorus"
                 | "saintsdragons:raevyx"
+                | "saintsdragons:atroxiia"
+                | "saintsdragons:stegonaut"
+                | "saintsdragons:volitans"
                 | crate::wild::VARASUCHUS
                 | crate::CINDERVANE
         )
@@ -471,8 +468,9 @@ fn raevyx_rejects_damage_while_dying() {
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
-pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
-    if damage_type == "minecraft:lightning_bolt"
+pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) {
+    if (damage_type == "minecraft:lightning_bolt"
+        || damage_tag(damage_type, "minecraft:is_lightning"))
         && let Some(mobs) = MOBS.get()
         && mobs.kind(mob) == Some("saintsdragons:raevyx")
     {
@@ -482,6 +480,8 @@ pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _am
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
         && mob.flags() & ENTITY_ALIVE != 0
+        && !(kind == "saintsdragons:atroxiia"
+            && crate::stun::hold_threshold(mob, damage_type, amount).is_some())
         && (!current_rider_damage(world, mob)
             || damage_tag(damage_type, "minecraft:bypasses_invulnerability"))
     {
@@ -526,6 +526,10 @@ pub fn damage_accepted(
         species_hit_loot(world, mob, kind, damage_type);
     }
     crate::hunger::hit(world, mob, kind);
+    if is_dragon(kind) && crate::taming::is_tamed(mob) {
+        // DragonEntity.hurt refreshes the owner's codex on every accepted hit.
+        crate::codex::track(world, mob, true);
+    }
 }
 
 /// DragonEntity.hurt explicitly records the living attacker after accepted damage,

@@ -11,10 +11,19 @@ await 30 \[bot\] joined as tester
 cmd tp tester 1025.5 300 1025.5 0 0
 await-cmd 10 following entity data: (?:300(?:\.0+)?|299\.9)d?$ && data get entity tester Pos[1]
 cmd gamemode survival tester
-cmd item replace entity tester hotbar.0 with magistuarmory:iron_pavese[minecraft:damage=7,minecraft:block_state={rotation:"3"},minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+cmd setblock 1025 300 1027 minecraft:short_grass
+cmd setblock 1025 301 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with magistuarmory:iron_pavese
 await 5 Replaced a slot on tester
 bot use 1025 299 1027 up
 await 5 \[bot\] did: use 1025 299 1027 up
+await-cmd 8 Test passed && execute if block 1025 300 1027 minecraft:short_grass
+await-cmd 8 following entity data: "magistuarmory:iron_pavese"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd setblock 1025 301 1027 minecraft:air
+cmd item replace entity tester hotbar.0 with magistuarmory:iron_pavese[minecraft:damage=7,minecraft:block_state={rotation:"3"},minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+await 5 Replaced a slot on tester
+bot use 1025 300 1027 up
+await 5 \[bot\] did: use 1025 300 1027 up
 await-cmd 8 block data: "magistuarmory:iron_pavise"$ && data get block 1025 300 1027 id
 await-cmd 8 Test passed && execute unless block 1025 301 1027 minecraft:air
 cmd clear tester magistuarmory:iron_pavese 0

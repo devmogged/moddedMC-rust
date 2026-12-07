@@ -37,7 +37,7 @@ const MAX_CREATIVE_ENTRIES: usize = 4096;
 const MAX_ASSET: u64 = 8 * 1024 * 1024;
 const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
 const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
-const MAX_ITEM_DEFINITION_NODES: usize = 64;
+const MAX_ITEM_DEFINITION_NODES: usize = 80;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
@@ -295,21 +295,22 @@ fn mesh_number(value: &Value, limit: f64) -> bool {
         .is_some_and(|n| n.is_finite() && n.abs() <= limit)
 }
 
-/// Only the bounded, data-only display-context subset of Java item models is
-/// accepted. Validate the entire tree before resolving any asset references.
-fn item_definition_models(definition: &Value) -> Option<Vec<&str>> {
+/// Validate the bounded item model tree before resolving any asset references.
+/// A mod may use its own companion's payload-free boolean properties.
+fn item_definition_models<'a>(definition: &'a Value, namespace: &str) -> Option<Vec<&'a str>> {
     let object = definition.as_object()?;
     if object.len() != 1 {
         return None;
     }
     let mut nodes = 0;
     let mut models = Vec::new();
-    visit_item_definition(object.get("model")?, 0, &mut nodes, &mut models)?;
+    visit_item_definition(object.get("model")?, namespace, 0, &mut nodes, &mut models)?;
     Some(models)
 }
 
 fn visit_item_definition<'a>(
     node: &'a Value,
+    namespace: &str,
     depth: usize,
     nodes: &mut usize,
     models: &mut Vec<&'a str>,
@@ -368,51 +369,83 @@ fn visit_item_definition<'a>(
         "minecraft:condition" => {
             match object.get("property")?.as_str()? {
                 "minecraft:using_item" if object.len() == 4 => (),
+                "minecraft:has_component"
+                    if object.len() == 5
+                        && object.get("component")?.as_str()? == "minecraft:lodestone_tracker" => {}
                 "minecraft:custom_model_data"
                     if object.len() == 5 && object.get("index")?.as_u64()? < 64 => {}
+                property
+                    if object.len() == 4
+                        && namespace != "minecraft"
+                        && property.len() <= 256
+                        && valid_model(property)
+                        && property
+                            .split_once(':')
+                            .is_some_and(|(owner, _)| owner == namespace) => {}
                 _ => return None,
             }
-            visit_item_definition(object.get("on_true")?, depth + 1, nodes, models)?;
-            visit_item_definition(object.get("on_false")?, depth + 1, nodes, models)?;
+            visit_item_definition(object.get("on_true")?, namespace, depth + 1, nodes, models)?;
+            visit_item_definition(object.get("on_false")?, namespace, depth + 1, nodes, models)?;
         }
         "minecraft:range_dispatch" => {
-            if object.len() != 5
-                || !matches!(
-                    object.get("property")?.as_str()?,
-                    "minecraft:use_duration"
-                        | "minecraft:crossbow/pull"
-                        | "moddedmc:configured_draw"
-                )
-                || !object.get("scale")?.as_f64()?.is_sign_positive()
-            {
-                return None;
-            }
-            let entries = object.get("entries")?.as_array()?;
-            if entries.is_empty() || entries.len() > 10 {
-                return None;
-            }
-            let mut previous = f64::NEG_INFINITY;
-            for entry in entries {
-                let entry = entry.as_object()?;
-                let threshold = entry.get("threshold")?.as_f64()?;
-                if entry.len() != 2 || threshold <= previous {
-                    return None;
-                }
-                previous = threshold;
-                visit_item_definition(entry.get("model")?, depth + 1, nodes, models)?;
-            }
-            visit_item_definition(object.get("fallback")?, depth + 1, nodes, models)?;
+            visit_item_definition_range(object, namespace, depth + 1, nodes, models)?;
         }
         "minecraft:select" if object.len() == 4 => {
-            visit_item_definition_select(object, depth + 1, nodes, models)?;
+            visit_item_definition_select(object, namespace, depth + 1, nodes, models)?;
         }
         _ => return None,
     }
     Some(())
 }
 
+fn visit_item_definition_range<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    namespace: &str,
+    depth: usize,
+    nodes: &mut usize,
+    models: &mut Vec<&'a str>,
+) -> Option<()> {
+    let property = object.get("property")?.as_str()?;
+    let scale = object.get("scale")?.as_f64()?;
+    let compass = property == "minecraft:compass";
+    if object.len() != 5
+        || if compass {
+            scale != 32.0 || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
+        } else {
+            !scale.is_sign_positive()
+                || !matches!(
+                    property,
+                    "minecraft:use_duration"
+                        | "minecraft:crossbow/pull"
+                        | "moddedmc:configured_draw"
+                )
+        }
+    {
+        return None;
+    }
+    let entries = object.get("entries")?.as_array()?;
+    if entries.is_empty() || entries.len() > if compass { 33 } else { 10 } {
+        return None;
+    }
+    let mut previous = f64::NEG_INFINITY;
+    for entry in entries {
+        let entry = entry.as_object()?;
+        let threshold = entry.get("threshold")?.as_f64()?;
+        if entry.len() != 2 || threshold <= previous {
+            return None;
+        }
+        previous = threshold;
+        visit_item_definition(entry.get("model")?, namespace, depth, nodes, models)?;
+    }
+    if !compass {
+        visit_item_definition(object.get("fallback")?, namespace, depth, nodes, models)?;
+    }
+    Some(())
+}
+
 fn visit_item_definition_select<'a>(
     object: &'a serde_json::Map<String, Value>,
+    namespace: &str,
     depth: usize,
     nodes: &mut usize,
     models: &mut Vec<&'a str>,
@@ -461,9 +494,9 @@ fn visit_item_definition_select<'a>(
                 return None;
             }
         }
-        visit_item_definition(case.get("model")?, depth, nodes, models)?;
+        visit_item_definition(case.get("model")?, namespace, depth, nodes, models)?;
     }
-    visit_item_definition(object.get("fallback")?, depth, nodes, models)?;
+    visit_item_definition(object.get("fallback")?, namespace, depth, nodes, models)?;
     Some(())
 }
 
@@ -2676,7 +2709,7 @@ impl Pack {
             tracing::warn!("moddedmc: invalid item definition {descriptor}");
             return Ok(false);
         };
-        let Some(models) = item_definition_models(&definition) else {
+        let Some(models) = item_definition_models(&definition, namespace) else {
             tracing::warn!("moddedmc: unsupported item definition {descriptor}");
             return Ok(false);
         };
@@ -3858,6 +3891,15 @@ fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
     assert_eq!(model["on_false"]["target"], "spawn");
     assert_eq!(model["on_true"]["target"], "lodestone");
     assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
+    assert_eq!(
+        item_definition_models(&definition, "minecraft")
+            .as_ref()
+            .map(Vec::len),
+        Some(66)
+    );
+    let mut invalid = definition.clone();
+    invalid["model"]["on_true"]["target"] = json!("unsupported");
+    assert!(item_definition_models(&invalid, "minecraft").is_none());
 }
 
 pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
@@ -4056,12 +4098,15 @@ mod item_definition_tests {
         let gui = leaf("fixture:item/icon");
         let node = select(&json!("head"), &head, &gui);
         assert_eq!(
-            item_definition_models(&json!({"model":node})),
+            item_definition_models(&json!({"model":node}), "fixture"),
             Some(vec!["fixture:block/head", "fixture:item/icon"])
         );
         assert!(
-            item_definition_models(&json!({"model":select(&json!(["head","fixed"]),&head,&gui)}))
-                .is_some()
+            item_definition_models(
+                &json!({"model":select(&json!(["head","fixed"]),&head,&gui)}),
+                "fixture"
+            )
+            .is_some()
         );
         for when in [
             json!("unknown"),
@@ -4069,23 +4114,44 @@ mod item_definition_tests {
             json!([]),
             json!(3),
         ] {
-            assert!(item_definition_models(&json!({"model":select(&when,&head,&gui)})).is_none());
+            assert!(
+                item_definition_models(&json!({"model":select(&when,&head,&gui)}), "fixture")
+                    .is_none()
+            );
         }
         let mut invalid = node.clone();
         invalid["property"] = json!("minecraft:custom_model_data");
-        assert!(item_definition_models(&json!({"model":invalid})).is_none());
-        assert!(item_definition_models(&json!({"model":leaf("fixture:../escape")})).is_none());
+        assert!(item_definition_models(&json!({"model":invalid}), "fixture").is_none());
+        assert!(
+            item_definition_models(&json!({"model":leaf("fixture:../escape")}), "fixture")
+                .is_none()
+        );
         let mut deep = gui.clone();
         for _ in 0..9 {
             deep = select(&json!("head"), &head, &deep);
         }
-        assert!(item_definition_models(&json!({"model":deep})).is_none());
+        assert!(item_definition_models(&json!({"model":deep}), "fixture").is_none());
         let mut wide = gui;
         for _ in 0..6 {
             wide = select(&json!("head"), &wide, &wide);
         }
-        assert!(item_definition_models(&json!({"model":wide})).is_none());
-        assert!(item_definition_models(&json!({"model":node,"extra":true})).is_none());
+        assert!(item_definition_models(&json!({"model":wide}), "fixture").is_none());
+        assert!(item_definition_models(&json!({"model":node,"extra":true}), "fixture").is_none());
+    }
+
+    #[test]
+    fn own_namespace_boolean_condition_resolves_both_models() {
+        let mut definition = json!({"model": {
+            "type": "minecraft:condition", "property": "fixture:loaded",
+            "on_true": leaf("fixture:item/loaded"), "on_false": leaf("fixture:item/empty")
+        }});
+        assert_eq!(
+            item_definition_models(&definition, "fixture"),
+            Some(vec!["fixture:item/loaded", "fixture:item/empty"])
+        );
+        assert!(item_definition_models(&definition, "other").is_none());
+        definition["model"]["index"] = json!(0);
+        assert!(item_definition_models(&definition, "fixture").is_none());
     }
 
     #[test]
@@ -4096,12 +4162,12 @@ mod item_definition_tests {
             "model": {"type": "moddedmc:layered_shield", "definition": {}}
         }});
         assert_eq!(
-            super::item_definition_models(&definition),
+            super::item_definition_models(&definition, "example"),
             Some(vec!["example:item/shield_blocking"])
         );
         let mut invalid = definition;
         invalid["model"]["model"]["type"] = json!("example:external_renderer");
-        assert!(super::item_definition_models(&invalid).is_none());
+        assert!(super::item_definition_models(&invalid, "example").is_none());
     }
 
     #[test]
@@ -4113,7 +4179,10 @@ mod item_definition_tests {
         let gui = format!("{namespace}:item/icon");
         let parent = format!("{namespace}:block/parent");
         let texture = format!("{namespace}:block/head");
-        let definition = json!({"model":select(&json!("head"),&leaf(&head),&leaf(&gui))});
+        let definition = json!({"model":select(&json!("head"),&leaf(&head),&json!({
+            "type": "minecraft:condition", "property": format!("{namespace}:loaded"),
+            "on_true": leaf(&gui), "on_false": leaf("minecraft:item/paper")
+        }))});
         let descriptors = format!("{prefix}/moddedmc/item_definitions");
         for (path, bytes) in [
             (format!("{descriptors}/hat.json"), serde_json::to_vec(&definition)?),

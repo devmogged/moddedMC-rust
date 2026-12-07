@@ -218,6 +218,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   mount UUID (record v25) survives mounting, movement orders and reload.
   `/recruits remount` and its group variant reuse the remembered UUID with the
   same ownership, range and mount whitelist checks as explicit mounting.
+  As in AbstractRecruitEntity.canMountEntity, native abstract horses are
+  eligible even outside the whitelist, as are an owner's siege machines for
+  siege engineers and supported ships for captains. Other ship crew still
+  require a whitelisted vessel with a staffed helm. Cavalry classification
+  uses the native horse predicate rather than the spelling of an entity ID.
   Dismounting an actual rider keeps its UUID; cancelling a pending mount while
   unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
   2106–2115). Ownership changes clear the old mount selection.
@@ -230,9 +235,23 @@ cost is 64 and its initial equipment follows the shieldman table.
   cooldowns suppress automatic boarding. Collision-triggered jump requests use
   the native mob jump controller during protection. Custom vehicles use their
   native admitted seat and movement rules rather than a Java addon controller.
+  A protected rider entering a non-boat vehicle does not count as disembarking
+  on land and therefore does not cause automatic boat dismounting.
+  If a guard observes the protected entity dead while it is loaded, it clears
+  the protection order, holds its current position and notifies the owner.
+  Missing targets remain eligible for protection after reload or reconnect;
+  army companions still use roster reconciliation to release their assignment.
+  `tests/scenarios/recruits-protect-death-and-equine.txt` passed on the rebuilt
+  package: a recruit mounts a native skeleton horse outside the default
+  whitelist, then observes the death of a new protection target and reports
+  it to the owner even during the deliberate-dismount cooldown.
   The live protect-boat scenario verifies boarding the free seat in an occupied
   vanilla boat, automatic disembarking and reboarding, and resumed boarding
   after a server restart.
+  `tests/scenarios/recruits-protect-boat-transfer.txt` also passed against the
+  rebuilt round-five package: transfer from oak to birch boats, skip the
+  unlisted chest boat, deliberate dismount, automatic reboarding after 240
+  sprinted ticks, and automatic disembark when the protected rider leaves.
   `formation-hold` and `formation-hold-tight` persist each unit's post and
   prevent melee pursuit beyond weapon reach. The same setting survives a
   queued order for an unloaded group member. Normal movement orders clear it.
@@ -440,8 +459,9 @@ The focused bed and arrow scenarios passed on the server built from
   armor, truncated twice movement speed, four for the weapon, ten for an
   offhand shield and twice the new level
   (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
-  saved equipment and class/level speed; native custom modifiers and costs
-  beyond the existing 1,453 record bound are not reproduced. Dismissal of
+  saved equipment and class/level speed; native custom modifiers are not
+  reproduced. Earned costs can exceed 1,453 and saturate at the saved u16
+  record's limit. Dismissal of
   standalone recruits now retains the entity, equipment and experience,
   clears ownership, group and active movement, and recalculates the hire
   price using the same saved-state formula. They can be hired again after
@@ -495,8 +515,9 @@ The focused bed and arrow scenarios passed on the server built from
   then journals source retirement and defender or noble publication together.
   Player-created golems keep their native behavior. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
-  Native custom professions, POI/home/meeting memories, and exact entity-tick
-  coverage need host hooks. The pinned
+  Noble conversion inherits native home and meeting-point memories when
+  present; the native replacement transaction releases the old villager's
+  POIs. Custom professions and exact entity-tick coverage remain open. The pinned
   upstream tree contains no recruitment camp structures, loot or generation
   implementation to port; do not invent camp assets. The existing manual
   worksite and noble-trade paths remain available.
@@ -780,8 +801,14 @@ The focused bed and arrow scenarios passed on the server built from
   saved but `/recruits status` returned zero and no recruit was found.
   The current engine dispatches `save-all flush` to
   `save_all_with_flush(true)` and waits for its result before reporting
-  success. The original immediate-crash scenario is still needed on this
-  branch's build to confirm the recruit and payment both survive.
+  success. Round five's live run of `recruits-recruit-crash-checkpoint.txt`
+  confirmed the recruit, payment and armor survive an immediate crash after
+  the save acknowledgement. Injected crashes before and after the equipment
+  transfer commit preserved the expected ownership of both stacks, including
+  the returned iron chestplate's damage component. The final dismissal still
+  fails: the interaction reports `Cannot dismiss safely at this location`,
+  the recruit remains owned and the original villager is not restored. The
+  dismissal assertions remain in the fixture; the full scenario is not passing.
 
 ### Shield and typed ammunition parity
 
@@ -1047,11 +1074,11 @@ Small Ships pass joint startup.
 
 ## This branch's gameplay checks
 
-1. Use the unloaded-group scenario to split two saved members while both
-   chunks are unloaded. Queue a formation for the original group and a
-   dismissal for the new group, restart, and
-   check that the original group still has one member and no reserve member
-   is owned.
+1. Passed: `tests/scenarios/recruits-unloaded-groups.txt` explicitly restarts
+   far from the original units and verifies their chunks are not loaded before
+   splitting the saved roster. It queues a formation for one group and a
+   dismissal for the other, restarts again, then confirms exactly one owned
+   recruit remains in the original group and none in the reserve.
 2. Run `tests/client/recruits-native-screens.txt` with the Recruits package in
    the subject mods directory. It checks the worksite and faction dialog
    titles and captures the actual screens. Open an unhired recruit with an

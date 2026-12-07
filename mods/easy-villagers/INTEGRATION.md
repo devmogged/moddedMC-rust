@@ -66,6 +66,25 @@ The six verification items above remain open, including the sound-volume
 catalog host regression, exact-package survival and crash runs, graphical
 inspection, and the rebindable merchant key and sound-volume behavior.
 
+### Round 5 continuation (2026-12-07)
+
+The merged `c0799572c` tree (Pumpkin `1cb57e79f`) built the
+original-screen-art package through the shared build-slot wrapper.
+The package SHA-256 is
+`3a29bfb41badb964e8b78a157a69687c75cc13b006f5b8fcdaa6b1df72166466`.
+It contains the ABI 1 manifest, Windows library, seven recipes, the
+sound-volume catalog and six GUI textures. Each of the six textures
+matches the pinned 1.1.49+26.3 release JAR byte for byte.
+
+The merchant scenario now also rebinds the cycle action to J. It checks
+that C leaves a fresh novice's deliberately non-native offer unchanged,
+then presses J through the active merchant screen and checks the released
+resident's original UUID, regenerated offers and unchanged player
+inventory. The 26.3 client testkit's `compileJava` passed with this
+change. The integrated server and client runs are still pending:
+the concurrent host validation occupied this worktree's Cargo target,
+and the runtime binaries were not available.
+
 ### Built packages and local checks
 
 Source `165ee6436`, Pumpkin `1ecc24f85`, Easy Villagers release

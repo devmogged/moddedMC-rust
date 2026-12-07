@@ -895,8 +895,11 @@ The Lootr and SDK tests and the companion suite passed.
   requirement). Eight focused host tests passed. Exact matching compares
   effective stack components, unordered enchantment maps, and nested
   charged projectiles. Unknown and unsupported values fail closed.
-  Pumpkin's current map-decoration component codec discards the payload;
-  exact map-decoration locks therefore deny rather than claim a match.
+  The round-five Pumpkin change preserves map-decoration entries in saved item
+  stacks and normalizes registry identifiers and numeric fields. Its focused
+  NBT round-trip test passed. The host now accepts the component in exact
+  locks; the regression compares normalized entries, a changed coordinate,
+  an invalid registry ID and an empty map. Host integration remains to be run.
   Complete Java registry/codec equivalence for unsupported components
   and dynamic holders is not established.
 - The 99 Lootr unit tests passed with the original-assets feature, and the
@@ -941,8 +944,11 @@ worktree; the migration fixture is explicitly synthetic. The host's
 global saved-data limits still constrain large-world persistence.
 The release JAR lacks the trophy model's two referenced textures.
 Native minecart and item-frame claim behavior is tested, but the original
-entity-specific claim renderers and inventory-wide vanilla-texture setting
-are not verified as release-identical. The decay-specific toast has not
+entity-specific claim renderers are not verified as release-identical. The
+round-five companion projects the eight release-configurable item models
+onto vanilla models when `vanilla_textures` is enabled, without changing
+inventory components; its focused Java regression passed. Graphical
+verification remains outstanding. The decay-specific toast has not
 been captured separately.
 
 #### Authorized release-art packaging

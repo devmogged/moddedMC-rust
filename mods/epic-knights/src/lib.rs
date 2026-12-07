@@ -277,51 +277,63 @@ fn weapon_components(
     components
 }
 
+fn equipment_lore_line(value: impl Into<String>, color: &str) -> Value {
+    map([
+        ("text", text(value)),
+        ("color", text(color)),
+        ("italic", Value::Byte(0)),
+    ])
+}
+
 fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut lines = Vec::new();
-    // Combat properties that still need host support are explicitly informational.
     // MedievalWeaponItem.java:129-152 (10.18): silver is green; the
     // remaining traits are blue and special abilities precede piercing.
     let mut line = |value: String, color: &str| {
-        lines.push(map([("text", text(value)), ("color", text(color))]));
+        lines.push(equipment_lore_line(value, color));
     };
     // LanceItem.java:239-247 (10.18): lance instructions precede melee traits.
     if profile.id == "chivalrylance" {
         line("Used only when riding".into(), "blue");
-        line("Direct charge strikes may dismount targets".into(), "blue");
-        line("Charge damage scales with mass and speed".into(), "blue");
+        line(
+            "Left-click before hitting to dismount target".into(),
+            "blue",
+        );
+        line("Damage is based on mass and speed".into(), "blue");
     }
     if tier.id == "silver" {
         line(
-            format!("Release undead bonus: {}", profile.silver_damage(tier)),
+            format!("+{} damage against undead", profile.silver_damage(tier)),
             "green",
         );
     }
     if profile.flamebladed {
-        line("Release laceration".into(), "blue");
+        line("Reduces enemy's maximum health".into(), "blue");
     }
     if profile.halberd {
-        line("Release mounted-target dismount".into(), "blue");
+        line(
+            "Has a chance to push the enemy off the horse".into(),
+            "blue",
+        );
     }
     if profile.armor_piercing > 0 {
         line(
-            format!("Release armor piercing: {}%", profile.armor_piercing),
+            format!("{}% armor piercing", profile.armor_piercing),
             "blue",
         );
     }
     if profile.reach > 0.0 {
-        line(format!("Bonus attack reach: {}", profile.reach), "blue");
+        line(format!("+{} reach distance", profile.reach), "blue");
     }
-    if profile.two_handed > 0 {
-        line(format!("Two-handed level {}", profile.two_handed), "blue");
+    if profile.two_handed == 1 {
+        line("Two-Handed I".into(), "blue");
+    } else if profile.two_handed == 2 {
+        line("Two-Handed II".into(), "blue");
     }
     if profile.can_block {
-        line(
-            format!("Release block limit: {}", profile.block_limit),
-            "blue",
-        );
+        line(format!("{} max damage block", profile.block_limit), "blue");
     }
-    line(format!("Weight: {} kg", profile.weight), "blue");
+    line(format!("{}kg weight", profile.weight), "blue");
     Value::List(lines)
 }
 
@@ -331,7 +343,7 @@ const RANGED_WEAPONS: &[(&str, &str, i32, i32, f32)] = &[
     ("heavy_crossbow", "crossbow", 500, 50, 4.3),
 ];
 
-fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<String, Value> {
+fn ranged_components(durability: i32, pull_ticks: i32) -> HashMap<String, Value> {
     HashMap::from([
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
@@ -344,16 +356,6 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
         (
             "minecraft:enchantable".into(),
             map([("value", Value::Int(1))]),
-        ),
-        (
-            "minecraft:lore".into(),
-            Value::List(vec![
-                map([(
-                    "text",
-                    text(format!("Release draw time: {pull_ticks} ticks")),
-                )]),
-                map([("text", text(format!("Release projectile speed: {speed}")))]),
-            ]),
         ),
     ])
 }
@@ -436,22 +438,21 @@ fn blocking_component() -> Value {
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
     // MedievalShieldItem.java:93-96 (10.18): block limit, weight, then warning.
-    let blue = |line: String| {
-        map([
-            ("text", text(line)),
-            ("color", text("blue")),
-            ("italic", Value::Byte(0)),
-        ])
-    };
+    let blue = |line: String| equipment_lore_line(line, "blue");
     let mut lines = vec![
         blue(format!(
-            "Release block limit: {}",
+            "{} max damage block",
             profile.max_block_damage(tier)
         )),
-        blue(format!("Weight: {} kg", profile.weight(tier))),
+        blue(format!("{}kg weight", profile.weight(tier))),
     ];
     if profile.weight(tier) >= 10.0 {
-        lines.push(penalty_lore_line("Reduces movement speed while held"));
+        lines.push(penalty_lore_line("Slow movement speed"));
+    }
+    if profile.id == "pavese" {
+        lines.push(blue(
+            "Press Shift+Right-click to place on the ground".into(),
+        ));
     }
     Value::List(lines)
 }
@@ -545,16 +546,12 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
 
 const PENALTY_KEY: &str = "magistuarmory:two_handed_penalty";
 const PENALTY_LORE: [&str; 2] = [
-    "Reduced attack speed and/or damage",
-    "Two-handed weapon used with one hand",
+    "Attack speed or/and damage reduced due to ",
+    "single-handed use of two-handed weapon",
 ];
 
 fn penalty_lore_line(line: &str) -> Value {
-    map([
-        ("text", text(line)),
-        ("color", text("red")),
-        ("italic", Value::Byte(0)),
-    ])
+    equipment_lore_line(line, "red")
 }
 
 // Keep other lore intact. The persisted warning is recognized by its full
@@ -568,7 +565,12 @@ fn sync_penalty_lore(components: &mut HashMap<String, Value>, active: bool) {
         _ => return,
     };
     let old_len = lines.len();
-    lines.retain(|line| !warnings.contains(line));
+    let old_warnings = [
+        "Reduced attack speed and/or damage",
+        "Two-handed weapon used with one hand",
+    ]
+    .map(penalty_lore_line);
+    lines.retain(|line| !warnings.contains(line) && !old_warnings.contains(line));
     if active {
         if lines.len() > 254 {
             return;
@@ -1005,6 +1007,7 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        moddedmc_api::stacks::require()?;
         moddedmc_api::resources::require()?.require_pack_item_filter()?;
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
@@ -1187,7 +1190,7 @@ impl Mod for EpicKnights {
                 path,
                 &label(path),
                 carrier,
-                ranged_components(durability, pull_ticks, speed),
+                ranged_components(durability, pull_ticks),
             )?;
             items.ranged_profile(reg, &format!("magistuarmory:{path}"), pull_ticks, speed)?;
         }
@@ -1212,7 +1215,7 @@ mod tests {
 
     #[test]
     fn ranged_defaults_publish_configured_draw_ticks() {
-        let components = ranged_components(500, 65, 4.3);
+        let components = ranged_components(500, 65);
         let Value::Compound(data) = &components["minecraft:custom_data"] else {
             panic!("missing draw profile");
         };
@@ -1603,20 +1606,30 @@ mod tests {
             let (shield, tier) = shield_profile(&format!("magistuarmory:{id}")).unwrap();
             let mut expected = vec![
                 map([
-                    ("text", text(format!("Release block limit: {limit}"))),
+                    ("text", text(format!("{limit} max damage block"))),
                     ("color", text("blue")),
                     ("italic", Value::Byte(0)),
                 ]),
                 map([
-                    ("text", text(format!("Weight: {weight} kg"))),
+                    ("text", text(format!("{weight}kg weight"))),
                     ("color", text("blue")),
                     ("italic", Value::Byte(0)),
                 ]),
             ];
             if heavy {
                 expected.push(map([
-                    ("text", text("Reduces movement speed while held")),
+                    ("text", text("Slow movement speed")),
                     ("color", text("red")),
+                    ("italic", Value::Byte(0)),
+                ]));
+            }
+            if id.ends_with("_pavese") {
+                expected.push(map([
+                    (
+                        "text",
+                        text("Press Shift+Right-click to place on the ground"),
+                    ),
+                    ("color", text("blue")),
                     ("italic", Value::Byte(0)),
                 ]));
             }

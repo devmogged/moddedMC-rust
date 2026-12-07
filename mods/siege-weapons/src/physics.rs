@@ -940,6 +940,36 @@ impl PendingIgnition {
     }
 }
 
+/// The release's constructor for a summoned arrow does not apply the
+/// ballista's launch enchantments or infer pickup from its owner UUID.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+struct BoltProfile {
+    critical: bool,
+    piercing: u8,
+    pickup: u8,
+    punch: bool,
+}
+
+impl BoltProfile {
+    fn launched() -> Self {
+        Self {
+            critical: true,
+            piercing: 1,
+            pickup: 1,
+            punch: true,
+        }
+    }
+
+    fn factory() -> Self {
+        Self {
+            critical: false,
+            piercing: 0,
+            pickup: 0,
+            punch: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Projectile {
     pub version: u32,
@@ -978,6 +1008,8 @@ pub struct Projectile {
     pub recovered: bool,
     #[serde(default)]
     bolt_spent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bolt_profile: Option<BoltProfile>,
     #[serde(default)]
     pub drop_pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1025,6 +1057,18 @@ impl Projectile {
         } else {
             config.blast(shot.ammunition)
         };
+        let bolt_profile = (shot.ammunition == Ammunition::BallistaBolt).then(|| {
+            if ownerless {
+                BoltProfile::factory()
+            } else {
+                BoltProfile::launched()
+            }
+        });
+        let damage = if ownerless && bolt_profile.is_some() {
+            2.0
+        } else {
+            config.damage(shot.ammunition)
+        };
         let projectile = Self {
             version: STATE_VERSION,
             ammunition: shot.ammunition,
@@ -1037,10 +1081,10 @@ impl Projectile {
             position: shot.origin,
             velocity: shot.velocity,
             age: 0,
-            damage: config.damage(shot.ammunition),
+            damage,
             blast_power: blast,
             fire_radius: config.fire_radius(shot.ammunition),
-            configured_damage: Some(config.damage(shot.ammunition)),
+            configured_damage: Some(damage),
             configured_blast: Some(blast),
             configured_fire_radius: Some(config.fire_radius(shot.ammunition)),
             hit_count: 0,
@@ -1048,6 +1092,7 @@ impl Projectile {
             embedded: None,
             recovered: false,
             bolt_spent: false,
+            bolt_profile,
             drop_pending: false,
             ignition: None,
             pending_blast: None,
@@ -1055,12 +1100,36 @@ impl Projectile {
         projectile.validate().then_some(projectile)
     }
 
-    pub fn set_summoned_arrow_damage(&mut self, damage: Option<f64>) {
+    pub fn set_summoned_arrow(
+        &mut self,
+        damage: Option<f64>,
+        critical: bool,
+        piercing: u8,
+        pickup: u8,
+    ) {
         if let Some(damage) = damage {
             let damage = damage as f32;
             self.damage = damage;
             self.configured_damage = Some(damage);
         }
+        self.bolt_profile = Some(BoltProfile {
+            critical,
+            piercing,
+            pickup,
+            punch: false,
+        });
+    }
+
+    fn bolt_profile(&self) -> BoltProfile {
+        // Preserve the launch behavior of saves written before profiles were
+        // serialized. New summoned bolts never infer attributes from ownership.
+        self.bolt_profile.unwrap_or_else(|| {
+            if self.owner == [0; 16] {
+                BoltProfile::factory()
+            } else {
+                BoltProfile::launched()
+            }
+        })
     }
 
     /// Catapult projectile classes do not serialize their custom damage
@@ -1131,8 +1200,23 @@ impl Projectile {
                 }
             && self.fire_radius == base_fire
             && (self.ammunition != Ammunition::BallistaBolt || self.age <= BOLT_MAX_AGE)
-            && self.hit_count <= 64
-            && self.hit_entities.len() <= 64
+            && self.hit_count
+                <= if self.ammunition == Ammunition::BallistaBolt {
+                    self.entity_hit_limit()
+                } else {
+                    64
+                }
+            && self.hit_entities.len()
+                <= if self.ammunition == Ammunition::BallistaBolt {
+                    128
+                } else {
+                    64
+                }
+            && self.bolt_profile.is_none_or(|profile| {
+                self.ammunition == Ammunition::BallistaBolt
+                    && profile.piercing <= 127
+                    && profile.pickup <= 2
+            })
             && (!self.recovered || self.embedded.is_some())
             && (!self.bolt_spent || self.ammunition == Ammunition::BallistaBolt)
             && (!self.drop_pending
@@ -1161,8 +1245,7 @@ impl Projectile {
                         .iter()
                         .all(|axis| axis.abs() <= 30_000_000.0)
             })
-            && (self.ammunition != Ammunition::BallistaBolt
-                || (self.damage == base_damage && self.hit_count <= 2))
+            && (self.ammunition != Ammunition::BallistaBolt || self.damage == base_damage)
             && self.embedded.as_ref().is_none_or(|bolt| {
                 self.ammunition == Ammunition::BallistaBolt
                     && bolt.ticks <= 1200
@@ -1309,7 +1392,7 @@ impl Projectile {
         let base = (speed * f64::from(self.damage))
             .ceil()
             .clamp(0.0, f64::from(i32::MAX)) as i32;
-        if !self.bolt_pierces() {
+        if self.bolt_spent || !self.bolt_profile().critical {
             return base as f32;
         }
         let bonus = rand::random_range(0..base / 2 + 2);
@@ -1317,16 +1400,30 @@ impl Projectile {
     }
 
     pub fn allows_pickup(&self) -> bool {
-        self.ammunition == Ammunition::BallistaBolt && self.owner != [0; 16]
+        self.ammunition == Ammunition::BallistaBolt && self.bolt_profile().pickup == 1
+    }
+
+    pub fn creative_pickup(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && self.bolt_profile().pickup == 2
+    }
+
+    pub fn bolt_has_punch(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && self.bolt_profile().punch
     }
 
     pub fn bolt_pierces(&self) -> bool {
-        self.ammunition == Ammunition::BallistaBolt && !self.bolt_spent && self.owner != [0; 16]
+        self.ammunition == Ammunition::BallistaBolt
+            && !self.bolt_spent
+            && self.bolt_profile().piercing > 0
     }
 
     pub fn entity_hit_limit(&self) -> u8 {
         if self.ammunition == Ammunition::BallistaBolt {
-            if self.bolt_pierces() { 2 } else { 1 }
+            if self.bolt_pierces() {
+                self.bolt_profile().piercing.saturating_add(1)
+            } else {
+                1
+            }
         } else {
             64
         }
@@ -1359,7 +1456,13 @@ impl Projectile {
     }
 
     pub fn mark_hit(&mut self, uuid: [u8; 16]) -> bool {
-        if uuid == [0; 16] || self.hit_entities.len() >= 64 || self.hit_entities.contains(&uuid) {
+        let limit = if self.ammunition == Ammunition::BallistaBolt {
+            128
+        } else {
+            64
+        };
+        if uuid == [0; 16] || self.hit_entities.len() >= limit || self.hit_entities.contains(&uuid)
+        {
             return false;
         }
         self.hit_entities.push(uuid);
@@ -1506,6 +1609,46 @@ mod tests {
     use super::*;
 
     const OWNER: [u8; 16] = [7; 16];
+
+    #[test]
+    fn summon_bolt_attributes_are_independent_of_owner_and_survive_reload() {
+        let mut bolt =
+            Projectile::new_ownerless(Ammunition::BallistaBolt, [0.0; 3], Config::default())
+                .unwrap();
+        bolt.owner = OWNER;
+        assert_eq!(bolt.impact_damage(3.0), 6.0);
+        assert!(!bolt.bolt_pierces());
+        assert!(!bolt.allows_pickup());
+        assert!(!bolt.bolt_has_punch());
+        bolt.set_summoned_arrow(Some(4.0), false, 3, 1);
+        for i in 1..=4 {
+            assert!(bolt.record_entity_contact([i; 16], Some(true)));
+        }
+        let mut bolt = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert_eq!(bolt.entity_hit_limit(), 4);
+        assert_eq!(bolt.hit_count, 4);
+        assert_eq!(bolt.impact_damage(2.0), 8.0);
+        assert!(bolt.allows_pickup());
+        bolt.embed([2, 0, 0], [2.0, 0.5, 0.5], [1.0, 0.0, 0.0]);
+        assert_eq!(bolt.entity_hit_limit(), 1);
+        assert_eq!(bolt.hit_count, 0);
+        assert!(bolt.allows_pickup());
+    }
+
+    #[test]
+    fn summoned_critical_bolt_can_be_nonpiercing_and_creative_pickup_only() {
+        let mut bolt =
+            Projectile::new_ownerless(Ammunition::BallistaBolt, [0.0; 3], Config::default())
+                .unwrap();
+        bolt.set_summoned_arrow(Some(4.0), true, 0, 2);
+        let bolt = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert!(bolt.creative_pickup());
+        assert!(!bolt.allows_pickup());
+        assert!(!bolt.bolt_pierces());
+        assert!(bolt.bolt_profile().critical);
+        assert!((8.0..=13.0).contains(&bolt.impact_damage(2.0)));
+        assert!(!bolt.bolt_has_punch());
+    }
 
     #[test]
     fn ballista_critical_damage_scales_with_impact_speed() {

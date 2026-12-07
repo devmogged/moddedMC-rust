@@ -140,17 +140,14 @@ pub(crate) fn mount_position(
     entities
         .with_entity(world, id, |mount| {
             let allowed = if let Some(machine) = crate::siege::machine(mount) {
-                class == Class::SiegeEngineer
-                    && machine.owner == owner
-                    && eligible_mount(match machine.kind {
-                        moddedmc_api::services::siege_operator::CATAPULT => "siegeweapons:catapult",
-                        _ => "siegeweapons:ballista",
-                    })
+                class == Class::SiegeEngineer && machine.owner == owner
             } else if let Some(ship) = crate::captain::vessel(mount) {
-                ship.mount_id().is_some_and(eligible_mount)
-                    && (class == Class::Captain || mount.seat_occupant(0).is_some())
+                ship.mount_id().is_some_and(|kind| {
+                    class == Class::Captain
+                        || (eligible_mount(kind) && mount.seat_occupant(0).is_some())
+                })
             } else {
-                eligible_mount(mount.type_id())
+                (mount.is_equine() || eligible_mount(mount.type_id()))
                     && mobs.pet_owner(mount).is_none_or(|uuid| uuid == owner)
             };
             if mount.flags() & ENTITY_ALIVE == 0 || !allowed {

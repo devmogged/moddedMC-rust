@@ -61,8 +61,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Multipart sweeps now clamp to native movement shape faces using the carrier's
   collision context. Translation slides along the larger axis first, and a
   hull already embedded in an obstacle can turn and move out. Turn and drive
-  reuse the same terrain query. The separate native carrier box then resolves
-  vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
+  reuse the same terrain query.
+  Ice and lily-pad breakthrough visits each released hull box, expanded one
+  block horizontally, with its actual vertical extent and deduplicated cells.
+  Custom hulls are scanned in bounded loaded-state batches.
+  The separate native carrier box then resolves vertical movement before
+  horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
   Rain exposure at the carrier clears the remaining fire timer through the
   native biome and shelter checks. A locked or towed hull receives passive
@@ -189,6 +193,17 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   normal shot speed. Players use the native 40-tick spin pose. Configured NPC
   helmsmen can aim with their look and fire via a submitted jump bit, paying
   from the hold.
+  Ground cannon destruction now persists removal intent, releases riders
+  safely, and journals the exact single-slot inventory to the durable drop
+  archive with actor removal. Creative crouch discard suppresses drops unless
+  the hit was lethal, as in the release. The driver uses native floor-search
+  dismounts, and automatic barrel loading respects native push/team exclusions.
+  The carriage applies its released 0.04 gravity each tick and attempts a
+  collision-checked one-block step when grounded. Barrel entry uses the
+  native pushable predicate, including eligible nonliving entities, and
+  excludes minecarts. The mounted ammo picker uses live hold and player
+  counts, shows only available rounds (or a red zero), and leases the display
+  to the current driver or gunner. An empty picker does not capture scrolling.
   Shells dispatch native block impacts and projectile-land game events. The
   Ground cannon operators can take the empty barrel seat with the released F
   action, and a double aim press starts the 6-degree-per-tick return toward
@@ -214,6 +229,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Paid repairs and shield returns are implemented above. Native multipart
   regions are published and ordinary attacks with a struck region route
   mast damage to canvas. Controlled cannon sweeps retain their exact region.
+  Native projectile hit cues consult the merged damage-type projectile tag,
+  including datapack additions and replacements.
   Native attack and wreck interaction scenarios remain to be verified.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
@@ -1455,6 +1472,11 @@ colors; CI and live verification remain pending.
 
 ### Cargo opening game event
 
+Opening a hold also alerts idle nearby visible piglins to an attackable
+player, even when wearing gold. The alert sets Pumpkin's native goal target;
+vanilla's separate timed piglin anger brain memory is not yet modeled by
+Pumpkin, so target lifetime follows the native engine.
+
 `ContainerShip.java:138-142` emits the container-open game event at the
 hull with the opening player as its source. Successful managed hold
 opens now emit that event; failed opens and the page chooser alone do
@@ -1598,4 +1620,4 @@ require a host-level durable removal record.
 
 ### Hold and cannon display
 
-Cargo holds and the ground cannon advertise managed layouts with the corresponding release texture loaded from an authorized local Small Ships JAR. The cannon retains its existing single writable ammunition slot; the other eight are display-only. Missing artwork falls back to the generic managed screen. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons. Check the line from both roles, dismount while it is visible, and verify that ordinary cargo transfers still round-trip. The original ammunition picker, additional cannon inventory mechanics, ship sidebar and heraldry rendering still have open parity work.
+Cargo holds and the ground cannon advertise managed layouts with the corresponding release texture loaded from an authorized local Small Ships JAR. The cannon retains its existing single writable slot; the other eight are display-only. Missing artwork falls back to the generic managed screen. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons and a crosshair-side picker with the actual available round counts. The picker uses the same registered item models as the pack, skips unavailable types, and releases the wheel when empty. Ground cannon destruction journals the exact saved slot with the actor's removal. Check both roles, dismount while the HUD is visible, and verify that ordinary cargo transfers still round-trip. Ship sidebar and heraldry rendering still need presentation work; the new carriage motion, drop archive and picker need integrated runtime checks.

@@ -1,7 +1,9 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
-use moddedmc_api::services::fluid_handlers::{PLAN_VERSION, PlanTable, Table, TankVisit};
+use moddedmc_api::services::fluid_handlers::{
+    PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
+};
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
@@ -19,10 +21,13 @@ use crate::content::{block_pos, world};
 /// `Shapes.EPSILON`.
 const EPSILON: f64 = 1.0e-7;
 
-pub static FLUID_HANDLERS: Table = Table {
-    size: size_of::<Table>(),
-    query: query_tanks,
-    transfer: transfer_fluid,
+pub static FLUID_HANDLERS: ResourceTable = ResourceTable {
+    base: Table {
+        size: size_of::<ResourceTable>(),
+        query: query_tanks,
+        transfer: transfer_fluid,
+    },
+    query_resources,
 };
 
 pub static MIXED_FLUID_TRANSFER: abi::MixedFluidTransferV1 = abi::MixedFluidTransferV1 {
@@ -438,6 +443,40 @@ unsafe fn query_provider(
         // SAFETY: all arguments are forwarded for the synchronous provider call.
         unsafe { (table.query)(raw, pos, face, ctx, visit) }
     })
+}
+
+unsafe extern "C" fn query_resources(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut c_void,
+    visit: moddedmc_api::services::item_fluid::Visit,
+) -> bool {
+    if face >= 6 {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this synchronous query.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    if let Some((id, amount)) = world_tank(state) {
+        // SAFETY: the visitor arguments live for this call.
+        unsafe { visit(ctx, Str::from(id), Str::new(&[]), amount, BUCKET) };
+        return true;
+    }
+    let Some(owner) = crate::content::block_owner(state.to_block()) else {
+        return false;
+    };
+    let table = crate::services::lookup(&format!("{owner}:fluid_handlers"), 1);
+    // SAFETY: registered service tables are immutable process-lifetime C tables.
+    if table.is_null() || unsafe { table.cast::<usize>().read() } < size_of::<ResourceTable>() {
+        return false;
+    }
+    // SAFETY: the extended table was size-checked and the visitor is borrowed.
+    unsafe { ((*table.cast::<ResourceTable>()).query_resources)(raw, pos, face, ctx, visit) }
 }
 
 unsafe extern "C" fn transfer_fluid(

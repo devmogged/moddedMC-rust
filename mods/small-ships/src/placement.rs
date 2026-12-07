@@ -148,7 +148,7 @@ fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3], radius: f64) -> boo
     (0..3).all(|i| eye[i] >= min[i] - radius && eye[i] < max[i] + radius)
 }
 
-fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
+pub(crate) fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
     let (sin, cos) = f64::from(ship.yaw).to_radians().sin_cos();
     ship.hull_parts().iter().chain(ship.mast_parts()).map(
         move |&[fore, y, lateral, width, height]| {
@@ -256,7 +256,12 @@ pub(crate) fn nearby_vessels(
     vessels
 }
 
-fn clamp_against(part: CollisionBox, blocker: CollisionBox, axis: usize, delta: f64) -> f64 {
+pub(crate) fn clamp_against(
+    part: CollisionBox,
+    blocker: CollisionBox,
+    axis: usize,
+    delta: f64,
+) -> f64 {
     const EPSILON: f64 = 1e-7;
     if delta.abs() < EPSILON {
         return 0.;

@@ -664,13 +664,7 @@ pub(crate) fn tick_species_layered(
         crate::particles::flight_effects(world, mob, view, Some(clip));
     }
     if matches!(species, "ignivorus" | "baby_ignivorus") {
-        crate::multipart::tick(
-            world,
-            mob,
-            view,
-            clip,
-            hurt_clip(mob.id(), display_tick(world)).is_some(),
-        );
+        crate::multipart::tick(world, mob, view, clip);
     }
     let clip = match (species, clip) {
         ("raevyx", "takeoff")

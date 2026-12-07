@@ -501,30 +501,40 @@ fn weapon_lore_preserves_release_traits_through_two_handed_transition() {
     let mut components = weapon_components(id, weapon, tier);
     let expected = Value::List(vec![
         map([
-            ("text", text("Release undead bonus: 5.88")),
+            ("text", text("+5.88 damage against undead")),
             ("color", text("green")),
+            ("italic", Value::Byte(0)),
         ]),
         map([
-            ("text", text("Release laceration")),
+            ("text", text("Reduces enemy's maximum health")),
             ("color", text("blue")),
+            ("italic", Value::Byte(0)),
         ]),
         map([
-            ("text", text("Release armor piercing: 4%")),
+            ("text", text("4% armor piercing")),
             ("color", text("blue")),
+            ("italic", Value::Byte(0)),
         ]),
         map([
-            ("text", text("Bonus attack reach: 0.5")),
+            ("text", text("+0.5 reach distance")),
             ("color", text("blue")),
+            ("italic", Value::Byte(0)),
         ]),
         map([
-            ("text", text("Two-handed level 2")),
+            ("text", text("Two-Handed II")),
             ("color", text("blue")),
+            ("italic", Value::Byte(0)),
         ]),
         map([
-            ("text", text("Release block limit: 6")),
+            ("text", text("6 max damage block")),
             ("color", text("blue")),
+            ("italic", Value::Byte(0)),
         ]),
-        map([("text", text("Weight: 4 kg")), ("color", text("blue"))]),
+        map([
+            ("text", text("4kg weight")),
+            ("color", text("blue")),
+            ("italic", Value::Byte(0)),
+        ]),
     ]);
     assert_eq!(components["minecraft:lore"], expected);
     sync_penalty_lore(&mut components, true);
@@ -545,10 +555,16 @@ fn lance_lore_precedes_melee_traits() {
     };
     let expected = [
         "Used only when riding",
-        "Direct charge strikes may dismount targets",
-        "Charge damage scales with mass and speed",
+        "Left-click before hitting to dismount target",
+        "Damage is based on mass and speed",
     ]
-    .map(|value| map([("text", text(value)), ("color", text("blue"))]));
+    .map(|value| {
+        map([
+            ("text", text(value)),
+            ("color", text("blue")),
+            ("italic", Value::Byte(0)),
+        ])
+    });
     assert_eq!(lines.get(..3), Some(expected.as_slice()));
     assert!(lines.len() > expected.len());
 }
@@ -562,21 +578,22 @@ fn ranged_release_defaults() {
             ("heavy_crossbow", "crossbow", 500, 50, 4.3)
         ]
     );
-    for &(_, _, durability, pull, speed) in RANGED_WEAPONS {
-        let components = ranged_components(durability, pull, speed);
+    for &(_, _, durability, pull, _) in RANGED_WEAPONS {
+        let components = ranged_components(durability, pull);
         assert_eq!(components["minecraft:max_damage"], Value::Int(durability));
         assert_eq!(
             components["minecraft:enchantable"],
             map([("value", Value::Int(1))])
         );
         assert!(!components.contains_key("minecraft:repairable"));
+        assert!(!components.contains_key("minecraft:lore"));
     }
 }
 
 #[test]
 fn ranged_weapons_remove_inherited_furnace_fuel() {
-    for &(id, _, durability, pull, speed) in RANGED_WEAPONS {
-        let components = ranged_components(durability, pull, speed);
+    for &(id, _, durability, pull, _) in RANGED_WEAPONS {
+        let components = ranged_components(durability, pull);
         assert_eq!(components["!minecraft:cooking_fuel"], map([]), "{id}");
         assert!(!components.contains_key("minecraft:cooking_fuel"));
     }
