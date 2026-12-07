@@ -3797,6 +3797,18 @@ flag it uses the alphabet layout. These flags are mutually exclusive and
 cannot be combined with `MULTI_LINE`. The context, world handle, source configuration
 and sink are valid only during the callback; providers must never retain them.
 
+### Create signal displays
+
+`create:signal_displays` v1 registers an add-on's owned signal display block
+and namespaced mode for Create train signals. The display link exposes normal
+and distant target lines and calls the receiver with the borrowed world,
+source/target positions, tick, aspect (the numeric `create_tracks::SignalAspect`),
+direct-source flag, distant flag and override lifetime. Direct signals refresh
+every 40 ticks with a 43-tick lifetime; relayed text uses the exact uppercase
+signal state and a 103-tick lifetime. Unknown text is invalid. Receivers must
+copy the observation synchronously and must not reenter Create during the
+callback; they own expiry, fallback and rendering during their own tick.
+
 ### Create threshold observable providers
 
 `create:threshold_observables` v1 exposes the released

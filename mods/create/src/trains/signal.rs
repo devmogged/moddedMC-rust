@@ -479,7 +479,7 @@ pub(crate) struct SignalUpdates {
 }
 
 impl SignalUpdates {
-    pub(super) fn aspect_at(&self, position: Pos) -> Aspect {
+    pub(crate) fn aspect_at(&self, position: Pos) -> Aspect {
         self.aspects
             .get(&position)
             .copied()
