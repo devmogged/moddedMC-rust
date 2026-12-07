@@ -3,10 +3,14 @@
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 60 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
 botstart alice
 await 10 \[bot\] joined as alice
 cmd tp alice 1025.5 104 1023.5
-wait 2
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 cmd fill 1021 104 1021 1030 108 1030 minecraft:air
 cmd fill 1021 103 1021 1030 103 1030 minecraft:stone
 cmd setblock 1024 104 1026 minecraft:stone
