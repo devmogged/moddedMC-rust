@@ -1,0 +1,34 @@
+# Defaults: a third-party block in farmersdelight:ropes can be climbed.
+mods target\mods\farmersdelight.mmc
+datapack tests/fixtures/farmersdelight-rope-config/rope-tag rope-tag
+start
+expect registered content block farmersdelight:rope
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1024 105 1024 1030 110 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd setblock 1027 104 1025 minecraft:farmland[moisture=7]
+cmd setblock 1027 105 1025 farmersdelight:tomatoes[age=3]
+cmd setblock 1027 106 1025 minecraft:iron_bars
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal
+wait 0.5
+bot input sneak
+wait 0.25
+bot use 1027 105 1025 west
+bot input none
+await-cmd 5 Test passed && execute if block 1027 106 1025 farmersdelight:tomatoes_on_rope[age=0]
+cmd clear tester minecraft:bone_meal 0
+expect No items were found
+cmd setblock 1027 106 1025 minecraft:stone
+await-cmd 5 Test passed && execute if block 1027 106 1025 farmersdelight:rope
+cmd setblock 1027 106 1025 minecraft:stone
+await-cmd 5 Test passed && execute if block 1027 106 1025 minecraft:stone
+bot quit
+stop

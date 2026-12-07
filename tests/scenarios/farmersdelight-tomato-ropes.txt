@@ -99,6 +99,10 @@ cmd forceload add 1024 1024
 await-cmd 10 Test passed && execute if block 1027 301 1025 farmersdelight:tomatoes_on_rope
 await-cmd 10 Test passed && execute if block 1027 302 1025 farmersdelight:rope
 cmd setblock 1027 301 1025 minecraft:stone
+await-cmd 5 Test passed && execute if block 1027 301 1025 farmersdelight:rope
+# With the default debug permanence setting the first replacement restores rope.
+# Replacing that rope is an ordinary block replacement.
+cmd setblock 1027 301 1025 minecraft:stone
 wait 0.5
 await-cmd 5 Test passed && execute if block 1027 301 1025 minecraft:stone
 stop

@@ -221,10 +221,16 @@ pub(super) fn register(
         Some(crate::place_block),
     )?;
     content.allow_sneak_use(registry, ID)?;
-    HOST.get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .dispenser
-        .register::<BoardDispenser>(registry, ID)
+    if crate::config::get()
+        .overrides
+        .enable_cutting_board_dispenser_behavior
+    {
+        HOST.get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .dispenser
+            .register::<BoardDispenser>(registry, ID)?;
+    }
+    Ok(())
 }
 
 fn states() -> Option<&'static [[u32; 2]; 4]> {
