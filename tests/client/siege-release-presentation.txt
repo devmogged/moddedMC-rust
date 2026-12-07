@@ -7,7 +7,10 @@ gamerules deterministic
 start
 cmd time set noon
 cmd fill -12 149 -12 12 156 12 minecraft:air
-cmd fill -12 148 -12 12 148 12 minecraft:smooth_stone
+cmd fill -12 148 -12 -1 148 -1 minecraft:smooth_stone
+cmd fill 0 148 -12 12 148 -1 minecraft:smooth_stone
+cmd fill -12 148 0 -1 148 12 minecraft:smooth_stone
+cmd fill 0 148 0 12 148 12 minecraft:smooth_stone
 cmd setblock 0 149 5 siegeweapons:siege_table_block
 client join
 client wait_resource_pack {"required":true}

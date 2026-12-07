@@ -52,8 +52,11 @@ release horse cart. The pack importer requires a JDK with `javap` for
 client art, and extracts the release's literal model builders into local
 GeckoLib geometry; no Forge classes execute. With GeckoLib installed, the
 companion renders the release workshop's rotating previews, vehicles and
-projectiles. Original held and inventory item renderers using Forge
-`builtin/entity` and live visual acceptance remain open. For audio and subtitle
+projectiles. The six registered release items also use the extracted
+geometry and their original Forge item-display context transforms through
+the companion's special item-renderer path. These are data-driven equivalents
+of the release renderers, not executing Forge renderer classes. Live visual
+acceptance remains separate. For audio and subtitle
 translations alone, omit `--client-art` and the Cargo feature. Keep the
 local ZIP and packaged mod private unless the rights holders allow distribution.
 

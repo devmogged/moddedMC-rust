@@ -12,8 +12,8 @@ All identifiers below are in the siegeweapons namespace.
 | --- | --- |
 | siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Items and machines both publish from the exact saved job transition. The companion supports the release workshop background, inventory coordinates, recipe browsing controls, material-dependent craft button, progress bar and rotating recipe models when the authorized art is packaged. The independently drawn layout remains available without release assets. Live visual comparison remains open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn at the nearest block or fluid hit plus one vertical block, with release yaw offset and entity-place event. Air use uses the host native outline with any fluid. The hand debit and actor publication share a durable decision. Accepted use increments the item statistic. Exact collision context remains open. |
-| fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
-| cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
+| fire_pot_item, explosion_pot_item | Registered with one-item carriers; optional released item geometry and context transforms, with vanilla fallback models in the default package. |
+| cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. Optional released item geometry and context transforms. |
 | catapult, ballista | Persistent native actors, movement, draw/trigger/load/fire, aiming, repair and health. Native attacks, projectile and explosion damage, names, non-player drivers and dismount are wired. Physical carriers now receive the native environmental tick and block contacts. Chassis wheels turn with travel and the catapult arm follows the draw state. The release IDs are registered for server summons and selectors. The companion protocol uses the compatibility carrier. |
 | transport_cart, small_horse_cart | Persistent native actors, release movement, horse attachment and 54-slot managed horse-cart storage. The transport cart has zero slots in the release. Root horse-cart destruction journals the actor, archive removal and all stored drops together. Native block hoppers exchange one item with the horse cart through the same exact archive as open views. The block hopper transfer and restart scenario passed. Dropper pushes and hopper minecart pulls now use the same journal; the new scenario awaits runtime validation. |
 | catapult_projectile, catapult_cluster_projectile, catapult_fire_pot_projectile, catapult_explosion_pot_projectile | Native projectile variants with swept contact, drag, gravity, dispersion, decay, water and fire logic. Native MOB explosions use the pre-movement center, current power and ammunition fire flag and include physical actors. Zero-power cobble and pot blasts still emit the native explosion event. Blast powers through 1453 use the native blast, with powers above 64 processed in bounded batches. The loaded-world damage checks passed at powers 66 and 1453. Exact collision dimensions remain open. |
@@ -55,8 +55,10 @@ the arm starts moving. Catapult terrain impacts select the release's vanilla sou
 The hash-pinned optional importer stages the 23 release sound definitions,
 28 samples, exact client models and textures, and four language files. It
 retains the trebuchet alias in the merged sound definitions. The optional
-build uses the original siege table model. Live playback and the Forge
-item, vehicle and GUI renderer paths remain open. See [PORT-STATUS.md](PORT-STATUS.md).
+build uses the original siege table model and extracted geometry for the
+release items, vehicles, projectiles and workshop previews. The companion
+implements data-driven equivalents; live playback and reference appearance
+comparison remain open. See [PORT-STATUS.md](PORT-STATUS.md).
 
 ## Remaining mechanic inventory and queue dependencies
 
@@ -108,8 +110,9 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
    or executing Forge classes. The companion renders the rotating workshop
    selections and the release vehicle/projectile geometry, with server-driven
    wheel, arm, load, aim and projectile poses. The optional pack uses the
-   release horse cart's six-row chest layout. Live 26.3 client acceptance,
-   held/inventory item renderers and exact audio/particle comparison remain open.
+   release horse cart's six-row chest layout. The six release items also
+   receive their extracted geometry and original context transforms.
+   Live 26.3 client acceptance and exact audio/particle comparison remain open.
 5. [Projectile block contacts](../../tests/scenarios/siege-projectile-block-contacts.txt)
    checks the bolt's native target pulse and fire-pot portal creation.
    Placement now uses the native block-and-fluid outline. Run the placement,
@@ -126,4 +129,35 @@ stage. Strict host Clippy then identified the UUID argument representation,
 an automation hook lint and stale test fixtures. The branch fixes each
 finding. The final Cargo rerun could not acquire a feature build slot.
 The asset importer tests, scenario runner self-test, formatting, and ABI
-index checks passed. The new server scenarios remain unrun on this branch.
+index checks passed.
+
+## Round 4 qualification
+
+The branch builds the authorized release-asset package with the rotating
+workshop, ten release rigs, server-driven bone poses and six released
+held/inventory item renderers. Strict Siege Weapons Clippy and all 88 unit
+tests passed; companion Gradle tests, importer tests and the actual pinned
+release-jar extraction passed. The integrated Windows debug host built
+successfully from the Train 8 base (engine
+`82f91f479429349f6215dc7dd4b67594437d5eb5`), before the three-line
+late-identity-publication host change. Server scenarios used that host
+(SHA-256 `DA37090B1D0295F2516F974837EFEFE00989F0CD3B59D9B01B802A3C14F54584`)
+and the release-rig package
+(`CAB8B6A21B64059D1E7DC0D536857355BFA9EBE2682B48CE5C3575EA53A36847`).
+The later item-model aliases are presentation-only and have a separately
+packaged client fixture.
+
+Passing server scenarios: named table restart, four vehicle summon IDs and
+exact selector counts before and after restart, native target block pulse
+and portal ignition, horse-cart hopper and dropper/minecart automation,
+configured power-66 damage boundary, power-1453 terrain destruction and
+power-1453 queued blast recovery after both graceful shutdown and forced exit.
+The first blast runs omitted the required configuration; only the configured
+runs count as acceptance. The identity, contact, named-table and power-66
+scenarios fence their conditions with distinct storage replies so a late
+generic reply cannot satisfy another assertion.
+
+Client acceptance is tracked by
+[`siege-release-presentation.txt`](../../tests/client/siege-release-presentation.txt).
+Logical identities preserve the vanilla wire carriers; this is not native
+Forge registry or packet compatibility.
