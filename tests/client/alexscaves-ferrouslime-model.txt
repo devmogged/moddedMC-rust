@@ -1,0 +1,38 @@
+# Layered release model on native Ferrouslime actors with deterministic saved colony state.
+seed 1516
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1516],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
+cmd data modify entity 00000000-0000-0000-0000-0000000005ec data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
+cmd attribute 00000000-0000-0000-0000-0000000005ec minecraft:scale base set 1.2
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ec","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","texture":"alexscaves:textures/entity/ferrouslime.png","model_passes":{"base":{"parts":["head_1"]},"eyes":{"parts":["head_1"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true},"spikes":{"parts":[],"mode":"TRANSLUCENT","correct_type":true}}}}
+client screenshot {"name":"ferrouslime-one-head","hide_hud":true}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":0}
+cmd summon minecraft:slime 3.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1517],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
+cmd data modify entity 00000000-0000-0000-0000-0000000005ed data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,116b,105b,99b,107b,115b,34b,58b,49b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,125b]
+cmd attribute 00000000-0000-0000-0000-0000000005ed minecraft:scale base set 2.5183347
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ed","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","texture":"alexscaves:textures/entity/ferrouslime.png","model_passes":{"base":{"parts":["head_1","head_2","head_3"]},"eyes":{"parts":["head_1","head_2","head_3"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true},"spikes":{"parts":["spike_1","spike_2","spike_3","spike_4","spike_5","spike_6","spike_7","spike_8"],"mode":"TRANSLUCENT","correct_type":true}}}}
+client screenshot {"name":"ferrouslime-three-heads-attack","hide_hud":true}
+client-step 20 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ed","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","texture":"alexscaves:textures/entity/ferrouslime.png","model_passes":{"base":{"parts":["head_1","head_2","head_3"]},"eyes":{"parts":["head_1","head_2","head_3"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true},"spikes":{"parts":[],"mode":"TRANSLUCENT","correct_type":true}}}}
+client screenshot {"name":"ferrouslime-three-heads-rest","hide_hud":true}
+client reload_resources {"timeout_ms":90000}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ed","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","texture":"alexscaves:textures/entity/ferrouslime.png","model_passes":{"base":{"parts":["head_1","head_2","head_3"]},"eyes":{"parts":["head_1","head_2","head_3"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true},"spikes":{"parts":[],"mode":"TRANSLUCENT","correct_type":true}}}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":0}
+client-step 25 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ed","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","texture":"alexscaves:textures/entity/ferrouslime.png","model_passes":{"base":{"parts":["head_1","head_2","head_3"]},"eyes":{"parts":["head_1","head_2","head_3"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true},"spikes":{"parts":[],"mode":"TRANSLUCENT","correct_type":true}}}}
+client screenshot {"name":"ferrouslime-three-heads-restart","hide_hud":true}
+client assert_no_render_errors
+stop

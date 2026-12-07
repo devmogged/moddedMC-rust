@@ -372,7 +372,7 @@ fn client_action(rest: &str, server_ticks: u32) -> Result<ClientAction, String> 
     // Terrain-ready captures on a cold client routinely take longer than 10 s.
     let default_timeout = if matches!(
         command,
-        "join" | "reconnect" | "wait_resource_pack" | "camera" | "wait_chunks" | "screenshot"
+        "join" | "reconnect" | "wait_resource_pack" | "reload_resources" | "camera" | "wait_chunks" | "screenshot"
     ) {
         60_000
     } else {

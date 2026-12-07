@@ -109,6 +109,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `disconnect` | none | connected=false; no local player/level |
 | `reconnect` | none | repeat last successful join, same offline name |
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
+| `reload_resources` | optional `required` (default true), optional `id` | reload the current resource pack set through Minecraft and wait for completion |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `assert_measurement` | `expected` (subset of `label`, `model`, `outline`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline extraction; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
@@ -222,6 +223,15 @@ isolated mods directory for `--subject-mods`. This fixture uses the actual
 client model and native presentation interface, but does not exercise the
 port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
 separately. No released assets are committed with the fixture.
+
+`pack/entity-presentation-dynamic.txt` uses an original layered colony model
+in the same fixture. It checks `model_passes` (parts, material mode and actual
+render-type match), `part_pose.<name>` (prepared model translation,
+rotation and scale, in that order), and `material_uv_scale.<name>` (actual
+submitted UV mapping) after the queued model renders. These
+observations include ancestor visibility and the current pass's draw mask.
+The test moves outside tracking range and returns, reloads the resources,
+restarts and reconnects, then separates and hides the second head.
 
 `entity_bounds` observes a tracked entity's actual client AABB, dimensions,
 eye height and pick radius without moving or rendering it. `outline_bounds`

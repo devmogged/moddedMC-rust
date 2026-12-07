@@ -27,4 +27,11 @@ py -3 scripts/stage-alexscaves-legacy-assets.py $releaseJar $legacyClientJar cac
 scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-legacy.zip
 ```
 
-Ferrouslime uses native flying navigation and the slime carrier. `tests/scenarios/alexscaves-ferrouslime.txt` checks dispenser spawning, airborne colony formation, conservation of head-derived maximum health through merge, restart and split, and absence of vanilla slime offspring. `tests/client/alexscaves-ferrouslime-carrier.txt` checks the local release egg model and pickable scaled carrier bounds before and after restart. The actual layered Ferrouslime renderer remains #2148; the carrier check does not establish model or animation parity. `tests/client/alexscaves-discs.txt` checks both records' playback and retained jukebox content after reconnect.
+Ferrouslime uses native flying navigation and the slime carrier. `tests/scenarios/alexscaves-ferrouslime.txt` checks dispenser spawning, airborne colony formation, conservation of head-derived maximum health through merge, restart and split, and absence of vanilla slime offspring. Stage its local layered model on top of the legacy asset pack:
+
+```powershell
+py -3 scripts/stage-alexscaves-ferrouslime-assets.py $releaseJar cache/alexscaves-ferrouslime.zip --base-pack cache/alexscaves-legacy.zip
+scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-ferrouslime.zip
+```
+
+The native companion renders repeated heads, an emissive eye pass, the translucent gel shell and attack spikes from the server's saved colony state. The bounded sample supports 55 visible heads, with gameplay head counts unchanged; larger colonies need a larger presentation budget. The original gel shader's per-vertex deformation is not reproduced by the standard translucent material. `tests/client/alexscaves-ferrouslime-carrier.txt` checks the local release egg model and pickable scaled carrier bounds before and after restart. `tests/client/alexscaves-discs.txt` checks both records' playback and retained jukebox content after reconnect.
