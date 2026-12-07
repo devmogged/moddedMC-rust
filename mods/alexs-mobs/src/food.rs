@@ -537,6 +537,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if mobs.kind(mob) == Some("alexsmobs:capuchin_monkey") {
                         super::pack3_capuchin::tempted(world, mob);
                     }
+                } else if mobs.kind(mob) == Some(super::pack6a::ENDERGRADE) {
+                    super::pack6a::endergrade_fly_toward(
+                        mob,
+                        view,
+                        position,
+                        mobs.passengers(mob).is_empty(),
+                    );
                 } else {
                     ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
                 }
