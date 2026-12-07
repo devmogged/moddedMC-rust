@@ -1043,6 +1043,15 @@ impl Crafting {
         unsafe { ((&raw const (*table).select_recipe).read())(player.raw, index) }
     }
 
+    /// Select a transferred crafting recipe by ID in the corresponding open menu.
+    pub fn select_recipe_id(self, player: Player<'_>, menu: u8, recipe: &str) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, select_recipe_id)) else {
+            return false;
+        };
+        // SAFETY: the player and recipe are borrowed for the synchronous host call.
+        unsafe { ((&raw const (*table).select_recipe_id).read())(player.raw, menu, recipe.into()) }
+    }
+
     /// The actual placed Crafter opened in the stock-client Crafter menu.
     pub fn require_recipe_catalog(self) -> Result<(), InterfaceUnavailable> {
         self.0

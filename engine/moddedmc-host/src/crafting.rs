@@ -1025,6 +1025,34 @@ unsafe extern "C" fn select_recipe(player: PlayerRef, index: u16) -> bool {
     changed
 }
 
+unsafe extern "C" fn select_recipe_id(player: PlayerRef, menu: u8, recipe: Str) -> bool {
+    // SAFETY: both arguments are borrowed for the duration of the call.
+    let Some(player) = (unsafe { crate::native::player(player) }) else {
+        return false;
+    };
+    let recipe = unsafe { recipe.str() };
+    if recipe.is_empty() || recipe.len() > 256 || player.is_spectator() {
+        return false;
+    }
+    let active = crate::lock(&player.current_screen_handler);
+    let mut screen = crate::lock(&active);
+    if screen.sync_id() != menu {
+        return false;
+    }
+    let screen_type = screen.as_any();
+    let changed = if let Some(table) = screen_type.downcast_ref::<CraftingTableScreenHandler>() {
+        table.select_crafting_recipe_by_id(recipe)
+    } else {
+        screen_type
+            .downcast_ref::<PlayerScreenHandler>()
+            .is_some_and(|inventory| inventory.select_crafting_recipe_by_id(recipe))
+    };
+    if changed {
+        screen.send_content_updates();
+    }
+    changed
+}
+
 fn opened_machine(
     player: &pumpkin_core::entity::player::Player,
 ) -> Option<std::sync::Arc<dyn pumpkin_inventory::crafting::recipes::RecipeInputInventory>> {
@@ -1478,6 +1506,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     recipe_catalog: catalog::recipe_catalog,
     register_native_serializer_exact,
     menu_context,
+    select_recipe_id,
 };
 
 pub struct NativeRegistration {

@@ -107,28 +107,44 @@ The optimized server and native package also passed these protocol scenarios.
   inventory was full and the dropped bottle when the grid slot stayed
   occupied. An explicit save flush preserved the result through a forced stop.
 
-## Remaining parity
+## Recipe browser transfers
 
-- Integrations with other mods' recipe handlers are separate from the vanilla
-  Crafter path. Stonecutting and merchant selection are outside the checked
-  1.1.0 release handlers.
-- Real-client check: in player crafting, a table, Crafter, smithing table and
-  each furnace type, open a conflict and use the recipe button. Verify that
-  the chooser returns to the original menu with the selected result or starts
-  the selected cook without changing the input. Verify that the button stays
-  above the result when the recipe book opens, and that Escape dismisses the
-  chooser without selecting a recipe.
+In the 2×2 and 3×3 grids, the companion submits the exact recipe ID after
+JEI reports a successful transfer or EMI Port Forward fills the grid.
+The server checks the open container ID and matches the recipe against the
+live inputs before pinning the result. These hooks depend on the browser
+being able to transfer the recipe and provide its backing ID. REI's
+client-only recipe book transfer already sends a vanilla display ID. The
+engine resolves it to the recipe ID and pins the matching result as part
+of filling the grid. The transfer regression checks the output, no change
+for another container ID or unrelated recipe, and exact ingredient counts.
+
+FastWorkbench's Java mixin requires the NeoForge FastWorkbench runtime
+and its recipe-result packet. The 1.1.0 NeoForge source names FastFurnace,
+FastSuite and Fabric QuickBench in configuration but registers a dedicated
+server adapter only for FastWorkbench. Native machine selections use
+Pumpkin's matching and persistence path. Stonecutting and merchant selection
+are outside the release's handlers.
+
+## Graphical checks
+
+`tests/client/polymorph-recipe-button.txt` exercises the companion chooser
+in all seven supported menus. It verifies the button position after opening
+the recipe book, Escape without selection, recipe IDs for identical outputs,
+and return to the originating container with unchanged inputs.
 
 `polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
 carried into a 3x3 menu and restored after restart. After disabling the
 selected datapack, the bot crafted one vanilla button and retained the one
 emerald earned before the restart.
 
-The two-Crafter protocol probe verified separate block-entity recipe IDs
-across restart and confirmed both machines keep their input when a pinned
-recipe disappears. Their next redstone pulses produced the vanilla result.
-The reopened-preview engine change still needs a build and the full
-two-Crafter scenario.
+`polymorph-two-crafters-multiplayer-restart.txt` passed after waiting for
+all fixture chunks to load. Two players set different recipe IDs and saw the
+correct previews again after restart. Both machines kept their inputs on the
+first pulse after removing the datapack and emitted one vanilla stone button
+each on the next pulse. The seed-42 run `poly-two-crafters-baseline-2` used
+pack SHA-256 `dee1be95cd0598d3dc3fa214c181798f946668098b6eb1979006c7a64825cde4`
+and mod SHA-256 `4166e70278af9bf5bd2af08f5ed81b8263d4dd6771217a115534196b03696612`.
 
 For any reproduction, stage the fixture under a **fresh**
 `run/<unique>/world/datapacks/conflicts` directory, then run
