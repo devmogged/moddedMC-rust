@@ -1342,8 +1342,20 @@ are empty. The full reports and artifact hashes are recorded on #2092.
 | Tiny Potato client report | `59EAAB30A80CE0619AB766ED07063E5408D9CD6006FBB451BFC273650D6593F2` |
 | Hide client report | `AA5E0B640817E1EDA7D672ECCE6BAB397A295FA489A7FDC4958C0C6E0F644876` |
 
-Contributor-only hat eligibility (#2474) remains open. Dedicated comparator,
-waterlogged placement, dropper, hopper minecart, overflow, named sound and
-crash-recovery acceptance are also outstanding; the existing graceful restart
-results do not establish those checks. Other Oddities modules and compatibility
-remain tracked in #2092.
+Three additional survival scenarios passed against the same hashed server
+and MMC: `quark-tiny-potato-dropper-comparator.txt` verifies waterlogged
+placement and restart, exact comparator outputs 0/3/5, and two marked-item
+dropper transfers; `quark-tiny-potato-minecart-journal.txt` forces crashes
+before and after transfer commit and twice before retirement, recovering one
+marked diamond without duplication; `quark-tiny-potato-overflow.txt` verifies
+the displaced marked diamond drops exactly once when all 36 inventory slots
+are occupied and persists alongside both emeralds and 2240 cobblestone.
+
+| Additional scenario log | SHA-256 |
+| --- | --- |
+| Dropper/comparator | `461B0AE85C3FDF8846855BC66586AF220455B9E9591833D8AF80C83910FDE8A0` |
+| Minecart journal | `2DFA020894FEDA8C08D3A7407458395E0D4531115C287657B2BCCEFE1EA1D2A2` |
+| Overflow | `53C755D517FD1DC901D6295A9CB5595E94F304920908F5E767F3BD7F919385C6` |
+
+Contributor-only hat eligibility (#2474) and named-sound client acceptance
+remain open. Other Oddities modules and compatibility remain tracked in #2092.

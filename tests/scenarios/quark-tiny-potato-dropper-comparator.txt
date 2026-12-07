@@ -1,0 +1,46 @@
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+# Survival waterlogged placement, dropper insertion, exact comparator levels and restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 139 minecraft:stone
+cmd fill 128 150 128 143 155 139 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+cmd setblock 132 150 132 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with quark:tiny_potato
+bot place 132 149 132 up
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:tiny_potato[facing=north,waterlogged=true]
+bot quit
+# Keep the redstone apparatus in a dry test cell.
+cmd setblock 140 150 132 quark:tiny_potato[facing=north,waterlogged=false]
+cmd setblock 140 150 133 minecraft:comparator[facing=north]
+cmd setblock 140 150 134 minecraft:redstone_wire
+await-cmd 30 ^Test passed$ && execute if block 140 150 133 minecraft:comparator[powered=false] if block 140 150 134 minecraft:redstone_wire[power=0]
+cmd setblock 141 150 132 minecraft:dropper[facing=west]
+cmd item replace block 141 150 132 container.0 with minecraft:diamond[minecraft:custom_data={PotatoDropper:42}] 7
+cmd setblock 142 150 132 minecraft:redstone_block
+await-cmd 75 ^141, 150, 132 has the following block data: 6$ && data get block 141 150 132 Items[0].count
+await-cmd 15 ^140, 150, 132 has the following block data: 42$ && data get block 140 150 132 Items[{Slot:0b}].components."minecraft:custom_data".PotatoDropper
+await-cmd 15 ^Test passed$ && execute if block 140 150 133 minecraft:comparator[powered=true] if block 140 150 134 minecraft:redstone_wire[power=3]
+cmd setblock 142 150 132 minecraft:air
+await-cmd 30 ^Test passed$ && execute if block 141 150 132 minecraft:dropper[triggered=false]
+cmd setblock 142 150 132 minecraft:redstone_block
+await-cmd 75 ^141, 150, 132 has the following block data: 5$ && data get block 141 150 132 Items[0].count
+await-cmd 15 ^140, 150, 132 has the following block data: 42$ && data get block 140 150 132 Items[{Slot:1b}].components."minecraft:custom_data".PotatoDropper
+await-cmd 15 ^Test passed$ && execute if block 140 150 134 minecraft:redstone_wire[power=5]
+cmd save-all flush
+await 20 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 15 ^Test passed$ && execute if block 132 150 132 quark:tiny_potato[waterlogged=true]
+await-cmd 15 ^Test passed$ && execute if block 140 150 134 minecraft:redstone_wire[power=5]
+await-cmd 15 ^140, 150, 132 has the following block data: 42$ && data get block 140 150 132 Items[{Slot:1b}].components."minecraft:custom_data".PotatoDropper
+await-cmd 15 ^141, 150, 132 has the following block data: 5$ && data get block 141 150 132 Items[0].count
+reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
+stop

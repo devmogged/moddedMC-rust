@@ -1,0 +1,44 @@
+# A full survival inventory must drop the displaced face item exactly once.
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 quark:tiny_potato[facing=north,waterlogged=false]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={PotatoOverflow:42}]
+bot use 132 150 132 north
+await-cmd 15 following block data: 42$ && data get block 132 150 132 Items[{Slot:2b}].components."minecraft:custom_data".PotatoOverflow
+cmd item replace entity tester hotbar.0 with minecraft:emerald 2
+cmd give tester minecraft:cobblestone 2240
+await-cmd 15 Found 2240 matching item && clear tester minecraft:cobblestone 0
+bot use 132 150 132 north
+await-cmd 15 "minecraft:emerald" && data get block 132 150 132 Items[{Slot:2b}].id
+await-cmd 15 following block data: 1$ && data get block 132 150 132 Items[{Slot:2b}].count
+await-cmd 15 Found 1 matching item && clear tester minecraft:emerald 0
+await-cmd 15 No items were found on player tester && clear tester minecraft:diamond 0
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PotatoOverflow:42}}}}]
+await-cmd 15 Found 2240 matching item && clear tester minecraft:cobblestone 0
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 15 "minecraft:emerald" && data get block 132 150 132 Items[{Slot:2b}].id
+await-cmd 15 following block data: 1$ && data get block 132 150 132 Items[{Slot:2b}].count
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PotatoOverflow:42}}}}]
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 Found 1 matching item && clear tester minecraft:emerald 0
+await-cmd 15 Found 2240 matching item && clear tester minecraft:cobblestone 0
+await-cmd 15 No items were found on player tester && clear tester minecraft:diamond 0
+reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
+bot quit
+stop
