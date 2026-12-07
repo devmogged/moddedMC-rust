@@ -27,4 +27,12 @@ class TinyPotatoArtTest {
         assertEquals(normal, TinyPotatoArt.model(TinyPotatoArt.parse("fallback/angry"), false, models::contains));
         assertNull(TinyPotatoArt.model(name, false, model -> false));
     }
+
+    @Test
+    void literalSectionSignsDoNotBecomeFormattingCodes() {
+        assertEquals("bob", TinyPotatoArt.parse("§AShiny Blank §rBob").model());
+        assertEquals("_xbob", TinyPotatoArt.parse("§xBob").model());
+        assertEquals("bob_", TinyPotatoArt.parse("Bob§").model());
+        assertFalse(TinyPotatoArt.parse("§xShiny Bob").enchanted());
+    }
 }

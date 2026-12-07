@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import java.util.Locale;
 import java.util.function.Predicate;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.MissingItemModel;
 import net.minecraft.core.component.DataComponents;
@@ -29,7 +30,7 @@ public final class TinyPotatoArt {
     }
 
     static Name parse(String text) {
-        String name = text.replaceAll("§.", "").trim().toLowerCase(Locale.ROOT);
+        String name = ChatFormatting.stripFormatting(text).trim().toLowerCase(Locale.ROOT);
         boolean enchanted = false;
         String rune = null;
         for (String prefix : ENCHANTMENTS) {

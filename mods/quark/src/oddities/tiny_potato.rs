@@ -846,9 +846,15 @@ fn component_text(component: &Value) -> String {
     let mut text = String::new();
     append(component, &mut text);
     let mut plain = String::new();
-    let mut chars = text.chars();
+    let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '§' {
+        // ChatFormatting.stripFormatting removes only the defined legacy
+        // formatting codes, not arbitrary text following a section sign.
+        if c == '§'
+            && chars.peek().is_some_and(
+                |next| matches!(next.to_ascii_lowercase(), '0'..='9' | 'a'..='f' | 'k'..='o' | 'r'),
+            )
+        {
             chars.next();
         } else {
             plain.push(c);
@@ -1450,6 +1456,19 @@ mod tests {
         let prefix_only = potato_info(&Value::String("Glowy Blank".into()));
         assert!(prefix_only.enchanted);
         assert!(prefix_only.name.is_empty());
+    }
+    #[test]
+    fn formatting_does_not_discard_literal_section_signs() {
+        assert_eq!(
+            potato_name(&Value::String("§AShiny Blank §rBob".into())),
+            "bob"
+        );
+        assert_eq!(potato_name(&Value::String("§xBob".into())), "§xbob");
+        assert_eq!(component_text(&Value::String("Bob§".into())), "Bob§");
+        assert_eq!(
+            model_name(&potato_name(&Value::String("§xBob".into())), false),
+            "fallback/default"
+        );
     }
     #[test]
     fn automation_fills_all_slots_in_order_and_requires_exact_output() {
