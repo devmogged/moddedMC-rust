@@ -176,6 +176,38 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
+if ($Benchmark -and -not ('ScenarioBootObserver' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+
+public sealed class ScenarioBootObserver {
+    private readonly ConcurrentQueue<string> log;
+    private long readyAt;
+
+    public ScenarioBootObserver(Process process, ConcurrentQueue<string> log) {
+        this.log = log;
+        process.OutputDataReceived += Record;
+        process.ErrorDataReceived += Record;
+    }
+
+    public long ReadyAt { get { return Interlocked.Read(ref readyAt); } }
+
+    private void Record(object sender, DataReceivedEventArgs e) {
+        var line = e.Data;
+        if (String.IsNullOrEmpty(line)) return;
+        if (line.IndexOf("Started server; took", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            line.IndexOf("Done (", StringComparison.OrdinalIgnoreCase) >= 0) {
+            Interlocked.CompareExchange(ref readyAt, Stopwatch.GetTimestamp(), 0);
+        }
+        log.Enqueue(line);
+    }
+}
+'@
+}
+
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $Exe), $ExeArgs)
     $psi.WorkingDirectory = $RunDir
@@ -188,17 +220,21 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     } else {
         $psi.EnvironmentVariables.Remove('MODDEDMC_CRASH_AT')
     }
-    $startup = [Diagnostics.Stopwatch]::StartNew()
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-    Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-    Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+    if ($Benchmark) {
+        $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
+    } else {
+        $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
+        Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
+        Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+    }
     # Lines left from a previous server must not count as this one being ready.
     Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
     $script:cursor = $first
+    $startedAt = [Diagnostics.Stopwatch]::GetTimestamp()
     if ($CrashBoundary -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         # Windows normally shows a crash-reporting dialog after abort(). An
         # injected crash must exit unattended. The child inherits the error
@@ -233,7 +269,10 @@ public static class ScenarioCrashErrorMode {
         for ($i = 0; $i -lt $new.Count; $i++) {
             # Pumpkin, or a vanilla/Fabric server.
             if ($new[$i] -match 'Started server; took|Done \(') {
-                Write-Measurement @{ event = 'ready'; pid = $script:p.Id; seconds = $startup.Elapsed.TotalSeconds }
+                if ($Benchmark) {
+                    $seconds = ($bootObserver.ReadyAt - $startedAt) / [Diagnostics.Stopwatch]::Frequency
+                    Write-Measurement @{ event = 'ready'; pid = $script:p.Id; seconds = $seconds }
+                }
                 $script:cursor = $first
                 return
             }
