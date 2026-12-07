@@ -1,0 +1,26 @@
+# Use the full BUJA carrier allocation with the local Alex's Caves assets.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -1 150 3 alexscaves:limestone_chiseled[facing=north]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":13}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/display/limestone_chiseled/0","count":1}
+client screenshot {"name":"chiseled-limestone-north","hide_hud":true}
+cmd setblock -1 150 3 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/display/limestone_chiseled/0","count":0}
+cmd setblock -1 150 3 alexscaves:limestone_chiseled[facing=north]
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-1,150,3],"model":"alexscaves:moddedmc/display/limestone_chiseled/0","count":1}
+stop
