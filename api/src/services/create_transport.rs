@@ -15,6 +15,22 @@ pub const CONVERT_LOCKED: u32 = 4;
 pub const VERSION_V2: u32 = 2;
 pub const MAX_OUTPUTS: usize = 16;
 
+pub const BELT_PRESENTATION: &str = "create:belt_presentation";
+
+/// Optional item orientation rules contributed by an installed add-on.
+#[repr(C)]
+pub struct BeltPresentationTable {
+    pub size: usize,
+    pub enable_upright_remainders: extern "C" fn(),
+}
+
+pub fn enable_upright_remainders() -> Result<(), InterfaceUnavailable> {
+    // SAFETY: this is the published belt presentation version-one table.
+    let table = unsafe { services::require::<BeltPresentationTable>(BELT_PRESENTATION, 1)? };
+    (table.enable_upright_remainders)();
+    Ok(())
+}
+
 #[repr(C)]
 pub struct Input {
     pub world_id: usize,

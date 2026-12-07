@@ -139,7 +139,9 @@ impl Mod for CentralKitchen {
         if !pot_unpacking::register() {
             return Err(RegistrationError::InvalidDefinition);
         }
-        cutting_conversions::register()
+        cutting_conversions::register()?;
+        moddedmc_api::services::create_transport::enable_upright_remainders()
+            .map_err(|_| RegistrationError::InvalidDefinition)
     }
 }
 
