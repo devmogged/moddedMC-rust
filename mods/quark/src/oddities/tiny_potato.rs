@@ -998,11 +998,30 @@ fn body_stack(potato: &Potato, name: &str) -> Vec<u8> {
 struct Visual {
     body: Option<i32>,
     body_bytes: Vec<u8>,
+    label: Option<i32>,
+    label_bytes: Option<Vec<u8>>,
     name: String,
     facing: usize,
     jump: u8,
     slots: [Option<i32>; 6],
     items: [Option<Attachment>; 6],
+}
+
+fn label_stack(potato: &Potato, name: &str) -> Option<Vec<u8>> {
+    if name.is_empty() {
+        return None;
+    }
+    let component = potato.root.get("name")?.clone();
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {
+            "minecraft:item_model": "quark:moddedmc/parts/tiny_potato_name_label",
+            "minecraft:custom_name": component,
+            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+        }
+    }))
+    .ok()
 }
 
 fn facing_index(state: u32) -> Option<usize> {
@@ -1206,6 +1225,20 @@ fn render(host: &Host, world: World<'_>, pos: Pos, visual: &mut Visual, changed:
     } else if let Some(old) = visual.body.take() {
         host.displays.remove(world, old);
     }
+    // The release shows names even when an easter egg hides the potato body.
+    if let Some(bytes) = &visual.label_bytes {
+        let pose = transform(pos, visual.facing, visual.jump, [0., 0.5, 0.], 0., 1., 0);
+        project(
+            host.displays,
+            world,
+            &mut visual.label,
+            bytes,
+            &pose,
+            changed,
+        );
+    } else if let Some(old) = visual.label.take() {
+        host.displays.remove(world, old);
+    }
     for face in 0..6 {
         if let Some(part) = &visual.items[face] {
             let pose = transform(
@@ -1249,6 +1282,7 @@ fn refresh(world: World<'_>, pos: Pos, potato: &Potato) {
     visual.facing = facing;
     visual.name = potato.root.get("name").map(potato_name).unwrap_or_default();
     visual.body_bytes = body_stack(potato, &visual.name);
+    visual.label_bytes = label_stack(potato, &visual.name);
     visual.items =
         std::array::from_fn(|face| attachment(host, facing, face, potato.slots[face].as_ref()?));
     render(host, world, pos, visual, true);
@@ -1271,6 +1305,7 @@ fn clear_displays(world: World<'_>, pos: Pos) {
             .slots
             .into_iter()
             .chain(std::iter::once(visual.body))
+            .chain(std::iter::once(visual.label))
             .flatten()
         {
             host.displays.remove(world, id);
@@ -1341,6 +1376,20 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn label_keeps_original_component_and_requires_nonempty_parsed_name() {
+        let name = Value::String("Shiny Blank Bob".into());
+        let potato = Potato {
+            root: [("name".into(), name.clone())].into_iter().collect(),
+            slots: Default::default(),
+        };
+        let stack = Stack::read(&label_stack(&potato, "bob").unwrap()).unwrap();
+        assert_eq!(
+            stack.components().unwrap().get("minecraft:custom_name"),
+            Some(&name)
+        );
+        assert!(label_stack(&potato, "").is_none());
+    }
     #[test]
     fn named_models_have_release_priority_and_client_local_date_fallback() {
         assert_eq!(model_name("bob", true), "bob");

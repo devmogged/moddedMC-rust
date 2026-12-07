@@ -5,12 +5,14 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.MissingItemModel;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Local model selection for Quark's optional Tiny Potato item. */
 public final class TinyPotatoArt {
     private static final Identifier ITEM = Identifier.parse("quark:tiny_potato");
+    private static final Identifier LABEL = Identifier.parse("quark:moddedmc/parts/tiny_potato_name_label");
     private static final String PART = "moddedmc/parts/tiny_potato/";
     private static final String[] ENCHANTMENTS = {"enchanted", "glowy", "shiny", "gay"};
     private static final String[] COLORS = {"light blue", "light gray", "light grey", "white",
@@ -67,5 +69,17 @@ public final class TinyPotatoArt {
         copy.set(DataComponents.ITEM_MODEL, id);
         if (name.enchanted()) copy.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         return copy;
+    }
+
+    public static boolean isLabel(ItemStack stack) {
+        return Companion.negotiated() && LABEL.equals(stack.get(DataComponents.ITEM_MODEL));
+    }
+
+    public static Component subtitle(Component name) {
+        return switch (parse(name.getString()).model()) {
+            case "pahimar" -> Component.literal("[WIP]");
+            case "soaryn" -> Component.literal("(soon)");
+            default -> null;
+        };
     }
 }

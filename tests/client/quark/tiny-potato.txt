@@ -34,6 +34,11 @@ client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"
 cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_data={"quark:is_angry":1b}]
 tick 5
 client assert_item_context {"slot":"hand","item":"quark:tiny_potato","context":"gui","expected":"quark:moddedmc/parts/tiny_potato/fallback/angry","different":"quark:moddedmc/parts/tiny_potato/default"}
+client look_at {"pos":[2.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client screenshot {"name":"tiny-potato-targeted-name"}
+client look_at {"pos":[0.5,150.18,0.39]}
+client screenshot {"name":"tiny-potato-name-off-target"}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
 client look_at {"pos":[0.5,150.18,0.39]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
