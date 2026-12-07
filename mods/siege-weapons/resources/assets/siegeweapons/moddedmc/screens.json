@@ -36,6 +36,40 @@
     ],
     "buttons": []
   },
+  "release_workshop": {
+    "version": 1,
+    "title": "Siege Table",
+    "width": 176,
+    "height": 223,
+    "texture": "textures/gui/siege_table.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "containerSlots": 18,
+    "stateSlot": 8,
+    "titleStyle": {"x": 5, "y": 5, "color": -12566464},
+    "inventory": {"x": 8, "y": 84, "hotbarY": 142},
+    "slots": [
+      {"index": 7, "x": 26, "y": 30},
+      {"index": 9, "x": 61, "y": 28, "hideWhen": "busy"},
+      {"index": 10, "x": 77, "y": 28, "hideWhen": "busy"},
+      {"index": 11, "x": 93, "y": 28, "hideWhen": "busy"},
+      {"index": 12, "x": 109, "y": 28, "hideWhen": "busy"},
+      {"index": 13, "x": 125, "y": 28, "hideWhen": "busy"},
+      {"index": 14, "x": 141, "y": 28, "hideWhen": "busy"},
+      {"index": 15, "x": 157, "y": 28, "hideWhen": "busy"}
+    ],
+    "labels": [],
+    "stateLabels": [{"x": 62, "y": 17, "key": "selection", "color": -12566464}],
+    "layers": [],
+    "colorBars": [
+      {"x": 61, "y": 40, "width": 110, "height": 8, "background": -11184811, "foreground": -16711936, "fill": "release_progress", "visibleWhen": "busy"}
+    ],
+    "buttons": [
+      {"slot": 16, "x": 7, "y": 53, "width": 16, "height": 16, "enabledWhen": "idle", "label": "<", "vanilla": true},
+      {"slot": 17, "x": 45, "y": 53, "width": 16, "height": 16, "enabledWhen": "idle", "label": ">", "vanilla": true},
+      {"slot": 6, "x": 79, "y": 50, "width": 71, "height": 20, "enabledWhen": "idle", "label": "Craft", "vanilla": true, "requiredSlots": [9, 10, 11, 12, 13, 14, 15]}
+    ]
+  },
   "cart": {
     "version": 1,
     "title": "cart",

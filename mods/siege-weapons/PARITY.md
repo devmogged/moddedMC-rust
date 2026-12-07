@@ -10,7 +10,7 @@ All identifiers below are in the siegeweapons namespace.
 
 | Release registration | Native implementation and residual gap |
 | --- | --- |
-| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Items and machines both publish from the exact saved job transition. The companion has an independently drawn workshop layout with a progress bar. Authorized local packs can select the released table model. |
+| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Items and machines both publish from the exact saved job transition. The companion supports the release workshop background, inventory coordinates, recipe browsing controls, material-dependent craft button and progress bar when the authorized art is packaged. The independently drawn layout remains available without release assets. Live comparison and the rotating entity preview remain open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn at the nearest block or fluid hit plus one vertical block, with release yaw offset and entity-place event. Air use uses the host native outline with any fluid. The hand debit and actor publication share a durable decision. Accepted use increments the item statistic. Exact collision context remains open. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
@@ -101,8 +101,9 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
 4. The local release importer stages exact art and language bytes and the
    released audio. The table and audio still need a 26.3 companion run with
    an authorized pack. The vehicle and item renderers and the workshop still
-   need the original presentation paths. The optional pack uses the release
-   horse cart's six-row chest layout.
+   need the original presentation paths (the release workshop background and
+   controls are now wired; the rotating preview remains open). The optional
+   pack uses the release horse cart's six-row chest layout.
 5. [Projectile block contacts](../../tests/scenarios/siege-projectile-block-contacts.txt)
    checks the bolt's native target pulse and fire-pot portal creation.
    Placement now uses the native block-and-fluid outline. Run the placement,

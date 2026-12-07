@@ -8,6 +8,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ScreenLayoutTest {
     @Test
+    void siegeReleaseWorkshopUsesSourceCoordinatesAndControlSlots() throws Exception {
+        String json = Files.readString(Path.of("../mods/siege-weapons/resources/assets/"
+                + "siegeweapons/moddedmc/screens.json"));
+        var layout = ScreenLayout.parse(json, "release_workshop");
+        assertNotNull(layout);
+        assertEquals(176, layout.width());
+        assertEquals(223, layout.height());
+        assertEquals("textures/gui/siege_table.png", layout.texture());
+        assertEquals(new ScreenLayout.Inventory(8, 84, 142), layout.inventory());
+        assertEquals(List.of(16, 17, 6), layout.buttons().stream().map(ScreenLayout.Button::slot).toList());
+        assertTrue(layout.buttons().stream().allMatch(ScreenLayout.Button::vanilla));
+        assertEquals(List.of(9, 10, 11, 12, 13, 14, 15), layout.buttons().getLast().requiredSlots());
+        assertEquals(110, layout.colorBars().getFirst().width());
+        assertNull(ScreenLayout.parse(json.replace("\"requiredSlots\": [9", "\"requiredSlots\": [8"), "release_workshop"));
+        assertNotNull(ScreenLayout.parse(json, "workshop"));
+    }
+    @Test
     void ivyEquipmentAndStorageRetainNativeSlots() throws Exception {
         var layout = ScreenLayout.parse(crucible(), "ivy_inventory");
         assertNotNull(layout);

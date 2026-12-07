@@ -12,15 +12,21 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            int textureWidth, int textureHeight, int containerSlots, int stateSlot,
                            List<Position> slots, Inventory inventory, List<Layer> layers,
                            List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
-                           Map<String, Atlas> atlases) {
+                           Map<String, Atlas> atlases, TitleStyle titleStyle,
+                           List<StateLabel> stateLabels, List<ColorBar> colorBars) {
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
                         String fill, String visibleWhen, boolean horizontal, Integer emptySlot) {}
     public record Button(int slot, int x, int y, int u, int v, int hoverV, int pressedV,
-                         int width, int height, String enabledWhen, String label, String atlas) {}
+                         int width, int height, String enabledWhen, String label, String atlas,
+                         boolean vanilla, List<Integer> requiredSlots) {}
     public record Label(int x, int y, int color, String text, boolean centered) {}
     public record Atlas(String texture, int width, int height) {}
+    public record TitleStyle(int x, int y, int color) {}
+    public record StateLabel(int x, int y, int color, String key) {}
+    public record ColorBar(int x, int y, int width, int height, int background, int foreground,
+                           String fill, String visibleWhen) {}
 
     Atlas buttonAtlas(Button button) {
         return button.atlas() == null ? new Atlas(texture, textureWidth, textureHeight)
@@ -71,17 +77,29 @@ public record ScreenLayout(int version, String title, int width, int height, Str
         }
         for (var button : buttons) {
             var atlas = buttonAtlas(button);
-            if (atlas == null || button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)
+            if (button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)
                     || !fits(button.x, button.y, button.width, button.height, width, height)
+                    || (!button.vanilla && (atlas == null
                     || !fits(button.u, button.v, button.width, button.height, atlas.width(), atlas.height())
                     || !fits(button.u, button.hoverV, button.width, button.height, atlas.width(), atlas.height())
-                    || !fits(button.u, button.pressedV, button.width, button.height, atlas.width(), atlas.height())
+                    || !fits(button.u, button.pressedV, button.width, button.height, atlas.width(), atlas.height())))
                     || !key(button.enabledWhen) || button.label == null || button.label.length() > 256) return false;
+            if (button.requiredSlots != null && (button.requiredSlots.size() > 54
+                    || button.requiredSlots.stream().anyMatch(index -> index == null || index < 0
+                    || index >= containerSlots || slots.stream().noneMatch(slot -> slot.index == index))
+                    || new HashSet<>(button.requiredSlots).size() != button.requiredSlots.size())) return false;
         }
         for (var label : labels) {
             if (!fits(label.x, label.y, 1, 1, width, height)
                     || label.text == null || label.text.length() > 256) return false;
         }
+        if (titleStyle != null && !fits(titleStyle.x, titleStyle.y, 1, 1, width, height)) return false;
+        if (stateLabels != null && (stateLabels.size() > 32 || stateLabels.stream().anyMatch(label ->
+                label == null || label.key == null || !key(label.key)
+                        || !fits(label.x, label.y, 1, 1, width, height)))) return false;
+        if (colorBars != null && (colorBars.size() > 32 || colorBars.stream().anyMatch(bar ->
+                bar == null || bar.fill == null || !key(bar.fill) || !key(bar.visibleWhen)
+                        || !fits(bar.x, bar.y, bar.width, bar.height, width, height)))) return false;
         if (preview != null && (preview.model == null
                 || !preview.model.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                 || preview.scale < 1 || preview.scale > 128
