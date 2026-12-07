@@ -69,6 +69,15 @@ impl Product {
         Self::ALL.get(index).copied()
     }
 
+    fn browse(self, forward: bool) -> Self {
+        let index = Self::ALL
+            .iter()
+            .position(|&product| product == self)
+            .unwrap_or(0);
+        let offset = if forward { 1 } else { Self::ALL.len() - 1 };
+        Self::ALL[(index + offset) % Self::ALL.len()]
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Catapult => "Catapult",
@@ -303,6 +312,8 @@ const SELECTION_KEY: &str = "siegeweapons:selection";
 const TABLE_MENU_BIT: u64 = 1 << 63;
 const MENU_SLOTS: usize = 18;
 const CRAFT: u64 = 6;
+const PREVIOUS: u64 = 16;
+const NEXT: u64 = 17;
 const ACCESS: [Access; MENU_SLOTS] = [Access {
     take: false,
     insert: false,
@@ -428,7 +439,11 @@ fn menu_stacks(selection: Product, job: Option<Job>) -> Vec<Option<Vec<u8>>> {
             )
         },
     );
-    slots[7] = display_stack("minecraft:clock", 1, &status);
+    slots[7] = if cfg!(feature = "release-assets") {
+        display_stack(icon(selection), 1, selection.label())
+    } else {
+        display_stack("minecraft:clock", 1, &status)
+    };
     let progress = job.map_or(0, |job| job.progress() * 180 / recipe.ticks);
     slots[8] = fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
@@ -436,8 +451,13 @@ fn menu_stacks(selection: Product, job: Option<Job>) -> Vec<Option<Vec<u8>>> {
         "components": {
             "minecraft:custom_name": "Build progress",
             "minecraft:custom_data": {
-                "progress": progress as i32,
-                "idle": i32::from(job.is_none()),
+                "moddedmc:screen_state": {
+                    "progress": progress as i32,
+                    "release_progress": job.map_or(0, |job| job.progress() * 110 / recipe.ticks) as i32,
+                    "idle": i32::from(job.is_none()),
+                    "busy": i32::from(job.is_some()),
+                    "selection": format!("{}x {}", recipe.amount, selection.label()),
+                },
             },
         },
     }))
@@ -561,6 +581,7 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let inventory = NEXT_VIEW.fetch_add(1, Ordering::Relaxed) | TABLE_MENU_BIT;
     let selection = selected(&tag, job);
     let controls: Vec<_> = (0..=CRAFT)
+        .chain([PREVIOUS, NEXT])
         .map(|tag| Control {
             slot: tag as u8,
             tag,
@@ -571,7 +592,11 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         .and_then(|name| serde_json::to_string(name).ok())
         .and_then(|json| runtime.apis.text.resolve(&json));
     let title = moddedmc_api::inventory_menu::layout_title(
-        "siegeweapons:workshop",
+        if cfg!(feature = "release-assets") {
+            "siegeweapons:release_workshop"
+        } else {
+            "siegeweapons:workshop"
+        },
         title.as_deref().unwrap_or("Siege Table"),
     );
     let opened = runtime.apis.cart_menus.open(
@@ -640,10 +665,11 @@ pub(super) fn action(event: Action<'_>) {
     if job.is_some() {
         return;
     }
-    if let Some(product) = usize::try_from(event.tag)
-        .ok()
-        .and_then(Product::from_index)
-    {
+    let product = match event.tag {
+        PREVIOUS | NEXT => Some(selection.browse(event.tag == NEXT)),
+        tag => usize::try_from(tag).ok().and_then(Product::from_index),
+    };
+    if let Some(product) = product {
         view.selection = product;
         view.changed = true;
         drop(entries);
@@ -875,6 +901,36 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workshop_controls_wrap_and_publish_progress_to_companion() {
+        assert_eq!(Product::Catapult.browse(false), Product::ExplosionPot);
+        assert_eq!(Product::ExplosionPot.browse(true), Product::Catapult);
+        assert_eq!(Product::Ballista.browse(true), Product::Bolt);
+        let mut job = Job::start(Product::Bolt);
+        for _ in 0..14 {
+            job.tick();
+        }
+        let slots = menu_stacks(Product::Catapult, Some(job));
+        let root: TableTag = fastnbt::from_bytes(slots[8].as_ref().unwrap()).unwrap();
+        let Value::Compound(components) = &root["components"] else {
+            panic!("missing components")
+        };
+        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("missing custom data")
+        };
+        let Value::Compound(state) = &custom["moddedmc:screen_state"] else {
+            panic!("missing screen state")
+        };
+        assert_eq!(state["progress"], Value::Int(90));
+        assert_eq!(state["release_progress"], Value::Int(55));
+        assert_eq!(state["idle"], Value::Int(0));
+        assert_eq!(state["busy"], Value::Int(1));
+        assert_eq!(
+            state["selection"],
+            Value::String("3x Ballista bolts".into())
+        );
+    }
 
     #[test]
     fn menu_uses_player_inventory_and_read_only_recipe_displays() {

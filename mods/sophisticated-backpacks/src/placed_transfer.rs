@@ -626,6 +626,111 @@ fn matches_entity(placed: &PlacedCarrier, raw: &[u8]) -> bool {
         .is_ok_and(|fields| fields == entity_fields(placed))
 }
 
+/// A structure rotation/mirror may change the facing without changing the
+/// carrier. Never adopt a copied block at a different position.
+fn orientation_change(
+    placement: &PlacedCarrier,
+    observed: &EntitySnapshot,
+    resolve: impl Fn(&str) -> Option<u32>,
+) -> Option<(HorizontalFacing, bool)> {
+    let (_, tier) = single_bag(&placement.stack)?;
+    if observed.incarnation == 0 || !matches_entity(placement, &observed.nbt) {
+        return None;
+    }
+    let current = (placement.facing, placement.waterlogged);
+    if resolve(&state_selector(tier, current.0, current.1)?)? == observed.state {
+        return None;
+    }
+    for facing in [
+        HorizontalFacing::North,
+        HorizontalFacing::East,
+        HorizontalFacing::South,
+        HorizontalFacing::West,
+    ] {
+        for waterlogged in [false, true] {
+            if resolve(&state_selector(tier, facing, waterlogged)?) == Some(observed.state) {
+                return Some((facing, waterlogged));
+            }
+        }
+    }
+    None
+}
+
+/// Reconcile rotations of exact same-position carriers, including one
+/// observed after restart. The physical cell guards the archive transition.
+pub(super) fn reconcile_orientation(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    let periodic = now.is_multiple_of(20);
+    if !periodic
+        && !events.iter().any(|event| {
+            matches!(
+                event.reason,
+                moddedmc_api::abi::STATE_CHANGED
+                    | moddedmc_api::abi::MOVED_STATE_CHANGED
+                    | moddedmc_api::abi::LOADED
+            )
+        })
+    {
+        return;
+    }
+    let (Some(host), Some(&key), Some(dimension), Ok(content)) = (
+        HOST.get(),
+        KEY.get(),
+        world.dimension_id(),
+        content::require(),
+    ) else {
+        return;
+    };
+    let Ok(_guard) = STORE_LOCK.try_lock() else {
+        return;
+    };
+    let Some(Some(mut before)) = host.transfers.read(world, key) else {
+        return;
+    };
+    let Some(mut store) = Store::decode(&before) else {
+        return;
+    };
+    for (id, placement) in store.placed.clone() {
+        let [x, y, z] = placement.position;
+        let pos = Pos { x, y, z };
+        if placement.dimension != dimension
+            || (!periodic && !events.iter().any(|event| event.position == pos))
+            || loaded_placement(world, &placement)
+        {
+            continue;
+        }
+        let Some(observed) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        let Some((facing, waterlogged)) =
+            orientation_change(&placement, &observed, |s| content.state(s))
+        else {
+            continue;
+        };
+        let Some(entry) = store.placed.get_mut(&id) else {
+            continue;
+        };
+        entry.facing = facing;
+        entry.waterlogged = waterlogged;
+        let Some(after) = store.encode() else { return };
+        if !world.compare_entity_archive(
+            pos,
+            &observed,
+            &observed.nbt,
+            moddedmc_api::block_output::ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &after,
+            },
+        ) {
+            return;
+        }
+        before = after;
+        if let Ok(mut views) = ACTIVE.try_lock() {
+            views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
+        }
+    }
+}
+
 fn available(store: &Store, id: u64, views: &HashMap<u64, ActiveView>) -> bool {
     let root = store.canonical(id);
     !views.keys().any(|other| store.canonical(*other) == root)
@@ -1029,6 +1134,55 @@ mod tests {
         assert_eq!(pickup_hand(&snapshot, 2), None);
         snapshot.selected = 40;
         assert_eq!(pickup_hand(&snapshot, 40), None);
+    }
+
+    #[test]
+    fn orientation_reconciliation_requires_the_exact_same_carrier_and_tier() {
+        let placed = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, -1],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 17)
+                .unwrap(),
+        };
+        let resolve = |state: &str| {
+            let (facing, waterlogged) =
+                state.split_once("facing=")?.1.split_once(",waterlogged=")?;
+            Some(
+                match facing {
+                    "north" => 10,
+                    "east" => 12,
+                    "south" => 14,
+                    "west" => 16,
+                    _ => return None,
+                } + u32::from(waterlogged == "true]"),
+            )
+        };
+        let mut observed = EntitySnapshot {
+            state: 15,
+            incarnation: 42,
+            nbt: fastnbt::to_bytes(&entity_fields(&placed)).unwrap(),
+        };
+        assert_eq!(
+            orientation_change(&placed, &observed, resolve),
+            Some((HorizontalFacing::South, true))
+        );
+        observed.state = 10;
+        assert_eq!(orientation_change(&placed, &observed, resolve), None);
+        observed.state = 12;
+        let copied = PlacedCarrier {
+            position: [2, 64, -1],
+            ..placed.clone()
+        };
+        observed.nbt = fastnbt::to_bytes(&entity_fields(&copied)).unwrap();
+        assert_eq!(orientation_change(&placed, &observed, resolve), None);
+        observed.nbt = fastnbt::to_bytes(&entity_fields(&placed)).unwrap();
+        observed.state = 999;
+        assert_eq!(orientation_change(&placed, &observed, resolve), None);
+        observed.state = 12;
+        observed.incarnation = 0;
+        assert_eq!(orientation_change(&placed, &observed, resolve), None);
     }
 
     #[test]

@@ -363,6 +363,36 @@ impl ArchiveLevelTransfers {
 #[derive(Clone, Copy)]
 pub struct ItemCustodyAudit(&'static abi::ItemCustodyAuditV1);
 
+#[derive(Clone, Copy)]
+pub struct ExternalItemCustodyAudit(&'static abi::ItemCustodyAuditV2);
+
+pub fn require_external_item_custody_audit()
+-> Result<ExternalItemCustodyAudit, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v2 table.
+    unsafe { crate::require_interface(abi::ITEM_CUSTODY_AUDIT, 2) }.map(ExternalItemCustodyAudit)
+}
+
+impl ExternalItemCustodyAudit {
+    /// Scan physical storage and foreign save-global archives. The caller must
+    /// audit its excluded archive and all live references itself.
+    pub fn clear<F: FnMut(&[u8]) -> bool>(
+        self,
+        world: World<'_>,
+        own: crate::saved_data::Key,
+        mut conflicts: F,
+    ) -> bool {
+        // SAFETY: the world, key and predicate are borrowed synchronously.
+        unsafe {
+            (self.0.clear_external)(
+                world.raw(),
+                own.0,
+                (&raw mut conflicts).cast(),
+                custody_conflict::<F>,
+            )
+        }
+    }
+}
+
 pub fn require_item_custody_audit() -> Result<ItemCustodyAudit, InterfaceUnavailable> {
     // SAFETY: this is the complete published v1 table.
     unsafe { crate::require_interface(abi::ITEM_CUSTODY_AUDIT, 1) }.map(ItemCustodyAudit)

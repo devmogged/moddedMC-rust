@@ -30,6 +30,7 @@ mod stack_effects;
 mod storage_config;
 mod tank;
 mod tier_config;
+mod tool_mappings;
 pub mod tool_swapper;
 mod transfers;
 mod xp;
@@ -963,7 +964,7 @@ impl Store {
         expected: &Stack,
     ) -> Result<(u64, u8, Parent, bool), &'static str> {
         let page = ctx
-            .selector_page()
+            .child_page()
             .ok_or("Nested backpack selector is no longer valid.")?;
         if ctx.parent.is_some() || slot >= ctx.slots || !self.valid_context(ctx) {
             return Err("Nested backpack parent storage changed or is inaccessible.");
@@ -1226,6 +1227,10 @@ impl Context {
             .contains(&self.page)
             .then(|| self.page - SELECTOR)
     }
+    fn child_page(self) -> Option<u8> {
+        self.selector_page()
+            .or_else(|| (self.page < UPGRADES).then_some(self.page))
+    }
     fn filter_slot(self) -> Option<usize> {
         (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES)
             .contains(&self.page)
@@ -1293,7 +1298,13 @@ impl ActiveView {
         if self.context != context {
             return None;
         }
-        self.selector.as_ref()?.get(slot)
+        if context.selector_page().is_some() {
+            self.selector.as_ref()?.get(slot)
+        } else if context.page < UPGRADES && slot < context.slots {
+            self.projection.get(slot)
+        } else {
+            None
+        }
     }
 }
 static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
@@ -1302,6 +1313,7 @@ static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
 enum Destination {
     Page(u8),
     Child(usize),
+    HoveredChild(usize, u64),
     Parent,
     Link,
     Unlink,
@@ -1413,6 +1425,7 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) => placed_page_supported(page),
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
+        Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
         Destination::Link | Destination::Unlink | Destination::ClearLinker => page == 0,
         Destination::Process(_) => page == processing::PAGE,
@@ -3103,9 +3116,14 @@ fn open(
                         false,
                     ))
                 }
-                Destination::Child(slot) => {
+                Destination::Child(slot) | Destination::HoveredChild(slot, _) => {
                     let expected = displayed_child(context, slot)
                         .ok_or("Nested backpack selector is no longer active.")?;
+                    if let Destination::HoveredChild(_, fingerprint) = destination
+                        && stack_fingerprint(&expected) != fingerprint
+                    {
+                        return Err("Hovered backpack changed. Try again.");
+                    }
                     let (id, tier, parent, initialized) =
                         store.select_child(context, slot, &expected)?;
                     if carries_id(entity, id)
@@ -6276,6 +6294,7 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    placed_transfer::reconcile_orientation(world, now, events);
     placed_transfer::retire_sessions(world, events);
     if now.is_multiple_of(5) {
         retire_linked_sessions(world);
@@ -6518,14 +6537,25 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     if action != "sophisticatedbackpacks:open_backpack" {
         return;
     }
-    let Some(owner) = Owner::capture(player) else {
-        return;
-    };
     let Some((slot, raw, tier, identity)) = first_openable_bag(|slot| {
         let raw = player.player_inventory_stack(slot)?;
         let (tier, identity) = carrier(&raw)?;
         Some((slot, raw, tier, identity))
     }) else {
+        return;
+    };
+    open_player_slot(world, player, slot, &raw, tier, identity);
+}
+
+fn open_player_slot(
+    world: World<'_>,
+    player: Entity<'_>,
+    slot: u32,
+    raw: &[u8],
+    tier: u8,
+    identity: Identity,
+) {
+    let Some(owner) = Owner::capture(player) else {
         return;
     };
     if let Identity::Existing(bag) = identity {
@@ -6535,10 +6565,89 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     let Some(requester) = player.as_player() else {
         return;
     };
-    if let Some(bag) = transfers::initialize_slot(world, player, slot, &raw, tier) {
+    if let Some(bag) = transfers::initialize_slot(world, player, slot, raw, tier) {
         queue_root(world, owner, bag, tier);
     } else {
         requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
+    }
+}
+
+fn stack_fingerprint(stack: &Stack) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    stack.hash(&mut hash);
+    hash.finish()
+}
+
+fn hover_action(
+    world: World<'_>,
+    player: Entity<'_>,
+    action: &str,
+    kind: Option<MenuKind>,
+    inventory: u64,
+    slot: u32,
+    raw: &[u8],
+) {
+    if action != "sophisticatedbackpacks:open_backpack" {
+        return;
+    }
+    if kind.is_none() && inventory == 0 {
+        if !matches!(slot, 0..=35 | 38 | 40) {
+            return;
+        }
+        let Some((tier, identity)) = carrier(raw) else {
+            return;
+        };
+        if player
+            .player_inventory_stack(slot)
+            .is_some_and(|current| same_stack(&Some(current), &Some(raw.to_vec())))
+        {
+            open_player_slot(world, player, slot, raw, tier, identity);
+        }
+        return;
+    }
+    if KIND.get().copied() != kind || kind.is_none() {
+        return;
+    }
+    let Some(owner) = Owner::capture(player) else {
+        return;
+    };
+    let selection = ACTIVE.lock().ok().and_then(|views| {
+        let view = views
+            .values()
+            .find(|view| view.context.menu == inventory && view.context.owner == owner)?;
+        let context = view.context;
+        if slot == u32::MAX || raw.is_empty() || carrier(raw).is_none() {
+            return context.parent.map(|_| (context, Destination::Parent));
+        }
+        if context.parent.is_some()
+            || context.link.is_some()
+            || !context.inception
+            || context.page >= UPGRADES
+        {
+            return None;
+        }
+        let slot = usize::try_from(slot).ok()?;
+        let expected = view.displayed_child(context, slot)?;
+        if !same_stack(expected, &Some(raw.to_vec())) {
+            return None;
+        }
+        Some((
+            context,
+            Destination::HoveredChild(slot, stack_fingerprint(expected)),
+        ))
+    });
+    if let Some((context, destination)) = selection
+        && authorized_context(world, player, context)
+    {
+        queue(
+            world,
+            owner,
+            OpenRequest::From {
+                context,
+                destination,
+            },
+        );
     }
 }
 fn defaults(
@@ -7012,13 +7121,14 @@ impl Mod for Backpacks {
             )?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(
+            .add_hover(
                 reg,
                 "sophisticatedbackpacks:open_backpack",
                 "key.sophisticatedbackpacks.open_backpack",
                 "key.keyboard.b",
                 player_actions::ACTION_PRESSED,
                 key_action,
+                hover_action,
             )?;
         let actions =
             player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -8539,6 +8649,12 @@ mod tests {
             projection: vec![None; SLOTS],
         };
         assert_eq!(view.displayed_child(ctx, 0), Some(&child));
+        // The ordinary storage page is also a valid nested hover source.
+        let storage_ctx = Context { page: 0, ..ctx };
+        let mut storage = store.clone();
+        let (id, _, parent, initialized) = storage.select_child(storage_ctx, 0, &child).unwrap();
+        assert_eq!((id, parent.slot, initialized), (2, 0, false));
+        assert!(storage.select_child(storage_ctx, 1, &child).is_err());
         assert!(
             view.displayed_child(
                 Context {

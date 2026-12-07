@@ -8,6 +8,12 @@ import re
 from pathlib import Path
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
+import importlib.util
+
+RIGS_SPEC = importlib.util.spec_from_file_location(
+    "siege_weapons_rigs", Path(__file__).with_name("siege-weapons-rigs.py"))
+RIGS = importlib.util.module_from_spec(RIGS_SPEC)
+RIGS_SPEC.loader.exec_module(RIGS)
 
 PREFIX = "assets/siegeweapons/"
 AUDIO = "entity/siegeweapons/"
@@ -104,6 +110,7 @@ def stage(jar, output, expected_sha=SHA512, *, client_art=False):
                         files[name] = json.dumps(filtered, ensure_ascii=False).encode("utf-8")
             if client_art:
                 stage_art(source, files)
+                RIGS.stage_rigs(jar, files, PREFIX)
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=output.parent, suffix=".zip")
     os.close(fd)

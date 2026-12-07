@@ -1055,7 +1055,7 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
             .with_entity(world, id, |e| {
                 e.type_id().trim_start_matches("minecraft:") == "shulker_bullet"
                     && e.flags() & ENTITY_ALIVE != 0
-                    && e.projectile_owner().is_some_and(|shooter| {
+                    && crate::combat::projectile_owner_in_world(world, e).is_some_and(|shooter| {
                         entities.with_entity(world, shooter, |s| {
                             s.type_id().trim_start_matches("minecraft:") == "shulker"
                         }) == Some(true)
@@ -1095,11 +1095,12 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
             entities
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
-                    let targeted = e.projectile_owner().is_some_and(|shooter| {
-                        entities.with_entity(world, shooter, |s| {
-                            MOB_AI.get().and_then(|ai| ai.target(s)) == Some(owner)
-                        }) == Some(true)
-                    });
+                    let targeted =
+                        crate::combat::projectile_owner_in_world(world, e).is_some_and(|shooter| {
+                            entities.with_entity(world, shooter, |s| {
+                                MOB_AI.get().and_then(|ai| ai.target(s)) == Some(owner)
+                            }) == Some(true)
+                        });
                     let delta = flight::offset(owner_center, v.position);
                     (targeted || approaching_owner(delta, v.motion))
                         .then_some((id, distance2(owner_at, v.position)))

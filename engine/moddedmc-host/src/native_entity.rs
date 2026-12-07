@@ -729,6 +729,9 @@ unsafe extern "C" fn assign_named_actor(raw: abi::EntityRef, name: Str) -> bool 
         return false;
     }
     set_carrier_name(carrier, name);
+    // Existing saves can receive their release name from the LOADED callback,
+    // after the initial presentation publication. Publish that identity too.
+    crate::mob_presentation::publish_projectile(carrier);
     true
 }
 

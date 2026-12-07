@@ -33,6 +33,10 @@ wait 0.5
 bot expect slot 81 minecraft:diamond 7
 await 15 \[bot\] expect inventory ok slot 81 diamond 7
 bot inventory-click 81 shift-left
+await 15 \[bot\] did: inventory-click 81 shift-left
+# The click acknowledgement is local; give the managed inventory update time
+# to arrive before checking the authoritative container slot.
+wait 2
 bot expect slot 0 minecraft:diamond 7
 await 15 \[bot\] expect inventory ok slot 0 diamond 7
 bot inventory-close
@@ -63,10 +67,10 @@ cmd damage @e[type=siegeweapons:small_horse_cart,tag=siege_checkpoint_cart,limit
 await-crash
 expect injected process termination at host_after_transfer_commit
 recover-crash host_after_passenger_dismount_source
-await-crash
+await-crash 60
 expect injected process termination at host_after_passenger_dismount_source
 recover-crash host_before_transfer_retirement
-await-crash
+await-crash 60
 expect injected process termination at host_before_transfer_retirement
 
 start

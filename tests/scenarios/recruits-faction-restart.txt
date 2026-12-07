@@ -1,0 +1,26 @@
+# A disbanded faction must not return as a stale native scoreboard team.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd give alice minecraft:emerald 32
+bot cmd recruits-faction create red
+await 10 Faction created
+cmd save-all flush
+await 20 Saved the game
+bot cmd recruits-faction leave
+await 10 Left faction
+crash
+start
+botstart alice
+await 20 \[bot\] joined as alice
+cmd give alice minecraft:emerald 32
+bot cmd recruits-faction create red
+await 10 Faction created
+bot cmd recruits-faction leave
+await 10 Left faction
+bot quit
+reject (?i)panic|panicked|\[bot\] error
+stop

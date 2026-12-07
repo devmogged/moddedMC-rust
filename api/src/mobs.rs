@@ -3724,6 +3724,32 @@ impl Mobs {
         unsafe { ((&raw const (*api).set_seat_offset).read())(mob.raw(), index, abi::Vec3(offset)) }
     }
 
+    /// Require rider-owned positioning on a current vehicle.
+    pub fn require_rider_offset(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_rider_offset))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mobs.set_rider_offset",
+                version: 1,
+            })
+    }
+
+    /// Set the registered rider's own feet offset in world axes, relative to
+    /// the current direct vehicle. The override is cleared on dismount.
+    pub fn set_rider_offset(self, rider: Entity<'_>, vehicle: i32, offset: [f64; 3]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_rider_offset))
+        else {
+            return false;
+        };
+        // SAFETY: the size-checked callback borrows the rider for the call.
+        unsafe {
+            ((&raw const (*api).set_rider_offset).read())(rider.raw(), vehicle, abi::Vec3(offset))
+        }
+    }
+
     /// Configure stable local seats, retaining valid existing passenger assignments.
     pub fn configure_stable_seats(self, mob: Entity<'_>, seats: &[[f64; 3]]) -> bool {
         if self.require_extension(MobsExtension::StableSeats).is_err() {

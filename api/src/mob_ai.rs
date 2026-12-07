@@ -283,6 +283,7 @@ pub enum MobAiExtension {
     RandomGroundPosition,
     RuntimeNavigator,
     AquaticControl,
+    FlightAndClimbing,
 }
 
 #[derive(Clone, Copy)]
@@ -419,6 +420,57 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_request_jump(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, request_jump))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.request_jump",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    pub fn request_jump(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, request_jump))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).request_jump).read())(mob.raw()) }
+    }
+
+    pub fn require_pack_animal(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_pack_animal))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.prepare_pack_animal",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    /// Stock and leash a newly spawned adult horse, mule, or llama.
+    pub fn prepare_pack_animal(self, mob: Entity<'_>, holder: i32, stacks: &[Vec<u8>]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_pack_animal))
+        else {
+            return false;
+        };
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: the table field is size checked; the mob and stack bytes are borrowed.
+        unsafe {
+            ((&raw const (*api).prepare_pack_animal).read())(
+                mob.raw(),
+                holder,
+                stacks.as_ptr(),
+                stacks.len(),
+            )
+        }
+    }
+
     pub fn require_idle_ticks(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))
@@ -608,6 +660,10 @@ impl MobAi {
             MobAiExtension::AquaticControl => (
                 std::mem::offset_of!(abi::MobAiV1, set_aquatic_control),
                 "moddedmc:mob_ai.aquatic_control",
+            ),
+            MobAiExtension::FlightAndClimbing => (
+                std::mem::offset_of!(abi::MobAiV1, set_climbing),
+                "moddedmc:mob_ai.flight_and_climbing",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1112,6 +1168,68 @@ impl MobAi {
         unsafe {
             ((&raw const (*api).set_aquatic_control).read())(mob.raw(), multiplier, yaw_limit, lava)
         }
+    }
+
+    /// Vanilla flight uses the turn limit and hover flag.
+    pub fn set_vanilla_flight_control(self, mob: Entity<'_>, turn_limit: i32, hover: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_flight_control))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity.
+        unsafe {
+            ((&raw const (*api).set_flight_control).read())(mob.raw(), 0, 1., turn_limit, hover)
+        }
+    }
+
+    /// Direct flight adds normalized acceleration until the native body-size arrival radius.
+    pub fn set_acceleration_flight_control(
+        self,
+        mob: Entity<'_>,
+        multiplier: f64,
+        look_at_target: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_flight_control))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity.
+        unsafe {
+            ((&raw const (*api).set_flight_control).read())(
+                mob.raw(),
+                1,
+                multiplier,
+                0,
+                look_at_target,
+            )
+        }
+    }
+
+    pub fn move_control_has_wanted(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, move_control_has_wanted))?;
+        // SAFETY: the checked callback borrows the entity.
+        match unsafe { ((&raw const (*api).move_control_has_wanted).read())(mob.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    pub fn set_climbing(self, mob: Entity<'_>, climbing: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_climbing))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity.
+        unsafe { ((&raw const (*api).set_climbing).read())(mob.raw(), climbing) }
     }
 
     /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.

@@ -41,8 +41,11 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     public static final String PREFIX = "moddedmc:screen/";
     private final ScreenLayout layout;
     private final Identifier texture;
+    private final Identifier menuIdentity;
     private final Component namedTitle;
     private DisplayRigs.Preview preview;
+    private DisplayRigs.Preview rotatingPreview;
+    private boolean rotatingPreviewShown;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
         var manager = client.getResourceManager();
@@ -66,6 +69,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         this.namedTitle = namedTitle;
         this.layout = layout;
         this.texture = Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
+        var declaredMenu = layout.menuId() == null ? null : Identifier.tryParse(layout.menuId());
+        this.menuIdentity = declaredMenu != null && declaredMenu.getNamespace().equals(id.getNamespace())
+                ? declaredMenu : id;
         var positions = new HashMap<Integer, ScreenLayout.Position>();
         for (var position : layout.slots()) positions.put(position.index(), position);
         int count = layout.containerSlots();
@@ -84,7 +90,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             final boolean hidden = i < count && position == null;
             var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
                 @Override public boolean isActive() {
-                    return !hidden && (position == null || !flag(position.hideWhen()));
+                    return !hidden && (position == null || !flag(position.hideWhen()))
+                            && !(rotatingPreviewShown && layout.rotatingPreview() != null
+                            && index == layout.rotatingPreview().slot());
                 }
                 @Override public boolean mayPlace(ItemStack stack) { return isActive() && old.mayPlace(stack); }
                 @Override public boolean mayPickup(Player player) { return isActive() && old.mayPickup(player); }
@@ -93,6 +101,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             menu.slots.set(i, slot);
         }
     }
+
+    /** Pack menu identity, independently of the vanilla chest packet type. */
+    public Identifier registryIdentity() { return menuIdentity; }
 
     private CompoundTag state() {
         if (layout.stateSlot() < 0) return new CompoundTag();
@@ -103,7 +114,22 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private boolean flag(String key) { return key != null && state().getIntOr(key, 0) != 0; }
 
     private boolean enabled(ScreenLayout.Button button) {
-        return (button.enabledWhen() == null || flag(button.enabledWhen())) && menu.getCarried().isEmpty();
+        if ((button.enabledWhen() != null && !flag(button.enabledWhen())) || !menu.getCarried().isEmpty()) return false;
+        if (button.requiredSlots() != null) {
+            // The display slots describe materials; only the player's real inventory counts.
+            // Accumulate identical materials so multiple requirement slots cannot spend the same items.
+            var required = new HashMap<net.minecraft.world.item.Item, Integer>();
+            for (int index : button.requiredSlots()) {
+                var stack = menu.getSlot(index).getItem();
+                if (!stack.isEmpty()) required.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+            for (int index = layout.containerSlots(); index < menu.slots.size(); index++) {
+                var stack = menu.getSlot(index).getItem();
+                if (!stack.isEmpty()) required.computeIfPresent(stack.getItem(), (item, count) -> count - stack.getCount());
+            }
+            if (required.values().stream().anyMatch(count -> count > 0)) return false;
+        }
+        return true;
     }
 
     @Override protected void init() {
@@ -127,7 +153,40 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             blit(graphics, leftPos + layer.x(), topPos + layer.y() + offset,
                     layer.u(), layer.v() + offset, width, height, 0xffffffff);
         }
+        if (layout.colorBars() != null) for (var bar : layout.colorBars()) {
+            if (bar.visibleWhen() != null && state.getIntOr(bar.visibleWhen(), 0) == 0) continue;
+            int x = leftPos + bar.x(), y = topPos + bar.y();
+            graphics.fill(x, y, x + bar.width(), y + bar.height(), bar.background());
+            int fill = Math.clamp(state.getIntOr(bar.fill(), 0), 0, bar.width());
+            if (fill > 0) graphics.fill(x, y, x + fill, y + bar.height(), bar.foreground());
+        }
         if (layout.preview() != null) extractPreview(graphics, state, mx, my, partialTick);
+        rotatingPreviewShown = extractRotatingPreview(graphics, partialTick);
+    }
+
+    private boolean extractRotatingPreview(GuiGraphicsExtractor graphics, float delta) {
+        var definition = layout.rotatingPreview();
+        if (definition == null || minecraft.level == null || !FabricLoader.getInstance().isModLoaded("geckolib"))
+            return false;
+        var item = menu.getSlot(definition.slot()).getItem().get(DataComponents.ITEM_MODEL);
+        var choice = item == null ? null : definition.choices().get(item.toString());
+        if (choice == null) return false;
+        if (rotatingPreview == null) rotatingPreview = new DisplayRigs.Preview();
+        var frame = rotatingPreview.extractStatic(Identifier.parse(choice.model()), delta);
+        if (frame == null) return false;
+        float angle = ((minecraft.level.getGameTime() % 360000L + delta) * definition.degreesPerTick()) % 360f;
+        var rotation = new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
+        int x = leftPos + definition.x(), y = topPos + definition.y();
+        var translation = new Vector3f(choice.offsetX() / choice.scale(),
+                (definition.height() / 2f + choice.offsetY()) / choice.scale(), 0);
+        graphics.enableScissor(x, y, x + definition.width(), y + definition.height());
+        try {
+            graphics.entity(new GuiRigState(frame), choice.scale(), translation, rotation, new Quaternionf(),
+                    x, y, x + definition.width(), y + definition.height());
+        } finally {
+            graphics.disableScissor();
+        }
+        return true;
     }
 
     private void extractPreview(GuiGraphicsExtractor graphics, CompoundTag state, int mx, int my, float delta) {
@@ -224,12 +283,21 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
         if (namedTitle != null) {
-            graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - 24)),
-                    12, 8, 0xfff2e6c9, false);
+            var style = layout.titleStyle();
+            int x = style == null ? 12 : style.x(), y = style == null ? 8 : style.y();
+            graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - x * 2)),
+                    x, y, style == null ? 0xfff2e6c9 : style.color(), false);
         }
         for (var label : layout.labels()) {
             int x = label.centered() ? label.x() - font.width(label.text()) / 2 : label.x();
             graphics.text(font, Component.literal(label.text()), x, label.y(), label.color(), false);
+        }
+        if (layout.stateLabels() != null) {
+            var state = state();
+            for (var label : layout.stateLabels()) {
+                String value = font.plainSubstrByWidth(state.getStringOr(label.key(), ""), layout.width() - label.x());
+                graphics.text(font, Component.literal(value), label.x(), label.y(), label.color(), false);
+            }
         }
     }
 
@@ -249,11 +317,20 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
                     Component.literal(definition.label()));
             this.definition = definition;
             atlas = layout.buttonAtlas(definition);
-            atlasTexture = Identifier.fromNamespaceAndPath(texture.getNamespace(), atlas.texture());
+            atlasTexture = definition.vanilla() ? null : Identifier.fromNamespaceAndPath(texture.getNamespace(), atlas.texture());
         }
 
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
             active = enabled(definition);
+            if (definition.vanilla()) {
+                String sprite = !active ? "widget/button_disabled" : isHovered() || isFocused()
+                        ? "widget/button_highlighted" : "widget/button";
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace(sprite),
+                        getX(), getY(), getWidth(), getHeight());
+                graphics.text(font, getMessage(), getX() + (getWidth() - font.width(getMessage())) / 2,
+                        getY() + (getHeight() - 8) / 2, active ? 0xffffffff : 0xffa0a0a0, true);
+                return;
+            }
             int v = !active ? definition.v() : pressed ? definition.pressedV() : isHovered() ? definition.hoverV() : definition.v();
             graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(), definition.u(), v,
                     getWidth(), getHeight(), atlas.width(), atlas.height(), active ? 0xffffffff : 0xff737373);

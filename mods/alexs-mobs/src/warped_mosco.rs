@@ -908,6 +908,215 @@ const DRINK_STATE: &str = "alexsmobs:mosco_drink";
 const SPIT_STATE: &str = "alexsmobs:mosquito_spit_clock";
 const SPIT_POSITION: &str = "alexsmobs:mosquito_spit_position";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
+const FLIGHT_STATE: &str = "alexsmobs:mosquito_flight";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct MosquitoFlight {
+    flying: bool,
+    ticks: i32,
+    sound_tick: u8,
+    destination: Option<[f64; 3]>,
+    repellent: Option<[u8; 16]>,
+    last_repellent_check: i64,
+}
+
+impl MosquitoFlight {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.opaque_data(FLIGHT_STATE)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, mob: Entity<'_>) {
+        if let Ok(bytes) = serde_json::to_vec(self) {
+            mob.set_opaque_data(FLIGHT_STATE, &bytes);
+        }
+    }
+}
+
+fn mosquito_dimensions(mob: Entity<'_>, flying: bool) {
+    let mode = u8::from(flying);
+    if mob.age() == Some(1)
+        || mob.opaque_data("alexsmobs:mosquito_geometry").as_deref() != Some(&[mode])
+    {
+        let [width, height] = if flying { [1.2, 1.8] } else { [1.25, 1.15] };
+        if mob.set_mob_dimensions([width, height, height * 0.85]) {
+            mob.set_opaque_data("alexsmobs:mosquito_geometry", &[mode]);
+        }
+    }
+}
+
+fn mosquito_ambient(world: World<'_>, mob: Entity<'_>, flying: bool, flight: &mut MosquitoFlight) {
+    if flying {
+        if flight.sound_tick == 0
+            && let (Some(v), Ok(fx)) = (mob.view(), effects::require())
+        {
+            fx.emit_game_event(world, "minecraft:entity_roar", v.position, Some(mob.id()));
+            super::desert::mob_sound(world, mob, "alexsmobs:mosquito_loop", 1.);
+        }
+        flight.sound_tick = (flight.sound_tick + 1) % 101;
+    }
+}
+
+fn mosquito_repellent(world: World<'_>, mob: Entity<'_>, flight: &mut MosquitoFlight) -> bool {
+    let (Ok(m), Ok(es), Ok(ai), Ok(fx), Some(v), Some(now)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        effects::require(),
+        mob.view(),
+        world.game_time(),
+    ) else {
+        return false;
+    };
+    let repels =
+        |other: Entity<'_>| fx.has_effect(other, super::pack6_food::REPELLENT) == Some(true);
+    if flight.repellent.is_none() {
+        let current = ai.target(mob).and_then(|id| {
+            es.with_entity(world, id, |other| {
+                (repels(other)
+                    && other
+                        .view()
+                        .is_some_and(|at| dist2(at.position, v.position) < 400.))
+                .then(|| m.uuid(other))
+                .flatten()
+            })
+            .flatten()
+        });
+        flight.repellent = current;
+        if flight.repellent.is_none()
+            && ai.target(mob).is_none()
+            && now.saturating_sub(flight.last_repellent_check) > 50
+        {
+            flight.last_repellent_check = now;
+            flight.repellent = es
+                .entities_matching(
+                    world,
+                    v.position.map(|x| x - 30.),
+                    v.position.map(|x| x + 30.),
+                    mob.id(),
+                    0,
+                )
+                .into_iter()
+                .filter_map(|id| {
+                    es.with_entity(world, id, |other| {
+                        if !repels(other) {
+                            return None;
+                        }
+                        Some((m.uuid(other)?, dist2(other.view()?.position, v.position)))
+                    })
+                    .flatten()
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(uuid, _)| uuid);
+        }
+    }
+    let threat = flight
+        .repellent
+        .and_then(|uuid| m.by_uuid(world, &uuid))
+        .and_then(|id| {
+            es.with_entity(world, id, |other| {
+                let at = other.view()?.position;
+                (repels(other) && dist2(at, v.position) < 400.).then_some(at)
+            })
+            .flatten()
+        });
+    let Some(threat) = threat else {
+        flight.repellent = None;
+        return false;
+    };
+    ai.set_target(world, mob, None);
+    ai.clear_retaliation(mob);
+    if mob.vehicle().is_some() {
+        mob.stop_riding();
+    }
+    if flight
+        .destination
+        .is_none_or(|at| dist2(at, v.position) < 9.)
+        || random(40) == 0
+    {
+        flight.destination = ai.sample_land_pos(mob, 8, 4, Some(threat)).map(|mut at| {
+            at[1] += 1.;
+            at
+        });
+    }
+    if let Some(at) = flight.destination {
+        steer(mob, at, 1.2);
+    }
+    flight.flying = true;
+    m.set_no_gravity(mob, true);
+    true
+}
+
+fn mosquito_idle(world: World<'_>, mob: Entity<'_>, flight: &mut MosquitoFlight) {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
+        return;
+    };
+    if flight.ticks < 0 {
+        flight.ticks += 1;
+    }
+    if !flight.flying && v.on_ground && flight.ticks >= 0 && random(5) == 0 {
+        flight.flying = true;
+        let offset = || (random(1 << 16) as f64 / 32768. - 1.) * 0.2;
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION | entities::SET_ON_GROUND,
+            motion: [
+                v.motion[0] + offset(),
+                v.motion[1] + 0.5,
+                v.motion[2] + offset(),
+            ],
+            on_ground: false,
+            ..Default::default()
+        });
+    }
+    if flight.flying {
+        flight.ticks = flight.ticks.saturating_add(1);
+        if flight.ticks > 200 && v.on_ground {
+            flight.flying = false;
+            flight.ticks = -150 - random(200) as i32;
+            flight.destination = None;
+        } else {
+            if flight
+                .destination
+                .is_none_or(|at| dist2(at, v.position) <= 2.4)
+                || mob.horizontal_collision() == Some(true)
+            {
+                let radius = 1. + random(5) as f64;
+                let angle = f64::from(v.body_yaw).to_radians()
+                    + 3.15
+                    + (random(1 << 16) as f64 / 65536.) * if random(2) == 0 { -1. } else { 1. };
+                let mut pos = Pos {
+                    x: (v.position[0] - radius * angle.sin()).floor() as i32,
+                    y: (v.position[1] + 2.).floor() as i32,
+                    z: (v.position[2] + radius * angle.cos()).floor() as i32,
+                };
+                while pos.y > 1
+                    && super::pack5::block_at(world, pos).is_some_and(|block| {
+                        matches!(
+                            block.as_str(),
+                            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                        )
+                    })
+                {
+                    pos.y -= 1;
+                }
+                pos.y = pos.y.saturating_add(1 + random(6) as i32);
+                let at = [
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y) + 0.5,
+                    f64::from(pos.z) + 0.5,
+                ];
+                flight.destination =
+                    (dist2(at, v.position) > 6. && clear(world, mob, at)).then_some(at);
+            }
+            if let Some(at) = flight.destination {
+                steer(mob, at, 1.);
+            }
+        }
+    }
+    m.set_no_gravity(mob, flight.flying);
+}
 
 fn mosquito_state(mob: Entity<'_>) -> super::MobNbt {
     mob.data(MOSQUITO)
@@ -1202,13 +1411,43 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE == 0 {
         return;
     }
+    if mob.age() == Some(1)
+        && let Ok(goals) = mob_ai::require_goal_control()
+    {
+        use mob_ai::native_goal_kind as native;
+        goals.add(mob, native::REVENGE, 1, 1., "");
+        goals.add(mob, native::LOOK_AT_ENTITY, 4, 32., "minecraft:player");
+        goals.add(mob, native::LOOK_AROUND, 5, 1., "");
+    }
     let sick = sick_ticks(mob).map(|ticks| ticks.saturating_add(1));
     update_mosquito_scale(mob, sick);
     let Some(ticks) = sick else {
+        let mut flight = MosquitoFlight::load(mob);
+        if mosquito_repellent(world, mob, &mut flight) {
+            mosquito_dimensions(mob, true);
+            mosquito_ambient(world, mob, true, &mut flight);
+            flight.save(mob);
+            return;
+        }
         mosquito_spit(world, mob);
         mosquito_feed(world, mob, v.position);
+        if mob.vehicle().is_some() {
+            flight.flying = false;
+            flight.ticks = -15;
+            flight.destination = None;
+        } else if mob_ai::require().is_ok_and(|ai| ai.target(mob).is_some()) {
+            flight.flying = true;
+            flight.ticks = flight.ticks.saturating_add(1);
+            flight.destination = None;
+        } else {
+            mosquito_idle(world, mob, &mut flight);
+        }
+        mosquito_dimensions(mob, flight.flying);
+        mosquito_ambient(world, mob, flight.flying, &mut flight);
+        flight.save(mob);
         return;
     };
+    mosquito_dimensions(mob, false);
     m.set_no_gravity(mob, false);
     if !save_counter(mob, SICK_STATE, ticks) {
         return;
@@ -1300,6 +1539,29 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
             .with_entity(world, id, |victim| {
                 if !mosquito_victim(m, victim) {
                     return true;
+                }
+                if let Some(v) = victim.view() {
+                    let yaw = f64::from(v.body_yaw).to_radians();
+                    m.set_rider_offset(
+                        mob,
+                        id,
+                        [
+                            -yaw.sin(),
+                            victim.eye_height().unwrap_or(0.) * 0.25,
+                            yaw.cos(),
+                        ],
+                    );
+                    mob.change(&EntityChange {
+                        mask: entities::SET_MOTION
+                            | entities::SET_YAW
+                            | entities::SET_BODY_YAW
+                            | entities::SET_HEAD_YAW,
+                        motion: [0.; 3],
+                        yaw: v.yaw,
+                        body_yaw: v.body_yaw,
+                        head_yaw: v.head_yaw,
+                        ..Default::default()
+                    });
                 }
                 let conversion = hit(victim);
                 let (damage, disable_explosion) = conversion.unwrap_or((2., false));

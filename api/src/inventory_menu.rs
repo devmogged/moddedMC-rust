@@ -58,7 +58,7 @@ impl ResultActions {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct MenuKind(pub(crate) u64);
 
 #[derive(Clone, Copy)]

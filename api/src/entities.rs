@@ -2642,6 +2642,18 @@ impl<'a> Entity<'a> {
         (id >= 0).then_some(id)
     }
 
+    /// Persistent native owner reference, independent of whether the owner is loaded.
+    /// Returns None for ownerless projectiles and older hosts.
+    pub fn projectile_owner_uuid(self) -> Option<[u8; 16]> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, projectile_owner_uuid))?;
+        let mut uuid = [0; 16];
+        // SAFETY: the appended field is size checked and both handles are borrowed.
+        unsafe { ((&raw const (*api).projectile_owner_uuid).read())(self.raw, &raw mut uuid) }
+            .then_some(uuid)
+    }
+
     /// Whether this is a native projectile, including ownerless projectiles.
     pub fn is_projectile(self) -> Option<bool> {
         let api = self
@@ -3333,6 +3345,7 @@ mod tests {
         assert_eq!(entity.ticks_frozen(), None);
         assert_eq!(entity.set_ticks_frozen(20), None);
         assert_eq!(entity.projectile_owner(), None);
+        assert_eq!(entity.projectile_owner_uuid(), None);
         assert_eq!(entity.is_projectile(), None);
         assert!(
             Entities(api)

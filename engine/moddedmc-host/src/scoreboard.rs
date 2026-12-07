@@ -32,6 +32,7 @@ pub static TABLE: ScoreboardV1 = ScoreboardV1 {
     set_team_member,
     remove_team,
     set_friendly_fire,
+    flush,
 };
 
 fn server() -> Option<&'static Server> {
@@ -248,6 +249,16 @@ unsafe extern "C" fn remove_team(name: Str) -> bool {
         board.remove_team(&world, name);
     }
     true
+}
+
+unsafe extern "C" fn flush() -> bool {
+    let Some(server) = server() else { return false };
+    server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .save(&server.basic_config.get_world_path())
+        .is_ok()
 }
 
 unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {

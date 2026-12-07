@@ -161,6 +161,7 @@ impl Mod for Recruits {
         }
         for extension in [
             EntitiesExtension::Movement,
+            EntitiesExtension::Data,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::Players,
@@ -184,11 +185,15 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::OutlineWithFluids)?;
         content.require_extension(WorldExtension::Surface)?;
         content.require_extension(WorldExtension::Random)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::LocalRain)?;
         content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
+        ai.require_request_jump()?;
+        ai.require_pack_animal()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
@@ -237,6 +242,7 @@ impl Mod for Recruits {
         ai.on_goal(ai::goal)?;
         eggs::register(reg, interaction)?;
         pillagers::register(ai, reg)?;
+        patrols::register_caravan_ai(ai, reg)?;
         if config::no_damage_immunity() {
             ENTITIES
                 .get()

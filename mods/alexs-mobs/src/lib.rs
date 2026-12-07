@@ -821,6 +821,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::FLY_ANNOY {
         return insects::fly_annoy_goal(phase, world, mob);
     }
+    if matches!(key, insects::FLY_WANDER | insects::BIRD_WANDER) {
+        return insects::flying_wander(phase, key, world, mob);
+    }
+    if key == insects::ANT_MELEE {
+        return insects::ant_melee(phase, world, mob);
+    }
     if key == insects::ROACH_FOOD {
         return insects::roach_food_goal(phase, world, mob);
     }
@@ -1599,6 +1605,7 @@ impl Mod for AlexsMobs {
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
         ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
+        ai.configure_navigator(reg, insects::FLY, MobNavigator::Flying)?;
         void_worm::register(reg)?;
         worm_parts::register(reg)?;
         eggs::register(reg)?;
@@ -1867,6 +1874,9 @@ mod tests {
             insects::ROACH_TICK,
             insects::ROACH_FOOD,
             insects::FLY_ANNOY,
+            insects::FLY_WANDER,
+            insects::BIRD_WANDER,
+            insects::ANT_MELEE,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,
