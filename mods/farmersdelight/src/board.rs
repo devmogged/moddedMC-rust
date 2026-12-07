@@ -16,6 +16,7 @@ use moddedmc_api::{
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock},
     item_input::{self, Offer, Take},
     player_transactions::{self, BlockEntityEdit, DurableBlockOverflowGive},
+    projectile_world::{self, DispenseTarget, DispenseTargetBehaviour, TargetDispense},
     resources::{self, Resources},
     services::{self, farmersdelight_board},
     stacks::{self, Displays, ItemStacks, StacksExtension},
@@ -46,6 +47,7 @@ struct Host {
     resources: Resources,
     fluids: FluidWorld,
     displays: Displays,
+    dispenser: DispenseTarget,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -169,6 +171,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         resources: resources::require()?,
         fluids: fluid_world::require()?,
         displays: stacks::require_displays()?,
+        dispenser: projectile_world::require_dispense_target()?,
     });
     Ok(())
 }
@@ -217,7 +220,17 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    content.allow_sneak_use(registry, ID)
+    content.allow_sneak_use(registry, ID)?;
+    if crate::config::get()
+        .overrides
+        .enable_cutting_board_dispenser_behavior
+    {
+        HOST.get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .dispenser
+            .register::<BoardDispenser>(registry, ID)?;
+    }
+    Ok(())
 }
 
 fn states() -> Option<&'static [[u32; 2]; 4]> {
@@ -630,6 +643,151 @@ fn play(host: &Host, args: &UseBlock<'_>, sound: &str, vol: f32, pitch: f32) {
     );
 }
 
+enum CutFailure {
+    Unavailable,
+    NoRecipe { input_known: bool },
+}
+
+struct PreparedCut {
+    next: Board,
+    worn: Vec<u8>,
+    stored: Vec<u8>,
+    outputs: Vec<Vec<u8>>,
+    sound: String,
+    volume: f32,
+    pitch: f32,
+}
+
+/// Prepare the released processStoredItemUsingTool operation independently of
+/// the input actor. The caller must settle the tool and board before publishing.
+fn prepare_cut(
+    host: &Host,
+    board: &Board,
+    tool: &[u8],
+    creative: bool,
+) -> Result<PreparedCut, CutFailure> {
+    if board.carved {
+        return Err(CutFailure::Unavailable);
+    }
+    let input = board.stored().ok_or(CutFailure::Unavailable)?;
+    let held = Stack::from_bytes(tool).ok_or(CutFailure::Unavailable)?;
+    let stored = fastnbt::to_bytes(input).map_err(|_| CutFailure::Unavailable)?;
+    let (recipe, input_known) = with_recipes(host, |recipes| {
+        let matching = recipes
+            .iter()
+            .find(|recipe| {
+                recipe.matches(
+                    &input.id,
+                    &held.id,
+                    |item, tag| {
+                        (item == input.id && in_tag(host, &stored, item, tag))
+                            || (item == held.id && in_tag(host, tool, item, tag))
+                    },
+                    |_, _| false,
+                )
+            })
+            .cloned();
+        let input_known = matching.is_some()
+            || recipes.iter().any(|recipe| {
+                recipe.matches_input(&input.id, |item, tag| in_tag(host, &stored, item, tag))
+            });
+        (matching, input_known)
+    });
+    let recipe = recipe.ok_or(CutFailure::NoRecipe { input_known })?;
+    let mut rng = rand::rng();
+    let outputs = recipe
+        .roll_results(fortune(host, tool), FORTUNE_BONUS, || rng.random())
+        .into_iter()
+        .map(|result| result_bytes(host, result))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(CutFailure::Unavailable)?;
+    let next = if input.count > 1 {
+        let mut remaining = Stack::from_bytes(&stored).ok_or(CutFailure::Unavailable)?;
+        remaining.count -= 1;
+        Board::with_item(remaining, false)
+    } else {
+        Board::default()
+    };
+    let worn = if creative {
+        tool.to_vec()
+    } else {
+        host.stacks.damage(tool, 1).ok_or(CutFailure::Unavailable)?
+    };
+    let (sound, volume, pitch) = if let Some(sound) = recipe.sound() {
+        (sound, 1.0, 1.0)
+    } else if in_tag(host, tool, &held.id, SHEARS) {
+        ("minecraft:entity.sheep.shear", 1.0, 1.0)
+    } else if in_tag(host, tool, &held.id, KNIVES) {
+        (KNIFE_SOUND, 0.8, 1.0)
+    } else {
+        ("minecraft:block.wood.break", 1.0, 0.8)
+    };
+    Ok(PreparedCut {
+        next,
+        worn,
+        stored,
+        outputs,
+        sound: sound.to_owned(),
+        volume,
+        pitch,
+    })
+}
+
+fn publish_cut(host: &Host, world: World<'_>, pos: Pos, facing: usize, cut: &PreparedCut) {
+    let [dx, dz] = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]][facing];
+    let [x, y, z] = center(pos);
+    for bytes in &cut.outputs {
+        host.stacks.spawn(
+            world,
+            [x + dx * 0.2, y - 0.3, z + dz * 0.2],
+            [dx * 0.2, 0.0, dz * 0.2],
+            bytes,
+        );
+    }
+    host.effects
+        .item_stack_particles(world, &cut.stored, [x, y - 0.3, z], [0.1; 3], 0.05, 5, None);
+    host.effects.play_sound(
+        world,
+        center(pos),
+        &cut.sound,
+        effects::SOUND_BLOCKS,
+        cut.volume,
+        cut.pitch,
+    );
+}
+
+struct BoardDispenser;
+
+impl DispenseTargetBehaviour for BoardDispenser {
+    fn dispense(action: TargetDispense<'_>) {
+        let Some(host) = HOST.get() else {
+            return;
+        };
+        let Some(facing) = facing(action.state) else {
+            return;
+        };
+        let Some(snapshot) = action.world.entity_snapshot(action.position) else {
+            return;
+        };
+        if snapshot.state != action.state {
+            return;
+        }
+        let Some(board) = Board::load(&snapshot.nbt) else {
+            return;
+        };
+        let Ok(cut) = prepare_cut(host, &board, action.stack, false) else {
+            return;
+        };
+        let Some(data) = cut.next.encode(&snapshot) else {
+            return;
+        };
+        if action.compare(&snapshot, &data, &cut.worn) {
+            publish_cut(host, action.world, action.position, facing, &cut);
+            changed(action.world, action.position, facing, &cut.next);
+        }
+    }
+}
+
 pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let facing = facing(args.state)?;
     Some(use_board(args, facing).unwrap_or(BlockUseResult::Consume))
@@ -729,95 +887,30 @@ fn use_board(args: &UseBlock<'_>, facing: usize) -> Option<BlockUseResult> {
             if args.sneaking {
                 return Some(BlockUseResult::Pass);
             }
-            if board.carved {
-                return None;
-            }
-            let input = board.stored()?;
-            let (recipe, input_known) = with_recipes(host, |recipes| {
-                let matching = recipes
-                    .iter()
-                    .find(|recipe| {
-                        recipe.matches(
-                            &input.id,
-                            &held.id,
-                            |item, tag| {
-                                (item == input.id && in_tag(host, &stored, item, tag))
-                                    || (item == held.id && in_tag(host, &hand, item, tag))
-                            },
-                            |_, _| false,
-                        )
-                    })
-                    .cloned();
-                let input_known = matching.is_some()
-                    || recipes.iter().any(|recipe| {
-                        recipe
-                            .matches_input(&input.id, |item, tag| in_tag(host, &stored, item, tag))
+            let cut = match prepare_cut(host, &board, &hand, args.creative) {
+                Ok(cut) => cut,
+                Err(CutFailure::NoRecipe { input_known }) => {
+                    args.action_bar(if input_known {
+                        "This tool doesn't work on this item"
+                    } else {
+                        "This item cannot be cut"
                     });
-                (matching, input_known)
-            });
-            let Some(recipe) = recipe else {
-                args.action_bar(if input_known {
-                    "This tool doesn't work on this item"
-                } else {
-                    "This item cannot be cut"
-                });
-                return None;
+                    return None;
+                }
+                Err(CutFailure::Unavailable) => return None,
             };
-            let mut rng = rand::rng();
-            let outputs: Vec<_> = recipe
-                .roll_results(fortune(host, &hand), FORTUNE_BONUS, || rng.random())
-                .into_iter()
-                .map(|result| result_bytes(host, result))
-                .collect::<Option<_>>()?;
-            if current > 1 {
-                let mut remaining = Stack::from_bytes(&stored)?;
-                remaining.count -= 1;
-                next = Board::with_item(remaining, false);
-            }
-            let data = next.encode(&snapshot)?;
-            let worn = if args.creative {
-                hand.clone()
-            } else {
-                host.stacks.damage(&hand, 1)?
-            };
-            let committed = if worn == hand {
+            let data = cut.next.encode(&snapshot)?;
+            let committed = if cut.worn == hand {
                 world.compare_entity(pos, &snapshot, &data)
             } else {
-                args.compare_hand_block(&hand, &worn, &snapshot, &data)
+                args.compare_hand_block(&hand, &cut.worn, &snapshot, &data)
             };
             if !committed {
                 return None;
             }
 
-            let [dx, dz] = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]][facing];
-            let [x, y, z] = center(pos);
-            for bytes in outputs {
-                host.stacks.spawn(
-                    world,
-                    [x + dx * 0.2, y - 0.3, z + dz * 0.2],
-                    [dx * 0.2, 0.0, dz * 0.2],
-                    &bytes,
-                );
-            }
-            host.effects.item_stack_particles(
-                world,
-                &stored,
-                [x, y - 0.3, z],
-                [0.1; 3],
-                0.05,
-                5,
-                None,
-            );
-            let (sound, volume, pitch) = if let Some(sound) = recipe.sound() {
-                (sound, 1.0, 1.0)
-            } else if in_tag(host, &hand, &held.id, SHEARS) {
-                ("minecraft:entity.sheep.shear", 1.0, 1.0)
-            } else if in_tag(host, &hand, &held.id, KNIVES) {
-                (KNIFE_SOUND, 0.8, 1.0)
-            } else {
-                ("minecraft:block.wood.break", 1.0, 0.8)
-            };
-            play(host, args, sound, volume, pitch);
+            publish_cut(host, world, pos, facing, &cut);
+            next = cut.next;
             crate::advancements::fire(args.player, crate::advancements::CUTTING_BOARD);
             let remaining = next.stored().map_or(0, |stack| stack.count);
             if remaining == 0 {

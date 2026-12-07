@@ -715,6 +715,7 @@ pub enum WorldExtension {
     NoiseColumnTop,
     GenerationSeed,
     LocalSnow,
+    RingBell,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -960,6 +961,10 @@ impl WorldExtension {
             Self::LocalSnow => (
                 std::mem::offset_of!(abi::BlockWorldV1, snowing_at),
                 "moddedmc:block_world.snowing_at",
+            ),
+            Self::RingBell => (
+                std::mem::offset_of!(abi::BlockWorldV1, ring_bell),
+                "moddedmc:block_world.ring_bell",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -4061,6 +4066,18 @@ impl World<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Ring a loaded native bell if its state still matches. Direction is a horizontal face (2–5).
+    pub fn ring_bell(self, pos: Pos, expected: u32, direction: u8) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, ring_bell))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size-checked and the world is borrowed for the call.
+        unsafe { ((&raw const (*table).ring_bell).read())(self.raw, pos, expected, direction) }
     }
 
     pub fn id(self) -> usize {

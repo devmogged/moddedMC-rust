@@ -301,6 +301,9 @@ pub(super) fn place(context: Placement<'_>) -> Option<u32> {
 }
 
 fn neighbor_shape(query: NeighborShape<'_>) -> Option<u32> {
+    if let Some(state) = crate::crops::ropes::neighbor_shape(&query) {
+        return Some(state);
+    }
     let side = SIDES
         .iter()
         .position(|&(_, _, face)| face == query.direction)?;

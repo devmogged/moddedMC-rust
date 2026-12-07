@@ -9,6 +9,8 @@
 mod actor_controls;
 mod actor_leashes;
 mod actor_visual;
+#[cfg(feature = "perf-allocations")]
+mod allocations;
 mod beam_wires;
 mod block_displays;
 mod block_entity_presentation;

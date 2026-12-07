@@ -6487,6 +6487,61 @@ pub unsafe extern "C" fn compare_player_replacement(
     }
 }
 
+pub unsafe extern "C" fn compare_player_removal(
+    raw: WorldRef,
+    actor: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if !archive.is_null()
+        || cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+    {
+        return false;
+    }
+    // SAFETY: the handles and bounded cell descriptors are borrowed for this call.
+    let (Some(world), Some(player), cells) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            std::slice::from_raw_parts(cells, cell_count),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || cells.iter().any(|cell| {
+            let position = crate::content::block_pos(cell.position);
+            !crate::lock(&world.worldborder).contains_block(cell.position.x, cell.position.z)
+                || world.is_in_spawn_protection(player, &position)
+                || BlockStateId::from_runtime_id(cell.state).is_none_or(|state| {
+                    !pumpkin_core::block::registry::player_block_allowed(
+                        world, player, position, state, false,
+                    )
+                })
+        })
+    {
+        return false;
+    }
+    // SAFETY: the validated arrays and handles remain borrowed for the transaction.
+    unsafe {
+        compare_player_cell_states(
+            raw,
+            actor,
+            slots,
+            slot_count,
+            cells.as_ptr(),
+            cell_count,
+            archive,
+            decode_player_removal,
+        )
+    }
+}
+
 #[allow(clippy::too_many_arguments)] // The shared ABI passes borrowed pointer/count pairs.
 unsafe fn compare_player_cell_states(
     raw: WorldRef,
@@ -6559,6 +6614,14 @@ fn decode_player_replacement(cells: &[abi::OutputCellEdit]) -> Option<PlayerCell
     cells
         .iter()
         .map(menu_checkpoint::transfer::block::decode_replacement)
+        .collect::<Option<Vec<_>>>()
+        .map(PlayerCellPlan::Replacement)
+}
+
+fn decode_player_removal(cells: &[abi::OutputCellEdit]) -> Option<PlayerCellPlan> {
+    cells
+        .iter()
+        .map(menu_checkpoint::transfer::block::decode_removal)
         .collect::<Option<Vec<_>>>()
         .map(PlayerCellPlan::Replacement)
 }

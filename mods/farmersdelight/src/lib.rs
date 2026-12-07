@@ -9,6 +9,7 @@ mod cabinet;
 mod canvas_signs;
 mod chest_loot;
 mod comfort;
+mod config;
 mod cooking;
 mod cookware;
 mod crops;
@@ -317,6 +318,7 @@ impl Mod for FarmersDelight {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        config::load()?;
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (name, display_name) in INGREDIENTS {

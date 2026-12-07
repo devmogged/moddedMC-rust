@@ -21,6 +21,8 @@
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
 #   botselect <name>         switch the active bot when multiple are connected
 #   measure <seconds>        log server memory and CPU use over a window
+#   timer-start <name>       start a named elapsed-time measurement in a benchmark
+#   timer-stop <name>        record elapsed time for the named measurement
 #   bot <step>               send a step to the bot: cmd <command> | use <x> <y> <z> | quit
 #   bot expect <assertion>   require a successful bot acknowledgement, even across log windows
 #   scripts\scenario.ps1 -SelfTest   test acknowledgement accounting without a server or bot
@@ -36,6 +38,12 @@ param(
     [string]$BotExe = 'engine\target\pack\moddedmc-bot.exe',
     [string]$ExeArgs = '',  # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
     [switch]$Compression,  # use Java packet compression with a current moddedmc-bot
+    [ValidateRange(3, 32)] [int]$ViewDistance = 4,
+    [ValidateRange(3, 32)] [int]$SimulationDistance,
+    [ValidateRange(1, 1024)] [int]$MaxPlayers,
+    [string]$ModsDirectory,
+    [switch]$Benchmark,    # save process timings and one-second working-set samples as JSON lines
+    [switch]$Vanilla,      # configure a clean vanilla Java server when benchmarking
     [switch]$NoCache        # rerun even if this exact experiment already passed (see Get-ScenarioKey)
 )
 $ErrorActionPreference = 'Stop'
@@ -71,6 +79,11 @@ if ($SelfTest) {
     exit 0
 }
 
+if ($Vanilla -and (-not $Benchmark -or -not $Fresh -or $ModsDirectory)) {
+    throw '-Vanilla requires -Benchmark and -Fresh with no mods directory'
+}
+if ($Vanilla -and -not $SimulationDistance) { throw '-Vanilla requires -SimulationDistance' }
+
 $root = Split-Path $PSScriptRoot -Parent
 $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
@@ -79,6 +92,12 @@ if (-not $RunDir.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase)) { 
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
+$archives = @()
+if ($ModsDirectory) {
+    $archives = @(Get-ChildItem -LiteralPath $ModsDirectory -File -Filter '*.mmc')
+    if (-not $archives) { throw "No .mmc archives in $ModsDirectory" }
+    foreach ($archive in $archives) { Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path $RunDir 'mods') }
+}
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
 $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
@@ -99,6 +118,9 @@ function Get-ScenarioKey {
     $parts.Add("exe $(& $fileHash (& $repoPath $Exe)) $ExeArgs seed $Seed")
     $parts.Add("bot $(& $fileHash (& $repoPath $BotExe))")
     if ($Compression) { $parts.Add('Java packet compression enabled') }
+    if ($ViewDistance -ne 4 -or $SimulationDistance) { $parts.Add("distance $ViewDistance $SimulationDistance") }
+    if ($MaxPlayers) { $parts.Add("max players $MaxPlayers") }
+    foreach ($archive in $archives | Sort-Object Name) { $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName)") }
     $parts.Add("scenario $(& $fileHash $Scenario)")
     foreach ($line in Get-Content -LiteralPath $Scenario) {
         $words = -split $line
@@ -115,7 +137,7 @@ function Get-ScenarioKey {
     -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($parts -join "`n")) | ForEach-Object { $_.ToString('x2') })
 }
 $cacheFile = $null
-if ($startsEmpty -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
+if ($startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
     $cacheFile = Join-Path $mainCache "scenario-results\$(Get-ScenarioKey).json"
     if (Test-Path -LiteralPath $cacheFile) {
         $hit = Get-Content -LiteralPath $cacheFile -Raw | ConvertFrom-Json
@@ -136,6 +158,13 @@ $script:cursor = 0
 $script:p = $null
 $failures = 0
 $botExpects = [Collections.Generic.List[string]]::new()
+$benchmarkPath = Join-Path $RunDir 'measurements.jsonl'
+
+function Write-Measurement($record) {
+    if ($Benchmark) {
+        [IO.File]::AppendAllText($benchmarkPath, (($record | ConvertTo-Json -Compress) + "`n"))
+    }
+}
 
 function Get-NewLines {
     $line = $null
@@ -145,6 +174,38 @@ function Get-NewLines {
 
 function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
+}
+
+if ($Benchmark -and -not ('ScenarioBootObserver' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+
+public sealed class ScenarioBootObserver {
+    private readonly ConcurrentQueue<string> log;
+    private long readyAt;
+
+    public ScenarioBootObserver(Process process, ConcurrentQueue<string> log) {
+        this.log = log;
+        process.OutputDataReceived += Record;
+        process.ErrorDataReceived += Record;
+    }
+
+    public long ReadyAt { get { return Interlocked.Read(ref readyAt); } }
+
+    private void Record(object sender, DataReceivedEventArgs e) {
+        var line = e.Data;
+        if (String.IsNullOrEmpty(line)) return;
+        if (line.IndexOf("Started server; took", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            line.IndexOf("Done (", StringComparison.OrdinalIgnoreCase) >= 0) {
+            Interlocked.CompareExchange(ref readyAt, Stopwatch.GetTimestamp(), 0);
+        }
+        log.Enqueue(line);
+    }
+}
+'@
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
@@ -161,14 +222,19 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     }
     $script:p = [Diagnostics.Process]::new()
     $script:p.StartInfo = $psi
-    $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-    Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
-    Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+    if ($Benchmark) {
+        $bootObserver = [ScenarioBootObserver]::new($script:p, $script:log)
+    } else {
+        $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
+        Register-ObjectEvent $script:p OutputDataReceived -Action $handler -MessageData $script:log | Out-Null
+        Register-ObjectEvent $script:p ErrorDataReceived -Action $handler -MessageData $script:log | Out-Null
+    }
     # Lines left from a previous server must not count as this one being ready.
     Get-NewLines | Out-Null
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
     $script:cursor = $first
+    $startedAt = [Diagnostics.Stopwatch]::GetTimestamp()
     if ($CrashBoundary -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         # Windows normally shows a crash-reporting dialog after abort(). An
         # injected crash must exit unattended. The child inherits the error
@@ -202,7 +268,14 @@ public static class ScenarioCrashErrorMode {
         $new = @(Get-NewLines)
         for ($i = 0; $i -lt $new.Count; $i++) {
             # Pumpkin, or a vanilla/Fabric server.
-            if ($new[$i] -match 'Started server; took|Done \(') { $script:cursor = $first; return }
+            if ($new[$i] -match 'Started server; took|Done \(') {
+                if ($Benchmark) {
+                    $seconds = ($bootObserver.ReadyAt - $startedAt) / [Diagnostics.Stopwatch]::Frequency
+                    Write-Measurement @{ event = 'ready'; pid = $script:p.Id; seconds = $seconds }
+                }
+                $script:cursor = $first
+                return
+            }
         }
     }
     throw "server did not start"
@@ -213,7 +286,26 @@ public static class ScenarioCrashErrorMode {
 # The bot can hold its scripted position in the air when its physics is disabled.
 $config = Join-Path $RunDir 'pumpkin.toml'
 $compressionSetting = $Compression.IsPresent.ToString().ToLowerInvariant()
-if (-not (Test-Path $config)) {
+if ($Vanilla) {
+    $threshold = if ($Compression) { 256 } else { -1 }
+    $vanillaMaxPlayers = if ($MaxPlayers) { $MaxPlayers } else { 20 }
+    [IO.File]::WriteAllText((Join-Path $RunDir 'eula.txt'), "eula=true`n")
+    [IO.File]::WriteAllText((Join-Path $RunDir 'server.properties'), @"
+server-ip=127.0.0.1
+server-port=$Port
+level-seed=$Seed
+allow-flight=true
+online-mode=false
+enable-rcon=false
+white-list=false
+enforce-whitelist=false
+pause-when-empty-seconds=-1
+view-distance=$ViewDistance
+simulation-distance=$SimulationDistance
+network-compression-threshold=$threshold
+max-players=$vanillaMaxPlayers
+"@)
+} elseif (-not (Test-Path $config)) {
     # Coordinate-based scenarios document their required seed in the header.
     # Preserve an explicit override, but use the fixture seed when omitted.
     $hasSeed = $PSBoundParameters.ContainsKey('Seed')
@@ -227,6 +319,8 @@ if (-not (Test-Path $config)) {
         }
     }
     $seedSetting = if ($hasSeed) { "seed = `"$Seed`"`n" } else { '' }
+    $simulationSetting = if ($SimulationDistance) { "`nsimulation_distance = $SimulationDistance" } else { '' }
+    $playerSetting = if ($MaxPlayers) { "`nmax_players = $MaxPlayers" } else { '' }
     [IO.File]::WriteAllText($config, @"
 ${seedSetting}allow_flight = true
 
@@ -237,7 +331,7 @@ enabled = false
 address = "127.0.0.1:$Port"
 online_mode = false
 encryption = false
-view_distance = 4
+view_distance = $ViewDistance$simulationSetting$playerSetting
 
 [networking.java.compression]
 enabled = $compressionSetting
@@ -262,6 +356,7 @@ allowed_permissions = ["fs.read.data", "fs.write.data"]
 }
 $script:bot = $null
 $bots = @{}
+$timers = @{}
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
@@ -271,7 +366,10 @@ try {
         $verb, $arg = $line -split '\s+', 2
         Write-Host "> $line"
         switch ($verb) {
-            'mods' { foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force } }
+            'mods' {
+                if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
+                foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force }
+            }
             'datapack' {
                 $source, $name = $arg -split '\s+', 2
                 if (-not $source -or $name -notmatch '^[a-zA-Z0-9_.-]+$') { throw 'datapack requires a fixture path and simple destination name' }
@@ -301,6 +399,7 @@ try {
                 $psi.RedirectStandardInput = $true
                 $psi.RedirectStandardOutput = $true
                 $psi.RedirectStandardError = $true
+                if ($Benchmark -or $ViewDistance -ne 4) { $psi.EnvironmentVariables['MODDEDMC_BOT_VIEW_DISTANCE'] = "$ViewDistance" }
                 $script:bot = [Diagnostics.Process]::new()
                 $script:bot.StartInfo = $psi
                 $handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
@@ -318,10 +417,45 @@ try {
                 $script:bot.StandardInput.WriteLine($arg)
                 if ($arg -cmatch '^expect(?:\s|$)') { $botExpects.Add($arg) }
             }
+            'timer-start' {
+                if (-not $Benchmark -or -not $arg -or $timers.ContainsKey($arg)) { throw "Invalid benchmark timer: $arg" }
+                $timers[$arg] = [Diagnostics.Stopwatch]::StartNew()
+            }
+            'timer-stop' {
+                if (-not $Benchmark -or -not $arg -or -not $timers.ContainsKey($arg)) { throw "Unknown benchmark timer: $arg" }
+                Write-Measurement @{ event = 'timer'; name = $arg; seconds = $timers[$arg].Elapsed.TotalSeconds }
+                $timers.Remove($arg)
+            }
             'measure' {
                 $secs = [double]$arg
                 $script:p.Refresh(); $cpu0 = $script:p.TotalProcessorTime
-                Start-Sleep -Milliseconds ([int]($secs * 1000))
+                if ($Benchmark) {
+                    if ($secs -le 0) { throw 'measure requires a positive duration' }
+                    $window = [Diagnostics.Stopwatch]::StartNew()
+                    $script:log.Enqueue('[perf] window start')
+                    $script:p.StandardInput.WriteLine('time query gametime')
+                    Write-Measurement @{ event = 'window_start'; seconds = $secs }
+                    $nextTickQuery = 5
+                    do {
+                        Start-Sleep -Milliseconds ([int]([Math]::Min(1000, [Math]::Max(1, $secs * 1000 - $window.ElapsedMilliseconds))))
+                        $script:p.Refresh()
+                        if ($script:p.HasExited) { throw 'server exited during measure' }
+                        foreach ($entry in $bots.GetEnumerator()) {
+                            if ($entry.Value.HasExited) { throw "bot $($entry.Key) exited during measure" }
+                        }
+                        $elapsed = $window.Elapsed.TotalSeconds
+                        Write-Measurement @{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = $script:p.PeakWorkingSet64; private_bytes = $script:p.PrivateMemorySize64 }
+                        if ($Vanilla -and $elapsed -ge $nextTickQuery) {
+                            $script:p.StandardInput.WriteLine('tick query')
+                            $nextTickQuery += 5
+                        }
+                    } while ($elapsed -lt $secs)
+                    $script:p.StandardInput.WriteLine('time query gametime')
+                    $script:log.Enqueue('[perf] window end')
+                    Write-Measurement @{ event = 'window_end'; seconds = $window.Elapsed.TotalSeconds; cpu_seconds = ($script:p.TotalProcessorTime - $cpu0).TotalSeconds }
+                } else {
+                    Start-Sleep -Milliseconds ([int]($secs * 1000))
+                }
                 $script:p.Refresh()
                 $cpu = 100 * ($script:p.TotalProcessorTime - $cpu0).TotalSeconds / $secs / [Environment]::ProcessorCount
                 $line = 'measure rss_mb={0:N1} private_mb={1:N1} cpu_pct={2:N2} window_s={3} cores={4}' -f ($script:p.WorkingSet64 / 1MB), ($script:p.PrivateMemorySize64 / 1MB), $cpu, $secs, [Environment]::ProcessorCount
@@ -347,12 +481,13 @@ try {
                     do {
                         if ($probe -and $deadline.ElapsedMilliseconds -ge $nextProbe) {
                             $script:p.StandardInput.WriteLine($probe)
-                            $nextProbe = $deadline.ElapsedMilliseconds + 250
+                            $nextProbe = $deadline.ElapsedMilliseconds + $(if ($Benchmark) { 1000 } else { 250 })
                         }
                         $new = @(Get-NewLines)
                         if ($new -match $arg) { break }
                         $script:p.Refresh()
                         if ($script:p.HasExited) { break }
+                        if ($Benchmark -and ($bots.Values | Where-Object HasExited)) { throw 'A bot exited before the expected acknowledgement' }
                         Start-Sleep -Milliseconds 25
                     } while ($deadline.Elapsed.TotalSeconds -lt [double]$seconds)
                 } else {
@@ -405,6 +540,8 @@ try {
                 Get-NewLines | Out-Null
             }
             'stop' {
+                $script:p.Refresh()
+                Write-Measurement @{ event = 'stop'; peak_rss_bytes = $script:p.PeakWorkingSet64 }
                 $script:p.StandardInput.WriteLine('stop')
                 if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
                 elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }
@@ -414,6 +551,7 @@ try {
             default { throw "unknown scenario verb: $verb" }
         }
     }
+    if ($timers.Count) { throw "Unfinished benchmark timers: $($timers.Keys -join ', ')" }
 } finally {
     foreach ($bot in $bots.Values) {
         if (-not $bot.HasExited) {

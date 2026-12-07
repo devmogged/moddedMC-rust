@@ -4,12 +4,13 @@ use super::{
     filter, integer, string,
 };
 use crate::{
-    STACKS,
+    DISPLAYS, STACKS,
     belt_inventory::{self, TransportedItemStack},
     display_model::ModelDisplay,
     filtering::{self, compound},
     steam_engine::{compose, rotate_vector, spin},
 };
+use fastnbt::Value;
 use moddedmc_api::{Pos, content::World, stacks::ItemDisplay};
 use std::{
     collections::HashMap,
@@ -61,7 +62,9 @@ fn poses(pos: Pos, state: GaugeState, slot: usize, block_item: bool) -> (ItemDis
     let shifted = rotate_vector(rotation, offset);
     let model = ItemDisplay {
         position: std::array::from_fn(|i| center[i] + f64::from(shifted[i])),
-        rotation,
+        // ItemDisplayRenderer.submitInner adds Y(180) after this rotation.
+        // Cancel that flip for the asymmetric released block model.
+        rotation: compose(rotation, spin(1, std::f32::consts::PI)),
         scale: 1.,
         context: 0,
         interpolation: 0,
@@ -95,6 +98,7 @@ struct PanelVisual {
     body: ModelDisplay,
     bulb: ModelDisplay,
     connections: PanelConnections,
+    sample: Option<Value>,
     filter: Option<TransportedItemStack>,
     last: Option<Look>,
     filter_block: bool,
@@ -108,6 +112,7 @@ impl PanelVisual {
         if let Some(item) = self.filter.take() {
             belt_inventory::remove_display(world, &item);
         }
+        self.sample = None;
         self.last = None;
     }
 
@@ -141,12 +146,22 @@ impl PanelVisual {
             (restocker, refresh, feedback),
         );
         let sample = filter(panel);
-        let sample_changed = sample != self.filter.as_ref().map(|item| &item.item);
+        let sample_changed = sample != self.sample.as_ref();
         if sample_changed {
             self.filter_block = sample
                 .and_then(|item| fastnbt::to_bytes(item).ok())
                 .and_then(|bytes| STACKS.get()?.info(&bytes))
                 .is_some_and(|info| info.block);
+            if let Some(item) = self.filter.take() {
+                belt_inventory::remove_display(world, &item);
+            }
+            self.sample = sample.cloned();
+            self.filter = sample.cloned().map(|mut item| {
+                // Only the transient display receives the lighting marker;
+                // the actual filter and exact-item matching stay unchanged.
+                filtering::mark_exterior_display(&mut item);
+                TransportedItemStack::new(item)
+            });
         }
         let changed = self.last != Some(look);
         if !changed
@@ -160,20 +175,22 @@ impl PanelVisual {
         let (body_pose, filter_pose) = poses(pos, state, slot, self.filter_block);
         if changed || refresh || self.body.entity_id().is_none() {
             self.body
-                .show(world, &format!("{PREFIX}{}", look.body()), &body_pose);
+                .show_exterior(world, &format!("{PREFIX}{}", look.body()), &body_pose);
         }
         if active {
             if changed || refresh || self.bulb.entity_id().is_none() {
                 let name = if look.red { "bulb_red" } else { "bulb_light" };
                 self.bulb
-                    .show(world, &format!("{PREFIX}{name}"), &body_pose);
+                    .show_exterior(world, &format!("{PREFIX}{name}"), &body_pose);
             }
         } else {
             self.bulb.clear(world);
         }
         // The display API has no per-display light override; the released
         // additive bulb glow remains a client rendering check.
-        filtering::render(world, sample, &mut self.filter, filter_pose);
+        if let (Some(&displays), Some(item)) = (DISPLAYS.get(), &mut self.filter) {
+            belt_inventory::render_stack(world, displays, item, filter_pose);
+        }
         self.last = Some(look);
     }
 }
@@ -232,7 +249,7 @@ mod tests {
         };
         for state in GaugeState::variants() {
             for slot in 0..4 {
-                let (_, sample) = poses(pos, state, slot, true);
+                let (body, sample) = poses(pos, state, slot, true);
                 let local =
                     std::array::from_fn(|i| (sample.position[i] - [10., 20., 30.][i]) as f32);
                 assert_eq!(state.slot(local), slot);
@@ -240,6 +257,18 @@ mod tests {
                 let outward = crate::kinetics::FACES[state.outward() as usize];
                 let dot: f32 = normal.iter().zip(outward).map(|(a, b)| a * b as f32).sum();
                 assert!((dot - 1.).abs() < 0.00001);
+                // The real client's extra Y(180) must put the recessed
+                // model center exactly at the filter's release slot center.
+                let center = rotate_vector(
+                    compose(body.rotation, spin(1, std::f32::consts::PI)),
+                    [-0.25, 1.5 / 16. - 0.5, -0.25],
+                );
+                for (axis, offset) in center.into_iter().enumerate() {
+                    assert!(
+                        (body.position[axis] + f64::from(offset) - sample.position[axis]).abs()
+                            < 0.00001
+                    );
+                }
             }
         }
     }

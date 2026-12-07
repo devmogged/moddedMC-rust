@@ -11,8 +11,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
@@ -33,6 +35,7 @@ public final class DisplayMeshes {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final int MAX_QUADS = 8192;
     private static volatile Map<Identifier, List<Layer>> definitions = Map.of();
+    private static final Map<Identifier, RenderType> additiveTypes = new ConcurrentHashMap<>();
 
     private DisplayMeshes() {}
 
@@ -51,7 +54,34 @@ public final class DisplayMeshes {
             return (float) (value - Math.floor(value));
         }
     }
-    record Layer(Identifier texture, boolean fullBright, List<Quad> quads, Rotation rotation, Scroll scroll) {}
+    enum Blend {
+        CUTOUT, TRANSLUCENT, ADDITIVE;
+
+        static Blend parse(JsonObject layer) {
+            if (!layer.has("blend")) return CUTOUT;
+            return switch (layer.get("blend").getAsString()) {
+                case "cutout" -> CUTOUT;
+                case "translucent" -> TRANSLUCENT;
+                case "additive" -> ADDITIVE;
+                default -> throw new IllegalArgumentException("mesh blend");
+            };
+        }
+
+        String id() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+    record Layer(Identifier texture, boolean fullBright, List<Quad> quads, Rotation rotation, Scroll scroll,
+                 Blend blend) {
+        RenderType renderType() {
+            return switch (blend) {
+                case CUTOUT -> RenderTypes.entityCutout(texture);
+                case TRANSLUCENT -> fullBright ? RenderTypes.entityTranslucentEmissive(texture)
+                        : RenderTypes.entityTranslucent(texture);
+                case ADDITIVE -> additiveTypes.computeIfAbsent(texture, id -> RenderTypes.energySwirl(id, 0, 0));
+            };
+        }
+    }
 
     public static void register() {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
@@ -77,6 +107,7 @@ public final class DisplayMeshes {
             }
         }
         definitions = Map.copyOf(next);
+        additiveTypes.clear();
     }
 
     static List<Layer> parse(JsonObject json) {
@@ -118,7 +149,7 @@ public final class DisplayMeshes {
                 quads.add(new Quad(List.copyOf(vertices), n.x(), n.y(), n.z()));
             }
             result.add(new Layer(texture, layer.has("full_bright") && layer.get("full_bright").getAsBoolean(),
-                    List.copyOf(quads), rotation(layer), scroll(layer)));
+                    List.copyOf(quads), rotation(layer), scroll(layer), Blend.parse(layer)));
         }
         return List.copyOf(result);
     }
@@ -181,6 +212,7 @@ public final class DisplayMeshes {
             return layers.stream().map(layer -> Map.<String, Object>of(
                     "texture", layer.texture().toString(), "quads", layer.quads().size(),
                     "full_bright", layer.fullBright(), "packed_light", packedLight(layer),
+                    "blend", layer.blend().id(),
                     "uv", List.of(offsetU(layer), offsetV(layer)))).toList();
         }
 
@@ -196,7 +228,7 @@ public final class DisplayMeshes {
                     pose.rotate(rotation.axis().rotationDegrees(rotation.angle(age)));
                     pose.translate(-rotation.x(), -rotation.y(), -rotation.z());
                 }
-                collector.submitCustomGeometry(pose, RenderTypes.entityCutout(layer.texture()),
+                collector.submitCustomGeometry(pose, layer.renderType(),
                         (matrix, out) -> {
                             for (var quad : layer.quads()) {
                                 for (var vertex : quad.vertices()) {

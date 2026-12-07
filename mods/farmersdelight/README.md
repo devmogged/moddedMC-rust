@@ -50,9 +50,9 @@ green foliage and red fruit are visible on the port's block carrier.
 - Craft rope from straw, hang it below a block, and extend the column downward
   by using more rope on it. Fruiting tomatoes can climb three sections of rope.
   Sneak-use bone meal to advance a ripe vine into the rope above. Harvest
-  hanging fruit by right-clicking the vine. Removing a hanging vine leaves
-  its rope behind when the position is empty. A block placed in the vine's
-  position takes precedence over the deferred rope restoration.
+  hanging fruit by right-clicking the vine. Player breaks return the configured
+  rope. With permanence enabled, a non-player replacement also restores rope
+  if its resulting state has not changed since the replacement.
 - The released recipes for packing and unpacking the cabbage, tomato and
   onion crates and rice bag, and for turning rice panicles into rice.
 - Flint, iron, diamond, golden and netherite knives with the source tier's
@@ -81,9 +81,44 @@ keys. Hoppers use the same inventory through the native item input and output
 callbacks.
 
 The optional Silent Gear recipe needs its dependency and older NeoForge recipe
-format. NeoForge item abilities and dispenser-driven cuts still need runtime
-integration. The Survival and graphical scenarios are both named
-`farmersdelight-cutting-board.txt` in their respective test suites.
+format. NeoForge item abilities still need runtime integration. A dispenser
+facing a cutting board now uses the same cutting plan as a player: rejected
+tools stay in their slot, and a successful cut replaces the selected tool and
+the board inventory together before publishing the results. The headless and
+real-client `farmersdelight-dispenser-board.txt` scenarios passed on the 26.3
+server: rejected tools remained intact, successful cuts consumed one ingredient
+and applied one durability point, restart preserved both inventories, and a
+final-use knife broke. The client observed the cut sound, five item particles
+and the minced beef output. Ordinary dispenser behavior away from the board
+was also verified. The manual cutting path uses `farmersdelight-cutting-board.txt`.
+
+## Rope and dispenser configuration
+
+Create `config/farmersdelight/common.json` in the server directory before
+starting the server. The categories and option names follow the released
+1.3.4 common configuration. Missing options use the released defaults shown
+below. Restart the server after changing the file.
+
+```json
+{
+  "settings": {"enableRopeReeling": true},
+  "farming": {
+    "enableTomatoVineClimbingTaggedRopes": true,
+    "defaultTomatoVineRope": "farmersdelight:rope"
+  },
+  "overrides": {"enableCuttingBoardDispenserBehavior": true},
+  "debug": {"enableTomatoRopePermanence": true}
+}
+```
+
+Disabling reeling leaves sneak-use available for bell activation. Disabling
+tagged-rope climbing restricts growth to the native Farmer's Delight rope.
+The configured returned block is resolved from its default block state;
+the native rope instead recomputes its connections. An unknown block falls
+back to the native rope. Disabling permanence prevents non-player
+replacements from restoring the rope, but player breaks still return it.
+Disabling dispenser cutting restores the ordinary dispenser dispatch
+including against a board, without disabling manual cutting.
 
 ## Source-verified food values (reference only)
 
@@ -107,8 +142,12 @@ recorded nutrition and saturation modifiers into 26.3 food components.
 
 ## Remaining behavior
 
-Wild crop acquisition, rope connections, bell ringing, reeling and rope
-configuration remain open. Straw harvesting from vanilla plants, knife
+Rope connections, reeling and the 24-block upward scan for native bell activation
+are implemented and accepted on the 26.3 server and real client. Connection and
+reeling scenarios verified the resulting states across restart; screenshots
+showed connected arms, the bell tie and the retained rope segments. The bell
+scenario recorded a distinct vanilla bell sound before and after reconnect.
+Wild crop acquisition, straw harvesting from vanilla plants, knife
 carving and knockback, bark extraction, cooking, prepared foods, decorations
 and most loot are still missing.
 The original 1.3.4 NeoForge server confirmed mature onions, cabbages,

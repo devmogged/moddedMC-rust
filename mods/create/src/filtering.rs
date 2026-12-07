@@ -58,6 +58,16 @@ pub(crate) fn settings_mut<'a>(item: &'a mut Value, key: &str) -> Option<&'a mut
     )
 }
 
+/// Mark a transient exterior item projection, never the stored filter stack.
+pub(crate) fn mark_exterior_display(item: &mut Value) {
+    if let Value::Compound(fields) = item
+        && let Some(components) = ensure_compound(fields, COMPONENTS)
+        && let Some(custom) = ensure_compound(components, CUSTOM_DATA)
+    {
+        custom.insert("moddedmc:display_light_exterior".into(), Value::Byte(1));
+    }
+}
+
 pub(crate) fn same_item(sample: &Value, stack: &Value, exact: bool) -> bool {
     item_id(sample).is_some_and(|id| item_id(stack) == Some(id))
         && (!exact || components(sample) == components(stack))
