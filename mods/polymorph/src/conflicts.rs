@@ -1,4 +1,19 @@
-use std::{fmt::Write as _, fs, io, path::Path, sync::Mutex, thread};
+use moddedmc_api::{
+    InterfaceUnavailable, Player, RegistrationError, Registry,
+    content::{self, Content, ContentEvent, World},
+    entities::{self, Entities, EntitiesExtension},
+};
+use std::{
+    fmt::Write as _,
+    fs, io,
+    path::Path,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
 
 use moddedmc_api::crafting::{Crafting, RecipeDefinition, RecipeKind};
 
@@ -10,19 +25,106 @@ const KINDS: [(RecipeKind, &str); 5] = [
     (RecipeKind::Smithing, "minecraft:smithing"),
 ];
 
-static SCAN: Mutex<()> = Mutex::new(());
+static SCAN: AtomicBool = AtomicBool::new(false);
+static HOST: OnceLock<(Content, Entities)> = OnceLock::new();
+static COMPLETED: Mutex<Vec<Completion>> = Mutex::new(Vec::new());
 
-pub(super) fn start(crafting: Crafting) -> io::Result<()> {
+pub(super) struct Recipient {
+    entity: i32,
+    name: String,
+}
+
+struct Completion {
+    recipient: Recipient,
+    message: String,
+    expires: Instant,
+}
+
+struct ScanPermit;
+
+impl Drop for ScanPermit {
+    fn drop(&mut self) {
+        SCAN.store(false, Ordering::Release);
+    }
+}
+
+pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+    let content = content::require()?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Player)?;
+    let _ = HOST.set((content, entities));
+    Ok(())
+}
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let (content, _) = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    content.on_tick(registry, tick)
+}
+
+pub(super) fn recipient(player: &Player<'_>) -> Option<Recipient> {
+    player.with_entity_context(|_, entity| Recipient {
+        entity: entity.id(),
+        name: player.name().to_owned(),
+    })
+}
+
+fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    let Some((_, entities)) = HOST.get() else {
+        return;
+    };
+    let Ok(mut completed) = COMPLETED.try_lock() else {
+        return;
+    };
+    completed.retain(|completion| {
+        if Instant::now() >= completion.expires {
+            return false;
+        }
+        !entities
+            .with_entity(world, completion.recipient.entity, |entity| {
+                let Some(player) = entity.as_player() else {
+                    return false;
+                };
+                if player.name() != completion.recipient.name {
+                    return false;
+                }
+                player.send_message(&completion.message);
+                true
+            })
+            .unwrap_or(false)
+    });
+}
+
+pub(super) fn start(crafting: Crafting, recipient: Option<Recipient>) -> io::Result<()> {
+    SCAN.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "A Polymorph conflict scan is already running.",
+            )
+        })?;
+    let permit = ScanPermit;
     thread::Builder::new().name("recipe-conflicts".into()).spawn(move || {
-        let Ok(_scan) = SCAN.try_lock() else {
-            moddedmc_api::info("A Polymorph conflict scan is already running.");
-            return;
+        let _permit = permit;
+        let message = match write_report(crafting) {
+            Ok(count) => {
+                let message = format!("Polymorph found {count} recipe conflict group(s). See logs/polymorph-conflicts.log.");
+                moddedmc_api::info(&message);
+                message
+            }
+            Err(error) => {
+                let message = format!("Polymorph conflict scan failed. {error}");
+                moddedmc_api::warn(&message);
+                message
+            }
         };
-        match write_report(crafting) {
-            Ok(count) => moddedmc_api::info(&format!(
-                "Polymorph found {count} recipe conflict group(s). See logs/polymorph-conflicts.log."
-            )),
-            Err(error) => moddedmc_api::warn(&format!("Polymorph conflict scan failed. {error}")),
+        if let Some(recipient) = recipient {
+            let mut completed = COMPLETED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            completed.retain(|completion| Instant::now() < completion.expires);
+            if completed.len() >= 32 {
+                completed.remove(0);
+            }
+            completed.push(Completion { recipient, message, expires: Instant::now() + Duration::from_secs(60) });
         }
     })?;
     Ok(())

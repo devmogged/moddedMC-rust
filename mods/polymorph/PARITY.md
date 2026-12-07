@@ -158,3 +158,5 @@ produces multiple items, distinguishing recipes that produce the same item
 in different amounts. Startup requires the full menu-selection ABI tail
 (including menu context and ID transfer), so hosts missing those operations
 cannot silently register a nonworking chooser.
+
+The asynchronous conflict scan reserves its single worker before reporting command success. The initiating in-game player receives the completion or failure message through a bounded main-thread notification queue; the console receives the log message. No borrowed player handle crosses the worker boundary.

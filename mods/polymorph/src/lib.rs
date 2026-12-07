@@ -178,6 +178,7 @@ impl Mod for Polymorph {
         commands.require_branches()?;
         crafting.require_recipe_catalog()?;
         crafting.require_menu_selection()?;
+        conflicts::require()?;
         if !crafting.supports_player_selection() {
             return Err(InterfaceUnavailable {
                 name: "moddedmc:crafting.select_recipe",
@@ -197,6 +198,7 @@ impl Mod for Polymorph {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        conflicts::register(registry)?;
         commands.add_branches(
             registry,
             "polymorph",
@@ -287,7 +289,10 @@ impl Mod for Polymorph {
             return 0;
         };
         if tag == CONFLICTS {
-            return match conflicts::start(crafting) {
+            return match conflicts::start(
+                crafting,
+                command.player.as_ref().and_then(conflicts::recipient),
+            ) {
                 Ok(()) => {
                     command.reply(
                         "Scanning live recipes for conflicts. See logs/polymorph-conflicts.log.",
