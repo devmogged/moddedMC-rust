@@ -80,13 +80,33 @@ fn fuel_empty(ticks: &u32) -> bool {
     *ticks == 0
 }
 
+fn block_pathfinding_gauges(blocks: &Blocks) -> Option<u8> {
+    let mut common = None;
+    for block in &blocks.block_list {
+        let entry = blocks.palette.get(block.palette_index())?;
+        if let Some(gauges) = super::bogey::pathfinding_gauges(&entry.name) {
+            common = Some(common.map_or(gauges, |mask| mask & gauges));
+        }
+    }
+    common
+}
+
 impl Train {
     pub(super) fn pathfinding_gauges(&self) -> u8 {
+        if self.carriages.is_empty() {
+            return 0;
+        }
         self.carriages
             .iter()
-            .flat_map(|carriage| &carriage.blocks.palette)
-            .filter_map(|block| super::bogey::pathfinding_gauges(&block.name))
-            .fold(super::bogey::ALL_GAUGES, |common, gauges| common & gauges)
+            .try_fold(super::bogey::ALL_GAUGES, |common, carriage| {
+                let gauges = if let Some(id) = &carriage.portable {
+                    super::portable::definition(id)?.pathfinding_gauges()
+                } else {
+                    block_pathfinding_gauges(&carriage.blocks)?
+                };
+                Some(common & gauges)
+            })
+            .unwrap_or(0)
     }
 
     pub(super) fn capture(
@@ -898,4 +918,40 @@ fn flywheel_angle(angle: f32, direction: u8, distance: f64) -> f32 {
         1.0
     };
     (f64::from(angle) + sign * (distance / WHEEL_RADIUS).to_degrees()).rem_euclid(360.0) as f32
+}
+
+#[cfg(test)]
+mod gauge_tests {
+    use super::*;
+    use moddedmc_api::services::create_tracks::Gauge;
+
+    #[test]
+    fn routing_uses_occupied_bogey_blocks_not_unused_palette_entries() {
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
+            "BlockList": [{"Pos": 0, "State": 1}]
+        }))
+        .unwrap();
+        assert_eq!(block_pathfinding_gauges(&blocks), None);
+
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
+            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 1}]
+        }))
+        .unwrap();
+        assert_eq!(
+            block_pathfinding_gauges(&blocks),
+            Some(1 << Gauge::Standard as u8)
+        );
+    }
+
+    #[test]
+    fn invalid_palette_reference_cannot_grant_a_route() {
+        let blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [{"Name": "create:small_bogey"}],
+            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 9}]
+        }))
+        .unwrap();
+        assert_eq!(block_pathfinding_gauges(&blocks), None);
+    }
 }
