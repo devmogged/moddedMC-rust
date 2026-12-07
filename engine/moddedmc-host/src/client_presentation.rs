@@ -128,11 +128,14 @@ unsafe extern "C" fn set_mount_choices(
     let rows = if count == 0 {
         &[]
     } else {
+        // SAFETY: the ABI caller supplies count initialized rows valid for this call;
+        // the count is bounded and the pointer was checked above.
         unsafe { std::slice::from_raw_parts(choices, count) }
     };
     let Some(rows) = rows
         .iter()
         .map(|row| {
+            // SAFETY: each row's model string is borrowed from the ABI caller for this call.
             let model = std::str::from_utf8(unsafe { row.model.bytes() }).ok()?;
             Some((model, row.count, row.selected))
         })

@@ -388,53 +388,57 @@ fn visit_item_definition<'a>(
             visit_item_definition(object.get("on_false")?, namespace, depth + 1, nodes, models)?;
         }
         "minecraft:range_dispatch" => {
-            let property = object.get("property")?.as_str()?;
-            let scale = object.get("scale")?.as_f64()?;
-            let compass = property == "minecraft:compass";
-            if object.len() != 5
-                || if compass {
-                    scale != 32.0
-                        || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
-                } else {
-                    !scale.is_sign_positive()
-                        || !matches!(
-                            property,
-                            "minecraft:use_duration"
-                                | "minecraft:crossbow/pull"
-                                | "moddedmc:configured_draw"
-                        )
-                }
-            {
-                return None;
-            }
-            let entries = object.get("entries")?.as_array()?;
-            if entries.is_empty() || entries.len() > if compass { 33 } else { 10 } {
-                return None;
-            }
-            let mut previous = f64::NEG_INFINITY;
-            for entry in entries {
-                let entry = entry.as_object()?;
-                let threshold = entry.get("threshold")?.as_f64()?;
-                if entry.len() != 2 || threshold <= previous {
-                    return None;
-                }
-                previous = threshold;
-                visit_item_definition(entry.get("model")?, namespace, depth + 1, nodes, models)?;
-            }
-            if !compass {
-                visit_item_definition(
-                    object.get("fallback")?,
-                    namespace,
-                    depth + 1,
-                    nodes,
-                    models,
-                )?;
-            }
+            visit_item_definition_range(object, namespace, depth + 1, nodes, models)?;
         }
         "minecraft:select" if object.len() == 4 => {
             visit_item_definition_select(object, namespace, depth + 1, nodes, models)?;
         }
         _ => return None,
+    }
+    Some(())
+}
+
+fn visit_item_definition_range<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    namespace: &str,
+    depth: usize,
+    nodes: &mut usize,
+    models: &mut Vec<&'a str>,
+) -> Option<()> {
+    let property = object.get("property")?.as_str()?;
+    let scale = object.get("scale")?.as_f64()?;
+    let compass = property == "minecraft:compass";
+    if object.len() != 5
+        || if compass {
+            scale != 32.0 || !matches!(object.get("target")?.as_str()?, "spawn" | "lodestone")
+        } else {
+            !scale.is_sign_positive()
+                || !matches!(
+                    property,
+                    "minecraft:use_duration"
+                        | "minecraft:crossbow/pull"
+                        | "moddedmc:configured_draw"
+                )
+        }
+    {
+        return None;
+    }
+    let entries = object.get("entries")?.as_array()?;
+    if entries.is_empty() || entries.len() > if compass { 33 } else { 10 } {
+        return None;
+    }
+    let mut previous = f64::NEG_INFINITY;
+    for entry in entries {
+        let entry = entry.as_object()?;
+        let threshold = entry.get("threshold")?.as_f64()?;
+        if entry.len() != 2 || threshold <= previous {
+            return None;
+        }
+        previous = threshold;
+        visit_item_definition(entry.get("model")?, namespace, depth, nodes, models)?;
+    }
+    if !compass {
+        visit_item_definition(object.get("fallback")?, namespace, depth, nodes, models)?;
     }
     Some(())
 }
@@ -3887,10 +3891,15 @@ fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
     assert_eq!(model["on_false"]["target"], "spawn");
     assert_eq!(model["on_true"]["target"], "lodestone");
     assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
-    assert_eq!(item_definition_models(&definition).unwrap().len(), 66);
+    assert_eq!(
+        item_definition_models(&definition, "minecraft")
+            .unwrap()
+            .len(),
+        66
+    );
     let mut invalid = definition.clone();
     invalid["model"]["on_true"]["target"] = json!("unsupported");
-    assert!(item_definition_models(&invalid).is_none());
+    assert!(item_definition_models(&invalid, "minecraft").is_none());
 }
 
 pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
