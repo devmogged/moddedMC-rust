@@ -89,6 +89,8 @@ The next carrier order prioritized single-state shapes and terrain. The same cav
 
 The fallback probe moved the chiseled limestone assertion to the item-display layer and added break and replacement checks for display cleanup. The first attempt timed out during resource reload before any of those assertions ran. The same worktree passed 381 host tests and 14 bot tests in the `pack` profile after updating the jukebox fixture to use the streaming pack writer.
 
+The retried official-client probe matched one north-facing chiseled limestone display, zero after replacing the block with air, and one after restoring it. The inspected screenshot shows the textured cube next to amber and underweed. All construction model assertions passed in this run. The final pack-wide render diagnostics assertion still reported missing model references, including `minecraft:item/barrel` and `minecraft:block/hanging_lantern`. The report is under `target/client-runs/5b2f5f06b807bcad10202bbc2ad69af0/run-000001a24fb56b2a-3b05e738cfb44961907a5d8fd7d20334/`.
+
 ## Matched storage fixture
 
 `perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
