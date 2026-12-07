@@ -1288,6 +1288,7 @@ callback on a block registered for scheduled ticks. Require the appended
 `register_neighbor` entry with `BlockTicks::require_neighbor()` during startup.
 The callback receives the live block state and may update it or schedule a tick.
 Shape updates still use the independent `Content::on_neighbor_shape` callback.
+
 ## Mining overflow (`moddedmc:mining_overflow` v1)
 
 `MiningOverflow::register(reg, item, slots)` enables native overflow for a custom

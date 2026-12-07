@@ -2190,17 +2190,18 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                         causing: event.causing_entity_id.unwrap_or(-1),
                     }
                 })));
-            // SAFETY: the world and mob outlive this synchronous callback. The
-            // event is dispatched while the dying entity is still indexed.
             if let Some(death) = death {
+                // SAFETY: the world and mob outlive this synchronous callback.
+                // The dying entity is still indexed during the event.
                 unsafe {
                     death(
                         ptr::from_ref(world.as_ref()).cast(),
                         ptr::from_ref(&base).cast(),
-                    )
-                };
+                    );
+                }
             }
             if let (Some(killer), Some(kill)) = (killer.as_deref(), kill) {
+                // SAFETY: the world, killer and victim outlive the synchronous callback.
                 let suppressed = unsafe {
                     kill(
                         ptr::from_ref(world.as_ref()).cast(),

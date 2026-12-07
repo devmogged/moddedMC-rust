@@ -903,6 +903,9 @@ fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
         && entities.with_entity(world, victim, |target| {
             target.id() != mob.id()
                 && !mobs.allied(mob, target)
+                && mobs.uuid(target) != Some(state.owner)
+                && mobs.pet_owner(target) != Some(state.owner)
+                && pet(target).is_none_or(|other| other.owner != state.owner)
                 && target.is_attackable() == Some(true)
                 && target.view().is_some_and(|v| {
                     super::pack2_items::distance(view.position, v.position)
@@ -911,7 +914,9 @@ fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
         }) == Some(true)
     {
         let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
-        ai.attack(world, mob, victim, damage);
+        if ai.attack(world, mob, victim, damage) {
+            entities.with_entity(world, victim, |target| komodo_poison(world, target));
+        }
         mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
     }
 }

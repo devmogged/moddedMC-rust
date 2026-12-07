@@ -3621,7 +3621,7 @@ enum SpawnPoolKey {
 }
 
 impl SpawnPool {
-    fn key(self) -> SpawnPoolKey {
+    const fn key(self) -> SpawnPoolKey {
         match self {
             Self::Biome(biome) => SpawnPoolKey::Biome(biome.id),
             Self::Structure(key) => SpawnPoolKey::Structure(key),
@@ -3633,12 +3633,17 @@ impl SpawnPool {
             Self::Biome(biome) => !spawn.structure && in_biomes(scope, biome),
             Self::Structure(key) => {
                 spawn.structure
-                    && matches_biomes(scope, |term| match term.strip_prefix('#') {
-                        Some(tag) => {
-                            crate::tags::resolve(Str::from("worldgen/structure"), Str::from(tag))
+                    && matches_biomes(scope, |term| {
+                        term.strip_prefix('#').map_or_else(
+                            || StructureKeys::from_name(term) == Some(key),
+                            |tag| {
+                                crate::tags::resolve(
+                                    Str::from("worldgen/structure"),
+                                    Str::from(tag),
+                                )
                                 .is_some_and(|values| values.contains(&full_id(key.to_name())))
-                        }
-                        None => StructureKeys::from_name(term) == Some(key),
+                            },
+                        )
                     })
             }
         }
@@ -3665,6 +3670,7 @@ fn structure_spawn_registration_does_not_enter_a_biome_pool() {
         max_count: 2,
         location: SpawnLocation::InWater,
         carrier_rules: false,
+        default_ground_placement: false,
         check: allowed,
     };
     assert!(SpawnPool::Structure(StructureKeys::Shipwreck).contains(&spawn, scope));
