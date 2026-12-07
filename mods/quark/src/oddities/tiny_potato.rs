@@ -1343,13 +1343,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             event.reason,
             abi::LOADED | abi::STATE_CHANGED | abi::MOVED_STATE_CHANGED | abi::EXTERNAL_NBT_CHANGED
         ) && is_potato(event.state)
-        {
-            if let Some(potato) = world
+            && let Some(potato) = world
                 .entity_snapshot(event.position)
                 .and_then(|s| Potato::read(&s.nbt))
-            {
-                refresh(world, event.position, &potato);
-            }
+        {
+            refresh(world, event.position, &potato);
         }
     }
     let mut all = DISPLAYS

@@ -154,10 +154,10 @@ pub(super) fn normalize(stack: &mut Stack) {
     {
         return;
     }
-    if let Some(Value::Compound(data)) = components.get_mut("minecraft:block_entity_data") {
-        if data.get(LEGACY).and_then(boolean).is_some() {
-            data.remove(LEGACY);
-        }
+    if let Some(Value::Compound(data)) = components.get_mut("minecraft:block_entity_data")
+        && data.get(LEGACY).and_then(boolean).is_some()
+    {
+        data.remove(LEGACY);
     }
     if angry {
         let custom = components
@@ -171,12 +171,12 @@ pub(super) fn normalize(stack: &mut Stack) {
             components.insert("minecraft:item_name".into(), translation(ANGRY_NAME));
         }
     } else {
-        if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data") {
-            if data.get(ANGRY).and_then(boolean).is_some() {
-                data.remove(ANGRY);
-                if data.is_empty() {
-                    components.remove("minecraft:custom_data");
-                }
+        if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data")
+            && data.get(ANGRY).and_then(boolean).is_some()
+        {
+            data.remove(ANGRY);
+            if data.is_empty() {
+                components.remove("minecraft:custom_data");
             }
         }
         if components
