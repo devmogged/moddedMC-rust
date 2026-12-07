@@ -1,4 +1,5 @@
-# Show the selected material and the normal and alternate straight profiles after restart.
+# Show the selected material and straight profiles; compare the same wide crossing
+# uncased, cased, alternate and after restart from an identical overhead camera.
 seed 20261207
 area 1 147 1 16 158 16
 gamerules deterministic
@@ -19,10 +20,20 @@ cmd data merge block 3 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",Railwa
 cmd data merge block 4 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 5 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 6 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
-cmd data merge block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_slab"}
 client join
 client wait_resource_pack
 client wait_chunks
+client camera {"pos":[10.5,157.5,8.5],"yaw":180,"pitch":89}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-wide-crossing-uncased","hide_hud":true}
+cmd data merge block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_slab"}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-wide-crossing-cased","hide_hud":true}
+cmd data merge block 10 151 8 {RailwaysAlternateCasing:1b}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-wide-crossing-alternate","hide_hud":true}
+cmd data merge block 10 151 8 {RailwaysAlternateCasing:0b}
+client-step 30 wait_ticks {"ticks":25}
 client camera {"pos":[8.5,155,13.5],"yaw":180,"pitch":36}
 client-step 30 wait_ticks {"ticks":25}
 client screenshot {"name":"railways-level-casing","hide_hud":true}
@@ -36,5 +47,10 @@ client-step 30 wait_ticks {"ticks":25}
 cmd execute if data block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"} if data block 6 151 9 {RailwaysAlternateCasing:1b}
 expect Test passed
 client screenshot {"name":"railways-level-casing-restart","hide_hud":true}
+cmd execute if data block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_slab",RailwaysAlternateCasing:0b}
+expect Test passed
+client camera {"pos":[10.5,157.5,8.5],"yaw":180,"pitch":89}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-wide-crossing-cased-restart","hide_hud":true}
 client assert_no_render_errors
 stop
