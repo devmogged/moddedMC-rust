@@ -354,7 +354,7 @@ fn finds_stack_components_inside_nested_storage() {
 }
 
 #[test]
-fn finds_saved_stack_inside_nbt_and_json_archives() {
+fn finds_saved_stack_inside_nbt_and_json_archives() -> Result<(), serde_json::Error> {
     let mut stack = NbtCompound::new();
     stack.put_string("id", "minecraft:diamond".into());
     stack.put_int("count", 3);
@@ -370,7 +370,8 @@ fn finds_saved_stack_inside_nbt_and_json_archives() {
         opaque_contains(&Nbt::from(archive).write_canonical(), &matches, 0),
         Some(true)
     );
-    let json = serde_json::to_vec(&serde_json::json!({"slots": [null, bytes.to_vec()]})).unwrap();
+    let json = serde_json::to_vec(&serde_json::json!({"slots": [null, bytes.to_vec()]}))?;
     assert_eq!(opaque_contains(&json, &matches, 0), Some(true));
     assert_eq!(opaque_contains(b"unrecognized archive", &matches, 0), None);
+    Ok(())
 }

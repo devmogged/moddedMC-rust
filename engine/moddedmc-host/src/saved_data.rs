@@ -1177,7 +1177,7 @@ pub fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
 
 /// Inspect current foreign archive images. The predicate is pure and must not
 /// call back into saved data while this lock is held.
-pub(crate) fn audit_foreign_archives(
+pub fn audit_foreign_archives(
     world: &pumpkin_core::world::World,
     own: u64,
     clear: impl Fn(&[u8]) -> bool,

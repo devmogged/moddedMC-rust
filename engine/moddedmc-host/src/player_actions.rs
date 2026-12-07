@@ -986,6 +986,47 @@ fn dispatch_hover(player: &Player, data: &[u8]) {
     }
 }
 
+async fn catalog_handshake(player: &Player, data: &[u8]) -> bool {
+    if !matches!(data, [VERSION, 0 | TARGET_CATALOG | HOVER_CATALOG]) {
+        return false;
+    }
+    let id = player.entity_id();
+    let reply = {
+        let mut clients = lock(&CLIENTS);
+        match data {
+            [VERSION, 0] => {
+                if let std::collections::hash_map::Entry::Vacant(entry) = clients.entry(id) {
+                    entry.insert(Client::new());
+                    Some((false, false))
+                } else {
+                    None
+                }
+            }
+            [VERSION, TARGET_CATALOG] => clients.get_mut(&id).and_then(|client| {
+                if client.targets {
+                    return None;
+                }
+                client.targets = true;
+                Some((true, client.hover))
+            }),
+            [VERSION, HOVER_CATALOG] => clients.get_mut(&id).and_then(|client| {
+                if client.hover {
+                    return None;
+                }
+                client.hover = true;
+                Some((client.targets, true))
+            }),
+            _ => return false,
+        }
+    };
+    if let Some((targets, hover)) = reply {
+        JavaPlayer(player)
+            .send_custom_payload(CHANNEL, &list(targets, hover))
+            .await;
+    }
+    true
+}
+
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
         &'a self,
@@ -1006,53 +1047,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 }
                 return;
             }
-            if event.data.as_ref() == [VERSION, 0] {
-                let fresh = {
-                    let mut clients = lock(&CLIENTS);
-                    if let std::collections::hash_map::Entry::Vacant(entry) =
-                        clients.entry(player_id)
-                    {
-                        entry.insert(Client::new());
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if fresh {
-                    JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list(false, false))
-                        .await;
-                }
-                return;
-            }
-            if event.data.as_ref() == [VERSION, TARGET_CATALOG] {
-                let upgraded = lock(&CLIENTS).get_mut(&player_id).and_then(|client| {
-                    if client.targets {
-                        return None;
-                    }
-                    client.targets = true;
-                    Some(client.hover)
-                });
-                if let Some(hover) = upgraded {
-                    JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list(true, hover))
-                        .await;
-                }
-                return;
-            }
-            if event.data.as_ref() == [VERSION, HOVER_CATALOG] {
-                let targets = lock(&CLIENTS).get_mut(&player_id).and_then(|client| {
-                    if client.hover {
-                        return None;
-                    }
-                    client.hover = true;
-                    Some(client.targets)
-                });
-                if let Some(targets) = targets {
-                    JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list(targets, true))
-                        .await;
-                }
+            if catalog_handshake(player, &event.data).await {
                 return;
             }
             if event.data.as_ref() == [VERSION, POINTER_HANDSHAKE] {

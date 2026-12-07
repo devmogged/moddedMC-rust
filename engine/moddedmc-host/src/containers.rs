@@ -1740,8 +1740,8 @@ unsafe extern "C" fn plan_item_extract(
     // SAFETY: both result buffers remain live through the synchronous sink.
     unsafe {
         (out.put)(out.ctx, 0, Str::new(&entity));
-        (out.put)(out.ctx, 1, Str::new(&stack));
-    }
+        (out.put)(out.ctx, 1, Str::new(&stack))
+    };
     true
 }
 

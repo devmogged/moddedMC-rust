@@ -31,7 +31,7 @@ pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen
 /// projections are handled separately because their player slots are trials.
-pub(crate) fn hover_slot(player: &Player, sync: u8, slot: u16) -> Option<(u64, u64, u32, Vec<u8>)> {
+pub fn hover_slot(player: &Player, sync: u8, slot: u16) -> Option<(u64, u64, u32, Vec<u8>)> {
     let handler = player.current_screen_handler.try_lock().ok()?.clone();
     let screen = handler.try_lock().ok()?;
     if screen.sync_id() != sync || !screen.can_use(player) {
