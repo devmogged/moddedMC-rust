@@ -39,6 +39,7 @@ use pumpkin_util::{
     math::{position::BlockPos, vector3::Vector3},
     text::TextComponent,
 };
+use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::Staging;
@@ -216,7 +217,8 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
     if out.exists() && pack.join(EXTRACTED).exists() {
         return Ok((out, Some(pack)));
     }
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut zip =
+        zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).map_err(|e| e.to_string())?;
     let mut manifest = String::new();
     zip.by_name("mod.json")
         .map_err(|_| "not a mod package: no mod.json".to_owned())?
@@ -251,16 +253,17 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
 /// Marks fully extracted resources, so an interrupted extraction is redone.
 const EXTRACTED: &str = ".extracted-v2";
 
-fn extract_resources<R: Read + std::io::Seek>(
+fn extract_resources<R: Read + std::io::Seek + Clone + Send + Sync>(
     zip: &mut zip::ZipArchive<R>,
     pack: &Path,
 ) -> Result<(), String> {
     if pack.exists() {
         fs::remove_dir_all(pack).map_err(|e| e.to_string())?;
     }
+    let mut files = Vec::new();
     let mut last_directory = PathBuf::new();
     for index in 0..zip.len() {
-        let mut entry = zip.by_index(index).map_err(|e| e.to_string())?;
+        let entry = zip.by_index_raw(index).map_err(|e| e.to_string())?;
         let Some(relative) = entry.enclosed_name() else {
             let name = entry.name().unwrap_or_default();
             return Err(format!("unsafe path in mod package: {name}"));
@@ -280,9 +283,20 @@ fn extract_resources<R: Read + std::io::Seek>(
             last_directory.clear();
             last_directory.push(parent);
         }
-        let mut file = fs::File::create(&target).map_err(|e| e.to_string())?;
-        std::io::copy(&mut entry, &mut file).map_err(|e| e.to_string())?;
+        files.push((index, target));
     }
+    // Creating each file costs far more than inflating it (a large mod has thousands), so the
+    // writes run in parallel, each worker reading its own view of the archive.
+    files.par_iter().try_for_each_init(
+        || zip.clone(),
+        |zip, (index, target)| {
+            let mut entry = zip.by_index(*index).map_err(|e| e.to_string())?;
+            let mut file = fs::File::create(target).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut file)
+                .map(drop)
+                .map_err(|e| e.to_string())
+        },
+    )?;
     fs::create_dir_all(pack).map_err(|e| e.to_string())?;
     fs::write(pack.join(EXTRACTED), "").map_err(|e| e.to_string())
 }
