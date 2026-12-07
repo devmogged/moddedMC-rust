@@ -304,7 +304,9 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   and [egg spill fixture](../tests/client/create-logistics-package-destroy-eggs.txt)
   (72/72): exact single particle/pop, surviving pig, Peaceful rejection,
   retained drops and exact recovery across restart. Five captures inspected.
-  Current-base isolated validation remains. Sneak-opening
+  Isolated landing candidate `0a07b730b3` repeated both fixtures (59/59 and
+  72/72), with all five captures inspected and all three headless restart
+  scenarios passing on the same verified archive. Sneak-opening
   [real-client scenario](../tests/client/create-logistics-package-eggs.txt)
   passes 70/70 on the earlier candidate: one pig, rejected zombie spawn,
   exact retained items, two pop sounds, ten particles of each exact package
