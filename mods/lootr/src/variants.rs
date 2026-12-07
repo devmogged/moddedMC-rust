@@ -354,9 +354,16 @@ pub(crate) fn register(
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.
         for properties in &properties {
+            let selector = format!("{}[{properties}]", variant.id);
+            if variant.pot() {
+                super::pot::register_shape(content, registry, &selector)?;
+            }
+            if variant.shulker() {
+                super::visual::register_shulker_shape(content, registry, &selector, properties)?;
+            }
             content.set_comparator_output(
                 registry,
-                &format!("{}[{properties}]", variant.id),
+                &selector,
                 u8::from(power_comparators && !variant.brushable()),
             )?;
         }
@@ -591,8 +598,6 @@ fn placed(args: Placement<'_>) -> Option<u32> {
     ))
 }
 
-/// Closed shulker lid needs half a block of clearance along its facing.
-/// Native entity pushing and animated collision shapes are not exposed.
 pub(crate) fn appearance(content: Content, state: u32) -> Option<(Variant, u8)> {
     let entry = mapping(content)?
         .iter()
@@ -603,6 +608,7 @@ pub(crate) fn appearance(content: Content, state: u32) -> Option<(Variant, u8)> 
     Some((entry.variant, face as u8))
 }
 
+/// Closed shulker lid needs half a block of clearance along its facing.
 pub(crate) fn shulker_lid_clear(
     content: Content,
     world: moddedmc_api::content::World<'_>,

@@ -93,7 +93,7 @@ public final class BlockEntityPresentation {
     record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
     record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
                  List<Resident> residents, SignStyle sign, boolean shown, boolean curing, boolean golem,
-                 Marker marker, Brush brush, JsonObject nativeData) {
+                 Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData) {
         String station() {
             return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
         }
@@ -128,6 +128,10 @@ public final class BlockEntityPresentation {
             var pos = state.pos();
             var sign = state.sign();
             boolean loaded = level.hasChunk(state.pos().getX() >> 4, state.pos().getZ() >> 4);
+            if (state.potBreak() != null) {
+                if (loaded) NativeContainerPresentation.breakPot(level, pos, state.potBreak());
+                return;
+            }
             if (state.brush() != null) {
                 if (loaded) {
                     var previous = BRUSHING.remove(pos);
@@ -141,9 +145,10 @@ public final class BlockEntityPresentation {
                 return;
             }
             if (loaded && state.nativeData() != null) {
-                NativeContainerPresentation.update(level, pos, state.kind(), state.nativeData());
+                NativeContainerPresentation.update(level, pos, state.kind(), state.nativeData(),
+                        state.marker() != null && state.marker().claimed());
             } else if (loaded) {
-                NativeContainerPresentation.update(level, pos, state.kind(), null);
+                NativeContainerPresentation.update(level, pos, state.kind(), null, false);
             }
             if (loaded && state.marker() != null) {
                 MARKERS.put(pos, state.marker());
@@ -564,9 +569,15 @@ public final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null, false, false, false, null, null, null);
+            if (snapshot.isJsonNull()) {
+                return new State(pos, kind, null, null, List.of(), null, false, false, false, null, null, null, null);
+            }
             var fields = snapshot.getAsJsonObject();
             if (data.has("transient") && bool(data.get("transient"))) {
+                if (kind.getNamespace().equals("lootr") && kind.getPath().equals("decorated_pot")) {
+                    return new State(pos, kind, null, null, List.of(), null, false, false, false,
+                            null, null, bool(fields.get("pot_break")), null);
+                }
                 if (!brushable(kind)) {
                     return null;
                 }
@@ -576,7 +587,7 @@ public final class BlockEntityPresentation {
                 if (face < 0 || face > 5) return null;
                 String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
                 return new State(pos, kind, null, null, List.of(), null, false, false, false, null,
-                        new Brush(hits, Direction.from3DDataValue(face), item), null);
+                        new Brush(hits, Direction.from3DDataValue(face), item), null, null);
             }
             Marker marker = null;
             if (fields.has("claim_marker")) {
@@ -618,7 +629,7 @@ public final class BlockEntityPresentation {
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
                     optionalBool(fields.get("curing")), optionalBool(fields.get("golem")),
-                    marker, null, fields.has("facing") ? fields : null);
+                    marker, null, null, fields.has("facing") ? fields : null);
         } catch (RuntimeException ignored) {
             return null;
         }

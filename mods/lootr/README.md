@@ -32,7 +32,7 @@ The separate 26.2 build is not the engine target.
   viewer count, capped at 15. Closing or replacing the view releases it.
 - The permission-checked `/lootr id` command reads the identity of the
   container at the player's feet or one block below.
-  These additions are pending host-gated verification.
+  See the round-three results below for lock, redstone and conversion verification.
 
 Set `config/lootr/randomise_seed.txt` to `false` to preserve a nonzero,
 non-minus-one explicit seed. The default is `true`. With randomisation
@@ -75,7 +75,7 @@ The engine transaction covers single ordinary, trapped and copper chests,
 barrels, shulker boxes and decorated pots under the same inventory-access
 fence. It supports proposals for untouched brushable blocks. Lootr leaves
 them vanilla until it has a private brush interaction.
-Live verification remains pending.
+The round-three scenarios exercised deferred single chests and dormant barrels.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure policies
 resolve the active tag members and check their loaded start and piece bounds
@@ -576,8 +576,8 @@ invalidated when the resolved owner changes, and clicks recheck the owner
 and exact inventory preimage before committing. Concurrent viewers of the
 same claim share one host inventory and receive slot changes on the next
 screen sync. The team-viewers scenario checks simultaneous viewing and
-invalidation when a player leaves the team. Third-party team resolvers and
-integrated verification remain open.
+invalidation when a player leaves the team and passed on the integrated server.
+Support for third-party team resolvers remains open.
 
 ### Comparator configuration (2026-12-02)
 
@@ -686,7 +686,8 @@ the original art is not shipped. Both block-drop and reward loot tables
 are included. The hundredth-claim advancement uses the released reward
 table. Its completion callback records a pending trophy and atomically
 commits its delivery receipt and inventory or overflow item. A pending
-receipt is retried on login. Runtime verification remains pending.
+receipt is retried on login. The forced-crash scenario verified one delivered
+trophy after a restart.
 
 ### Administrative opener and owner views
 
@@ -741,9 +742,12 @@ table prefixes.
   publish again; pot claims cannot refresh or decay. Player-owned projectile
   impacts can claim a pot from beyond direct interaction range. The claim
   reads the release's `LootrDecorations` stacks or the converted vanilla
-  `sherds`, preserving stack components. The companion uses vanilla geometry
-  for the four decoration patterns and wobble. Per-viewer collision and
-  break effects remain open.
+  `sherds`, preserving stack components. The native movement hook uses the
+  half-height shape for the owning player and dropped items. The companion
+  applies the private outline, half-height vanilla pot model, wobble and
+  claim-specific break effects. Observers within 16 blocks hear the
+  insert-fail sound and see dust. The real-client scenario verified the
+  owner's break sound, visible loot and the changed outline.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
   a claim. Each loaded block incarnation has one active brusher, and
@@ -786,8 +790,9 @@ table prefixes.
   container identity. Existing single-key and 64-shard saves are upgraded
   as their sections are used.
 - The host provides native named statistics, advancement-completion
-  callbacks and advancement loot rewards. Live companion statistics
-  verification remains pending.
+  callbacks and advancement loot rewards. After one private claim, the real
+  client displayed **Containers and entities looted** with value 1 in
+  General Statistics.
 
 ### Round three verification
 
@@ -798,6 +803,9 @@ table prefixes.
 2. **Brushable loot.** The falling-block and forced-crash scenarios passed.
    Recovery restored one drop, one point of brush wear and the sand
    criterion. A repeat attempt neither spawned another item nor damaged the brush.
+   Only the brusher received dust packets in the two-bot run. The companion
+   showed one wooden sword preview with either hand and cleared it as progress
+   decayed.
 3. **Populated conversion.** The map scan converted a dormant generated
    barrel after its neighbors loaded. It preserved the facing and three
    emeralds in slot 5. The scoped area scan and direct single-chest conversion
@@ -823,12 +831,15 @@ table prefixes.
    synthetic v1-schema fixture. The original historical DLL did not
    produce an archive in the recorded fixture run. The 64-shard migration
    is covered by a storage test.
-9. **Companion.** The Java presentation scenario passed and captures
-   showed the chest, changed claim marker, pot decoration before use and
-   the sideways shulker lid. The server scenario recorded the opening lid
-   pushing a pig. The port uses vanilla geometry and textures with
-   claim particles. Per-viewer pot collision, dynamic shulker collision,
-   release-style skins and two-client visual acceptance remain open.
+9. **Companion.** The Java presentation captures showed the chest, changed
+   claim marker, pot decoration, half-height claimed pot and sideways
+   shulker lid. The server scenario recorded the opening lid pushing a pig.
+   The port uses vanilla geometry and textures with claim particles.
+   The shulker registers the full reach of its moving lid so movement
+   searches can find it from beyond the anchor block.
+   The resource pack includes 42 advancement title and description strings.
+   The client announced **'X' Marks the Spot** when the first chest opened.
+   Release-style skins and two-client visual acceptance remain open.
 
 The scenario package after the entity-tag fix had SHA-256
 `669d2ee4da23b9b9f4a2f907ffda62b96ae9d4741b489c8ab0578327e524116f`.
@@ -836,8 +847,16 @@ The dormant-map test used pack SHA-256
 `a719db542361ad315c4eaf4ced753a139e9538040ba159af915c2c00e00b866e`.
 The other round-three server scenarios used the preceding pack with
 SHA-256 `ba42937f8dd0b2aedbe3563f840b2f4935b297e60378bda322cba0eb86c2659c`.
-The final main sync includes the round-six train. Its port and SDK tests
-and companion suite passed.
+The branch merged main at `e45a5da6240dfd3679674f78a33a31fbd35f018a`,
+after the round-six train. The subsequent lock and dormant-map scenarios
+passed on pack SHA-256
+`a15ce6b1055fb63bf60f99046e026d46aa7f18bcb5f29e34d041d0aeae3427cc`
+with package SHA-256
+`4a4064094356364e942bbf32e428b53a06352d41d82ad86c0b70cb836d733fc4`.
+The real-client statistics run used the same pack with the advancement
+catalog added to the package, SHA-256
+`dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
+The Lootr and SDK tests and the companion suite passed.
 
 #### Client settings
 

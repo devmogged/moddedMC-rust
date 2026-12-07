@@ -121,6 +121,8 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
+        content.require_state_shapes()?;
+        content.require_collision_envelope()?;
         content.require_comparator_output()?;
         content.require_sneak_use()?;
         content.require_external_nbt_events()?;
@@ -986,6 +988,7 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
         return;
     };
     visual::tick_lids(runtime, world, dimension);
+    pot::forget_unloaded(world, events);
     let now = clock(world);
     let Some(ready) = with_queue(dimension, |q| {
         for event in events {

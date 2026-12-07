@@ -54,7 +54,11 @@ unsafe extern "C" fn table_exists(raw: WorldRef, key: Str) -> i32 {
     if !valid_loot_key(key) {
         return -1;
     }
-    i32::from(world.get_loot_table(key).is_some())
+    i32::from(builtin_empty(key) || world.get_loot_table(key).is_some())
+}
+
+fn builtin_empty(key: &str) -> bool {
+    matches!(key, "empty" | "minecraft:empty")
 }
 
 unsafe extern "C" fn table_ids(raw: WorldRef, out: Sink) -> bool {
@@ -570,7 +574,10 @@ fn roll_container(
         return None;
     }
     // SAFETY: the caller borrows the loot identifier for this call.
-    let table = world.get_loot_table(unsafe { key.str() })?;
+    let key = unsafe { key.str() };
+    let Some(table) = world.get_loot_table(key) else {
+        return builtin_empty(key).then(Vec::new);
+    };
     let params = LootContextParameters {
         world: Some(world),
         position: Some(Vector3::new(

@@ -29,6 +29,19 @@ pub struct World<'a> {
     scope: PhantomData<&'a ()>,
 }
 
+impl abi::CollisionContext {
+    /// Access the world and moving entity lent to a registered collision callback.
+    ///
+    /// # Safety
+    /// This context must have been provided by the host and still be in its callback.
+    pub unsafe fn world_and_entity(&self) -> Option<(World<'_>, crate::entities::Entity<'_>)> {
+        Some((
+            World::borrowed(self.world)?,
+            crate::entities::Entity::borrowed(self.entity)?,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod extension_tests {
     use super::*;
@@ -1885,6 +1898,34 @@ impl Content {
                 outline.len(),
                 callback,
             )
+        })
+    }
+
+    pub fn require_collision_envelope(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_collision_envelope",
+                version: 1,
+            })
+    }
+
+    /// Declare the outer bounds of all boxes the state's movement callback can return.
+    /// Register the callback with `set_state_shapes` first.
+    pub fn set_collision_envelope(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        envelope: &CollisionBox,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and the envelope is borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_collision_envelope).read())(reg.reg, s(selector), envelope)
         })
     }
 

@@ -1,6 +1,9 @@
 //! Keep viewer identity and saved inventory data on the server.
 use super::*;
-use moddedmc_api::Pos;
+use moddedmc_api::{
+    Pos,
+    abi::{CollisionBox, CollisionContext},
+};
 
 pub(super) fn viewer(actor: Entity<'_>, _mode: u8) -> Option<[u8; 16]> {
     inventory_owner(API.get()?.mobs, actor, POLICY.get()?.team_loot)
@@ -24,6 +27,23 @@ pub(super) fn wobble(
     archive: &state::Archive,
 ) {
     publish_inner(runtime, world, pos, chest, Some(archive), clock(world));
+}
+
+pub(super) fn pot_break(runtime: Runtime, world: World<'_>, pos: Pos, actor: Entity<'_>) {
+    let Some(presentation) = runtime.api.presentation else {
+        return;
+    };
+    let actor = actor.id();
+    for id in runtime.api.entities.players(world) {
+        let snapshot = if id == actor {
+            r#"{"pot_break":true}"#
+        } else {
+            r#"{"pot_break":false}"#
+        };
+        runtime.api.entities.with_entity(world, id, |viewer| {
+            presentation.send(world, pos, viewer, snapshot);
+        });
+    }
 }
 
 fn publish_inner(
@@ -83,6 +103,9 @@ fn publish_inner(
             .filter_map(admin::uuid)
             .collect()
     });
+    if kind.pot() {
+        pot::record_owners(world, pos, &audience);
+    }
     let schedule = archive.and_then(|archive| archive.schedule(&chest.id));
     let decay = schedule.is_some_and(|schedule| schedule.decay_at.is_some());
     let refresh = schedule.is_some_and(|schedule| schedule.refresh_at.is_some());
@@ -101,10 +124,106 @@ fn publish_inner(
 struct Lid {
     progress: u8,
     open: bool,
+    shape_state: Option<u32>,
 }
 
 static LIDS: LazyLock<Mutex<HashMap<String, HashMap<Pos, Lid>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+type LidShapes = HashMap<Pos, (u32, CollisionBox)>;
+static SHULKER_SHAPES: LazyLock<std::sync::RwLock<HashMap<usize, LidShapes>>> =
+    LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
+
+pub(super) fn register_shulker_shape(
+    content: content::Content,
+    registry: &mut Registry<'_>,
+    selector: &str,
+    properties: &str,
+) -> Result<(), RegistrationError> {
+    let face = match properties {
+        "facing=down" => 0,
+        "facing=up" => 1,
+        "facing=north" => 2,
+        "facing=south" => 3,
+        "facing=west" => 4,
+        "facing=east" => 5,
+        _ => return Err(RegistrationError::InvalidDefinition),
+    };
+    let full = shulker_shape(face, 0);
+    content.set_state_shapes(
+        registry,
+        selector,
+        &[full],
+        &[full],
+        Some(shulker_collision),
+    )?;
+    content.set_collision_envelope(registry, selector, &shulker_shape(face, 10))
+}
+
+unsafe extern "C" fn shulker_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends this context and writable output for the callback.
+    let Some(context) = (unsafe { context.as_ref() }) else {
+        return usize::MAX;
+    };
+    if capacity == 0 || out.is_null() {
+        return usize::MAX;
+    }
+    let shape = SHULKER_SHAPES.read().ok().and_then(|worlds| {
+        let (state, shape) = *worlds
+            .get(&(context.world as usize))?
+            .get(&context.position)?;
+        (state == context.state).then_some(shape)
+    });
+    let Some(shape) = shape else {
+        return usize::MAX;
+    };
+    // SAFETY: the host supplied a non-null buffer with at least one slot.
+    unsafe { out.write(shape) };
+    1
+}
+
+fn set_shulker_shape(world: World<'_>, pos: Pos, state: u32, face: u8, progress: u8) {
+    if let Ok(mut worlds) = SHULKER_SHAPES.write() {
+        let key = world.as_raw() as usize;
+        if progress == 0 {
+            if let Some(shapes) = worlds.get_mut(&key) {
+                shapes.remove(&pos);
+            }
+        } else {
+            worlds
+                .entry(key)
+                .or_default()
+                .insert(pos, (state, shulker_shape(face, progress)));
+        }
+    }
+}
+
+fn lid_axis(face: u8) -> usize {
+    match face {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        _ => 0,
+    }
+}
+
+fn shulker_shape(face: u8, progress: u8) -> CollisionBox {
+    let axis = lid_axis(face);
+    let extent = f64::from(progress) / 20.0;
+    let mut shape = CollisionBox {
+        min: [0.; 3],
+        max: [1.; 3],
+    };
+    if face & 1 == 0 {
+        shape.min[axis] -= extent;
+    } else {
+        shape.max[axis] += extent;
+    }
+    shape
+}
 
 pub(super) fn watch_lid(world: World<'_>, pos: Pos) {
     if let (Some(dimension), Ok(mut lids)) = (world.dimension_id(), LIDS.lock()) {
@@ -122,9 +241,11 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
     entries.retain(|pos, lid| {
         let mut states = [0];
         if !world.read(&[*pos], &mut states) {
+            set_shulker_shape(world, *pos, 0, 0, 0);
             return false;
         }
         let Some((kind, face)) = variants::appearance(runtime.api.content, states[0]) else {
+            set_shulker_shape(world, *pos, 0, 0, 0);
             return false;
         };
         if !kind.shulker() && !kind.chest() {
@@ -165,6 +286,7 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
                 );
             }
         }
+        let previous = lid.progress;
         if lid.open && lid.progress < 10 {
             if kind.shulker() {
                 push(runtime, world, *pos, face, lid.progress);
@@ -172,6 +294,17 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
             lid.progress += 1;
         } else if !lid.open {
             lid.progress = lid.progress.saturating_sub(1);
+        }
+        let shape_state = kind.shulker().then_some(states[0]);
+        if shape_state != lid.shape_state || (shape_state.is_some() && previous != lid.progress) {
+            lid.shape_state = shape_state;
+            set_shulker_shape(
+                world,
+                *pos,
+                states[0],
+                face,
+                shape_state.map_or(0, |_| lid.progress),
+            );
         }
         lid.open || lid.progress != 0
     });
@@ -184,11 +317,7 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
 }
 
 fn push(runtime: Runtime, world: World<'_>, pos: Pos, face: u8, progress: u8) {
-    let axis = match face {
-        0 | 1 => 1,
-        2 | 3 => 2,
-        _ => 0,
-    };
+    let axis = lid_axis(face);
     let positive = face & 1 != 0;
     let previous = f64::from(progress) / 20.0;
     let current = f64::from(progress + 1) / 20.0;

@@ -1,15 +1,20 @@
-# A distant player-owned arrow opens a pot once. The saved claim survives restart.
+# A distant player-owned arrow opens a pot once, even when its table is empty.
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1023 1023 1028 1037
+await-cmd 60 ^Test passed$ && execute if loaded 1023 300 1023 if loaded 1028 300 1037
+cmd fill 1023 299 1023 1028 299 1037 minecraft:stone
+cmd fill 1023 300 1023 1028 305 1037 minecraft:air
+cmd setblock 1025 300 1034 lootr:decorated_pot[facing=north,waterlogged=false,cracked=false]
+cmd data merge block 1025 300 1034 {LootTable:"minecraft:empty",LootTableSeed:51L,LootrDecorations:[{id:"minecraft:angler_pottery_sherd",count:2},{id:"minecraft:miner_pottery_sherd",count:1},{id:"minecraft:brick",count:1},{id:"minecraft:brick",count:1}]}
+await-cmd 10 ^Test passed$ && execute if block 1025 300 1034 lootr:decorated_pot
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 105 1024.5 0 6
-wait 2
-cmd fill 1023 105 1023 1028 109 1037 minecraft:air
-cmd fill 1023 104 1023 1028 104 1037 minecraft:stone
-cmd setblock 1025 105 1034 lootr:decorated_pot[facing=north,waterlogged=false,cracked=false]
-cmd data merge block 1025 105 1034 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L,LootrDecorations:[{id:"minecraft:angler_pottery_sherd",count:2},{id:"minecraft:miner_pottery_sherd",count:1},{id:"minecraft:brick",count:1},{id:"minecraft:brick",count:1}]}
+cmd tp alice 1025.5 300 1024.5 0 6
+await 10 \[bot\] teleported to .*1025\.5.*1024\.5
 cmd gamemode survival alice
 cmd item replace entity alice hotbar.0 with minecraft:bow
 cmd give alice minecraft:arrow 4
@@ -18,9 +23,11 @@ bot use-item main
 wait 1.2
 bot release-item
 wait 1
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1034.5,distance=..3,nbt={Item:{id:"minecraft:angler_pottery_sherd",count:2}}]
-await-cmd 10 ^Test passed$ && execute if block 1025 105 1034 lootr:decorated_pot
-cmd kill @e[type=minecraft:item,x=1025.5,y=105,z=1034.5,distance=..3]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1034.5,distance=..3,nbt={Item:{id:"minecraft:angler_pottery_sherd",count:2}}]
+await-cmd 10 ^Test passed$ && execute if block 1025 300 1034 lootr:decorated_pot
+cmd summon minecraft:item 1025.5 303 1034.5 {Tags:["lootr_pot_shape_probe"],Item:{id:"minecraft:coal",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=lootr_pot_shape_probe,x=1025.5,y=300.5,z=1034.5,distance=..0.12,nbt={OnGround:1b}]
+cmd kill @e[type=minecraft:item,x=1025.5,y=300,z=1034.5,distance=..3]
 cmd save-all flush
 await 20 Saved the game
 bot quit
@@ -29,20 +36,22 @@ start
 await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 105 1024.5 0 6
+cmd tp alice 1025.5 300 1024.5 0 6
+await 10 \[bot\] teleported to .*1025\.5.*1024\.5
 wait 1
 bot use-item main
 wait 1.2
 bot release-item
 wait 1
-await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025.5,y=105,z=1034.5,distance=..3]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1034.5,distance=..3]
 botstart bob
 await 10 \[bot\] joined as bob
-cmd tp bob 1025.5 105 1032.5 0 30
+cmd tp bob 1025.5 300 1032.5 0 30
+await 10 \[bot\] teleported to .*1025\.5.*1032\.5
 wait 1
-bot use 1025 105 1034 north
+bot use 1025 300 1034 north
 wait 1
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1034.5,distance=..3,nbt={Item:{id:"minecraft:angler_pottery_sherd",count:2}}]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1034.5,distance=..3,nbt={Item:{id:"minecraft:angler_pottery_sherd",count:2}}]
 bot quit
 botselect alice
 bot quit
