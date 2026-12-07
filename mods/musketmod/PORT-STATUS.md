@@ -59,6 +59,8 @@ Additional implemented mechanics:
 
 Round 3 restored live enchantment admission in Pumpkin's generated gameplay entry points. All 133 `pumpkin-data` library tests passed, including the Quick Charge rule addition and removal through the native admission methods. Strict Musket Mod lint and 71 Rust tests passed after the multiplayer reload fix. The two multiplayer comparison reruns each recorded one cartridge spent per player. The integrated build and graphical acceptance run are pending.
 
+The takeover integrated `origin/main` at `77465b068` in server commit `d21a705dc`, retaining Pumpkin `858d356f7`, which includes both the main engine gitlink and the generated enchantment admission fix `7ed88ac95`. Formatting checks for the root, engine and Pumpkin workspaces, the ABI index check and the scenario runner self-test passed on this integration. The earlier comparison pack is not evidence for the integrated engine: the live enchantment-tag swap must be rerun with a freshly built server and matching Musket Mod artifact. The previous graphical run timed out during client startup; reload and scope presentation remain unverified in a real client.
+
 ## Real-client verification pending
 
 1. Review the scope overlay, FOV, movement and recoil. Repeat in third person, underwater and with the opposite dominant arm.
