@@ -1,0 +1,30 @@
+# A spy conductor returns its job item when killed, exactly once.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd setblock 2309 100 2316 create:andesite_casing
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:blue_conductor_cap
+await 8 Replaced a slot on tester
+bot use 2309 100 2316 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 minecraft:air
+await-cmd 8 entity data: "railways:blue_conductor_cap"$ && data get entity @e[type=minecraft:iron_golem,x=2309,y=100,z=2316,distance=..2,limit=1] equipment.head.id
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 1
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 No items were found on player tester && clear tester create:goggles 0
+cmd tp tester 2309.5 100 2321.5
+cmd kill @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1,limit=1]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2309.5,y=100,z=2316.5,distance=..3,nbt={Item:{id:"create:goggles",count:1}}]
+wait 2
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2309.5,y=100,z=2316.5,distance=..3,nbt={Item:{id:"create:goggles",count:1}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
