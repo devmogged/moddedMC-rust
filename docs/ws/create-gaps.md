@@ -342,7 +342,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `72B78116433262612BA49E5A4B3BA6B6C8EAB183E9BBBE65819FF77DF5E9B17C`:
   two viewers, exact 17-diamond package retention, closing after restart and
   replacement isolation. Both barrel sound packets were observed; the
-  graphical-client appearance remains pending. Managed package-port clicks
+  single-viewer real-client fixture `tests/client/create-logistics-postbox-manual.txt`
+  passes 96/96 on candidate `18ae139738`, archive SHA-256
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server SHA-256 `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Ordinary shift-click rejects stone, recovers the exact 17-diamond Depot
+  package after restart, and observes the open/close and flag sounds.
+  The exterior-lighting regression passes 111/111 on `993b4f8692`, archive
+  SHA-256 `2784CF964BB332C803E9F3B8D26E786E46629E35EFC09C6B2AB92A416AA02C97`,
+  server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Extracted flag skylight is 15 outdoors, zero enclosed, and 15 with the roof
+  removed; all six captures inspected. Report:
+  `cache/70-postbox-light-client-v1/40542b552214c0c81bd75113fa55c5c4/run-000001a25119f93d-73e9f53aaba34f12af87ff5c287a99b6/report.json`.
+  Exact animation, train particles and multi-viewer client acceptance remain
+  open. Managed package-port clicks
   now explicitly compare all 18 slot preimages (including complete package
   components) before committing. The fresh/restart
   `create-logistics-port-menu-preimage.txt` scenario passed on SHA-256
