@@ -15,6 +15,7 @@ use moddedmc_api::{
     },
 };
 use serde::{Deserialize, Serialize};
+mod actor_prediction;
 mod item_interpolation;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
@@ -176,6 +177,9 @@ struct HeldStack {
 }
 
 fn use_actor(event: &mut UseMob<'_>) -> UseResult {
+    if let Some(result) = actor_prediction::use_actor(event, ACTORS.get().copied()) {
+        return result;
+    }
     let Some(held) = event
         .stack
         .read()
@@ -228,6 +232,9 @@ fn lifecycle(event: Event<'_>) -> bool {
     let Some(mut data) = event.actor.data() else {
         return false;
     };
+    if let Some(result) = actor_prediction::lifecycle(&event, &data) {
+        return result;
+    }
     if data == COMBAT_DATA {
         return combat_lifecycle(event);
     }
@@ -294,6 +301,7 @@ impl Mod for Fixture {
         let actors = native_entity::require()?;
         actors.require_visual()?;
         actors.require_combat()?;
+        actors.require_empty_hand_prediction()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::MultipartRegions)?;
@@ -364,11 +372,23 @@ impl Mod for Fixture {
             9,
         )?;
         registry.add_command("abi_item_display_remove", "Remove the test display", 10)?;
+        registry.add_command(
+            "abi_actor_prediction_spawn",
+            "Spawn prediction controls",
+            11,
+        )?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 11 {
+            return i32::from(actor_prediction::spawn(
+                command,
+                ACTORS.get().copied(),
+                KIND.get().copied(),
+            ));
+        }
         if (8..=10).contains(&tag) {
             return item_interpolation::command(tag, command);
         }

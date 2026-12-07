@@ -1,0 +1,62 @@
+# Only opted-in native actors predict occupied-hand PASS, including after restart.
+seed 12345
+area -4 145 -4 8 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -4 149 -4 8 149 8 minecraft:stone
+cmd fill -4 150 -4 8 155 8 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_actor_prediction_spawn"}
+client-step 20 screen_key {"key":"enter"}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+cmd item replace entity TestClient weapon.offhand with minecraft:stick
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/pass","equals":true}
+client predict_interaction {"hand":"off"}
+client assert_result {"pointer":"/pass","equals":true}
+client-step 8 use {"ticks":1}
+reject abi_actor_prediction accepted
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 2 wait_ticks {"ticks":2}
+client predict_interaction {"hand":"off"}
+client assert_result {"pointer":"/consumes","equals":true}
+client-step 8 use {"ticks":1}
+expect abi_actor_prediction accepted off
+client look_at {"pos":[2.5,150.4,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/consumes","equals":true}
+cmd summon minecraft:interaction 1.5 150 0.5 {Tags:["vanilla_control"],width:0.8f,height:0.8f,response:1b}
+client-step 5 wait_ticks {"ticks":5}
+client look_at {"pos":[1.5,150.4,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/consumes","equals":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/pass","equals":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 2 wait_ticks {"ticks":2}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/consumes","equals":true}
+client-step 8 use {"ticks":1}
+expect abi_actor_prediction accepted main
+client assert_no_render_errors
+stop
