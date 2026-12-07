@@ -109,6 +109,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `disconnect` | none | connected=false; no local player/level |
 | `reconnect` | none | repeat last successful join, same offline name |
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
+| `reload_resources` | optional `required` (default true), optional `id` | reload the current resource pack set through Minecraft and wait for completion |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `assert_measurement` | `expected` (subset of `label`, `model`, `outline`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline extraction; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
@@ -133,7 +134,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
 | `scroll` | `amount` (signed double), optional `slot` or `screen_offset` (two GUI coordinates relative to screen center) | scrolls the targeted slot, active screen widget, or current pointer position |
 | `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud`, `show_hitboxes` (both default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
-| `assert_model` | `pos`, optional `expected` (resource ID), optional `expected_rgb` (0–16777215) and `tint_index` (default 0), optional `lighting` (default false) | block/model identity, missing=false; query actual rendered model, not block registry existence; optionally assert its world-position tint. With `lighting`, report `sky_light`, `block_light`, `solid_render`, `light_dampening`, and `particle_min_sky_light` (minimum sky light of tessellated vertices using the particle sprite, or BLOCKED if none). Use `assert_result` for expected light values. |
+| `assert_model` | `pos`, optional `expected` (resource ID), optional `expected_rgb` (0–16777215) and `tint_index` (default 0), optional `lighting`, `terrain_quads` or `display_edges` (default false) | block/model identity, missing=false; query actual rendered model, not block registry existence; optionally assert its world-position tint. With `lighting`, report `sky_light`, `block_light`, `solid_render`, `light_dampening`, and `particle_min_sky_light` (minimum sky light of tessellated vertices using the particle sprite, or BLOCKED if none). With `terrain_quads`, omit `expected` to observe the actual terrain tessellator and report `terrain_visible`, `terrain_quads`, `waterlogged` (fluid present), and `has_collision`; an intentionally hidden carrier can emit zero quads while retaining its baked model and collision. With `display_edges` and `expected`, report the fixed item display's transformed baked extents as `display_bounds` (min/max XYZ within the cell) and `display_edges` (cardinal edges reached within 0.01 block). Use `assert_result` for expected values. |
 | `assert_item_tint` | `expected_rgb` (0–16777215) | resolve the held item into a GUI render state and assert that its recorded model colors include the RGB |
 | `assert_item_context` | `slot` (hand/head), `item` (registered model ID), `context` (e.g. gui/head), `expected`, `different` (reference item model IDs) | resolve the actual stack in the specified context; compare non-missing baked sprite, model bounds and light mode with the expected reference; the two reference geometries must differ |
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
@@ -223,6 +224,15 @@ isolated mods directory for `--subject-mods`. This fixture uses the actual
 client model and native presentation interface, but does not exercise the
 port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
 separately. No released assets are committed with the fixture.
+
+`pack/entity-presentation-dynamic.txt` uses an original layered colony model
+in the same fixture. It checks `model_passes` (parts, material mode and actual
+render-type match), `part_pose.<name>` (prepared model translation,
+rotation and scale, in that order), and `material_uv_scale.<name>` (actual
+submitted UV mapping) after the queued model renders. These
+observations include ancestor visibility and the current pass's draw mask.
+The test moves outside tracking range and returns, reloads the resources,
+restarts and reconnects, then separates and hides the second head.
 
 `entity_bounds` observes a tracked entity's actual client AABB, dimensions,
 eye height and pick radius without moving or rendering it. `outline_bounds`

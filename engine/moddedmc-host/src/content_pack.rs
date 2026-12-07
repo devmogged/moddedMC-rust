@@ -7,7 +7,7 @@ use std::{
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use axum::{Router, extract::Path, http::StatusCode, routing::get};
@@ -31,6 +31,7 @@ mod advancements;
 mod archive;
 mod download;
 mod jukebox;
+mod snapshot;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
 const PLACEHOLDER: &str = "moddedmc:block/placeholder";
@@ -163,7 +164,7 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
-#[derive(Clone, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
     pub kind: u8,
     pub rgb: u32,
@@ -172,7 +173,7 @@ pub struct ModelTint {
     pub position_noise: Option<ModelTintPositionNoise>,
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ModelTintPositionNoise {
     pub seed: i64,
     pub octaves: Vec<i8>,
@@ -224,6 +225,7 @@ impl std::hash::Hash for ModelTintPositionNoise {
     }
 }
 
+#[derive(Debug)]
 pub struct BlockAssets {
     pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
@@ -232,6 +234,7 @@ pub struct BlockAssets {
     pub states: Vec<StateAssets>,
 }
 
+#[derive(Debug)]
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
@@ -239,7 +242,7 @@ pub struct ItemAssets {
 }
 
 /// A pack declaration, never an authoritative item component.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ItemGauge {
     pub data_key: String,
     pub capacity: i32,
@@ -250,7 +253,7 @@ pub struct ItemGauge {
     pub wear: Option<ItemWear>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ItemWear {
     pub prefix: String,
     pub offset: u16,
@@ -289,6 +292,7 @@ struct MeasurementTool {
     model_prefix: String,
 }
 
+#[derive(Debug)]
 pub struct FluidAssets<'a> {
     pub block: &'a str,
     pub still: &'a str,
@@ -299,6 +303,7 @@ pub fn fluid_model(block: &str, level: usize) -> String {
     format!("moddedmc:block/fluid/{}/{level}", block.replace(':', "/"))
 }
 
+#[derive(Debug)]
 pub struct StateAssets {
     pub model: String,
     pub rotating_model: String,
@@ -321,7 +326,7 @@ pub struct StateAssets {
     pub glass_render: Option<GlassRender>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GlassRender {
     Cutout,
     Translucent,
@@ -734,6 +739,17 @@ mod mesh_tests {
     }
 }
 
+/// The resource pack outputs `configure` serves, with how long each step took.
+struct PackOutput {
+    resource: archive::Archive,
+    reused: bool,
+    display_models: HashMap<u32, OverlayModel>,
+    catalog: Option<CatalogFiles>,
+    preparation: Duration,
+    build: Duration,
+    archive: Duration,
+}
+
 pub fn configure(
     address: &SocketAddr,
     config: &mut JavaResourcePackConfig,
@@ -742,37 +758,29 @@ pub fn configure(
     fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let started = Instant::now();
-    let mut pack = Pack::default();
-    pack.prefetch_models(blocks, items);
-    pack.action_assets();
-    pack.mob_assets();
-    pack.namespace_assets(blocks, items)?;
-    pack.statistic_translations();
-    let roots = ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .clone();
-    pack.jukebox_assets(&roots)?;
-    for fluid in fluids {
-        pack.fluid_models(fluid)?;
-    }
-    if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let preparation = started.elapsed();
-    let started_build = Instant::now();
-    let (pack, display_models) = build_pack(pack, blocks, items)?;
-    let build = started_build.elapsed();
-    let started_archive = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
-    fs::create_dir_all(cache)?;
-    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let snapshot_key = snapshot::key(blocks, items, fluids);
+    let restored = snapshot::load(cache, &snapshot_key);
+    let snapshot = restored.is_some();
+    let output = match restored {
+        Some(restored) => restore(restored, started),
+        None => match build_and_snapshot(cache, &snapshot_key, blocks, items, fluids, started)? {
+            Some(output) => output,
+            None => return Ok(HashMap::new()),
+        },
+    };
+    let PackOutput {
+        resource,
+        reused,
+        display_models,
+        catalog,
+        preparation,
+        build,
+        archive,
+    } = output;
     let zip_sha1 = resource.sha1;
-    let pack_version = hex(&resource.sha256);
     let hash = hex(&zip_sha1);
     let zip_path = resource.path(cache);
-    let archive = started_archive.elapsed();
 
     let default_bind = SocketAddr::new(
         address.ip(),
@@ -794,7 +802,7 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let offered_manifest = if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
+    let offered_manifest = if let Some((manifest, blobs)) = catalog {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
         let blobs = Arc::new(blobs);
@@ -837,10 +845,92 @@ pub fn configure(
         build_ms = build.as_millis(),
         archive_ms = archive.as_millis(),
         reused,
+        snapshot,
         total_ms = started.elapsed().as_millis(),
         "moddedmc: resource pack timing"
     );
     Ok(display_models)
+}
+
+fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {
+    for warning in &restored.warnings {
+        tracing::warn!("{warning}");
+    }
+    PackOutput {
+        resource: restored.archive,
+        reused: true,
+        display_models: restored.display_models,
+        catalog: None,
+        preparation: started.elapsed(),
+        build: Duration::ZERO,
+        archive: Duration::ZERO,
+    }
+}
+
+/// Builds the pack and stores a restart snapshot of it. Returns `None` when there is nothing to
+/// serve.
+fn build_and_snapshot(
+    cache: &FilePath,
+    snapshot_key: &str,
+    blocks: &[BlockAssets],
+    items: &[ItemAssets],
+    fluids: &[FluidAssets<'_>],
+    started: Instant,
+) -> io::Result<Option<PackOutput>> {
+    let (built, mut warnings) = snapshot::record_warnings(|| {
+        let mut pack = Pack::default();
+        pack.prefetch_models(blocks, items);
+        pack.action_assets();
+        pack.mob_assets();
+        pack.namespace_assets(blocks, items)?;
+        pack.statistic_translations();
+        let roots = ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .all
+            .clone();
+        pack.jukebox_assets(&roots)?;
+        for fluid in fluids {
+            pack.fluid_models(fluid)?;
+        }
+        if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
+            return Ok(None);
+        }
+        let preparation = started.elapsed();
+        let started_build = Instant::now();
+        let (pack, display_models) = build_pack(pack, blocks, items)?;
+        io::Result::Ok(Some((
+            pack,
+            display_models,
+            preparation,
+            started_build.elapsed(),
+        )))
+    });
+    let Some((pack, display_models, preparation, build)) = built? else {
+        return Ok(None);
+    };
+    let started_archive = Instant::now();
+    fs::create_dir_all(cache)?;
+    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let archive = started_archive.elapsed();
+    let (catalog, catalog_warnings) =
+        snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
+    let catalog = catalog?;
+    warnings.extend(catalog_warnings);
+    // A pack small enough for the companion catalog rebuilds quickly and needs its files, so
+    // only larger packs are snapshotted.
+    if catalog.is_none() {
+        snapshot::save(cache, snapshot_key, &resource, &display_models, &warnings);
+    }
+    Ok(Some(PackOutput {
+        resource,
+        reused,
+        display_models,
+        catalog,
+        preparation,
+        build,
+        archive,
+    }))
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -963,7 +1053,9 @@ fn build_pack(
                     state.id.as_u32(),
                     OverlayModel {
                         id: id.clone(),
-                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        // Java's item-display renderer turns the baked item 180°
+                        // around Y. Wall parts are already in block coordinates.
+                        orientation: [0.0, 1.0, 0.0, 0.0],
                         bounded: true,
                         rescaled: false,
                         static_display: false,
@@ -1481,6 +1573,25 @@ struct CarrierShapeCatalog {
 }
 
 impl CarrierShapeCatalog {
+    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry) {
+        let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+            shape
+                .iter()
+                .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                .collect::<ShapeBoxes>()
+        };
+        let collision = boxes(&entry.shape);
+        let explicit = entry
+            .outline_shape
+            .as_ref()
+            .map(|outline| ExplicitCarrierShape {
+                collision: collision.clone(),
+                outline: boxes(outline),
+            });
+        self.record_explicit(entry.carrier.as_u16(), explicit);
+        self.record(entry.carrier.as_u16(), collision);
+    }
+
     fn record_explicit(&mut self, carrier: u16, shape: Option<ExplicitCarrierShape>) {
         match self.explicit.entry(carrier) {
             Entry::Vacant(entry) => {
@@ -3665,6 +3776,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let mut hidden_carriers = BTreeMap::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -3677,6 +3789,9 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
+                if assets.wall.is_some() {
+                    hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
+                }
                 let full_cube = pool.contains(&entry.carrier);
                 let door = crate::content_doors::CARRIERS
                     .iter()
@@ -3689,23 +3804,7 @@ impl Pack {
                     continue;
                 }
                 if full_cube {
-                    let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
-                        shape
-                            .iter()
-                            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                            .collect::<ShapeBoxes>()
-                    };
-                    let collision = boxes(&entry.shape);
-                    let explicit =
-                        entry
-                            .outline_shape
-                            .as_ref()
-                            .map(|outline| ExplicitCarrierShape {
-                                collision: collision.clone(),
-                                outline: boxes(outline),
-                            });
-                    shapes.record_explicit(entry.carrier.as_u16(), explicit);
-                    shapes.record(entry.carrier.as_u16(), collision);
+                    shapes.record_full_cube(entry);
                 }
                 if !shape_key.read(state) {
                     continue;
@@ -3734,10 +3833,14 @@ impl Pack {
             .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
             .collect();
         let shapes = shapes.finish();
-        if !logical_states.is_empty() {
+        if !logical_states.is_empty() || !hidden_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
-                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+                &serde_json::json!({
+                    "shapes": logical_shapes,
+                    "states": logical_states,
+                    "hidden_carriers": hidden_carriers,
+                }),
             )?;
         }
         if !shapes.is_empty() {

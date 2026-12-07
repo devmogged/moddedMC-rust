@@ -1,0 +1,39 @@
+# Redstone clocks lag benchmark: 256 observer clocks, 64 repeater loop clocks,
+# 8 long phase-shifted redstone dust lines (~444 dust updating every tick), and
+# 8 comparator chains (192 comparators), watched by one stationary observer bot.
+# Compatible with both Vanilla 26.3 and moddedMC via scripts/perf.ps1.
+datapack tests/bench/fixtures/lag-redstone-clocks perf_redstone
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set 6000
+cmd weather clear 100000
+cmd forceload add 4094 4044 4159 4159
+await-cmd 120 Test passed && execute if loaded 4094 260 4044 if loaded 4159 260 4044 if loaded 4094 260 4159 if loaded 4159 260 4159
+botstart observer
+await 120 \[bot\] joined as observer
+cmd gamemode creative observer
+cmd tp observer 4128.5 278 4104.5 0 90
+await 60 \[bot\] teleported to .*4128\.5.*278.*4104\.5
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+wait 5
+bot expect block 4128 278 4104 minecraft:air
+await 10 \[bot\] did: expect block 4128 278 4104 minecraft:air
+cmd function perf_redstone:setup
+await 180 (Executed [0-9]+ command|perf-redstone-ready)
+await-cmd 10 Test passed && execute if block 4098 261 4098 minecraft:observer[facing=east,powered=true]
+await-cmd 10 Test passed && execute if block 4099 261 4132 minecraft:repeater[facing=west,powered=true]
+await-cmd 10 Test passed && execute if block 4098 261 4070 minecraft:redstone_wire[power=15]
+await-cmd 10 Test passed && execute if block 4110 261 4050 minecraft:comparator[facing=west,powered=true]
+wait 5
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+bot quit
+stop

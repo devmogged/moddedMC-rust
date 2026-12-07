@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,7 +58,39 @@ class MobPresentationTest {
         assertNull(decode(VALID.replace("\"age\":20", "\"overlay\":\"bad/layer\",\"age\":20")));
         assertNull(decode(VALID.replace("\"age\":20", "\"age\":-1")));
         assertNull(decode(VALID.replace("\"adult\"", "\"" + "x".repeat(65) + "\"")));
-        assertNull(decode("x".repeat(1025)));
+        assertNull(decode("x".repeat(32769)));
         assertNull(decode("{}"));
+    }
+
+    @Test void validatesAndInterpolatesDynamicSamples() {
+        var extended = VALID.replace("\"age\":20", """
+                "age":20,"parts":{"head":{"translation":[2,4,6],"rotation":[0,1,0],
+                "scale":[2,1,0.5],"visible":true}}
+                """);
+        var state = decode(extended);
+        assertNotNull(state);
+        assertTrue(decode(VALID).parts().isEmpty());
+        var current = state.parts().get("head");
+        assertEquals(4, current.translation().y());
+        var previous = new MobPresentation.PartTransform(
+                new MobPresentation.Vector(0, 0, 0), new MobPresentation.Vector(0, 0, 0),
+                new MobPresentation.Vector(1, 1, 1), false);
+        var interpolated = new MobPresentation.State(state.entity(), state.uuid(), state.kind(),
+                state.pose(), state.variant(), state.overlay(), state.age(), state.fallback(),
+                state.parts(), Map.of("head", previous), 0);
+        var halfway = interpolated.sampledParts(0.5f).get("head");
+        assertEquals(2, halfway.translation().y());
+        assertEquals(0.5f, halfway.rotation().y());
+        assertEquals(1.5f, halfway.scale().x());
+        assertTrue(halfway.visible());
+        assertEquals(current, interpolated.sampledParts(1).get("head"));
+        assertNull(decode(extended.replace("[2,4,6]", "[2,4097,6]")));
+        assertNull(decode(extended.replace("[2,1,0.5]", "[2,-1,0.5]")));
+        assertNull(decode(extended.replace("[0,1,0]", "[0,1e100,0]")));
+        assertNull(decode(extended.replace("\"head\"", "\"bad/name\"")));
+        assertNull(decode(extended.replace("\"visible\":true", "\"visible\":\"true\"")));
+        var uv = extended.replace("\"visible\":true", "\"uv_scale\":[2,3],\"visible\":true");
+        assertEquals(new MobPresentation.Vector(2, 3, 1), decode(uv).parts().get("head").uvScale());
+        assertNull(decode(uv.replace("[2,3]", "[2,17]")));
     }
 }

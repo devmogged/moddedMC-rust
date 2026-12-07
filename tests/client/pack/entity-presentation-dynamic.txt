@@ -1,0 +1,51 @@
+# Test fixture: one head, merge/orbit/separate samples, material passes, tracking and reload.
+seed 1514
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":12}
+cmd summon minecraft:rabbit 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[0.0f,0.0f],UUID:[I;0,0,0,1514],data:{moddedmc:{mob:"entity_presentation_probe:colony"}}}
+client-step 10 wait_ticks {"ticks":10}
+cmd presentation_probe single
+expect presentation probe updated
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"custom":true,"renderer":"entity_presentation_probe:colony","model_passes":{"base":{"parts":["head_one"]},"eyes":{"parts":["eye_one"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}},"part_pose.head_two":[0,16,0,0,0,0,1,1,1],"material_uv_scale.gel":[0.75,0.75]}}
+client screenshot {"name":"colony-single","hide_hud":true}
+cmd presentation_probe merge
+expect presentation probe updated
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"model_passes":{"base":{"parts":["head_one","head_two"]},"eyes":{"parts":["eye_one","eye_two"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}},"part_pose.head_two":[-5,16,0,0,0.5,0,1,1,1],"material_uv_scale.gel":[1,1]}}
+client screenshot {"name":"colony-merge","hide_hud":true}
+cmd presentation_probe orbit
+expect presentation probe updated
+client-step 2 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"part_pose.head_two":[0,12,5,0,1,0,1,1,1]}}
+client screenshot {"name":"colony-orbit","hide_hud":true}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,150,192.5],"yaw":180,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":12}
+cmd gamemode creative TestClient
+client-step 25 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"part_pose.head_two":[0,12,5,0,1,0,1,1,1],"model_passes":{"base":{"parts":["head_one","head_two"]},"eyes":{"parts":["eye_one","eye_two"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}}}}
+client reload_resources {"timeout_ms":90000}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"part_pose.head_two":[0,12,5,0,1,0,1,1,1],"model_passes":{"base":{"parts":["head_one","head_two"]},"eyes":{"parts":["eye_one","eye_two"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}}}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":12}
+client-step 25 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"part_pose.head_two":[0,12,5,0,1,0,1,1,1],"model_passes":{"base":{"parts":["head_one","head_two"]},"eyes":{"parts":["eye_one","eye_two"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}}}}
+cmd presentation_probe separate
+expect presentation probe updated
+client-step 2 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"part_pose.head_two":[8,16,0,0,1.5,0,1,1,1]}}
+client screenshot {"name":"colony-separate","hide_hud":true}
+cmd presentation_probe single
+expect presentation probe updated
+client-step 2 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ea","expected":{"model_passes":{"base":{"parts":["head_one"]},"eyes":{"parts":["eye_one"],"mode":"EMISSIVE","correct_type":true},"gel":{"parts":["gel"],"mode":"TRANSLUCENT","correct_type":true}}}}
+client assert_no_render_errors
+client disconnect
+stop

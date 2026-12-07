@@ -6,9 +6,12 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Map;
 
 /** Observe one requested entity during the normal world render, never force extraction. */
 public final class EntityPresentationProbe {
@@ -20,6 +23,7 @@ public final class EntityPresentationProbe {
     private static final ArrayList<String> layers = new ArrayList<>();
     private static JsonObject pending, completed;
     private static String error;
+    private static Object targetFrame;
 
     static void start(Entity entity) {
         stop();
@@ -33,6 +37,7 @@ public final class EntityPresentationProbe {
         layers.clear();
         pending = completed = null;
         error = null;
+        targetFrame = null;
     }
 
     public static void extracted(EntityRenderDispatcher dispatcher, Entity entity, EntityRenderState state) {
@@ -101,6 +106,9 @@ public final class EntityPresentationProbe {
         result.addProperty("pose", pose);
         result.addProperty("elapsed_ticks", (Number) value(frame, "age"));
         result.add("hidden_parts", Wire.GSON.toJsonTree(value(definition, "hidden")));
+        targetFrame = frame;
+        result.add("model_passes", new JsonObject());
+        result.add("model_render_types", new JsonObject());
         Object sample = model.getClass().getMethod("animationSample", frame.getClass()).invoke(model, frame);
         if (sample != null) {
             result.addProperty("animation", pose);
@@ -108,6 +116,67 @@ public final class EntityPresentationProbe {
             result.addProperty("animation_progress", (Number) value(sample, "progress"));
             result.addProperty("keyframe_index", (Number) value(sample, "index"));
             result.addProperty("keyframe_progress", (Number) value(sample, "keyframeProgress"));
+        }
+    }
+
+    /** Called after the actual queued model has been posed and rendered. */
+    @SuppressWarnings("unchecked")
+    public static void prepared(ModelFeatureRenderer.Submit<?> submit) {
+        if (targetFrame == null || pending == null) return;
+        var frame = submit.state();
+        if (frame == null || frame.getClass() != targetFrame.getClass()) return;
+        try {
+            String material = (String) value(frame, "material");
+            if (frame != targetFrame && value(frame, "baseFrame") != targetFrame) return;
+            var field = submit.model().getClass().getDeclaredField("parts");
+            field.setAccessible(true);
+            Map<String, ModelPart> parts = (Map<String, ModelPart>) field.get(submit.model());
+            var visible = new ArrayList<String>();
+            for (var entry : parts.entrySet()) {
+                ModelPart part = entry.getValue();
+                boolean shown = part.visible;
+                ModelPart current = part;
+                String name = entry.getKey();
+                while (shown) {
+                    ModelPart parent = null;
+                    String parentName = null;
+                    for (var candidate : parts.entrySet()) {
+                        if (candidate.getValue() != current && candidate.getValue().hasChild(name)
+                                && candidate.getValue().getChild(name) == current) {
+                            parent = candidate.getValue();
+                            parentName = candidate.getKey();
+                            break;
+                        }
+                    }
+                    if (parent == null) break;
+                    shown = parent.visible;
+                    current = parent;
+                    name = parentName;
+                }
+                if (shown && !part.skipDraw && !part.isEmpty()) visible.add(entry.getKey());
+                if (material.isEmpty()) {
+                    pending.add("part_pose." + entry.getKey(), Wire.GSON.toJsonTree(
+                            new float[]{part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
+                                    part.xScale, part.yScale, part.zScale}));
+                }
+            }
+            visible.sort(String::compareTo);
+            var pass = Wire.object("parts", visible);
+            if (!material.isEmpty()) {
+                var definition = value(frame, "definition");
+                var layer = ((Map<?, ?>) value(definition, "materials")).get(material);
+                pass.addProperty("mode", value(layer, "mode").toString());
+                pass.addProperty("correct_type", submit.renderType().equals(value(layer, "renderType")));
+            }
+            pending.getAsJsonObject("model_passes").add(material.isEmpty() ? "base" : material, pass);
+            pending.getAsJsonObject("model_render_types").addProperty(material.isEmpty() ? "base" : material,
+                    submit.renderType().toString());
+            if (!material.isEmpty() && submit.uvMapping() != null) {
+                pending.add("material_uv_scale." + material, Wire.GSON.toJsonTree(
+                        new float[]{submit.uvMapping().getU(1), submit.uvMapping().getV(1)}));
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            error = "Prepared model observation unavailable: " + e.getClass().getSimpleName();
         }
     }
 
@@ -121,6 +190,7 @@ public final class EntityPresentationProbe {
         extracted = null;
         renderer = null;
         pending = null;
+        targetFrame = null;
         layers.clear();
     }
 

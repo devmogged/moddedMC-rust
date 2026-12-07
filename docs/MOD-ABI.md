@@ -174,7 +174,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
 | `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle`, `item_frame`, `damage_blocking_item`, `registry_id`, `opaque_data`, `set_opaque_data`, `set_mob_dimensions`, `fluid_depths`, `previous_yaw`, `projectile_owner_uuid`, `set_mob_collision_disabled` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
-| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker` |
+| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind`, `bind_lava`, `preserve_data` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -212,7 +212,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill` |
-| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
+| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
@@ -2067,7 +2067,7 @@ Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
 
-The standalone size-prefixed table has one operation,
+The standalone size-prefixed table begins with
 `set(world, entity, pose, variant) -> bool`. The Rust SDK exposes it through
 `mobs::require_presentation()`. Publish only transient visual state from the
 mod's authoritative simulation; private saved mob bytes are never sent. Pose
@@ -2079,6 +2079,19 @@ either starts a new presentation. The state is sent to current and newly
 tracking clients and is removed from the host when the entity unloads.
 Mods republish from their simulation after reload. The operation does not
 change movement, collision, damage, persistence or native carrier metadata.
+
+The appended operation at byte 16, `set_parts(world, entity, parts, count)`,
+replaces the complete transient sample (up to 64 unique nonempty part names,
+each using the same name grammar). Every `MobPartTransform` supplies a
+translation in model pixels, rotation in radians, scale multipliers and
+visibility. Translation and rotation are finite within ±4096; scale is finite
+within 0–16. The two UV scale components also accept finite values from 0
+to 16, defaulting to one in the SDK. An empty slice clears the sample. Rejected input changes nothing.
+Part samples do not restart the named pose or affect physics. Current samples
+are replayed to late trackers and republished by the mod after reload. On
+64-bit targets the extended table is 24 bytes; `set` keeps its original
+16-byte prefix. Use `mobs::require_presentation()?.require_parts()?` before
+calling the SDK's `set_parts` with borrowed `MobPart` values.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 
@@ -4493,6 +4506,16 @@ before worlds load. A true byte at that key on a living entity's feet equipment
 provides native powder-snow footing, lift from inside the block and resets
 freezing from contact. Already saved stacks with the key keep working.
 
+`Equipment::on_player_equipment_admission` at byte 296 registers a pure
+additional armor admission predicate for an owned item or block item. It
+receives the server's profile name and UUID (or no profile for a non-player),
+exact canonical stack NBT and the native equipment slot index. It may deny
+an equip without changing vanilla component/slot checks or ordinary storage.
+Pickup, shift-click, swap, drag, creative equipment writes, right-click
+equip, dispenser admission and equipped item transactions share the predicate. A denied predicted equip
+is corrected from the server inventory; the callback must not mutate inventory
+or perform I/O.
+
 ### Named projectiles (`moddedmc:named_projectiles` v1)
 
 The pre-world interface `moddedmc:named_projectiles` v1 registers server-side
@@ -5130,7 +5153,7 @@ Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
 
-The standalone size-prefixed table has one operation,
+The standalone size-prefixed table begins with
 `set(world, entity, pose, variant) -> bool`. The Rust SDK exposes it through
 `mobs::require_presentation()`. Publish only transient visual state from the
 mod's authoritative simulation; private saved mob bytes are never sent. Pose
@@ -5142,6 +5165,10 @@ either starts a new presentation. The state is sent to current and newly
 tracking clients and is removed from the host when the entity unloads.
 Mods republish from their simulation after reload. The operation does not
 change movement, collision, damage, persistence or native carrier metadata.
+
+The appended operation at byte 16, `set_parts(world, entity, parts, count)`,
+replaces the complete transient sample (up to 64 unique nonempty part names).
+See the first mob presentation section for transform bounds and the SDK.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 

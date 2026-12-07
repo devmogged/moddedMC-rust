@@ -10,7 +10,8 @@ use moddedmc_api::{
     equipment::SpawnRandom,
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_goal_kind},
     mobs::{
-        self, MobMoveTarget, Mobs, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation,
+        self, MobMoveTarget, MobPart, Mobs, MobsExtension, Spawn, SpawnCategory, SpawnCheck,
+        SpawnLocation,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,19 @@ const SIZE_CAP: f32 = 3.2;
 const MAGNETIZING: &str = "alexscaves:magnetizing";
 const MAX_HEALTH: &str = "minecraft:max_health";
 const ATTACK_DAMAGE: &str = "minecraft:attack_damage";
+// Keep the gel and eight spikes inside the host's bounded presentation sample.
+const HEAD_PARTS: [&str; 55] = [
+    "head_1", "head_2", "head_3", "head_4", "head_5", "head_6", "head_7", "head_8", "head_9",
+    "head_10", "head_11", "head_12", "head_13", "head_14", "head_15", "head_16", "head_17",
+    "head_18", "head_19", "head_20", "head_21", "head_22", "head_23", "head_24", "head_25",
+    "head_26", "head_27", "head_28", "head_29", "head_30", "head_31", "head_32", "head_33",
+    "head_34", "head_35", "head_36", "head_37", "head_38", "head_39", "head_40", "head_41",
+    "head_42", "head_43", "head_44", "head_45", "head_46", "head_47", "head_48", "head_49",
+    "head_50", "head_51", "head_52", "head_53", "head_54", "head_55",
+];
+const SPIKE_PARTS: [&str; 8] = [
+    "spike_1", "spike_2", "spike_3", "spike_4", "spike_5", "spike_6", "spike_7", "spike_8",
+];
 
 #[derive(Deserialize, Serialize)]
 #[serde(default)]
@@ -45,6 +59,9 @@ struct State {
     slide_stop: u8,
     slide_axis: Option<usize>,
     stroll: Option<[f64; 3]>,
+    visual_ticks: u32,
+    previous_heads: u32,
+    head_offsets: Vec<[f32; 3]>,
 }
 
 impl Default for State {
@@ -63,6 +80,9 @@ impl Default for State {
             slide_stop: 0,
             slide_axis: None,
             stroll: None,
+            visual_ticks: 0,
+            previous_heads: 1,
+            head_offsets: Vec::new(),
         }
     }
 }
@@ -86,6 +106,7 @@ impl State {
 
     fn set_heads(&mut self, heads: u32) {
         if heads != self.heads {
+            self.previous_heads = self.heads;
             self.heads = heads;
             self.merge_progress = 0;
             self.merge_pending = true;
@@ -124,6 +145,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     mobs::require_behavior()?;
     mobs::require_lifecycle()?;
     mobs::require_loot()?;
+    mobs::require_presentation()?.require_parts()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
     fx.require_effect_veto()
@@ -273,7 +295,115 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     state.merge_cooldown = state.merge_cooldown.saturating_sub(1);
+    state.visual_ticks = state.visual_ticks.wrapping_add(1);
+    publish_visual(world, mob, mobs, &mut state);
     state.write(mobs, mob);
+}
+
+/// The release renderer places each independently bobbing head inside a gel shell.
+/// Seed offsets from the entity identity and save them so different viewers and
+/// a restart see the same colony layout.
+fn visual_parts(
+    state: &mut State,
+    uuid: [u8; 16],
+    scale: f32,
+    height: f32,
+    body_yaw: f32,
+) -> Vec<MobPart<'static>> {
+    let size = state.size().max(0.2);
+    let count = (state.heads as usize).clamp(1, HEAD_PARTS.len());
+    state.head_offsets.truncate(count);
+    let seed = uuid
+        .into_iter()
+        .fold(0x9e3779b9_u32, |h, b| h.rotate_left(5) ^ u32::from(b));
+    while state.head_offsets.len() < count {
+        let index = state.head_offsets.len();
+        let mut hash = seed ^ (index as u32).wrapping_mul(0x85ebca6b);
+        let offset = if index == 0 {
+            [0.0; 3]
+        } else {
+            std::array::from_fn(|_| {
+                hash = hash.wrapping_mul(1664525).wrapping_add(1013904223);
+                ((hash >> 8) as f32 / 16777216.0 - 0.5) * size * 0.5
+            })
+        };
+        state.head_offsets.push(offset);
+    }
+    let ticks = state.visual_ticks as f32;
+    let pixels = 16.0 / scale.max(0.0625);
+    let center = 24.016 - (0.2 + height * 0.5) * pixels;
+    let yaw = (180.0 - body_yaw).to_radians();
+    let (sin, cos) = yaw.sin_cos();
+    let progress = f32::from(state.merge_progress.min(MERGE_DURATION)) / f32::from(MERGE_DURATION);
+    let mut parts = Vec::with_capacity(count + SPIKE_PARTS.len() + 1);
+    for (index, (&name, offset)) in HEAD_PARTS.iter().zip(&state.head_offsets).enumerate() {
+        let i = (index + 1) as f32;
+        let blend = if index >= state.previous_heads as usize {
+            progress
+        } else {
+            1.0
+        };
+        let bob = size * 0.1;
+        let x = offset[0] * blend + bob * (i + ticks * 0.05).sin();
+        let y = offset[1] * blend + bob * (i + 2.0 + ticks * 0.1).sin();
+        let z = offset[2] * blend + bob * (i + ticks * 0.035).cos();
+        parts.push(MobPart {
+            translation: [
+                (-cos * x + sin * z) * pixels,
+                center - y * pixels,
+                (sin * x + cos * z) * pixels,
+            ],
+            scale: [scale.max(0.0625).recip(); 3],
+            ..MobPart::new(name)
+        });
+    }
+    let gel = (size - 0.2).max(0.01);
+    parts.push(MobPart {
+        translation: [0.0, center, 0.0],
+        rotation: [0.0, -body_yaw.to_radians(), 0.0],
+        scale: [gel * pixels * 0.5; 3],
+        uv_scale: [gel; 2],
+        ..MobPart::new("gel")
+    });
+    let attack = f32::from(state.attack_progress.min(5)) / 5.0;
+    if attack > 0.0 {
+        let length = (gel + 1.0) * attack;
+        let radius = gel * 0.25;
+        for (index, &name) in SPIKE_PARTS.iter().enumerate() {
+            let angle = index as f32 * std::f32::consts::FRAC_PI_4;
+            let wobble = (20.0 * (index as f32 * 2.3 + ticks * 0.4).sin()).to_radians();
+            let local_yaw = yaw - angle;
+            parts.push(MobPart {
+                translation: [
+                    local_yaw.sin() * radius * pixels,
+                    center,
+                    local_yaw.cos() * radius * pixels,
+                ],
+                rotation: [wobble, local_yaw, wobble],
+                scale: [1.0, radius * pixels * 0.5, length * pixels * 0.5],
+                uv_scale: [length, radius],
+                ..MobPart::new(name)
+            });
+        }
+    }
+    parts
+}
+
+fn publish_visual(world: World<'_>, mob: Entity<'_>, mobs: Mobs, state: &mut State) {
+    let (Ok(presentation), Some(uuid), Some(view), Some(body)) = (
+        mobs::require_presentation(),
+        mobs.uuid(mob),
+        mob.view(),
+        mob.body(),
+    ) else {
+        return;
+    };
+    let scale = mob
+        .attribute_value("minecraft:scale")
+        .unwrap_or(f64::from(state.size())) as f32;
+    let height = (body.max[1] - body.min[1]) as f32;
+    let parts = visual_parts(state, uuid, scale, height, view.body_yaw);
+    presentation.set_parts(world, mob, &parts);
 }
 
 fn advance_merge(mob: Entity<'_>, mobs: Mobs, state: &mut State) {
@@ -297,6 +427,7 @@ fn advance_merge(mob: Entity<'_>, mobs: Mobs, state: &mut State) {
         mobs.heal(mob, (max - current).ceil());
     }
     state.merge_pending = false;
+    state.previous_heads = state.heads;
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -619,4 +750,52 @@ fn len_squared(vector: [f64; 3]) -> f64 {
 
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     len_squared(std::array::from_fn(|i| a[i] - b[i]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colony_visuals_follow_merge_attack_and_saved_offsets() {
+        let uuid = [7; 16];
+        let mut state = State::default();
+        let single = visual_parts(&mut state, uuid, 1.2, 1.02, 0.0);
+        assert_eq!(
+            single.iter().map(|part| part.name).collect::<Vec<_>>(),
+            ["head_1", "gel"]
+        );
+        state.set_heads(3);
+        let entering = visual_parts(&mut state, uuid, 2.0, 1.7, 0.0);
+        assert_eq!(entering.len(), 4);
+        let offsets = state.head_offsets.clone();
+        state.merge_progress = MERGE_DURATION;
+        let merged = visual_parts(&mut state, uuid, state_size_for_three(), 2.14, 0.0);
+        assert_ne!(entering[1].translation, merged[1].translation);
+        assert_eq!(state.head_offsets, offsets);
+        state.attack_progress = 5;
+        state.visual_ticks = 50;
+        let attacking = visual_parts(&mut state, uuid, state_size_for_three(), 2.14, 0.0);
+        assert_eq!(attacking.len(), 12);
+        assert_eq!(attacking[4].name, "spike_1");
+        let mut restored: State =
+            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        let replayed = visual_parts(&mut restored, uuid, state_size_for_three(), 2.14, 0.0);
+        assert_eq!(replayed[1].translation, attacking[1].translation);
+        assert_eq!(replayed[4].scale, attacking[4].scale);
+        state.set_heads(100);
+        state.merge_progress = MERGE_DURATION;
+        let capped = visual_parts(&mut state, uuid, SIZE_CAP, 2.72, 0.0);
+        assert_eq!(capped.len(), abi::MAX_MOB_PART_TRANSFORMS);
+        assert_eq!(state.heads, 100);
+        assert!(
+            capped
+                .iter()
+                .all(|part| part.scale.iter().all(|v| (0.0..=16.0).contains(v)))
+        );
+    }
+
+    fn state_size_for_three() -> f32 {
+        (3.0_f32.ln() + 1.0) * 1.2
+    }
 }

@@ -13,6 +13,18 @@
 | Chunk generation at 5Ã— vanilla throughput | Matched sweep pending | Baseline measurement in progress | Four-chunk generation probe passed |
 | Render terrain out to a radius of 2,048 chunks | Pinned Pumpkin's chunk offset lookup stops at 32 chunks and Java client settings encode the distance in one signed byte | Newly requested. Verify with the official 26.3 client and shipped companion at the target radius while measuring server memory, traffic and TPS. | Stock Java chunk streaming is the near-distance reference |
 
+## Lag-machine capacity baselines (#2508)
+
+Measured on Windows 11, Intel Core i7-12700H (14C/20T), seed `20261126`, view and simulation distance 10, 60-second window with one stationary bot (`pack-dev` commit `2c7189c5d`, engine `082231936`, no mods vs Vanilla 26.3 on Temurin 25.0.5 `-Xmx4G`). Limit is the highest scale holding 20 TPS with median window p99 below 50 ms.
+
+| Scenario | 1x moddedMC (TPS / mean / p95 / p99 med / max, RSS, wire) | moddedMC limit | 1x Vanilla 26.3 (TPS / mean / p95 / p99 med / max, RSS, wire) | Vanilla 26.3 limit | 100x target |
+| --- | --- | --- | --- | --- | --- |
+| `tests/bench/lag-mob-farm.txt` | 20.01 TPS, 27.5 / 37.2 / 40.1 / 64.6 ms, 306.6 MB, 779.9 KB/min | ~1x (2x: p99 med 68.4 ms) | 20.01 TPS, 14.2 / 21.0 / 30.5 / 40.1 ms, 1,578.6 MB, 462.8 KB/min | ~5x (5x: p99 med 48.1 / max 131.4 ms) | 500x |
+| `tests/bench/lag-item-flood.txt` | 19.20 TPS, 46.1 / 72.3 / 100.6 / 1,234.1 ms, 350.4 MB, 8,160.3 KB/min | ~0.24x / 2.4k items (0.52x: p99 med 57.2 / max 310.1 ms) | 1.93 TPS, 301.7 / 852.9 / 1,089.3 / 1,089.3 ms, 1,344.8 MB, 1,500.7 KB/min | ~0.12x / 1.2k items (0.24x: 18.79 TPS, p99 med 72.9 ms) | 12x (120k items) |
+| `tests/bench/lag-redstone-clocks.txt` | 20.01 TPS, 17.4 / 31.2 / 36.4 / 59.1 ms, 303.2 MB, 2,960.7 KB/min | ~1x (2x: p99 med 66.3 ms) | 20.00 TPS, 12.0 / 29.3 / 37.7 / 45.7 ms, 992.7 MB, 2,062.2 KB/min | ~1x (2x: p99 med 64.7 ms) | 100x |
+| `tests/bench/lag-pistons.txt` | 19.99 TPS, 15.1 / 30.3 / 37.7 / 43.6 ms, 301.1 MB, 11,240.2 KB/min | ~2x (2x: p99 med 49.8 ms; 5x: 73.6 ms) | 19.99 TPS, 4.7 / 11.2 / 15.4 / 40.4 ms, 1,016.5 MB, 1,040.5 KB/min | ~5x (5x: p99 med 32.3 ms; 10x: 55.1 ms) | 500x |
+| `tests/bench/lag-villagers.txt` | 19.99 TPS, 9.3 / 18.4 / 28.8 / 37.1 ms (3-run med), 324.4 MB, 892.1 KB/min | ~2x (2x: p99 med 36.7 ms; 5x: 58.9 ms) | 20.01 TPS, 10.1 / 16.8 / 25.3 / 37.7 ms (3-run med), 1,101.9 MB, 567.5 KB/min | ~2x (2x: p99 med 37.8 ms; 5x: 75.3 ms) | 200x |
+
 Measurements so far use default gameplay behavior. Preset comparisons are pending.
 
 The network target applies during play after the initial connection and resource-pack download. Compare settled play, exploration and active factory traffic in bytes per player per minute. Track one-second p95 and peak rates alongside those averages.

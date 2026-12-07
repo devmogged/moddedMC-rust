@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
@@ -616,8 +616,13 @@ public final class Testkit implements FabricClientGameTest {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
-                var display = RenderProbes.displayModel(mc, pos, expected);
-                if (display != null) return display;
+                boolean edges = bool(a, "display_edges", false);
+                var display = RenderProbes.displayModel(mc, pos, expected, edges);
+                if (display != null) {
+                    if (edges && !display.has("display_edges")) throw blocked("UNSUPPORTED", "Fixed display geometry unavailable");
+                    return display;
+                }
+                if (edges) throw fail("ASSERTION", "Expected fixed item display " + expected);
             }
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();
@@ -651,6 +656,18 @@ public final class Testkit implements FabricClientGameTest {
             }
             var result = Wire.object("block", block, "models", identities, "particle_sprite", particle,
                 "quad_sprites", sprites, "quads", quads, "missing", false);
+            if (bool(a, "terrain_quads", false)) {
+                // Observe emitted terrain quads, including companion suppression,
+                // instead of merely inspecting the carrier's baked model.
+                int[] emitted = {0};
+                new net.minecraft.client.renderer.block.ModelBlockRenderer(true, true, mc.getBlockColors())
+                    .tesselateBlock((x, y, z, quad, instance) -> emitted[0]++,
+                        0, 0, 0, mc.level, pos, state, model, state.getSeed(pos));
+                result.addProperty("terrain_visible", emitted[0] != 0);
+                result.addProperty("terrain_quads", emitted[0]);
+                result.addProperty("waterlogged", !state.getFluidState().isEmpty());
+                result.addProperty("has_collision", !state.getCollisionShape(mc.level, pos).isEmpty());
+            }
             if (bool(a, "lighting", false)) {
                 // Probe the same tessellator as the terrain renderer, including
                 // its sampled light coordinates rather than just block emission.
@@ -1301,6 +1318,17 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "disconnect" -> { disconnect(); yield state(); }
             case "wait_resource_pack" -> waitResourcePack(r);
+            case "reload_resources" -> {
+                requireConnected();
+                var reload = ctx.computeOnClient(Minecraft::reloadResourcePacks);
+                while (!reload.isDone()) {
+                    checkActive(r);
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Resource reload did not finish");
+                    tick();
+                }
+                reload.join();
+                yield waitResourcePack(r);
+            }
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);

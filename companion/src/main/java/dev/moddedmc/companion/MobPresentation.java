@@ -20,7 +20,7 @@ import net.minecraft.world.entity.Entity;
 
 /** Public, transient visual state. Neither the entity ID nor the UUID alone identifies a carrier. */
 public final class MobPresentation {
-    private static final int MAX_PACKET = 1024;
+    private static final int MAX_PACKET = 32768;
     private static final long LEASE = 60;
     private static final Map<Integer, Timed> STATES = new HashMap<>();
     private static final Map<Integer, State> FALLBACKS = new HashMap<>();
@@ -29,7 +29,39 @@ public final class MobPresentation {
     public record Fallback(int entity, UUID uuid) {}
 
     public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
-                        long age, Fallback fallback) {}
+                        long age, Fallback fallback, Map<String, PartTransform> parts,
+                        Map<String, PartTransform> previousParts, long partElapsed) {
+        public Map<String, PartTransform> sampledParts(float delta) {
+            if (parts.isEmpty() || previousParts.isEmpty() || partElapsed >= 1) return parts;
+            float t = Math.clamp(partElapsed + delta, 0, 1);
+            var sample = new HashMap<String, PartTransform>();
+            parts.forEach((name, current) -> sample.put(name,
+                    current.interpolate(previousParts.getOrDefault(name, current), t)));
+            return Map.copyOf(sample);
+        }
+    }
+
+    public record Vector(float x, float y, float z) {
+        Vector interpolate(Vector from, float t) {
+            return new Vector(from.x + (x - from.x) * t, from.y + (y - from.y) * t,
+                    from.z + (z - from.z) * t);
+        }
+    }
+
+    public record PartTransform(Vector translation, Vector rotation, Vector scale, Vector uvScale, boolean visible) {
+        public PartTransform(Vector translation, Vector rotation, Vector scale, boolean visible) {
+            this(translation, rotation, scale, new Vector(1, 1, 1), visible);
+        }
+        PartTransform interpolate(PartTransform from, float t) {
+            return new PartTransform(translation.interpolate(from.translation, t),
+                    new Vector(angle(from.rotation.x, rotation.x, t), angle(from.rotation.y, rotation.y, t),
+                            angle(from.rotation.z, rotation.z, t)), scale.interpolate(from.scale, t),
+                    uvScale.interpolate(from.uvScale, t), visible);
+        }
+        private static float angle(float from, float to, float t) {
+            return from + (float) Math.IEEEremainder(to - from, 2 * Math.PI) * t;
+        }
+    }
     public record Horizontal(float yaw, boolean faceDown) {
         public static Horizontal of(Entity entity, State state) {
             if (state == null || !state.kind().equals(ACTOR_VISUAL)) return null;
@@ -48,7 +80,7 @@ public final class MobPresentation {
 
     private static final Identifier ACTOR_VISUAL = Identifier.fromNamespaceAndPath("moddedmc", "actor_visual");
 
-    private record Timed(State state, long received) {}
+    private record Timed(State state, long received, Map<String, PartTransform> previousParts) {}
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
@@ -60,7 +92,12 @@ public final class MobPresentation {
             if (state == null) return;
             var entity = level.getEntity(state.entity());
             if (entity != null && !entity.getUUID().equals(state.uuid())) return;
-            var previous = STATES.put(state.entity(), new Timed(state, level.getGameTime()));
+            var previous = STATES.get(state.entity());
+            long now = level.getGameTime();
+            var previousParts = previous != null && previous.state().uuid().equals(state.uuid())
+                    && previous.state().kind().equals(state.kind()) && now - previous.received() <= 1
+                    ? previous.state().parts() : state.parts();
+            STATES.put(state.entity(), new Timed(state, now, previousParts));
             if (previous != null && previous.state().fallback() != null)
                 FALLBACKS.remove(previous.state().fallback().entity(), previous.state());
             if (state.fallback() != null) FALLBACKS.put(state.fallback().entity(), state);
@@ -105,7 +142,8 @@ public final class MobPresentation {
         if (elapsed > LEASE) return null;
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
-                state.overlay(), state.age() + elapsed, state.fallback());
+                state.overlay(), state.age() + elapsed, state.fallback(), state.parts(),
+                timed.previousParts(), elapsed);
     }
 
     /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
@@ -153,7 +191,25 @@ public final class MobPresentation {
                 if (id < 0 || id == entity) return null;
                 fallback = new Fallback(id, UUID.fromString(pair.get(1).getAsString()));
             }
-            return new State(entity, uuid, kind, pose, variant, overlay, age, fallback);
+            var parts = new HashMap<String, PartTransform>();
+            if (data.has("parts")) {
+                var entries = data.getAsJsonObject("parts").entrySet();
+                if (entries.size() > 64) return null;
+                for (var entry : entries) {
+                    if (entry.getKey().isEmpty() || !name(entry.getKey())) return null;
+                    var sample = entry.getValue().getAsJsonObject();
+                    if (!sample.get("visible").isJsonPrimitive()
+                            || !sample.getAsJsonPrimitive("visible").isBoolean()) return null;
+                    parts.put(entry.getKey(), new PartTransform(
+                            vector(sample.getAsJsonArray("translation"), -4096, 4096),
+                            vector(sample.getAsJsonArray("rotation"), -4096, 4096),
+                            vector(sample.getAsJsonArray("scale"), 0, 16),
+                            sample.has("uv_scale") ? uvScale(sample.getAsJsonArray("uv_scale")) : new Vector(1, 1, 1),
+                            sample.get("visible").getAsBoolean()));
+                }
+            }
+            return new State(entity, uuid, kind, pose, variant, overlay, age, fallback,
+                    Map.copyOf(parts), Map.of(), 1);
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -161,6 +217,27 @@ public final class MobPresentation {
 
     private static boolean name(String name) {
         return name.matches("[A-Za-z0-9_.-]{0,64}");
+    }
+
+    private static Vector vector(com.google.gson.JsonArray values, float min, float max) {
+        if (values.size() != 3) throw new IllegalArgumentException("part vector");
+        float[] result = new float[3];
+        for (int i = 0; i < result.length; i++) {
+            var value = values.get(i);
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("part coordinate");
+            result[i] = value.getAsFloat();
+            if (!Float.isFinite(result[i]) || result[i] < min || result[i] > max)
+                throw new IllegalArgumentException("part coordinate");
+        }
+        return new Vector(result[0], result[1], result[2]);
+    }
+
+    private static Vector uvScale(com.google.gson.JsonArray values) {
+        if (values.size() != 2) throw new IllegalArgumentException("part UV scale");
+        var coordinates = values.deepCopy();
+        coordinates.add(1);
+        return vector(coordinates, 0, 16);
     }
 
     private record Packet(byte[] bytes) implements CustomPacketPayload {

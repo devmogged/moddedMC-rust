@@ -17,6 +17,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -24,6 +26,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -43,6 +46,9 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision) {}
+    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers) {
+        static final Catalog EMPTY = new Catalog(Map.of(), Map.of());
+    }
     record ShapePair(VoxelShape outline, VoxelShape collision) {}
     record Section(int x, int y, int z) {}
     record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
@@ -63,7 +69,15 @@ public final class LogicalBlockShapes {
             }
             var update = decode(packet.bytes());
             if (update == null || !world.hasChunk(update.section.x, update.section.z)) return;
-            SECTIONS.compute(update.section, (key, old) -> apply(old, update));
+            var before = SECTIONS.get(update.section);
+            var after = apply(before, update);
+            if (after == null) SECTIONS.remove(update.section);
+            else SECTIONS.put(update.section, after);
+            var hidden = Companion.hiddenCarriers();
+            if (update.replace ? hiddenChanged(before, after, hidden)
+                    : hiddenDeltaChanged(before, update.states, hidden)) {
+                world.setSectionDirtyWithNeighbors(update.section.x, update.section.y, update.section.z);
+            }
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world == level) {
@@ -121,6 +135,44 @@ public final class LogicalBlockShapes {
         return next.isEmpty() ? null : Map.copyOf(next);
     }
 
+    static boolean hiddenChanged(Map<Integer, Integer> before, Map<Integer, Integer> after,
+                                 Map<Integer, BlockState> hidden) {
+        if (hidden.isEmpty()) return false;
+        return changedHiddenEntries(before, after, hidden) || changedHiddenEntries(after, before, hidden);
+    }
+
+    static boolean hiddenDeltaChanged(Map<Integer, Integer> before, Map<Integer, Integer> delta,
+                                      Map<Integer, BlockState> hidden) {
+        if (hidden.isEmpty()) return false;
+        for (var entry : delta.entrySet()) {
+            int previous = before == null ? 0 : before.getOrDefault(entry.getKey(), 0);
+            if (hidden.get(previous) != hidden.get(entry.getValue())) return true;
+        }
+        return false;
+    }
+
+    private static boolean changedHiddenEntries(Map<Integer, Integer> source, Map<Integer, Integer> other,
+                                                Map<Integer, BlockState> hidden) {
+        if (source == null) return false;
+        for (var entry : source.entrySet()) {
+            var carrier = hidden.get(entry.getValue());
+            if (carrier != null && (other == null
+                    || carrier != hidden.get(other.getOrDefault(entry.getKey(), 0)))) return true;
+        }
+        return false;
+    }
+
+    /** Only terrain geometry is hidden; the carrier still owns physics and fluid rendering. */
+    public static boolean hideBaked(BlockAndTintGetter world, BlockPos pos, BlockState carrier) {
+        if (!(carrier.getBlock() instanceof WallBlock)) return false;
+        var current = level;
+        if (current == null || !Companion.canUseLogicalShapes()
+                || (world != current && !(world instanceof RenderSectionRegion region
+                    && region.getLightEngine() == current.getLightEngine()))) return false;
+        var id = stateId(current, pos);
+        return id != null && Companion.hiddenCarriers().get(id) == carrier;
+    }
+
     public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {
         Integer state = stateId(world, pos);
         if (state == null) return null;
@@ -154,10 +206,10 @@ public final class LogicalBlockShapes {
                 || bounds.maxX > 1 || bounds.maxY > 1 || bounds.maxZ > 1;
     }
 
-    static Map<Integer, Shape> load(Path verifiedPack) {
+    static Catalog load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
             var entry = zip.getEntry(ENTRY);
-            if (entry == null) return Map.of();
+            if (entry == null) return Catalog.EMPTY;
             byte[] bytes;
             try (var input = zip.getInputStream(entry)) {
                 bytes = input.readNBytes(MAX_BYTES + 1);
@@ -189,10 +241,23 @@ public final class LogicalBlockShapes {
                 var shape = pairs[shapeIndex];
                 result.put(id, new Shape(carrier, shape.outline, shape.collision));
             }
-            return Map.copyOf(result);
+            var hidden = new HashMap<Integer, BlockState>();
+            if (catalog.has("hidden_carriers")) {
+                var entriesToHide = catalog.getAsJsonObject("hidden_carriers");
+                if (entriesToHide.size() > 1_000_000) throw new IOException("Too many hidden carriers");
+                for (var indexed : entriesToHide.entrySet()) {
+                    int id = Integer.parseInt(indexed.getKey());
+                    int carrierId = indexed.getValue().getAsBigDecimal().intValueExact();
+                    var carrier = Block.stateById(carrierId);
+                    if (id <= 0 || carrierId < 0 || Block.getId(carrier) != carrierId)
+                        throw new IOException("Invalid hidden carrier identity");
+                    hidden.put(id, carrier);
+                }
+            }
+            return new Catalog(Map.copyOf(result), Map.copyOf(hidden));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
-            return Map.of();
+            return Catalog.EMPTY;
         }
     }
 

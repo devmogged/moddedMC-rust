@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonParser;
+import java.util.Map;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -125,6 +126,75 @@ class MobModelsTest {
         assertEquals(1f, head.xScale);
         assertEquals(1f, head.yScale);
         transforms.add(scale);
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
+    @Test void dynamicPartsAndMaterialMasksResetAcrossPassesAndEntities() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.add("base_parts", JsonParser.parseString("[\"root\"]"));
+        json.add("materials", JsonParser.parseString("""
+                {"eyes":{"mode":"emissive","texture":"example:textures/entity/variant.png","parts":["head"]},
+                 "gel":{"mode":"translucent","texture":"example:textures/entity/base.png","parts":["root"]}}
+                """));
+        var definition = MobModels.parse(json);
+        var model = definition.model();
+        var root = model.root().getChild("root");
+        var head = root.getChild("head");
+        var sample = new MobPresentation.PartTransform(
+                new MobPresentation.Vector(3, 2, 1), new MobPresentation.Vector(0.5f, 1, 0),
+                new MobPresentation.Vector(2, 1, 0.5f), true);
+        var frame = new MobModels.Frame(definition, definition.texture(), null, "bite", 5,
+                0, 0, 0, 0, false, Identifier.parse("example:mob"), "", Map.of("head", sample), "");
+        model.setupAnim(frame);
+        assertFalse(root.skipDraw);
+        assertTrue(head.skipDraw);
+        model.setupAnim(frame.forMaterial("eyes"));
+        assertTrue(root.skipDraw);
+        assertTrue(root.visible);
+        assertFalse(head.skipDraw);
+        assertEquals(3, head.x);
+        assertEquals(-2, head.y);
+        assertEquals(1.75f, head.xRot, 0.0001f);
+        assertEquals(2, head.xScale);
+        assertEquals(0.5f, head.zScale);
+        assertSame(frame, frame.forMaterial("eyes").baseFrame());
+        model.setupAnim(frame.forMaterial("gel"));
+        assertFalse(root.skipDraw);
+        assertTrue(head.skipDraw);
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "", 0,
+                0, 0, 0, 0, false, Identifier.parse("example:mob"), ""));
+        assertEquals(0, head.x);
+        assertEquals(-4, head.y);
+        assertEquals(0.25f, head.xRot);
+        assertEquals(1, head.xScale);
+        assertTrue(head.visible);
+        assertEquals(MobModels.MaterialMode.EMISSIVE, definition.materials().get("eyes").mode());
+        assertEquals(MobModels.MaterialMode.TRANSLUCENT, definition.materials().get("gel").mode());
+        json.getAsJsonObject("materials").getAsJsonObject("eyes").addProperty("texture",
+                "example:textures/entity/missing.png");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
+    @Test void bakesTriangleAndQuadFacesWithExplicitTextureCoordinates() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        var head = json.getAsJsonArray("parts").get(1).getAsJsonObject();
+        head.add("cubes", JsonParser.parseString("[]"));
+        head.add("faces", JsonParser.parseString("""
+                [[[0,0,2,0,0],[0,2,0,1,1],[0,-2,0,0,1]],
+                 [[-1,-1,0,0,0],[1,-1,0,1,0],[1,1,0,1,1],[-1,1,0,0,1]]]
+                """));
+        var definition = MobModels.parse(json);
+        var part = definition.model().root().getChild("root").getChild("head");
+        var count = new java.util.concurrent.atomic.AtomicInteger();
+        part.visit(new com.mojang.blaze3d.vertex.PoseStack(), (pose, name, index, cube) -> {
+            assertEquals(1, cube.polygons.length);
+            assertEquals(4, cube.polygons[0].vertices().length);
+            assertEquals(0, cube.polygons[0].vertices()[0].u());
+            assertEquals(1, cube.polygons[0].vertices()[1].u());
+            count.incrementAndGet();
+        });
+        assertEquals(2, count.get());
+        head.add("faces", JsonParser.parseString("[[[0,0,0,0,0],[1,1,1,1,0],[2,2,2,1,1]]]"));
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
     }
 }

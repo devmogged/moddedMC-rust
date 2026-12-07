@@ -16,16 +16,15 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import org.slf4j.LoggerFactory;
+import org.joml.Vector3f;
 
 /** Pack-provided native model parts. Invalid or unavailable data leaves the carrier renderer intact. */
 public final class MobModels {
@@ -47,14 +46,55 @@ public final class MobModels {
 
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
-                        Identifier kind, String variant) {}
+                        Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                        String material, Frame baseFrame) {
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                     String material) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
+                    kind, variant, parts, material, null);
+        }
+
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
+                    kind, variant, Map.of(), "");
+        }
+
+        public Frame forMaterial(String material) {
+            return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
+                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame);
+        }
+    }
     private enum Operation { ROTATE, MOVE, SCALE }
     private record Transform(String part, Operation operation, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
-    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes) {}
+    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                              Map<String, Identifier> overlays,
-                             float scale, List<String> hidden, Map<String, List<String>> variantHidden) {}
+                             float scale, List<String> hidden, Map<String, List<String>> variantHidden,
+                             Set<String> baseParts, Map<String, Material> materials) {}
+    public enum MaterialMode { TRANSLUCENT, EMISSIVE, CUTOUT }
+    public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart) {
+        public net.minecraft.client.renderer.rendertype.RenderType renderType() {
+            return switch (mode) {
+                case TRANSLUCENT -> RenderTypes.entityTranslucent(texture);
+                case EMISSIVE -> RenderTypes.eyes(texture);
+                case CUTOUT -> RenderTypes.entityCutout(texture);
+            };
+        }
+        public net.minecraft.client.renderer.texture.UvMapping uvMapping(Frame frame) {
+            var part = frame.parts().get(uvScalePart);
+            if (part == null) return null;
+            var scale = part.uvScale();
+            return new net.minecraft.client.renderer.texture.UvMapping() {
+                public float getU(float u) { return u * scale.x(); }
+                public float getV(float v) { return v * scale.y(); }
+            };
+        }
+    }
 
     static void register() {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
@@ -72,7 +112,8 @@ public final class MobModels {
                 var kind = Identifier.fromNamespaceAndPath(id.getNamespace(), path);
                 var definition = parse(JsonParser.parseReader(reader).getAsJsonObject());
                 if (manager.getResource(definition.texture()).isPresent()
-                        && definition.variants().values().stream().allMatch(texture -> manager.getResource(texture).isPresent())) {
+                        && definition.variants().values().stream().allMatch(texture -> manager.getResource(texture).isPresent())
+                        && definition.materials().values().stream().allMatch(material -> manager.getResource(material.texture()).isPresent())) {
                     next.put(kind, definition);
                 }
             } catch (Exception error) {
@@ -90,7 +131,7 @@ public final class MobModels {
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()),
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
-                presentation.kind(), presentation.variant());
+                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "");
     }
 
     public static boolean hasProjectileModel(MobPresentation.State presentation) {
@@ -103,7 +144,7 @@ public final class MobModels {
         if (definition == null) return null;
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()), presentation.pose(), presentation.age() + delta,
-                0, 0, 0, 0, false, presentation.kind(), presentation.variant());
+                0, 0, 0, 0, false, presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "");
     }
 
     private static float finite(float value) {
@@ -165,20 +206,29 @@ public final class MobModels {
             var id = name(part.get("name").getAsString());
             var parent = part.has("parent") ? name(part.get("parent").getAsString()) : null;
             var boxes = part.getAsJsonArray("cubes");
-            cubes += boxes.size();
+            var faces = part.has("faces") ? part.getAsJsonArray("faces") : new JsonArray();
+            cubes += boxes.size() + faces.size();
             if (cubes > 2048 || parts.put(id, new Part(parent, vector(part.getAsJsonArray("pivot"), 3),
-                    vector(part.getAsJsonArray("rotation"), 3), boxes)) != null)
+                    vector(part.getAsJsonArray("rotation"), 3), boxes, faces)) != null)
                 throw new IllegalArgumentException("duplicate part or cube limit");
         }
-        var mesh = new MeshDefinition();
-        var baked = new HashMap<String, PartDefinition>();
+        var children = new HashMap<String, List<String>>();
+        var roots = new LinkedHashMap<String, ModelPart>();
+        for (var entry : parts.entrySet()) {
+            var parent = entry.getValue().parent();
+            if (parent != null) {
+                if (!parts.containsKey(parent)) throw new IllegalArgumentException("unknown parent");
+                children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(entry.getKey());
+            }
+        }
+        var models = new HashMap<String, ModelPart>();
         for (int i = 0; i < parts.size(); i++) {
-            int before = baked.size();
+            int before = models.size();
             for (var entry : parts.entrySet()) {
                 var id = entry.getKey();
                 var part = entry.getValue();
-                if (baked.containsKey(id) || part.parent() != null && !baked.containsKey(part.parent())) continue;
-                var parent = part.parent() == null ? mesh.getRoot() : baked.get(part.parent());
+                var descendants = children.getOrDefault(id, List.of());
+                if (models.containsKey(id) || !descendants.stream().allMatch(models::containsKey)) continue;
                 var builder = CubeListBuilder.create();
                 for (var value : part.cubes()) {
                     var box = value.getAsJsonObject();
@@ -191,24 +241,26 @@ public final class MobModels {
                             .addBox(origin[0], origin[1], origin[2], size[0], size[1], size[2],
                                     new CubeDeformation(finite(box.get("inflate").getAsFloat())));
                 }
+                var geometry = new ArrayList<ModelPart.Cube>();
+                for (var box : builder.getCubes()) geometry.add(box.bake((int) dimensions[0], (int) dimensions[1]));
+                for (var face : part.faces()) geometry.add(bakeFace(face.getAsJsonArray()));
+                var bakedChildren = new LinkedHashMap<String, ModelPart>();
+                for (String child : descendants) bakedChildren.put(child, models.get(child));
                 var p = part.pivot();
                 var r = part.rotation();
-                baked.put(id, parent.addOrReplaceChild(id, builder,
-                        PartPose.offsetAndRotation(p[0], p[1], p[2], r[0], r[1], r[2])));
+                var baked = new ModelPart(List.copyOf(geometry), bakedChildren);
+                var pose = PartPose.offsetAndRotation(p[0], p[1], p[2], r[0], r[1], r[2]);
+                baked.setInitialPose(pose);
+                baked.loadPose(pose);
+                models.put(id, baked);
+                if (part.parent() == null) roots.put(id, baked);
             }
-            if (baked.size() == parts.size()) break;
-            if (baked.size() == before) throw new IllegalArgumentException("unknown or cyclic parent");
+            if (models.size() == parts.size()) break;
+            if (models.size() == before) throw new IllegalArgumentException("cyclic parent");
         }
-        var root = LayerDefinition.create(mesh, (int) dimensions[0], (int) dimensions[1]).bakeRoot();
-        var models = new HashMap<String, ModelPart>();
-        for (var id : parts.keySet()) {
-            var ancestry = new ArrayList<String>();
-            for (String current = id; current != null; current = parts.get(current).parent())
-                ancestry.add(current);
-            var part = root;
-            for (int i = ancestry.size() - 1; i >= 0; i--) part = part.getChild(ancestry.get(i));
-            models.put(id, part);
-        }
+        var root = new ModelPart(List.of(), roots);
+        root.setInitialPose(PartPose.ZERO);
+        root.loadPose(PartPose.ZERO);
         var animations = new HashMap<String, List<Keyframe>>();
         for (var animation : json.getAsJsonObject("keyframes").entrySet()) {
             var frames = new ArrayList<Keyframe>();
@@ -262,9 +314,63 @@ public final class MobModels {
                     throw new IllegalArgumentException("invalid held pose");
             }
         }
+        Set<String> baseParts = json.has("base_parts")
+                ? Set.copyOf(readHidden(json.getAsJsonArray("base_parts"), models)) : Set.copyOf(models.keySet());
+        var materials = new LinkedHashMap<String, Material>();
+        if (json.has("materials")) {
+            var layers = json.getAsJsonObject("materials").entrySet();
+            if (layers.size() > 8) throw new IllegalArgumentException("material count");
+            for (var entry : layers) {
+                var layer = entry.getValue().getAsJsonObject();
+                var id = texture(layer.get("texture").getAsString());
+                if (textures.asList().stream().noneMatch(value -> value.getAsString().equals(id.toString())))
+                    throw new IllegalArgumentException("unlisted material texture");
+                var mode = switch (layer.get("mode").getAsString()) {
+                    case "translucent" -> MaterialMode.TRANSLUCENT;
+                    case "emissive" -> MaterialMode.EMISSIVE;
+                    case "cutout" -> MaterialMode.CUTOUT;
+                    default -> throw new IllegalArgumentException("material mode");
+                };
+                var selected = Set.copyOf(readHidden(layer.getAsJsonArray("parts"), models));
+                if (selected.isEmpty()) throw new IllegalArgumentException("empty material");
+                String uvScalePart = layer.has("uv_scale_part") ? name(layer.get("uv_scale_part").getAsString()) : "";
+                if (!uvScalePart.isEmpty() && !models.containsKey(uvScalePart))
+                    throw new IllegalArgumentException("unknown material UV scale part");
+                materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart));
+            }
+        }
         return new Definition(new NativeModel(root, models, animations, holdFinal), base,
                 textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
-                scale, hidden, Map.copyOf(variantHidden));
+                scale, hidden, Map.copyOf(variantHidden), baseParts,
+                java.util.Collections.unmodifiableMap(materials));
+    }
+
+    /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
+    private static ModelPart.Cube bakeFace(JsonArray face) {
+        if (face.size() != 3 && face.size() != 4) throw new IllegalArgumentException("face vertex count");
+        var vertices = new ModelPart.Vertex[4];
+        var min = new Vector3f(Float.POSITIVE_INFINITY);
+        var max = new Vector3f(Float.NEGATIVE_INFINITY);
+        for (int i = 0; i < face.size(); i++) {
+            var v = vector(face.get(i).getAsJsonArray(), 5);
+            vertices[i] = new ModelPart.Vertex(v[0], v[1], v[2], v[3], v[4]);
+            var point = new Vector3f(v[0], v[1], v[2]);
+            min.min(point);
+            max.max(point);
+        }
+        if (face.size() == 3) vertices[3] = vertices[2];
+        var a = vertices[0];
+        var b = vertices[1];
+        var c = vertices[2];
+        var normal = new Vector3f(b.x() - a.x(), b.y() - a.y(), b.z() - a.z())
+                .cross(c.x() - a.x(), c.y() - a.y(), c.z() - a.z());
+        if (normal.lengthSquared() < 1e-10f) throw new IllegalArgumentException("degenerate face");
+        normal.normalize();
+        var cube = new ModelPart.Cube(0, 0, min.x, min.y, min.z,
+                max.x - min.x, max.y - min.y, max.z - min.z, 0, 0, 0,
+                false, 1, 1, Set.of(Direction.NORTH));
+        cube.polygons[0] = new ModelPart.Polygon(vertices, normal);
+        return cube;
     }
 
     private static List<String> readHidden(JsonArray values, Map<String, ModelPart> models) {
@@ -310,11 +416,34 @@ public final class MobModels {
 
         @Override public void setupAnim(Frame frame) {
             resetPose();
-            parts.values().forEach(part -> part.visible = true);
+            var draw = frame.material().isEmpty() ? frame.definition().baseParts()
+                    : frame.definition().materials().get(frame.material()).parts();
+            parts.forEach((name, part) -> {
+                part.visible = true;
+                part.skipDraw = !draw.contains(name);
+            });
             for (var id : frame.definition().hidden()) parts.get(id).visible = false;
             for (var id : frame.definition().variantHidden().getOrDefault(frame.variant(), List.of())) {
                 parts.get(id).visible = false;
             }
+            applyAnimation(frame);
+            frame.parts().forEach((name, sample) -> {
+                var part = parts.get(name);
+                if (part == null) return;
+                part.visible = sample.visible();
+                part.x += sample.translation().x();
+                part.y += sample.translation().y();
+                part.z += sample.translation().z();
+                part.xRot += sample.rotation().x();
+                part.yRot += sample.rotation().y();
+                part.zRot += sample.rotation().z();
+                part.xScale *= sample.scale().x();
+                part.yScale *= sample.scale().y();
+                part.zScale *= sample.scale().z();
+            });
+        }
+
+        private void applyAnimation(Frame frame) {
             var animation = animations.get(frame.pose());
             if (animation == null) return;
             List<Transform> previous = List.of();

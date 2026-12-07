@@ -490,6 +490,16 @@ Optional `scale`, `hidden` part names and `variant_textures` map the
 source renderer's fixed settings and alternate skins. `variant_hidden` maps
 presentation variants to additional hidden part names. `hold_final_poses`
 lists animations whose last transform remains active until the pose changes.
+Optional `base_parts` selects which named parts draw their own cubes in the
+base pass (default: all). Up to eight named `materials` specify a declared
+entity `texture`, a `mode` (`cutout`, `translucent`, or `emissive`) and a
+nonempty list of `parts`. Each pass draws only its selected cubes but still
+inherits parent transforms. Hidden parts hide their descendants in every pass.
+Parts may additionally contain `faces`: a list of triangles or quads, each
+with three or four `[x, y, z, u, v]` vertices in model pixels and normalized
+texture coordinates. The 2,048 primitive limit counts both faces and cubes.
+An optional material `uv_scale_part` names the part whose dynamic UV scale
+multiplies that pass's texture coordinates.
 The companion bakes
 native model parts, replaces the carrier's body submission and suppresses
 carrier-specific render layers only when the exact live mob has a valid model.
@@ -500,11 +510,19 @@ scaling and source-specific animation triggers remain to be ported.
 ### Native mob presentation state
 
 The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
-1,024 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
+32,768 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
 translucent layer on the current pose. Overlay changes retain the pose age.
+Optional `parts` holds a complete map of up to 64 named transforms. Each
+entry has three-component `translation` (pixels), `rotation` (radians),
+`scale` (0 to 16), optional two-component `uv_scale` (0 to 16, default
+`[1, 1]`), and boolean `visible`. Translation and rotation are
+finite and bounded to ±4096. These offsets and scale multipliers apply
+after the authored pose; visibility overrides its default for that part.
+Unmentioned parts retain the authored pose. Consecutive samples interpolate
+over one client tick; a first or replayed sample is applied immediately.
 The host sends changed state,
 replays to newly tracking players, and refreshes every 20 ticks. The
 companion matches the live entity ID and UUID before returning state to a
@@ -775,6 +793,11 @@ contains a deduplicated `shapes` array of outline/collision box pairs and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `hidden_carriers` object maps logical wall states to their wire
+carrier IDs. Native wall overlays replace terrain quads only at matching
+logical positions; vanilla walls, collision and waterlogging are unchanged.
+The companion invalidates the affected terrain section when that mapping
+changes, including a native-to-vanilla replacement on the same wire state.
 
 Play channel `moddedmc:logical_shapes` uses big-endian version 1:
 u8 version, u8 mode (0 section replacement, 1 section delta), i32 section

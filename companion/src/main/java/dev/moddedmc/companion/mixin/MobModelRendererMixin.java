@@ -110,5 +110,10 @@ abstract class MobModelRendererMixin {
             collector.submitModel(frame.definition().model(), frame, pose,
                     RenderTypes.entityTranslucent(frame.overlay()), light, overlay, color, null, 0);
         }
+        if (!living.isInvisible) {
+            frame.definition().materials().forEach((name, material) ->
+                    collector.submitModel(frame.definition().model(), frame.forMaterial(name), pose,
+                            material.renderType(), light, overlay, color, material.uvMapping(frame), 0));
+        }
     }
 }

@@ -1,0 +1,50 @@
+# Positive-tier profile may wear a named potato and recover the exact item.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../../fixtures/quark-oddities/contributors.properties quark/contributors.properties
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-85}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Shiny Blue Bob"] 2
+tick 5
+client-step 16 use {"ticks":1}
+cmd data get entity TestClient equipment.head.id
+expect entity data: "quark:tiny_potato"$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client close_screen
+client assert_item_context {"slot":"head","item":"quark:tiny_potato","context":"head","expected":"quark:moddedmc/parts/tiny_potato/bob","different":"quark:moddedmc/parts/tiny_potato/default","glint_texture":"quark:textures/glint/enchanted_item_glint_blue.png"}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":10}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client screenshot {"name":"tiny-potato-contributor-hat","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient equipment.head.id
+expect entity data: "quark:tiny_potato"$
+client open_screen {"screen":"inventory"}
+client-step 8 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+cmd clear TestClient quark:tiny_potato 0
+expect Found 2 matching item\(s\)
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
