@@ -4244,7 +4244,7 @@ mod item_definition_tests {
             item_definition_models(&definition, "fixture"),
             Some(vec!["fixture:item/egg"])
         );
-        definition["model"]["tints"][0]["value"] = json!(2147483648_i64);
+        definition["model"]["tints"][0]["value"] = json!(i64::from(i32::MAX) + 1);
         assert!(item_definition_models(&definition, "fixture").is_none());
     }
 
