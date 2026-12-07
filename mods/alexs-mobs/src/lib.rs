@@ -785,6 +785,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == pack3_emu::MELEE {
         return pack3_emu::goal(phase, world, mob);
     }
+    if matches!(key, pack3_emu::PANIC | pack3_emu::WANDER) {
+        return pack3_emu::movement_goal(phase, key, world, mob);
+    }
+    if key == pack3_emu::RETALIATE {
+        return pack3_emu::retaliation_goal(phase, world, mob);
+    }
     if key == pack3_forage::FORAGE {
         return pack3_forage::goal(phase, world, mob);
     }
@@ -1871,6 +1877,9 @@ mod tests {
             pack3::RIDE_PARENT,
             pack3::KANGAROO_FOLLOW,
             pack3_emu::MELEE,
+            pack3_emu::PANIC,
+            pack3_emu::WANDER,
+            pack3_emu::RETALIATE,
             pack3_forage::FORAGE,
             pack3_caravan::FOLLOW,
             pack3_looker::CHARGE,
