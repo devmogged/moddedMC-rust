@@ -38,6 +38,8 @@ pub const HAWK_RETALIATION: u64 = 5020;
 pub const HAWK_BREED: u64 = 5021;
 pub const HAWK_ROAM: u64 = 5022;
 pub const HAWK_FLEE: u64 = 5023;
+pub const HAWK_BURY_GOAL: u64 = 5024;
+pub const TOAD_BREED: u64 = 5025;
 const HAWK_STING: &str = "alexsmobs:debilitating_sting";
 const HAWK_BROOD: &str = "alexsmobs:hawk_brood";
 const HAWK_FLIGHT: &str = "alexsmobs:hawk_flight";
@@ -45,6 +47,7 @@ const HAWK_ATTACK: &str = "alexsmobs:hawk_attack";
 const HAWK_NETHER: &str = "alexsmobs:hawk_nether";
 const HAWK_ROAM_TARGET: &str = "alexsmobs:hawk_roam";
 const HAWK_FEAR: &str = "alexsmobs:hawk_fear";
+const HAWK_BURY: &str = "alexsmobs:hawk_bury";
 
 fn hawk_sting_duration(arthropod: bool) -> i32 {
     if arthropod { 2400 } else { 600 }
@@ -60,6 +63,8 @@ fn hawk_sting_tick(world: World<'_>, victim: Entity<'_>, effect: effects::Effect
         }
     } else if effect.duration == 1 {
         let view = victim.view();
+        victim.set_mob_collision_disabled(false);
+        mobs.set_no_gravity(victim, false);
         victim.hurt("minecraft:magic", (f32::from(effect.amplifier) + 1.) * 30.);
         if effect.amplifier > 0
             && let Some(view) = view
@@ -82,6 +87,13 @@ fn hawk_sting_tick(world: World<'_>, victim: Entity<'_>, effect: effects::Effect
             }
         }
     } else {
+        let buried = victim.flags() & moddedmc_api::abi::ENTITY_NO_PHYSICS != 0
+            || victim.in_wall() == Some(true);
+        if buried {
+            motion(victim, [0.; 3]);
+            victim.set_mob_collision_disabled(true);
+        }
+        mobs.set_no_gravity(victim, buried);
         // A short refresh expires naturally even if the sting is removed early.
         // The host cannot attach a conditional attribute modifier to a custom effect.
         if let Ok(fx) = effects::require() {
@@ -89,6 +101,185 @@ fn hawk_sting_tick(world: World<'_>, victim: Entity<'_>, effect: effects::Effect
         }
     }
     true
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HawkBurial {
+    victim: [u8; 16],
+    sand: Pos,
+    stage: [f64; 3],
+    ticks: u32,
+}
+
+impl HawkBurial {
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != 56 {
+            return None;
+        }
+        let integer =
+            |offset: usize| i32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        let stage = std::array::from_fn(|i| {
+            let offset = 28 + i * 8;
+            f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
+        });
+        let ticks = u32::from_le_bytes(bytes[52..56].try_into().ok()?);
+        if !stage.into_iter().all(f64::is_finite) || ticks > 200 {
+            return None;
+        }
+        Some(Self {
+            victim: bytes[..16].try_into().ok()?,
+            sand: Pos {
+                x: integer(16),
+                y: integer(20),
+                z: integer(24),
+            },
+            stage,
+            ticks,
+        })
+    }
+
+    fn encode(self) -> [u8; 56] {
+        let mut bytes = [0; 56];
+        bytes[..16].copy_from_slice(&self.victim);
+        for (i, value) in [self.sand.x, self.sand.y, self.sand.z]
+            .into_iter()
+            .enumerate()
+        {
+            let offset = 16 + i * 4;
+            bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        for (i, value) in self.stage.into_iter().enumerate() {
+            let offset = 28 + i * 8;
+            bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[52..].copy_from_slice(&self.ticks.to_le_bytes());
+        bytes
+    }
+
+    fn depth(self) -> f64 {
+        (f64::from(self.ticks) * 0.05).min(3.)
+    }
+}
+
+fn hawk_sand(world: World<'_>, pos: Pos) -> bool {
+    floor_tag(world, pos, "minecraft:sand")
+}
+
+fn hawk_sand_near(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<Pos> {
+    let [x, y, z] = at.map(|value| value.floor() as i32);
+    for _ in 0..15 {
+        let mut pos = Pos {
+            x: x + mob.world_random_int(24)? - 12,
+            y: y - 5,
+            z: z + mob.world_random_int(24)? - 12,
+        };
+        while pos.y < 255 {
+            let Some(id) = block_at(world, pos) else {
+                break;
+            };
+            if matches!(
+                id.as_str(),
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            ) {
+                pos.y -= 1;
+                if hawk_sand(world, pos) {
+                    return Some(pos);
+                }
+                break;
+            }
+            pos.y += 1;
+        }
+    }
+    None
+}
+
+fn hawk_bury(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(fx)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        effects::require(),
+    ) else {
+        return false;
+    };
+    let Some(mut burial) = read_bytes(mob, HAWK_BURY).and_then(|b| HawkBurial::decode(&b)) else {
+        return false;
+    };
+    let valid = burial.ticks < 200
+        && hawk_sand(world, burial.sand)
+        && entities.with_entity_uuid(world, burial.victim, |target_world, target| {
+            target_world.id() == world.id()
+                && target.flags() & entities::ENTITY_ALIVE != 0
+                && fx.effect_instance(target, HAWK_STING).is_some()
+                && (burial.ticks != 0 || target.vehicle() == Some(mob.id()))
+        }) == Some(true);
+    if phase == goal_phase::STOP || !valid {
+        entities.with_entity_uuid(world, burial.victim, |target_world, target| {
+            if target_world.id() == world.id() && target.vehicle() == Some(mob.id()) {
+                target.stop_riding();
+            }
+            if burial.ticks > 0 && fx.effect_instance(target, HAWK_STING).is_none() {
+                target.set_mob_collision_disabled(false);
+                mobs.set_no_gravity(target, false);
+            }
+        });
+        mob.set_data(HAWK_BURY, &[]);
+        ai.set_target(world, mob, None);
+        ai.stop(mob);
+        return false;
+    }
+    if matches!(
+        phase,
+        goal_phase::CAN_START | goal_phase::CONTINUE | goal_phase::START
+    ) {
+        return true;
+    }
+    if phase != goal_phase::TICK {
+        return false;
+    }
+    entities
+        .with_entity_uuid(world, burial.victim, |_, target| {
+            let (Some(view), Some(other)) = (mob.view(), target.view()) else {
+                return false;
+            };
+            hawk_land(mob);
+            let at = [
+                f64::from(burial.sand.x) + 0.5,
+                f64::from(burial.sand.y) + 0.5,
+                f64::from(burial.sand.z) + 0.5,
+            ];
+            if burial.ticks == 0 && super::pack2_items::distance(view.position, at) < 3. {
+                burial.stage = other.position;
+                if target.set_mob_collision_disabled(true) != Some(true) {
+                    return false;
+                }
+                target.stop_riding();
+                burial.ticks = 1;
+            } else if burial.ticks != 0 {
+                burial.ticks += 1;
+            }
+            if burial.ticks == 0 {
+                if let Some(body) = target.body() {
+                    mobs.set_seat_offset(
+                        mob,
+                        0,
+                        [0., 0., -(1. + (body.max[0] - body.min[0]) * 0.5)],
+                    );
+                }
+                ai.walk_to(mob, [at[0], at[1] + 0.5, at[2]], 0.5);
+            } else {
+                let mut position = burial.stage;
+                position[1] -= burial.depth();
+                target.set_mob_collision_disabled(true);
+                mobs.set_no_gravity(target, true);
+                motion(target, [0.; 3]);
+                target.set_position(position);
+                ai.walk_to(mob, burial.stage, 0.85);
+            }
+            write_bytes(mob, HAWK_BURY, &burial.encode());
+            false
+        })
+        .unwrap_or(false)
 }
 
 fn hawk_fly(mob: Entity<'_>, at: [f64; 3], speed: f64) {
@@ -190,6 +381,9 @@ fn hawk_tick(world: World<'_>, mob: Entity<'_>) {
     if let Ok(presentation) = mobs::require_presentation() {
         let pose = if pet(mob).is_some_and(|p| p.command == 2) {
             "sit"
+        } else if let Some(burial) = read_bytes(mob, HAWK_BURY).and_then(|b| HawkBurial::decode(&b))
+        {
+            if burial.ticks == 0 { "drag" } else { "dig" }
         } else if read_bytes(mob, HAWK_ATTACK).is_some_and(|b| {
             let state = AttackState::decode(&b);
             state.victim.is_some() && state.started != 0 && state.last_damage_tick == 0
@@ -426,6 +620,12 @@ fn hawk_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if mobs.age(mob).is_some_and(|age| age < 0) || pet(mob).is_some_and(|p| p.command == 2) {
         return false;
     }
+    if read_bytes(mob, HAWK_BURY)
+        .and_then(|b| HawkBurial::decode(&b))
+        .is_some()
+    {
+        return false;
+    }
     let Some(id) = ai.target(mob) else {
         return false;
     };
@@ -475,14 +675,41 @@ fn hawk_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ],
                     1.,
                 );
+            } else if let Some(effect) =
+                fx.effect_instance(target, HAWK_STING).filter(|_| arthropod)
+                && (pet(mob).is_none() || effect.amplifier > 0 && counter(mob, HAWK_BROOD) != 0)
+                && let Some(sand) = hawk_sand_near(world, mob, other.position)
+            {
+                if view.on_ground {
+                    hawk_land(mob);
+                    ai.walk_to(mob, other.position, 1.);
+                } else {
+                    hawk_fly(mob, other.position, 1.);
+                }
+                if distance < body.max[0] - body.min[0] + 1.5 {
+                    hawk_land(mob);
+                    if target.start_riding(mob.id(), true) {
+                        mobs.set_seat_offset(
+                            mob,
+                            0,
+                            [0., 0., -(1. + (body.max[0] - body.min[0]) * 0.5)],
+                        );
+                        let burial = HawkBurial {
+                            victim: uuid,
+                            sand,
+                            stage: other.position,
+                            ticks: 0,
+                        };
+                        if !write_bytes(mob, HAWK_BURY, &burial.encode()) {
+                            target.stop_riding();
+                        }
+                    }
+                }
             } else if fx
                 .effect_instance(target, HAWK_STING)
                 .is_some_and(|effect| arthropod && effect.amplifier > 0)
             {
-                // Native noPhysics writes and the buried victim lifecycle are unavailable.
-                // Leave the implanted victim alive for the effect to resolve.
-                ai.set_target(world, mob, None);
-                return false;
+                // The release does not sting a victim already carrying offspring.
             } else {
                 if distance < 10. && view.on_ground {
                     hawk_land(mob);
@@ -517,9 +744,6 @@ fn hawk_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                                 10 + super::random(20) as i64
                             };
                         state.last_damage_tick = now.max(1);
-                        if brood && arthropod {
-                            set_counter(mob, HAWK_BROOD, 0);
-                        }
                     }
                 } else {
                     state.started = 0;
@@ -1030,18 +1254,16 @@ fn use_toad_or_hawk(
         return UseResult::Consume;
     };
     if tags.contains("item", breed, item) {
-        if kind == HAWK {
-            let fed = match mobs.age(mob) {
-                Some(age) if age < 0 => mobs.set_age(mob, fed_baby_age(age)),
-                Some(0) if mobs.is_in_love(mob) == Some(false) => mobs.set_love_ticks(mob, 600),
-                _ => false,
-            };
-            if fed {
-                if !click.creative {
-                    click.stack.shrink(1);
-                }
-                return UseResult::Success;
+        let fed = match mobs.age(mob) {
+            Some(age) if age < 0 => mobs.set_age(mob, fed_baby_age(age)),
+            Some(0) if mobs.is_in_love(mob) == Some(false) => mobs.set_love_ticks(mob, 600),
+            _ => false,
+        };
+        if fed {
+            if !click.creative {
+                click.stack.shrink(1);
             }
+            return UseResult::Success;
         }
         return UseResult::Consume;
     }
@@ -1283,7 +1505,7 @@ fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -> bool {
                     return false;
                 };
                 ai.look_at(mob, other.position);
-                ai.walk_to(mob, other.position, 1.);
+                ai.walk_to(mob, other.position, if kind == TOAD { 0.8 } else { 1. });
                 let near = view
                     .position
                     .into_iter()
@@ -1872,9 +2094,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         KOMODO_BREED => breed(phase, world, mob, KOMODO),
         ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
         HAWK_BREED => breed(phase, world, mob, HAWK),
+        TOAD_BREED => breed(phase, world, mob, TOAD),
         HAWK_MELEE => hawk_melee(phase, world, mob),
         HAWK_ROAM => hawk_roam(phase, world, mob),
         HAWK_FLEE => hawk_flee(phase, world, mob),
+        HAWK_BURY_GOAL => hawk_bury(phase, world, mob),
         KOMODO_SIT | KOMODO_FOLLOW | TOAD_SIT | TOAD_FOLLOW | HAWK_SIT | HAWK_FOLLOW => {
             pet_order(phase, key, world, mob)
         }
@@ -2532,6 +2756,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (TOAD_SIT, 0, goal_control::MOVE | goal_control::LOOK),
         (TOAD_TONGUE, 1, goal_control::MOVE | goal_control::LOOK),
         (TOAD_FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
+        (TOAD_BREED, 3, goal_control::MOVE | goal_control::LOOK),
         (TOAD_PREY, 4, goal_control::TARGET),
         (TOAD_RETALIATION, 5, goal_control::TARGET),
         (TOAD_LEAP, 6, goal_control::MOVE | goal_control::LOOK),
@@ -2551,6 +2776,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (HAWK_FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (HAWK_FLEE, 3, goal_control::MOVE),
         (HAWK_MELEE, 4, goal_control::MOVE | goal_control::LOOK),
+        (HAWK_BURY_GOAL, 5, goal_control::MOVE | goal_control::LOOK),
         (HAWK_BREED, 6, goal_control::MOVE | goal_control::LOOK),
         (HAWK_ROAM, 8, goal_control::MOVE),
         (HAWK_RETALIATION, 3, goal_control::TARGET),
@@ -2625,6 +2851,29 @@ mod tests {
     fn hawk_sting_uses_species_specific_duration() {
         assert_eq!(hawk_sting_duration(true), 2400);
         assert_eq!(hawk_sting_duration(false), 600);
+    }
+
+    #[test]
+    fn hawk_burial_retains_target_and_caps_depth_after_sixty_ticks() {
+        let mut state = HawkBurial {
+            victim: [9; 16],
+            sand: Pos {
+                x: -13,
+                y: 72,
+                z: 19,
+            },
+            stage: [-12.5, 73., 19.25],
+            ticks: 20,
+        };
+        assert_eq!(HawkBurial::decode(&state.encode()), Some(state));
+        assert_eq!(state.depth(), 1.);
+        state.ticks = 60;
+        assert_eq!(state.depth(), 3.);
+        state.ticks = 200;
+        assert_eq!(state.depth(), 3.);
+        state.ticks = 201;
+        assert_eq!(HawkBurial::decode(&state.encode()), None);
+        assert_eq!(HawkBurial::decode(&state.encode()[..55]), None);
     }
 
     #[test]

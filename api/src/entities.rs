@@ -497,6 +497,7 @@ pub enum EntitiesExtension {
     VehicleLaunch,
     CombatRandom,
     DominantArm,
+    MobCollisionControl,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1213,6 +1214,10 @@ impl Entities {
             EntitiesExtension::VehicleLaunch => (
                 std::mem::offset_of!(abi::EntitiesV1, launch_from_vehicle),
                 "moddedmc:entities.launch_from_vehicle",
+            ),
+            EntitiesExtension::MobCollisionControl => (
+                std::mem::offset_of!(abi::EntitiesV1, set_mob_collision_disabled),
+                "moddedmc:entities.set_mob_collision_disabled",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2686,6 +2691,17 @@ impl<'a> Entity<'a> {
         let mut yaw = 0.;
         // SAFETY: the field is size checked, entity borrowed, and output local.
         unsafe { ((&raw const (*api).previous_yaw).read())(self.raw, &raw mut yaw) }.then_some(yaw)
+    }
+
+    /// Set native movement collision on a loaded mob, including vanilla mobs.
+    /// Players and non-mob entities are rejected. None on an older host.
+    pub fn set_mob_collision_disabled(self, disabled: bool) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            set_mob_collision_disabled
+        ))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).set_mob_collision_disabled).read())(self.raw, disabled) })
     }
 
     /// Whether the entity is an attackable living target, or None on an older host.

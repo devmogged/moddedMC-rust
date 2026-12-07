@@ -11254,6 +11254,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_mob_dimensions: crate::mobs::set_mob_dimensions,
     fluid_depths: entity_fluid_depths,
     previous_yaw: crate::entities::previous_yaw,
+    set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

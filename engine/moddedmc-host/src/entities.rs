@@ -1837,6 +1837,15 @@ pub unsafe extern "C" fn previous_yaw(raw: abi::EntityRef, out: *mut f32) -> boo
     true
 }
 
+pub unsafe extern "C" fn set_mob_collision_disabled(raw: abi::EntityRef, disabled: bool) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
+        return false;
+    };
+    base.get_entity().no_physics.store(disabled, Ordering::Relaxed);
+    true
+}
+
 pub unsafe extern "C" fn combat_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
     // SAFETY: the entity is borrowed for the active callback.
     unsafe { entity(raw) }

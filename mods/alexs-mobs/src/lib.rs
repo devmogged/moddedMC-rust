@@ -844,6 +844,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::KOMODO_SIT
             | pack5::KOMODO_FOLLOW
             | pack5::TOAD_LEAP
+            | pack5::TOAD_BREED
             | pack5::TOAD_SIT
             | pack5::TOAD_FOLLOW
             | pack5::HAWK_SIT
@@ -854,6 +855,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::HAWK_BREED
             | pack5::HAWK_ROAM
             | pack5::HAWK_FLEE
+            | pack5::HAWK_BURY_GOAL
     ) {
         return pack5::goal(phase, key, world, mob);
     }
@@ -1342,6 +1344,7 @@ impl Mod for AlexsMobs {
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
         entities.require_extension(EntitiesExtension::Arthropod)?;
+        entities.require_extension(EntitiesExtension::MobCollisionControl)?;
         entities.require_extension(EntitiesExtension::Data)?;
         commands::require()?;
         desert::require()?;
@@ -2130,6 +2133,8 @@ mod tests {
             pack5::KOMODO_SIT,
             pack5::KOMODO_FOLLOW,
             pack5::TOAD_LEAP,
+            pack5::TOAD_BREED,
+            pack5::HAWK_BURY_GOAL,
         ];
         let unique: std::collections::HashSet<_> = keys.into_iter().collect();
         assert_eq!(unique.len(), keys.len());
