@@ -89,19 +89,24 @@ final class CustomParticles {
         return value >= 0 && value <= 1;
     }
 
-    record Trail(float ticksPerFrame, Vec3 color, float alpha, float friction) {
+    record Trail(float ticksPerFrame, Vec3 color, float alpha, float friction,
+                 float startScale, float growth, boolean quadraticFade) {
         boolean valid() {
             return Float.isFinite(ticksPerFrame) && ticksPerFrame > 0
                     && color != null && unit(color.x) && unit(color.y) && unit(color.z)
-                    && unit(alpha) && unit(friction);
+                    && unit(alpha) && unit(friction)
+                    && startScale > 0 && startScale <= 1 && unit(growth);
         }
 
         int frameAt(float time, int frames) {
             return Math.min(frames - 1, (int) (time / ticksPerFrame));
         }
 
-        float alphaAt(float progress, float fadeOut) {
+        float alphaAt(float time, float progress, float fadeIn, float fadeOut) {
             float fade = Math.clamp((1 - progress) / fadeOut, 0, 1);
+            if (quadraticFade) {
+                return alpha * Math.min(1, time / fadeIn) * fade * fade;
+            }
             return alpha * fade * fade * (3 - 2 * fade);
         }
     }
@@ -212,7 +217,10 @@ final class CustomParticles {
         if (entry.has("trail")) {
             var motion = entry.getAsJsonObject("trail");
             trail = new Trail(motion.get("ticks_per_frame").getAsFloat(), vector(motion.get("color")),
-                    motion.get("alpha").getAsFloat(), motion.get("friction").getAsFloat());
+                    motion.get("alpha").getAsFloat(), motion.get("friction").getAsFloat(),
+                    motion.has("start_scale") ? motion.get("start_scale").getAsFloat() : 1,
+                    motion.has("growth") ? motion.get("growth").getAsFloat() : 0.35f,
+                    motion.has("quadratic_fade") && motion.get("quadratic_fade").getAsBoolean());
             if (!trail.valid() || flat || radialQuads != 0 || smoke != null || burst != null || endSize < startSize) {
                 return null;
             }
@@ -339,8 +347,8 @@ final class CustomParticles {
             if (profile.trail != null) {
                 float progress = Math.clamp(time / lifetime, 0, 1);
                 setSprite(profile.frames.get(profile.trail.frameAt(time, profile.frames.size())));
-                setAlpha(profile.trail.alphaAt(progress, profile.fadeOut));
-                quadSize = randomizedSize * (1 + progress * 0.35f);
+                setAlpha(profile.trail.alphaAt(time, progress, profile.fadeIn, profile.fadeOut));
+                quadSize = randomizedSize * (profile.trail.startScale + progress * profile.trail.growth);
                 super.extract(state, camera, partial);
                 return;
             }

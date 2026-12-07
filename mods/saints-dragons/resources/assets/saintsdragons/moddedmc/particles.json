@@ -120,6 +120,48 @@
       "max_rise": 0.85
     }
   },
+  "volitans_poison_orb_emitter": {
+    "lifetime": 18,
+    "start_size": 0.035,
+    "end_size": 0.06,
+    "flat": false,
+    "fade_in_ticks": 0.5,
+    "fade_out_fraction": 1,
+    "trail": {
+      "ticks_per_frame": 0.5,
+      "color": [
+        0.45,
+        1,
+        0.15
+      ],
+      "alpha": 1,
+      "friction": 0.94,
+      "start_scale": 0.8,
+      "growth": 0.7,
+      "quadratic_fade": true
+    }
+  },
+  "volitans_poison_orb_trail": {
+    "lifetime": 10,
+    "start_size": 0.4,
+    "end_size": 0.65,
+    "flat": false,
+    "fade_in_ticks": 0.5,
+    "fade_out_fraction": 1,
+    "trail": {
+      "ticks_per_frame": 0.5,
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "alpha": 1,
+      "friction": 0.94,
+      "start_scale": 0.8,
+      "growth": 0.7,
+      "quadratic_fade": true
+    }
+  },
   "dragon_dust": {
     "lifetime": 18,
     "start_size": 1.35,

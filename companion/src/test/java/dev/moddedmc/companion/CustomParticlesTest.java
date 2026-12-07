@@ -9,14 +9,24 @@ class CustomParticlesTest {
     @Test
     void cindervaneTrailUsesFractionalFramesAndStartsFadingAtThirtyFivePercent() {
         var trail = new CustomParticles.Trail(.5f, new net.minecraft.world.phys.Vec3(1, .48, .08),
-                .9f, .9f);
+                .9f, .9f, 1f, .35f, false);
         assertTrue(trail.valid());
         assertEquals(0, trail.frameAt(.49f, 17));
         assertEquals(1, trail.frameAt(.5f, 17));
         assertEquals(16, trail.frameAt(8.7f, 17));
-        assertEquals(.9f, trail.alphaAt(.35f, .65f), .00001f);
-        assertEquals(.45f, trail.alphaAt(.675f, .65f), .00001f);
-        assertEquals(0f, trail.alphaAt(1, .65f));
+        assertEquals(.9f, trail.alphaAt(3.15f, .35f, 1, .65f), .00001f);
+        assertEquals(.45f, trail.alphaAt(6.075f, .675f, 1, .65f), .00001f);
+        assertEquals(0f, trail.alphaAt(9, 1, 1, .65f));
+    }
+
+    @Test
+    void volitansTrailFadesInAcrossHalfATickAndThenUsesQuadraticFade() {
+        var trail = new CustomParticles.Trail(.5f, new net.minecraft.world.phys.Vec3(1, 1, 1),
+                1f, .94f, .8f, .7f, true);
+        assertTrue(trail.valid());
+        assertEquals(10, trail.frameAt(5, 20));
+        assertEquals(.5f * .975f * .975f, trail.alphaAt(.25f, .025f, .5f, 1), .00001f);
+        assertEquals(.25f, trail.alphaAt(5, .5f, .5f, 1), .00001f);
     }
 
     @Test

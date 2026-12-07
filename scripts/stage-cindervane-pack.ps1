@@ -63,7 +63,8 @@ if ($AllDragons) {
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     foreach ($effect in @('cindervane_fire_trail', 'cindervane_spec_trail',
-        'cindervane_better_fire_trail', 'cindervane_more_spec_trail', 'cindervane_dark_fire_trail')) {
+        'cindervane_better_fire_trail', 'cindervane_more_spec_trail', 'cindervane_dark_fire_trail',
+        'volitans_poison_orb_emitter', 'volitans_poison_orb_trail')) {
         $copies["$assets/particles/$effect.json"] = "$assets/particles/$effect.json"
     }
     foreach ($path in @(
@@ -164,7 +165,8 @@ if ($AllDragons) {
         @{ path = 'shared/explosions/violet_splatter_large/violet_splatter_large'; frames = 10 },
         @{ path = 'shared/explosions/violet_splatter_small/violet_splatter_small'; frames = 10 },
         @{ path = 'shared/explosions/violet_toon_explosion/violet_toon_explosion'; frames = 8 },
-        @{ path = 'volitans/poison/poison_explosion/poison_explosion'; frames = 17 }
+        @{ path = 'volitans/poison/poison_explosion/poison_explosion'; frames = 17 },
+        @{ path = 'volitans/poison/poison_flame/poison_flame'; frames = 20 }
     )) {
         for ($i = 0; $i -lt $series.frames; $i++) {
             $path = "particle/$($series.path)"

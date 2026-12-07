@@ -1349,6 +1349,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    flipbook timing, tint, friction and fade. The [fireball trail fixture](../tests/client/pack/saints-dragons-cindervane-fireball-trail.txt)
    checks actual client particle creation. Runtime verification is pending. Remaining work includes exact camera
    and rig blending, custom effect renderers, held equipment visuals and live client acceptance.
+   Volitans poison orbs now emit both released trail particles using the original
+   textures, half-tick flipbook frames, quadratic fade, growth and 0.94 friction.
+   Asset-free packs retain the vanilla witch and spore fallback. The
+   [poison orb fixture](../tests/client/pack/saints-dragons-volitans-orb-trail.txt)
+   checks both custom particle IDs; live verification is pending.
    GeckoLib 5 loaded 49 models and 33 animation resources after the Blood Tempest armor was given a
    static clip to represent the release's empty animation file. Its worn appearance still needs a client check.
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
