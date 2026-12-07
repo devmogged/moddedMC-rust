@@ -45,6 +45,27 @@
    the served resource pack, and the host regression
    `namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
 
+### Round 3 continuation (2026-12-07)
+
+Merged main at `77465b068` and aligned the existing Pumpkin checkout to the
+merged gitlink `52929e123`. The ABI index and Git whitespace checks passed.
+The integrated build was requested through the machine-wide build-slot
+wrapper with Cargo limited to one job. Both feature slots remained occupied
+beyond the handoff's acquisition limit, so the queued request was stopped
+before Cargo started. No new server, mod package, or runtime acceptance
+result is claimed for this tree. The older diagnostic binary is not a
+substitute for the merged server.
+
+Both client fixtures now assert the villager celebration sound immediately
+after resident installation. The merchant fixture also opens an untraded
+novice's deliberately non-native offer, clicks the original-art cycle
+button, retrieves and releases the villager, and checks that native offers
+replaced the old offer while the player's inventory was unchanged. These
+are authored assertions awaiting a graphical run, not accepted results.
+The six verification items above remain open, including the sound-volume
+catalog host regression, exact-package survival and crash runs, graphical
+inspection, and the rebindable merchant key and sound-volume behavior.
+
 ### Built packages and local checks
 
 Source `165ee6436`, Pumpkin `1ecc24f85`, Easy Villagers release
