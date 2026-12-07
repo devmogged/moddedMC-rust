@@ -60,7 +60,7 @@ if ($AllDragons) {
             $layers += [ordered]@{ particle = 'saintsdragons:cindervane_fire_body_smoke'; samples = 6; spread = 1.8 * $size; motion = 0.025; rise = 0.035; size = $size }
             $layers += [ordered]@{ particle = 'saintsdragons:cindervane_mouth_emitter'; samples = 16; spread = 1.2 * $size; drift = 0.45 / (1.2 * $size); motion = 0.08; size = $size; head = $true }
         }
-        $files["$assets/moddedmc/rigs/ignivorus_fireball_${stage}_display.json"] = [ordered]@{
+        $rig = [ordered]@{
             geometry = "saintsdragons:$path"
             animations = "saintsdragons:$path"
             texture = "saintsdragons:textures/$path.png"
@@ -75,7 +75,12 @@ if ($AllDragons) {
             textures = @{ frame0 = "saintsdragons:textures/${path}_frame0.png"; frame1 = "saintsdragons:textures/${path}_frame1.png" }
             projectile_trail = $layers
             author = 'Leon Saint'
-        } | ConvertTo-Json -Depth 12 -Compress
+        }
+        if ($stage -eq 3) {
+            $rig['textures']['star'] = "saintsdragons:textures/particle/shared/stars/star.png"
+            $rig['billboard_flash'] = @{ texture = 'star'; half_size = 7.5; lifetime = 4; delay = 1; alpha = 0.85; turns = 0.3; red = (147.0 / 255); green = (110.0 / 255); blue = 1 }
+        }
+        $files["$assets/moddedmc/rigs/ignivorus_fireball_${stage}_display.json"] = $rig | ConvertTo-Json -Depth 12 -Compress
     }
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource

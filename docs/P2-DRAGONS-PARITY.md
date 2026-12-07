@@ -1389,7 +1389,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    cycling. The companion emits the ordinary and charged trails locally from
    tracked display motion using the released particle textures and charge palettes.
    Volitans' cloud and secondary ground impact texture sequences are also staged.
-   Live verification, exact ember aspect ratios and the stage-three star flash remain.
+   The stage-three fireball adds the released seeded camera-facing star flash,
+   including its size, tint, spin, four-tick lifetime and one-tick pause.
+   Live verification and exact ember aspect ratios remain.
    Atroxiia slither, Stegonaut ground slam and Raevyx ground rend now emit
    the released dragon dust through the companion. Slam and rend select
    viewers within the released 56/128-block distance of either the dragon or

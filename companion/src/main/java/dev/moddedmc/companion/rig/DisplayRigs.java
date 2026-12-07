@@ -112,7 +112,15 @@ public final class DisplayRigs {
         RigRenderer renderer = rigs.get(itemModel);
         if (renderer == null) return hiddenParts.contains(itemModel) ? HIDDEN : null;
         var state = renderState(display, renderer, light, delta);
-        return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        var flash = renderer.definition.playback().billboardFlash().orElse(null);
+        if (flash == null) return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        var texture = renderer.textures.get(flash.texture());
+        var sample = BillboardFlash.sample(flash, display.tickCount + delta,
+                display.getUUID().getLeastSignificantBits() ^ 0x6A09E667F3BCC909L);
+        return (pose, collector, camera) -> {
+            BillboardFlash.submit(pose, collector, camera, texture, flash, sample);
+            renderer.performRenderPass(state, pose, collector, camera);
+        };
     }
 
     private static GeoRenderState renderState(ItemDisplay display, RigRenderer renderer, int light, float delta) {
@@ -311,7 +319,13 @@ public final class DisplayRigs {
     }
 
     record Playback(int transitionTicks, List<Layer> controllers, boolean fullBright,
-                    List<String> textureCycle, int textureCycleTicks) {
+                    List<String> textureCycle, int textureCycleTicks,
+                    Optional<BillboardFlash.Style> billboardFlash) {
+        Playback(int transitionTicks, List<Layer> controllers, boolean fullBright,
+                 List<String> textureCycle, int textureCycleTicks) {
+            this(transitionTicks, controllers, fullBright, textureCycle, textureCycleTicks, Optional.empty());
+        }
+
         Playback(int transitionTicks, List<Layer> controllers) {
             this(transitionTicks, controllers, false, List.of(), 1);
         }
@@ -321,7 +335,8 @@ public final class DisplayRigs {
                 Layer.CODEC.listOf(0, 16).optionalFieldOf("controllers", List.of()).forGetter(Playback::controllers),
                 Codec.BOOL.optionalFieldOf("full_bright", false).forGetter(Playback::fullBright),
                 Codec.STRING.listOf(0, 32).optionalFieldOf("texture_cycle", List.of()).forGetter(Playback::textureCycle),
-                Codec.intRange(1, 1200).optionalFieldOf("texture_cycle_ticks", 1).forGetter(Playback::textureCycleTicks)
+                Codec.intRange(1, 1200).optionalFieldOf("texture_cycle_ticks", 1).forGetter(Playback::textureCycleTicks),
+                BillboardFlash.Style.CODEC.optionalFieldOf("billboard_flash").forGetter(Playback::billboardFlash)
         ).apply(instance, Playback::new)).validate(playback -> {
             var names = new HashSet<String>();
             names.add("display");
