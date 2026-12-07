@@ -539,8 +539,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 - **[review]** Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Storage
-  satisfaction plays the two confirmation sound packets, without replay
+  backend multi-network shortage/debit/promise scenario passes. The
+  [stock baseline client scenario](../tests/client/create-logistics-stock-baselines.txt)
+  passes 82/82, covering restart, observer loss, retained promise and later
+  observed arrival. The resolved lit diamond filter and three inspected
+  captures show the visible package and colored paths.
+  Storage satisfaction plays the two confirmation sound packets, without replay
   at zero demand, steady satisfaction or restart. The real-client fixture
   observes exactly one of each event before and after restart, then exactly
   two of each after replenishment (64/64 steps passed). Subjective pitch and

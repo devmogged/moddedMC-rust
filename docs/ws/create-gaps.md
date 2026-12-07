@@ -647,6 +647,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `DDA669AB8AFADA902A259FEFC5F6374D1CBC7F56AE1A44CB8AF350EB790DBEB9`
   with cached server `18db4d6bd2b4` (`run/70-observation-rebased-retain-link-v7/scenario.log`).
   The rebased root workspace gate passed, including the observer lifecycle unit test.
+  The real-client stock-baselines fixture passes 82/82 on Create archive
+  `743DBEA33AE29990213E8FF49B9BFEE4CBD34AD6FB99D700727E931BD046AD7E`
+  and server `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  It verifies the promised count survives restart and stock insertion while
+  the observer is absent, the next live arrival clears it, and the centered
+  diamond filter resolves with exterior skylight before and after restart.
+  All three screenshots inspected: visible packages, turquoise promised
+  paths before restart and green satisfied paths in the subsequent captures.
+  Report: `cache/70-stock-baselines-aligned-client-v3/537815b22dd5f1b95d2d5aecb52d93d6/run-000001a251558028-898b43d5e4e7402d8f5f8b2be061e2e9/report.json`.
 - Factory panel lifecycle and restocking: survival tuning/placement into individual
   slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
   The editor scenario consumes three tuned items, retains both connection ends on
