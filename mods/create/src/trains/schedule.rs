@@ -219,6 +219,7 @@ impl Schedule {
     ) -> Option<Self> {
         let network = railway::read(&world).ok()?;
         train.recover_wheels(&network, world, content)?;
+        train.reattach_wheels(&network)?;
         let graph = train.graph(&network)?;
         let (target, offset) = station_point(world, content, &network, &destination)?;
         let gauges = train.pathfinding_gauges();
@@ -265,6 +266,7 @@ impl Schedule {
     ) -> Option<Self> {
         let network = railway::read(&world).ok()?;
         train.recover_wheels(&network, world, content)?;
+        train.reattach_wheels(&network)?;
         train.graph(&network)?;
         let delivery = program.retrieve.is_none();
         Some(Self {
