@@ -50,7 +50,7 @@ Windows 11, Intel Core i9-13900HX, 32 logical CPUs. Mojang 26.3 bundler SHA-256 
 
 | Vanilla probe | Observed result |
 | --- | --- |
-| Fresh idle, 15-second warmup and a 60-second sample | Ready 9.70 s, steady working set 625,440,768 bytes, peak 840,314,880 bytes, 19.99 TPS. Eleven complete timing reports, 0.2–3.2 ms P99 across those reports. Saved world 2,301,335 bytes. |
+| Fresh idle, 15-second warmup and a 60-second sample | Ready 9.70 s, steady working set 625,440,768 bytes, peak 840,314,880 bytes, 19.99 TPS. Eleven complete timing reports, 0.2â€“3.2 ms P99 across those reports. Saved world 2,301,335 bytes. |
 | Four-chunk sweep at `(4096, 4096)` | Datapack setup and all four loaded-chunk checks passed. |
 | Four persisted item entities | The Java fixture summoned and counted four entities and sampled 60 seconds. |
 | 15-second exploration | 2,451,648 play bytes. Chunk and light frames accounted for 2,336,143 bytes. |
@@ -120,17 +120,19 @@ With the same 32 archives and seed, the namespace index and canonical component 
 
 The candidate at `6bd4c4e9766e` skipped absent overlay descriptor directories and reused a verified ZIP on restart. The 32-archive pair took 22.99 s fresh and 18.87 s on restart and offered the same SHA-1. ZIP creation and verification took 2,262 ms fresh and verification took 148 ms on restart. Registration took 11.69 s fresh and 1.31 s on restart. Other builds were active on the machine during these diagnostic pairs. Server SHA-256 `db325a5e5faca166b35bc78a4568a576d01159a2e74e0f2bd7df25866b99e32a`. Raw run `moddedmc-20261207-141826-456`. A separate attempt with all 33 staged archives loaded 32 on both boots. Waystones now requires a larger `moddedmc:dimension_travel` table. Raw run `moddedmc-20261207-141913-277`.
 
+The candidate at `eb835bd161`, engine `317000a59`, took 23.73 s fresh and 10.19 s on restart. Loading 32 archives took 9.17 s and 1.55 s. Resource preparation, building and archiving together took 10.56 s and 4.13 s. Both offered the same ZIP as the previous pair, and both registry files had SHA-256 `22e536057b2d1437bfa27279cfdbf3488733d3223904378ac59f609ed1fe935e`. Peak working sets were 899.59 and 901.14 MB. A separate first-login run downloaded 56,166,772 resource bytes and reported a 0.426 s loopback join. The server returned the player's position. Server SHA-256 `9cfecfae1efb7818561988c50e822ab3601199ad9454331b3893c76fd6c5b6a8`. Raw runs `moddedmc-20261207-151957-990` and `moddedmc-20261207-152038-304`. Other builds were active.
+
 ### Unmodified reference binaries
 
-The same Windows machine ran the published upstream Pumpkin 26.3 x64 release, our production candidate without archives, and the Mojang 26.3 server. All used the boot scenario, seed 20261126 and view and simulation distance 10. The two Rust binaries ran five pairs each in alternating order. Java ran one pair. Other builds shared the machine. Times below are measured from the process launch call.
+The same Windows machine ran the published upstream Pumpkin 26.3 x64 release, our production candidate without archives, and the Mojang 26.3 server. All used the boot scenario, seed 20261126 and view and simulation distance 10. The two Rust binaries ran five pairs each in alternating order. Java ran one pair initially and four more later on the same machine. Other builds shared the machine. Times below are measured from the process launch call.
 
 | Server | Fresh median (range) | Restart median (range) |
 | --- | ---: | ---: |
-| Upstream Pumpkin 0.2.2+26.3-26.60 | 57.89 ms (35.84–73.15) | 104.68 ms (100.10–120.16) |
-| Our candidate, empty mods directory | 97.43 ms (74.64–118.00) | 94.69 ms (40.00–101.75) |
-| Java 26.3 | 9.26 s | 7.05 s |
+| Upstream Pumpkin 0.2.2+26.3-26.60 | 57.89 ms (35.84â€“73.15) | 104.68 ms (100.10â€“120.16) |
+| Our candidate, empty mods directory | 97.43 ms (74.64â€“118.00) | 94.69 ms (40.00â€“101.75) |
+| Java 26.3 | 10.05 s (9.26 to 11.05) | 8.22 s (7.05 to 9.22) |
 
-Upstream release tag `eda69440e6369c5f8a05c3f69fc809c40dab93a6`, executable SHA-256 `9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d`, verified against the published release digest. The Java run is `vanilla-20261207-142413-905`. The first Rust pair is `moddedmc-20261207-142406-689` (upstream) and `moddedmc-20261207-142410-641` (ours). The upstream internal timer reported 21, 22, 23, 25 and 32 ms on fresh boots (median 23 ms). Our internal timer reported 28, 61, 63, 87 and 92 ms (median 63 ms). Both passed a separate first-login scenario with a server-side player-position query. [Upstream release](https://github.com/Pumpkin-MC/Pumpkin/releases/tag/0.2.2%2B26.3-26.60)
+Upstream release tag `eda69440e6369c5f8a05c3f69fc809c40dab93a6`, executable SHA-256 `9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d`, verified against the published release digest. The first Java run was `vanilla-20261207-142413-905`, followed by four runs from `vanilla-20261207-152528-753` through `vanilla-20261207-152639-378` with the same artifacts. The first Rust pair is `moddedmc-20261207-142406-689` (upstream) and `moddedmc-20261207-142410-641` (ours). The upstream internal timer reported 21, 22, 23, 25 and 32 ms on fresh boots (median 23 ms). Our internal timer reported 28, 61, 63, 87 and 92 ms (median 63 ms). Both passed a separate first-login scenario with a server-side player-position query. [Upstream release](https://github.com/Pumpkin-MC/Pumpkin/releases/tag/0.2.2%2B26.3-26.60)
 
 A separate five-pair run compared the same fork compiled as standalone Pumpkin with the moddedMC executable and no archives. Both used the local `pack` profile and engine `317000a59280`. Fresh medians were 48.40 ms standalone and 79.48 ms embedded. Restart medians were 99.51 ms and 107.08 ms. The observed fresh ranges overlapped (37.23 to 109.30 ms and 46.63 to 115.15 ms). Standalone SHA-256 `3ed3f1def27dd3498d5f4b35b47a2cabeb9b99f9f455f70c274af328cf68b2e5`. Raw runs from `pumpkin-20261207-145158-159` through `moddedmc-20261207-145230-038`.
 
@@ -144,9 +146,13 @@ On the same route, flags 255 enabled run encoding for shape snapshots. The explo
 
 The single Create factory fixture on the same binary and 32 archives passed the iron-ingot output check, then ran for 60 seconds at 19.99 TPS with all eleven complete timing windows below 50 ms p99 (maximum 46.137 ms). One viewer received 3.81 MB/minute, p95 69,498 bytes/s and peak 93,251 bytes/s. Entity metadata accounted for 2,557,600 bytes in 84,026 packets and relative entity movement accounted for 971,312 bytes in 81,130 packets. Raw run `moddedmc-20261207-145337-693`.
 
+The single factory on `eb835bd161` passed all setup and output assertions before its 60 s measurement at 19.99 TPS. The maximum complete-window p99 was 23.96 ms, with 3.81 MB/min sent. Across eleven 100-tick windows the largest native callbacks averaged 5.19 ms/tick for Create, 1.44 for Sophisticated Backpacks and 0.78 for Epic Knights. Raw run `moddedmc-20261207-152236-718`.
+
+The ten-factory build on `6bd4c4e9766e` failed 126 setup checks including belt formation and iron-ingot output. The incomplete build advanced 561 ticks in 60.01 s (9.35 TPS). Complete-window p99 ranged from 141.10 to 357.19 ms. This run is diagnostic only. PID 53716, scenario SHA-256 `86a9e7d9f23d97542750255b068368a10c1e99215a9f16231c734897196f2a01`, raw run `moddedmc-20261207-145738-418`.
+
 ## Matched storage fixture
 
-`perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
+`perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128Ã—128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
 
 | Format | World bytes |
 | --- | ---: |
@@ -160,3 +166,5 @@ The new [world converter](WORLD-CONVERTER.md) imported the same fixture to 2,444
 Compression probes on the 1,696 decoded terrain and entity records used the lossless export as input. Concatenating records by region before Zstandard level 12 used 1,135,613 bytes before indexing. A single level-19 stream with a 64 MiB window used 959,028 bytes. Grouping NBT fields into shared streams at level 19 used 880,848 bytes before indexing, with packed block-state arrays accounting for 649,976 bytes. The target for the entire original world is 784,751 bytes.
 
 An XZ level-6 stream of the same records used 890,764 bytes before the index and 15,958 bytes of other files. Splitting column lengths from packed block states used 915,353 bytes with the other files and before indexing. These results leave the 10% target open.
+
+Reordering palette indices or encoding changes along individual axes did not reach the size target. The smallest probe stored changes along Z and reached 930,533 bytes including other world files, before indexing.

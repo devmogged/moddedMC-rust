@@ -87,7 +87,7 @@
       "title": "Create: 64 wet basins",
       "date": "2026-12-04",
       "commit": "067d9c0fa",
-      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665â€¦), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
       "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
       "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
       "rows": [["Before", 3.10, 3.640, 2.877, 7.671, 4.718]]
@@ -97,7 +97,7 @@
       "title": "Create: 64 wet basins",
       "date": "2026-12-04",
       "commit": "883a4532c",
-      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665â€¦), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
       "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
       "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
       "rows": [["After", 2.85, 4.188, 3.869, 6.429, 5.764]]
@@ -244,6 +244,20 @@
       "rows": [
         ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
         ["Indexed overlays and carrier priorities", 18.92, 947.97, 1424.34]
+      ]
+    },
+    {
+      "id": "buja-process-startup",
+      "title": "32-archive server startup",
+      "date": "2026-12-07",
+      "commit": "eb835bd161",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, VD/SD 10. One fresh-world start and one restart per Rust build under shared build load.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Build", "Fresh (s)", "Restart (s)"],
+      "rows": [
+        ["a6fc0a4d27", 132.93, 87.34],
+        ["6bd4c4e9766e", 22.99, 18.87],
+        ["eb835bd161", 23.73, 10.19]
       ]
     }
   ]
