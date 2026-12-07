@@ -2468,6 +2468,48 @@ struct RuntimeBlock {
     allows_sneak_use: bool,
 }
 
+impl RuntimeBlock {
+    fn from_registration(owner: usize, block: &Registration) -> Self {
+        Self {
+            owner,
+            slab: crate::content_slab::template(&block.states),
+            stairs: crate::content_stairs::has_stair_shape(&block.states),
+            ladder: crate::content_ladders::has_ladder_shape(&block.states),
+            scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
+            trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
+            registered_door: content_doors::has_door_shape(&block.states),
+            falling: block.falling,
+            falling_landing: block.falling_landing,
+            weathering: matches!(block.copper_stage, Some(0..=2)),
+            wall: content_walls::has_wall_shape(&block.states),
+            pane: content_panes::has_pane_shape(&block.states),
+            placement: block.placement,
+            native_placement: block.native_placement,
+            sign_wall: block.sign_wall,
+            random_tick: block.random_tick,
+            active_entity_tick_end: block.active_entity_tick_end,
+            scheduled_tick: block.scheduled_tick,
+            comparator_output: block.comparator_output,
+            tooltip: block.tooltip,
+            item_input: block.item_input,
+            hopper_transfer: block.hopper_transfer,
+            hopper_entity_output: block.hopper_entity_output,
+            item_insert_plan: block.item_insert_plan,
+            item_extract_plan: block.item_extract_plan,
+            item_output: block.item_output,
+            item_output_candidates: block.item_output_candidates,
+            item_output_view: block.item_output_view,
+            item_stack_access: block.item_stack_access,
+            dispense_target: block.dispense_target,
+            landing_damage_multiplier: block.landing_damage_multiplier,
+            step: block.step,
+            land: block.land,
+            landing_bounce: block.landing_bounce,
+            allows_sneak_use: block.allows_sneak_use,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct NativePlacement {
     upper: Option<abi::SelectUpperPlacementFn>,
@@ -3077,7 +3119,6 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         return code::DUPLICATE_ID;
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
-    let mut seen = HashSet::with_capacity(states.len());
     for state in states {
         // SAFETY: the shape is borrowed from this registration entry.
         let Some(shape) = (unsafe { read_shape(state) }) else {
@@ -3100,7 +3141,6 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             || (model.is_empty() && rotating.is_empty())
             || ![0, 90, 180, 270].contains(&state.x)
             || ![0, 90, 180, 270].contains(&state.y)
-            || !seen.insert(properties.clone())
         {
             return code::INVALID_DEFINITION;
         }
@@ -3138,6 +3178,13 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 glass_render: None,
             },
         });
+    }
+    let mut seen = HashSet::with_capacity(registered.len());
+    if !registered
+        .iter()
+        .all(|state| seen.insert(&state.properties))
+    {
+        return code::INVALID_DEFINITION;
     }
     staging.content.push(Registration {
         id: id.into(),
@@ -6494,7 +6541,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     // Give single-state shapes and terrain priority so state families cannot use
     // the whole carrier pool before plants and naturally generated cubes register.
     // The roof cubes can supply their carrier to a double slab with the same model.
-    order.sort_by_key(|&index| {
+    order.sort_by_cached_key(|&index| {
         let block = &blocks[index].1;
         let explicit_outline = block
             .states
@@ -6757,7 +6804,6 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 ));
             }
             states.push(StateDefinition {
-                properties: state.properties.clone(),
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
@@ -6777,7 +6823,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                             .is_some_and(|value| value == "false"),
                 carrier,
                 carrier_replacement: (carrier != replacement).then_some(replacement),
-                shape: state.shape.clone(),
+                properties: std::mem::take(&mut state.properties),
+                shape: std::mem::take(&mut state.shape),
             });
         }
         definitions.push(BlockDefinition {
@@ -7055,6 +7102,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             })
         })
         .collect();
+    // Geometry classification uses the properties and shapes that move into the registry.
+    let runtime_blocks: Vec<_> = blocks
+        .iter()
+        .map(|(owner, block)| RuntimeBlock::from_registration(*owner, block))
+        .collect();
     let registry = open_registry(path, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
@@ -7099,7 +7151,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_ticks: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
-    for (owner, block) in blocks {
+    for ((_, block), runtime_block) in blocks.into_iter().zip(runtime_blocks) {
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
@@ -7115,46 +7167,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .active_entity_tick_types
                 .insert(block.entity.clone());
         }
-        runtime.blocks.insert(
-            entry.id.as_u16(),
-            RuntimeBlock {
-                owner,
-                slab: crate::content_slab::template(&block.states),
-                stairs: crate::content_stairs::has_stair_shape(&block.states),
-                ladder: crate::content_ladders::has_ladder_shape(&block.states),
-                scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
-                trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
-                registered_door: content_doors::has_door_shape(&block.states),
-                falling: block.falling,
-                falling_landing: block.falling_landing,
-                weathering: matches!(block.copper_stage, Some(0..=2)),
-                wall: content_walls::has_wall_shape(&block.states),
-                pane: content_panes::has_pane_shape(&block.states),
-                placement: block.placement,
-                native_placement: block.native_placement,
-                sign_wall: block.sign_wall,
-                random_tick: block.random_tick,
-                active_entity_tick_end: block.active_entity_tick_end,
-                scheduled_tick: block.scheduled_tick,
-                comparator_output: block.comparator_output,
-                tooltip: block.tooltip,
-                item_input: block.item_input,
-                hopper_transfer: block.hopper_transfer,
-                hopper_entity_output: block.hopper_entity_output,
-                item_insert_plan: block.item_insert_plan,
-                item_extract_plan: block.item_extract_plan,
-                item_output: block.item_output,
-                item_output_candidates: block.item_output_candidates,
-                item_output_view: block.item_output_view,
-                item_stack_access: block.item_stack_access,
-                dispense_target: block.dispense_target,
-                landing_damage_multiplier: block.landing_damage_multiplier,
-                step: block.step,
-                land: block.land,
-                landing_bounce: block.landing_bounce,
-                allows_sneak_use: block.allows_sneak_use,
-            },
-        );
+        runtime.blocks.insert(entry.id.as_u16(), runtime_block);
         tracing::info!(
             "moddedmc: registered content block {} ({} states)",
             block.id,
