@@ -8,6 +8,7 @@ mod scenario;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod world_metrics;
 
 use std::{
     collections::BTreeMap,
@@ -27,6 +28,7 @@ use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
 --reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
 fn main() -> ExitCode {
@@ -51,6 +53,9 @@ fn cli(args: &[String]) -> Result<u8, String> {
     }
     if mode == "compare-blocks" {
         return compare_blocks(args);
+    }
+    if mode == "world-metrics" {
+        return world_metrics_cli(args);
     }
     if mode == "client" {
         return client_cli(args);
@@ -140,6 +145,20 @@ fn cli(args: &[String]) -> Result<u8, String> {
     } else {
         0
     })
+}
+
+#[expect(clippy::print_stdout, reason = "CLI world metrics as JSON")]
+fn world_metrics_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let dir = args.next().ok_or(WORLD_METRICS_USAGE)?;
+    if args.next().is_some() {
+        return Err(WORLD_METRICS_USAGE.into());
+    }
+    let metrics = world_metrics::inspect(Path::new(dir))?;
+    println!(
+        "{}",
+        serde_json::to_string(&metrics).map_err(|error| error.to_string())?
+    );
+    Ok(0)
 }
 
 #[expect(clippy::print_stdout, reason = "CLI client run report")]
@@ -386,7 +405,7 @@ struct Output<'a> {
 
 #[expect(clippy::print_stdout, reason = "CLI usage text")]
 fn print_help() {
-    println!("{USAGE}");
+    println!("{USAGE}\n{WORLD_METRICS_USAGE}");
 }
 
 #[expect(clippy::print_stdout, reason = "CLI diff and summaries")]
