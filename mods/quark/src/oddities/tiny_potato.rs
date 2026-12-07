@@ -27,6 +27,7 @@ use moddedmc_api::{
 use super::{config, flag};
 use crate::{CONTENT, IDENTITY};
 
+mod contributors;
 mod item;
 
 pub(crate) const ID: &str = "quark:tiny_potato";
@@ -70,6 +71,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let transactions = player_transactions::require()?;
     transactions.require_block_drop()?;
     item::require(transactions)?;
+    contributors::require()?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::Dimension)?;
     content.require_extension(WorldExtension::FluidId)?;
@@ -172,6 +174,7 @@ pub(crate) fn register(
         Some(crate::place_block),
     )?;
     item::register_ground_tick(reg)?;
+    contributors::register(reg)?;
     for properties in &properties {
         content.set_state_shapes(
             reg,

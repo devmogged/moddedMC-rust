@@ -9,6 +9,28 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Equipment(InterfacePrefix<abi::EquipmentV1>);
 
+/// Pure armor admission policy. The profile is taken from the server's player,
+/// not from an inventory packet; an absent player must be handled explicitly.
+pub type PlayerEquipmentAdmission = fn(Option<(&str, [u8; 16])>, &[u8], i32) -> bool;
+static PLAYER_EQUIPMENT_ADMISSION: OnceLock<PlayerEquipmentAdmission> = OnceLock::new();
+
+unsafe extern "C" fn player_equipment_admission(
+    name: abi::Str,
+    uuid: *const [u8; 16],
+    stack: abi::Str,
+    slot: i32,
+) -> bool {
+    guard("player equipment admission", false, || {
+        let Some(handler) = PLAYER_EQUIPMENT_ADMISSION.get() else {
+            return false;
+        };
+        // SAFETY: the profile and complete stack are borrowed for this call.
+        let profile = unsafe { uuid.as_ref().map(|uuid| (name.str(), *uuid)) };
+        // SAFETY: the host lends the complete stack bytes until the callback returns.
+        handler(profile, unsafe { stack.bytes() }, slot)
+    })
+}
+
 pub type EquipmentConversionHandler = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
 static EQUIPMENT_CONVERSION: OnceLock<EquipmentConversionHandler> = OnceLock::new();
 
@@ -162,6 +184,47 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_player_equipment_admission(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_player_equipment_admission
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_player_equipment_admission",
+                version: 1,
+            })
+    }
+
+    /// Restrict an owned item in humanoid armor slots without changing its
+    /// normal eligibility or preventing ordinary hand/storage use.
+    pub fn on_player_equipment_admission(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: PlayerEquipmentAdmission,
+    ) -> Result<(), RegistrationError> {
+        if !same(&PLAYER_EQUIPMENT_ADMISSION, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_player_equipment_admission
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: checked table, borrowed registry and item, static trampoline.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_player_equipment_admission).read())(
+                reg.reg,
+                s(item),
+                player_equipment_admission,
+            )
+        })
+    }
+
     pub fn require_powder_snow_boot_marker(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
