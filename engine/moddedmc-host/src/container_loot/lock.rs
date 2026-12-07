@@ -464,10 +464,7 @@ impl Matcher<'_> {
 
     fn decode_exact(name: &str, requirement: &NbtTag) -> Option<Box<dyn DataComponentImpl>> {
         let id = component_id(name)?;
-        if !id.is_persistent()
-            // Pumpkin currently discards the payload of map_decorations.
-            || id == DataComponent::MapDecorations
-        {
+        if !id.is_persistent() {
             return None;
         }
         // Container and bundle decoders currently skip malformed entries.
@@ -604,7 +601,6 @@ impl Matcher<'_> {
                             .is_some_and(|(a, b)| equal_stack(&a, &b))
                     })
             }
-            DataComponent::MapDecorations => false,
             DataComponent::Container => {
                 let a = &data_component_impl::get::<ContainerImpl>(a).items;
                 let b = &data_component_impl::get::<ContainerImpl>(b).items;
@@ -1103,6 +1099,28 @@ mod tests {
             &bundle,
             "{predicates:{bundle_contents:{items:{count:[{test:{predicates:{missing:{}}},count:0}]}}}}"
         ));
+    }
+
+    #[test]
+    fn exact_map_decorations_compare_normalized_entries_and_reject_invalid_types() {
+        use pumpkin_data::data_component_impl::MapDecorationsImpl;
+        let mut map = ItemStack::new(1, &Item::FILLED_MAP);
+        let decoration = r#"{target:{type:"minecraft:mansion",x:12.5d,z:-30d,rotation:90f}}"#;
+        let data = parse_snbt(decoration).unwrap();
+        map.set_data_component(MapDecorationsImpl::read_data(&data).unwrap());
+        assert!(matches(
+            &map,
+            r#"{components:{map_decorations:{target:{rotation:90,z:-30,x:12.5d,type:"mansion"}}}}"#
+        ));
+        assert!(!matches(
+            &map,
+            r#"{components:{map_decorations:{target:{type:"minecraft:mansion",x:13d,z:-30d,rotation:90f}}}}"#
+        ));
+        assert!(!matches(
+            &map,
+            r#"{components:{map_decorations:{target:{type:"unknown:mansion",x:12.5d,z:-30d,rotation:90f}}}}"#
+        ));
+        assert!(!matches(&map, "{components:{map_decorations:{}}}"));
     }
 
     #[test]
