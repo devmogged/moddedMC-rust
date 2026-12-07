@@ -1481,6 +1481,13 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 ### Branch verification
 
+The `ws/m-dragons-5` server follow-up at `48f4b54dcf5b7974dcc5019362589d85f228a7bc`
+pins Pumpkin `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2`. Workspace formatting,
+the ABI index check, strict all-feature Clippy, and all 918 Saints Dragons
+all-feature unit tests passed. No integrated server or companion scenario was
+run for this revision; the remaining differences above are not closed by
+the unit gate.
+
 The port uses the Fabric 0.9.88 release and its matching MIT source. The branch includes
 PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 `001528dd8` main snapshot. The original evidence used Pumpkin `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
