@@ -4313,6 +4313,15 @@ The callback returns a u64 mask of permitted stable seat indices. The host
 also checks vacancy and the native seat class. Saved passenger restoration
 uses the saved state.
 
+`moddedmc:native_entities` v1 appends `enable_empty_hand_only(actor)`.
+Require it with `Actors::require_empty_hand_prediction()` at startup and
+call `Actor::enable_empty_hand_prediction()` for an opted-in actor on Loaded.
+Only registered native interaction actors with a use callback qualify. The
+companion predicts occupied-hand use as PASS for the exact tracked actor
+identity, allowing ordinary input to try the other hand. Leases are scoped to
+the current level and UUID and expire without refresh. Empty-hand prediction,
+ordinary vanilla actors, and authoritative server transactions are unchanged.
+
 `moddedmc:effects` v1 appends `teams_allow_collision(entity, target)`. It
 uses the native scoreboard collision rules for the two borrowed entities.
 The SDK returns `None` when the host lacks the appended field.

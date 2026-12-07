@@ -9245,6 +9245,18 @@ const _: () = assert!(
         == size_of::<NativeEntitiesV1PersistentDismount>()
 );
 
+/// Opt-in client interaction prediction for native actors with a use callback.
+#[repr(C)]
+pub struct NativeEntitiesV1EmptyHandPrediction {
+    pub base: NativeEntitiesV1PassengerSeats,
+    pub enable_empty_hand_only: unsafe extern "C" fn(EntityRef) -> bool,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(NativeEntitiesV1EmptyHandPrediction, enable_empty_hand_only)
+        == size_of::<NativeEntitiesV1PassengerSeats>()
+);
+
 #[test]
 fn native_entity_damage_region_layout() {
     use std::mem::{offset_of, size_of};
