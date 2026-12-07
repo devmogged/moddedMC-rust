@@ -7,9 +7,11 @@ use moddedmc_api::{
     abi::{EntityChange, SET_MOTION},
     content::World,
     entities::{self, EntitiesExtension},
-    interaction::{ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock, UseResult},
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseMob, UseOnBlock,
+        UseResult,
+    },
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
-    player_transactions::{self, SlotEdit, Transactions},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,7 +21,6 @@ use std::{
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
-static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 type Visuals = HashMap<(usize, i32), Option<i32>>;
 static VISUALS: Mutex<Option<Visuals>> = Mutex::new(None);
 pub(super) const CHARGE_TICKS: u16 = u16::MAX;
@@ -44,17 +45,21 @@ struct Data {
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ACTORS.set(native_entity::require()?);
-    let _ = TRANSACTIONS.set(player_transactions::require()?);
     let entities = entities::require()?;
-    entities.require_extension(EntitiesExtension::Players)?;
-    entities.require_extension(EntitiesExtension::PlayerInventory)?;
-    entities.require_extension(EntitiesExtension::PlayerFlight)?;
+    entities.require_extension(EntitiesExtension::WorldRandom)?;
+    let interaction = interaction::require()?;
+    interaction.require_extension(InteractionExtension::ActorUse)?;
+    interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
     Ok(())
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let actors = ACTORS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let _ = KIND.set(actors.register(registry, event)?);
+    crate::INTERACTION
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .on_use_actor(registry, pickup)?;
     Ok(())
 }
 
@@ -232,8 +237,20 @@ pub(super) fn charge_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     for i in 0..3 {
         point[i] += motion[i];
     }
-    if spawn(context.world, item, point, Some(motion)) && !context.creative {
-        context.stack.shrink(1);
+    if spawn(context.world, item, point, Some(motion)) {
+        if !context.creative {
+            context.stack.shrink(1);
+        }
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.play_sound(
+                context.world,
+                view.position,
+                "minecraft:entity.snowball.throw",
+                moddedmc_api::effects::SOUND_NEUTRAL,
+                0.5,
+                0.5,
+            );
+        }
     }
     ItemUseResult::Handled
 }
@@ -274,11 +291,26 @@ fn render(event: &Event<'_>, item: &Value, position: [f64; 3]) {
     }
 }
 
-fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
-    let (Some(player), Some(entities), Some(transactions), Ok(stack), Ok(claimed)) = (
-        event.player,
-        ENTITIES.get(),
-        TRANSACTIONS.get(),
+fn pickup(context: &mut UseMob<'_>) -> UseResult {
+    let (Some(actor), Some(actors)) = (context.mob, ACTORS.get()) else {
+        return UseResult::Pass;
+    };
+    let Some(old) = actors.data(actor) else {
+        return UseResult::Pass;
+    };
+    let Ok(data) = fastnbt::from_bytes::<Data>(&old) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = data.box_item.as_ref() else {
+        return UseResult::Pass;
+    };
+    if !crate::processing_recipes::item_id(item).is_some_and(package::is_package)
+        || !data.spill.is_empty()
+        || context.stack.count() != 0
+    {
+        return UseResult::Pass;
+    }
+    let (Ok(stack), Ok(claimed)) = (
         fastnbt::to_bytes(item),
         fastnbt::to_bytes(&Data {
             box_item: None,
@@ -286,45 +318,26 @@ fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
             spill: Vec::new(),
         }),
     ) else {
-        return false;
+        return UseResult::Fail;
     };
-    // The carrier event does not expose the packet hand. Restrict this slice
-    // to a free selected main-hand slot rather than overwrite an occupied hand.
-    for id in entities.players(event.world) {
-        let result = entities.with_entity(event.world, id, |entity| {
-            if !entity
-                .as_player()
-                .is_some_and(|candidate| candidate.name() == player.name())
-            {
-                return false;
-            }
-            let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
-                return false;
-            };
-            if entity.player_inventory_stack(slot).is_some() || !event.actor.set_data(&claimed) {
-                return false;
-            }
-            if !transactions.compare(
-                event.world,
-                entity,
-                &[SlotEdit {
-                    slot,
-                    expected: &[],
-                    replacement: &stack,
-                }],
-                None,
-            ) {
-                let _ = event.actor.set_data(old);
-                return false;
-            }
-            event.actor.entity.discard();
-            true
-        });
-        if result == Some(true) {
-            return true;
-        }
+    // Atomically move the sealed box from the actor to the actual empty clicked
+    // hand. An interrupted removal leaves an empty actor, which tick discards.
+    if !context.compare_hand_entity(&[], &stack, &old, &claimed) {
+        return UseResult::Fail;
     }
-    false
+    if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), actor.view()) {
+        let pitch = actor.world_random_int(1 << 24).unwrap_or(0) as f32 / (1 << 24) as f32;
+        effects.play_sound(
+            context.world,
+            view.position.map(|value| value.floor() + 0.5),
+            "minecraft:entity.item.pickup",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.2,
+            0.75 + pitch,
+        );
+    }
+    actor.discard();
+    UseResult::Success
 }
 
 pub(crate) fn actor_binding() -> Option<(Actors, ActorKind)> {
@@ -360,7 +373,8 @@ fn event(event: Event<'_>) -> bool {
         return false;
     };
     match event.phase {
-        Phase::Used => return pickup(&event, &bytes, item),
+        // All pickup goes through the hand-aware transaction callback above.
+        Phase::Used => return false,
         Phase::Tick => {
             if inside_water(&event) {
                 let Some(contents) = package::contents(item) else {
