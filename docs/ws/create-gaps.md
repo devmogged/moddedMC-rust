@@ -323,6 +323,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   restart. Three captures show the box, the water cell with a drop and the
   recovered 17 diamonds and 11 emeralds. Report:
   `cache/70-current-package-water-client-v1/5afa9074be175fa68ce7074b1481a6d9/run-000001a25096a9e0-42bcb1d235084c39874f40caf1152614/report.json`.
+  Destruction with eggs also passes 72/72 on the actual client with the same
+  artifacts: one exact item particle and pop sound, one pig and no zombie,
+  three persisted drops, and one pig egg, two zombie eggs and 17 diamonds
+  recovered. Both captures were inspected. Report:
+  `cache/70-current-package-destroy-eggs-client-v1/d9bb5672e9387922948cc3d6a454e705/run-000001a2509789bf-4e3584008bf74fab88ab46a9e4f71f34/report.json`.
+  Physical package real-client pickup passes the empty main-hand pickup but
+  fails the second pickup sound at line 51 with an occupied main hand. The
+  exact 26.3 Interaction bytecode consumes that click client-side regardless
+  of its response flag; the release PackageEntity lets an occupied hand fall
+  through. The generic actor prediction dependency is #2481. The both-hand
+  server scenario remains green; the strict client fixture is not accepted.
+  Report: `cache/70-current-physical-package-client-v1/afdc06d5c70356166068214a13df3f1d/run-000001a250a0a7aa-840209a06cbc42598bf2314f292c09b8/report.json`.
   The guarded standalone address editor now accepts wildcard punctuation and
   slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
   entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,
@@ -447,7 +459,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the lid stays open with two viewers, closes after the last viewer leaves,
   starts closed after restart and does not follow a replaced block. A short
   validity-poll grace period substitutes for an explicit menu-close callback;
-  graphical appearance and audio remain client checks. Engineer's Goggles now have their release recipe, single-stack
+  the manual-opening actual 26.3 client fixture passes 57/57 on the candidate
+  archive/server identified above. It observes the extended tongue while the
+  inventory is open, one open/close sound, tongue removal and the closed state
+  after restarting with the menu open. Four captures show the closed textured
+  body, inventory and restored closed model. Exact animation curves remain.
+  Report: `cache/70-current-frogport-manual-client-v3/7b335b7dafff8a97b0eafc1fb8e4f02a/run-000001a250ad4e2c-eaa62591a1d84caeacb55aa1093f3bc8/report.json`.
+  Engineer's Goggles now have their release recipe, single-stack
   limit and head-slot equip behavior. Applying them to a Frogport retains the
   item, plays the gold equip sound and persists the goggles head model.
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
@@ -501,7 +519,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   after restart. The chain regression verifies strand removal, exact refund,
   package drop, repeated removal, and reconnection. Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
-  pending. Direct package removal now uses the clipped native use ray (#622)
+  pending. The updated ordinary-input riding fixture passes 105/105 on the
+  same 18ae139738 candidate archive/server identified above: stationary
+  riding for 100 ticks without a floating kick, forward and reverse movement,
+  sneak dismount, stopped remount after restart and dismount on tool replacement.
+  All three captures inspected show the chain, held wrench and riding feedback.
+  Report: `cache/70-current-chain-riding-client-v3/72cb0b5612572f7173c67de44a63845b/run-000001a250ab69b6-bc57225ae6e246918bbb505f3966efc7/report.json`.
+  Direct package removal now uses the clipped native use ray (#622)
   and exact player/block-entity transfers. Fresh/restart scenario
   `create-logistics-chain-pickup.txt` passed in `run/chain-pickup-70-v2`
   on SHA-256 `57D309CF73374C62DE3E1A2FD4E1B1696AAD3C0D21C65CD63DBD1EAB2044A358`:

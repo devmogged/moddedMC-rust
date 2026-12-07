@@ -299,8 +299,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   The [physical package fixture](../tests/client/create-logistics-physical-package.txt)
   now exercises ordinary client input with an empty main hand and with an
   occupied main hand plus empty offhand, including the exact addressed stacks,
-  pickup sounds, actor removal and restart. Its current candidate run remains
-  pending; damage and entity collision parity are still open.
+  pickup sounds, actor removal and restart. Main-hand placement/pickup and the
+  first pickup sound pass, but the second pickup sound fails on the actual
+  client: the vanilla Interaction carrier consumes the occupied main-hand
+  click before the empty offhand can be offered (#2481). Both hands pass the
+  headless fixture; the strict real-client fixture remains open, along with
+  damage and entity collision parity.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
   and spawn-egg behavior have dedicated real-client fixtures. On the candidate
@@ -311,8 +315,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   70/70, including ten exact particles for each of two styles, both pop sounds,
   one successful hatch, Peaceful rejection and the exact saved inventory.
   Three captures from each run were inspected. [Destruction with eggs](../tests/client/create-logistics-package-destroy-eggs.txt)
-  remains pending client acceptance. Earlier generic particle evidence did
-  not establish the exact stack appearance.
+  passes 72/72 with the exact destruction particle and sound, one hatched pig,
+  Peaceful zombie rejection, three retained drops and recovery after restart.
+  Both captures were inspected. Earlier generic particle evidence did not
+  establish the exact stack appearance.
 
 - **[review]** Put a hopper below a Packager and a chute below a Re-Packager. Expect the
   finished package to transfer intact only after the outward animation, with
@@ -417,8 +423,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
-  display assertions pass; actual animation, sound, worn goggles model and
-  hover overlay remain client checks.
+  display assertions pass. The [manual-opening client fixture](../tests/client/create-logistics-frogport-manual.txt)
+  passes 57/57, observing the open tongue, close cleanup, one sound per
+  transition, closed state on reconnect and no render errors. Four captures
+  show the closed textured Frogport, its open inventory and restored closed
+  model. Exact animation curves, worn goggles model and hover overlay remain.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
@@ -438,15 +447,18 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
   Frogport selection and delivery also pass before/after restart. Verify branch
   selection, skyhook rendering and sound, and third-party rideable items in the
-  real client; these remain pending. The current
+  real client. The current
   [riding fixture](../tests/client/create-logistics-chain-riding.txt) also
-  crosses the floating-kick timeout with flight disabled; the
+  passes 105/105, crossing the floating-kick timeout with default flight
+  disabled and verifying stopped remount after restart. Three inspected
+  captures show the chain above the player, wrench and riding feedback. The
   [rideable-tool fixture](../tests/client/create-logistics-chain-rideable.txt)
   checks a third-party wrench, dismount and exact link refund after restart.
   [Package motion](../tests/client/create-logistics-chain-package-motion.txt)
   checks intermediate extracted rotation samples for body and rigging during
   forward and reverse travel. Exact repeated transform interpolation remains
-  dependent on #2469. None of these updated fixtures is accepted until run.
+  dependent on #2469; the third-party wrench and interpolation fixtures
+  remain pending.
   Direct right-click retrieval of looping and travelling packages, obstruction
   rejection, exact contents, full-inventory overflow and restart are covered
   by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.
