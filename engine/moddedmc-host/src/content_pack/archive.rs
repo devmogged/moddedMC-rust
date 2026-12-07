@@ -73,7 +73,7 @@ impl Archive {
         Ok((archive, false))
     }
 
-    fn hashes(file: impl Read) -> io::Result<([u8; 20], [u8; 32])> {
+    pub(super) fn hashes(file: impl Read) -> io::Result<([u8; 20], [u8; 32])> {
         let mut reader = BufReader::with_capacity(64 * 1024, file);
         let mut sha1 = Sha1::new();
         let mut sha256 = Sha256::new();

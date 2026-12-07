@@ -753,7 +753,10 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
-    let mut app = Router::new().route(&path, download::route(zip_path, resource.size));
+    let mut app = Router::new().route(
+        &path,
+        download::route(zip_path, resource.size, resource.sha256),
+    );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
     let offered_manifest = if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {

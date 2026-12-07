@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.util.zip.GZIPInputStream;
 import net.minecraft.util.HttpUtil;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -30,6 +31,8 @@ abstract class PackDownloadMixin {
         try {
             GZIPInputStream decoded = new GZIPInputStream(stream, 64 * 1024);
             gzip.set(true);
+            LoggerFactory.getLogger("moddedmc-companion").info("Downloading gzip resource pack ({} wire bytes)",
+                    connection.getContentLengthLong());
             return decoded;
         } catch (IOException error) {
             stream.close();
