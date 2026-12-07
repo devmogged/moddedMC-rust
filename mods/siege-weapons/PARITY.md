@@ -169,5 +169,17 @@ generic reply cannot satisfy another assertion.
 
 Client acceptance is tracked by
 [`siege-release-presentation.txt`](../../tests/client/siege-release-presentation.txt).
+With GeckoLib 5.5.7 and Fabric API 0.166.2+26.3, the isolated client loaded
+20 models and 10 animations. All 45 pre-shutdown steps passed: the four
+vehicle logical IDs, the workshop menu identity, the six held/hotbar item
+models, the recipe navigation click, the rotating preview captures and the
+renderer-error assertion. The five screenshots were retained locally; visual
+inspection confirms the released vehicle meshes, held catapult, and changing
+ballista preview orientation. The harness reported its final stop step as a
+save/flush failure after a client connection reset; the server console
+subsequently logged `Completed save!` and `The server has stopped.` The
+overall report remains FAIL rather than a clean scenario pass. Exact
+Forge-reference differential comparisons, including projectile frames and
+sound timing, have not been performed.
 Logical identities preserve the vanilla wire carriers; this is not native
 Forge registry or packet compatibility.
