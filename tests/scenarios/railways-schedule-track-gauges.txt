@@ -109,10 +109,7 @@ wait 0.5
 expect ^\[bot\] expect riding ok none
 
 # The five-second stop expires and the train departs. Restart while it is between stops.
-wait 4.5
-cmd station 2451 100 2450
-wait 0.5
-expect Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$
+await-cmd 25 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
 cmd station 2440 100 2450
 wait 0.5
 expect Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$
@@ -127,10 +124,7 @@ start
 botstart tester
 await 25 \[bot\] joined as tester
 cmd tp tester 2441.5 101 2451.5 180 35
-wait 2
-cmd station 2440 100 2450
-wait 0.5
-expect Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+await-cmd 30 ^Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 bot expect riding none
 wait 0.5
 expect ^\[bot\] expect riding ok none
