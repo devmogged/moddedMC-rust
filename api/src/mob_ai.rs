@@ -281,6 +281,8 @@ pub enum MobAiExtension {
     NavigatorSelection,
     BoundedRoutes,
     RandomGroundPosition,
+    RuntimeNavigator,
+    AquaticControl,
 }
 
 #[derive(Clone, Copy)]
@@ -598,6 +600,14 @@ impl MobAi {
             MobAiExtension::RandomGroundPosition => (
                 std::mem::offset_of!(abi::MobAiV1, random_ground_position),
                 "moddedmc:mob_ai.random_ground_position",
+            ),
+            MobAiExtension::RuntimeNavigator => (
+                std::mem::offset_of!(abi::MobAiV1, navigation_waypoint),
+                "moddedmc:mob_ai.runtime_navigator",
+            ),
+            MobAiExtension::AquaticControl => (
+                std::mem::offset_of!(abi::MobAiV1, set_aquatic_control),
+                "moddedmc:mob_ai.aquatic_control",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1050,6 +1060,58 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).configure_navigator).read())(reg.reg, s(kind), navigator as u8)
         })
+    }
+
+    /// Replace the mob's own native navigator, discarding the old path.
+    /// Use on movement-mode transitions, not on every tick.
+    pub fn set_navigator(self, mob: Entity<'_>, navigator: abi::MobNavigator) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_navigator))
+        else {
+            return false;
+        };
+        // SAFETY: the sized table contains the callback and the entity is borrowed.
+        unsafe { ((&raw const (*api).set_navigator).read())(mob.raw(), navigator as u8) }
+    }
+
+    /// Read the active native waypoint and speed modifier without replanning.
+    pub fn navigation_waypoint(self, mob: Entity<'_>) -> Option<([f64; 3], f64)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_waypoint))?;
+        let mut position = abi::Vec3([0.; 3]);
+        let mut speed = 0.;
+        // SAFETY: the sized table contains the callback and all pointers are borrowed.
+        unsafe {
+            ((&raw const (*api).navigation_waypoint).read())(
+                mob.raw(),
+                &raw mut position,
+                &raw mut speed,
+            )
+        }
+        .then_some((position.0, speed))
+    }
+
+    /// Switch a registered mob's native movement controller. A zero multiplier
+    /// restores ordinary ground control; positive values select aquatic control.
+    pub fn set_aquatic_control(
+        self,
+        mob: Entity<'_>,
+        multiplier: f32,
+        yaw_limit: f32,
+        lava: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_aquatic_control))
+        else {
+            return false;
+        };
+        // SAFETY: the size-checked callback borrows the entity synchronously.
+        unsafe {
+            ((&raw const (*api).set_aquatic_control).read())(mob.raw(), multiplier, yaw_limit, lava)
+        }
     }
 
     /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.

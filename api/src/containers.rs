@@ -397,6 +397,47 @@ impl MobInsert {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobPlannedInsert(&'static abi::ContainerMobExtractV1Planned);
+
+pub fn require_mob_planned_insert() -> Result<MobPlannedInsert, InterfaceUnavailable> {
+    // SAFETY: the checked table includes both appended planned receiver callbacks.
+    unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobPlannedInsert)
+}
+
+impl MobPlannedInsert {
+    /// A loaded block exposes a pure insertion plan owned by another mod.
+    /// This does not run the receiver or guarantee that it accepts an item.
+    pub fn receiver(self, mob: crate::entities::Entity<'_>, position: Pos, face: u8) -> bool {
+        // SAFETY: the borrowed mob is live for this synchronous query.
+        unsafe { (self.0.planned_receiver)(mob.raw(), position, face) }
+    }
+
+    /// Journal one exact item and the caller's opaque mob state together with
+    /// a custom receiver's pure replacement block-entity image.
+    pub fn insert(
+        self,
+        mob: crate::entities::Entity<'_>,
+        position: Pos,
+        face: u8,
+        offered: &[u8],
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: entity and slices are borrowed for this synchronous call.
+        unsafe {
+            (self.0.insert_planned)(
+                mob.raw(),
+                position,
+                face,
+                abi::Str::new(offered),
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
 /// Opt-in durable extraction into a registered saved-data stack key.
 #[derive(Clone, Copy)]
 pub struct JournaledExtract(&'static abi::JournaledContainerExtractV1);

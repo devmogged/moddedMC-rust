@@ -237,7 +237,13 @@ impl State {
             .map_or_else(Self::default, |b| Self::decode(&b))
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mob.set_data(STATE, &self.encode())
+        if !mob.set_data(STATE, &self.encode()) {
+            return false;
+        }
+        if let (Some(owner), Ok(mobs)) = (self.owner, mobs::require()) {
+            mobs.update_native_pet(mob, owner, self.sitting);
+        }
+        true
     }
     fn change(&mut self, form: Form, duration: i32, cooldown: i32) {
         self.set_form(form);

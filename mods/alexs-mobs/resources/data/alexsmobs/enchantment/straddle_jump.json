@@ -3,7 +3,7 @@
     "translate": "enchantment.alexsmobs.straddle_jump",
     "fallback": "Straddle Jump"
   },
-  "supported_items": "alexsmobs:straddleboard",
+  "supported_items": "#alexsmobs:straddleboards",
   "weight": 10,
   "max_level": 3,
   "min_cost": {

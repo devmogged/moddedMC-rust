@@ -8,10 +8,160 @@ use moddedmc_api::{
     Pos, containers,
     content::{self, World},
     entities::{self, Entity},
+    interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks,
 };
 
 const MERCHANT_RAID: &str = "alexsmobs:raccoon_merchant_raid";
+const COMMAND: &str = "alexsmobs:raccoon_command";
+const PICKUP_COOLDOWN: &str = "alexsmobs:raccoon_pickup_until";
+const CARPET: &str = "alexsmobs:raccoon_carpet";
+
+fn command(mob: Entity<'_>) -> u8 {
+    mob.opaque_data(COMMAND)
+        .and_then(|bytes| bytes.first().copied())
+        .filter(|command| *command < 3)
+        .unwrap_or(0)
+}
+
+fn sitting(mob: Entity<'_>) -> bool {
+    mob.opaque_data(COMMAND)
+        .and_then(|bytes| bytes.get(1).copied())
+        .map_or_else(|| command(mob) == 2, |sitting| sitting != 0)
+}
+
+pub(super) fn wake(mob: Entity<'_>) {
+    if sitting(mob) {
+        mob.set_opaque_data(COMMAND, &[command(mob), 0]);
+        if let (Some(owner), Ok(mobs)) = (Held::load(mob).owner, mobs::require()) {
+            mobs.update_native_pet(mob, owner, false);
+        }
+    }
+}
+
+fn drop_carpet(world: World<'_>, mob: Entity<'_>) {
+    super::pack3_pouch::change_animal_carpet(world, mob, CARPET, "");
+}
+
+fn pickup_ready(world: World<'_>, mob: Entity<'_>) -> bool {
+    let until = mob
+        .opaque_data(PICKUP_COOLDOWN)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(i64::from_le_bytes)
+        .unwrap_or(0);
+    world.game_time().unwrap_or(0) >= until
+}
+
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let bond = super::blue_jay::interact_raccoon(click);
+    if bond != UseResult::Pass {
+        return bond;
+    }
+    let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let mut state = Held::load(mob);
+    let Some(owner) = state.owner else {
+        return UseResult::Pass;
+    };
+    if !state.stack.is_empty() {
+        let (Some(view), Ok(stacks), Some(now)) =
+            (mob.view(), stacks::require(), click.world.game_time())
+        else {
+            return UseResult::Fail;
+        };
+        let original = state.clone();
+        state.clear();
+        state.perch = None;
+        state.animation = 0;
+        state.timer = 0;
+        if !state.save(mob) {
+            return UseResult::Fail;
+        }
+        if stacks
+            .spawn(click.world, view.position, [0., 0.1, 0.], &original.stack)
+            .is_none()
+        {
+            original.save(mob);
+            return UseResult::Fail;
+        }
+        mob.set_opaque_data(PICKUP_COOLDOWN, &now.saturating_add(60).to_le_bytes());
+        items::sync_hand(mob, &[]);
+        return UseResult::Success;
+    }
+    let stack = click.stack.read();
+    let id = stack.as_deref().and_then(items::item).unwrap_or_default();
+    let is_owner = mobs.uuid(player) == Some(owner);
+    if is_owner {
+        let carpet = id.starts_with("minecraft:") && items::tagged("minecraft:wool_carpets", &id);
+        let remove = (id == "minecraft:shears" || items::tagged("c:tools/shear", &id))
+            && mob
+                .opaque_data(CARPET)
+                .is_some_and(|bytes| !bytes.is_empty());
+        if carpet || remove {
+            if !super::pack3_pouch::change_animal_carpet(
+                click.world,
+                mob,
+                CARPET,
+                if carpet { &id } else { "" },
+            ) {
+                return UseResult::Pass;
+            }
+            if let Some(view) = mob.view() {
+                click.world.emit_game_event(
+                    "minecraft:entity_interact",
+                    view.position,
+                    Some(mob.id()),
+                );
+            }
+            let sound = if carpet {
+                click.stack.shrink(1);
+                "minecraft:entity.llama.swag"
+            } else {
+                "minecraft:entity.sheep.shear"
+            };
+            super::desert::mob_sound(click.world, mob, sound, 1.);
+            return UseResult::Success;
+        }
+    }
+    if items::tagged("alexsmobs:raccoon_breedables", &id) {
+        return if mobs.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+    if stack.as_deref().is_some_and(food) {
+        if mobs.health(mob).is_some_and(|(health, max)| health < max) {
+            state.stack = stack.unwrap_or_default();
+            mobs.heal(mob, 10.);
+            items::finish_food(click.world, mob, &mut state);
+            if !click.creative {
+                click.stack.shrink(1);
+            }
+            super::desert::mob_sound(click.world, mob, "minecraft:entity.generic.eat", 1.);
+            if let Some(view) = mob.view() {
+                click
+                    .world
+                    .emit_game_event("minecraft:eat", view.position, Some(mob.id()));
+            }
+            return UseResult::Success;
+        }
+        return UseResult::Pass;
+    }
+    if !is_owner || click.sneaking || id == "minecraft:name_tag" {
+        return UseResult::Pass;
+    }
+    let next = (command(mob) + 1) % 3;
+    if !mob.set_opaque_data(COMMAND, &[next, u8::from(next == 2)]) {
+        return UseResult::Fail;
+    }
+    mobs.update_native_pet(mob, owner, next == 2);
+    if let Some(player) = player.as_player() {
+        player.action_bar(["Wandering", "Following", "Sitting"][usize::from(next)]);
+    }
+    UseResult::Success
+}
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct MerchantRaid {
@@ -313,6 +463,18 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         Held::decode(&before)
     };
     let previous_stack = s.stack.clone();
+    let command = command(mob);
+    let sitting = sitting(mob);
+    if let Some(owner) = s.owner {
+        mobs.update_native_pet(mob, owner, sitting);
+        if sitting {
+            ai.stop(mob);
+            if let Ok(presentation) = mobs::require_presentation() {
+                presentation.set(world, mob, "sitting", "");
+            }
+            return;
+        }
+    }
     if !s.stack.is_empty() && merchant_raid(world, mob, &mut s, &before) {
         return;
     }
@@ -484,7 +646,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 s.perch = None;
             }
-        } else if items::pickup_stack(world, mob, &mut s, 16., 1.5, food) {
+        } else if command == 1 && items::follow(world, mob, s.owner, 10.) {
+        } else if pickup_ready(world, mob)
+            && items::pickup_stack(world, mob, &mut s, 16., 1.5, food)
+        {
             if !s.stack.is_empty() {
                 if s.item()
                     .is_some_and(|id| items::tagged("alexsmobs:raccoon_teaming_foods", &id))
@@ -517,9 +682,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ai.walk_to(mob, p, 0.65);
             }
-        } else if merchant_raid(world, mob, &mut s, &before)
-            || items::follow(world, mob, s.owner, 10.)
-        {
+        } else if merchant_raid(world, mob, &mut s, &before) {
         } else if random(120) == 0 {
             ai.walk_to(
                 mob,
@@ -544,10 +707,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    if s.encode().is_some_and(|bytes| mobs.set_state(mob, &bytes))
-        && (s.stack != previous_stack || mob.age() == Some(1))
-    {
-        items::sync_hand(mob, &s.stack);
+    if s.encode().is_some_and(|bytes| mobs.set_state(mob, &bytes)) {
+        if let Some(owner) = s.owner {
+            mobs.update_native_pet(mob, owner, sitting);
+        }
+        if s.stack != previous_stack || mob.age() == Some(1) {
+            items::sync_hand(mob, &s.stack);
+        }
     }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -558,14 +724,17 @@ pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let held = state
         .as_deref()
         .map_or_else(|| Held::load(mob), Held::decode);
-    (held.animation == 1).then_some([0.; 3])
+    (held.animation == 1 || (held.owner.is_some() && sitting(mob))).then_some([0.; 3])
 }
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
     containers::require_mob_extract()
         .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
-    items::register_lifecycle(reg, RACCOON)
+    items::register_lifecycle(reg, RACCOON)?;
+    let mobs = mobs::require().map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
+    mobs.add_breeding_goal(reg, RACCOON, 1, 1.)?;
+    mobs.on_death(reg, RACCOON, drop_carpet)
 }
 #[cfg(test)]
 mod tests {

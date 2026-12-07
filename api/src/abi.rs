@@ -2486,6 +2486,8 @@ pub struct BlockWorldV1 {
         unsafe extern "C" fn(WorldRef, *const [i32; 2], *mut i32, usize) -> bool,
     /// Compare and replace a loaded replaceable cell, with native entity placement admission.
     pub replace_for_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
+    /// Native snow exposure at a loaded cell. -1 unavailable, 0 dry/rain, 1 snow.
+    pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -2625,7 +2627,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, replace_for_entity) + size_of::<usize>()
+            offset_of!(BlockWorldV1, snowing_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2681,6 +2683,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
         assert_eq!(offset_of!(BlockWorldV1, surface_map_colors), 816);
         assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
+        assert_eq!(offset_of!(BlockWorldV1, snowing_at), 832);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5407,6 +5410,14 @@ pub struct ContainerMobExtractV1Insert {
     pub insert: unsafe extern "C" fn(EntityRef, Pos, u8, u32, Str, Str, Str, Str) -> bool,
 }
 
+/// Atomic single-item transfer from a mod mob to a registered pure content receiver.
+#[repr(C)]
+pub struct ContainerMobExtractV1Planned {
+    pub base: ContainerMobExtractV1Insert,
+    pub planned_receiver: unsafe extern "C" fn(EntityRef, Pos, u8) -> bool,
+    pub insert_planned: unsafe extern "C" fn(EntityRef, Pos, u8, Str, Str, Str) -> bool,
+}
+
 pub const ENTITY_CONTAINER_MOB_EXTRACT: &str = "moddedmc:entity_container_mob_extract";
 
 /// Inspect a loaded entity inventory and journal an exact debit into a registered mob.
@@ -7389,7 +7400,7 @@ pub struct MobsV1 {
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
     /// Native persistent anger for a neutral mob. Returns -1 for other entities.
     pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
-    /// Synchronize a registered tamable carrier with the mod's saved owner and sit command.
+    /// Synchronize a registered mob with the mod's saved owner and sit command.
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
     /// Remember a living attacker at the current game time.
     pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
@@ -8468,6 +8479,12 @@ pub struct MobAiV1 {
     pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
     /// Native mob idle ticks used by random-stroll goals, or -1 for a non-mob.
     pub idle_ticks: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Replace a registered mob's own navigator; the previous route is discarded.
+    pub set_navigator: unsafe extern "C" fn(EntityRef, u8) -> bool,
+    /// Current native path waypoint and speed modifier, for custom movement controllers.
+    pub navigation_waypoint: unsafe extern "C" fn(EntityRef, *mut Vec3, *mut f64) -> bool,
+    /// Select native aquatic movement control, or restore ground control at multiplier zero.
+    pub set_aquatic_control: unsafe extern "C" fn(EntityRef, f32, f32, bool) -> bool,
 }
 
 #[repr(u8)]
@@ -8478,6 +8495,8 @@ pub enum MobNavigator {
     Swimming,
     Amphibious,
     BreachingSwimmer,
+    LiquidBreachingSwimmer,
+    LiquidGround,
 }
 
 /// Constraints for a native path preview or follow request.
@@ -8589,13 +8608,16 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 344);
+        assert_eq!(size_of::<MobAiV1>(), 368);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
         assert_eq!(offset_of!(NavigationRoute, nodes), 24);
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(offset_of!(MobAiV1, idle_ticks), 336);
+        assert_eq!(offset_of!(MobAiV1, set_navigator), 344);
+        assert_eq!(offset_of!(MobAiV1, navigation_waypoint), 352);
+        assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
