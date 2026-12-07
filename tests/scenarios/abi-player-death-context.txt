@@ -1,0 +1,66 @@
+# Extended callback: actual fatal cause, eligible empty notification, and unchanged legacy ordering.
+mods target/mods/abi-player-death.mmc target/mods/z-abi-player-death-observer.mmc target/mods/zz-abi-player-death-context.mmc
+start
+expect abi_player_death ready
+expect abi_player_death_observer ready
+expect abi_death_context ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 300 1026
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+botstart victim
+await 20 \[bot\] joined as victim
+cmd gamemode survival victim
+cmd tp victim 1026.5 300 1026.5
+botstart slayer
+await 20 \[bot\] joined as slayer
+cmd gamemode survival slayer
+cmd tp slayer 1034.5 300 1034.5
+botselect victim
+cmd gamerule minecraft:keep_inventory false
+# Legacy claim owns this batch; neither later observer is notified.
+cmd item replace entity victim hotbar.0 with minecraft:diamond 3
+cmd damage victim 100 minecraft:generic
+await 15 abi_player_death accepted 0/minecraft:diamond:3
+reject abi_death_context victim=|abi_player_death_observer received
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+# Empty eligible death: legacy observers must not see it and claim must fail.
+cmd damage victim 100 minecraft:generic
+await 15 abi_death_context victim=victim cause=none damage=minecraft:generic stacks=0
+await 5 abi_death_context empty claim=false
+reject abi_player_death declined|abi_player_death_observer received
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+cmd item replace entity victim hotbar.0 with minecraft:gold_ingot 2
+cmd damage victim 100 minecraft:player_attack by slayer
+await 15 abi_death_context victim=victim cause=f09ac4d8870630fda39652c65586b158 damage=minecraft:player_attack stacks=1
+await 5 abi_player_death_observer received unclaimed drops
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+cmd damage victim 100 minecraft:player_attack by victim
+await 15 abi_death_context victim=victim cause=8125bbdbb2963b5c9448a2205d111aa8 damage=minecraft:player_attack stacks=0
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+cmd summon minecraft:arrow 1034.5 302 1034.5 {Tags:["death_context_arrow"],NoGravity:1b}
+cmd damage victim 100 minecraft:arrow by @e[tag=death_context_arrow,limit=1] from slayer
+await 15 abi_death_context victim=victim cause=f09ac4d8870630fda39652c65586b158 damage=minecraft:arrow stacks=0
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+cmd gamerule minecraft:keep_inventory true
+cmd item replace entity victim hotbar.0 with minecraft:iron_ingot 2
+cmd damage victim 100 minecraft:generic
+wait 2
+reject abi_death_context victim=|abi_player_death declined|abi_player_death_observer received
+bot respawn
+wait 3
+await-cmd 10 Found 2 matching item\(s\) && clear victim minecraft:iron_ingot 0
+bot quit
+botselect slayer
+bot quit
+stop

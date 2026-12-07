@@ -2,7 +2,9 @@ use std::{ffi::c_void, ptr, sync::Mutex};
 
 use moddedmc_api::abi::{self, PlayerRef, Reg, Str, code};
 use pumpkin_core::{
-    entity::player::{Player, PlayerInventoryDrop, install_player_death_drop_hook},
+    entity::player::{
+        Player, PlayerDeathCause, PlayerInventoryDrop, install_player_death_drop_hook,
+    },
     world::World,
 };
 use pumpkin_nbt::Nbt;
@@ -10,14 +12,36 @@ use pumpkin_util::math::vector3::Vector3;
 
 use crate::{lock, native, player_transactions, saved_data};
 
-static CALLBACKS: Mutex<Vec<(&'static str, abi::PlayerDeathCallback)>> = Mutex::new(Vec::new());
+#[derive(Clone, Copy)]
+pub enum Callback {
+    Legacy(abi::PlayerDeathCallback),
+    Context(abi::PlayerDeathCauseCallback),
+}
 
-pub static PLAYER_DEATH: abi::PlayerDeathV1 = abi::PlayerDeathV1 {
-    size: size_of::<abi::PlayerDeathV1>(),
-    on_drops,
+static CALLBACKS: Mutex<Vec<(&'static str, Callback)>> = Mutex::new(Vec::new());
+
+pub static PLAYER_DEATH: abi::PlayerDeathV1Context = abi::PlayerDeathV1Context {
+    base: abi::PlayerDeathV1 {
+        size: size_of::<abi::PlayerDeathV1Context>(),
+        on_drops,
+    },
+    on_drops_with_context,
 };
 
 unsafe extern "C" fn on_drops(reg: Reg, callback: abi::PlayerDeathCallback) -> i32 {
+    // SAFETY: forwarded from the registration entry point.
+    unsafe { stage(reg, Callback::Legacy(callback)) }
+}
+
+unsafe extern "C" fn on_drops_with_context(
+    reg: Reg,
+    callback: abi::PlayerDeathCauseCallback,
+) -> i32 {
+    // SAFETY: forwarded from the registration entry point.
+    unsafe { stage(reg, Callback::Context(callback)) }
+}
+
+unsafe fn stage(reg: Reg, callback: Callback) -> i32 {
     // SAFETY: the handle belongs to the mod's live registration.
     let stage = unsafe { native::staging(reg) };
     if stage.player_death.is_some() {
@@ -27,7 +51,7 @@ unsafe extern "C" fn on_drops(reg: Reg, callback: abi::PlayerDeathCallback) -> i
     code::OK
 }
 
-pub fn register(owner: &'static str, callback: Option<abi::PlayerDeathCallback>) {
+pub fn register(owner: &'static str, callback: Option<Callback>) {
     let Some(callback) = callback else { return };
     let mut callbacks = lock(&CALLBACKS);
     if callbacks.is_empty() && !install_player_death_drop_hook(dispatch) {
@@ -51,6 +75,7 @@ unsafe extern "C" fn claim(transaction: *mut c_void, key: u64, value: Str) -> bo
         return false;
     };
     if transaction.committed
+        || transaction.drops.is_empty()
         || value.len > abi::MAX_SAVED_DATA_BYTES
         || (value.len != 0 && value.ptr.is_null())
     {
@@ -79,6 +104,7 @@ fn dispatch(
     player: &Player,
     world: &World,
     position: Vector3<f64>,
+    cause: PlayerDeathCause,
     drops: &[PlayerInventoryDrop],
 ) -> bool {
     let callbacks = lock(&CALLBACKS).clone();
@@ -105,7 +131,15 @@ fn dispatch(
             stack: Str::new(stack),
         })
         .collect();
+    let damage_type = world.server.upgrade().map_or_else(
+        || pumpkin_data::data_component_impl::IDSetContent::to_string(&cause.damage_type),
+        |server| crate::mob_ai::damage_type_name(&server, &cause.damage_type),
+    );
+    let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
     callbacks.into_iter().any(|(owner, callback)| {
+        if drops.is_empty() && matches!(callback, Callback::Legacy(_)) {
+            return false;
+        }
         let raw_world = ptr::from_ref(world).cast();
         let mut transaction = Claim {
             player,
@@ -124,8 +158,21 @@ fn dispatch(
             transaction: (&raw mut transaction).cast(),
             claim,
         };
-        // SAFETY: the world, player, transaction and saved stacks are live for this call.
-        unsafe { callback(&raw const context) };
+        match callback {
+            Callback::Legacy(callback) => {
+                // SAFETY: the world, player, transaction and saved stacks are live for this call.
+                unsafe { callback(&raw const context) };
+            }
+            Callback::Context(callback) => {
+                let extended = abi::PlayerDeathContextWithCause {
+                    base: context,
+                    causing_player_uuid: causing_player.as_ref().map_or(ptr::null(), ptr::from_ref),
+                    damage_type: Str::from(damage_type.as_str()),
+                };
+                // SAFETY: the base and added attribution values are borrowed for this call.
+                unsafe { callback(&raw const extended) };
+            }
+        }
         transaction.committed
     })
 }
