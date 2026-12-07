@@ -403,3 +403,8 @@ Backpacks (including 396 staged release resources) SHA-256
 `5e466cfe943c1a359cee9b682234757096a134910d2a5fa505aca12d1fe8fd27`;
 Storage SHA-256
 `7c2d562209d056fb60f1590b2f58bbc769b80d718d0f1ef133ab788de87e675d`.
+
+
+### Batch 5 verification
+
+Merged origin/main before validation. Strict Clippy passed for moddedmc-api and sophisticated-backpacks; 173 SDK and 322 backpack unit tests passed, plus one SDK doctest (two ignored). Formatting, ABI index and diff checks passed. Host and engine fixtures are added but were not compiled/run in this worktree; integrated journal recovery, imported entity loading, actual provider and client behavior remain unverified. The outstanding ledger above continues to track unsupported server behavior and live acceptance separately.
