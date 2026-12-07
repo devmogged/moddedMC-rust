@@ -56,7 +56,9 @@ const fn is_false(value: &bool) -> bool {
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = ACTORS.set(native_entity::require()?);
+    let actors = native_entity::require()?;
+    actors.require_empty_hand_prediction()?;
+    let _ = ACTORS.set(actors);
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::WorldRandom)?;
     let interaction = interaction::require()?;
@@ -383,6 +385,9 @@ fn event(event: Event<'_>) -> bool {
         event.actor.entity.discard();
         return true;
     };
+    if event.phase == Phase::Loaded && !event.actor.enable_empty_hand_prediction() {
+        return false;
+    }
     let Some(view) = event.actor.entity.view() else {
         return false;
     };

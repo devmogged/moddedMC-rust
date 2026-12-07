@@ -25,6 +25,8 @@ cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=.
 expect ^Test passed\. Count: 1$
 client look_at {"pos":[0.5,150.25,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/consumes","equals":true}
 client screenshot {"name":"physical-package-placed"}
 client-step 8 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
@@ -46,6 +48,10 @@ cmd item replace entity TestClient hotbar.1 with minecraft:stick 3
 cmd item replace entity TestClient weapon.offhand with minecraft:stick 2
 client look_at {"pos":[0.5,150.25,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/pass","equals":true}
+client predict_interaction {"hand":"off"}
+client assert_result {"pointer":"/pass","equals":true}
 client-step 8 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
@@ -55,6 +61,9 @@ expect Found 5 matching item
 client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
 client assert_result {"pointer":"/count","equals":1}
 cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 2 wait_ticks {"ticks":2}
+client predict_interaction {"hand":"off"}
+client assert_result {"pointer":"/consumes","equals":true}
 client-step 8 use {"ticks":1}
 client-step 15 wait_ticks {"ticks":15}
 client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
@@ -70,6 +79,18 @@ expect Found 3 matching item
 cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
 expect ^Test passed$
 client screenshot {"name":"physical-package-offhand"}
+cmd summon minecraft:interaction 2.5 150 0.5 {Tags:["vanilla_control"],width:1.0f,height:1.0f,response:1b}
+client-step 5 wait_ticks {"ticks":5}
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client predict_interaction {"hand":"main"}
+client assert_result {"pointer":"/consumes","equals":true}
+client predict_interaction {"hand":"off"}
+client assert_result {"pointer":"/consumes","equals":true}
+client-step 8 use {"ticks":1}
+cmd data get entity @e[type=minecraft:interaction,tag=vanilla_control,limit=1] interaction
+expect following entity data: .*player.*timestamp.*
+cmd kill @e[type=minecraft:interaction,tag=vanilla_control]
 client disconnect
 restart
 client reconnect
