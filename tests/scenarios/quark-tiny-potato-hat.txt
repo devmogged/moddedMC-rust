@@ -10,15 +10,15 @@ cmd item replace entity DeniedBot hotbar.0 with quark:tiny_potato[minecraft:cust
 wait 0.5
 bot use-item main
 wait 0.5
-await-cmd 10 ^Test passed$ && execute unless items entity DeniedBot armor.head *
+await-cmd 10 Found no elements matching equipment\.head$ && data get entity DeniedBot equipment.head.id
 await-cmd 10 Found 2 matching item\(s\) && clear DeniedBot quark:tiny_potato 0
 bot inventory-click 5 swap-0
 wait 0.5
-await-cmd 10 ^Test passed$ && execute unless items entity DeniedBot armor.head *
+await-cmd 10 Found no elements matching equipment\.head$ && data get entity DeniedBot equipment.head.id
 await-cmd 10 following entity data: 17$ && data get entity DeniedBot Inventory[{Slot:0b}].components."minecraft:custom_data".HatProbe
 bot inventory-click 36 shift-left
 wait 0.5
-await-cmd 10 ^Test passed$ && execute unless items entity DeniedBot armor.head *
+await-cmd 10 Found no elements matching equipment\.head$ && data get entity DeniedBot equipment.head.id
 await-cmd 10 Found 2 matching item\(s\) && clear DeniedBot quark:tiny_potato 0
 bot quit
 botstart AllowedBot
@@ -29,7 +29,7 @@ wait 0.5
 bot use-item main
 await-cmd 10 following entity data: 42$ && data get entity AllowedBot equipment.head.components."minecraft:custom_data".HatProbe
 await-cmd 10 following entity data: 1$ && data get entity AllowedBot Inventory[{Slot:0b}].count
-await-cmd 10 ^Test passed$ && execute unless items entity AllowedBot armor.chest *
+await-cmd 10 Found no elements matching equipment\.chest$ && data get entity AllowedBot equipment.chest.id
 cmd save-all flush
 await 30 Saved the game
 bot quit
@@ -40,7 +40,7 @@ await 20 \[bot\] joined as AllowedBot
 await-cmd 10 following entity data: 42$ && data get entity AllowedBot equipment.head.components."minecraft:custom_data".HatProbe
 bot inventory-click 5 shift-left
 wait 0.5
-await-cmd 10 ^Test passed$ && execute unless items entity AllowedBot armor.head *
+await-cmd 10 Found no elements matching equipment\.head$ && data get entity AllowedBot equipment.head.id
 await-cmd 10 Found 2 matching item\(s\) && clear AllowedBot quark:tiny_potato 0
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
