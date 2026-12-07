@@ -207,8 +207,10 @@ mod tests {
 
         let mut pack = Pack::default();
         for namespace in ["disc_fixture", "disc_audio"] {
-            pack.jars
-                .insert(namespace.into(), Some(ZipArchive::new(File::open(&jar)?)?));
+            pack.jars.insert(
+                namespace.into(),
+                Some(ZipArchive::new(std::io::BufReader::new(File::open(&jar)?))?),
+            );
         }
         add_asset_root(root.clone());
         let result = pack
@@ -224,7 +226,7 @@ mod tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         let encoded = pack.write_zip(Cursor::new(Vec::new()))?;
         drop(pack);
         fs::remove_dir_all(root)?;
