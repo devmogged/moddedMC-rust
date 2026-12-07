@@ -1,0 +1,81 @@
+# Place a physical package and recover it using the actual empty hand.
+seed 1795489417605656088
+area -5 145 -5 8 156 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 8 149 8 minecraft:smooth_stone
+cmd fill -5 150 -5 8 156 8 minecraft:air
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"PhysicalMain",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[0.5,150.25,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"physical-package-placed"}
+client-step 8 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "PhysicalMain"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 17$
+cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"PhysicalOff",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 3
+client look_at {"pos":[0.5,150.25,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+cmd data get entity TestClient equipment.offhand.id
+expect following entity data: "create:cardboard_package_12x10"
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "PhysicalOff"
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 11$
+cmd clear TestClient minecraft:stick 0
+expect Found 3 matching item
+cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed$
+client screenshot {"name":"physical-package-offhand"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd clear TestClient create:cardboard_package_10x8 0
+expect Found 1 matching item
+cmd clear TestClient create:cardboard_package_12x10 0
+expect Found 1 matching item
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "PhysicalOff"
+cmd data get entity TestClient equipment.offhand.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 11$
+cmd execute unless entity @e[type=minecraft:interaction,x=0.5,y=150,z=0.5,distance=..0.5]
+expect ^Test passed$
+client screenshot {"name":"physical-package-restart"}
+client assert_no_render_errors
+stop
