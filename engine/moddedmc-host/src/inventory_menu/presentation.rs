@@ -105,7 +105,9 @@ impl Texture {
         let resource = std::str::from_utf8(unsafe { raw.resource.bytes() }).ok()?;
         let (_, path) = resource.split_once(':')?;
         if !path.starts_with("textures/")
-            || !path.ends_with(".png")
+            || !std::path::Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
             || resource.contains("..")
             || !crate::content_pack::valid_model(resource)
         {

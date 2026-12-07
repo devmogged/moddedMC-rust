@@ -7398,7 +7398,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         check_native_container_insert_recovery("minecraft:chest")?;
         check_native_container_insert_recovery("minecraft:furnace")
@@ -7475,7 +7474,12 @@ mod tests {
         );
         let settled = decode(&std::fs::read(&path)?).unwrap();
         assert_eq!(settled, HashMap::from([(owner.into(), vec![3])]));
-        assert_eq!(3 + 64, 7 + 60);
+        let received = crate::content::read_nbt(&disk.values[&target]).unwrap();
+        let [NbtTag::Compound(item)] = received.get_list("Items").unwrap() else {
+            return Err(std::io::Error::other("expected one recovered native stack"));
+        };
+        let stack = ItemStack::read_item_stack(item).unwrap();
+        assert_eq!(stack.item_count + settled[owner][0], 67);
         saves().remove(&path);
         std::fs::remove_dir_all(root)?;
         Ok(())

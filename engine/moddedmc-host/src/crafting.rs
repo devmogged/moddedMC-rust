@@ -1030,6 +1030,7 @@ unsafe extern "C" fn select_recipe_id(player: PlayerRef, menu: u8, recipe: Str) 
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
+    // SAFETY: the caller lends the recipe identifier for this call.
     let recipe = unsafe { recipe.str() };
     if recipe.is_empty() || recipe.len() > 256 || player.is_spectator() {
         return false;
@@ -1040,13 +1041,16 @@ unsafe extern "C" fn select_recipe_id(player: PlayerRef, menu: u8, recipe: Str) 
         return false;
     }
     let screen_type = screen.as_any();
-    let changed = if let Some(table) = screen_type.downcast_ref::<CraftingTableScreenHandler>() {
-        table.select_crafting_recipe_by_id(recipe)
-    } else {
-        screen_type
-            .downcast_ref::<PlayerScreenHandler>()
-            .is_some_and(|inventory| inventory.select_crafting_recipe_by_id(recipe))
-    };
+    let changed = screen_type
+        .downcast_ref::<CraftingTableScreenHandler>()
+        .map_or_else(
+            || {
+                screen_type
+                    .downcast_ref::<PlayerScreenHandler>()
+                    .is_some_and(|inventory| inventory.select_crafting_recipe_by_id(recipe))
+            },
+            |table| table.select_crafting_recipe_by_id(recipe),
+        );
     if changed {
         screen.send_content_updates();
     }

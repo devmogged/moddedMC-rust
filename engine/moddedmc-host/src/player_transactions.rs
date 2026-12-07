@@ -2838,6 +2838,7 @@ pub fn fixture_staged_actor_spawn(
     ))
 }
 
+#[derive(Clone, Copy)]
 pub enum LaunchHandEdit {
     Replace(Str),
     Consume(u8),

@@ -3316,7 +3316,7 @@ unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _
     }
 }
 
-pub(crate) unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
+pub unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
     // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
     unsafe { *ctx.cast::<Option<ItemStack>>() = crate::stacks::read_stack(stack) };
 }

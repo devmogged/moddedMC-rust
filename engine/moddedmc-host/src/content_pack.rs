@@ -2274,19 +2274,7 @@ impl Pack {
             }
         }
         for (atlas, sprites) in atlas_sprites {
-            let available = sprites
-                .into_iter()
-                .filter_map(|sprite| {
-                    self.files
-                        .contains_key(&format!("assets/{namespace}/textures/{sprite}.png"))
-                        .then(|| format!("{namespace}:{sprite}"))
-                })
-                .collect::<Vec<_>>();
-            if !available.is_empty()
-                && let Err(error) = self.add_atlas_sprites(&atlas, available)
-            {
-                tracing::warn!("moddedmc: could not register local sprites for {atlas}: {error}");
-            }
+            self.register_local_atlas_sprites(namespace, &atlas, sprites);
         }
         if equipment_overlays {
             let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
@@ -2302,6 +2290,27 @@ impl Pack {
             &translations.iter().map(String::as_str).collect(),
             true,
         );
+    }
+
+    fn register_local_atlas_sprites(
+        &mut self,
+        namespace: &str,
+        atlas: &str,
+        sprites: BTreeSet<String>,
+    ) {
+        let available = sprites
+            .into_iter()
+            .filter_map(|sprite| {
+                self.files
+                    .contains_key(&format!("assets/{namespace}/textures/{sprite}.png"))
+                    .then(|| format!("{namespace}:{sprite}"))
+            })
+            .collect::<Vec<_>>();
+        if !available.is_empty()
+            && let Err(error) = self.add_atlas_sprites(atlas, available)
+        {
+            tracing::warn!("moddedmc: could not register local sprites for {atlas}: {error}");
+        }
     }
 
     /// Publish standard equipment layers declared by a native mod's pack.
@@ -4713,7 +4722,9 @@ mod sound_volume_tests {
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
         let atlas: serde_json::Value =
             serde_json::from_slice(&pack.files["assets/minecraft/atlases/chests.json"])?;
-        let sources = atlas["sources"].as_array().expect("atlas sources");
+        let sources = atlas["sources"]
+            .as_array()
+            .ok_or_else(|| std::io::Error::other("missing atlas sources"))?;
         assert!(
             sources
                 .iter()
