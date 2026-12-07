@@ -235,14 +235,15 @@ unsafe extern "C" fn dispatch_hover(
             Entity::borrowed(player),
             HOVER_CALLBACK.get(),
         ) {
-            // SAFETY: the host borrows these bytes for the callback.
             callback(
                 world,
                 player,
+                // SAFETY: the host borrows the action identifier for this callback.
                 unsafe { id.str() },
                 (kind != 0).then_some(crate::inventory_menu::MenuKind(kind)),
                 inventory,
                 slot,
+                // SAFETY: the host borrows the stack bytes for this callback.
                 unsafe { stack.bytes() },
             );
         }

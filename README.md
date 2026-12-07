@@ -66,7 +66,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
-| `moddedmc:container_item_plans` | v1 | `insert`, `extract` |
+| [moddedmc:container_item_plans](docs/MOD-ABI.md#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1 | `insert`, `extract` |
 | `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |

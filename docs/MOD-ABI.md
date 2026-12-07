@@ -157,7 +157,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
-| `moddedmc:container_item_plans` | v1 | `insert`, `extract` |
+| [moddedmc:container_item_plans](#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1 | `insert`, `extract` |
 | `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
@@ -2200,6 +2200,10 @@ exact one-item stack fits a destination slot. A dropper exposes only the slot
 selected by the redstone pulse, and an inventory that rejects the item keeps
 it in the dropper. The hopper minecart uses the journaled root entity record.
 Block hoppers retain their native cooldown and the same transfer behavior.
+
+## Pure container item plans (`moddedmc:container_item_plans` v1)
+
+The `insert` and `extract` callbacks propose a replacement cell image without mutating the live container. Settle the proposed image and any carrier custody through the separate durable compare operation, using the exact cell incarnation and archive preimages. Require the interface with `containers::require_item_plans()`.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

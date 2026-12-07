@@ -10561,6 +10561,7 @@ pub struct PlayerActionsV1 {
     ) -> i32,
 }
 
+/// Player action bindings with authenticated inventory hover input.
 #[repr(C)]
 pub struct PlayerActionsV2 {
     pub base: PlayerActionsV1,
