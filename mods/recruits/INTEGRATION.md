@@ -1068,11 +1068,11 @@ Small Ships pass joint startup.
 
 ## This branch's gameplay checks
 
-1. Use the unloaded-group scenario to split two saved members while both
-   chunks are unloaded. Queue a formation for the original group and a
-   dismissal for the new group, restart, and
-   check that the original group still has one member and no reserve member
-   is owned.
+1. Passed: `tests/scenarios/recruits-unloaded-groups.txt` explicitly restarts
+   far from the original units and verifies their chunks are not loaded before
+   splitting the saved roster. It queues a formation for one group and a
+   dismissal for the other, restarts again, then confirms exactly one owned
+   recruit remains in the original group and none in the reserve.
 2. Run `tests/client/recruits-native-screens.txt` with the Recruits package in
    the subject mods directory. It checks the worksite and faction dialog
    titles and captures the actual screens. Open an unhired recruit with an
