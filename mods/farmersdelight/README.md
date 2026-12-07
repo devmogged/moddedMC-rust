@@ -81,9 +81,12 @@ keys. Hoppers use the same inventory through the native item input and output
 callbacks.
 
 The optional Silent Gear recipe needs its dependency and older NeoForge recipe
-format. NeoForge item abilities and dispenser-driven cuts still need runtime
-integration. The Survival and graphical scenarios are both named
-`farmersdelight-cutting-board.txt` in their respective test suites.
+format. NeoForge item abilities still need runtime integration. A dispenser
+facing a cutting board now uses the same cutting plan as a player: rejected
+tools stay in their slot, and a successful cut replaces the selected tool and
+the board inventory together before publishing the results. Runtime acceptance
+for this path is pending in `farmersdelight-dispenser-board.txt` in both test
+suites. The manual cutting path uses `farmersdelight-cutting-board.txt`.
 
 ## Source-verified food values (reference only)
 
@@ -107,8 +110,10 @@ recorded nutrition and saturation modifiers into 26.3 food components.
 
 ## Remaining behavior
 
-Wild crop acquisition, rope connections, bell ringing, reeling and rope
-configuration remain open. Straw harvesting from vanilla plants, knife
+Rope connections, reeling and the 24-block upward scan for native bell activation
+are implemented; the revised connection geometry, reeling and bell scenarios
+still need runtime and graphical acceptance. Rope configuration remains open.
+Wild crop acquisition, straw harvesting from vanilla plants, knife
 carving and knockback, bark extraction, cooking, prepared foods, decorations
 and most loot are still missing.
 The original 1.3.4 NeoForge server confirmed mature onions, cabbages,
