@@ -80,7 +80,10 @@ The merchant scenario now also rebinds the cycle action to J. It checks
 that C leaves a fresh novice's deliberately non-native offer unchanged,
 then presses J through the active merchant screen and checks the released
 resident's original UUID, regenerated offers and unchanged player
-inventory. This is an authored fixture pending graphical execution.
+inventory. The 26.3 client testkit's `compileJava` passed with this
+change. The integrated server and client runs are still pending:
+the concurrent host validation occupied this worktree's Cargo target,
+and the runtime binaries were not available.
 
 ### Built packages and local checks
 
