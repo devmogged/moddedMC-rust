@@ -483,7 +483,10 @@ impl Mod for SiegeWeapons {
             (CATAPULT, WeaponKind::Catapult.dimensions()),
             (BALLISTA, WeaponKind::Ballista.dimensions()),
             (TRANSPORT_CART, (3.0, 3.0)),
-            (SMALL_HORSE_CART, (SMALL_HORSE_CART_WIDTH, SMALL_HORSE_CART_HEIGHT)),
+            (
+                SMALL_HORSE_CART,
+                (SMALL_HORSE_CART_WIDTH, SMALL_HORSE_CART_HEIGHT),
+            ),
         ] {
             apis.named_actors
                 .register_physical::<SiegeVehicleFactory>(registry, kind, width, height)?;
