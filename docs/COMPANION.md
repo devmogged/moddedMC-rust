@@ -668,7 +668,9 @@ For item model `example:moddedmc/parts/hinge/arm`, ship
 Each quad contains four ordered vertices, each `[x,y,z,u,v]`. Positions are in
 display-local blocks and UVs are normalized texture coordinates. Winding determines
 the face normal. Layers select a full PNG resource ID and optionally full brightness
-(default false). The display's ordinary transform and light apply. The host copies
+(default false). Optional `blend` selects `cutout` (the default), `translucent` or
+`additive` for transparent materials and emissive glow. The display's ordinary
+transform and light apply. The host copies
 descriptors and textures for declared display parts, standalone items and generated
 block overlays. The client reloads definitions with the pack and ignores invalid or
 missing resources. Limits are 2 MiB per descriptor, 32 layers and 8192 quads.

@@ -42,6 +42,7 @@ cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=155.4375,z=2.9375,d
 expect ^Test passed\. Count: 1$
 client assert_item_displays {"pos":[0,153,2],"model":"railways:moddedmc/parts/semaphore/yellow_arm","count":1}
 client assert_item_displays {"pos":[0,155,2],"model":"railways:moddedmc/parts/semaphore/red_arm","count":1}
+client assert_display_mesh {"pos":[0,153,2],"model":"railways:moddedmc/parts/semaphore/white_lamp","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"railways:textures/block/semaphore.png","quads":6,"full_bright":true,"blend":"additive"}]}
 client screenshot {"name":"semaphore-clear","hide_hud":true}
 cmd setblock 0 151 3 minecraft:redstone_block
 client-step 45 wait_ticks {"ticks":40}
@@ -102,6 +103,8 @@ expect ^Test passed\. Count: 1$
 client screenshot {"name":"semaphore-hanging-blocked","hide_hud":true}
 cmd time set midnight
 client-step 20 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[0,149,2],"model":"railways:moddedmc/parts/semaphore/red_lamp","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"railways:textures/block/semaphore.png","quads":6,"full_bright":true,"blend":"additive"}]}
+client assert_display_mesh {"pos":[0,147,2],"model":"railways:moddedmc/parts/semaphore/yellow_lamp","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow_2.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"railways:textures/block/semaphore.png","quads":6,"full_bright":true,"blend":"additive"}]}
 client screenshot {"name":"semaphore-hanging-night","hide_hud":true}
 client assert_no_render_errors
 stop

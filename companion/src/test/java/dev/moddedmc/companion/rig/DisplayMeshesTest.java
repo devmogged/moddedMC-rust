@@ -18,6 +18,7 @@ class DisplayMeshesTest {
         var layer = DisplayMeshes.parse(JsonParser.parseString(mesh("example:textures/cage.png", QUAD))
                 .getAsJsonObject()).getFirst();
         assertTrue(layer.fullBright());
+        assertEquals(DisplayMeshes.Blend.CUTOUT, layer.blend());
         assertNull(layer.rotation());
         assertNull(layer.scroll());
         var quad = layer.quads().getFirst();
@@ -42,6 +43,18 @@ class DisplayMeshesTest {
         descriptor.remove("uv_scroll");
         descriptor.add("rotation", JsonParser.parseString(
                 "{\"axis\":\"w\",\"pivot\":[0,0,0],\"degrees_per_tick\":1}"));
+        assertThrows(IllegalArgumentException.class, () -> DisplayMeshes.parse(json));
+    }
+
+    @Test
+    void acceptsExplicitBlendModesAndRejectsUnknownModes() {
+        var json = JsonParser.parseString(mesh("example:textures/cage.png", QUAD)).getAsJsonObject();
+        var descriptor = json.getAsJsonArray("layers").get(0).getAsJsonObject();
+        for (var blend : DisplayMeshes.Blend.values()) {
+            descriptor.addProperty("blend", blend.id());
+            assertEquals(blend, DisplayMeshes.parse(json).getFirst().blend());
+        }
+        descriptor.addProperty("blend", "unknown");
         assertThrows(IllegalArgumentException.class, () -> DisplayMeshes.parse(json));
     }
 
