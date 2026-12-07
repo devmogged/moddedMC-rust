@@ -124,7 +124,9 @@ public final class MountedView {
     }
 
     public static boolean scroll(double delta) {
-        if (pointerMount(Minecraft.getInstance()) == null || !Double.isFinite(delta) || delta == 0) return false;
+        var client = Minecraft.getInstance();
+        if (pointerMount(client) == null || !Double.isFinite(delta) || delta == 0
+                || !dev.moddedmc.companion.MountChoices.scrollAllowed(client)) return false;
         wheel = delta > 0 ? 1 : -1;
         return true;
     }

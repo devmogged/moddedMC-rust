@@ -151,7 +151,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
-| [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint` |
+| [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid`, `cached_player_uuid`, `origin`, `cached_player_name` |
 | `moddedmc:compostability` | v1 | `register` |
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
@@ -793,7 +793,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `type_id(entity)` | The entity type's resource name. |
 | | `change(entity, change)` | Apply the masked fields: motion (resent to clients, a player's own client included, like vanilla `hurtMarked`), yaw, head yaw, body yaw, on-ground. Non-finite motion is rejected. |
 | | `id`, `with_entity(world, id, ctx, visit)` | The movement extension, appended to the table (`EntitiesExtension::Movement`). An entity's id, and a borrowed entity for a loaded id, valid during `visit`. |
-| | `flags`, `body` | Alive, sneaking, flying, hanging (`HangingEntity`) and push-ignored (`IGNORE_ENTITY` piston reaction) bits; bit 512 (`ENTITY_BLOCKING`) reports native active item blocking after its delay (unset on older hosts). The collision box and movement input, which for a player comes from the keys their client last sent. |
+| | `flags`, `body` | Alive, sneaking, flying, hanging (`HangingEntity`) and push-ignored (`IGNORE_ENTITY` piston reaction) bits; bit 512 (`ENTITY_BLOCKING`) reports native active item blocking after its delay; bit 2048 (`ENTITY_PUSHABLE`) reports native entity pushability (both unset on older hosts). The collision box and movement input, which for a player comes from the keys their client last sent. |
 | | `move_by`, `set_position`, `reset_fall_distance` | Vanilla `Entity.move(SELF, delta)` with block collisions and stepping, `setPos` and `fallDistance = 0`. Pumpkin's move skips players, whose client moves them. |
 | | `add_effect`, `step_height`, `set_step_height` | Vanilla `addEffect` by effect id, and the `minecraft:step_height` base value. |
 | | `entities_in(world, min, max, except, out, capacity)` | Ids of the entities and players whose boxes intersect the box. |
@@ -5146,6 +5146,12 @@ at byte 32 leases a private HUD line for the mount's live entity ID. Text is
 bounded to 128 UTF-8 bytes and the lease to 300 ticks. A zero duration clears
 the hint. The companion shows it while the recipient is riding that entity.
 The SDK returns false for hosts with the original 32-byte table.
+The appended `set_mount_choices(player, mount, ticks, choices, count)` at
+byte 40 leases up to eight private item-model icons with counts beside the
+crosshair. Each `MountChoice` borrows a namespaced item model identifier
+(at most 128 ASCII bytes), has a count from 0 to 99999, and a selected flag.
+At most one choice may be selected. A zero duration or empty array clears
+the display. Duration is bounded to 300 ticks. Earlier hosts return false.
 See the [companion wire format](COMPANION.md#local-fov-and-moving-audio-version-1).
 
 ## Managed inventory screens (`moddedmc:native_screen` v1)

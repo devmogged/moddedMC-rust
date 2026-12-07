@@ -256,7 +256,12 @@ pub(crate) fn nearby_vessels(
     vessels
 }
 
-fn clamp_against(part: CollisionBox, blocker: CollisionBox, axis: usize, delta: f64) -> f64 {
+pub(crate) fn clamp_against(
+    part: CollisionBox,
+    blocker: CollisionBox,
+    axis: usize,
+    delta: f64,
+) -> f64 {
     const EPSILON: f64 = 1e-7;
     if delta.abs() < EPSILON {
         return 0.;

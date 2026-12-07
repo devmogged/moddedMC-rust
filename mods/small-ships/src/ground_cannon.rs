@@ -3,9 +3,10 @@
 use crate::{API, Interfaces, KIND, SHIP_ACTION_LOCK, ammo::Ammo, audio, cargo, supplies};
 use moddedmc_api::{
     abi::{
-        BlockDisplay, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange,
-        MENU_ROUTE_PLAYER_FALLBACK, MountedView, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD,
-        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, SET_YAW, SOUND_NEUTRAL,
+        BlockDisplay, CollisionBox, ENTITY_ALIVE, ENTITY_PUSH_IGNORED, ENTITY_PUSHABLE,
+        EntityChange, MENU_ROUTE_PLAYER_FALLBACK, MountedView, PLAYER_INPUT_BACKWARD,
+        PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, SET_YAW,
+        SOUND_NEUTRAL,
     },
     content::World,
     entities::Entity,
@@ -117,6 +118,7 @@ struct Live {
     display: Option<i32>,
     shown: Option<(u32, BlockDisplay)>,
     suppress_drop: bool,
+    vertical_speed: f64,
 }
 
 static GROUND: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
@@ -311,7 +313,8 @@ pub fn event(api: &Interfaces, event: Event<'_>) -> bool {
                     }
                 });
             }
-            drive(api, event.world, actor.entity, &mut cannon);
+            let grounded = fall(actor.entity);
+            drive(api, event.world, actor.entity, &mut cannon, grounded);
             let _ = discharge(api, event.world, actor.entity, &mut cannon);
             draw(api, event.world, actor.entity, &cannon);
         }
@@ -512,11 +515,10 @@ fn auto_load_rider(
         if api.entities.with_entity(world, id, |entity| {
             entity.vehicle().is_none()
                 && entity.flags() & ENTITY_ALIVE != 0
-                && entity
-                    .view()
-                    .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+                && entity.flags() & ENTITY_PUSHABLE != 0
                 && entity.as_player().is_none()
                 && !matches!(entity.type_id(), "minecraft:iron_golem" | "iron_golem")
+                && !entity.type_id().ends_with("minecart")
                 && !api.mobs.passengers(entity).contains(&actor.entity.id())
                 && api.effects.teams_allow_collision(actor.entity, entity) != Some(false)
                 && actor.mount_seat(entity, 1, false)
@@ -539,7 +541,73 @@ fn recenter(yaw: &mut f32, pitch: &mut f32, forward: f32) -> bool {
     false
 }
 
-fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Cannon) {
+// GroundCannonEntity.java:241-244, 282-287. The native interaction carrier
+// itself has no gravity tick, so resolve the released minecart fall here.
+fn fall(actor: Entity<'_>) -> bool {
+    let Some(before) = actor.view() else {
+        return false;
+    };
+    let speed = {
+        let mut ground = GROUND.lock().unwrap();
+        let Some(live) = ground.get_mut(&actor.id()) else {
+            return false;
+        };
+        live.vertical_speed -= 0.04;
+        live.vertical_speed
+    };
+    actor.move_by([0., speed, 0.]);
+    let Some(after) = actor.view() else {
+        return false;
+    };
+    let grounded = after.position[1] - before.position[1] > speed + 1e-7;
+    if grounded && let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
+        live.vertical_speed = 0.;
+    }
+    grounded
+}
+
+fn roll(api: &Interfaces, world: World<'_>, actor: Entity<'_>, delta: [f64; 3], grounded: bool) {
+    if grounded
+        && !actor.can_move_by(delta)
+        && let Some(body) = actor.body()
+    {
+        let bounds = CollisionBox {
+            min: body.min,
+            max: body.max,
+        };
+        let envelope = CollisionBox {
+            min: std::array::from_fn(|i| bounds.min[i] + delta[i].min(0.)),
+            max: [
+                bounds.max[0] + delta[0].max(0.),
+                bounds.max[1] + 1.,
+                bounds.max[2] + delta[2].max(0.),
+            ],
+        };
+        if let Some(shapes) = api.movement_shapes.blocks(world, actor, envelope, &[]) {
+            let rise = shapes.into_iter().fold(1., |rise, blocker| {
+                crate::placement::clamp_against(bounds, blocker, 1, rise)
+            });
+            let raised = [delta[0], rise, delta[2]];
+            // Both endpoints must be collision-free, including native entity
+            // and border checks. Native movement resolves the actual sweeps.
+            if rise > 1e-7 && actor.can_move_by([0., rise, 0.]) && actor.can_move_by(raised) {
+                actor.move_by([0., rise, 0.]);
+                actor.move_by(delta);
+                actor.move_by([0., -rise, 0.]);
+                return;
+            }
+        }
+    }
+    actor.move_by(delta);
+}
+
+fn drive(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    cannon: &mut Cannon,
+    grounded: bool,
+) {
     let driver = passenger(api, actor, 0);
     let (aim_until, recenter_target) = {
         let mut ground = GROUND.lock().unwrap();
@@ -598,7 +666,13 @@ fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Can
     let movement = f64::from(axis(PLAYER_INPUT_FORWARD, PLAYER_INPUT_BACKWARD)) * 0.0225;
     if movement != 0. {
         let (sin, cos) = f64::from(cannon.yaw).to_radians().sin_cos();
-        actor.move_by([-sin * movement, 0., cos * movement]);
+        roll(
+            api,
+            world,
+            actor,
+            [-sin * movement, 0., cos * movement],
+            grounded,
+        );
     }
 }
 
@@ -636,6 +710,7 @@ pub fn release(api: &Interfaces, world: World<'_>, player: Entity<'_>) {
         live.aim_until = 0;
         live.pointer_aim = false;
     }
+    crate::ammo::clear_choices(player, id);
 }
 
 pub fn action(
@@ -735,12 +810,21 @@ pub fn action(
                     .filter_map(|slot| supplies::Slot::read(player, slot))
                     .collect();
                 let selected = player.player_selected_slot()?;
+                let preferred = find_ammo(&slots, selected, crate::ammo::preference(player))
+                    .map_or(Ammo::Ball, |(ammo, _)| ammo);
+                crate::ammo::publish_choices(
+                    player,
+                    id,
+                    preferred,
+                    crate::ammo::stock_totals(slots.iter().filter_map(|slot| {
+                        crate::ammo::AmmoStock::from_stack(&slot.stack).flatten()
+                    })),
+                );
                 let (ammo, powder) = if passenger(api, actor, 1).is_some() {
                     (Ammo::Ball, false)
                 } else {
                     (
-                        find_ammo(&slots, selected, crate::ammo::preference(player))
-                            .map_or(Ammo::Ball, |(ammo, _)| ammo),
+                        preferred,
                         api.mobs.game_mode(player) != Some(1) && find_powder(&slots).is_some(),
                     )
                 };

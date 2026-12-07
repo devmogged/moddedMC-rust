@@ -198,6 +198,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   archive with actor removal. Creative crouch discard suppresses drops unless
   the hit was lethal, as in the release. The driver uses native floor-search
   dismounts, and automatic barrel loading respects native push/team exclusions.
+  The carriage applies its released 0.04 gravity each tick and attempts a
+  collision-checked one-block step when grounded. Barrel entry uses the
+  native pushable predicate, including eligible nonliving entities, and
+  excludes minecarts. The mounted ammo picker uses live hold and player
+  counts, shows only available rounds (or a red zero), and leases the display
+  to the current driver or gunner. An empty picker does not capture scrolling.
   Shells dispatch native block impacts and projectile-land game events. The
   Ground cannon operators can take the empty barrel seat with the released F
   action, and a double aim press starts the 6-degree-per-tick return toward
@@ -1609,4 +1615,4 @@ require a host-level durable removal record.
 
 ### Hold and cannon display
 
-Cargo holds and the ground cannon advertise managed layouts with the corresponding release texture loaded from an authorized local Small Ships JAR. The cannon retains its existing single writable ammunition slot; the other eight are display-only. Missing artwork falls back to the generic managed screen. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons. Check the line from both roles, dismount while it is visible, and verify that ordinary cargo transfers still round-trip. The original ammunition picker, additional cannon inventory mechanics, ship sidebar and heraldry rendering still have open parity work.
+Cargo holds and the ground cannon advertise managed layouts with the corresponding release texture loaded from an authorized local Small Ships JAR. The cannon retains its existing single writable slot; the other eight are display-only. Missing artwork falls back to the generic managed screen. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons and a crosshair-side picker with the actual available round counts. The picker uses the same registered item models as the pack, skips unavailable types, and releases the wheel when empty. Ground cannon destruction journals the exact saved slot with the actor's removal. Check both roles, dismount while the HUD is visible, and verify that ordinary cargo transfers still round-trip. Ship sidebar and heraldry rendering still need presentation work; the new carriage motion, drop archive and picker need integrated runtime checks.
