@@ -775,6 +775,11 @@ contains a deduplicated `shapes` array of outline/collision box pairs and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `hidden_carriers` object maps logical wall states to their wire
+carrier IDs. Native wall overlays replace terrain quads only at matching
+logical positions; vanilla walls, collision and waterlogging are unchanged.
+The companion invalidates the affected terrain section when that mapping
+changes, including a native-to-vanilla replacement on the same wire state.
 
 Play channel `moddedmc:logical_shapes` uses big-endian version 1:
 u8 version, u8 mode (0 section replacement, 1 section delta), i32 section

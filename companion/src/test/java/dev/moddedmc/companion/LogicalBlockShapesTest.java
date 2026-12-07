@@ -2,10 +2,34 @@ package dev.moddedmc.companion;
 
 import java.nio.ByteBuffer;
 import java.util.Map;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LogicalBlockShapesTest {
+    @Test
+    void hiddenWallMembershipInvalidatesTerrainOnSameCarrierReplacement() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        var dry = Blocks.COBBLESTONE_WALL.defaultBlockState();
+        var wet = dry.setValue(BlockStateProperties.WATERLOGGED, true);
+        var hidden = Map.of(42, dry, 43, dry, 44, wet);
+        assertTrue(LogicalBlockShapes.hiddenChanged(null, Map.of(7, 42), hidden));
+        assertTrue(LogicalBlockShapes.hiddenChanged(Map.of(7, 42), null, hidden));
+        assertTrue(LogicalBlockShapes.hiddenChanged(Map.of(7, 42), Map.of(7, 44), hidden));
+        assertTrue(LogicalBlockShapes.hiddenChanged(Map.of(7, 42), Map.of(8, 42), hidden));
+        assertFalse(LogicalBlockShapes.hiddenChanged(Map.of(7, 42), Map.of(7, 43), hidden));
+        assertFalse(LogicalBlockShapes.hiddenChanged(Map.of(7, 101), Map.of(7, 102), hidden));
+        assertTrue(LogicalBlockShapes.hiddenDeltaChanged(Map.of(7, 42), Map.of(7, 0), hidden));
+        assertTrue(LogicalBlockShapes.hiddenDeltaChanged(null, Map.of(7, 42), hidden));
+        assertTrue(LogicalBlockShapes.hiddenDeltaChanged(Map.of(7, 42), Map.of(7, 44), hidden));
+        assertFalse(LogicalBlockShapes.hiddenDeltaChanged(Map.of(7, 42), Map.of(8, 101), hidden));
+        assertFalse(LogicalBlockShapes.hiddenDeltaChanged(Map.of(7, 42), Map.of(7, 43), hidden));
+    }
+
     private static byte[] packet(int mode, int... entries) {
         var bytes = ByteBuffer.allocate(16 + entries.length / 2 * 6);
         bytes.put((byte) 1).put((byte) mode).putInt(-1).putInt(-4).putInt(2)

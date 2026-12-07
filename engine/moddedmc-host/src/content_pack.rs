@@ -1053,7 +1053,9 @@ fn build_pack(
                     state.id.as_u32(),
                     OverlayModel {
                         id: id.clone(),
-                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        // Java's item-display renderer turns the baked item 180°
+                        // around Y. Wall parts are already in block coordinates.
+                        orientation: [0.0, 1.0, 0.0, 0.0],
                         bounded: true,
                         rescaled: false,
                         static_display: false,
@@ -1571,6 +1573,25 @@ struct CarrierShapeCatalog {
 }
 
 impl CarrierShapeCatalog {
+    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry) {
+        let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+            shape
+                .iter()
+                .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                .collect::<ShapeBoxes>()
+        };
+        let collision = boxes(&entry.shape);
+        let explicit = entry
+            .outline_shape
+            .as_ref()
+            .map(|outline| ExplicitCarrierShape {
+                collision: collision.clone(),
+                outline: boxes(outline),
+            });
+        self.record_explicit(entry.carrier.as_u16(), explicit);
+        self.record(entry.carrier.as_u16(), collision);
+    }
+
     fn record_explicit(&mut self, carrier: u16, shape: Option<ExplicitCarrierShape>) {
         match self.explicit.entry(carrier) {
             Entry::Vacant(entry) => {
@@ -3755,6 +3776,7 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let mut hidden_carriers = BTreeMap::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -3767,6 +3789,9 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
+                if assets.wall.is_some() {
+                    hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
+                }
                 let full_cube = pool.contains(&entry.carrier);
                 let door = crate::content_doors::CARRIERS
                     .iter()
@@ -3779,23 +3804,7 @@ impl Pack {
                     continue;
                 }
                 if full_cube {
-                    let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
-                        shape
-                            .iter()
-                            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                            .collect::<ShapeBoxes>()
-                    };
-                    let collision = boxes(&entry.shape);
-                    let explicit =
-                        entry
-                            .outline_shape
-                            .as_ref()
-                            .map(|outline| ExplicitCarrierShape {
-                                collision: collision.clone(),
-                                outline: boxes(outline),
-                            });
-                    shapes.record_explicit(entry.carrier.as_u16(), explicit);
-                    shapes.record(entry.carrier.as_u16(), collision);
+                    shapes.record_full_cube(entry);
                 }
                 if !shape_key.read(state) {
                     continue;
@@ -3824,10 +3833,14 @@ impl Pack {
             .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
             .collect();
         let shapes = shapes.finish();
-        if !logical_states.is_empty() {
+        if !logical_states.is_empty() || !hidden_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/logical_block_shapes.json",
-                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+                &serde_json::json!({
+                    "shapes": logical_shapes,
+                    "states": logical_states,
+                    "hidden_carriers": hidden_carriers,
+                }),
             )?;
         }
         if !shapes.is_empty() {
