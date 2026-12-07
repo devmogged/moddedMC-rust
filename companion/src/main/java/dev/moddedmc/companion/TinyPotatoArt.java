@@ -1,0 +1,71 @@
+package dev.moddedmc.companion;
+
+import java.util.Locale;
+import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.item.MissingItemModel;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+
+/** Local model selection for Quark's optional Tiny Potato item. */
+public final class TinyPotatoArt {
+    private static final Identifier ITEM = Identifier.parse("quark:tiny_potato");
+    private static final String PART = "moddedmc/parts/tiny_potato/";
+    private static final String[] ENCHANTMENTS = {"enchanted", "glowy", "shiny", "gay"};
+    private static final String[] COLORS = {"light blue", "light gray", "light grey", "white",
+            "orange", "magenta", "yellow", "lime", "pink", "gray", "grey", "cyan", "purple",
+            "blue", "brown", "green", "red", "black", "blank", "rainbow", "gay homosexual",
+            "lgbtq+", "lgbtq", "lgbt", "gay"};
+
+    record Name(String model, boolean enchanted) {}
+
+    private TinyPotatoArt() {}
+
+    private static boolean matches(String text, String prefix) {
+        return text.equals(prefix) || text.startsWith(prefix + " ");
+    }
+
+    static Name parse(String text) {
+        String name = text.replaceAll("§.", "").trim().toLowerCase(Locale.ROOT);
+        boolean enchanted = false;
+        for (String prefix : ENCHANTMENTS) {
+            if (!matches(name, prefix)) continue;
+            enchanted = true;
+            name = name.substring(prefix.length()).trim();
+            for (String color : COLORS) {
+                if (matches(name, color)) {
+                    name = name.substring(color.length()).trim();
+                    break;
+                }
+            }
+            break;
+        }
+        return new Name(name.replaceAll("[^a-z0-9/._-]", "_"), enchanted);
+    }
+
+    static Identifier model(Name name, boolean angry, Predicate<Identifier> available) {
+        if (!name.model().isEmpty() && !name.model().startsWith("fallback/")) {
+            var named = Identifier.fromNamespaceAndPath("quark", PART + name.model());
+            if (available.test(named)) return named;
+        }
+        var fallback = Identifier.fromNamespaceAndPath("quark", PART + (angry ? "fallback/angry" : "fallback/default"));
+        return available.test(fallback) ? fallback : null;
+    }
+
+    public static ItemStack renderStack(ItemStack stack) {
+        if (!Companion.negotiated() || !ITEM.equals(stack.get(DataComponents.ITEM_MODEL))) return stack;
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
+        boolean angry = custom != null && custom.copyTag().getBooleanOr("quark:is_angry", false);
+        var component = stack.get(DataComponents.CUSTOM_NAME);
+        if (component == null && !angry) return stack;
+        var name = parse(component == null ? "" : component.getString());
+        var models = Minecraft.getInstance().getModelManager();
+        var id = model(name, angry, candidate -> !(models.getItemModel(candidate) instanceof MissingItemModel));
+        if (id == null) return stack;
+        var copy = stack.copy();
+        copy.set(DataComponents.ITEM_MODEL, id);
+        if (name.enchanted()) copy.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return copy;
+    }
+}
