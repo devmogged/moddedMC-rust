@@ -1,0 +1,43 @@
+mods target/mods/legendary-monsters.mmc
+start
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1024 299 1024
+cmd fill 1020 299 1020 1030 299 1030 minecraft:stone
+cmd summon minecraft:cow 1024.5 300 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shield_attacker"]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 300 1024.5 0 0
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with legendary_monsters:frostbitten_shield
+await 5 Replaced a slot on tester with \[Frostbitten Shield\]
+bot look 0 0
+bot use-item off
+await 5 \[bot\] did: use-item off
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 4 minecraft:mob_attack by @e[tag=shield_attacker,limit=1]
+await-cmd 5 following entity data: "legendary_monsters:freeze" && data get entity @e[tag=shield_attacker,limit=1] active_effects[0].id
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
+bot release-item
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 following entity data: "legendary_monsters:frostbitten_shield" && data get entity tester Inventory[{Slot:-106b}].id
+cmd effect clear @e[tag=shield_attacker,limit=1] legendary_monsters:freeze
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with legendary_monsters:frostbitten_shield
+await 5 Replaced a slot on tester with \[Frostbitten Shield\]
+bot look 0 0
+bot use-item main
+await 5 \[bot\] did: use-item main
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd damage tester 4 minecraft:mob_attack by @e[tag=shield_attacker,limit=1]
+await-cmd 5 following entity data: "legendary_monsters:freeze" && data get entity @e[tag=shield_attacker,limit=1] active_effects[0].id
+bot release-item
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

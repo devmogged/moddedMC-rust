@@ -1,0 +1,21 @@
+seed 4267
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd summon minecraft:cow 0.5 150 3.5 {NoAI:1b,Tags:["shield_attacker"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:frostbitten_shield
+client hotbar_select {"slot":0}
+client-step 12 use {"phase":"hold","ticks":8}
+cmd damage TestClient 4 minecraft:mob_attack by @e[tag=shield_attacker,limit=1]
+probe data get entity @e[tag=shield_attacker,limit=1] active_effects[0].id
+expect following entity data: "legendary_monsters:freeze"
+client-step 3 use {"phase":"release"}
+client assert_sound {"id":"minecraft:item.shield.block","since_tick":0}
+stop

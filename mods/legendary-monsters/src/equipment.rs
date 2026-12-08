@@ -5,7 +5,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::{ContentEvent, World},
-    entities::Entity,
+    entities::{ENTITY_LIVING, Entity},
     equipment::Equipment,
     items::{Item, ItemDefaults},
 };
@@ -24,11 +24,48 @@ const BLASTPROOF_HELMET: &str = "legendary_monsters:blastproof_helmet";
 const SHULKER_HELMET: &str = "legendary_monsters:shulker_helmet";
 const MOSSY_CHESTPLATE: &str = "legendary_monsters:mossy_chestplate";
 const WITHERED_RIBCAGE: &str = "legendary_monsters:withered_ribcage";
+const FROSTBITTEN_SHIELD: &str = "legendary_monsters:frostbitten_shield";
+const SHULKER_SHIELD: &str = "legendary_monsters:shulker_shield";
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 
 pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
-    let _ = EQUIPMENT.set(moddedmc_api::equipment::require()?);
+    let equipment = moddedmc_api::equipment::require()?;
+    equipment.require_blocking_use_duration()?;
+    equipment.require_blocking_hurt()?;
+    let _ = EQUIPMENT.set(equipment);
     Ok(())
+}
+
+fn shield_hurt(
+    _: World<'_>,
+    item: &str,
+    defender: Entity<'_>,
+    attacker: Option<Entity<'_>>,
+    _: bool,
+    _: &str,
+    _: f32,
+) -> i32 {
+    let Some(attacker) = attacker.filter(|entity| {
+        entity
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+    }) else {
+        return 0;
+    };
+    match item {
+        FROSTBITTEN_SHIELD => {
+            attacker.add_effect(crate::frostbitten_golem::FREEZE, 60, 0, false, true);
+        }
+        SHULKER_SHIELD
+            if defender
+                .combat_random_float()
+                .is_some_and(|roll| f64::from(roll) < 0.6) =>
+        {
+            attacker.add_effect("minecraft:levitation", 40, 1, false, false);
+        }
+        _ => {}
+    }
+    0
 }
 
 fn protective_damage(item: &str, armor: [&str; 4], damage_type: &str, amount: f32) -> f32 {
@@ -931,6 +968,13 @@ pub fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     register_encounter_equipment(defaults, registry)?;
+    let equipment = EQUIPMENT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    for shield in [FROSTBITTEN_SHIELD, SHULKER_SHIELD] {
+        equipment.blocking_use_duration(registry, shield, 72_000)?;
+        equipment.on_blocking_hurt(registry, shield, shield_hurt)?;
+    }
     let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
     let somber_config = WeaponMultipliers::load("somber_key.txt")?;
     let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;
