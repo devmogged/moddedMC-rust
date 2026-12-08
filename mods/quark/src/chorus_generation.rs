@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    worldgen_features::{self, Feature, Features, Placement, Region, Source, Step},
+    worldgen_features::{self, Feature, Features, MAX_RADIUS, Placement, Region, Source, Step},
 };
 
 use crate::{CONTENT, module_enabled};
@@ -12,13 +12,14 @@ const HIGHLANDS: &str = "minecraft:end_highlands";
 const MIDLANDS: &str = "minecraft:end_midlands";
 const SEED_XOR: i64 = 2093;
 const INNER_END_RADIUS: i64 = 1050;
-const SOURCE_CHUNK_RADIUS: i32 = 1; // ceil(4.1-489's default radius of seven blocks / 16).
+const CHUNK_WIDTH: u16 = 16;
 const SEARCH_TOP: i32 = 100;
 const SEARCH_BOTTOM: i32 = 40;
 const DITHER_START_SQUARED: f64 = 36.0;
 
 struct Config {
     rarity: i32,
+    radius: u16,
     chunk_attempts: u32,
     highlands_chance: f64,
     midlands_chance: f64,
@@ -36,11 +37,20 @@ impl Config {
                 .and_then(serde_json::Value::as_f64)
                 .unwrap_or(default)
         };
+        let radius = field("radius")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(7);
+        if radius > i64::from(MAX_RADIUS) {
+            moddedmc_api::error(&format!(
+                "quark: chorus vegetation radius {radius} exceeds {MAX_RADIUS}; using {MAX_RADIUS}"
+            ));
+        }
         Self {
             rarity: field("rarity")
                 .and_then(serde_json::Value::as_i64)
                 .and_then(|rarity| i32::try_from(rarity).ok())
                 .unwrap_or(150),
+            radius: radius.clamp(0, i64::from(MAX_RADIUS)) as u16,
             chunk_attempts: field("chunkAttempts")
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|attempts| u32::try_from(attempts).ok())
@@ -69,18 +79,19 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     if module_enabled("chorus-vegetation.json") {
+        let config = Config::load();
+        if config.radius == 0 || config.rarity <= 0 {
+            return Ok(());
+        }
         let features = worldgen_features::require()?;
-        features.require_terrain()?;
-        let _ = HOST.set(Host {
-            features,
-            config: Config::load(),
-        });
+        features.require_generator_biomes()?;
+        let _ = HOST.set(Host { features, config });
     }
     Ok(())
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let Some(host) = HOST.get().filter(|host| host.config.rarity > 0) else {
+    let Some(host) = HOST.get() else {
         return Ok(());
     };
     host.features.register(
@@ -91,7 +102,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             biomes: &[],
             tag: 0,
             order: 0,
-            radius: 8,
+            radius: host.config.radius.next_multiple_of(CHUNK_WIDTH),
             step: Step::VegetalDecoration,
             column_biome: false,
             below_base_surface: false,
@@ -140,8 +151,9 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
             ^ SEED_XOR
     };
     let mut random = JavaRandom::new(chunk_seed(src.chunk_x, src.chunk_z));
-    for x in src.chunk_x - SOURCE_CHUNK_RADIUS..=src.chunk_x + SOURCE_CHUNK_RADIUS {
-        for z in src.chunk_z - SOURCE_CHUNK_RADIUS..=src.chunk_z + SOURCE_CHUNK_RADIUS {
+    let chunk_radius = i32::from(host.config.radius.div_ceil(CHUNK_WIDTH));
+    for x in src.chunk_x - chunk_radius..=src.chunk_x + chunk_radius {
+        for z in src.chunk_z - chunk_radius..=src.chunk_z + chunk_radius {
             let corner = Pos {
                 x: x * 16,
                 y: src.top_y - 1,
@@ -149,7 +161,7 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
             };
             if i64::from(corner.x).pow(2) + i64::from(corner.z).pow(2) < INNER_END_RADIUS.pow(2)
                 || JavaRandom::new(chunk_seed(x, z)).next_int(host.config.rarity) != 0
-                || region.biome_at(corner).as_deref() != Some(HIGHLANDS)
+                || region.noise_biome_at(corner).as_deref() != Some(HIGHLANDS)
             {
                 continue;
             }
@@ -159,7 +171,7 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
                     y: src.top_y - 1,
                     z: src.chunk_z * 16 + random.next_int(16),
                 };
-                let Some(biome) = region.biome_at(place) else {
+                let Some(biome) = region.noise_biome_at(place) else {
                     continue;
                 };
                 let mut chance = host.config.chance(&biome);
