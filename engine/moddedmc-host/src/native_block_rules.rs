@@ -14,7 +14,7 @@ use crate::{lock, native::staging, valid_resource_id};
 
 #[derive(Default)]
 pub struct Registration {
-    support: [BTreeMap<String, bool>; 2],
+    support: [BTreeMap<String, bool>; 3],
     sponge: Option<SpongeAbsorptionLimits>,
 }
 
@@ -74,7 +74,7 @@ fn support(check: EnvironmentalSupport, block: &'static Block) -> Option<bool> {
     let index = match check {
         EnvironmentalSupport::ConcreteHardening => 0,
         EnvironmentalSupport::FloorCoralMoisture => 1,
-        EnvironmentalSupport::FloorCoralSurvival => return None,
+        EnvironmentalSupport::FloorCoralSurvival => 2,
     };
     lock(&RULES).support[index].get(block.name).copied()
 }
