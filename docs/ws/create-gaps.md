@@ -415,7 +415,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   a stale click transfers nothing and the replacement 17-emerald package
   can be withdrawn exactly once after restart. The baseline also rejected
   the stale transfer; this adds explicit port-side validation rather than
-  claiming a demonstrated duplication exploit. Total
+  claiming a demonstrated duplication exploit. The populated-inventory
+  real-client regression for #1455 passed 90/90 on Create candidate
+  `bffbc0f754`, archive SHA-256
+  `2B5F21AF3EDDFF82A04AC9DF8CF5E4F454B2A9ED5E70D9B1D38CEFF1AA467EFC`,
+  server from the chain-rider candidate `45b58cd70e`, SHA-256
+  `D3D172F07430FB1FE6808051390D6EABCD240F173B1EDD4C3735A97906440C0D`.
+  With player persistence enabled, ordinary cursor pickup and return preserve
+  the exact Depot address and 17 diamonds; stone remains in the player inventory
+  and cannot be deposited. After restart exactly one package and three stone
+  are recovered. Both captures inspected: the returned package and stone in
+  the generic Postbox screen, then both items in the hotbar. Report:
+  `cache/pb70/f6ea883618c02498e818f418c07492ff/run-000001a253e91f35-84eaab7daf474362981959aeab6e5fd1/report.json`.
+  The staged archive hash matched; the fallback GUI and multiple-viewer
+  graphical checks remain open. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed
