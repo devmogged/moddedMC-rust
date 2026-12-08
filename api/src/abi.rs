@@ -8930,6 +8930,7 @@ pub struct PlayerDeathContextWithCause {
 pub type PlayerDeathCauseCallback =
     unsafe extern "C" fn(context: *const PlayerDeathContextWithCause);
 
+/// Size-checked extension of player death callbacks with fatal attribution.
 #[repr(C)]
 pub struct PlayerDeathV1Context {
     pub base: PlayerDeathV1,

@@ -41,7 +41,7 @@ unsafe extern "C" fn on_drops_with_context(
     unsafe { stage(reg, Callback::Context(callback)) }
 }
 
-unsafe fn stage(reg: Reg, callback: Callback) -> i32 {
+const unsafe fn stage(reg: Reg, callback: Callback) -> i32 {
     // SAFETY: the handle belongs to the mod's live registration.
     let stage = unsafe { native::staging(reg) };
     if stage.player_death.is_some() {
