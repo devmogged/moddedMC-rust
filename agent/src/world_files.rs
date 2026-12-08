@@ -661,9 +661,14 @@ mod tests {
         fs::write(source.join("backups/old"), b"backup").unwrap();
         fs::write(source.join("mods/test.mmc"), b"mod").unwrap();
         fs::write(source.join("icon.png"), b"icon").unwrap();
-        pumpkin_config::defaults(&source, Some(25565), Some("original seed"))
-            .await
-            .unwrap();
+        pumpkin_config::defaults(
+            &source,
+            Some(25565),
+            Some("original seed"),
+            &Default::default(),
+        )
+        .await
+        .unwrap();
         let app = test_app(&root.0);
         let body = || Duplicate {
             name: "world-files-copy".into(),

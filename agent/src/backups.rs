@@ -51,6 +51,10 @@ static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 static PUBLISH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Servers with a backup, restore, or other exclusive operation in progress.
 static BUSY: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
+// A failed backup may mean the disk is full; still report the result if the
+// schedules file cannot be updated.
+static LAST_RESULTS: std::sync::Mutex<BTreeMap<String, ScheduleRecord>> =
+    std::sync::Mutex::new(BTreeMap::new());
 
 pub struct Busy(String);
 
@@ -149,17 +153,86 @@ impl Snapshot {
 }
 
 /// When a server is backed up on its own, and how many of those backups stay.
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 pub struct Schedule {
     every_minutes: u32,
     keep: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct ScheduleRecord {
+    #[serde(flatten)]
+    schedule: Schedule,
+    #[serde(default)]
+    last_run: Option<String>,
+    #[serde(default)]
+    last_error: Option<String>,
+}
+
+impl ScheduleRecord {
+    fn new(schedule: Schedule) -> Self {
+        Self {
+            schedule,
+            last_run: None,
+            last_error: None,
+        }
+    }
+
+    fn record(&mut self, timestamp: u64, error: Option<String>) {
+        self.last_run = Some(rfc3339(timestamp));
+        self.last_error = error;
+    }
+}
+
+// Convert Unix seconds to UTC without a new dependency. Gregorian leap days are
+// counted before converting the day of the year to its month and day.
+fn rfc3339(timestamp: u64) -> String {
+    let mut days = timestamp / 86400;
+    let seconds = timestamp % 86400;
+    let mut year = 1970;
+    let leap = |year: u64| {
+        year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+    };
+    while days >= 365 + u64::from(leap(year)) {
+        days -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let months = [
+        31,
+        28 + u64::from(leap(year)),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    let mut month = 1;
+    for length in months {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    format!(
+        "{year:04}-{month:02}-{:02}T{:02}:{:02}:{:02}Z",
+        days + 1,
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
 }
 
 fn schedules_path() -> PathBuf {
     root().join("schedules.json")
 }
 
-fn read_schedules() -> BTreeMap<String, Schedule> {
+fn read_schedules() -> BTreeMap<String, ScheduleRecord> {
     std::fs::read(schedules_path())
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -668,6 +741,10 @@ pub async fn purge_server(name: &str) -> Result<(), (StatusCode, String)> {
         if schedules.len() != before {
             write_schedules(&schedules)?;
         }
+        LAST_RESULTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&key);
         match std::fs::remove_dir_all(snapshots_dir(&name)) {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
@@ -683,7 +760,7 @@ pub async fn purge_server(name: &str) -> Result<(), (StatusCode, String)> {
     .map_err(internal_error)
 }
 
-fn write_schedules(schedules: &BTreeMap<String, Schedule>) -> std::io::Result<()> {
+fn write_schedules(schedules: &BTreeMap<String, ScheduleRecord>) -> std::io::Result<()> {
     std::fs::create_dir_all(root())?;
     let json = serde_json::to_vec_pretty(schedules).map_err(std::io::Error::other)?;
     let partial = root().join(".schedules.partial");
@@ -746,7 +823,18 @@ pub async fn get_schedule(State(app): State<Arc<App>>, UrlPath(name): UrlPath<St
     let schedule = schedules
         .iter()
         .find(|(server, _)| server_key(server) == key)
-        .map(|(_, schedule)| *schedule);
+        .map(|(_, schedule)| {
+            let mut schedule = schedule.clone();
+            if let Some(last) = LAST_RESULTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&key)
+            {
+                schedule.last_run = last.last_run.clone();
+                schedule.last_error = last.last_error.clone();
+            }
+            schedule
+        });
     Json(schedule).into_response()
 }
 
@@ -780,17 +868,56 @@ pub async fn put_schedule(
         let mut schedules = read_schedules();
         // Case aliases of one server folder on Windows collapse into this entry.
         let key = server_key(&name);
+        let previous = schedules
+            .iter()
+            .find(|(server, _)| server_key(server) == key)
+            .map(|(_, record)| record.clone());
         schedules.retain(|server, _| server_key(server) != key);
         if let Some(s) = schedule {
-            schedules.insert(name, s);
+            let mut record = previous.unwrap_or_else(|| ScheduleRecord::new(s));
+            record.schedule = s;
+            schedules.insert(name, record);
         }
-        write_schedules(&schedules)
+        write_schedules(&schedules)?;
+        if schedule.is_none() {
+            LAST_RESULTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&key);
+        }
+        Ok::<_, std::io::Error>(())
     })
     .await;
     match written {
         Ok(Ok(())) => Json(schedule).into_response(),
         Ok(Err(err)) => internal(err),
         Err(err) => internal(err),
+    }
+}
+
+async fn record_schedule_result(name: &str, schedule: Schedule, error: Option<String>) {
+    let _store = STORE.write().await;
+    let key = server_key(name);
+    let result = tokio::task::spawn_blocking(move || {
+        let mut schedules = read_schedules();
+        if let Some((_, record)) = schedules
+            .iter_mut()
+            .find(|(server, record)| server_key(server) == key && record.schedule == schedule)
+        {
+            record.record(now(), error);
+            LAST_RESULTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(key, record.clone());
+            write_schedules(&schedules)?;
+        }
+        Ok::<_, std::io::Error>(())
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => warn!("{name}: could not record scheduled backup result: {err}"),
+        Err(err) => warn!("{name}: could not record scheduled backup result: {err}"),
     }
 }
 
@@ -804,7 +931,8 @@ pub async fn run_schedules(app: Arc<App>) {
             .await
             .unwrap_or_default();
         let mut seen = HashSet::new();
-        for (name, schedule) in schedules {
+        for (name, record) in schedules {
+            let schedule = record.schedule;
             // A case alias written before schedules were normalized is the same folder.
             if !seen.insert(server_key(&name)) || !app.servers.is_running(&name).await {
                 continue;
@@ -833,6 +961,7 @@ pub async fn run_schedules(app: Arc<App>) {
                 Ok(snapshot) => snapshot,
                 Err((_, message)) => {
                     warn!("{name}: scheduled backup failed: {message}");
+                    record_schedule_result(&name, schedule, Some(message)).await;
                     continue;
                 }
             };
@@ -842,11 +971,23 @@ pub async fn run_schedules(app: Arc<App>) {
                 .skip(keep)
                 .collect();
             if old.is_empty() {
+                record_schedule_result(&name, schedule, None).await;
                 continue;
             }
             match remove(name.clone(), old).await {
-                Ok(freed) => info!("{name}: retention freed {freed} bytes"),
-                Err(err) => warn!("{name}: retention: {err}"),
+                Ok(freed) => {
+                    info!("{name}: retention freed {freed} bytes");
+                    record_schedule_result(&name, schedule, None).await;
+                }
+                Err(err) => {
+                    warn!("{name}: retention: {err}");
+                    record_schedule_result(
+                        &name,
+                        schedule,
+                        Some(format!("Retention failed: {err}")),
+                    )
+                    .await;
+                }
             }
         }
     }
@@ -855,6 +996,24 @@ pub async fn run_schedules(app: Arc<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schedule_result_is_backward_compatible_and_clears_errors() {
+        let mut record: ScheduleRecord =
+            serde_json::from_str(r#"{"every_minutes":60,"keep":7}"#).unwrap();
+        assert_eq!(
+            serde_json::to_value(&record).unwrap(),
+            serde_json::json!({
+                "every_minutes":60, "keep":7, "last_run":null, "last_error":null
+            })
+        );
+        record.record(951_827_696, Some("disk full".into()));
+        assert_eq!(record.last_run.as_deref(), Some("2000-02-29T12:34:56Z"));
+        assert_eq!(record.last_error.as_deref(), Some("disk full"));
+        record.record(951_827_697, None);
+        assert_eq!(record.last_run.as_deref(), Some("2000-02-29T12:34:57Z"));
+        assert!(record.last_error.is_none());
+    }
 
     fn test_dir() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

@@ -15,6 +15,7 @@ mod pumpkin_config;
 mod restart_policy;
 mod servers;
 mod settings;
+mod support;
 mod world_files;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -79,6 +80,8 @@ async fn main() {
         .route("/v1/servers/{name}/console", get(servers::console))
         .route("/v1/servers/{name}/players", get(players::get))
         .route("/v1/servers/{name}/players/{action}", post(players::post))
+        .route("/v1/servers/{name}/support.zip", get(support::zip))
+        .route("/v1/servers/{name}/support.txt", get(support::text))
         .route("/v1/servers/{name}/deploy", post(servers::deploy))
         .route("/v1/servers/{name}/mods", get(mods::list))
         .route(
