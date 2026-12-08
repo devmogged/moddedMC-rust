@@ -1927,3 +1927,8 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Full-pack terrain carrier checks
 
 - **[review]** Run `tests/client/alexscaves-limestone-overlay.txt` with the 32 compatible BUJA archives and local Create and Alex's Caves release JARs. Compare the north-facing chiseled limestone texture and lighting with the same block in the original release. The official 26.3 companion client matched one visible fallback display, zero after removal, and one after replacement. The full construction palette screenshot showed the textured cube beside amber and underweed. The pack-wide diagnostics step still reports missing model references.
+
+## Native mob daylight and ordinary fire
+
+- **[review]** In a Java 26.3 client with the private 3.33 port, place a Koboleton beside an ordinary skeleton under open noon sky. Expect the vanilla skeleton to ignite while the Koboleton remains unlit. Put ordinary fire at the Koboleton's feet and expect its flame overlay to appear. Capture both states from the same camera angle.
+- The isolated client scenario passed 27 checks. Inspected frames show the original Koboleton rig without flames at noon and its flame overlay after fire contact.

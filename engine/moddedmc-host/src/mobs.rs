@@ -12,7 +12,7 @@ use std::{
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
 use pumpkin_core::{
-    entity::mob::{EmbeddedMobProfile, spawn::EntitySpawnReason},
+    entity::mob::{EmbeddedMobExperience, EmbeddedMobProfile, spawn::EntitySpawnReason},
     entity::{
         EntityBase,
         ai::{
@@ -2332,31 +2332,35 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Control = abi::MobLifecycleV1Control {
-    base: abi::MobLifecycleV1MonsterCategory {
-        base: abi::MobLifecycleV1Classification {
-            base: abi::MobLifecycleV1Physics {
-                base: abi::MobLifecycleV1 {
-                    size: size_of::<abi::MobLifecycleV1Control>(),
-                    configure: configure_lifecycle,
-                    age: native_age,
-                    name: native_name,
-                    attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Policies = abi::MobLifecycleV1Policies {
+    base: abi::MobLifecycleV1Control {
+        base: abi::MobLifecycleV1MonsterCategory {
+            base: abi::MobLifecycleV1Classification {
+                base: abi::MobLifecycleV1Physics {
+                    base: abi::MobLifecycleV1 {
+                        size: size_of::<abi::MobLifecycleV1Policies>(),
+                        configure: configure_lifecycle,
+                        age: native_age,
+                        name: native_name,
+                        attribute_base: native_attribute_base,
+                    },
+                    configure_physics,
+                    set_pose: set_mob_pose,
+                    set_no_physics: set_mob_no_physics,
+                    move_relative: move_mob_relative,
+                    block_slipperiness,
+                    travel_state: mob_travel_state,
                 },
-                configure_physics,
-                set_pose: set_mob_pose,
-                set_no_physics: set_mob_no_physics,
-                move_relative: move_mob_relative,
-                block_slipperiness,
-                travel_state: mob_travel_state,
+                no_ai: native_no_ai,
+                monster_class: native_monster_class,
             },
-            no_ai: native_no_ai,
-            monster_class: native_monster_class,
+            monster_category: native_monster_category,
         },
-        monster_category: native_monster_category,
+        configure_move_control,
+        set_experience_reward,
     },
-    configure_move_control,
-    set_experience_reward,
+    set_daylight_burning,
+    set_base_experience_reward,
 };
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
@@ -2374,7 +2378,8 @@ struct Lifecycle {
     travel: Option<abi::MobTravelFn>,
     physics: Option<abi::MobTravelOverrideFn>,
     move_control: Option<abi::MobMoveControlFn>,
-    experience_reward: Option<u32>,
+    experience_reward: Option<EmbeddedMobExperience>,
+    daylight_burning: Option<bool>,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2522,6 +2527,20 @@ unsafe extern "C" fn configure_move_control(
 unsafe extern "C" fn set_experience_reward(reg: Reg, kind: Str, reward: u32) -> i32 {
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    configure_experience(staging, kind, EmbeddedMobExperience::Fixed(reward))
+}
+
+unsafe extern "C" fn set_base_experience_reward(reg: Reg, kind: Str, reward: u32) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    configure_experience(staging, kind, EmbeddedMobExperience::Base(reward))
+}
+
+fn configure_experience(
+    staging: &mut crate::Staging<'_>,
+    kind: &str,
+    reward: EmbeddedMobExperience,
+) -> i32 {
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
@@ -2533,6 +2552,23 @@ unsafe extern "C" fn set_experience_reward(reg: Reg, kind: Str, reward: u32) -> 
         return code::DUPLICATE_ID;
     }
     *slot = Some(reward);
+    code::OK
+}
+
+unsafe extern "C" fn set_daylight_burning(reg: Reg, kind: Str, enabled: bool) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let slot = &mut mob
+        .lifecycle
+        .get_or_insert_with(Lifecycle::default)
+        .daylight_burning;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(enabled);
     code::OK
 }
 
@@ -2580,6 +2616,14 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
         (config.travel.is_some(), native_flags::TRAVEL),
         (config.physics.is_some(), native_flags::REPLACE_TRAVEL),
         (config.move_control.is_some(), native_flags::MOVE_CONTROL),
+        (
+            config.daylight_burning == Some(true),
+            native_flags::BURN_IN_DAYLIGHT,
+        ),
+        (
+            config.daylight_burning == Some(false),
+            native_flags::NO_DAYLIGHT_BURN,
+        ),
     ] {
         if enabled {
             flags |= native;

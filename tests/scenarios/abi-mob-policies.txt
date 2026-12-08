@@ -1,0 +1,89 @@
+# Build tests/fixtures/abi-mob-policies in the pack profile.
+mods target/fixtures/abi_mob_policies.dll
+start
+await 15 abi_mob_policies ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear 100000
+cmd time set noon
+cmd forceload add 2992 2992 3023 3023
+await-cmd 20 ^Test passed && execute if loaded 3000 175 3000
+cmd fill 2998 174 2998 3014 174 3009 minecraft:stone
+await 15 Successfully filled
+cmd summon minecraft:skeleton 3000.5 175 3000.5 {Tags:["sun_safe"],CustomName:"SunSafeProbe",NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}
+cmd summon minecraft:husk 3003.5 175 3000.5 {Tags:["sun_burns"],CustomName:"SunBurnsProbe",NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"abi_mob_policies:sun_burns"}}}
+cmd summon minecraft:skeleton 3006.5 175 3000.5 {Tags:["sun_vanilla"],CustomName:"VanillaSunProbe",NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 VanillaSunProbe has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=sun_vanilla,limit=1] Fire
+await-cmd 20 SunBurnsProbe has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=sun_burns,limit=1] Fire
+await-cmd 5 SunSafeProbe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=sun_safe,limit=1] Fire
+await-cmd 5 SunSafeProbe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=sun_safe,limit=1] Health
+stop
+start
+await 15 abi_mob_policies ready
+await-cmd 20 ^Test passed && execute if loaded 3000 175 3000
+wait 4
+await-cmd 5 SunSafeProbe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=sun_safe,limit=1] Fire
+await-cmd 5 SunSafeProbe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=sun_safe,limit=1] Health
+cmd setblock 3000 174 3000 minecraft:netherrack
+cmd setblock 3000 175 3000 minecraft:fire
+await-cmd 8 SunSafeProbe has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=sun_safe,limit=1] Fire
+await-cmd 8 SunSafeProbe has the following entity data: (1[0-9]|[1-9])(\.0)?f$ && data get entity @e[tag=sun_safe,limit=1] Health
+cmd time set midnight
+botstart tester
+await 20 \[bot\] joined
+cmd gamemode survival tester
+cmd tp tester 3010.5 175 3003.5
+await 15 \[bot\] teleported to .*3010\.5
+
+# No equipment yields precisely the base reward.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd summon minecraft:skeleton 3010.5 175 3003.5 {Tags:["xp_empty"],CustomName:"EmptyRewardProbe",NoAI:1b,equipment:{},data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}
+cmd item replace entity @e[tag=xp_empty,limit=1] weapon.mainhand with minecraft:air
+await-cmd 5 ^Found no elements matching equipment$ && data get entity @e[tag=xp_empty,limit=1] equipment
+cmd damage @e[tag=xp_empty,limit=1] 50 minecraft:player_attack by tester
+await 8 Applied 50 damage to EmptyRewardProbe
+await-cmd 15 tester has 2 experience levels && experience query tester levels
+await-cmd 15 tester has 4 experience points && experience query tester points
+
+# One eligible slot earns 1-3 more. The guaranteed offhand earns zero.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd summon minecraft:skeleton 3010.5 175 3003.5 {Tags:["xp_eligible"],CustomName:"EquippedRewardProbe",NoAI:1b,equipment:{mainhand:{id:"minecraft:bow",count:1},offhand:{id:"minecraft:arrow",count:1}},drop_chances:{mainhand:0.5f,offhand:2.0f},data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}
+cmd damage @e[tag=xp_eligible,limit=1] 50 minecraft:player_attack by tester
+await 8 Applied 50 damage to EquippedRewardProbe
+await-cmd 15 tester has 2 experience levels && experience query tester levels
+await-cmd 15 tester has [5-7] experience points && experience query tester points
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,distance=..6,x=3010,y=175,z=3003]
+await-cmd 5 tester has [5-7] experience points && experience query tester points
+
+# Guaranteed equipment alone does not increase the reward.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd summon minecraft:skeleton 3010.5 175 3003.5 {Tags:["xp_guaranteed"],CustomName:"GuaranteedRewardProbe",NoAI:1b,equipment:{offhand:{id:"minecraft:arrow",count:1}},drop_chances:{offhand:2.0f},data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}
+await-cmd 5 GuaranteedRewardProbe has the following entity data: "minecraft:arrow"$ && data get entity @e[tag=xp_guaranteed,limit=1] equipment.offhand.id
+cmd item replace entity @e[tag=xp_guaranteed,limit=1] weapon.mainhand with minecraft:air
+await-cmd 5 ^Found no elements matching equipment\.mainhand$ && data get entity @e[tag=xp_guaranteed,limit=1] equipment.mainhand
+cmd damage @e[tag=xp_guaranteed,limit=1] 50 minecraft:player_attack by tester
+await 8 Applied 50 damage to GuaranteedRewardProbe
+await-cmd 15 tester has 2 experience levels && experience query tester levels
+await-cmd 15 tester has 4 experience points && experience query tester points
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,distance=..6,x=3010,y=175,z=3003]
+await-cmd 5 tester has 4 experience points && experience query tester points
+
+# The old fixed-total registration pays exactly the same amount with equipment.
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd summon minecraft:skeleton 3010.5 175 3003.5 {Tags:["xp_fixed"],CustomName:"FixedRewardProbe",NoAI:1b,equipment:{mainhand:{id:"minecraft:bow",count:1}},drop_chances:{mainhand:0.5f},data:{moddedmc:{mob:"abi_mob_policies:fixed_xp"}}}
+cmd damage @e[tag=xp_fixed,limit=1] 50 minecraft:player_attack by tester
+await 8 Applied 50 damage to FixedRewardProbe
+await-cmd 15 tester has 2 experience levels && experience query tester levels
+await-cmd 15 tester has 4 experience points && experience query tester points
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,distance=..6,x=3010,y=175,z=3003]
+await-cmd 5 tester has 4 experience points && experience query tester points
+reject (?i)panic|panicked|registration failed
+bot quit
+stop
