@@ -13,6 +13,7 @@ mod pregen;
 mod pumpkin_config;
 mod servers;
 mod settings;
+mod world_files;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -76,6 +77,13 @@ async fn main() {
             get(pregen::get).post(pregen::start),
         )
         .route("/v1/servers/{name}/pregen/{action}", post(pregen::control))
+        .route(
+            "/v1/servers/{name}/world.zip",
+            get(world_files::export)
+                .put(world_files::import)
+                .layer(DefaultBodyLimit::max(world_files::MAX_UPLOAD)),
+        )
+        .route("/v1/servers/{name}/duplicate", post(world_files::duplicate))
         .route(
             "/v1/servers/{name}/backups",
             get(backups::list).post(backups::create),
