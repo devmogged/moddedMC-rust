@@ -1,0 +1,77 @@
+# Actual client configures a Redstone Link and Linked Controller, gives the
+# conductor the remote job, copies its binding, and drives it after restart.
+seed 20261207
+area -8 146 -16 8 157 8
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -16 8 155 8 minecraft:air
+cmd fill -8 148 -16 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 3 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd summon minecraft:iron_golem 0.5 149 0.5 {PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,2224],data:{moddedmc:{mob:"railways:conductor"}}}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[-1.5,149,5.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[-1.5,149.1875,3.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,149,3]}
+client-step 8 use {"ticks":1}
+cmd data get block -2 149 3 FrequencyFirst.id
+expect block data: "minecraft:iron_ingot"
+cmd item replace entity TestClient hotbar.0 with create:linked_controller
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Forward"}
+client-step 8 wait_ticks {"ticks":5}
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.1 with create:redstone_link
+client hotbar_select {"slot":1}
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:redstone_link 0
+expect No items were found on player TestClient
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:linked_controller 0
+expect Found 1 matching item
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
+client screenshot {"name":"wireless-conductor-ready","hide_hud":true}
+cmd setblock -3 149 3 minecraft:redstone_block
+client-step 35 wait_ticks {"ticks":30}
+cmd execute if entity @e[type=minecraft:iron_golem,x=-2,y=148,z=-15,dx=4,dy=4,dz=12]
+expect Test passed
+cmd setblock -3 149 3 minecraft:air
+client-step 20 wait_ticks {"ticks":15}
+client look_at {"pos":[0.5,149.8,-5.5]}
+client screenshot {"name":"wireless-conductor-driven","hide_hud":true}
+cmd tp @e[type=minecraft:iron_golem,limit=1,sort=nearest] 0.5 149 0.5
+client-step 15 wait_ticks {"ticks":10}
+cmd execute if entity @e[type=minecraft:iron_golem,x=0.5,y=149,z=0.5,distance=..1]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":24}
+client hotbar_select {"slot":0}
+client look_at {"yaw":180,"pitch":-35}
+client-step 8 use {"ticks":1}
+client bind_key {"mapping":"create:controller_forward","key":"key.keyboard.k"}
+client-step 40 key_press {"mapping":"create:controller_forward","ticks":35}
+cmd execute if entity @e[type=minecraft:iron_golem,x=-2,y=148,z=-15,dx=4,dy=4,dz=12]
+expect Test passed
+client-step 20 wait_ticks {"ticks":15}
+client look_at {"pos":[0.5,149.8,-5.5]}
+client screenshot {"name":"wireless-conductor-reloaded","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1288,7 +1288,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
         assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
         assert_eq!(offset_of!(EntitiesV1, set_mob_collision_disabled), 968);
-        assert_eq!(size_of::<EntitiesV1>(), 976);
+        assert_eq!(offset_of!(EntitiesV1, reset_player_floating_ticks), 976);
+        assert_eq!(size_of::<EntitiesV1>(), 984);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3336,6 +3337,8 @@ pub struct EntitiesV1 {
     pub projectile_owner_uuid: unsafe extern "C" fn(EntityRef, *mut [u8; 16]) -> bool,
     /// Enable or disable native movement collision for any loaded non-player mob.
     pub set_mob_collision_disabled: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Reset a player's floating checks for server-controlled movement, without granting flight.
+    pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -8040,6 +8043,27 @@ pub struct MobPresentationV1 {
     /// Replace the complete transient model-part sample. An empty slice clears it.
     pub set_parts:
         unsafe extern "C" fn(WorldRef, EntityRef, *const MobPartTransform, usize) -> bool,
+    /// Publish one compact seeded scatter of repeated model parts. Null clears it.
+    pub set_scatter: unsafe extern "C" fn(WorldRef, EntityRef, *const MobPartScatter) -> bool,
+}
+
+/// A one-based inclusive instance range, sampled without per-instance network data.
+/// The row-major basis maps local scatter offsets to model pixels.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MobPartScatter {
+    pub part: Str,
+    pub first: u32,
+    pub last: u32,
+    pub previous_last: u32,
+    pub seed: u32,
+    pub ticks: u32,
+    pub progress: f32,
+    pub spread: f32,
+    pub bob: f32,
+    pub basis: [f32; 9],
+    pub origin: [f32; 3],
+    pub scale: [f32; 3],
 }
 
 /// A borrowed, named model-part transform in Citadel pixels and radians.
@@ -8247,7 +8271,8 @@ mod mobs_layout {
     fn mob_presentation_v1() {
         assert_eq!(offset_of!(MobPresentationV1, set), 8);
         assert_eq!(offset_of!(MobPresentationV1, set_parts), 16);
-        assert_eq!(size_of::<MobPresentationV1>(), 24);
+        assert_eq!(offset_of!(MobPresentationV1, set_scatter), 24);
+        assert_eq!(size_of::<MobPresentationV1>(), 32);
     }
 
     #[test]

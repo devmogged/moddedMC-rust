@@ -1,0 +1,42 @@
+# A colony above the original 55-head packet limit, including gel displacement and replay.
+seed 1518
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
+cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1518],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
+cmd data modify entity 00000000-0000-0000-0000-0000000005ee data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,116b,105b,99b,107b,115b,34b,58b,49b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,125b]
+cmd attribute 00000000-0000-0000-0000-0000000005ee minecraft:scale base set 3.2
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":100,"model_pass.base.scatter_rendered":45,"model_pass.base.scatter_declared":45,"model_pass.base.vertex_wave":false,"model_pass.eyes.part_count":100,"model_pass.eyes.scatter_rendered":45,"model_pass.eyes.scatter_declared":45,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.correct_type":true,"model_pass.eyes.vertex_wave":false,"model_pass.gel.parts":["gel"],"model_pass.gel.mode":"TRANSLUCENT","model_pass.gel.correct_type":true,"model_pass.gel.vertex_wave":true,"model_pass.spikes.part_count":8,"model_pass.spikes.mode":"TRANSLUCENT","model_pass.spikes.correct_type":true,"model_pass.spikes.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-100-heads-attack","hide_hud":true}
+client-step 20 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":100,"model_pass.base.scatter_rendered":45,"model_pass.base.scatter_declared":45,"model_pass.base.vertex_wave":false,"model_pass.eyes.part_count":100,"model_pass.eyes.scatter_rendered":45,"model_pass.eyes.scatter_declared":45,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.correct_type":true,"model_pass.eyes.vertex_wave":false,"model_pass.gel.parts":["gel"],"model_pass.gel.mode":"TRANSLUCENT","model_pass.gel.correct_type":true,"model_pass.gel.vertex_wave":true,"model_pass.spikes.part_count":0,"model_pass.spikes.mode":"TRANSLUCENT","model_pass.spikes.correct_type":true,"model_pass.spikes.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-100-heads-rest","hide_hud":true}
+client reload_resources {"timeout_ms":90000}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":100,"model_pass.base.scatter_rendered":45,"model_pass.base.scatter_declared":45,"model_pass.base.vertex_wave":false,"model_pass.eyes.part_count":100,"model_pass.eyes.scatter_rendered":45,"model_pass.eyes.scatter_declared":45,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.correct_type":true,"model_pass.eyes.vertex_wave":false,"model_pass.gel.parts":["gel"],"model_pass.gel.mode":"TRANSLUCENT","model_pass.gel.correct_type":true,"model_pass.gel.vertex_wave":true,"model_pass.spikes.part_count":0,"model_pass.spikes.mode":"TRANSLUCENT","model_pass.spikes.correct_type":true,"model_pass.spikes.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-100-heads-reload","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
+client-step 25 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":100,"model_pass.base.scatter_rendered":45,"model_pass.base.scatter_declared":45,"model_pass.base.vertex_wave":false,"model_pass.eyes.part_count":100,"model_pass.eyes.scatter_rendered":45,"model_pass.eyes.scatter_declared":45,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.correct_type":true,"model_pass.eyes.vertex_wave":false,"model_pass.gel.parts":["gel"],"model_pass.gel.mode":"TRANSLUCENT","model_pass.gel.correct_type":true,"model_pass.gel.vertex_wave":true,"model_pass.spikes.part_count":0,"model_pass.spikes.mode":"TRANSLUCENT","model_pass.spikes.correct_type":true,"model_pass.spikes.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-100-heads-restart","hide_hud":true}
+# Prove the configured boundary and its bounded overflow, then clear stale instances.
+cmd data modify entity 00000000-0000-0000-0000-0000000005ee data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,53b,54b,55b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,53b,54b,55b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":567,"model_pass.base.scatter_rendered":512,"model_pass.base.scatter_declared":512,"model_pass.eyes.part_count":567,"model_pass.eyes.scatter_rendered":512,"model_pass.eyes.scatter_declared":512,"model_pass.gel.parts":["gel"],"model_pass.gel.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-567-heads-rest","hide_hud":true}
+cmd data modify entity 00000000-0000-0000-0000-0000000005ee data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,53b,54b,56b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,53b,54b,56b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":567,"model_pass.base.scatter_rendered":512,"model_pass.base.scatter_declared":513,"model_pass.eyes.part_count":567,"model_pass.eyes.scatter_rendered":512,"model_pass.eyes.scatter_declared":513,"model_pass.gel.parts":["gel"],"model_pass.gel.vertex_wave":true}}
+client screenshot {"name":"ferrouslime-568-heads-rest","hide_hud":true}
+cmd data modify entity 00000000-0000-0000-0000-0000000005ee data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005ee","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","model_pass.base.part_count":1,"model_pass.base.scatter_rendered":0,"model_pass.base.scatter_declared":0,"model_pass.eyes.part_count":1,"model_pass.eyes.scatter_rendered":0,"model_pass.eyes.scatter_declared":0,"model_pass.gel.parts":["gel"],"model_pass.gel.vertex_wave":true}}
+client assert_no_render_errors
+stop

@@ -112,6 +112,7 @@ mod signal_displays;
 mod toolbox;
 mod value_settings;
 mod valve_handle;
+mod wireless_inputs;
 // WS-2 Create fluids
 mod addon_polishing;
 mod addon_recipe_conversion;
@@ -340,6 +341,7 @@ impl Mod for Create {
         entities.require_extension(EntitiesExtension::MayBuild)?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Damage)?;
+        entities.require_extension(EntitiesExtension::PlayerFloatingTicks)?;
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -388,6 +390,7 @@ impl Mod for Create {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
         signal_displays::publish(registry)?;
+        wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
         value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;

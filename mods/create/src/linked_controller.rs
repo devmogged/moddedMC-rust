@@ -55,6 +55,14 @@ fn configuration(stack: &Value) -> Configuration {
         })
 }
 
+/// Export the same ordered samples used by the controller's own action handler.
+pub(crate) fn frequency_samples(stack: &Value) -> Option<[Value; 12]> {
+    if crate::processing_recipes::item_id(stack) != Some(ID) {
+        return None;
+    }
+    configuration(stack).samples.try_into().ok()
+}
+
 struct Binding {
     expected: Vec<u8>,
     frequencies: [Value; 2],

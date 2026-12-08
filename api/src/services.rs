@@ -34,6 +34,7 @@ pub mod create_threshold_observables;
 pub mod create_tracks;
 pub mod create_transport;
 pub mod create_value_settings;
+pub mod create_wireless_inputs;
 pub mod create_wrench;
 pub mod energy_world;
 pub mod farmersdelight_board;

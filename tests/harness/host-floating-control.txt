@@ -1,0 +1,19 @@
+# Negative control for server-owned movement grace (#2074).
+# Use normal gravity and default allow-flight=false. The harness bot has no
+# autonomous physics, so one unsupported position packet must still be kicked.
+seed 1795489417605656088
+area -5 149 -5 10 166 10
+gamerules deterministic
+start
+cmd fill -5 149 -5 10 149 10 minecraft:stone
+cmd fill -5 150 -5 10 166 10 minecraft:air
+bot join float_probe
+cmd gamemode survival float_probe
+cmd tp float_probe 2.5 156 2.5
+bot float_probe await-teleport
+bot float_probe move 2.5 156 2.6
+probe execute if entity @a[name=float_probe,x=2.5,y=156,z=2.6,distance=..0.001]
+tick 90
+expect float_probe was kicked for floating too long!
+probe execute unless entity @a[name=float_probe]
+stop

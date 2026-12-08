@@ -10,8 +10,8 @@ use moddedmc_api::{
     equipment::SpawnRandom,
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_goal_kind},
     mobs::{
-        self, MobMoveTarget, MobPart, Mobs, MobsExtension, Spawn, SpawnCategory, SpawnCheck,
-        SpawnLocation,
+        self, MobMoveTarget, MobPart, MobScatter, Mobs, MobsExtension, Spawn, SpawnCategory,
+        SpawnCheck, SpawnLocation,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -146,6 +146,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     mobs::require_lifecycle()?;
     mobs::require_loot()?;
     mobs::require_presentation()?.require_parts()?;
+    mobs::require_presentation()?.require_scatter()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
     fx.require_effect_veto()
@@ -313,9 +314,7 @@ fn visual_parts(
     let size = state.size().max(0.2);
     let count = (state.heads as usize).clamp(1, HEAD_PARTS.len());
     state.head_offsets.truncate(count);
-    let seed = uuid
-        .into_iter()
-        .fold(0x9e3779b9_u32, |h, b| h.rotate_left(5) ^ u32::from(b));
+    let seed = colony_seed(uuid);
     while state.head_offsets.len() < count {
         let index = state.head_offsets.len();
         let mut hash = seed ^ (index as u32).wrapping_mul(0x85ebca6b);
@@ -372,21 +371,95 @@ fn visual_parts(
         for (index, &name) in SPIKE_PARTS.iter().enumerate() {
             let angle = index as f32 * std::f32::consts::FRAC_PI_4;
             let wobble = (20.0 * (index as f32 * 2.3 + ticks * 0.4).sin()).to_radians();
-            let local_yaw = yaw - angle;
+            let (rotation, forward) = spike_pose(-body_yaw.to_radians() - angle, wobble);
             parts.push(MobPart {
                 translation: [
-                    local_yaw.sin() * radius * pixels,
-                    center,
-                    local_yaw.cos() * radius * pixels,
+                    forward[0] * radius * pixels,
+                    center + forward[1] * radius * pixels,
+                    forward[2] * radius * pixels,
                 ],
-                rotation: [wobble, local_yaw, wobble],
+                rotation,
                 scale: [1.0, radius * pixels * 0.5, length * pixels * 0.5],
-                uv_scale: [length, radius],
+                uv_scale: [radius, length],
                 ..MobPart::new(name)
             });
         }
     }
     parts
+}
+
+/// The source rotates Y, then X, then Z, and translates the triangle's
+/// base along its already-rotated forward axis. Convert that matrix to
+/// the native model's ZYX Euler convention after the source-to-model
+/// Y/Z inversion. The authored triangle points along negative model Z.
+fn spike_pose(yaw: f32, wobble: f32) -> ([f32; 3], [f32; 3]) {
+    let (sy, cy) = yaw.sin_cos();
+    let (sw, cw) = wobble.sin_cos();
+    let m00 = cy * cw - sy * sw * sw;
+    let m01 = cy * sw + sy * sw * cw;
+    let m10 = -cw * sw;
+    let m11 = cw * cw;
+    let m20 = -sy * cw - cy * sw * sw;
+    let m21 = -sy * sw + cy * sw * cw;
+    let m22 = cy * cw;
+    let horizontal = m00.hypot(m10);
+    let pitch = (-m20).atan2(horizontal);
+    let rotation = if horizontal > 1e-6 {
+        [m21.atan2(m22), pitch, m10.atan2(m00)]
+    } else {
+        [0.0, pitch, (-m01).atan2(m11)]
+    };
+    (rotation, [-sy * cw, sw, -cy * cw])
+}
+
+fn colony_seed(uuid: [u8; 16]) -> u32 {
+    uuid.into_iter()
+        .fold(0x9e3779b9_u32, |h, b| h.rotate_left(5) ^ u32::from(b))
+}
+
+/// Preserve the existing saved head transforms while describing any additional
+/// heads with a single deterministic sample. At this colony size the released
+/// slime's radius is already capped, so overflow offsets never need saved arrays.
+fn visual_scatter(
+    state: &State,
+    uuid: [u8; 16],
+    scale: f32,
+    height: f32,
+    body_yaw: f32,
+) -> Option<MobScatter<'static>> {
+    let first = HEAD_PARTS.len() as u32 + 1;
+    if state.heads < first {
+        return None;
+    }
+    let scale = scale.max(0.0625);
+    let pixels = 16.0 / scale;
+    let center = 24.016 - (0.2 + height * 0.5) * pixels;
+    let (sin, cos) = (180.0 - body_yaw).to_radians().sin_cos();
+    let size = state.size().max(0.2);
+    Some(MobScatter {
+        part: "head_1",
+        first,
+        last: state.heads,
+        previous_last: state.previous_heads,
+        seed: colony_seed(uuid),
+        ticks: state.visual_ticks,
+        progress: f32::from(state.merge_progress.min(MERGE_DURATION)) / f32::from(MERGE_DURATION),
+        spread: size * 0.5,
+        bob: size * 0.1,
+        basis: [
+            -cos * pixels,
+            0.0,
+            sin * pixels,
+            0.0,
+            -pixels,
+            0.0,
+            sin * pixels,
+            0.0,
+            cos * pixels,
+        ],
+        origin: [0.0, center, 0.0],
+        scale: [scale.recip(); 3],
+    })
 }
 
 fn publish_visual(world: World<'_>, mob: Entity<'_>, mobs: Mobs, state: &mut State) {
@@ -404,6 +477,8 @@ fn publish_visual(world: World<'_>, mob: Entity<'_>, mobs: Mobs, state: &mut Sta
     let height = (body.max[1] - body.min[1]) as f32;
     let parts = visual_parts(state, uuid, scale, height, view.body_yaw);
     presentation.set_parts(world, mob, &parts);
+    let scatter = visual_scatter(state, uuid, scale, height, view.body_yaw);
+    presentation.set_scatter(world, mob, scatter.as_ref());
 }
 
 fn advance_merge(mob: Entity<'_>, mobs: Mobs, state: &mut State) {
@@ -757,6 +832,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn spike_pose_matches_source_rotation_and_rotated_base() {
+        fn x([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [x, c * y - s * z, s * y + c * z]
+        }
+        fn y([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [c * x + s * z, y, -s * x + c * z]
+        }
+        fn z([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [c * x - s * y, s * x + c * y, z]
+        }
+        for yaw in [-2.4, -std::f32::consts::FRAC_PI_2, 0.0, 1.2] {
+            for wobble in [-0.32, 0.0, 0.28] {
+                let ([rx, ry, rz], forward) = spike_pose(yaw, wobble);
+                for vertex in [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] {
+                    let expected = y(x(z(vertex, -wobble), wobble), yaw);
+                    let actual = z(y(x(vertex, rx), ry), rz);
+                    assert!(
+                        distance_squared(actual.map(f64::from), expected.map(f64::from)) < 1e-10
+                    );
+                }
+                let expected = y(x([0.0, 0.0, -1.0], wobble), yaw);
+                assert!(distance_squared(forward.map(f64::from), expected.map(f64::from)) < 1e-10);
+            }
+        }
+    }
+
+    #[test]
     fn colony_visuals_follow_merge_attack_and_saved_offsets() {
         let uuid = [7; 16];
         let mut state = State::default();
@@ -788,6 +893,17 @@ mod tests {
         let capped = visual_parts(&mut state, uuid, SIZE_CAP, 2.72, 0.0);
         assert_eq!(capped.len(), abi::MAX_MOB_PART_TRANSFORMS);
         assert_eq!(state.heads, 100);
+        let scatter = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
+        assert_eq!((scatter.first, scatter.last), (56, 100));
+        assert_eq!(scatter.seed, colony_seed(uuid));
+        assert_eq!(state.head_offsets.len(), 55);
+        state.heads = u32::MAX;
+        let huge = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
+        assert_eq!(huge.last, u32::MAX);
+        assert_eq!(huge.basis, scatter.basis);
+        assert_eq!(state.head_offsets.len(), 55);
+        state.heads = 55;
+        assert!(visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).is_none());
         assert!(
             capped
                 .iter()

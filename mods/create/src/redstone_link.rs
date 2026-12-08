@@ -283,6 +283,19 @@ pub(crate) fn capture_mounted(
 pub(crate) struct Frequency(Option<String>, i32);
 
 impl Frequency {
+    pub(crate) fn sample(&self) -> moddedmc_api::services::create_wireless_inputs::FrequencySample {
+        moddedmc_api::services::create_wireless_inputs::FrequencySample {
+            item: self.0.clone(),
+            dye: self.1,
+        }
+    }
+
+    pub(crate) fn from_sample(
+        sample: &moddedmc_api::services::create_wireless_inputs::FrequencySample,
+    ) -> Self {
+        Self(sample.item.clone(), sample.dye)
+    }
+
     pub(crate) fn of(stack: &Value) -> Self {
         let color = filtering::compound(stack)
             .and_then(|fields| filtering::compound(fields.get("components")?))
@@ -371,8 +384,119 @@ impl Link {
 
 /// `Vec3i.closerThan(other, linkRange)`.
 fn within_range(a: Pos, b: Pos) -> bool {
-    let [dx, dy, dz] = [a.x - b.x, a.y - b.y, a.z - b.z].map(i64::from);
+    let [dx, dy, dz] = [
+        i64::from(a.x) - i64::from(b.x),
+        i64::from(a.y) - i64::from(b.y),
+        i64::from(a.z) - i64::from(b.z),
+    ];
+    if [dx, dy, dz].into_iter().any(|d| d.abs() >= LINK_RANGE) {
+        return false;
+    }
     dx * dx + dy * dy + dz * dz < LINK_RANGE * LINK_RANGE
+}
+
+/// Observe multiple receiver frequencies at a moving actor in one network scan.
+pub(crate) fn strengths<const N: usize>(
+    world: World<'_>,
+    links: &HashMap<Pos, Link>,
+    actor: Pos,
+    keys: &[(Frequency, Frequency); N],
+) -> [u8; N] {
+    crate::linked_controller::with_inputs(world, |inputs| {
+        observed_strengths(links, inputs, actor, keys)
+    })
+}
+
+fn observed_strengths<const N: usize>(
+    links: &HashMap<Pos, Link>,
+    inputs: &crate::linked_controller::Inputs,
+    actor: Pos,
+    keys: &[(Frequency, Frequency); N],
+) -> [u8; N] {
+    let mut result = [0; N];
+    for (pos, link) in links {
+        let power = link.transmitted().clamp(0, 15) as u8;
+        if power == 0 || !within_range(actor, *pos) {
+            continue;
+        }
+        for (index, key) in keys.iter().enumerate() {
+            if link.key == *key {
+                result[index] = result[index].max(power);
+            }
+        }
+    }
+    for entry in inputs.active() {
+        if within_range(actor, entry.position) {
+            for (index, key) in keys.iter().enumerate() {
+                if entry.key == *key {
+                    result[index] = 15;
+                }
+            }
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod wireless_tests {
+    use super::*;
+    use crate::linked_controller::Inputs;
+
+    #[test]
+    fn moving_receiver_matches_order_dye_range_and_live_power() {
+        let empty = Frequency(None, -1);
+        let red = Frequency(Some("minecraft:leather_helmet".into()), 0xff0000);
+        let blue = Frequency(Some("minecraft:leather_helmet".into()), 0x0000ff);
+        let keys = [
+            (red.clone(), empty.clone()),
+            (blue.clone(), empty.clone()),
+            (empty, red.clone()),
+        ];
+        let pos = |x, y, z| Pos { x, y, z };
+        let link = |key, transmit, transmitter| Link {
+            data: Data {
+                transmit,
+                transmitter,
+                ..Data::default()
+            },
+            key,
+            displays: [None, None],
+            dirty: false,
+        };
+        let mut links = HashMap::from([
+            (pos(0, 64, 0), link(keys[0].clone(), 6, true)),
+            (pos(255, 64, 0), link(keys[0].clone(), 12, true)),
+            (pos(256, 64, 0), link(keys[1].clone(), 15, true)),
+            (pos(1, 64, 0), link(keys[2].clone(), 15, false)),
+        ]);
+        let mut inputs = Inputs::default();
+        assert_eq!(
+            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
+            [12, 0, 0]
+        );
+        assert_eq!(
+            observed_strengths(&links, &inputs, pos(1, 64, 0), &keys),
+            [12, 15, 0]
+        );
+        links.remove(&pos(255, 64, 0));
+        assert_eq!(
+            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
+            [6, 0, 0]
+        );
+        inputs.press(42, pos(0, 64, 0), keys[1].clone());
+        assert_eq!(
+            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
+            [6, 15, 0]
+        );
+        for _ in 0..30 {
+            inputs.tick();
+        }
+        assert_eq!(
+            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
+            [6, 0, 0]
+        );
+        assert!(!within_range(pos(i32::MIN, 0, 0), pos(i32::MAX, 0, 0)));
+    }
 }
 
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.

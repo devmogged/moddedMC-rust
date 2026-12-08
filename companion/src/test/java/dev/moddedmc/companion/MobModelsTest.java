@@ -194,7 +194,102 @@ class MobModelsTest {
             count.incrementAndGet();
         });
         assertEquals(2, count.get());
+        head.add("face_normal", JsonParser.parseString("[0,2,0]"));
+        var shaded = MobModels.parse(json).model().root().getChild("root").getChild("head");
+        shaded.visit(new com.mojang.blaze3d.vertex.PoseStack(), (pose, name, index, cube) -> {
+            assertEquals(new org.joml.Vector3f(0, 1, 0), cube.polygons[0].normal());
+        });
+        head.add("face_normal", JsonParser.parseString("[0,0,0]"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        head.remove("face_normal");
         head.add("faces", JsonParser.parseString("[[[0,0,0,0,0],[1,1,1,1,0],[2,2,2,1,1]]]"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
+    @Test void materialWaveDisplacesSubmittedPositionsAndDoesNotLeakIntoOtherPasses() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.add("materials", JsonParser.parseString("""
+                {"gel":{"mode":"translucent","texture":"example:textures/entity/base.png","parts":["head"],
+                 "vertex_wave":{"amplitude":[0.12,0.12,-0.12],"phase":[1.57079632679,1.4,0],
+                 "speed":3000,"absolute_y":true}}}
+                """));
+        var definition = MobModels.parse(json);
+        var frame = new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
+                false, Identifier.parse("example:mob"), "", Map.of(), "", null, 0.125f);
+        var model = definition.model();
+        var received = new java.util.ArrayList<Object[]>();
+        var target = (com.mojang.blaze3d.vertex.VertexConsumer) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{com.mojang.blaze3d.vertex.VertexConsumer.class},
+                (proxy, method, arguments) -> {
+                    if (method.getName().equals("addVertex")) received.add(arguments);
+                    return method.getReturnType() == void.class ? null : proxy;
+                });
+        model.setupAnim(frame.forMaterial("gel"));
+        var wave = model.waveVertices(target);
+        wave.addVertex(2, -3, 4, 0xff010203, 0.25f, 0.5f, 123, 456, 0, 1, 0);
+        var vertex = received.getFirst();
+        assertEquals(2 + 0.12 * Math.cos(377), (float) vertex[0], 0.00001);
+        assertEquals(-3 + 0.12 * Math.abs(Math.sin(373.4)), (float) vertex[1], 0.00001);
+        assertEquals(4 - 0.12 * Math.sin(379), (float) vertex[2], 0.00001);
+        assertArrayEquals(new Object[]{0xff010203, 0.25f, 0.5f, 123, 456, 0f, 1f, 0f},
+                java.util.Arrays.copyOfRange(vertex, 3, vertex.length));
+        model.setupAnim(frame);
+        assertSame(target, model.waveVertices(target));
+        json.getAsJsonObject("materials").getAsJsonObject("gel").addProperty("mode", "emissive");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
+    @Test void scatterEmitsRepeatedGeometryWithinBudgetAndRestoresTemplatePose() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.getAsJsonArray("parts").get(1).getAsJsonObject().remove("parent");
+        json.add("scatter", JsonParser.parseString("""
+                {"part":"head","prefix":"head_","first":56,"limit":3,
+                 "frequency":[0,0,0],"phase":[0,0,0]}
+                """));
+        json.add("materials", JsonParser.parseString("""
+                {"eyes":{"mode":"emissive","texture":"example:textures/entity/base.png","parts":["head"]},
+                 "gel":{"mode":"translucent","texture":"example:textures/entity/base.png","parts":["root"]}}
+                """));
+        var definition = MobModels.parse(json);
+        var model = definition.model();
+        var template = model.root().getChild("head");
+        var scatter = new MobPresentation.Scatter("head", 56, 0xffffffffL, 100, 37, 1,
+                1, 2, 0, new float[]{1,0,0,0,1,0,0,0,1},
+                new MobPresentation.Vector(4,0,0), new MobPresentation.Vector(1,1,1));
+        var frame = new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
+                false, Identifier.parse("example:mob"), "", Map.of(), "", null, 0,
+                new MobPresentation.ScatterFrame(scatter, null, 1));
+        var received = new java.util.ArrayList<Object[]>();
+        var target = (com.mojang.blaze3d.vertex.VertexConsumer) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{com.mojang.blaze3d.vertex.VertexConsumer.class},
+                (proxy, method, arguments) -> {
+                    if (method.getName().equals("addVertex")) received.add(arguments);
+                    return method.getReturnType() == void.class ? null : proxy;
+                });
+        var pose = new com.mojang.blaze3d.vertex.PoseStack();
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
+                false, Identifier.parse("example:mob"), ""));
+        model.renderParts(model.root(), pose, target, 0, 0, -1);
+        int vertices = received.size();
+        assertTrue(vertices > 0);
+        received.clear();
+        model.setupAnim(frame);
+        var initial = template.storePose();
+        model.renderParts(model.root(), pose, target, 0, 0, -1);
+        assertEquals(vertices * 4, received.size());
+        assertNotEquals(received.getFirst()[0], received.get(vertices)[0]);
+        assertEquals(java.util.List.of("head_56", "head_57", "head_58"), model.renderedScatterParts());
+        assertEquals(0xffffffffL - 55, model.declaredScatterCount());
+        assertEquals(initial, template.storePose());
+        received.clear();
+        model.setupAnim(frame.forMaterial("eyes"));
+        model.renderParts(model.root(), pose, target, 0, 0, -1);
+        assertEquals(vertices * 4, received.size());
+        model.setupAnim(frame.forMaterial("gel"));
+        model.renderParts(model.root(), pose, target, 0, 0, -1);
+        assertTrue(model.renderedScatterParts().isEmpty());
+        assertEquals(vertices * 4, received.size());
+        json.getAsJsonObject("scatter").addProperty("limit", 513);
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
     }
 

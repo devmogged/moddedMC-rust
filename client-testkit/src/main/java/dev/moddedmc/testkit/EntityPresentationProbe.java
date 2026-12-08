@@ -171,6 +171,8 @@ public final class EntityPresentationProbe {
                                     part.xScale, part.yScale, part.zScale}));
                 }
             }
+            var scattered = (java.util.List<String>) value(submit.model(), "renderedScatterParts");
+            visible.addAll(scattered);
             visible.sort(String::compareTo);
             var pass = Wire.object("parts", visible);
             if (!material.isEmpty()) {
@@ -179,7 +181,15 @@ public final class EntityPresentationProbe {
                 pass.addProperty("mode", value(layer, "mode").toString());
                 pass.addProperty("correct_type", submit.renderType().equals(value(layer, "renderType")));
             }
-            pending.getAsJsonObject("model_passes").add(material.isEmpty() ? "base" : material, pass);
+            String passName = material.isEmpty() ? "base" : material;
+            pending.getAsJsonObject("model_passes").add(passName, pass);
+            // Keep the existing exact-object assertions stable; expose individual pass fields separately.
+            String prefix = "model_pass." + passName + ".";
+            for (var fieldEntry : pass.entrySet()) pending.add(prefix + fieldEntry.getKey(), fieldEntry.getValue());
+            pending.addProperty(prefix + "part_count", visible.size());
+            pending.addProperty(prefix + "scatter_rendered", scattered.size());
+            pending.addProperty(prefix + "scatter_declared", (Number) value(submit.model(), "declaredScatterCount"));
+            pending.addProperty(prefix + "vertex_wave", (Boolean) value(submit.model(), "hasVertexWave"));
             pending.getAsJsonObject("model_render_types").addProperty(material.isEmpty() ? "base" : material,
                     submit.renderType().toString());
             if (!material.isEmpty() && submit.uvMapping() != null) {

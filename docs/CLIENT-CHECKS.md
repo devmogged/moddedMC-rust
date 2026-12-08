@@ -432,8 +432,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
-  display assertions pass; actual animation, sound, worn goggles model and
-  hover overlay remain client checks.
+  display assertions pass. The [real-client manual fixture](../tests/client/create-logistics-frogport-manual.txt)
+  passed 59/59: intermediate head rotation, quarter-block tongue, one open and
+  one close sound, skylight 15 and closed state after restart. The two-player
+  graphical case, worn goggles model, release inventory screen and hover
+  overlay remain client checks.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
@@ -456,9 +459,15 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
-  Frogport selection and delivery also pass before/after restart. Verify branch
-  selection, skyhook rendering and sound, and third-party rideable items in the
-  real client; these remain pending.
+  Frogport selection and delivery also pass before/after restart. The actual
+  [riding fixture](../tests/client/create-logistics-chain-riding.txt) passes
+  105/105: stationary suspension across the flying-kick window, motion and
+  reversal, mount/dismount sounds, restart and loss of the rideable item.
+  The [third-party fixture](../tests/client/create-logistics-chain-rideable.txt)
+  passes 95/95: Refined Storage wrench in either hand, offhand disconnection,
+  exact chain refund and restart. Four inspected captures show the held tools,
+  chain and interaction feedback; release skyhook rendering/pose and branch
+  selection remain pending.
   Direct right-click retrieval of looping and travelling packages, obstruction
   rejection, exact contents, full-inventory overflow and restart are covered
   by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.

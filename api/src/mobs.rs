@@ -438,6 +438,24 @@ pub fn require_presentation() -> Result<MobPresentation, InterfaceUnavailable> {
     .map(MobPresentation)
 }
 
+/// Compact seeded scatter of repeated visual parts. All coordinates are relative
+/// to the model and the instance range is one-based and inclusive.
+#[derive(Clone, Copy, Debug)]
+pub struct MobScatter<'a> {
+    pub part: &'a str,
+    pub first: u32,
+    pub last: u32,
+    pub previous_last: u32,
+    pub seed: u32,
+    pub ticks: u32,
+    pub progress: f32,
+    pub spread: f32,
+    pub bob: f32,
+    pub basis: [f32; 9],
+    pub origin: [f32; 3],
+    pub scale: [f32; 3],
+}
+
 impl MobPresentation {
     /// Publish the mod's named visual pose and variant, at most 64 ASCII bytes each.
     /// Repeating the same pair does not restart its animation. Empty names mean default.
@@ -487,6 +505,53 @@ impl MobPresentation {
         // SAFETY: the slice, names and live handles are borrowed for this call.
         unsafe {
             ((&raw const (*api).set_parts).read())(world.raw(), mob.raw(), raw.as_ptr(), raw.len())
+        }
+    }
+
+    pub fn require_scatter(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobPresentationV1, set_scatter))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_presentation.set_scatter",
+                version: 1,
+            })
+    }
+
+    /// Publish a compact scatter of repeated instances; None clears the previous sample.
+    pub fn set_scatter(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        scatter: Option<&MobScatter<'_>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobPresentationV1, set_scatter))
+        else {
+            return false;
+        };
+        let raw = scatter.map(|sample| abi::MobPartScatter {
+            part: s(sample.part),
+            first: sample.first,
+            last: sample.last,
+            previous_last: sample.previous_last,
+            seed: sample.seed,
+            ticks: sample.ticks,
+            progress: sample.progress,
+            spread: sample.spread,
+            bob: sample.bob,
+            basis: sample.basis,
+            origin: sample.origin,
+            scale: sample.scale,
+        });
+        // SAFETY: the optional scatter, its part name, and live handles are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).set_scatter).read())(
+                world.raw(),
+                mob.raw(),
+                raw.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
         }
     }
 }

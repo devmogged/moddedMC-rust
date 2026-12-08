@@ -1,5 +1,5 @@
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, client_presentation,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, client_presentation,
     content::{self, BlockUpdate, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -7,6 +7,7 @@ use moddedmc_api::{
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
     mob_ai,
     mobs::{self, Mob, MobsExtension, carrier_behavior},
+    services::create_wireless_inputs,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,6 +17,7 @@ const CASING: &str = "create:andesite_casing";
 const BLUE: i8 = 11;
 const GOGGLES: &str = "create:goggles";
 const REDSTONE_LINK: &str = "create:redstone_link";
+const LINKED_CONTROLLER: &str = "create:linked_controller";
 pub(super) const LENS: &str = "railways:remote_lens";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -55,6 +57,8 @@ struct State {
     color: i8,
     #[serde(default)]
     job: Job,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wireless_bindings: Option<fastnbt::ByteArray>,
 }
 
 impl Default for State {
@@ -62,13 +66,16 @@ impl Default for State {
         Self {
             color: BLUE,
             job: Job::default(),
+            wireless_bindings: None,
         }
     }
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CompareTransition)?;
+    content::require()?.require_extension(WorldExtension::CollisionShape)?;
     entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
+    entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
     equipment::require()?.require_living_actions()?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
     interaction::require()?.require_extension(InteractionExtension::HandEntityTransaction)?;
@@ -78,7 +85,8 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     client_presentation::require()?;
-    mob_ai::require()?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::RuntimeNavigator)?;
+    create_wireless_inputs::require()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
 }
@@ -237,10 +245,13 @@ fn load(mob: Entity<'_>) -> State {
 }
 
 fn tick(world: World<'_>, mob: Entity<'_>) {
+    let state = load(mob);
+    if state.job == Job::RemoteControl {
+        remote_walk(world, mob, &state);
+    }
     let Ok(presentation) = mobs::require_presentation() else {
         return;
     };
-    let state = load(mob);
     let variant = usize::try_from(state.color)
         .ok()
         .and_then(|index| super::caps::COLORS.get(index))
@@ -249,6 +260,83 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     if let Ok(client) = client_presentation::require() {
         client.set_mob_overlay(world, mob, state.job.attachment());
     }
+}
+
+/// Released RemoteControlGoal.calculateTarget: opposing strengths cancel on
+/// each axis, negative vertical motion is ignored, and speed is the mean of
+/// nonzero signed-axis magnitudes (including a downward-only signal).
+fn remote_direction([forward, backward, left, right, jump, sneak]: [u8; 6]) -> ([f64; 3], f64) {
+    let axes = [
+        f64::from(right) - f64::from(left),
+        f64::from(jump) - f64::from(sneak),
+        f64::from(backward) - f64::from(forward),
+    ];
+    let count = axes.iter().filter(|&&n| n != 0.0).count();
+    let mean = if count == 0 {
+        0.0
+    } else {
+        axes.iter().map(|n| n.abs()).sum::<f64>() / count as f64
+    };
+    (
+        [axes[0] / 15.0, axes[1].max(0.0) / 15.0, axes[2] / 15.0],
+        mean,
+    )
+}
+
+fn remote_walk(world: World<'_>, mob: Entity<'_>, state: &State) {
+    // Seated conductors use train controls, not the walking movement controller.
+    if mob.vehicle().is_some() {
+        return;
+    }
+    let (Some(bindings), Some(view), Ok(wireless), Ok(ai)) = (
+        state.wireless_bindings.as_ref(),
+        mob.view(),
+        create_wireless_inputs::require(),
+        mob_ai::require(),
+    ) else {
+        return;
+    };
+    let bytes: Vec<u8> = bindings.iter().map(|&b| b as u8).collect();
+    let [x, y, z] = view.position.map(|n| n.floor() as i32);
+    let Some(strengths) = wireless.strengths(world, Pos { x, y, z }, &bytes) else {
+        return;
+    };
+    let (direction, mean) = remote_direction(strengths);
+    if direction.iter().map(|n| n * n).sum::<f64>() <= 0.01 {
+        return;
+    }
+    let mut target = std::array::from_fn(|i| view.position[i] + 2.0 * direction[i]);
+    let [x, y, z] = target.map(|n| n.floor() as i32);
+    let below = Pos {
+        x,
+        y: y.saturating_sub(1),
+        z,
+    };
+    // Match WalkNodeEvaluator.getFloorLevel for the non-air block below the target.
+    let Some(shape) = world.collision_shape(below) else {
+        return;
+    };
+    if !shape.is_empty() {
+        target[1] = f64::from(below.y) + shape.iter().map(|b| b.max[1]).fold(0.0, f64::max);
+    } else {
+        let mut block = [content::UNLOADED_STATE];
+        if !world.read(&[below], &mut block) {
+            return;
+        }
+        let Some(desc) = content::require()
+            .ok()
+            .and_then(|c| c.describe_state(block[0]))
+        else {
+            return;
+        };
+        if !matches!(
+            desc.split('[').next().unwrap_or_default(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        ) {
+            target[1] = f64::from(below.y);
+        }
+    }
+    ai.move_control_target(mob, target, 1.25 * mean / 15.0);
 }
 
 fn use_mob(context: &mut UseMob<'_>) -> UseResult {
@@ -270,6 +358,9 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     }
     if item.id == LENS {
         return bind_lens(context, mob);
+    }
+    if item.id == LINKED_CONTROLLER && load(mob).job == Job::RemoteControl {
+        return copy_controller(mob, &raw_item);
     }
     if load(mob).job == Job::RedstoneOperator {
         let job = match item.id.as_str() {
@@ -303,6 +394,31 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
         context.stack.shrink(1);
     }
     UseResult::Success
+}
+
+fn copy_controller(mob: Entity<'_>, raw_item: &[u8]) -> UseResult {
+    let (Ok(wireless), Ok(mobs)) = (create_wireless_inputs::require(), mobs::require()) else {
+        return UseResult::Fail;
+    };
+    let Some(bindings) = wireless.controller(raw_item) else {
+        return UseResult::Fail;
+    };
+    let mut state = load(mob);
+    if state.job != Job::RemoteControl {
+        return UseResult::Fail;
+    }
+    state.wireless_bindings = Some(fastnbt::ByteArray::new(
+        bindings.into_iter().map(|b| b as i8).collect(),
+    ));
+    let Ok(bytes) = fastnbt::to_bytes(&state) else {
+        return UseResult::Fail;
+    };
+    // No inventory transaction: the original item remains untouched.
+    if mobs.set_state(mob, &bytes) {
+        UseResult::Success
+    } else {
+        UseResult::Fail
+    }
 }
 
 fn job_stack(job: Job) -> Option<Vec<u8>> {
@@ -489,6 +605,7 @@ mod tests {
         let state = State {
             color: BLUE,
             job: Job::RemoteControl,
+            wireless_bindings: None,
         };
         let bytes = fastnbt::to_bytes(&state).unwrap();
         let restored: State = fastnbt::from_bytes(&bytes).unwrap();
@@ -499,5 +616,22 @@ mod tests {
             REDSTONE_LINK
         );
         assert!(job_stack(Job::RedstoneOperator).is_none());
+    }
+
+    #[test]
+    fn remote_axes_match_released_strength_math() {
+        assert_eq!(
+            remote_direction([15, 0, 0, 0, 0, 0]),
+            ([0.0, 0.0, -1.0], 15.0)
+        );
+        assert_eq!(remote_direction([15, 15, 15, 15, 15, 15]), ([0.0; 3], 0.0));
+        assert_eq!(
+            remote_direction([6, 0, 0, 12, 0, 3]),
+            ([0.8, 0.0, -0.4], 7.0)
+        );
+        assert_eq!(
+            remote_direction([0, 0, 0, 0, 15, 0]),
+            ([0.0, 1.0, 0.0], 15.0)
+        );
     }
 }

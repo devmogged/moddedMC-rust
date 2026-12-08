@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonParser;
+import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,7 +31,13 @@ public final class MobPresentation {
 
     public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
                         long age, Fallback fallback, Map<String, PartTransform> parts,
-                        Map<String, PartTransform> previousParts, long partElapsed) {
+                        Map<String, PartTransform> previousParts, long partElapsed,
+                        Scatter scatter, Scatter previousScatter) {
+        public State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
+                     long age, Fallback fallback, Map<String, PartTransform> parts,
+                     Map<String, PartTransform> previousParts, long partElapsed) {
+            this(entity, uuid, kind, pose, variant, overlay, age, fallback, parts, previousParts, partElapsed, null, null);
+        }
         public Map<String, PartTransform> sampledParts(float delta) {
             if (parts.isEmpty() || previousParts.isEmpty() || partElapsed >= 1) return parts;
             float t = Math.clamp(partElapsed + delta, 0, 1);
@@ -38,6 +45,49 @@ public final class MobPresentation {
             parts.forEach((name, current) -> sample.put(name,
                     current.interpolate(previousParts.getOrDefault(name, current), t)));
             return Map.copyOf(sample);
+        }
+
+        public ScatterFrame sampledScatter(float delta) {
+            if (scatter == null) return null;
+            return new ScatterFrame(scatter, previousScatter, Math.clamp(partElapsed + delta, 0, 1));
+        }
+    }
+
+    /** Compact one-based instance range. No allocation or iteration depends on the transmitted count. */
+    public record Scatter(String part, long first, long last, long previousLast, long seed, long ticks,
+                          float progress, float spread, float bob, float[] basis, Vector origin, Vector scale) {
+        boolean contains(long index) { return index >= first && index <= last; }
+
+        private float component(int hash, long index, float frequency, float phase, float blend) {
+            float offset = ((hash >>> 8) / 16777216f - 0.5f) * spread * blend;
+            return offset + bob * (float) Math.sin((float) index + (float) ticks * frequency + phase);
+        }
+
+        void sample(long index, float[] frequency, float[] phase, float[] out) {
+            int hash = (int) seed ^ (int) (index - 1) * 0x85ebca6b;
+            float blend = index > previousLast ? progress : 1;
+            hash = hash * 1664525 + 1013904223;
+            float x = component(hash, index, frequency[0], phase[0], blend);
+            hash = hash * 1664525 + 1013904223;
+            float y = component(hash, index, frequency[1], phase[1], blend);
+            hash = hash * 1664525 + 1013904223;
+            float z = component(hash, index, frequency[2], phase[2], blend);
+            out[0] = origin.x() + basis[0] * x + basis[1] * y + basis[2] * z;
+            out[1] = origin.y() + basis[3] * x + basis[4] * y + basis[5] * z;
+            out[2] = origin.z() + basis[6] * x + basis[7] * y + basis[8] * z;
+            out[3] = scale.x();
+            out[4] = scale.y();
+            out[5] = scale.z();
+        }
+    }
+
+    public record ScatterFrame(Scatter current, Scatter previous, float fraction) {
+        void sample(long index, float[] frequency, float[] phase, float[] out, float[] scratch) {
+            current.sample(index, frequency, phase, out);
+            if (fraction >= 1 || previous == null || !current.part().equals(previous.part())
+                    || current.seed() != previous.seed() || !previous.contains(index)) return;
+            previous.sample(index, frequency, phase, scratch);
+            for (int i = 0; i < 6; i++) out[i] = scratch[i] + (out[i] - scratch[i]) * fraction;
         }
     }
 
@@ -80,7 +130,8 @@ public final class MobPresentation {
 
     private static final Identifier ACTOR_VISUAL = Identifier.fromNamespaceAndPath("moddedmc", "actor_visual");
 
-    private record Timed(State state, long received, Map<String, PartTransform> previousParts) {}
+    private record Timed(State state, long received, Map<String, PartTransform> previousParts,
+                         Scatter previousScatter) {}
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
@@ -94,10 +145,11 @@ public final class MobPresentation {
             if (entity != null && !entity.getUUID().equals(state.uuid())) return;
             var previous = STATES.get(state.entity());
             long now = level.getGameTime();
-            var previousParts = previous != null && previous.state().uuid().equals(state.uuid())
-                    && previous.state().kind().equals(state.kind()) && now - previous.received() <= 1
-                    ? previous.state().parts() : state.parts();
-            STATES.put(state.entity(), new Timed(state, now, previousParts));
+            boolean consecutive = previous != null && previous.state().uuid().equals(state.uuid())
+                    && previous.state().kind().equals(state.kind()) && now - previous.received() <= 1;
+            var previousParts = consecutive ? previous.state().parts() : state.parts();
+            var previousScatter = consecutive ? previous.state().scatter() : state.scatter();
+            STATES.put(state.entity(), new Timed(state, now, previousParts, previousScatter));
             if (previous != null && previous.state().fallback() != null)
                 FALLBACKS.remove(previous.state().fallback().entity(), previous.state());
             if (state.fallback() != null) FALLBACKS.put(state.fallback().entity(), state);
@@ -143,7 +195,7 @@ public final class MobPresentation {
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
                 state.overlay(), state.age() + elapsed, state.fallback(), state.parts(),
-                timed.previousParts(), elapsed);
+                timed.previousParts(), elapsed, state.scatter(), timed.previousScatter());
     }
 
     /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
@@ -208,8 +260,9 @@ public final class MobPresentation {
                             sample.get("visible").getAsBoolean()));
                 }
             }
+            var scatter = data.has("scatter") ? decodeScatter(data.getAsJsonObject("scatter")) : null;
             return new State(entity, uuid, kind, pose, variant, overlay, age, fallback,
-                    Map.copyOf(parts), Map.of(), 1);
+                    Map.copyOf(parts), Map.of(), 1, scatter, null);
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -219,9 +272,44 @@ public final class MobPresentation {
         return name.matches("[A-Za-z0-9_.-]{0,64}");
     }
 
+    private static long unsigned(JsonObject object, String key) {
+        var raw = object.get(key);
+        if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("scatter integer");
+        long value = raw.getAsBigDecimal().longValueExact();
+        if (value < 0 || value > 0xffffffffL) throw new IllegalArgumentException("scatter integer");
+        return value;
+    }
+
+    private static float bounded(JsonObject object, String key, float max) {
+        var raw = object.get(key);
+        if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("scatter coordinate");
+        float value = raw.getAsFloat();
+        if (!Float.isFinite(value) || value < 0 || value > max)
+            throw new IllegalArgumentException("scatter coordinate");
+        return value;
+    }
+
+    private static Scatter decodeScatter(JsonObject object) {
+        String part = object.get("part").getAsString();
+        long first = unsigned(object, "first"), last = unsigned(object, "last");
+        if (part.isEmpty() || !name(part) || first == 0 || last < first)
+            throw new IllegalArgumentException("scatter range");
+        return new Scatter(part, first, last, unsigned(object, "previous_last"), unsigned(object, "seed"),
+                unsigned(object, "ticks"), bounded(object, "progress", 1), bounded(object, "spread", 16),
+                bounded(object, "bob", 16), coordinates(object.getAsJsonArray("basis"), 9, -256, 256),
+                vector(object.getAsJsonArray("origin"), -256, 256), vector(object.getAsJsonArray("scale"), 0, 16));
+    }
+
     private static Vector vector(com.google.gson.JsonArray values, float min, float max) {
-        if (values.size() != 3) throw new IllegalArgumentException("part vector");
-        float[] result = new float[3];
+        float[] result = coordinates(values, 3, min, max);
+        return new Vector(result[0], result[1], result[2]);
+    }
+
+    private static float[] coordinates(com.google.gson.JsonArray values, int length, float min, float max) {
+        if (values.size() != length) throw new IllegalArgumentException("part vector");
+        float[] result = new float[length];
         for (int i = 0; i < result.length; i++) {
             var value = values.get(i);
             if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
@@ -230,7 +318,7 @@ public final class MobPresentation {
             if (!Float.isFinite(result[i]) || result[i] < min || result[i] > max)
                 throw new IllegalArgumentException("part coordinate");
         }
-        return new Vector(result[0], result[1], result[2]);
+        return result;
     }
 
     private static Vector uvScale(com.google.gson.JsonArray values) {
