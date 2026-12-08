@@ -397,19 +397,43 @@ fn item_is(stack: &Tag, id: &str) -> bool {
     matches!(stack.get("id"), Some(Value::String(actual)) if actual == id)
 }
 
-// The released defaults have empty custom-cost and denylist maps.
 fn book_cost(template: &Tag) -> Option<i32> {
     book_cost_with(template, printer_config::get())
 }
 
 fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
+    book_copy(template, settings, denied_enchantment).map(|(cost, _)| cost)
+}
+
+fn denied_enchantment(id: &str) -> bool {
+    TAGS.get().is_some_and(|tags| {
+        tags.contains(
+            "enchantment",
+            "create_enchantment_industry:printer/deny",
+            id,
+        )
+    })
+}
+
+fn book_copy(
+    template: &Tag,
+    settings: Settings,
+    is_denied: impl Fn(&str) -> bool,
+) -> Option<(i32, Tag)> {
     if !item_is(template, "minecraft:enchanted_book") {
         return None;
     }
     let enchants = compound(compound(template.get("components"))?.get(ENCHANTMENTS))?;
     let registry = crate::effective_enchantments::entries()?;
     let mut total = 0i32;
+    let mut copied = Tag::new();
     for (id, value) in enchants {
+        if is_denied(id) {
+            if settings.denylist_stops_copying {
+                return None;
+            }
+            continue;
+        }
         let Value::Int(level @ 1..=255) = value else {
             return None;
         };
@@ -432,8 +456,9 @@ fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
         if total > settings.capacity {
             return None;
         }
+        copied.insert(id.clone(), value.clone());
     }
-    (total > 0).then_some(total)
+    (total > 0).then_some((total, copied))
 }
 
 fn template_valid(template: &Tag) -> bool {
@@ -845,9 +870,8 @@ fn output_with(
     if fluid_id != XP || !item_is(input, "minecraft:book") {
         return None;
     }
-    let cost = book_cost_with(template, settings)?;
-    let enchantments = compound(template.get("components"))?.get(ENCHANTMENTS)?;
-    components.insert(ENCHANTMENTS.into(), enchantments.clone());
+    let (cost, enchantments) = book_copy(template, settings, denied_enchantment)?;
+    components.insert(ENCHANTMENTS.into(), Value::Compound(enchantments));
     result.insert(
         "id".into(),
         Value::String("minecraft:enchanted_book".into()),
@@ -1170,6 +1194,17 @@ mod tests {
         // Efficiency I: 9, II: 29, Mending I: 87.
         assert_eq!(book_cost(&template), Some(125));
         let mut settings = printer_config::get();
+        let denies_mending = |id: &str| id == "minecraft:mending";
+        assert!(book_copy(&template, settings, denies_mending).is_none());
+        settings.denylist_stops_copying = false;
+        assert_eq!(
+            book_copy(&template, settings, denies_mending),
+            Some((
+                38,
+                Tag::from([("minecraft:efficiency".into(), Value::Int(2))])
+            ))
+        );
+        assert!(book_copy(&template, settings, |_| true).is_none());
         settings.enchantment_cost_multiplier = 1.25;
         // Truncate 38 * 1.25 and 87 * 1.25 separately: 47 + 108.
         assert_eq!(book_cost_with(&template, settings), Some(155));

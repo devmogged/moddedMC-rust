@@ -10,6 +10,7 @@ pub(crate) struct Settings {
     pub capacity: i32,
     pub generation_change: i32,
     pub enchantment_cost_multiplier: f64,
+    pub denylist_stops_copying: bool,
     pub written_books: bool,
     pub enchanted_books: bool,
     pub create_copies: bool,
@@ -35,6 +36,7 @@ const DEFAULT: Settings = Settings {
     capacity: DEFAULT_CAPACITY,
     generation_change: -3,
     enchantment_cost_multiplier: 1.0,
+    denylist_stops_copying: true,
     written_books: true,
     enchanted_books: true,
     create_copies: true,
@@ -78,6 +80,7 @@ fn parse(value: &serde_json::Value) -> Settings {
             .as_f64()
             .filter(|n| (0.01..=100.0).contains(n))
             .unwrap_or(DEFAULT.enchantment_cost_multiplier),
+        denylist_stops_copying: enabled("printingEnchantedBookDenylistStopCopying"),
         written_books: enabled("enableWrittenBookPrinting"),
         enchanted_books: enabled("enableEnchantedBookPrinting"),
         create_copies: enabled("enableCreateCopiableItemPrinting"),
