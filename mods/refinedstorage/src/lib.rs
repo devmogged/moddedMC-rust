@@ -128,6 +128,7 @@ const EXTERNAL_PRIORITY_DOWN: u64 = 604;
 const EXTERNAL_POWER: u64 = 605;
 const EXTERNAL_CLEAR: u64 = 606;
 const EXTERNAL_FUZZY: u64 = 607;
+const EXTERNAL_RESOURCE: u64 = 608;
 const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
 const AUTO_POWER: u64 = 950;
@@ -1884,7 +1885,14 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+                slots[index] = item
+                    .as_ref()
+                    .and_then(|item| item.with_count(1))
+                    .or_else(|| {
+                        let bucket =
+                            fluid_storage::bucket_item(policy.fluid_filters[index].as_ref()?)?;
+                        Stack::of(&bucket).map(|stack| stack.raw)
+                    });
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1925,6 +1933,19 @@ fn show_view(
                     false,
                 )
             });
+            slots[52] = Stack::of(if policy.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:iron_ingot"
+            })
+            .and_then(|icon| {
+                let label = if policy.fluid_edit {
+                    "Filter resource: Fluid"
+                } else {
+                    "Filter resource: Item"
+                };
+                decorated(&icon, Some(label), &[], false)
+            });
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1954,6 +1975,10 @@ fn show_view(
                 Control {
                     slot: 51,
                     tag: EXTERNAL_FUZZY,
+                },
+                Control {
+                    slot: 52,
+                    tag: EXTERNAL_RESOURCE,
                 },
                 Control {
                     slot: 53,
@@ -3840,12 +3865,8 @@ fn action(ctx: Action<'_>) {
             return;
         };
         if fluid_storage::from_bucket(item).is_some()
-            && let Some(targets) = storage_policy::targets(api, ctx.world, &net, true)
-            && targets.iter().any(|target| {
-                target
-                    .fluid_capacity(ctx.world)
-                    .is_some_and(|capacity| capacity > 0)
-            })
+            && let Some(targets) = fluid_storage::BucketTargets::network(api, ctx.world, &net, true)
+            && targets.has_capacity(ctx.world)
         {
             let moved = ctx
                 .player
@@ -4868,17 +4889,19 @@ fn action(ctx: Action<'_>) {
                     policy.fuzzy = !policy.fuzzy;
                     true
                 }),
+                EXTERNAL_RESOURCE => transfer::update_external(ctx.world, session.site, |policy| {
+                    policy.fluid_edit = !policy.fluid_edit;
+                    true
+                }),
                 EXTERNAL_CLEAR => transfer::update_external(ctx.world, session.site, |policy| {
-                    policy.filters.clear()
+                    policy.clear_filters()
                 }),
                 tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
                     cursor_ghost(&api, &ctx).is_some_and(|held| {
                         transfer::update_external(ctx.world, session.site, |policy| {
-                            policy
-                                .filters
-                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                            policy.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
                         })
                     })
                 }

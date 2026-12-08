@@ -8,7 +8,7 @@ use crate::{
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::{self, Redstone},
+    storage_policy::Redstone,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -416,13 +416,12 @@ fn drain_source(
     if !destructor.allows_fluid(&resource) {
         return false;
     }
-    let Some(targets) = storage_policy::targets(api, world, net, true) else {
+    let Some(targets) = fluid_storage::BucketTargets::network(api, world, net, true) else {
         return false;
     };
     // The released NetworkNodeActor names its node by the Java class name.
-    let Some(edits) = fluid_storage::prepare_bucket(
+    let Some(edits) = targets.prepare(
         world,
-        &targets,
         &resource,
         true,
         Some("com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode"),

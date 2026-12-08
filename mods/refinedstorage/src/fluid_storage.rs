@@ -3,11 +3,12 @@
 use crate::{
     NEXT_SESSION, OPERATIONS, Runtime, SESSION_TTL, Stack, blocks, decorated,
     disk::{Disk, Drive, Tier},
-    network::Role,
+    network::{Network, Role},
     security_manager::{self, Permission},
     settings::Compound,
     stack::{Direction, Sort},
     storage_policy,
+    transfer::{self, Endpoint, External},
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -18,9 +19,11 @@ use moddedmc_api::{
     inventory_menu::{Access, Action, ActionSlots, Control},
     multi_entity_cas::Participant,
     player_transactions::SlotEdit,
+    services::{fluid_handlers, item_fluid},
 };
 use std::{
     borrow::Cow,
+    cmp::Reverse,
     collections::HashMap,
     sync::{LazyLock, Mutex, atomic::Ordering},
 };
@@ -351,40 +354,176 @@ pub(crate) struct BucketCell {
     pub replacement: Vec<u8>,
 }
 
-/// Plan one indivisible bucket in network priority order, without publishing
-/// partial changes. A bounded host transaction must cover every changed owner.
-pub(crate) fn prepare_bucket(
-    world: World<'_>,
-    targets: &[storage_policy::Target],
-    resource: &Resource,
-    insert: bool,
-    actor: Option<&str>,
-) -> Option<Vec<BucketCell>> {
-    let mut remaining = BUCKET;
-    let mut cells: Vec<BucketCell> = Vec::new();
-    for target in targets {
-        if cells.iter().any(|cell| cell.site == target.site) {
-            continue;
-        }
-        let Some((before, replacement, (accepted, _))) =
-            target.prepare_fluid_move_as(world, resource, remaining, insert, actor)
-        else {
-            continue;
-        };
-        if cells.len() == moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
-            return None;
-        }
-        remaining = remaining.checked_sub(accepted)?;
-        cells.push(BucketCell {
-            site: target.site,
-            before,
-            replacement,
-        });
-        if remaining == 0 {
-            return Some(cells);
+pub(crate) struct BucketTargets {
+    digital: Vec<storage_policy::Target>,
+    external: Vec<(Endpoint, External)>,
+}
+
+impl BucketTargets {
+    pub(crate) fn digital(digital: Vec<storage_policy::Target>) -> Self {
+        Self {
+            digital,
+            external: Vec::new(),
         }
     }
-    None
+
+    pub(crate) fn network(
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        insert: bool,
+    ) -> Option<Self> {
+        Some(Self {
+            digital: storage_policy::targets(api, world, net, insert)?,
+            external: transfer::external_connections(world, net),
+        })
+    }
+
+    pub(crate) fn has_capacity(&self, world: World<'_>) -> bool {
+        self.digital.iter().any(|target| {
+            target
+                .fluid_capacity(world)
+                .is_some_and(|capacity| capacity > 0)
+        }) || self.external.iter().any(|(endpoint, _)| {
+            world.entity_snapshot(endpoint.pos).is_some()
+                && external_tanks(world, *endpoint).is_some()
+        })
+    }
+
+    /// Plan one whole bucket across digital storage and opted-in sided tanks.
+    /// Every changed owner is included in the same player transaction.
+    pub(crate) fn prepare(
+        &self,
+        world: World<'_>,
+        resource: &Resource,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<Vec<BucketCell>> {
+        enum Target<'a> {
+            Digital(&'a storage_policy::Target),
+            External(Endpoint, &'a External),
+        }
+        let mut targets: Vec<_> =
+            self.digital
+                .iter()
+                .map(|target| {
+                    let priority = if insert {
+                        target.policy.insert_priority
+                    } else {
+                        target.policy.extract_priority
+                    };
+                    (priority, Target::Digital(target))
+                })
+                .chain(self.external.iter().map(|(endpoint, policy)| {
+                    (policy.priority, Target::External(*endpoint, policy))
+                }))
+                .collect();
+        targets.sort_by_key(|(priority, _)| Reverse(*priority));
+
+        let mut remaining = BUCKET;
+        let mut cells: Vec<BucketCell> = Vec::new();
+        for (_, target) in targets {
+            let site = match &target {
+                Target::Digital(target) => target.site,
+                Target::External(endpoint, _) => endpoint.pos,
+            };
+            if cells.iter().any(|cell| cell.site == site) {
+                continue;
+            }
+            let edit = match target {
+                Target::Digital(target) => target
+                    .prepare_fluid_move_as(world, resource, remaining, insert, actor)
+                    .map(|(before, replacement, (accepted, _))| (before, replacement, accepted)),
+                Target::External(endpoint, policy) => {
+                    if !(if insert {
+                        policy.can_insert
+                    } else {
+                        policy.can_extract
+                    }) || !policy.allows_fluid(resource)
+                    {
+                        continue;
+                    }
+                    prepare_external(
+                        world,
+                        endpoint,
+                        resource,
+                        u32::try_from(remaining).ok()?,
+                        insert,
+                    )
+                }
+            };
+            let Some((before, replacement, accepted)) = edit else {
+                continue;
+            };
+            if cells.len() == moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
+                return None;
+            }
+            remaining = remaining.checked_sub(accepted)?;
+            cells.push(BucketCell {
+                site,
+                before,
+                replacement,
+            });
+            if remaining == 0 {
+                return Some(cells);
+            }
+        }
+        None
+    }
+}
+
+fn external_tanks(world: World<'_>, endpoint: Endpoint) -> Option<Vec<item_fluid::Tank>> {
+    let handlers = fluid_handlers::require().ok()?;
+    handlers
+        .resources(world, endpoint.pos, endpoint.face)
+        .or_else(|| {
+            Some(
+                handlers
+                    .tanks(world, endpoint.pos, endpoint.face)?
+                    .into_iter()
+                    .map(|tank| item_fluid::Tank {
+                        fluid: (tank.amount > 0).then_some(item_fluid::Fluid {
+                            id: tank.fluid,
+                            components: Vec::new(),
+                        }),
+                        amount: tank.amount,
+                        capacity: tank.capacity,
+                    })
+                    .collect(),
+            )
+        })
+}
+
+fn prepare_external(
+    world: World<'_>,
+    endpoint: Endpoint,
+    resource: &Resource,
+    amount: u32,
+    insert: bool,
+) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
+    // Bucket representations have the default fluid component patch.
+    if !resource.components.is_empty() {
+        return None;
+    }
+    let before = world.entity_snapshot(endpoint.pos)?;
+    let handlers = fluid_handlers::require().ok()?;
+    let Endpoint { pos, face } = endpoint;
+    let accepted = if insert {
+        handlers.insert(world, pos, face, &resource.id, amount, true)
+    } else {
+        handlers.extract(world, pos, face, &resource.id, amount, true)
+    };
+    if accepted == 0 || accepted > amount {
+        return None;
+    }
+    let fluid = item_fluid::Fluid {
+        id: resource.id.clone(),
+        components: Vec::new(),
+    };
+    let replacement = moddedmc_api::fluid_world::require_provider_plans()
+        .ok()?
+        .plan(world, (pos, face, &before), &fluid, accepted, insert)?;
+    Some((before, replacement, u64::from(accepted)))
 }
 
 /// Replace one plain bucket and every affected cell in one durable transaction.
@@ -473,20 +612,17 @@ pub fn deposit_held(
         return false;
     }
     let targets = if let Some(tier) = direct_tier {
-        storage_policy::Target::at(ctx.world, ctx.position, Some(tier)).map(|target| vec![target])
+        storage_policy::Target::at(ctx.world, ctx.position, Some(tier))
+            .map(|target| BucketTargets::digital(vec![target]))
     } else {
         crate::graph(api, ctx.world, ctx.position)
             .ok()
-            .and_then(|net| storage_policy::targets(api, ctx.world, &net, true))
+            .and_then(|net| BucketTargets::network(api, ctx.world, &net, true))
     };
     let Some(targets) = targets else {
         return false;
     };
-    if !targets.iter().any(|target| {
-        target
-            .fluid_capacity(ctx.world)
-            .is_some_and(|capacity| capacity > 0)
-    }) {
+    if !targets.has_capacity(ctx.world) {
         return false;
     }
     if !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert) {
@@ -515,7 +651,7 @@ pub(crate) fn deposit_bucket(
     entity: Entity<'_>,
     slot: u32,
     item: &Stack,
-    targets: &[storage_policy::Target],
+    targets: &BucketTargets,
     actor: &str,
 ) -> bool {
     deposit_bucket_charged(api, world, entity, slot, item, targets, actor, None)
@@ -528,7 +664,7 @@ pub(crate) fn deposit_bucket_charged(
     entity: Entity<'_>,
     slot: u32,
     item: &Stack,
-    targets: &[storage_policy::Target],
+    targets: &BucketTargets,
     actor: &str,
     charge: Option<&crate::wireless_energy::Charge>,
 ) -> bool {
@@ -538,7 +674,7 @@ pub(crate) fn deposit_bucket_charged(
     let Some(empty) = Stack::of("minecraft:bucket") else {
         return false;
     };
-    let Some(cells) = prepare_bucket(world, targets, &resource, true, Some(actor)) else {
+    let Some(cells) = targets.prepare(world, &resource, true, Some(actor)) else {
         return false;
     };
     swap_bucket(api, world, entity, slot, item, &empty, &cells, charge)
@@ -568,17 +704,45 @@ fn aggregate_network(
     world: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Vec<Record>> {
-    let targets = storage_policy::targets(api, world, net, false)?;
+    let targets = BucketTargets::network(api, world, net, false)?;
     let mut records: Vec<Record> = Vec::new();
-    for target in targets {
+    let mut add = |record: Record| {
+        if let Some(existing) = records
+            .iter_mut()
+            .find(|entry| entry.resource == record.resource)
+        {
+            existing.amount = existing.amount.saturating_add(record.amount);
+        } else {
+            records.push(record);
+        }
+    };
+    for target in targets.digital {
         for record in target.fluid_records(world)? {
-            if let Some(existing) = records
-                .iter_mut()
-                .find(|entry| entry.resource == record.resource)
-            {
-                existing.amount = existing.amount.saturating_add(record.amount);
+            add(record);
+        }
+    }
+    for (endpoint, policy) in targets.external {
+        if !policy.can_extract || world.entity_snapshot(endpoint.pos).is_none() {
+            continue;
+        }
+        for tank in external_tanks(world, endpoint).unwrap_or_default() {
+            let Some(fluid) = tank.fluid else {
+                continue;
+            };
+            let components = if fluid.components.is_empty() {
+                Compound::new()
             } else {
-                records.push(record);
+                fastnbt::from_bytes(&fluid.components).ok()?
+            };
+            let resource = Resource {
+                id: fluid.id,
+                components,
+            };
+            if resource.valid() && policy.allows_fluid(&resource) {
+                add(Record {
+                    resource,
+                    amount: u64::from(tank.amount),
+                });
             }
         }
     }
@@ -684,7 +848,7 @@ fn withdraw_bucket_charged(
     let Ok(net) = crate::graph(api, world, site) else {
         return false;
     };
-    let Some(targets) = storage_policy::targets(api, world, &net, false) else {
+    let Some(targets) = BucketTargets::network(api, world, &net, false) else {
         return false;
     };
     player
@@ -697,8 +861,7 @@ fn withdraw_bucket_charged(
             else {
                 return false;
             };
-            let Some(cells) = prepare_bucket(world, &targets, resource, false, Some(player.name()))
-            else {
+            let Some(cells) = targets.prepare(world, resource, false, Some(player.name())) else {
                 return false;
             };
             swap_bucket(api, world, entity, slot, &bucket, &filled, &cells, charge)
