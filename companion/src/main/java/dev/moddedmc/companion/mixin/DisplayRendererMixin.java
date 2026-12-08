@@ -60,8 +60,18 @@ abstract class DisplayRendererMixin {
                 }
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
                 var tag = custom == null ? null : custom.copyTag();
+                var lightOffset = tag == null ? null : tag.getIntArray("moddedmc:display_light_offset").orElse(null);
                 if (tag != null && tag.getBooleanOr("moddedmc:display_full_block_light", false)) {
                     state.lightCoords = LightCoordsUtil.pack(15, LightCoordsUtil.sky(state.lightCoords));
+                } else if (lightOffset != null && lightOffset.length == 3
+                        && Math.abs((long) lightOffset[0]) <= 1024
+                        && Math.abs((long) lightOffset[1]) <= 1024
+                        && Math.abs((long) lightOffset[2]) <= 1024) {
+                    // Transformed parts can share an owner cell but need light at their own geometry.
+                    var sample = item.blockPosition().offset(lightOffset[0], lightOffset[1], lightOffset[2]);
+                    if (item.level().hasChunkAt(sample)) {
+                        state.lightCoords = LightCoordsUtil.getLightCoords(item.level(), sample);
+                    }
                 } else if (tag != null && tag.getBooleanOr("moddedmc:display_light_exterior", false)) {
                     // A bounded static overlay replaces the visible block
                     // surfaces. Sample actual neighboring light, rather than

@@ -2014,8 +2014,7 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
 static TEXT_DISPLAYS: LazyLock<Mutex<HashMap<abi::TextDisplayHandle, Weak<TextDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
 
-fn valid_text_display(shown: &abi::TextDisplay) -> bool {
-    let t = &shown.transform;
+fn valid_display_transform(t: &abi::BlockDisplay) -> bool {
     let bounded = |v: &f32| v.is_finite() && v.abs() <= 1024.0;
     t.position
         .iter()
@@ -2027,10 +2026,61 @@ fn valid_text_display(shown: &abi::TextDisplay) -> bool {
         && (0..=1200).contains(&t.transform_interpolation)
         && (0..=MAX_TELEPORT_DURATION).contains(&t.position_interpolation)
         && (t.brightness == -1 || t.brightness & !(0xF << 4 | 0xF << 20) == 0)
+}
+
+fn valid_text_display(shown: &abi::TextDisplay) -> bool {
+    valid_display_transform(&shown.transform)
         && shown.billboard <= 3
         && shown.alignment <= 2
         && shown.flags & !7 == 0
         && (1..=4096).contains(&shown.line_width)
+}
+
+unsafe extern "C" fn spawn_item_transformed(
+    raw: WorldRef,
+    stack: Str,
+    shown: *const abi::BlockDisplay,
+    context: u8,
+) -> i32 {
+    // SAFETY: world and transform are borrowed for the call.
+    let (Some(world), Some(stack), Some(shown)) = (
+        unsafe { world(raw) }.and_then(shared),
+        read_stack(stack),
+        unsafe { shown.as_ref() },
+    ) else {
+        return 0;
+    };
+    let [x, y, z] = shown.position;
+    let pos = Vector3::new(x, y, z);
+    if context > MAX_DISPLAY_CONTEXT
+        || !valid_display_transform(shown)
+        || !loaded_position(&world, pos)
+    {
+        return 0;
+    }
+    let entity = Entity::new(world.clone(), pos, &EntityType::ITEM_DISPLAY);
+    entity.set_has_no_gravity(true);
+    let id = entity.entity_id;
+    let display = ItemDisplayEntity::transient(entity);
+    display.init_data_tracker();
+    display.set_item(stack);
+    display.set_item_display_mode(context);
+    let [x, y, z] = shown.translation;
+    let [sx, sy, sz] = shown.scale;
+    display.display.set_translation(Vector3::new(x, y, z));
+    display.display.set_left_rotation(shown.rotation);
+    display.display.set_scale(Vector3::new(sx, sy, sz));
+    display
+        .display
+        .set_interpolation_duration(shown.transform_interpolation);
+    display
+        .display
+        .set_teleport_duration(shown.position_interpolation);
+    display.display.set_interpolation_start_delta_ticks(0);
+    display.display.set_brightness(shown.brightness);
+    world.spawn_entity_non_save(display.clone());
+    crate::lock(&DISPLAYS).insert(id, display);
+    id
 }
 
 fn loaded_position(world: &World, pos: Vector3<f64>) -> bool {
@@ -2186,24 +2236,27 @@ unsafe extern "C" fn set_item_billboard(raw: WorldRef, id: i32, mode: u8) -> boo
     true
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1ItemInterpolation = abi::DisplaysV1ItemInterpolation {
-    base: abi::DisplaysV1ItemBillboard {
-        base: abi::DisplaysV1Text {
-            base: abi::DisplaysV1 {
-                size: size_of::<abi::DisplaysV1ItemInterpolation>(),
-                spawn_item,
-                update,
-                set_item,
-                remove,
+pub static DISPLAYS_TABLE: abi::DisplaysV1ItemTransform = abi::DisplaysV1ItemTransform {
+    base: abi::DisplaysV1ItemInterpolation {
+        base: abi::DisplaysV1ItemBillboard {
+            base: abi::DisplaysV1Text {
+                base: abi::DisplaysV1 {
+                    size: size_of::<abi::DisplaysV1ItemTransform>(),
+                    spawn_item,
+                    update,
+                    set_item,
+                    remove,
+                },
+                spawn_text,
+                update_text,
+                set_text,
+                remove_text,
             },
-            spawn_text,
-            update_text,
-            set_text,
-            remove_text,
+            set_item_billboard,
         },
-        set_item_billboard,
+        update_item_interpolated,
     },
-    update_item_interpolated,
+    spawn_item_transformed,
 };
 
 #[cfg(test)]

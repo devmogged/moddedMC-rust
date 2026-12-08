@@ -820,7 +820,10 @@ public final class Testkit implements FabricClientGameTest {
         BlockPos pos = BlockPos.containing(v);
         Identifier model = Identifier.parse(Wire.string(a, "model"));
         int count = Wire.integer(a, "count", 0, 512);
+        int carriers = integer(a, "carriers", count, 512, count);
         int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
+        boolean varyingLight = a.has("varying_light") && a.get("varying_light").getAsBoolean();
+        if (varyingLight && count < 2) throw new IllegalArgumentException("Varying light requires multiple submitted meshes");
         JsonArray layers = a.has("layers") ? a.getAsJsonArray("layers") : null;
         if (count == 0 ? layers != null || uvTicks != 0 :
                 layers == null || layers.isEmpty() || layers.size() > 32)
@@ -843,12 +846,13 @@ public final class Testkit implements FabricClientGameTest {
             while (before == null) {
                 checkActive(r);
                 observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
-                if (observed != null && meshMatches(observed, count, layers)) {
+                if (observed != null && meshMatches(observed, count, carriers, layers)
+                        && (!varyingLight || DisplayMeshProbe.varyingLight(observed))) {
                     before = observed;
                 } else {
                     if (System.nanoTime() >= r.deadline())
-                        throw fail("ASSERTION", "Expected " + count + " submitted meshes with layers " + layers
-                            + "; observed " + observed);
+                        throw fail("ASSERTION", "Expected " + count + " submitted meshes from " + carriers + " carriers with layers " + layers
+                            + (varyingLight ? " and varying non-emissive light" : "") + "; observed " + observed);
                     tick();
                 }
             }
@@ -856,7 +860,8 @@ public final class Testkit implements FabricClientGameTest {
             for (int i = 0; i < uvTicks; i++) {
                 waitTicks(r, 1);
                 observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
-                if (observed != null && meshMatches(observed, count, layers)
+                if (observed != null && meshMatches(observed, count, carriers, layers)
+                        && (!varyingLight || DisplayMeshProbe.varyingLight(observed))
                         && DisplayMeshProbe.uvChanged(before, observed)) {
                     return Wire.object("model", model.toString(), "count", count, "before", before,
                         "after", observed, "observed_change", true);
@@ -986,7 +991,11 @@ public final class Testkit implements FabricClientGameTest {
     }
 
     static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
-        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
+        return meshMatches(observed, count, count, expectedLayers);
+    }
+
+    static boolean meshMatches(JsonObject observed, int count, int carriers, JsonArray expectedLayers) {
+        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != carriers)
             return false;
         if (count == 0) return true;
         for (var entry : observed.getAsJsonObject("meshes").entrySet()) {

@@ -1,0 +1,43 @@
+# Survival connection across mixed endpoints, exact material, debit and primary-end cleanup.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2443.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2447 104 2450
+cmd fill 2432 100 2434 2447 104 2450 minecraft:air
+cmd fill 2432 99 2434 2447 99 2450 minecraft:stone
+cmd setblock 2444 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2436 100 2448 railways:track_phantom[shape=zo,turn=false,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:track_phantom 32
+cmd tp tester 2446.5 101 2440.5 90 35
+await 6 \[bot\] teleported to .*2446\.5.*2440\.5
+bot use 2444 100 2440
+wait 0.75
+cmd tp tester 2436.5 101 2446.5 0 35
+await 6 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2436 100 2448
+await-cmd 8 block data: "railways:phantom"$ && data get block 2444 100 2440 Connections[0].Material
+await-cmd 8 block data: "railways:phantom"$ && data get block 2436 100 2448 Connections[0].Material
+await-cmd 8 Found 20 matching item && clear tester railways:track_phantom 0
+await-cmd 8 ^Test passed\. Count: 23$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=100,z=2440.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/phantom_curve/tie"}}}]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2436 100 2448
+await-cmd 8 block data: "railways:phantom"$ && data get block 2444 100 2440 Connections[0].Material
+await-cmd 8 Found 20 matching item && clear tester railways:track_phantom 0
+await-cmd 8 ^Test passed\. Count: 23$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=100,z=2440.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/phantom_curve/tie"}}}]
+cmd setblock 2436 100 2448 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2444.5,y=100,z=2440.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/phantom_curve/tie"}}}]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

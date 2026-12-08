@@ -32,7 +32,32 @@ static TABLE: Table = Table {
     declare_portable_train_sound,
     set_bogey_pathfinding_gauges,
     declare_universal_material,
+    declare_curve_parts,
 };
+
+unsafe extern "C" fn declare_curve_parts(
+    material: abi::Str,
+    tie: abi::Str,
+    left: abi::Str,
+    right: abi::Str,
+) -> bool {
+    catch_unwind(|| {
+        if [material, tie, left, right]
+            .iter()
+            .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the caller borrows all four IDs for registration only.
+        unsafe {
+            super::runtime::declare_curve_parts(
+                material.str(),
+                [tie.str(), left.str(), right.str()],
+            )
+        }
+    })
+    .unwrap_or(false)
+}
 
 unsafe extern "C" fn return_operator_schedules(
     world: abi::WorldRef,
