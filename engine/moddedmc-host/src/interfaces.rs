@@ -400,6 +400,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::equipment::EQUIPMENT).cast()
         }
+        (abi::LIVING_HAND_DROP, 1) => ptr::from_ref(&crate::living_hand_drop::TABLE).cast(),
         (abi::PLAYER_DEATH, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_death::PLAYER_DEATH).cast()

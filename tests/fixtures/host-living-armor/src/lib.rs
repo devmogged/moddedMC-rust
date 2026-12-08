@@ -1,7 +1,7 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry, content,
     entities::{self, EntitiesExtension},
-    equipment::{self, LivingUseState, Slot},
+    equipment::{self, HandDrop, LivingUseState, Slot},
     mobs,
     stacks::{self, StacksExtension},
 };
@@ -38,10 +38,20 @@ impl Mod for Fixture {
             "Check damage behind a shield and clear a hand",
             3,
         )?;
-        reg.add_command("abi_living_equipped", "Check saved non-player equipment", 4)
+        reg.add_command("abi_living_equipped", "Check saved non-player equipment", 4)?;
+        reg.add_command(
+            "abi_living_drop",
+            "Check living hand transfer into item entities",
+            5,
+        )
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 5 {
+            let passed = drop_hands(&command) == Some(true);
+            moddedmc_api::info(&format!("abi living hand drop passed={passed}"));
+            return i32::from(passed);
+        }
         let result = if tag == 0 {
             check(&command)
         } else {
@@ -55,6 +65,53 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("abi living {probe} passed={result}"));
         i32::from(result)
     }
+}
+
+fn drop_hands(command: &Command<'_>) -> Option<bool> {
+    let world = content::require().ok()?.command_world(command)?;
+    let entities = entities::require().ok()?;
+    let equipment = equipment::require().ok()?;
+    let stacks = stacks::require().ok()?;
+    let hand_drop = equipment::require_living_hand_drop().ok()?;
+    let mut successes = 0;
+    for id in entities.entities_in(world, [3000., 298., 3000.], [3012., 307., 3012.], 0) {
+        let result = entities.with_entity(world, id, |owner| {
+            let x = match owner.type_id() {
+                "minecraft:player" | "player" => 3010.5,
+                "minecraft:zombie" | "zombie" => 3007.5,
+                _ => return Some(0),
+            };
+            for (main_hand, z) in [(true, 3003.5), (false, 3007.5)] {
+                let expected = equipment.living_held_stack(owner, main_hand)?;
+                let count = stacks.info(&expected)?.count;
+                let mut request = HandDrop {
+                    main_hand,
+                    expected: &expected,
+                    count: 1,
+                    position: [x, 300.5, z],
+                    velocity: [0.03125, 0.0, 0.0],
+                    pickup_delay: 40,
+                    extended_lifetime: false,
+                };
+                if !hand_drop.drop(world, owner, &request) || hand_drop.drop(world, owner, &request)
+                {
+                    return None;
+                }
+                let remaining = equipment.living_held_stack(owner, main_hand)?;
+                if stacks.info(&remaining)?.count != count.checked_sub(1)? {
+                    return None;
+                }
+                request.expected = &remaining;
+                request.velocity[0] = f64::NAN;
+                if hand_drop.drop(world, owner, &request) {
+                    return None;
+                }
+            }
+            Some(1)
+        })??;
+        successes += result;
+    }
+    Some(successes == 2)
 }
 
 fn on_spawn_equipment(

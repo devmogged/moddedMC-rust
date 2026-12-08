@@ -11368,6 +11368,39 @@ mod services_layout {
 /// Hooks for items a player wears or holds.
 pub const EQUIPMENT: &str = "moddedmc:equipment";
 
+/// Transfer one living hand stack into a native dropped item.
+pub const LIVING_HAND_DROP: &str = "moddedmc:living_hand_drop";
+
+#[repr(C)]
+pub struct LivingHandDropV1 {
+    pub size: usize,
+    pub drop: unsafe extern "C" fn(
+        world: WorldRef,
+        owner: EntityRef,
+        main_hand: bool,
+        expected: Str,
+        count: u8,
+        position: Vec3,
+        velocity: Vec3,
+        pickup_delay: u8,
+        extended_lifetime: bool,
+    ) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn living_hand_drop_v1_layout() {
+    assert_eq!(std::mem::offset_of!(LivingHandDropV1, size), 0);
+    assert_eq!(
+        std::mem::offset_of!(LivingHandDropV1, drop),
+        std::mem::size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::size_of::<LivingHandDropV1>(),
+        2 * std::mem::size_of::<usize>()
+    );
+}
+
 /// A player wearing `item` in a head, chest, legs or feet slot is about to take damage.
 /// `armor` holds the item ids in those four slots, in that order (`minecraft:air` when empty).
 /// Returns the damage to take; a negative value cancels the hit.

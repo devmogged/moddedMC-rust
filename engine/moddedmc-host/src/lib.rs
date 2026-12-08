@@ -52,6 +52,7 @@ mod inventory_menu;
 mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
+mod living_hand_drop;
 mod load_order;
 mod loaded_volume;
 mod loaded_worlds;

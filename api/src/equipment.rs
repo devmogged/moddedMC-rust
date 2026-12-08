@@ -9,6 +9,44 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Equipment(InterfacePrefix<abi::EquipmentV1>);
 
+#[derive(Clone, Copy)]
+pub struct LivingHandDrop(&'static abi::LivingHandDropV1);
+
+pub struct HandDrop<'a> {
+    pub main_hand: bool,
+    pub expected: &'a [u8],
+    pub count: u8,
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub pickup_delay: u8,
+    pub extended_lifetime: bool,
+}
+
+pub fn require_living_hand_drop() -> Result<LivingHandDrop, InterfaceUnavailable> {
+    // SAFETY: the named table is size checked and published by the host.
+    unsafe { crate::require_interface(abi::LIVING_HAND_DROP, 1) }.map(LivingHandDrop)
+}
+
+impl LivingHandDrop {
+    /// Convert a quantity from the exact saved held stack into one native item entity.
+    pub fn drop(self, world: World<'_>, owner: Entity<'_>, drop: &HandDrop<'_>) -> bool {
+        // SAFETY: callback handles and expected stack bytes are borrowed for the duration of the call.
+        unsafe {
+            (self.0.drop)(
+                world.raw(),
+                owner.raw(),
+                drop.main_hand,
+                abi::Str::new(drop.expected),
+                drop.count,
+                abi::Vec3(drop.position),
+                abi::Vec3(drop.velocity),
+                drop.pickup_delay,
+                drop.extended_lifetime,
+            )
+        }
+    }
+}
+
 /// Pure armor admission policy. The profile is taken from the server's player,
 /// not from an inventory packet; an absent player must be handled explicitly.
 pub type PlayerEquipmentAdmission = fn(Option<(&str, [u8; 16])>, &[u8], i32) -> bool;
