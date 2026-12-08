@@ -4246,15 +4246,12 @@ pub fn withdraw_native(
     let Some(server) = world.server.upgrade() else {
         return false;
     };
-    let view = match menu {
-        Some((menu, cursor)) => {
-            let Some(view) = crate::inventory_menu::withdrawal_view(player, menu) else {
-                return false;
-            };
-            Some((view, cursor))
-        }
-        None => None,
-    };
+    let view = menu.and_then(|(menu, cursor)| {
+        crate::inventory_menu::withdrawal_view(player, menu).map(|view| (view, cursor))
+    });
+    if menu.is_some() && view.is_none() {
+        return false;
+    }
     let result = server
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
