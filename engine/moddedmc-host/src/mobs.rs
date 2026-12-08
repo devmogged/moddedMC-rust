@@ -279,11 +279,11 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
     let Some(player) = player.filter(|_| amount >= 0 && custom_stat_registered(id)) else {
         return -1;
     };
-    player
-        .stats
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let mut stats = player.stats.lock().unwrap_or_else(PoisonError::into_inner);
+    // The engine now returns None for a zero amount; the ABI still answers with the current value.
+    stats
         .increment_named_custom(id, amount)
+        .unwrap_or_else(|| stats.get_named_custom(id))
 }
 
 const NAMED_STATISTICS_CHANNEL: &str = "moddedmc:named_statistics";
@@ -1666,6 +1666,7 @@ unsafe extern "C" fn defer_death_drops(
                 no_gravity: flags & f::NO_GRAVITY != 0,
                 glowing: flags & f::GLOWING != 0,
                 unlimited_lifetime: flags & f::UNLIMITED_LIFETIME != 0,
+                extended_lifetime: false,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
             })
