@@ -26,6 +26,16 @@ final class RenderProbes {
         return field.get(owner);
     }
 
+    static List<Float> lastItemLayerRotation(ItemStackRenderState state, int expectedLayers)
+            throws ReflectiveOperationException {
+        int active = (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
+        if (active != expectedLayers) return List.of();
+        var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
+        var transform = (org.joml.Matrix4fc) field(ItemStackRenderState.LayerRenderState.class,
+                layers[active - 1], "localTransform");
+        return List.of(transform.m00(), transform.m01());
+    }
+
     /** Inspect the extracted model's actual foil materials, not the item's requested rune. */
     static Set<String> glintTextures(ItemStackRenderState state) throws ReflectiveOperationException {
         var textures = new TreeSet<String>();
