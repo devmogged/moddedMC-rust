@@ -10,6 +10,7 @@ pub(super) struct ServerConfig {
     pub(super) handcar_hunger_multiplier: f32,
     pub(super) switch_placement_range: u16,
     pub(super) strict_coupler: bool,
+    pub(super) max_conductor_vent_length: u32,
 }
 
 impl Default for ServerConfig {
@@ -20,6 +21,7 @@ impl Default for ServerConfig {
             handcar_hunger_multiplier: 0.01,
             switch_placement_range: 64,
             strict_coupler: false,
+            max_conductor_vent_length: 64,
         }
     }
 }

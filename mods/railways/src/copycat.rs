@@ -39,9 +39,7 @@ pub(super) fn repaint_material(
 ) -> bool {
     let applied = (|| {
         let snapshot = world.entity_snapshot(position)?;
-        if !is_headstock(content, snapshot.state) {
-            return None;
-        }
+        copycat_kind(content, snapshot.state)?;
         let mut data = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
         if Material::read(data.get(MATERIAL)?)?.state(content)? != previous {
             return None;
@@ -79,9 +77,8 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         return None;
     }
     let content = content::require().ok()?;
-    if !is_headstock(content, context.state) {
-        return None;
-    }
+    let block = copycat_kind(content, context.state)?;
+    let headstock = block == ID;
     let player = context.player.filter(|player| player.may_build())?;
     let world = context.world;
     let position = context.position;
@@ -91,14 +88,14 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         return None;
     };
     let wrench = item == "create:wrench";
-    if wrench && !context.sneaking && context.face < 2 {
+    if headstock && wrench && !context.sneaking && context.face < 2 {
         return rotate(context, content);
     }
     let saved = world.entity_snapshot(position)?;
     let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
     let mut particle = None;
     let mut cycled = false;
-    let success = if let Some(color) = dye(item) {
+    let success = if let Some(color) = dye(item).filter(|_| headstock) {
         let value = Value::Int(color as i32);
         if data.get(COLOR) == Some(&value) {
             return None;
@@ -139,7 +136,7 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         cycled = true;
         world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
     } else {
-        if context.sneaking || item == ID {
+        if context.sneaking || item == block {
             return None;
         }
         let material = content.state(item)?;
@@ -307,14 +304,17 @@ fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
     Some(BlockUseResult::Success)
 }
 
-fn is_headstock(content: Content, state: u32) -> bool {
-    content
-        .describe_state(state)
-        .is_some_and(|state| state.starts_with("railways:copycat_headstock["))
+fn copycat_kind(content: Content, state: u32) -> Option<&'static str> {
+    let selector = content.describe_state(state)?;
+    match selector.split('[').next()? {
+        ID => Some(ID),
+        super::vent::ID => Some(super::vent::ID),
+        _ => None,
+    }
 }
 
 pub(super) fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
-    if content::require().is_ok_and(|content| is_headstock(content, context.state)) {
+    if content::require().is_ok_and(|content| copycat_kind(content, context.state).is_some()) {
         if context.creative {
             super::suppress_drop(context.world, context.position);
         } else {
@@ -327,9 +327,10 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     let Ok(content) = content::require() else {
         return;
     };
+    let before = copycat_kind(content, event.previous);
     if event.reason != content::STATE_CHANGED
-        || !is_headstock(content, event.previous)
-        || is_headstock(content, event.state)
+        || before.is_none()
+        || before == copycat_kind(content, event.state)
         || super::suppressed(world, event.position)
     {
         return;
@@ -351,7 +352,9 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     for event in events {
-        if is_headstock(content, event.state) || is_headstock(content, event.previous) {
+        if copycat_kind(content, event.state).is_some()
+            || copycat_kind(content, event.previous).is_some()
+        {
             if event.reason == content::UNLOADED {
                 remove(world, event.position);
             } else {
@@ -380,15 +383,17 @@ fn refresh(world: World<'_>, content: Content, pos: Pos) {
         let api = block_displays::require().ok()?;
         let saved = world.entity_snapshot(pos)?;
         let state = content.describe_state(saved.state)?;
-        let (_, properties) = state.strip_suffix(']')?.split_once('[')?;
-        let mut parts = properties.split(',');
-        let facing = parts.find_map(|pair| pair.strip_prefix("facing="))?;
+        let (id, properties) = state.strip_suffix(']')?.split_once('[')?;
+        let facing = properties
+            .split(',')
+            .find_map(|pair| pair.strip_prefix("facing="));
         let upside = properties.split(',').any(|pair| pair == "upside_down=true");
         let facing = match facing {
-            "north" => 0,
-            "east" => 1,
-            "south" => 2,
-            "west" => 3,
+            Some("north") => 0,
+            Some("east") => 1,
+            Some("south") => 2,
+            Some("west") => 3,
+            None if id == super::vent::ID => 0,
             _ => return None,
         };
         let data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
@@ -418,11 +423,16 @@ fn refresh(world: World<'_>, content: Content, pos: Pos) {
                 },
             )
         };
+        let (min, max) = if id == super::vent::ID {
+            ([0.0; 3], [1.0; 3])
+        } else {
+            ([-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001])
+        };
         let material = data
             .get(MATERIAL)
             .and_then(Material::read)
             .and_then(|material| material.state(content))
-            .and_then(|state| project(state, [-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001]));
+            .and_then(|state| project(state, min, max));
         let accent = match data.get(COLOR) {
             Some(Value::Int(color)) => usize::try_from(*color)
                 .ok()

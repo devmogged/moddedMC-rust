@@ -41,6 +41,7 @@ mod smokestacks;
 mod special_tracks;
 mod track_hardware;
 mod trapdoors;
+mod vent;
 mod vertical_connections;
 mod whistle;
 
@@ -351,6 +352,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = vent::use_block(context) {
+        return result;
+    }
     if let Some(result) = painting::use_brush(context).or_else(|| fuel::use_block(context)) {
         return result;
     }
