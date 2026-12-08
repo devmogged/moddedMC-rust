@@ -277,6 +277,14 @@ pub(super) fn place_pumpkin_pie(args: &mut UseOnBlock<'_>) -> Option<UseResult> 
     ) {
         return None;
     }
+    if args.item != DEBUG_PUMPKIN_PIE
+        && crate::config::get()
+            .overrides
+            .enable_pumpkin_pie_sneak_to_place
+        && !args.sneaking
+    {
+        return Some(UseResult::Pass);
+    }
     let host = HOST.get()?;
     let player = args.player?;
     if !player.may_build() {

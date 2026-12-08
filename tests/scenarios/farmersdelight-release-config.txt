@@ -1,0 +1,70 @@
+# Use seed 12345. Before boot, copy tests/fixtures/farmersdelight-release-config/common.json
+# to RunDir/config/farmersdelight. The matching default cases have their own scenarios.
+mods target\mods\farmersdelight.mmc
+start
+expect loaded farmersdelight 1\.3\.4
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 176 880 191 895
+cmd forceload add 96 1984 111 1999
+await-cmd 60 Test passed && execute if loaded 181 110 887 if loaded 105 67 1989
+await-cmd 10 Test passed && execute unless block 181 110 887 farmersdelight:onions unless block 182 110 887 farmersdelight:cabbages unless block 185 110 888 farmersdelight:tomatoes unless block 105 67 1989 farmersdelight:organic_compost unless block 106 68 1985 farmersdelight:rich_soil
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd recipe give tester farmersdelight:carrot_crate
+await 5 Unknown recipe
+cmd recipe give tester farmersdelight:carrot_from_crate
+await 5 Unlocked 1 recipe
+cmd recipe give tester farmersdelight:cabbage_crate
+await 5 Unlocked 1 recipe
+cmd reload
+await 30 Reloading
+cmd recipe give tester farmersdelight:potato_crate
+await 5 Unknown recipe
+cmd setblock 1026 300 1027 minecraft:chest{LootTable:"minecraft:chests/village/village_plains_house",LootTableSeed:2026L}
+bot use 1026 300 1027 north
+await-cmd 8 has the following block data: \[.*minecraft: && data get block 1026 300 1027 Items
+await-cmd 8 Found no elements matching Items && data get block 1026 300 1027 Items[{id:"farmersdelight:onion"}]
+await-cmd 8 Found no elements matching Items && data get block 1026 300 1027 Items[{id:"farmersdelight:tomato_seeds"}]
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:pumpkin_pie
+wait 0.5
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 minecraft:air
+await-cmd 6 Found 1 matching item && clear tester minecraft:pumpkin_pie 0
+bot input sneak
+wait 0.3
+bot use 1025 299 1027 up
+bot input none
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:pumpkin_pie[bites=0]
+cmd setblock 1025 300 1026 farmersdelight:cutting_board[facing=north,waterlogged=false]
+cmd item replace entity tester hotbar.0 with minecraft:gravel
+cmd item replace entity tester hotbar.1 with minecraft:iron_shovel[minecraft:enchantments={fortune:1}]
+wait 0.5
+bot use 1025 300 1026 up
+await-cmd 5 has the following block data: "minecraft:gravel" && data get block 1025 300 1026 Inventory.Items[0].id
+bot hotbar 1
+bot use 1025 300 1026 up
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..4,nbt={Item:{id:"minecraft:flint",count:1}}]
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..4] run tp @s tester
+await-cmd 12 Found 1 matching item && clear tester minecraft:flint 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1027 farmersdelight:pumpkin_pie[bites=0]
+await-cmd 8 Found no elements matching Items && data get block 1026 300 1027 Items[{id:"farmersdelight:onion"}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 Found 1 matching item && clear tester minecraft:flint 0
+cmd recipe give tester farmersdelight:beetroot_crate
+await 5 Unknown recipe
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

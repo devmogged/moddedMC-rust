@@ -319,6 +319,7 @@ impl Mod for FarmersDelight {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         config::load()?;
+        config::configure_pack(registry)?;
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (name, display_name) in INGREDIENTS {

@@ -15,6 +15,9 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if !crate::config::get().world.generate_fd_chest_loot {
+        return Ok(());
+    }
     HOST.get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .register_tables(registry, tables)

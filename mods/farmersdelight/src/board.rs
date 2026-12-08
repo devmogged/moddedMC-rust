@@ -32,7 +32,6 @@ use crate::{
 
 pub(super) const ID: &str = "farmersdelight:cutting_board";
 const MODEL: &str = "farmersdelight:block/cutting_board";
-const FORTUNE_BONUS: f64 = 0.1;
 const KNIVES: &str = "c:tools/knife";
 const SHEARS: &str = "c:tools/shear";
 const PLACE_SOUND: &str = "farmersdelight:block.cutting_board.place_item";
@@ -696,7 +695,11 @@ fn prepare_cut(
     let recipe = recipe.ok_or(CutFailure::NoRecipe { input_known })?;
     let mut rng = rand::rng();
     let outputs = recipe
-        .roll_results(fortune(host, tool), FORTUNE_BONUS, || rng.random())
+        .roll_results(
+            fortune(host, tool),
+            crate::config::get().crafting.cutting_board_fortune_bonus,
+            || rng.random(),
+        )
         .into_iter()
         .map(|result| result_bytes(host, result))
         .collect::<Option<Vec<_>>>()
