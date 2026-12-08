@@ -16,7 +16,7 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 | World save size | 7.85 MB, Anvil | **2.44 MB**, converts back losslessly |
 | Mod resource pack download | 56.2 MB, stock pack | **28.7 MB**, nothing on reconnect |
 
-Vanilla is the official 26.3 Java server on Temurin 25 with `-Xmx4G`; "32 mods" is the full BUJA pack. Windows 11, Core i7-12700H, seed `20261126`, view distance 10. Every run and method is in [docs/perf/STATUS.md](docs/perf/STATUS.md); startup work is tracked in [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507).
+Vanilla is the official 26.3 Java server on Temurin 25 with `-Xmx4G`; "32 mods" is the full BUJA pack. Windows 11, Core i9-13900HX, seed `20261126`, view distance 10. Every run and method is in [docs/perf/STATUS.md](docs/perf/STATUS.md); startup work is tracked in [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507).
 
 ## Progress
 
