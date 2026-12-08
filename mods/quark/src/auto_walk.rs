@@ -14,6 +14,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             "quark.keybind.autorun",
             "key.keyboard.unknown",
             player_actions::ACTION_PRESSED,
-            |_, _, _, _| {},
+            crate::back_key::ignore,
         )
 }
