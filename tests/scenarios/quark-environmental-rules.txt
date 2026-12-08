@@ -19,6 +19,7 @@ cmd setblock 134 151 128 minecraft:water
 await-cmd 10 ^Test passed && execute if block 133 151 128 minecraft:cyan_concrete if block 128 151 128 minecraft:cyan_concrete_powder
 
 cmd tp tester 143.5 151 125.5 0 20
+cmd setblock 144 149 128 minecraft:stone
 cmd setblock 144 150 128 minecraft:sand
 cmd setblock 144 151 128 minecraft:cactus
 cmd setblock 148 151 128 minecraft:tube_coral_fan[waterlogged=false]
