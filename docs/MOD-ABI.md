@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-147 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+148 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -262,6 +262,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
+| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
@@ -2326,6 +2327,15 @@ accepted damage, a rejected hit that should bounce, and a rejection that
 leaves the arrow in flight. The loaded-cell sweep reports the first native
 collider or the first unknown cell, treating positions outside build
 height as air. Mods retain missile motion and pierce limits.
+
+## `moddedmc:world_explosion` v1
+
+`effects::require_world_explosion()` exposes `explode_keep(world, position, power)`.
+The center must be finite and in a loaded, buildable cell. Power must be finite
+and in the interval (0, 64]. The explosion uses native entity damage, knockback,
+sound and particles with no source entity, block destruction or ignition. A
+true result means the call reached the native explosion handler, which can
+still be canceled through the normal engine event.
 
 ## Durable MOB explosion queue
 
