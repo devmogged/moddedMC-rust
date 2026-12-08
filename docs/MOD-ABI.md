@@ -220,7 +220,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
-| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
+| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2 | `withdraw_to_inventory` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
@@ -2278,6 +2278,11 @@ The `insert` and `extract` callbacks propose a replacement cell image without mu
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
 
 The host delivers the debit with its original components to the exact open registered stock menu cursor or to the player's inventory with durable overflow. It rejects unsupported inventories, stale menus or cursor preimages, credits beyond the cursor stack limit, and players with saving disabled. The source, player and any overflow share one journal decision. A false return means the debit was rejected before commitment.
+
+Version 2 preserves the v1 prefix and appends `withdraw_to_inventory`. It
+journals the same exact sided native slot debit with player inventory delivery
+and overflow in the same loaded dimension, preserving the cursor. Invoke it
+outside a staged hand transaction.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 
@@ -5413,6 +5418,11 @@ See the [companion protocol](COMPANION.md#managed-inventory-presentation-version
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
 
 The host delivers the debit with its original components to the exact open registered stock menu cursor or to the player's inventory with durable overflow. It rejects unsupported inventories, stale menus or cursor preimages, credits beyond the cursor stack limit, and players with saving disabled. The source, player and any overflow share one journal decision. A false return means the debit was rejected before commitment.
+
+Version 2 preserves the v1 prefix and appends `withdraw_to_inventory`. It
+journals the same exact sided native slot debit with player inventory delivery
+and overflow in the same loaded dimension, preserving the cursor. Invoke it
+outside a staged hand transaction.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 

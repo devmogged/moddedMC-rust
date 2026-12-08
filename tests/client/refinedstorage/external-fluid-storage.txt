@@ -1,0 +1,55 @@
+# Real-client External Storage fluid ghost and Grid withdrawal.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd setblock 2 150 0 sophisticatedstorage:tank[facing=south]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
+client screenshot {"name":"external-water-filter"}
+client close_screen
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+cmd data get block 2 150 0 tankFluid.amount
+expect following block data: 1000$
+client hotbar_select {"slot":8}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client screenshot {"name":"external-water-in-grid"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+cmd data get block 2 150 0 tankFluid.amount
+expect Found no elements matching
+client close_screen
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:water_bucket"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

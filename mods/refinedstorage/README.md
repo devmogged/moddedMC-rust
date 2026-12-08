@@ -578,8 +578,13 @@ bypass still needs #43; the port is not yet complete network security. The host'
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
 The Constructor uses the host's journaled playerless placement plans for
-supported blocks, including paired doors. Unsupported callbacks fail closed;
-external storage remains pending.
+supported blocks, including paired doors. Unsupported callbacks fail closed.
+A Grid can list fluid from an External Storage facing a tank that supplies a
+durable fluid transfer plan. It can exchange a whole bucket across the tank
+and digital storage in priority order, using the External Storage's saved
+fluid ghost filters, direction and redstone mode. The fluid Destructor can
+also send a source bucket to that tank. Other fluid-provider types and
+automation paths still have separate parity work.
 The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.

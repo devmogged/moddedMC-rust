@@ -124,7 +124,7 @@ pub struct Moved {
 impl Policy {
     #[cfg(test)]
     pub fn add(&mut self, stack: &Stack) -> bool {
-        self.filters.add(stack)
+        self.filters.add(stack, &self.fluid_filters)
     }
     /// A ghost slot copies one item without consuming the cursor.
     pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {

@@ -1,0 +1,69 @@
+# Fluid External Storage shares the Grid with digital storage and keeps its policy over restart.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded refinedstorage
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot use 1026 100 1025 north
+wait 0.5
+bot inventory-click 45 left
+wait 0.4
+bot inventory-click 48 left
+wait 0.4
+bot inventory-click 52 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.4
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.4
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {refinedstorage_external:{priority:1,allow:1b,fluid_edit:1b,fluid_filters:[{id:"minecraft:water"}]}}
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1024 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+bot use 1025 100 1024 north
+await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1026 100 1025 {refinedstorage_external:{fluid_filters:[{id:"minecraft:water"}]}}
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:600}}
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{fluids:[{id:"minecraft:water",amount:800L}]}}
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 8
+bot use 1025 100 1024 north
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-click 0 left
+wait 0.5
+expect Extracted 1000 mB
+bot inventory-close
+await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1027 100 1025 tankFluid
+await-cmd 10 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

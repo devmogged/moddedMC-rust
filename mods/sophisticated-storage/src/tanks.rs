@@ -600,15 +600,32 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let Value::String(id) = held.get("id")? else {
         return None;
     };
+    let (old, mut tank) = snapshot(event.world, event.position)?;
+    if old.state != event.state {
+        return Some(BlockUseResult::Fail);
+    }
+    if let Some(result) = packing::seal(event, &old, || {
+        // Group drops still carry each segment's own partition.
+        if columns::grouped(&tank.data) {
+            return false;
+        }
+        stack(tank.tier.id)
+            .and_then(|item| packing::wrap_item(&item))
+            .and_then(|item| API.get()?.stacks.portable_block_entity(&item, &old.nbt))
+            .is_some()
+    }) {
+        if result == BlockUseResult::Success {
+            refresh_contents(event.world, event.position);
+            crate::lock_visual::refresh(event.world, event.position);
+            crate::tape_visual::refresh(event.world, event.position);
+        }
+        return Some(result);
+    }
     if let Some(result) = columns::upgrade(event, &before, &held) {
         return Some(result);
     }
     if let Some(result) = columns::buckets(event, &before, &held) {
         return Some(result);
-    }
-    let (old, mut tank) = snapshot(event.world, event.position)?;
-    if old.state != event.state {
-        return Some(BlockUseResult::Fail);
     }
     if let Some(state) = upgraded_state(id, tank.tier, old.state) {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
@@ -1065,15 +1082,25 @@ unsafe extern "C" fn plan(
 
 pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
     let mut tank = Tank::read(saved)?;
-    if (tank.amount == 0 && !stack_upgrades::has_installed(&tank.data))
-        || tier_at(state)?.id != tank.tier.id
+    if tier_at(state)?.id != tank.tier.id {
+        return None;
+    }
+    let packed = packing::is_packed_bytes(saved);
+    if tank.amount == 0
+        && !packed
+        && !stack_upgrades::has_installed(&tank.data)
+        && !crate::locking::preserves_settings(&tank.data)
     {
         return None;
     }
     columns::forget(&mut tank.data);
-    API.get()?
-        .stacks
-        .portable_block_entity(item, &tank.encode()?)
+    let data = tank.encode()?;
+    let stacks = API.get()?.stacks;
+    if packed {
+        stacks.portable_block_entity(&packing::wrap_item(item)?, &packing::unpack(&data)?)
+    } else {
+        stacks.portable_block_entity(item, &data)
+    }
 }
 
 struct TankDisplay {

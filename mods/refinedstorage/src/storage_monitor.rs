@@ -287,7 +287,7 @@ pub fn insert_fluid(
         let entity = ctx.player?;
         let slot = entity.player_selected_slot().filter(|slot| *slot < 9)?;
         let net = graph(api, ctx.world, ctx.position).ok()?;
-        let targets = storage_policy::targets(api, ctx.world, &net, true)?;
+        let targets = fluid_storage::BucketTargets::network(api, ctx.world, &net, true)?;
         Some(fluid_storage::deposit_bucket(
             api,
             ctx.world,
@@ -372,7 +372,13 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
     let Ok(net) = graph(api, ctx.world, ctx.position) else {
         return Some(0);
     };
-    let targets = storage_policy::targets(api, ctx.world, &net, true)?;
+    let targets = if fluid {
+        Some(fluid_storage::BucketTargets::network(
+            api, ctx.world, &net, true,
+        )?)
+    } else {
+        None
+    };
     let mut moved = 0u32;
     for slot in 0..41 {
         let Some(item) = entity
@@ -382,14 +388,14 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
         else {
             continue;
         };
-        if fluid {
+        if let Some(targets) = &targets {
             if fluid_storage::deposit_bucket(
                 api,
                 ctx.world,
                 entity,
                 slot,
                 &item,
-                &targets,
+                targets,
                 player.name(),
             ) {
                 moved += 1;

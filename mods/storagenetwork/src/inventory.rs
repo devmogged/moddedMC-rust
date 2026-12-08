@@ -334,16 +334,13 @@ pub fn withdraw(
     let amount = amount.min(stack_limit.saturating_sub(held));
     let mut delivered = 0;
     for entry in entries {
-        let mut state = [crate::content::UNLOADED_STATE];
-        if !store.world.read(&[entry.endpoint.target], &mut state) {
+        if delivered == amount {
+            break;
+        }
+        let Some(debit) = native_debit(store.world, &entry, amount - delivered) else {
             continue;
-        }
-        let Ok(count) = u8::try_from(entry.item.count.min(amount - delivered)) else {
-            break;
         };
-        if count == 0 {
-            break;
-        }
+        let count = debit.count;
         let next = if delivery.into_inventory {
             None
         } else {
@@ -356,14 +353,7 @@ pub fn withdraw(
             store.world,
             &delivery.player,
             delivery.menu,
-            NativeSlotDebit {
-                position: entry.endpoint.target,
-                state: state[0],
-                slot: entry.slot,
-                face: entry.endpoint.face,
-                count,
-                expected: &entry.item.raw,
-            },
+            debit,
             &cursor,
             delivery.into_inventory,
         ) {
@@ -375,6 +365,27 @@ pub fn withdraw(
         delivered += u32::from(count);
     }
     delivered
+}
+
+pub fn native_debit<'a>(
+    world: World<'_>,
+    entry: &'a Entry,
+    remaining: u32,
+) -> Option<NativeSlotDebit<'a>> {
+    let position = entry.endpoint.target;
+    let mut state = [crate::content::UNLOADED_STATE];
+    if !world.read(&[position], &mut state) {
+        return None;
+    }
+    let count = u8::try_from(entry.item.count.min(remaining)).ok()?;
+    (count > 0).then_some(NativeSlotDebit {
+        position,
+        state: state[0],
+        slot: entry.slot,
+        face: entry.endpoint.face,
+        count,
+        expected: &entry.item.raw,
+    })
 }
 
 /// Read the complete attached inventory before applying a stock threshold. A

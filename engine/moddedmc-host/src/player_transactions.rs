@@ -4227,36 +4227,43 @@ unsafe extern "C" fn give_block_or_drop(
     sync_give(player, result)
 }
 
-/// Journal one exact native slot debit with the current menu's player credit.
+/// Journal one exact native slot debit with player inventory or menu delivery.
 pub fn withdraw_native(
     world: &World,
     player: &Player,
-    menu: (u64, u64),
+    menu: Option<((u64, u64), &ItemStack)>,
     withdrawal: &crate::containers::NativeWithdrawal,
-    expected_cursor: &ItemStack,
     into_inventory: bool,
 ) -> bool {
     if !std::ptr::eq(world, player.world().as_ref())
         || player.get_entity().is_removed()
         || crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
+        || (menu.is_none() && !into_inventory)
     {
         return false;
     }
-    let (Some(server), Some(view)) = (
-        world.server.upgrade(),
-        crate::inventory_menu::withdrawal_view(player, menu),
-    ) else {
+    let Some(server) = world.server.upgrade() else {
         return false;
     };
+    let view = menu.and_then(|(menu, cursor)| {
+        crate::inventory_menu::withdrawal_view(player, menu).map(|view| (view, cursor))
+    });
+    if menu.is_some() && view.is_none() {
+        return false;
+    }
     let result = server
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
             if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
                 || !std::ptr::eq(world, player.world().as_ref())
                 || player.get_entity().is_removed()
-                || !std::sync::Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
-                || !same(live_cursor, expected_cursor)
+            {
+                return None;
+            }
+            if let Some((view, expected_cursor)) = &view
+                && (!std::sync::Arc::ptr_eq(view, &*player.current_screen_handler.try_lock().ok()?)
+                    || !same(live_cursor, expected_cursor))
             {
                 return None;
             }
