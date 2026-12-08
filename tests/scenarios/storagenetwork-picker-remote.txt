@@ -1,4 +1,4 @@
-# Use the Picker Remote without an open menu. Deliver exact stacks and keep the binding across restart.
+# Deliver exact stacks without a menu, then reuse the binding from the Nether after restart.
 mods target/mods/storagenetwork.mmc
 start
 expect moddedmc: loaded storagenetwork
@@ -31,12 +31,19 @@ stop
 
 start
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd execute in minecraft:the_nether run forceload add 516 516
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if loaded 516 111 516
+cmd execute in minecraft:the_nether run fill 512 110 512 520 110 520 minecraft:stone
+cmd execute in minecraft:the_nether run fill 512 111 512 520 114 520 minecraft:air
+cmd execute in minecraft:the_nether run setblock 516 111 516 minecraft:polished_andesite
 botstart tester
 await 20 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 516.5 111 514.5
+await Teleported tester
 bot hotbar 0
 bot input sneak
 wait 0.5
-bot use 1025 100 1025 north
+bot use 516 111 516 north
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{picked:1b}}}] if data block 1028 100 1025 Items[{Slot:1b,count:3}] if data block 1028 100 1025 Items[{Slot:2b,count:12}]
 bot input none
 reject (?i)panicked|trapped|failed to register|\[bot\] error

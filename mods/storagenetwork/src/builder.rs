@@ -161,13 +161,22 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
         world: ctx.world,
     };
     let entries = inventory::list(&mut store, &net)?;
+    let native = api.content.describe_state(after)?.starts_with("minecraft:");
+    let place = containers::require_native_container_deliveries().ok()?;
     let withdraw = containers::require_native_container_cell_withdraw().ok()?;
     let mut available = false;
     for entry in entries.iter().filter(|entry| entry.item.id == item) {
         available = true;
-        if let Some(debit) = inventory::native_debit(ctx.world, entry, 1)
-            && withdraw.to_cell(ctx.world, &player, debit, (build_at, before.state, after))
-        {
+        let Some(debit) = inventory::native_debit(ctx.world, entry, 1) else {
+            continue;
+        };
+        let destination = (build_at, before.state, after);
+        let applied = if native {
+            place.place(ctx.world, &player, debit, destination)
+        } else {
+            withdraw.to_cell(ctx.world, &player, debit, destination)
+        };
+        if applied {
             comparator::mark(ctx.world, root);
             return Some(());
         }
