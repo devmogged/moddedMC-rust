@@ -21,6 +21,7 @@ import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiblockChestResources;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
@@ -64,6 +65,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
+        private volatile NativeFluidRendering nativeFluids = NativeFluidRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.Tint>> itemModelTints = Map.of();
@@ -245,6 +247,12 @@ public final class Companion implements ClientModInitializer {
         return material == null ? null : material.select(type);
     }
 
+    public static boolean tessellateNativeFluid(BlockAndTintGetter level, BlockPos pos, BlockState state,
+            FluidRenderer.Output output) {
+        var current = session;
+        return current != null && current.nativeFluids.tessellate(level, pos, state, output);
+    }
+
     public static ChunkSectionLayer glassLayer(BlockState state) {
         var current = session;
         return current == null ? null : current.glassRendering.layer(state);
@@ -376,6 +384,7 @@ public final class Companion implements ClientModInitializer {
         current.furnaceAnimations = FurnaceAnimations.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
         current.glassRendering = GlassRendering.load(local);
+        current.nativeFluids = NativeFluidRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);

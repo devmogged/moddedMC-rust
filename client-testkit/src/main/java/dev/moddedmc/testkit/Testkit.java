@@ -715,6 +715,15 @@ public final class Testkit implements FabricClientGameTest {
             }
             var result = Wire.object("block", block, "models", identities, "particle_sprite", particle,
                 "quad_sprites", sprites, "quads", quads, "missing", false);
+            if (a.has("native_surface")) {
+                try {
+                    result.add("native_surface", NativeFluidProbe.surface(mc, pos, a.getAsJsonObject("native_surface")));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Native fluid tessellator unavailable: " + error);
+                } catch (AssertionError error) {
+                    throw fail("ASSERTION", error.getMessage());
+                }
+            }
             if (bool(a, "terrain_quads", false)) {
                 // Observe emitted terrain quads, including companion suppression,
                 // instead of merely inspecting the carrier's baked model.
