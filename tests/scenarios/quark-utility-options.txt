@@ -1,0 +1,35 @@
+# Supply quark.mmc with -ModsDirectory and copy both fixture files into config/quark/.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 2
+bot expect inventory-within 5 slot 36 minecraft:oak_log 2
+bot inventory-click 36 left
+bot expect inventory-within 5 cursor minecraft:oak_log 2
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:oak_log 1
+bot inventory-click 3 right
+bot expect inventory-within 5 slot 3 minecraft:oak_log 1
+wait 0.25
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks=true}]
+await 5 Test passed|Unknown advancement
+
+cmd tp tester 2.5 151 1.5 0 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 3
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd fill 0 151 0 6 155 6 minecraft:air
+cmd tp tester 2.5 151 1.5 0 0
+cmd setblock 2 151 3 minecraft:water_cauldron[level=2]
+cmd setblock 4 151 3 minecraft:furnace[facing=north]{Items:[{Slot:0b,id:"minecraft:bone",count:1},{Slot:1b,id:"minecraft:coal",count:1}]}
+cmd item replace entity tester hotbar.0 with minecraft:filled_map[minecraft:map_id=17]
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+await 10 \[bot\] did: use 2 151 3 north main 0.5 0.5 0.5
+await-cmd 10 ^Test passed$ && execute if block 2 151 3 minecraft:water_cauldron[level=2]
+await-cmd 10 Found 1 matching item && clear tester minecraft:filled_map 0
+wait 1
+await-cmd 10 block data: "minecraft:coal" && data get block 4 151 3 Items[{Slot:1b}].id
+stop
