@@ -1,12 +1,39 @@
-//! Released mob identities, baseline attributes, dimensions and spawn eggs.
+//! Released mob identities, spawn pools, and loot tables.
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, entities,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{Difficulty, World, WorldExtension},
+    entities::{self, Entity},
     items::{self, Item},
-    mobs::{self, Mob},
-    resources,
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    resources, tags,
 };
 
-use crate::module_enabled;
+use crate::{CONTENT, module_enabled};
+
+const SHIBA: &str = "quark:shiba";
+const FOXHOUND: &str = "quark:foxhound";
+const WRAITH: &str = "quark:wraith";
+
+const SPAWN_POOLS: &[(&str, &str, &str, [i32; 3])] = &[
+    (
+        FOXHOUND,
+        "spawnConfig",
+        "minecraft:nether_wastes|minecraft:basalt_deltas",
+        [30, 1, 2],
+    ),
+    (
+        FOXHOUND,
+        "lesserSpawnConfig",
+        "minecraft:soul_sand_valley",
+        [2, 1, 1],
+    ),
+    (
+        WRAITH,
+        "spawnConfig",
+        "minecraft:soul_sand_valley",
+        [5, 1, 3],
+    ),
+];
 
 struct Species {
     name: &'static str,
@@ -115,8 +142,10 @@ const SPECIES: &[Species] = &[
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require()?;
+    mobs::require()?.require_extension(MobsExtension::NaturalSpawns)?;
     mobs::require_spawn_eggs()?;
+    mobs::require_loot()?.require_select_default()?;
+    moddedmc_api::content::require()?.require_extension(WorldExtension::MonsterSpawnDark)?;
     entities::require()?.require_extension(entities::EntitiesExtension::MobGeometry)
 }
 
@@ -159,6 +188,89 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
         )?;
         eggs.bind(reg, &egg, &id)?;
+        if id != SHIBA {
+            mobs.on_death(reg, &id, select_loot)?;
+        }
+        if id != WRAITH && id != FOXHOUND {
+            continue;
+        }
+        let config = std::fs::read_to_string(moddedmc_api::data_dir().join(species.config))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        for &(kind, name, biomes, defaults) in SPAWN_POOLS {
+            if kind != id {
+                continue;
+            }
+            let group = config.as_ref().and_then(|value| value.get(name));
+            let setting = |key, default| {
+                group
+                    .and_then(|value| value.get(key)?.as_i64())
+                    .and_then(|value| i32::try_from(value).ok())
+                    .unwrap_or(default)
+            };
+            let weight = setting("spawnWeight", defaults[0]);
+            if weight <= 0 {
+                continue;
+            }
+            let min_count = setting("minGroupSize", defaults[1]).clamp(1, 64);
+            let max_count = setting("maxGroupSize", defaults[2]).clamp(min_count, 64);
+            mobs.add_spawn(
+                reg,
+                &Spawn {
+                    kind,
+                    biomes,
+                    category: SpawnCategory::Monster,
+                    weight,
+                    min_count,
+                    max_count,
+                    location: SpawnLocation::OnGroundDefaultMob,
+                    carrier_rules: false,
+                },
+                can_spawn,
+            )?;
+        }
     }
     Ok(())
+}
+
+fn select_loot(_: World<'_>, entity: Entity<'_>) {
+    let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
+        return;
+    };
+    if let Some(name) = kind.strip_prefix("quark:")
+        && let Ok(loot) = mobs::require_loot()
+    {
+        loot.select_default(entity, &format!("quark:entities/{name}"));
+    }
+}
+
+fn can_spawn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
+    let pos = spawn.position;
+    let floor = Pos {
+        y: pos.y - 1,
+        ..pos
+    };
+    let mut state = [0];
+    if !world.read(&[floor], &mut state) {
+        return false;
+    }
+    let Some((name, tags)) = CONTENT
+        .get()
+        .and_then(|content| content.describe_state(state[0]))
+        .zip(tags::require().ok())
+    else {
+        return false;
+    };
+    let block = name.split('[').next().unwrap_or(&name);
+    let floor_is = |tag| tags.contains("block", tag, block);
+    match spawn.kind {
+        FOXHOUND => {
+            floor_is("quark:foxhound_spawnable")
+                && world
+                    .difficulty()
+                    .is_some_and(|difficulty| difficulty != Difficulty::Peaceful)
+        }
+        WRAITH => floor_is("quark:wraith_spawnable") && world.monster_spawn_dark(pos) == Some(true),
+        _ => false,
+    }
 }
