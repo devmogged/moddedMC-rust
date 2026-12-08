@@ -288,6 +288,7 @@ impl Mod for FarmersDelight {
         items.require_crafting_remainder()?;
         let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
+        knives::start()?;
         crops::start(content)?;
         rope_fence::start(content)?;
         safety_net::start()?;

@@ -1,8 +1,10 @@
 //! Knife item defaults from Farmer's Delight 1.21.1-1.3.4.
 
+mod backstabbing;
+
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
     items::{Item, ItemDefaults},
 };
 use std::collections::HashMap;
@@ -94,6 +96,10 @@ fn modifier(attribute: &str, amount: f64) -> Value {
     ])
 }
 
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    backstabbing::start()
+}
+
 pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
@@ -101,6 +107,7 @@ pub fn register(
     const CARRIER: &str = "minecraft:paper";
 
     for knife in KNIVES {
+        let id = format!("farmersdelight:{}", knife.path);
         let mut components = vec![
             ("minecraft:max_stack_size", Value::Int(1)),
             ("minecraft:max_damage", Value::Int(knife.durability)),
@@ -161,13 +168,14 @@ pub fn register(
         defaults.add_item(
             registry,
             &Item {
-                id: &format!("farmersdelight:{}", knife.path),
+                id: &id,
                 display_name: knife.name,
                 carrier: CARRIER,
                 model: &format!("farmersdelight:item/{}", knife.path),
             },
             &bytes,
         )?;
+        backstabbing::register(registry, &id)?;
     }
     Ok(())
 }
