@@ -1,4 +1,6 @@
 //! Fabric 2.5.4 experience lantern: directional tank and player/orb XP collection.
+mod mounted;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -79,7 +81,7 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
     effects.require_orb_debit()?;
     let _ = EFFECTS.set(effects);
-    Ok(())
+    mounted::require()
 }
 
 pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -127,7 +129,8 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
             hardness: None,
             map_color: Some("color_light_green"),
         },
-    )
+    )?;
+    mounted::register()
 }
 
 pub fn is_state(id: u32) -> bool {
@@ -312,7 +315,12 @@ fn drain_orbs(
     }
 }
 
-fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<[f64; 3]> {
+fn attraction(
+    center: [f64; 3],
+    position: [f64; 3],
+    motion: [f64; 3],
+    additive: bool,
+) -> Option<[f64; 3]> {
     if motion.iter().map(|v| v * v).sum::<f64>() > 0.25 {
         return None;
     }
@@ -322,18 +330,24 @@ fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<
         return None;
     }
     let force = fluid_config::get().lantern.force;
+    let velocity = if additive { motion } else { [0.; 3] };
     Some(std::array::from_fn(|i| {
-        motion[i] + delta[i] * force / squared
+        velocity[i] + delta[i] * force / squared
     }))
 }
 
 fn pull(world: World<'_>, pos: Pos, entities: Entities) {
-    let (min, max) = bounds(pos, f64::from(fluid_config::get().lantern.radius) + 0.5);
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
+    pull_at(world, center, entities, true);
+}
+
+fn pull_at(world: World<'_>, center: [f64; 3], entities: Entities, additive: bool) {
+    let radius = f64::from(fluid_config::get().lantern.radius) + 1.;
+    let (min, max) = (center.map(|v| v - radius), center.map(|v| v + radius));
     for id in entities.entities_matching(world, min, max, 0, 0) {
         entities.with_entity(world, id, |entity| {
             if !matches!(
@@ -343,7 +357,7 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
                 return;
             }
             let Some(view) = entity.view() else { return };
-            if let Some(motion) = attraction(center, view.position, view.motion) {
+            if let Some(motion) = attraction(center, view.position, view.motion, additive) {
                 entity.change(&abi::EntityChange {
                     mask: abi::SET_MOTION,
                     motion,
@@ -416,10 +430,17 @@ mod tests {
     #[test]
     fn pull_matches_inverse_distance_and_speed_limit() {
         assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.; 3]),
+            attraction([0.; 3], [2., 0., 0.], [0.; 3], true),
             Some([-0.0375, 0., 0.])
         );
-        assert_eq!(attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.]), None);
-        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3]), None);
+        assert_eq!(
+            attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.], true),
+            None
+        );
+        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3], true), None);
+        assert_eq!(
+            attraction([0.; 3], [2., 0., 0.], [0.1, 0., 0.], false),
+            Some([-0.0375, 0., 0.])
+        );
     }
 }
