@@ -97,14 +97,17 @@ client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logi
 client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/tongue_16","count":1,"min_sky_light":14}
 client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/frogport/head","display_edges":true}
 client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_16","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":false}
 client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true}
 client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/rigging/12x12","display_edges":true}
 client screenshot {"name":"frogport-deposit-active","hide_hud":true}
 client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
-client camera {"pos":[0.5,148.3,5.5],"yaw":180,"pitch":0}
-client look_at {"pos":[0.5,149.95,2.0]}
+# Elevated chain-side view: the mouth points toward the conveyor and the active package.
+client camera {"pos":[3.5,150,1.5],"yaw":90,"pitch":20}
+client look_at {"pos":[0.5,150.5,1.5]}
 client wait_chunks
-client screenshot {"name":"frogport-deposit-package-low","hide_hud":true}
+client screenshot {"name":"frogport-deposit-package-chain-side","hide_hud":true}
 cmd data get block 0 150 2 AnimatedPackage
 expect block data:.*Depot.*count: 17.*minecraft:diamond
 client disconnect
@@ -130,14 +133,17 @@ client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logi
 client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/frogport/tongue_16","count":1,"min_sky_light":14}
 client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/frogport/head","display_edges":true}
 client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_16","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":false}
 client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true}
 client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/rigging/12x12","display_edges":true}
 client screenshot {"name":"frogport-catch-active","hide_hud":true}
 client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
-client camera {"pos":[6.5,148.3,5.5],"yaw":180,"pitch":0}
-client look_at {"pos":[6.5,149.95,2.0]}
+# Matching elevated chain-side view for the receiving Frogport.
+client camera {"pos":[9.5,150,1.5],"yaw":90,"pitch":20}
+client look_at {"pos":[6.5,150.5,1.5]}
 client wait_chunks
-client screenshot {"name":"frogport-catch-package-low","hide_hud":true}
+client screenshot {"name":"frogport-catch-package-chain-side","hide_hud":true}
 client disconnect
 restart
 cmd time set noon
