@@ -127,14 +127,7 @@ impl<'a> DockedFluids<'a> {
     ) -> Option<(Transfer, TankInventory)> {
         let &(body, family) = self.owners.get(&owner)?;
         let blocks = &self.bodies[body].blocks;
-        let tanks = blocks
-            .block_list
-            .iter()
-            .enumerate()
-            .filter_map(|(index, block)| {
-                mounted_tank::mounted_inventory(blocks, block, family).map(|tank| (index, tank))
-            })
-            .collect::<Vec<_>>();
+        let tanks = inventories(blocks, family);
         let mut request = fluid.clone();
         request.amount = i32::MAX as u32;
         let mut probe = tanks.clone();
@@ -219,6 +212,34 @@ fn exchange(tanks: &mut [(usize, TankInventory)], fluid: &FluidStack, drain: boo
         }
     }
     fluid.amount - requested.amount
+}
+
+pub(crate) fn insert(blocks: &mut Blocks, fluid: &FluidStack, simulate: bool) -> u32 {
+    let mut tanks = inventories(blocks, FluidPort::Standard);
+    if simulate {
+        return exchange(&mut tanks, fluid, false);
+    }
+    let amounts: Vec<_> = tanks.iter().map(|(_, tank)| tank.amount()).collect();
+    let accepted = exchange(&mut tanks, fluid, false);
+    for ((index, tank), amount) in tanks.into_iter().zip(amounts) {
+        if tank.amount() != amount
+            && let Some(tag) = &mut blocks.block_list[index].nbt
+        {
+            mounted_tank::store_inventory(tag, &tank);
+        }
+    }
+    accepted
+}
+
+fn inventories(blocks: &Blocks, port: FluidPort) -> Vec<(usize, TankInventory)> {
+    blocks
+        .block_list
+        .iter()
+        .enumerate()
+        .filter_map(|(index, block)| {
+            mounted_tank::mounted_inventory(blocks, block, port).map(|tank| (index, tank))
+        })
+        .collect()
 }
 
 #[cfg(test)]

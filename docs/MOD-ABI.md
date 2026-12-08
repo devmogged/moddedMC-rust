@@ -3568,6 +3568,16 @@ and displacement since the previous tick. It receives the captured state and
 coordinate-free NBT. Use it for effects while the block is on a contraption and
 keep Create state untouched during the callback.
 
+### Create mounted fluid actors v1
+
+`moddedmc_api::services::create_mounted_fluid_actors` lets an add-on opt a block
+ID into Create's carried-body tick. The callback receives the world, carried
+state, cell center, and temporary access to the same tanks as a standard
+Portable Fluid Interface. Insertion accepts a component-free fluid and returns
+the exact amount accepted in mB. Simulate first if an external source needs to
+debit only the accepted amount. Committed changes are saved with the body.
+The callback must return synchronously and avoid reentering Create.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states

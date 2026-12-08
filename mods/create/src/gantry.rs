@@ -476,6 +476,7 @@ impl GantryContraption {
         world: World<'_>,
         checks: &BlockMovementChecks,
         kinetics: &Kinetics,
+        dirty: &mut bool,
     ) -> bool {
         if self.gantry_axis > 5 || self.facing > 5 || !self.offset.is_finite() {
             return true;
@@ -539,11 +540,13 @@ impl GantryContraption {
             FACES[usize::from(self.gantry_axis)].map(|axis| f64::from(axis) * f64::from(distance))
         };
         let anchor = self.anchor();
-        if self.blocks.tick_breakers(
+        let (stalled, storage_changed) = self.blocks.tick_breakers(
             world,
             collider::Frame::translated(anchor, translation(before)),
             collider::Frame::translated(anchor, translation(next_offset)),
-        ) {
+        );
+        *dirty |= storage_changed;
+        if stalled {
             self.show(world);
             return false;
         }
@@ -688,7 +691,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
         gantries.retain_mut(|gantry| {
             let offset = gantry.offset;
             dirty |= gantry.displays.apply_clicks(world, &mut gantry.blocks);
-            let finished = gantry.tick(world, checks, kinetics);
+            let finished = gantry.tick(world, checks, kinetics, &mut dirty);
             dirty |= finished || offset != gantry.offset;
             !finished
         });

@@ -807,7 +807,7 @@ impl MechanicalPiston {
         let translation = |distance: f32| {
             FACES[usize::from(piston.facing)].map(|axis| f64::from(axis) * f64::from(distance))
         };
-        let stalled = contraption.blocks.tick_breakers(
+        let (stalled, storage_changed) = contraption.blocks.tick_breakers(
             world,
             collider::Frame::translated(base, translation(before)),
             collider::Frame::translated(base, translation(next)),
@@ -861,7 +861,7 @@ impl MechanicalPiston {
                 FACES[usize::from(piston.facing)].map(|axis| axis as f32 * self.data.offset),
             );
         }
-        speed != 0.0 || used
+        speed != 0.0 || used || storage_changed
     }
 }
 

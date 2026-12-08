@@ -168,8 +168,12 @@ pub(crate) fn tick_docks(
     world: World<'_>,
     before: Frame,
     after: Frame,
-) -> bool {
-    tick_docks_inner(blocks, world, before, after, false).0
+) -> (bool, bool) {
+    let storage_changed = crate::addon_contraption::movement_effects(blocks, world, before, after);
+    (
+        tick_docks_inner(blocks, world, before, after, false).0,
+        storage_changed,
+    )
 }
 
 pub(crate) fn tick_carriage_docks(
@@ -178,7 +182,8 @@ pub(crate) fn tick_carriage_docks(
     before: Frame,
     after: Frame,
 ) -> bool {
-    tick_docks_inner(blocks, world, before, after, true).1
+    let storage_changed = crate::addon_contraption::movement_effects(blocks, world, before, after);
+    tick_docks_inner(blocks, world, before, after, true).1 || storage_changed
 }
 
 fn tick_docks_inner(
@@ -188,7 +193,6 @@ fn tick_docks_inner(
     after: Frame,
     carriage: bool,
 ) -> (bool, bool) {
-    crate::addon_contraption::movement_effects(blocks, world, before, after);
     if blocks.dock_actors.is_none() {
         blocks.dock_actors = Some(
             blocks
