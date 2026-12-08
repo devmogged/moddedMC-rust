@@ -18,11 +18,54 @@ await-cmd 12 ^Test passed && execute if block 3 150 0 native_fluid_fixture:oil_b
 await-cmd 5 block data: "minecraft:bucket" && data get block -1 150 0 Items[0].id
 cmd native_fluid_ids
 await native_fluid probe=0 passed=true
+cmd setblock -1 152 0 minecraft:dispenser[facing=east]
+cmd item replace block -1 152 0 container.0 with native_fluid_fixture:experience_bucket
+cmd setblock -1 153 0 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if block 0 152 0 minecraft:air
+await-cmd 5 "minecraft:bucket" && data get block -1 152 0 Items[0].id
+cmd setblock 12 150 0 native_fluid_fixture:experience_block[level=0]
+cmd setblock 6 149 0 minecraft:stone
+cmd native_fluid_placement
+await native_fluid probe=2 passed=true
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=6,y=150,z=0,distance=..1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=12,y=150,z=0,distance=..1]
+await-cmd 5 ^Test passed && execute if block 12 150 0 native_fluid_fixture:experience_block
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=9,y=150,z=0,distance=..1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:experience_orb,x=10,y=150,z=0,distance=..1]
+cmd setblock 12 150 0 minecraft:air
+cmd native_fluid_commit
+await native_fluid probe=5 passed=true
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:experience_orb,x=6,y=150,z=0,distance=..1]
+await-cmd 5 entity data: 1s$ && data get entity @e[type=minecraft:experience_orb,x=6,y=150,z=0,distance=..1,limit=1] Value
+cmd save-all flush
 stop
 start
 cmd native_fluid_ids
 await native_fluid probe=0 passed=true
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:experience_orb,x=6,y=150,z=0,distance=..2]
 await-cmd 10 ^Test passed && execute if block 3 150 0 native_fluid_fixture:oil_block[level=6]
+cmd native_fluid_disable_vaporize
+await native_fluid probe=3 passed=true
+cmd native_fluid_api_place
+await native_fluid probe=6 passed=true
+await-cmd 5 ^Test passed && execute if block 8 154 0 native_fluid_fixture:experience_block
+cmd fill -2 153 -1 5 153 1 minecraft:stone
+cmd fill -2 154 -1 5 154 -1 minecraft:stone
+cmd fill -2 154 1 5 154 1 minecraft:stone
+cmd setblock 5 154 0 minecraft:stone
+cmd setblock -1 154 0 minecraft:dispenser[facing=east]
+cmd item replace block -1 154 0 container.0 with native_fluid_fixture:experience_bucket
+cmd setblock -1 155 0 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if block 0 154 0 native_fluid_fixture:experience_block[level=0]
+await-cmd 12 ^Test passed && execute if block 3 154 0 native_fluid_fixture:experience_block[level=3]
+await-cmd 5 "minecraft:bucket" && data get block -1 154 0 Items[0].id
+await-cmd 5 ^Test passed && execute if block 0 154 0 native_fluid_fixture:experience_block[level=0]
+cmd setblock 4 154 0 native_fluid_fixture:experience_block[level=0]
+cmd save-all flush
+stop
+start
+await-cmd 10 ^Test passed && execute if block 4 154 0 native_fluid_fixture:experience_block[level=0]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:experience_orb,x=6,y=150,z=0,distance=..2]
 botstart tester
 await 15 \[bot\] joined as tester
 cmd native_fluid_flow
@@ -45,6 +88,16 @@ await-cmd 5 "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
 bot use-item main
 await-cmd 10 "native_fluid_fixture:oil_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 ^Test passed && execute unless block 4 150 3 native_fluid_fixture:oil_block[level=0]
+cmd native_fluid_enable_vaporize
+await native_fluid probe=4 passed=true
+cmd fill 3 149 5 5 149 7 minecraft:stone
+cmd tp tester 4.5 151 6.5
+cmd item replace entity tester hotbar.0 with native_fluid_fixture:experience_bucket
+wait 0.5
+bot look 0 90
+bot use-item main
+await-cmd 10 "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 ^Test passed && execute if block 4 150 6 minecraft:air
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

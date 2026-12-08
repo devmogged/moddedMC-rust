@@ -1,14 +1,25 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, content,
-    fluid_world::{self, NativeFluidDefinition, NativeFluidProperties},
+    fluid_world::{
+        self, NativeFluidDefinition, NativeFluidPlacementPlan, NativeFluidPlacementSource,
+        NativeFluidProperties, NativeFluidPropertiesV2,
+    },
     items::{self, Item},
     services::fluid_handlers,
 };
+use moddedmc_api::abi::{self, PlayerRef, Str};
 
 const SOURCE: &str = "native_fluid_fixture:oil";
 const FLOWING: &str = "native_fluid_fixture:flowing_oil";
 const BUCKET: &str = "native_fluid_fixture:oil_bucket";
 const BLOCK: &str = "native_fluid_fixture:oil_block";
+const EXPERIENCE_SOURCE: &str = "native_fluid_fixture:experience";
+const EXPERIENCE_FLOWING: &str = "native_fluid_fixture:flowing_experience";
+const EXPERIENCE_BUCKET: &str = "native_fluid_fixture:experience_bucket";
+const EXPERIENCE_BLOCK: &str = "native_fluid_fixture:experience_block";
+static VAPORIZE_ENABLED: AtomicBool = AtomicBool::new(true);
 const PROPERTIES: NativeFluidProperties = NativeFluidProperties {
     viscosity: 2000,
     density: 1400,
@@ -19,6 +30,24 @@ const PROPERTIES: NativeFluidProperties = NativeFluidProperties {
     slope_find_distance: 6,
     source_conversion: true,
 };
+const EXPERIENCE_PROPERTIES: NativeFluidPropertiesV2 = NativeFluidPropertiesV2 {
+    base: NativeFluidProperties {
+        viscosity: 1000,
+        density: 1000,
+        blast_resistance: 100.0,
+        tint_rgb: 0x70d8ff,
+        tick_delay: 5,
+        level_decrease: 1,
+        slope_find_distance: 4,
+        source_conversion: false,
+    },
+    light_level: 15,
+    fall_distance_modifier: 0.0,
+    can_push_entity: false,
+    can_swim: false,
+    can_drown: false,
+    experience_vaporize_on_placement: true,
+};
 
 struct Fixture;
 
@@ -26,6 +55,7 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
         fluid_world::require_native()?;
+        fluid_world::require_placement()?;
         fluid_world::require_registry()?;
         fluid_world::require_registration()?;
         fluid_world::require_geometry()?;
@@ -50,6 +80,17 @@ impl Mod for Fixture {
                     model: "minecraft:item/water_bucket",
                 },
             )?;
+        items::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: EXPERIENCE_BUCKET,
+                    display_name: "Experience Bucket",
+                    carrier: "minecraft:water_bucket",
+                    model: "minecraft:item/water_bucket",
+                },
+            )?;
         fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register(
@@ -64,6 +105,21 @@ impl Mod for Fixture {
                     properties: PROPERTIES,
                 },
             )?;
+        fluid_world::require_placement()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(
+                reg,
+                fluid_world::NativeFluidDefinitionV2 {
+                    source: EXPERIENCE_SOURCE,
+                    flowing: EXPERIENCE_FLOWING,
+                    block: EXPERIENCE_BLOCK,
+                    bucket: EXPERIENCE_BUCKET,
+                    still_texture: "minecraft:block/water_still",
+                    flow_texture: "minecraft:block/water_flow",
+                    properties: EXPERIENCE_PROPERTIES,
+                    placement: Some(experience_placement),
+                },
+            )?;
         register_glass(reg)?;
         reg.add_command(
             "native_fluid_ids",
@@ -74,18 +130,66 @@ impl Mod for Fixture {
             "native_fluid_flow",
             "Check saved fluid cells and transfer",
             1,
+        )?;
+        reg.add_command(
+            "native_fluid_placement",
+            "Check native fluid placement simulation and refusal cases",
+            2,
+        )?;
+        reg.add_command(
+            "native_fluid_disable_vaporize",
+            "Disable experience fluid vaporization",
+            3,
+        )?;
+        reg.add_command(
+            "native_fluid_enable_vaporize",
+            "Enable experience fluid vaporization",
+            4,
+        )?;
+        reg.add_command(
+            "native_fluid_commit",
+            "Commit a simulated experience fluid vaporization",
+            5,
+        )?;
+        reg.add_command(
+            "native_fluid_api_place",
+            "Place experience fluid through the direct API when vaporization is disabled",
+            6,
         )
     }
 
     fn command(&self, tag: u64, _command: Command<'_>) -> i32 {
-        let passed = if tag == 0 {
-            identities().unwrap_or(false)
-        } else {
-            content::loaded_worlds::require()
+        let passed = match tag {
+            0 => identities().unwrap_or(false),
+            1 => content::loaded_worlds::require()
                 .ok()
                 .and_then(|worlds| worlds.with_world("minecraft:overworld", cells))
                 .flatten()
-                .unwrap_or(false)
+                .unwrap_or(false),
+            2 => content::loaded_worlds::require()
+                .ok()
+                .and_then(|worlds| worlds.with_world("minecraft:overworld", placement_probe))
+                .flatten()
+                .unwrap_or(false),
+            3 => {
+                VAPORIZE_ENABLED.store(false, Ordering::Relaxed);
+                true
+            }
+            4 => {
+                VAPORIZE_ENABLED.store(true, Ordering::Relaxed);
+                true
+            }
+            5 => content::loaded_worlds::require()
+                .ok()
+                .and_then(|worlds| worlds.with_world("minecraft:overworld", placement_commit_probe))
+                .flatten()
+                .unwrap_or(false),
+            6 => content::loaded_worlds::require()
+                .ok()
+                .and_then(|worlds| worlds.with_world("minecraft:overworld", direct_api_place_probe))
+                .flatten()
+                .unwrap_or(false),
+            _ => false,
         };
         moddedmc_api::info(&format!("native_fluid probe={tag} passed={passed}"));
         i32::from(passed)
@@ -144,6 +248,9 @@ fn identities() -> Option<bool> {
         .ok()?
         .by_bucket(BUCKET)?;
     let definition = fluid_world::require_native().ok()?.definition(FLOWING)?;
+    let placement = fluid_world::require_placement().ok()?;
+    let legacy_v2 = placement.definition(FLOWING)?;
+    let experience = placement.definition(EXPERIENCE_FLOWING)?;
     moddedmc_api::info(&format!("native_fluid source_id={source} flow_id={flow}"));
     let water = registry.registry_id("minecraft:water")?;
     let flowing_water = registry.registry_id("minecraft:flowing_water")?;
@@ -166,7 +273,165 @@ fn identities() -> Option<bool> {
             && definition.block == BLOCK
             && definition.still_texture == "minecraft:block/water_still"
             && definition.flow_texture == "minecraft:block/water_flow"
-            && definition.properties == PROPERTIES,
+            && definition.properties == PROPERTIES
+            && legacy_v2.properties
+                == NativeFluidPropertiesV2 {
+                    base: PROPERTIES,
+                    fall_distance_modifier: 0.0,
+                    ..NativeFluidPropertiesV2::default()
+                }
+            && experience.block == EXPERIENCE_BLOCK
+            && experience.properties == EXPERIENCE_PROPERTIES,
+    )
+}
+
+unsafe extern "C" fn experience_placement(
+    _pos: Pos,
+    _fluid: Str,
+    amount: u32,
+    source: u8,
+    player: PlayerRef,
+    out: *mut NativeFluidPlacementPlan,
+) -> bool {
+    let expects_player = source == abi::NATIVE_FLUID_SOURCE_PLAYER_BUCKET;
+    if expects_player != !player.0.is_null() {
+        return false;
+    }
+    // SAFETY: the host supplies a writable plan for this synchronous callback.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    if !VAPORIZE_ENABLED.load(Ordering::Relaxed) {
+        *out = NativeFluidPlacementPlan::default();
+    } else {
+        *out = NativeFluidPlacementPlan {
+            action: abi::NATIVE_FLUID_PLACE_HANDLED,
+            accepted: if amount == 999 { amount - 1 } else { amount },
+            experience: 1,
+            sound: Str::from("minecraft:item.bottle.empty"),
+            volume: 0.5,
+            pitch: 1.0,
+        };
+    }
+    true
+}
+
+fn placement_probe(world: content::World<'_>) -> Option<bool> {
+    let placement = fluid_world::require_placement().ok()?;
+    let fluid = fluid_world::require().ok()?;
+    let pos = Pos { x: 6, y: 150, z: 0 };
+    let same_fluid_pos = Pos { x: 12, y: 150, z: 0 };
+    let before = fluid.inspect(world, pos)?;
+    let simulated = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        pos,
+        1000,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    let after_simulation = fluid.inspect(world, pos)?;
+    let partial = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        pos,
+        999,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    let invalid_player_source = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        pos,
+        1000,
+        NativeFluidPlacementSource::PlayerBucket,
+        true,
+    )?;
+    let unloaded = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        Pos {
+            x: 1024,
+            y: 150,
+            z: 1024,
+        },
+        1000,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    let out_of_bounds = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        Pos { y: 400, ..pos },
+        1000,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    let same_fluid_before = fluid.inspect(world, same_fluid_pos)?;
+    let same_fluid_attempt = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        same_fluid_pos,
+        1000,
+        NativeFluidPlacementSource::Api,
+        false,
+    )?;
+    let same_fluid_after = fluid.inspect(world, same_fluid_pos)?;
+    Some(
+        before.fluid.is_none()
+            && after_simulation.fluid.is_none()
+            && simulated.status == fluid_world::NativeFluidPlacementStatus::Handled
+            && simulated.amount == 1000
+            && partial.status == fluid_world::NativeFluidPlacementStatus::Refused
+            && partial.amount == 0
+            && invalid_player_source.status == fluid_world::NativeFluidPlacementStatus::Refused
+            && invalid_player_source.amount == 0
+            && unloaded.status == fluid_world::NativeFluidPlacementStatus::Refused
+            && out_of_bounds.status == fluid_world::NativeFluidPlacementStatus::Refused
+            && same_fluid_before.fluid.is_some()
+            && same_fluid_attempt.status == fluid_world::NativeFluidPlacementStatus::Refused
+            && same_fluid_attempt.amount == 0
+            && same_fluid_after.fluid.is_some(),
+    )
+}
+
+fn placement_commit_probe(world: content::World<'_>) -> Option<bool> {
+    let placement = fluid_world::require_placement().ok()?;
+    let fluid = fluid_world::require().ok()?;
+    let pos = Pos { x: 6, y: 150, z: 0 };
+    let committed = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        pos,
+        1000,
+        NativeFluidPlacementSource::Api,
+        false,
+    )?;
+    let after_commit = fluid.inspect(world, pos)?;
+    Some(
+        committed.status == fluid_world::NativeFluidPlacementStatus::Handled
+            && committed.amount == 1000
+            && after_commit.fluid.is_none(),
+    )
+}
+
+fn direct_api_place_probe(world: content::World<'_>) -> Option<bool> {
+    let placement = fluid_world::require_placement().ok()?;
+    let fluid = fluid_world::require().ok()?;
+    let pos = Pos { x: 8, y: 154, z: 0 };
+    let placed = placement.place(
+        world,
+        EXPERIENCE_SOURCE,
+        pos,
+        1000,
+        NativeFluidPlacementSource::Api,
+        false,
+    )?;
+    let after = fluid.inspect(world, pos)?;
+    Some(
+        placed.status == fluid_world::NativeFluidPlacementStatus::Placed
+            && placed.amount == 1000
+            && after.fluid.as_deref() == Some(EXPERIENCE_SOURCE),
     )
 }
 

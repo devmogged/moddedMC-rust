@@ -667,17 +667,22 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1BucketVaporize = abi::FluidWorldV1BucketVaporize {
-    base: abi::FluidWorldV1Contact {
-        base: abi::FluidWorldV1Native {
-            base: FLUID_WORLD_GEOMETRY,
-            register: crate::content::register_native_fluid,
-            definition: crate::content::native_fluid_definition,
+pub static FLUID_WORLD: abi::FluidWorldV1Placement = abi::FluidWorldV1Placement {
+    base: abi::FluidWorldV1BucketVaporize {
+        base: abi::FluidWorldV1Contact {
+            base: abi::FluidWorldV1Native {
+                base: FLUID_WORLD_GEOMETRY,
+                register: crate::content::register_native_fluid,
+                definition: crate::content::native_fluid_definition,
+            },
+            source_outline: crate::content::source_outline,
+            volume,
         },
-        source_outline: crate::content::source_outline,
-        volume,
+        set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
     },
-    set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
+    register_v2: crate::content::register_native_fluid_v2,
+    definition_v2: crate::content::native_fluid_definition_v2,
+    place: place_native_fluid,
 };
 
 const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
@@ -686,7 +691,7 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1BucketVaporize>(),
+                        size: size_of::<abi::FluidWorldV1Placement>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,
@@ -705,6 +710,70 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
     heights,
     clip,
 };
+
+unsafe extern "C" fn place_native_fluid(
+    raw: WorldRef,
+    id: Str,
+    pos: Pos,
+    amount: u32,
+    source: u8,
+    simulate: bool,
+    out: *mut abi::NativeFluidPlacementOutcome,
+) -> bool {
+    // SAFETY: the world and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    // SAFETY: the fluid identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(fluid) = Fluid::from_registry_key(id) else {
+        return false;
+    };
+    if source == abi::NATIVE_FLUID_SOURCE_PLAYER_BUCKET {
+        *out = abi::NativeFluidPlacementOutcome {
+            status: abi::NATIVE_FLUID_OUTCOME_REFUSED,
+            amount: 0,
+        };
+        return true;
+    }
+    let source = match source {
+        abi::NATIVE_FLUID_SOURCE_DISPENSER => {
+            pumpkin_core::item::items::bucket::NativeFluidPlacementSource::Dispenser
+        }
+        abi::NATIVE_FLUID_SOURCE_API => {
+            pumpkin_core::item::items::bucket::NativeFluidPlacementSource::Api
+        }
+        _ => return false,
+    };
+    let Some(world) = crate::content::shared(world) else {
+        return false;
+    };
+    let result = pumpkin_core::item::items::bucket::place_native_fluid(
+        &world,
+        fluid,
+        block_pos(pos),
+        amount,
+        source,
+        None,
+        simulate,
+    );
+    let status = match result.status {
+        pumpkin_core::item::items::bucket::NativeFluidPlacementStatus::Placed => {
+            abi::NATIVE_FLUID_OUTCOME_PLACED
+        }
+        pumpkin_core::item::items::bucket::NativeFluidPlacementStatus::Handled => {
+            abi::NATIVE_FLUID_OUTCOME_HANDLED
+        }
+        pumpkin_core::item::items::bucket::NativeFluidPlacementStatus::Refused => {
+            abi::NATIVE_FLUID_OUTCOME_REFUSED
+        }
+    };
+    *out = abi::NativeFluidPlacementOutcome {
+        status,
+        amount: result.amount,
+    };
+    true
+}
 
 fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::FluidHeights> {
     let pos = block_pos(pos);
@@ -1308,7 +1377,7 @@ mod handler_tests {
         for (x, expected) in [(8.5, true), (9.5, false)] {
             // SAFETY: the world and output live for the call.
             assert!(unsafe {
-                (FLUID_WORLD.base.source_outline)(
+                (FLUID_WORLD.base.base.source_outline)(
                     world_ref,
                     abi::Vec3([x, 64.95, 8.5]),
                     abi::Vec3([x, 64.1, 8.5]),
