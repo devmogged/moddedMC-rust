@@ -21,11 +21,15 @@ bot use-entity minecraft:minecart 2309.5 100 2317.5 main
 wait 1
 bot expect slot 37 minecraft:oak_planks 1
 bot inventory-click 37 left
+wait 0.3
+bot expect cursor minecraft:oak_planks 1
 bot inventory-click 1 left
 wait 1
 bot expect slot 0 minecraft:oak_button 1
 bot inventory-click 0 left
+wait 0.3
 bot inventory-click 37 left
+wait 0.3
 bot inventory-close
 await-cmd 8 Found 1 matching item && clear tester minecraft:oak_button 0
 cmd clear tester minecraft:oak_button
@@ -46,11 +50,15 @@ bot use-entity minecraft:minecart 2309.5 100 2317.5 main
 wait 1
 bot expect slot 37 minecraft:oak_planks 1
 bot inventory-click 37 left
+wait 0.3
+bot expect cursor minecraft:oak_planks 1
 bot inventory-click 1 left
 wait 1
 bot expect slot 0 minecraft:oak_button 1
 bot inventory-click 0 left
+wait 0.3
 bot inventory-click 37 left
+wait 0.3
 bot inventory-close
 await-cmd 8 Found 1 matching item && clear tester minecraft:oak_button 0
 cmd clear tester minecraft:oak_button
