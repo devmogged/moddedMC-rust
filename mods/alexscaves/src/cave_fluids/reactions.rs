@@ -1,0 +1,267 @@
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    block_ticks::{self, ScheduledBlock},
+    content::{World, WorldExtension},
+    effects,
+    entities::{self, EntitiesExtension, Entity},
+    equipment,
+    fluid_world::{self, VaporizeBucket},
+    loaded_volume, tags,
+};
+
+const ACID: &str = "alexscaves:acid";
+const SODA: &str = "alexscaves:purple_soda";
+const HAZMAT: [&str; 4] = [
+    "alexscaves:hazmat_mask",
+    "alexscaves:hazmat_chestplate",
+    "alexscaves:hazmat_leggings",
+    "alexscaves:hazmat_boots",
+];
+const HORIZONTAL: [[i32; 3]; 4] = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
+
+pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
+    entities.require_registry_id()?;
+    moddedmc_api::content::require()?.require_extension(WorldExtension::FluidId)?;
+    block_ticks::require()?.require_neighbor()?;
+    loaded_volume::require_cell_replace()?;
+    fluid_world::require_bucket_vaporize()?;
+    fluid_world::require_geometry()?;
+    equipment::require()?.require_living_armor()?;
+    tags::require()?;
+    effects::require()?.require_custom_particles()
+}
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let ticks = block_ticks::require().map_err(missing)?;
+    ticks.register::<Acid>(registry, ACID)?;
+    ticks.register::<Soda>(registry, SODA)?;
+    let vaporization = fluid_world::require_bucket_vaporize().map_err(missing)?;
+    vaporization.register::<Acid>(registry, "alexscaves:acid_bucket")?;
+    vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
+    entities::require()
+        .map_err(missing)?
+        .on_entity_inside(registry, acid_contact)
+}
+
+struct Acid;
+struct Soda;
+
+impl ScheduledBlock for Acid {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        react(world, pos, state, true);
+    }
+}
+
+impl ScheduledBlock for Soda {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
+    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
+
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        react(world, pos, state, false);
+    }
+}
+
+fn schedule(world: World<'_>, pos: Pos, _state: u32) {
+    if let Ok(ticks) = block_ticks::require() {
+        ticks.schedule(world, pos, 1);
+    }
+}
+
+fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
+    let (Some(content), Ok(cells)) = (crate::CONTENT.get(), loaded_volume::require_cell_replace())
+    else {
+        return;
+    };
+    // LiquidBlock.POSSIBLE_FLOW_DIRECTIONS checks the horizontal cells and above.
+    let product = HORIZONTAL
+        .into_iter()
+        .chain([[0, 1, 0]])
+        .find_map(|offset| {
+            let fluid = world.fluid_id(shift(pos, offset))?;
+            match (acid, fluid.as_str()) {
+                (true, "minecraft:water" | "minecraft:flowing_water") => Some("minecraft:mud"),
+                (true, "minecraft:lava" | "minecraft:flowing_lava") => Some("alexscaves:radrock"),
+                (false, "minecraft:water" | "minecraft:flowing_water") => {
+                    Some("alexscaves:rock_candy_blue")
+                }
+                (false, "minecraft:lava" | "minecraft:flowing_lava") => {
+                    Some("alexscaves:rock_candy_orange")
+                }
+                (true, SODA | "alexscaves:purple_soda_flowing")
+                | (false, ACID | "alexscaves:acid_flowing") => Some("alexscaves:rock_candy_green"),
+                _ => None,
+            }
+        });
+    if let Some(product) = product.and_then(|id| content.state(id)) {
+        cells.replace_state(world, pos, state, product);
+    } else if acid {
+        let neighbors = HORIZONTAL.map(|offset| shift(pos, offset));
+        let mut states = [abi::UNLOADED_STATE; HORIZONTAL.len()];
+        world.read(&neighbors, &mut states);
+        for (position, state) in neighbors.into_iter().zip(states) {
+            if let Some(next) = content
+                .describe_state(state)
+                .and_then(|id| corroded(&id))
+                .and_then(|id| content.state(&id))
+            {
+                cells.replace_state(world, position, state, next);
+            }
+        }
+    }
+}
+
+fn corroded(selector: &str) -> Option<String> {
+    let (id, properties) = selector
+        .find('[')
+        .map_or((selector, ""), |i| selector.split_at(i));
+    let target = match id {
+        "minecraft:copper_block" => "minecraft:weathered_copper",
+        "minecraft:weathered_copper" => "minecraft:exposed_copper",
+        "minecraft:exposed_copper" => "minecraft:oxidized_copper",
+        "minecraft:cut_copper" => "minecraft:weathered_cut_copper",
+        "minecraft:weathered_cut_copper" => "minecraft:exposed_cut_copper",
+        "minecraft:exposed_cut_copper" => "minecraft:oxidized_cut_copper",
+        "minecraft:cut_copper_slab" => "minecraft:weathered_cut_copper_slab",
+        "minecraft:weathered_cut_copper_slab" => "minecraft:exposed_cut_copper_slab",
+        "minecraft:exposed_cut_copper_slab" => "minecraft:oxidized_cut_copper_slab",
+        "minecraft:cut_copper_stairs" => "minecraft:weathered_cut_copper_stairs",
+        "minecraft:weathered_cut_copper_stairs" => "minecraft:exposed_cut_copper_stairs",
+        "minecraft:exposed_cut_copper_stairs" => "minecraft:oxidized_cut_copper_stairs",
+        "alexscaves:scrap_metal" => "alexscaves:rusty_scrap_metal",
+        "alexscaves:scrap_metal_plate" => "alexscaves:rusty_scrap_metal_plate",
+        "alexscaves:metal_barrel" => "alexscaves:rusty_barrel",
+        "alexscaves:metal_scaffolding" => "alexscaves:rusty_scaffolding",
+        "alexscaves:metal_rebar" => "alexscaves:rusty_rebar",
+        _ => return None,
+    };
+    Some(format!("{target}{properties}"))
+}
+
+impl VaporizeBucket for Acid {
+    fn vaporize(world: World<'_>, position: Pos) -> bool {
+        vaporize(
+            world,
+            position,
+            "alexscaves:unrefined_waste",
+            "alexscaves:radgill_splash",
+        )
+    }
+}
+
+impl VaporizeBucket for Soda {
+    fn vaporize(world: World<'_>, position: Pos) -> bool {
+        vaporize(
+            world,
+            position,
+            "minecraft:air",
+            "alexscaves:purple_soda_fizz",
+        )
+    }
+}
+
+fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> bool {
+    let Some(fluids) = crate::FLUIDS.get() else {
+        return false;
+    };
+    if !fluids.water_evaporates(world, position) {
+        return false;
+    }
+    let (Some(state), Ok(cells)) = (
+        crate::CONTENT
+            .get()
+            .and_then(|content| content.state(product)),
+        loaded_volume::require_cell_replace(),
+    ) else {
+        return false;
+    };
+    let mut current = [abi::UNLOADED_STATE];
+    if !world.read(&[position], &mut current)
+        || current[0] == abi::UNLOADED_STATE
+        || (current[0] != state && !cells.replace_state(world, position, current[0], state))
+    {
+        return false;
+    }
+    if let Ok(effects) = effects::require() {
+        let center = [position.x, position.y, position.z].map(|v| f64::from(v) + 0.5);
+        let pitch =
+            2.6 + (world.random_float().unwrap_or(0.5) - world.random_float().unwrap_or(0.5)) * 0.8;
+        effects.play_sound(
+            world,
+            center,
+            "minecraft:block.fire.extinguish",
+            abi::SOUND_BLOCKS,
+            0.5,
+            pitch,
+        );
+        effects.custom_particles(world, particle, center, [0.5; 3], 0.25, 8, 32.0);
+    }
+    true
+}
+
+fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
+    if !world
+        .fluid_id(pos)
+        .is_some_and(|fluid| matches!(fluid.as_str(), ACID | "alexscaves:acid_flowing"))
+    {
+        return;
+    }
+    let (Some(body), Ok(geometry), Ok(tags), Ok(equipment)) = (
+        entity.body(),
+        fluid_world::require_geometry(),
+        tags::require(),
+        equipment::require(),
+    ) else {
+        return;
+    };
+    let id = entity.registry_id();
+    if tags.contains("entity_type", "alexscaves:resists_acid", id)
+        || geometry
+            .heights(world, pos)
+            .is_none_or(|h| f64::from(pos.y) + f64::from(h.height) <= body.min[1] + 0.1)
+    {
+        return;
+    }
+    let armor = equipment.living_armor(entity);
+    let hazmat = armor.as_ref().map_or(0, |armor| {
+        armor
+            .iter()
+            .zip(HAZMAT)
+            .filter(|(worn, expected)| worn.as_str() == *expected)
+            .count()
+    });
+    let scale = 1.0 - 0.25 * hazmat as f32;
+    if world.random_float().is_some_and(|roll| roll < scale) {
+        let extra = if tags.contains("entity_type", "alexscaves:weak_to_acid", id) {
+            10.0
+        } else {
+            0.0
+        };
+        if entity.hurt(ACID, scale + extra)
+            && let (Ok(effects), Some(view)) = (effects::require(), entity.view())
+        {
+            effects.play_sound(
+                world,
+                view.position,
+                "alexscaves:acid_burn",
+                abi::SOUND_NEUTRAL,
+                1.0,
+                1.0,
+            );
+        }
+    }
+}
+
+fn shift(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
+    Pos {
+        x: pos.x + x,
+        y: pos.y + y,
+        z: pos.z + z,
+    }
+}

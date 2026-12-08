@@ -1,16 +1,19 @@
 use moddedmc_api::{
-    RegistrationError, Registry,
-    block_light::BlockLight,
-    fluid_world::{self, NativeFluidDefinition, NativeFluidProperties},
+    InterfaceUnavailable, RegistrationError, Registry,
+    fluid_world::{self, NativeFluidDefinitionV2, NativeFluidProperties, NativeFluidPropertiesV2},
     items::{self, Items},
 };
 
-pub(crate) fn register(
-    light: BlockLight,
-    items: Items,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    let fluids = fluid_world::require_native().map_err(|_| RegistrationError::InvalidDefinition)?;
+mod reactions;
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    fluid_world::require_placement()?;
+    reactions::require()
+}
+
+pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let fluids =
+        fluid_world::require_placement().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, label, density, emission) in [
         ("acid", "Acid Bucket", 1024, 7),
@@ -27,27 +30,28 @@ pub(crate) fn register(
         )?;
         fluids.register(
             registry,
-            NativeFluidDefinition {
+            NativeFluidDefinitionV2 {
                 source: &fluid,
                 flowing: &format!("{fluid}_flowing"),
                 block: &fluid,
                 bucket: &bucket,
                 still_texture: &format!("alexscaves:block/{path}_still"),
                 flow_texture: &format!("alexscaves:block/{path}_flowing"),
-                properties: NativeFluidProperties {
-                    density,
-                    viscosity: density as u32,
-                    blast_resistance: 1.0,
-                    ..NativeFluidProperties::default()
+                properties: NativeFluidPropertiesV2 {
+                    base: NativeFluidProperties {
+                        density,
+                        viscosity: density as u32,
+                        ..NativeFluidProperties::default()
+                    },
+                    light_level: emission,
+                    fall_distance_modifier: 0.5,
+                    can_drown: true,
+                    ..NativeFluidPropertiesV2::default()
                 },
+                placement: None,
             },
         )?;
         items.crafting_remainder(registry, &bucket, "minecraft:bucket")?;
-        if emission != 0 {
-            for level in 0..16 {
-                light.set_emission(registry, &format!("{fluid}[level={level}]"), emission)?;
-            }
-        }
     }
-    Ok(())
+    reactions::register(registry)
 }

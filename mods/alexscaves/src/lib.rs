@@ -92,6 +92,7 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        cave_fluids::require()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;
@@ -127,7 +128,6 @@ impl Mod for AlexsCaves {
         content.require_extension(WorldExtension::CollisionShape)?;
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
-        fluid_world::require_native()?;
 
         let _ = CONTENT.set(content);
         let physics = block_physics::require()?;
@@ -181,7 +181,7 @@ impl Mod for AlexsCaves {
         cave_armor::register(registry)?;
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
-        cave_fluids::register(light, items, registry)?;
+        cave_fluids::register(items, registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
