@@ -420,14 +420,23 @@ pub fn event(world: World<'_>, funnels: &mut Funnels, states: &StateIds, event: 
 
 /// Resolve the real block variant and POWERED before belts inspect the mouths.
 pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    for &pos in &kinetics.funnels.order {
+    let count = kinetics.funnels.order.len();
+    if count == 0 {
+        return;
+    }
+    let positions = &kinetics.funnels.order;
+    let mut powered = vec![0u8; count];
+    world.has_neighbor_signal_batch(positions, &mut powered);
+    let below_positions: Vec<Pos> = positions.iter().map(|&pos| shift(pos, DOWN)).collect();
+    let mut below_states = vec![content::UNLOADED_STATE; count];
+    world.read(&below_positions, &mut below_states);
+    for ((&pos, &is_powered), &below_state) in positions.iter().zip(&powered).zip(&below_states) {
         let Some(funnel) = kinetics.funnels.entries.get_mut(&pos) else {
             continue;
         };
         let mut state = funnel.state;
-        state.powered = world.has_neighbor_signal(pos);
+        state.powered = is_powered != 0;
         let below = shift(pos, DOWN);
-        let below_state = state_at(world, below);
         let belt = match states.kind(below_state) {
             Some(Kind::Belt(belt)) if can_transport_objects(belt) => Some(belt.facing),
             _ => None,
@@ -476,9 +485,6 @@ pub fn insert(
     {
         return accepted;
     }
-    if crate::creative_crate::is_at(world, pos) {
-        return crate::creative_crate::insert(&item.item);
-    }
     if kinetics.tunnels.contains_key(&pos) {
         return crate::belt_tunnel::insert(world, kinetics, pos, item, simulate);
     }
@@ -507,12 +513,25 @@ pub fn insert(
     if kinetics.crushers.contains_key(&pos) {
         return crate::crusher::insert(kinetics, pos, &item.item, simulate);
     }
-    if let Some(accepted) = crate::basin::insert(world, pos, &item.item, simulate) {
+    let target_state = state_at(world, pos);
+    if let Some(states) = crate::states() {
+        if crate::creative_crate::is_crate(states, target_state) {
+            return crate::creative_crate::insert(&item.item);
+        }
+        if crate::basin::is_basin(states, target_state)
+            && let Some(accepted) = crate::basin::insert(world, pos, &item.item, simulate)
+        {
+            return accepted;
+        }
+    }
+    if (crate::logistics_stock::is_ticker(target_state)
+        || crate::logistics_port::is_port(target_state)
+        || crate::logistics_packager::is_package_machine(target_state))
+        && let Some(accepted) = crate::logistics_transport::insert(world, pos, face, item, simulate)
+    {
         return accepted;
     }
-    if let Some(accepted) = crate::logistics_transport::insert(world, pos, face, item, simulate)
-        .or_else(|| crate::addon_item_input::insert(world, pos, face, item, simulate))
-    {
+    if let Some(accepted) = crate::addon_item_input::insert(world, pos, face, item, simulate) {
         return accepted;
     }
     let Some(container) = CONTAINERS
@@ -538,18 +557,19 @@ fn extract_custom(
     if kinetics.portable_interfaces.storage_at(pos) {
         return crate::portable_storage::extract(world, kinetics, pos, amount, simulate, accepts);
     }
-    if crate::creative_crate::is_at(world, pos) {
+    let target_state = state_at(world, pos);
+    if crate::states().is_some_and(|states| crate::creative_crate::is_crate(states, target_state)) {
         return crate::creative_crate::extract_batch(world, pos, amount, accepts);
     }
-    if crate::logistics_packager::is_package_machine(state_at(world, pos)) {
+    if crate::logistics_packager::is_package_machine(target_state) {
         return (amount > 0)
             .then(|| crate::logistics_packager::extract_package(world, pos, simulate, accepts))
             .flatten();
     }
-    if crate::logistics_port::is_port(state_at(world, pos)) {
+    if crate::logistics_port::is_port(target_state) {
         return crate::logistics_port::extract_batch(world, pos, amount, simulate, accepts);
     }
-    if crate::logistics_stock::is_ticker(state_at(world, pos)) {
+    if crate::logistics_stock::is_ticker(target_state) {
         return crate::logistics_checkout::extract_batch(world, pos, amount, simulate, accepts);
     }
     if let Some(depot) = kinetics.depots.get_mut(&pos) {
@@ -571,7 +591,11 @@ fn extract_custom(
             crate::deployer::extract(kinetics, pos, amount, sim)
         });
     }
-    crate::basin::extract(world, pos, amount, simulate, accepts)
+    if crate::states().is_some_and(|states| crate::basin::is_basin(states, target_state)) {
+        crate::basin::extract(world, pos, amount, simulate, accepts)
+    } else {
+        None
+    }
 }
 
 fn extract_single(
@@ -828,6 +852,7 @@ fn activate_extracting_belt_funnel(
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let order = std::mem::take(&mut kinetics.funnels.order);
+    let mut dirty_writes: Vec<(Pos, Vec<u8>)> = Vec::new();
     for &pos in &order {
         let Some(mut funnel) = kinetics.funnels.entries.remove(&pos) else {
             continue;
@@ -855,12 +880,26 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         funnel.dirty |= funnel.data.transfer_cooldown != cooldown;
         if funnel.dirty
             && let Ok(bytes) = fastnbt::to_bytes(&funnel.data)
-            && world.set_entity(pos, &bytes)
         {
-            funnel.dirty = false;
+            dirty_writes.push((pos, bytes));
         }
         render_filter(world, pos, &mut funnel);
         kinetics.funnels.entries.insert(pos, funnel);
+    }
+    if !dirty_writes.is_empty() {
+        let refs: Vec<(Pos, &[u8])> = dirty_writes
+            .iter()
+            .map(|(pos, bytes)| (*pos, bytes.as_slice()))
+            .collect();
+        let mut applied = vec![0u8; refs.len()];
+        world.set_entities_batch(&refs, &mut applied);
+        for ((pos, _), ok) in dirty_writes.into_iter().zip(applied) {
+            if ok != 0
+                && let Some(funnel) = kinetics.funnels.entries.get_mut(&pos)
+            {
+                funnel.dirty = false;
+            }
+        }
     }
     kinetics.funnels.order = order;
 }

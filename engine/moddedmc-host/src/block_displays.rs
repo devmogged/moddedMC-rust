@@ -35,8 +35,12 @@ const MAX_PENDING_CLICKS: usize = 16;
 static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClickWithPlayer>>>> =
     LazyLock::new(Mutex::default);
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<BlockDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+struct TrackedBlockDisplay {
+    entity: Arc<BlockDisplayEntity>,
+    last: abi::BlockDisplay,
+}
+
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedBlockDisplay>>> = LazyLock::new(Mutex::default);
 
 fn finite<const N: usize, T: Into<f64> + Copy>(values: [T; N]) -> bool {
     values.iter().all(|value| (*value).into().is_finite())
@@ -82,9 +86,47 @@ fn apply(entity: &BlockDisplayEntity, display: &abi::BlockDisplay) {
     shown.set_interpolation_start_delta_ticks(0);
 }
 
+fn apply_diff(
+    entity: &BlockDisplayEntity,
+    prev: &abi::BlockDisplay,
+    display: &abi::BlockDisplay,
+    position: Vector3<f64>,
+) {
+    let shown = &entity.display;
+    if prev.position_interpolation != display.position_interpolation {
+        shown.set_teleport_duration(display.position_interpolation);
+    }
+    if prev.transform_interpolation != display.transform_interpolation {
+        shown.set_interpolation_duration(display.transform_interpolation);
+    }
+    let mut transform_changed = prev.translation != display.translation;
+    if transform_changed {
+        let [x, y, z] = display.translation;
+        shown.set_translation(Vector3::new(x, y, z));
+    }
+    if prev.rotation != display.rotation {
+        shown.set_left_rotation(display.rotation);
+        transform_changed = true;
+    }
+    if prev.scale != display.scale {
+        let [sx, sy, sz] = display.scale;
+        shown.set_scale(Vector3::new(sx, sy, sz));
+        transform_changed = true;
+    }
+    if prev.brightness != display.brightness {
+        shown.set_brightness(display.brightness);
+    }
+    if transform_changed {
+        shown.set_interpolation_start_delta_ticks(0);
+    }
+    if prev.position != display.position {
+        entity.display.entity.set_pos(position);
+    }
+}
+
 fn live(id: i32) -> Option<Arc<BlockDisplayEntity>> {
     let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
+    let entity = displays.get(&id)?.entity.clone();
     if entity.display.entity.removed.load(Ordering::Relaxed) {
         displays.remove(&id);
         lock(&CLICKABLE).remove(&id);
@@ -113,20 +155,87 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
     DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+        .insert(
+            id,
+            TrackedBlockDisplay {
+                entity: display,
+                last: shown,
+            },
+        );
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisplay) -> bool {
     // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(_), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(entry) = displays.get_mut(&id) else {
+        return false;
+    };
+    if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+        displays.remove(&id);
+        lock(&CLICKABLE).remove(&id);
+        return false;
+    }
+    if entry.last != shown {
+        apply_diff(&entry.entity, &entry.last, &shown, position);
+        entry.last = shown;
+    }
     true
+}
+
+unsafe extern "C" fn update_batch(
+    raw: WorldRef,
+    entries: *const abi::BlockDisplayUpdate,
+    applied: *mut u8,
+    count: usize,
+) -> usize {
+    if count == 0 || count > abi::MAX_BATCH || entries.is_null() {
+        return 0;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(_) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // SAFETY: caller guarantees `entries` points to `count` initialized `BlockDisplayUpdate`s.
+    let slice = unsafe { std::slice::from_raw_parts(entries, count) };
+    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut stale_ids = Vec::new();
+    let mut updated = 0usize;
+    for (index, item) in slice.iter().enumerate() {
+        let ok = if let Some((position, shown)) = display(&raw const item.display)
+            && let Some(entry) = displays.get_mut(&item.id)
+        {
+            if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+                displays.remove(&item.id);
+                stale_ids.push(item.id);
+                false
+            } else {
+                if entry.last != shown {
+                    apply_diff(&entry.entity, &entry.last, &shown, position);
+                    entry.last = shown;
+                }
+                true
+            }
+        } else {
+            false
+        };
+        if !applied.is_null() {
+            // SAFETY: `index < count` and caller guarantees `applied` has room for `count` bytes.
+            unsafe { applied.add(index).write(u8::from(ok)) };
+        }
+        updated += usize::from(ok);
+    }
+    drop(displays);
+    if !stale_ids.is_empty() {
+        let mut clickable = lock(&CLICKABLE);
+        for id in stale_ids {
+            clickable.remove(&id);
+        }
+    }
+    updated
 }
 
 unsafe extern "C" fn set_state(raw: WorldRef, id: i32, block: u32) -> bool {
@@ -260,28 +369,62 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
+    let entry = DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
     lock(&CLICKABLE).remove(&id);
-    if let Some(entity) = entity {
+    if let Some(entry) = entry {
+        world.remove_entity(entry.entity.as_ref());
+    }
+}
+
+unsafe extern "C" fn remove_batch(raw: WorldRef, ids: *const i32, count: usize) {
+    if count == 0 || count > abi::MAX_BATCH || ids.is_null() {
+        return;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return;
+    };
+    // SAFETY: caller guarantees `ids` points to `count` `i32`s.
+    let slice = unsafe { std::slice::from_raw_parts(ids, count) };
+    let removed: Vec<Arc<BlockDisplayEntity>> = {
+        let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+        slice
+            .iter()
+            .filter_map(|id| displays.remove(id).map(|entry| entry.entity))
+            .collect()
+    };
+    {
+        let mut clickable = lock(&CLICKABLE);
+        if !clickable.is_empty() {
+            for id in slice {
+                clickable.remove(id);
+            }
+        }
+    }
+    for entity in removed {
         world.remove_entity(entity.as_ref());
     }
 }
 
-pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Offset = abi::BlockDisplaysV1Offset {
-    base: abi::BlockDisplaysV1Use {
-        base: abi::BlockDisplaysV1 {
-            size: size_of::<abi::BlockDisplaysV1Offset>(),
-            spawn,
-            update,
-            set_state,
-            remove,
+pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Batch = abi::BlockDisplaysV1Batch {
+    base: abi::BlockDisplaysV1Offset {
+        base: abi::BlockDisplaysV1Use {
+            base: abi::BlockDisplaysV1 {
+                size: size_of::<abi::BlockDisplaysV1Batch>(),
+                spawn,
+                update,
+                set_state,
+                remove,
+            },
+            enable_use,
+            next_click,
+            next_click_with_player,
         },
-        enable_use,
-        next_click,
-        next_click_with_player,
+        set_static_offset: crate::content::set_static_display_offset,
     },
-    set_static_offset: crate::content::set_static_display_offset,
+    update_batch,
+    remove_batch,
 };

@@ -10,10 +10,10 @@ use crate::{
 };
 
 pub use abi::{
-    BlockUpdate, CollisionBox, ContentEvent, EXTERNAL_NBT_CHANGED, LOADED, MOVED_STATE_CHANGED,
-    NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED, UNLOADED_STATE,
-    UPDATE_ALL, UPDATE_CLIENTS, UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED,
-    UPDATE_NEIGHBORS, WeatherState,
+    BlockRotation, BlockUpdate, CollisionBox, ContentEvent, EXTERNAL_NBT_CHANGED, LOADED,
+    MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED,
+    UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS, UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE,
+    UPDATE_MOVED, UPDATE_NEIGHBORS, WeatherState,
 };
 
 #[derive(Clone, Copy)]
@@ -386,6 +386,24 @@ mod extension_tests {
             size: size_of::<abi::BlockWorldV1>(),
             ..api
         }));
+    }
+
+    #[test]
+    fn batched_world_ops_gate_on_appended_prefix() {
+        let old = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, has_neighbor_signal_batch),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api: old,
+            scope: PhantomData,
+        };
+        let mut versions = [0u64; 2];
+        assert!(!world.content_entity_versions_batch(&[Pos::default(); 2], &mut versions));
+        let mut signals = [0u8; 1];
+        assert!(!world.has_neighbor_signal_batch(&[Pos::default(); 2], &mut signals));
+        assert!(world.has_neighbor_signal_batch(&[], &mut []));
     }
 
     #[test]
@@ -4078,6 +4096,149 @@ impl World<'_> {
         };
         // SAFETY: the field is size-checked and the world is borrowed for the call.
         unsafe { ((&raw const (*table).ring_bell).read())(self.raw, pos, expected, direction) }
+    }
+
+    /// Batch version of [`has_neighbor_signal`](Self::has_neighbor_signal). Writes 1 for powered
+    /// loaded positions and 0 otherwise, falling back to single-position calls on older hosts.
+    pub fn has_neighbor_signal_batch(self, positions: &[Pos], out: &mut [u8]) -> bool {
+        if positions.len() != out.len() {
+            return false;
+        }
+        if positions.is_empty() {
+            return true;
+        }
+        if let Some(table) = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            has_neighbor_signal_batch
+        )) {
+            let mut offset = 0;
+            while offset < positions.len() {
+                let len = (positions.len() - offset).min(abi::MAX_BATCH);
+                // SAFETY: the field is size-checked and both slices cover `len` elements.
+                let ok = unsafe {
+                    ((&raw const (*table).has_neighbor_signal_batch).read())(
+                        self.raw,
+                        positions.as_ptr().add(offset),
+                        out.as_mut_ptr().add(offset),
+                        len,
+                    )
+                };
+                if !ok {
+                    return false;
+                }
+                offset += len;
+            }
+            return true;
+        }
+        for (&pos, slot) in positions.iter().zip(out.iter_mut()) {
+            *slot = u8::from(self.has_neighbor_signal(pos));
+        }
+        true
+    }
+
+    /// Batch version of [`rotate`](Self::rotate). Applies all entries under one host lock,
+    /// falling back to per-entry calls on older hosts. Returns the number accepted.
+    pub fn rotate_batch(self, entries: &[BlockRotation]) -> usize {
+        if entries.is_empty() {
+            return 0;
+        }
+        if let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, rotate_batch))
+        {
+            let mut accepted = 0;
+            for chunk in entries.chunks(abi::MAX_BATCH) {
+                // SAFETY: the field is size-checked and `chunk` is borrowed for the call.
+                accepted += unsafe {
+                    ((&raw const (*table).rotate_batch).read())(
+                        self.raw,
+                        chunk.as_ptr(),
+                        chunk.len(),
+                    )
+                };
+            }
+            return accepted;
+        }
+        entries
+            .iter()
+            .filter(|entry| self.rotate(entry.pos, entry.axis, entry.rpm))
+            .count()
+    }
+
+    /// Batch version of [`set_entity`](Self::set_entity). Writes each `(pos, nbt)` entry and
+    /// sets `applied[i]` to 1 on success and 0 on failure, falling back on older hosts.
+    pub fn set_entities_batch(self, entries: &[(Pos, &[u8])], applied: &mut [u8]) -> usize {
+        if entries.len() != applied.len() || entries.is_empty() {
+            return 0;
+        }
+        if let Some(table) = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            write_entities_batch
+        )) {
+            let mut raw = Vec::with_capacity(entries.len().min(abi::MAX_BATCH));
+            let mut total = 0;
+            let mut offset = 0;
+            while offset < entries.len() {
+                let len = (entries.len() - offset).min(abi::MAX_BATCH);
+                raw.clear();
+                raw.extend(entries[offset..offset + len].iter().map(|&(pos, nbt)| {
+                    abi::BlockEntityWrite {
+                        pos,
+                        nbt: abi::Str::new(nbt),
+                    }
+                }));
+                // SAFETY: the field is size-checked and `raw` + `applied` cover `len` entries.
+                total += unsafe {
+                    ((&raw const (*table).write_entities_batch).read())(
+                        self.raw,
+                        raw.as_ptr(),
+                        applied.as_mut_ptr().add(offset),
+                        len,
+                    )
+                };
+                offset += len;
+            }
+            return total;
+        }
+        let mut total = 0;
+        for (&(pos, nbt), slot) in entries.iter().zip(applied.iter_mut()) {
+            let ok = self.set_entity(pos, nbt);
+            *slot = u8::from(ok);
+            total += usize::from(ok);
+        }
+        total
+    }
+
+    /// Read each loaded custom block entity's monotonic write version (0 when absent or
+    /// unloaded). Returns false on older hosts without this batch operation.
+    pub fn content_entity_versions_batch(self, positions: &[Pos], out: &mut [u64]) -> bool {
+        if positions.len() != out.len() {
+            return false;
+        }
+        let Some(table) = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            content_entity_versions_batch
+        )) else {
+            return false;
+        };
+        let mut offset = 0;
+        while offset < positions.len() {
+            let len = (positions.len() - offset).min(abi::MAX_BATCH);
+            // SAFETY: the field is size-checked and both slices cover `len` entries.
+            let ok = unsafe {
+                ((&raw const (*table).content_entity_versions_batch).read())(
+                    self.raw,
+                    positions.as_ptr().add(offset),
+                    out.as_mut_ptr().add(offset),
+                    len,
+                )
+            };
+            if !ok {
+                return false;
+            }
+            offset += len;
+        }
+        true
     }
 
     pub fn id(self) -> usize {

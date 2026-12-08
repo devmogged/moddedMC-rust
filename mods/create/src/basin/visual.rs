@@ -6,7 +6,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{self, ContentEvent, World},
-    stacks::{Displays, ItemDisplay},
+    stacks::{Displays, ItemDisplay, ItemDisplayUpdate},
 };
 
 use super::{BASIN_SLOTS, Basin, BasinStack, BasinTanks, FluidStack, is_basin};
@@ -17,6 +17,7 @@ pub(crate) struct Visuals(HashMap<Pos, BasinVisual>);
 
 #[derive(Default)]
 struct BasinVisual {
+    version: Option<u64>,
     snapshot: Option<Vec<u8>>,
     stacks: Vec<BasinStack>,
     fluids: Vec<FluidStack>,
@@ -51,28 +52,48 @@ impl Visuals {
         let Some(&displays) = DISPLAYS.get() else {
             return;
         };
-        for (&pos, basin) in &mut self.0 {
-            let snapshot = world.entity(pos);
-            let changed = snapshot != basin.snapshot;
-            if changed {
-                basin.stacks.clear();
-                basin.fluid_units = 0;
-                let mut fluids = Vec::new();
-                if let Some(data) = snapshot.as_deref().and_then(Basin::from_bytes) {
-                    basin.stacks.extend(data.inventories.iter().flat_map(|inv| {
-                        (0..BASIN_SLOTS).filter_map(|slot| inv.slot(slot).cloned())
-                    }));
-                    if let Some(tanks) = BasinTanks::load(&data.data) {
-                        fluids.extend(tanks.rendered_fluids().cloned());
-                        basin.fluid_units = fluids.iter().map(|fluid| fluid.amount).sum();
+        if self.0.is_empty() {
+            return;
+        }
+        let mut positions: Vec<Pos> = self.0.keys().copied().collect();
+        positions.sort_unstable_by_key(|pos| (pos.x >> 4, pos.z >> 4));
+        let mut versions = vec![0u64; positions.len()];
+        let has_versions = world.content_entity_versions_batch(&positions, &mut versions);
+        let mut pending_updates: Vec<(Pos, usize, ItemDisplayUpdate)> = Vec::new();
+        for (pos, version) in positions.into_iter().zip(versions) {
+            let Some(basin) = self.0.get_mut(&pos) else {
+                continue;
+            };
+            let version_changed = !has_versions || basin.version != Some(version);
+            let changed = if version_changed {
+                let snapshot = world.entity(pos);
+                let changed = snapshot != basin.snapshot;
+                if changed {
+                    basin.stacks.clear();
+                    basin.fluid_units = 0;
+                    let mut fluids = Vec::new();
+                    if let Some(data) = snapshot.as_deref().and_then(Basin::from_bytes) {
+                        basin.stacks.extend(data.inventories.iter().flat_map(|inv| {
+                            (0..BASIN_SLOTS).filter_map(|slot| inv.slot(slot).cloned())
+                        }));
+                        if let Some(tanks) = BasinTanks::load(&data.data) {
+                            fluids.extend(tanks.rendered_fluids().cloned());
+                            basin.fluid_units = fluids.iter().map(|fluid| fluid.amount).sum();
+                        }
                     }
+                    if fluids != basin.fluids {
+                        basin.sync_fluids(world, displays, pos, &fluids);
+                        basin.fluids = fluids;
+                    }
+                    basin.snapshot = snapshot;
                 }
-                if fluids != basin.fluids {
-                    basin.sync_fluids(world, displays, pos, &fluids);
-                    basin.fluids = fluids;
+                if has_versions {
+                    basin.version = Some(version);
                 }
-                basin.snapshot = snapshot;
-            }
+                changed
+            } else {
+                false
+            };
             if basin.fluid_display.is_none() && !basin.fluids.is_empty() {
                 // A transient display can fail to spawn while a chunk is loading.
                 let fluids = std::mem::take(&mut basin.fluids);
@@ -98,7 +119,26 @@ impl Visuals {
                 || basin.speed != 0.0
                 || basin.items.iter().any(|shown| shown.id == 0)
             {
-                basin.render(world, displays, pos, time);
+                basin.render(world, displays, pos, time, &mut pending_updates);
+            }
+        }
+        if !pending_updates.is_empty() {
+            let batch: Vec<ItemDisplayUpdate> =
+                pending_updates.iter().map(|(_, _, entry)| *entry).collect();
+            let mut applied = vec![0u8; batch.len()];
+            displays.update_batch(world, &batch, &mut applied);
+            for ((pos, item_idx, entry), ok) in pending_updates.into_iter().zip(applied) {
+                if ok != 0 {
+                    continue;
+                }
+                if let Some(basin) = self.0.get_mut(&pos)
+                    && let Some(shown) = basin.items.get_mut(item_idx)
+                    && let Ok(bytes) = display_stack(&shown.stack)
+                {
+                    shown.id = displays
+                        .spawn_item(world, &bytes, &entry.display)
+                        .unwrap_or_default();
+                }
             }
         }
     }
@@ -147,7 +187,14 @@ impl BasinVisual {
         self.fluid_display = displays.spawn_item(world, &bytes, &pose);
     }
 
-    fn render(&mut self, world: World<'_>, displays: Displays, pos: Pos, time: u64) {
+    fn render(
+        &mut self,
+        world: World<'_>,
+        displays: Displays,
+        pos: Pos,
+        time: u64,
+        pending_updates: &mut Vec<(Pos, usize, ItemDisplayUpdate)>,
+    ) {
         let mut index = 0;
         for (stack, pose) in poses(pos, &self.stacks, self.fluid_units, self.angle, time) {
             if let Some(shown) = self.items.get_mut(index) {
@@ -161,13 +208,21 @@ impl BasinVisual {
                     }
                     shown.stack = stack.clone();
                 }
-                if (shown.id == 0
-                    || (shown.pose != pose && !displays.update(world, shown.id, &pose)))
-                    && let Ok(bytes) = display_stack(stack)
-                {
-                    shown.id = displays
-                        .spawn_item(world, &bytes, &pose)
-                        .unwrap_or_default();
+                if shown.id == 0 {
+                    if let Ok(bytes) = display_stack(stack) {
+                        shown.id = displays
+                            .spawn_item(world, &bytes, &pose)
+                            .unwrap_or_default();
+                    }
+                } else if shown.pose != pose {
+                    pending_updates.push((
+                        pos,
+                        index,
+                        ItemDisplayUpdate {
+                            id: shown.id,
+                            display: pose,
+                        },
+                    ));
                 }
                 shown.pose = pose;
             } else if let Ok(bytes) = display_stack(stack) {

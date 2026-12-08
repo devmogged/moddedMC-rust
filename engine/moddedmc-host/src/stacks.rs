@@ -47,8 +47,12 @@ const MAX_TELEPORT_DURATION: i32 = 59;
 /// Vanilla `ItemDisplayContext.ON_SHELF`, the highest id.
 const MAX_DISPLAY_CONTEXT: u8 = 9;
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+struct TrackedItemDisplay {
+    entity: Arc<ItemDisplayEntity>,
+    last: Option<abi::ItemDisplay>,
+}
+
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedItemDisplay>>> = LazyLock::new(Mutex::default);
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
     if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
@@ -1917,9 +1921,38 @@ fn apply(entity: &ItemDisplayEntity, display: &abi::ItemDisplay) {
     entity.set_item_display_mode(display.context);
 }
 
+fn apply_diff(
+    entity: &ItemDisplayEntity,
+    previous: Option<&abi::ItemDisplay>,
+    display: &abi::ItemDisplay,
+    position: Vector3<f64>,
+) {
+    let Some(prev) = previous else {
+        apply(entity, display);
+        entity.display.entity.set_pos(position);
+        return;
+    };
+    let shown = &entity.display;
+    if prev.interpolation != display.interpolation {
+        shown.set_teleport_duration(display.interpolation);
+    }
+    if prev.rotation != display.rotation {
+        shown.set_left_rotation(display.rotation);
+    }
+    if prev.scale != display.scale {
+        shown.set_scale(Vector3::new(display.scale, display.scale, display.scale));
+    }
+    if prev.context != display.context {
+        entity.set_item_display_mode(display.context);
+    }
+    if prev.position != display.position {
+        entity.display.entity.set_pos(position);
+    }
+}
+
 fn live(id: i32) -> Option<Arc<ItemDisplayEntity>> {
     let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
+    let entity = displays.get(&id)?.entity.clone();
     if entity.display.entity.removed.load(Ordering::Relaxed) {
         displays.remove(&id);
         return None;
@@ -1947,20 +1980,77 @@ unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::It
     DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+        .insert(
+            id,
+            TrackedItemDisplay {
+                entity: display,
+                last: Some(shown),
+            },
+        );
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::ItemDisplay) -> bool {
     // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(_), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(entry) = displays.get_mut(&id) else {
+        return false;
+    };
+    if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+        displays.remove(&id);
+        return false;
+    }
+    if entry.last.as_ref() != Some(&shown) {
+        apply_diff(&entry.entity, entry.last.as_ref(), &shown, position);
+        entry.last = Some(shown);
+    }
     true
+}
+
+unsafe extern "C" fn update_items(
+    raw: WorldRef,
+    entries: *const abi::ItemDisplayUpdate,
+    applied: *mut u8,
+    count: usize,
+) -> usize {
+    if count == 0 || count > abi::MAX_BATCH || entries.is_null() {
+        return 0;
+    }
+    // SAFETY: the world and `entries[..count]` are borrowed for this synchronous call.
+    let Some(_) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // SAFETY: caller guarantees `entries` points to `count` initialized `ItemDisplayUpdate`s.
+    let slice = unsafe { std::slice::from_raw_parts(entries, count) };
+    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut updated = 0usize;
+    for (index, item) in slice.iter().enumerate() {
+        let ok = if let Some((position, shown)) = display(&raw const item.display)
+            && let Some(entry) = displays.get_mut(&item.id)
+        {
+            if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+                displays.remove(&item.id);
+                false
+            } else {
+                if entry.last.as_ref() != Some(&shown) {
+                    apply_diff(&entry.entity, entry.last.as_ref(), &shown, position);
+                    entry.last = Some(shown);
+                }
+                true
+            }
+        } else {
+            false
+        };
+        if !applied.is_null() {
+            // SAFETY: `index < count` and caller guarantees `applied` has room for `count` bytes.
+            unsafe { applied.add(index).write(u8::from(ok)) };
+        }
+        updated += usize::from(ok);
+    }
+    updated
 }
 
 unsafe extern "C" fn update_item_interpolated(
@@ -1970,20 +2060,27 @@ unsafe extern "C" fn update_item_interpolated(
     duration: i32,
 ) -> bool {
     // SAFETY: the world and transform are borrowed for this call.
-    let (Some(world), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(world), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    if !(0..=1200).contains(&duration)
-        || !std::ptr::eq(world, entity.display.entity.world.load().as_ref())
-    {
+    if !(0..=1200).contains(&duration) {
         return false;
     }
-    apply(&entity, &shown);
-    entity.display.set_interpolation_duration(duration);
-    entity.display.restart_interpolation();
-    entity.display.entity.set_pos(position);
+    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(entry) = displays.get_mut(&id) else {
+        return false;
+    };
+    if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+        displays.remove(&id);
+        return false;
+    }
+    if !std::ptr::eq(world, entry.entity.display.entity.world.load().as_ref()) {
+        return false;
+    }
+    apply_diff(&entry.entity, entry.last.as_ref(), &shown, position);
+    entry.last = Some(shown);
+    entry.entity.display.set_interpolation_duration(duration);
+    entry.entity.display.restart_interpolation();
     true
 }
 
@@ -2002,11 +2099,33 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
+    let entry = DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
-    if let Some(entity) = entity {
+    if let Some(entry) = entry {
+        world.remove_entity(entry.entity.as_ref());
+    }
+}
+
+unsafe extern "C" fn remove_items(raw: WorldRef, ids: *const i32, count: usize) {
+    if count == 0 || count > abi::MAX_BATCH || ids.is_null() {
+        return;
+    }
+    // SAFETY: the world and `ids[..count]` are borrowed for this synchronous call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return;
+    };
+    // SAFETY: caller guarantees `ids` points to `count` `i32`s.
+    let slice = unsafe { std::slice::from_raw_parts(ids, count) };
+    let removed: Vec<Arc<ItemDisplayEntity>> = {
+        let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+        slice
+            .iter()
+            .filter_map(|id| displays.remove(id).map(|entry| entry.entity))
+            .collect()
+    };
+    for entity in removed {
         world.remove_entity(entity.as_ref());
     }
 }
@@ -2079,7 +2198,13 @@ unsafe extern "C" fn spawn_item_transformed(
     display.display.set_interpolation_start_delta_ticks(0);
     display.display.set_brightness(shown.brightness);
     world.spawn_entity_non_save(display.clone());
-    crate::lock(&DISPLAYS).insert(id, display);
+    crate::lock(&DISPLAYS).insert(
+        id,
+        TrackedItemDisplay {
+            entity: display,
+            last: None,
+        },
+    );
     id
 }
 
@@ -2236,27 +2361,31 @@ unsafe extern "C" fn set_item_billboard(raw: WorldRef, id: i32, mode: u8) -> boo
     true
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1ItemTransform = abi::DisplaysV1ItemTransform {
-    base: abi::DisplaysV1ItemInterpolation {
-        base: abi::DisplaysV1ItemBillboard {
-            base: abi::DisplaysV1Text {
-                base: abi::DisplaysV1 {
-                    size: size_of::<abi::DisplaysV1ItemTransform>(),
-                    spawn_item,
-                    update,
-                    set_item,
-                    remove,
+pub static DISPLAYS_TABLE: abi::DisplaysV1Batch = abi::DisplaysV1Batch {
+    base: abi::DisplaysV1ItemTransform {
+        base: abi::DisplaysV1ItemInterpolation {
+            base: abi::DisplaysV1ItemBillboard {
+                base: abi::DisplaysV1Text {
+                    base: abi::DisplaysV1 {
+                        size: size_of::<abi::DisplaysV1Batch>(),
+                        spawn_item,
+                        update,
+                        set_item,
+                        remove,
+                    },
+                    spawn_text,
+                    update_text,
+                    set_text,
+                    remove_text,
                 },
-                spawn_text,
-                update_text,
-                set_text,
-                remove_text,
+                set_item_billboard,
             },
-            set_item_billboard,
+            update_item_interpolated,
         },
-        update_item_interpolated,
+        spawn_item_transformed,
     },
-    spawn_item_transformed,
+    update_items,
+    remove_items,
 };
 
 #[cfg(test)]

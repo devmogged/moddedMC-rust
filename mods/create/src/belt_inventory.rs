@@ -19,7 +19,7 @@ use moddedmc_api::{
         self,
         create_transport::{BELT_PRESENTATION, BeltPresentationTable},
     },
-    stacks::{self, Displays, ItemBillboards, ItemDisplay, ItemStacks},
+    stacks::{self, Displays, ItemBillboards, ItemDisplay, ItemDisplayUpdate, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
 
@@ -1422,6 +1422,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };
+    let mut pending_updates: Vec<(Pos, usize, ItemDisplayUpdate, u8, u8)> = Vec::new();
+    let mut pending_spawns: Vec<(Pos, usize, ItemDisplay, u8)> = Vec::new();
     for controller in kinetics.belt_controllers() {
         let Some(chain) = Chain::of(kinetics, controller) else {
             continue;
@@ -1441,17 +1443,79 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             continue;
         }
         let changed = inventory.tick(world, kinetics, chain);
-        render(
-            world,
-            stacks,
-            displays,
-            chain,
-            &mut inventory,
-            std::convert::identity,
-        );
+        for (item_idx, item) in inventory.items.iter_mut().enumerate() {
+            let block = item.places_block(stacks);
+            let upright = item.upright();
+            let shown = display_for(chain, item, block, upright);
+            let billboard = if upright {
+                VERTICAL_BILLBOARD
+            } else {
+                FIXED_BILLBOARD
+            };
+            match item.display {
+                Some((_, last, mode)) if last == shown && mode == billboard => {}
+                Some((id, _, mode)) => {
+                    pending_updates.push((
+                        controller,
+                        item_idx,
+                        ItemDisplayUpdate { id, display: shown },
+                        mode,
+                        billboard,
+                    ));
+                }
+                None => {
+                    pending_spawns.push((controller, item_idx, shown, billboard));
+                }
+            }
+        }
         if let Some(be) = kinetics.get_mut(controller) {
             be.dirty |= changed;
             be.inventory = Some(inventory);
+        }
+    }
+    if !pending_updates.is_empty() {
+        let batch: Vec<ItemDisplayUpdate> =
+            pending_updates.iter().map(|(_, _, u, _, _)| *u).collect();
+        let mut applied = vec![0u8; batch.len()];
+        displays.update_batch(world, &batch, &mut applied);
+        for ((controller, item_idx, update, old_mode, billboard), ok) in
+            pending_updates.into_iter().zip(applied)
+        {
+            if ok != 0 {
+                if old_mode != billboard
+                    && let Some(billboards) = BILLBOARDS.get()
+                {
+                    billboards.set(world, update.id, billboard);
+                }
+                if let Some(item) = kinetics
+                    .get_mut(controller)
+                    .and_then(|be| be.inventory.as_mut())
+                    .and_then(|inv| inv.items.get_mut(item_idx))
+                {
+                    item.display = Some((update.id, update.display, billboard));
+                }
+            } else {
+                pending_spawns.push((controller, item_idx, update.display, billboard));
+            }
+        }
+    }
+    for (controller, item_idx, shown, billboard) in pending_spawns {
+        if let Some(item) = kinetics
+            .get_mut(controller)
+            .and_then(|be| be.inventory.as_mut())
+            .and_then(|inv| inv.items.get_mut(item_idx))
+        {
+            item.display = item
+                .bytes()
+                .and_then(|bytes| displays.spawn_item(world, &bytes, &shown))
+                .map(|id| {
+                    if billboard != FIXED_BILLBOARD
+                        && let Some(billboards) = BILLBOARDS.get()
+                    {
+                        billboards.set(world, id, billboard);
+                    }
+                    (id, shown, billboard)
+                });
         }
     }
 }

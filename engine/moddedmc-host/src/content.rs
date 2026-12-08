@@ -6,7 +6,10 @@ use std::{
     io,
     path::Path,
     ptr,
-    sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, BlockUpdate, ContentEvent, Pos, Reg, Sink, Str, WorldRef, code};
@@ -87,6 +90,7 @@ use pumpkin_util::{
     Hand,
     math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
+use pumpkin_world::chunk::io::Dirtiable;
 use pumpkin_world::{tick::TickPriority, world::BlockFlags};
 use uuid::Uuid;
 
@@ -305,6 +309,10 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     replace_for_entity,
     snowing_at,
     ring_bell,
+    has_neighbor_signal_batch,
+    rotate_batch,
+    write_entities_batch,
+    content_entity_versions_batch,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -2688,6 +2696,19 @@ pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
         || pending.items.iter().any(|(_, entry)| entry.id == id)
 }
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
+static NEXT_CONTENT_ENTITY_VERSION: AtomicU64 = AtomicU64::new(1);
+
+const ENTITY_VERSION_WRITE_BIT: u64 = 1u64 << 63;
+
+pub fn bump_content_entity_version(world_uuid: Uuid, pos: BlockPos, incarnation: u64) {
+    let seq = NEXT_CONTENT_ENTITY_VERSION.fetch_add(1, Ordering::Relaxed);
+    let version = ENTITY_VERSION_WRITE_BIT | (seq & !ENTITY_VERSION_WRITE_BIT);
+    lock(&WORLDS)
+        .entry(world_uuid)
+        .or_default()
+        .entity_versions
+        .insert(pos, (incarnation, version));
+}
 
 #[derive(Default)]
 struct WorldState {
@@ -2701,6 +2722,11 @@ struct WorldState {
     rotation: HashMap<BlockPos, (u8, f32)>,
     animations: HashMap<BlockPos, String>,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
+    dirty_overlays: Vec<BlockPos>,
+    overlays_resync: bool,
+    active_rotators: Arc<[(BlockPos, u8, f32)]>,
+    rotators_dirty: bool,
+    entity_versions: HashMap<BlockPos, (u64, u64)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -2743,6 +2769,7 @@ impl WorldState {
     fn clear_static_offset(&mut self, pos: BlockPos) {
         if self.static_offsets.contains_key(&pos) {
             Arc::make_mut(&mut self.static_offsets).remove(&pos);
+            self.dirty_overlays.push(pos);
         }
     }
 
@@ -2754,6 +2781,7 @@ impl WorldState {
             self.clear_static_offset(pos);
         } else if self.static_offsets.get(&pos) != Some(&offset) {
             Arc::make_mut(&mut self.static_offsets).insert(pos, offset);
+            self.dirty_overlays.push(pos);
         }
         true
     }
@@ -2764,9 +2792,17 @@ impl WorldState {
             .or_default()
             .insert(ChunkBlockPos::from_world(pos), state);
         if has_overlay {
-            self.overlay_blocks.insert(pos, state);
-        } else {
-            self.overlay_blocks.remove(&pos);
+            if self.overlay_blocks.insert(pos, state) != Some(state) {
+                self.dirty_overlays.push(pos);
+                if self.rotation.contains_key(&pos) {
+                    self.rotators_dirty = true;
+                }
+            }
+        } else if self.overlay_blocks.remove(&pos).is_some() {
+            self.dirty_overlays.push(pos);
+            if self.rotation.contains_key(&pos) {
+                self.rotators_dirty = true;
+            }
         }
     }
 
@@ -2778,14 +2814,25 @@ impl WorldState {
         if chunk.get().is_empty() {
             chunk.remove();
         }
-        self.overlay_blocks.remove(&pos);
+        self.entity_versions.remove(&pos);
+        if self.overlay_blocks.remove(&pos).is_some() {
+            self.dirty_overlays.push(pos);
+            if self.rotation.contains_key(&pos) {
+                self.rotators_dirty = true;
+            }
+        }
         previous
     }
 
     fn unload_block(&mut self, pos: BlockPos, previous: BlockStateId) {
-        self.overlay_blocks.remove(&pos);
+        self.entity_versions.remove(&pos);
+        if self.overlay_blocks.remove(&pos).is_some() {
+            self.dirty_overlays.push(pos);
+        }
         self.clear_static_offset(pos);
-        self.rotation.remove(&pos);
+        if self.rotation.remove(&pos).is_some() {
+            self.rotators_dirty = true;
+        }
         self.animations.remove(&pos);
         self.door_motions.remove(&pos);
         if let Some(owner) = owner(previous) {
@@ -9311,8 +9358,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .get()
             .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()));
         w.track_block(pos, state, has_overlay);
-        if Block::from_state_id(old) != Block::from_state_id(state) {
-            w.animations.remove(&pos);
+        if Block::from_state_id(old) != Block::from_state_id(state)
+            && w.animations.remove(&pos).is_some()
+        {
+            w.dirty_overlays.push(pos);
         }
         if old != state || reason == abi::MOVED_STATE_CHANGED {
             w.clear_static_offset(pos);
@@ -9320,7 +9369,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     } else {
         w.remove_block(pos);
         w.clear_static_offset(pos);
-        w.rotation.remove(&pos);
+        if w.rotation.remove(&pos).is_some() {
+            w.rotators_dirty = true;
+        }
         w.animations.remove(&pos);
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
@@ -9713,76 +9764,207 @@ fn spawn_overlay(
     overlay
 }
 
-fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
-    if world.players.load().is_empty() {
-        let displays = lock(&WORLDS)
-            .get_mut(&world.uuid)
-            .map_or_else(HashMap::new, |state| std::mem::take(&mut state.displays));
-        for overlay in displays.into_values() {
-            remove_overlay(world, &overlay);
-        }
-        return;
+fn tick_overlay_rotation(overlay: &mut Overlay, axis: u8, rpm: f32, tick: u64) {
+    let delta = rpm * std::f32::consts::TAU / 1200.0;
+    let interval = (1.5 / delta.abs()).clamp(1.0, 5.0) as u64;
+    overlay.phase = (overlay.phase + delta).rem_euclid(std::f32::consts::TAU);
+    let moving = rpm != 0.0;
+    if moving != overlay.moving || (moving && tick.is_multiple_of(interval)) {
+        let (sin, cos) = f32::midpoint(overlay.phase, delta * interval as f32).sin_cos();
+        let mut spin = [0.0, 0.0, 0.0, cos];
+        spin[usize::from(axis)] = sin;
+        overlay
+            .entity
+            .display
+            .set_interpolation_duration(interval as i32);
+        overlay.entity.display.set_left_rotation(spin);
+        overlay
+            .entity
+            .display
+            .set_interpolation_start_delta_ticks(0);
+        overlay.moving = moving;
     }
-    let Some((blocks, rotation, animations, static_offsets, mut displays)) = ({
-        lock(&WORLDS).get_mut(&world.uuid).map(|w| {
-            (
-                w.overlay_blocks.clone(),
-                w.rotation.clone(),
-                w.animations.clone(),
-                Arc::clone(&w.static_offsets),
-                std::mem::take(&mut w.displays),
-            )
-        })
-    }) else {
-        return;
-    };
+}
 
+enum DirtyOverlayUpdate {
+    Remove(BlockPos),
+    Upsert {
+        pos: BlockPos,
+        state: BlockStateId,
+        offset: f32,
+        clip: String,
+        stop_axis: Option<u8>,
+    },
+}
+
+fn apply_overlay_resync(
+    world: &Arc<World>,
+    runtime: &Runtime,
+    blocks: Vec<(BlockPos, BlockStateId, f32, String)>,
+    displays: &mut HashMap<BlockPos, Overlay>,
+) {
+    let live_states: HashMap<BlockPos, BlockStateId> = blocks
+        .iter()
+        .map(|&(pos, state, _, _)| (pos, state))
+        .collect();
     displays.retain(|pos, overlay| {
-        let keep = blocks.get(pos) == Some(&overlay.state);
+        let keep = live_states.get(pos) == Some(&overlay.state);
         if !keep {
             remove_overlay(world, overlay);
         }
         keep
     });
-    for (pos, state) in blocks {
+    for (pos, state, offset, clip) in blocks {
         let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
         };
-        let offset = if model.static_display {
-            static_offsets.get(&pos).copied().unwrap_or_default()
-        } else {
-            0.0
-        };
-        let clip = animations.get(&pos).map_or("", String::as_str);
+        let offset = if model.static_display { offset } else { 0.0 };
         let overlay = displays
             .entry(pos)
-            .or_insert_with(|| spawn_overlay(world, pos, state, model, clip, offset));
+            .or_insert_with(|| spawn_overlay(world, pos, state, model, &clip, offset));
         overlay.set_static_offset(offset);
-        update_overlay_clip(overlay, clip);
-        if model.bounded {
-            continue;
-        }
-        let (axis, rpm) = rotation.get(&pos).copied().unwrap_or((1, 0.0));
-        let delta = rpm * std::f32::consts::TAU / 1200.0;
-        let interval = (1.5 / delta.abs()).clamp(1.0, 5.0) as u64;
-        overlay.phase = (overlay.phase + delta).rem_euclid(std::f32::consts::TAU);
-        let moving = rpm != 0.0;
-        if moving != overlay.moving || (moving && tick.is_multiple_of(interval)) {
-            let (sin, cos) = f32::midpoint(overlay.phase, delta * interval as f32).sin_cos();
-            let mut spin = [0.0, 0.0, 0.0, cos];
-            spin[usize::from(axis)] = sin;
-            overlay
-                .entity
-                .display
-                .set_interpolation_duration(interval as i32);
-            overlay.entity.display.set_left_rotation(spin);
-            overlay
-                .entity
-                .display
-                .set_interpolation_start_delta_ticks(0);
-            overlay.moving = moving;
+        update_overlay_clip(overlay, &clip);
+    }
+}
+
+fn apply_dirty_overlays(
+    world: &Arc<World>,
+    runtime: &Runtime,
+    updates: Vec<DirtyOverlayUpdate>,
+    displays: &mut HashMap<BlockPos, Overlay>,
+    tick: u64,
+) {
+    for update in updates {
+        match update {
+            DirtyOverlayUpdate::Remove(pos) => {
+                if let Some(overlay) = displays.remove(&pos) {
+                    remove_overlay(world, &overlay);
+                }
+            }
+            DirtyOverlayUpdate::Upsert {
+                pos,
+                state,
+                offset,
+                clip,
+                stop_axis,
+            } => {
+                let Some(model) = runtime.overlays.get(&state.as_u32()) else {
+                    if let Some(overlay) = displays.remove(&pos) {
+                        remove_overlay(world, &overlay);
+                    }
+                    continue;
+                };
+                if displays
+                    .get(&pos)
+                    .is_some_and(|existing| existing.state != state)
+                    && let Some(old) = displays.remove(&pos)
+                {
+                    remove_overlay(world, &old);
+                }
+                let offset = if model.static_display { offset } else { 0.0 };
+                let overlay = displays
+                    .entry(pos)
+                    .or_insert_with(|| spawn_overlay(world, pos, state, model, &clip, offset));
+                overlay.set_static_offset(offset);
+                update_overlay_clip(overlay, &clip);
+                if !model.bounded
+                    && let Some(axis) = stop_axis
+                    && overlay.moving
+                {
+                    tick_overlay_rotation(overlay, axis, 0.0, tick);
+                }
+            }
         }
     }
+}
+
+fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
+    if world.players.load().is_empty() {
+        let displays = lock(&WORLDS)
+            .get_mut(&world.uuid)
+            .map_or_else(HashMap::new, |state| {
+                if !state.displays.is_empty() || !state.overlay_blocks.is_empty() {
+                    state.overlays_resync = true;
+                }
+                state.dirty_overlays.clear();
+                std::mem::take(&mut state.displays)
+            });
+        for overlay in displays.into_values() {
+            remove_overlay(world, &overlay);
+        }
+        return;
+    }
+
+    let Some((updates, full_resync_blocks, rotators, mut displays)) = ({
+        lock(&WORLDS).get_mut(&world.uuid).map(|w| {
+            if w.rotators_dirty {
+                let list: Vec<(BlockPos, u8, f32)> = w
+                    .rotation
+                    .iter()
+                    .filter_map(|(&pos, &(axis, rpm))| {
+                        (rpm != 0.0 && w.overlay_blocks.contains_key(&pos))
+                            .then_some((pos, axis, rpm))
+                    })
+                    .collect();
+                w.active_rotators = Arc::from(list);
+                w.rotators_dirty = false;
+            }
+            let rotators = Arc::clone(&w.active_rotators);
+            let displays = std::mem::take(&mut w.displays);
+            if w.overlays_resync {
+                w.overlays_resync = false;
+                w.dirty_overlays.clear();
+                let blocks: Vec<(BlockPos, BlockStateId, f32, String)> = w
+                    .overlay_blocks
+                    .iter()
+                    .map(|(&pos, &state)| {
+                        let offset = w.static_offsets.get(&pos).copied().unwrap_or_default();
+                        let clip = w.animations.get(&pos).cloned().unwrap_or_default();
+                        (pos, state, offset, clip)
+                    })
+                    .collect();
+                (Vec::new(), Some(blocks), rotators, displays)
+            } else {
+                let dirty = std::mem::take(&mut w.dirty_overlays);
+                let mut updates = Vec::with_capacity(dirty.len());
+                for pos in dirty {
+                    if let Some(&state) = w.overlay_blocks.get(&pos) {
+                        let offset = w.static_offsets.get(&pos).copied().unwrap_or_default();
+                        let clip = w.animations.get(&pos).cloned().unwrap_or_default();
+                        let stop_axis = w
+                            .rotation
+                            .get(&pos)
+                            .and_then(|&(axis, rpm)| (rpm == 0.0).then_some(axis));
+                        updates.push(DirtyOverlayUpdate::Upsert {
+                            pos,
+                            state,
+                            offset,
+                            clip,
+                            stop_axis,
+                        });
+                    } else {
+                        updates.push(DirtyOverlayUpdate::Remove(pos));
+                    }
+                }
+                (updates, None, rotators, displays)
+            }
+        })
+    }) else {
+        return;
+    };
+
+    if let Some(blocks) = full_resync_blocks {
+        apply_overlay_resync(world, runtime, blocks, &mut displays);
+    } else if !updates.is_empty() {
+        apply_dirty_overlays(world, runtime, updates, &mut displays, tick);
+    }
+
+    for &(pos, axis, rpm) in rotators.iter() {
+        if let Some(overlay) = displays.get_mut(&pos) {
+            tick_overlay_rotation(overlay, axis, rpm, tick);
+        }
+    }
+
     if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
         w.displays = displays;
     }
@@ -9805,6 +9987,52 @@ pub const unsafe fn world<'a>(world: WorldRef) -> Option<&'a World> {
     unsafe { world.cast::<World>().as_ref() }
 }
 
+struct ChunkCache<'a> {
+    world: &'a World,
+    slots: [Option<(Vector2<i32>, Option<pumpkin_world::level::SyncChunk>)>; 4],
+    next: usize,
+}
+
+impl<'a> ChunkCache<'a> {
+    const fn new(world: &'a World) -> Self {
+        Self {
+            world,
+            slots: [None, None, None, None],
+            next: 0,
+        }
+    }
+
+    fn get_state(&mut self, pos: &BlockPos) -> Option<BlockStateId> {
+        if !self.world.is_in_build_limit(*pos) {
+            return None;
+        }
+        let (chunk_pos, relative) = pos.chunk_and_chunk_relative_position();
+        for slot in &self.slots {
+            if let Some((coords, chunk)) = slot
+                && *coords == chunk_pos
+            {
+                return chunk.as_ref().and_then(|chunk| {
+                    chunk.section.get_block_absolute_y(
+                        relative.x as usize,
+                        relative.y,
+                        relative.z as usize,
+                    )
+                });
+            }
+        }
+        let fetched = self.world.level.read_chunk_sync(&chunk_pos, Arc::clone);
+        let state = fetched.as_ref().and_then(|chunk| {
+            chunk
+                .section
+                .get_block_absolute_y(relative.x as usize, relative.y, relative.z as usize)
+        });
+        let idx = self.next;
+        self.next = (self.next + 1) & 3;
+        self.slots[idx] = Some((chunk_pos, fetched));
+        state
+    }
+}
+
 unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: usize) -> bool {
     if count > MAX_BATCH || pos.is_null() || out.is_null() {
         return false;
@@ -9813,11 +10041,23 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
+    if count <= 1 {
+        if count == 1 {
+            // SAFETY: count is 1 so index 0 is valid in both caller arrays.
+            unsafe {
+                *out = world
+                    .get_block_state_id_if_loaded(&block_pos(*pos))
+                    .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+            }
+        }
+        return true;
+    }
+    let mut cache = ChunkCache::new(world);
     for i in 0..count {
         // SAFETY: i is in bounds of both caller-provided arrays.
         unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
+            *out.add(i) = cache
+                .get_state(&block_pos(*pos.add(i)))
                 .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
         }
     }
@@ -9900,12 +10140,11 @@ unsafe extern "C" fn read_entity(raw: WorldRef, pos: Pos, out: Sink) -> bool {
     let Some(entity) = world.get_block_entity(&pos) else {
         return false;
     };
-    if !entity.as_any().is::<ContentBlockEntity>() {
-        return false;
-    }
-    let Some(nbt) = world.get_block_entity_nbt(&pos) else {
+    let Some(content) = entity.as_any().downcast_ref::<ContentBlockEntity>() else {
         return false;
     };
+    let mut nbt = pumpkin_nbt::compound::NbtCompound::new();
+    content.write_internal(&mut nbt);
     let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
@@ -10284,13 +10523,17 @@ unsafe extern "C" fn compare_content_entity(
                     )
                     .is_some();
             }
-            world.compare_content_entity(
+            let applied = world.compare_content_entity(
                 &block_pos(pos),
                 state,
                 incarnation,
                 &expected,
                 &replacement,
-            )
+            );
+            if applied {
+                bump_content_entity_version(world.uuid, block_pos(pos), incarnation);
+            }
+            applied
         }
         _ => false,
     }
@@ -10384,6 +10627,7 @@ fn journal_content_entity_archive(
         }
     })?;
     debug_assert!(change.is_none());
+    bump_content_entity_version(world.uuid, position, cell.incarnation);
     Some(())
 }
 
@@ -10571,8 +10815,9 @@ fn journal_entity_write(
     let root = &world.level.level_folder.root_folder;
     let path = saved_data::world_save_path(world);
     let gate = world.try_entity_checkpoint()?;
-    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+    let (incarnation, change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
         let before = checkpoint.snapshot()?;
+        let incarnation = before.incarnation;
         let entity = before.entity.as_ref()?;
         let id = entity.get_string("id")?;
         replacement.put_string("id", id.to_owned());
@@ -10595,13 +10840,14 @@ fn journal_entity_write(
         )?;
         match commit_entity_write_archive(&path, archive, edit?, &mut storage) {
             TransferOutcome::Rejected(_) => None,
-            TransferOutcome::Applied => Some(()),
+            TransferOutcome::Applied => Some(incarnation),
             TransferOutcome::CommittedPending(_) => {
                 saved_data::fail_stop("content entity write requires recovery")
             }
         }
     })?;
     debug_assert!(change.is_none());
+    bump_content_entity_version(world.uuid, position, incarnation);
     Some(())
 }
 
@@ -10616,6 +10862,14 @@ unsafe extern "C" fn write_entity_archive(
         return false;
     };
     journal_entity_write(world, pos, nbt, archive).is_some()
+}
+
+fn mark_chunk_dirty(world: &World, chunk_pos: Vector2<i32>) {
+    let _ = world.level.read_chunk_sync(&chunk_pos, |chunk| {
+        if !chunk.is_dirty() {
+            chunk.mark_dirty(true);
+        }
+    });
 }
 
 unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
@@ -10636,9 +10890,155 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
         return false;
     };
     entity.set_data(data);
-    let mut saved = pumpkin_nbt::compound::NbtCompound::new();
-    entity.write_internal(&mut saved);
-    world.add_block_entity_nbt(pos, &saved);
+    mark_chunk_dirty(world, pos.chunk_position());
+    bump_content_entity_version(world.uuid, pos, entity.incarnation());
+    true
+}
+
+unsafe extern "C" fn write_entities_batch(
+    raw: WorldRef,
+    entries: *const abi::BlockEntityWrite,
+    applied: *mut u8,
+    count: usize,
+) -> usize {
+    if count == 0 || count > MAX_BATCH || entries.is_null() {
+        return 0;
+    }
+    // SAFETY: the world and `entries[..count]` are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // SAFETY: caller guarantees `entries` holds `count` initialized `BlockEntityWrite` entries.
+    let slice = unsafe { std::slice::from_raw_parts(entries, count) };
+    let mut dirty_chunks: Vec<Vector2<i32>> = Vec::new();
+    let mut bumped: Vec<(BlockPos, u64)> = Vec::with_capacity(count);
+    let mut written = 0usize;
+    let mut cached_chunk: Option<(Vector2<i32>, _)> = None;
+    for (index, entry) in slice.iter().enumerate() {
+        let mut ok = false;
+        if entry.nbt.len <= MAX_STATE_BYTES
+            && let Some(data) = read_nbt(
+                // SAFETY: `entry.nbt` is borrowed for this synchronous call.
+                unsafe { entry.nbt.bytes() },
+            )
+        {
+            let pos = block_pos(entry.pos);
+            let chunk_pos = pos.chunk_position();
+            if cached_chunk
+                .as_ref()
+                .is_none_or(|(cached, _)| *cached != chunk_pos)
+            {
+                cached_chunk = world
+                    .block_entities
+                    .get(&chunk_pos)
+                    .map(|guard| (chunk_pos, guard));
+            }
+            let incarnation = if let Some((_, guard)) = &cached_chunk
+                && let Some(entity) = guard.get(&pos)
+                && let Some(content) = entity.as_any().downcast_ref::<ContentBlockEntity>()
+            {
+                content.set_data(data);
+                Some(content.incarnation())
+            } else {
+                cached_chunk = None;
+                if let Some(entity) = world.get_block_entity(&pos)
+                    && let Some(content) = entity.as_any().downcast_ref::<ContentBlockEntity>()
+                {
+                    content.set_data(data);
+                    Some(content.incarnation())
+                } else {
+                    None
+                }
+            };
+            if let Some(incarnation) = incarnation {
+                if !dirty_chunks.contains(&chunk_pos) {
+                    dirty_chunks.push(chunk_pos);
+                }
+                bumped.push((pos, incarnation));
+                ok = true;
+            }
+        }
+        if !applied.is_null() {
+            // SAFETY: `index < count` of caller's `applied` buffer.
+            unsafe { applied.add(index).write(u8::from(ok)) };
+        }
+        written += usize::from(ok);
+    }
+    drop(cached_chunk);
+    for chunk_pos in dirty_chunks {
+        mark_chunk_dirty(world, chunk_pos);
+    }
+    if !bumped.is_empty() {
+        let base_seq =
+            NEXT_CONTENT_ENTITY_VERSION.fetch_add(bumped.len() as u64, Ordering::Relaxed);
+        let mut worlds = lock(&WORLDS);
+        let versions = &mut worlds.entry(world.uuid).or_default().entity_versions;
+        for (offset, (pos, incarnation)) in bumped.into_iter().enumerate() {
+            let version =
+                ENTITY_VERSION_WRITE_BIT | ((base_seq + offset as u64) & !ENTITY_VERSION_WRITE_BIT);
+            versions.insert(pos, (incarnation, version));
+        }
+    }
+    written
+}
+
+unsafe extern "C" fn content_entity_versions_batch(
+    raw: WorldRef,
+    pos: *const Pos,
+    out: *mut u64,
+    count: usize,
+) -> bool {
+    if count > MAX_BATCH || (count > 0 && (pos.is_null() || out.is_null())) {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if count == 0 {
+        return true;
+    }
+    // SAFETY: caller guarantees `pos` and `out` hold `count` elements.
+    let positions = unsafe { std::slice::from_raw_parts(pos, count) };
+    // SAFETY: caller guarantees `out` is writable for `count` `u64`s.
+    let out_slice = unsafe { std::slice::from_raw_parts_mut(out, count) };
+    let mut incarnations = Vec::with_capacity(count);
+    let mut cached_chunk: Option<(Vector2<i32>, Option<_>)> = None;
+    for &p in positions {
+        let bp = block_pos(p);
+        let chunk_pos = bp.chunk_position();
+        if cached_chunk
+            .as_ref()
+            .is_none_or(|(cached, _)| *cached != chunk_pos)
+        {
+            cached_chunk = Some((chunk_pos, world.block_entities.get(&chunk_pos)));
+        }
+        let inc = cached_chunk
+            .as_ref()
+            .and_then(|(_, guard)| guard.as_ref())
+            .and_then(|chunk_entities| {
+                chunk_entities
+                    .get(&bp)
+                    .and_then(|e| e.as_any().downcast_ref::<ContentBlockEntity>())
+                    .map(ContentBlockEntity::incarnation)
+            })
+            .unwrap_or(0);
+        incarnations.push((bp, inc));
+    }
+    drop(cached_chunk);
+    let worlds = lock(&WORLDS);
+    let versions = worlds.get(&world.uuid).map(|w| &w.entity_versions);
+    for (slot, (bp, inc)) in out_slice.iter_mut().zip(incarnations) {
+        if inc == 0 {
+            *slot = 0;
+        } else if let Some(&(recorded_inc, version)) = versions.and_then(|v| v.get(&bp))
+            && recorded_inc == inc
+        {
+            *slot = version;
+        } else {
+            *slot = inc & !ENTITY_VERSION_WRITE_BIT;
+        }
+    }
     true
 }
 
@@ -10948,21 +11348,75 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
     let pos = block_pos(pos);
     let mut worlds = lock(&WORLDS);
     let Some(w) = worlds.get_mut(&world.uuid) else {
         return false;
     };
     if !w.overlay_blocks.get(&pos).is_some_and(|state| {
-        RUNTIME
-            .get()
-            .and_then(|runtime| runtime.overlays.get(&state.as_u32()))
+        runtime
+            .overlays
+            .get(&state.as_u32())
             .is_some_and(|model| !model.bounded)
     }) {
         return false;
     }
-    w.rotation.insert(pos, (axis, rpm));
+    if w.rotation.insert(pos, (axis, rpm)) != Some((axis, rpm)) {
+        w.rotators_dirty = true;
+        if rpm == 0.0 {
+            w.dirty_overlays.push(pos);
+        }
+    }
     true
+}
+
+unsafe extern "C" fn rotate_batch(
+    raw: WorldRef,
+    entries: *const abi::BlockRotation,
+    count: usize,
+) -> usize {
+    if count == 0 || count > MAX_BATCH || entries.is_null() {
+        return 0;
+    }
+    // SAFETY: the world and `entries[..count]` are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    let Some(runtime) = RUNTIME.get() else {
+        return 0;
+    };
+    // SAFETY: caller guarantees `entries` holds `count` initialized `BlockRotation` entries.
+    let slice = unsafe { std::slice::from_raw_parts(entries, count) };
+    let mut worlds = lock(&WORLDS);
+    let Some(w) = worlds.get_mut(&world.uuid) else {
+        return 0;
+    };
+    let mut accepted = 0usize;
+    for entry in slice {
+        if entry.axis > 2 || !entry.rpm.is_finite() || entry.rpm.abs() > 1024.0 {
+            continue;
+        }
+        let pos = block_pos(entry.pos);
+        if !w.overlay_blocks.get(&pos).is_some_and(|state| {
+            runtime
+                .overlays
+                .get(&state.as_u32())
+                .is_some_and(|model| !model.bounded)
+        }) {
+            continue;
+        }
+        if w.rotation.insert(pos, (entry.axis, entry.rpm)) != Some((entry.axis, entry.rpm)) {
+            w.rotators_dirty = true;
+            if entry.rpm == 0.0 {
+                w.dirty_overlays.push(pos);
+            }
+        }
+        accepted += 1;
+    }
+    accepted
 }
 
 pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> bool {
@@ -10982,9 +11436,12 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
         return false;
     }
     if clip.is_empty() {
-        w.animations.remove(&pos);
+        if w.animations.remove(&pos).is_some() {
+            w.dirty_overlays.push(pos);
+        }
     } else if w.animations.get(&pos).is_none_or(|old| old != clip) {
         w.animations.insert(pos, clip.to_owned());
+        w.dirty_overlays.push(pos);
     }
     true
 }
@@ -11023,6 +11480,106 @@ pub unsafe extern "C" fn set_static_display_offset(
     w.set_static_offset(pos, expected, offset)
 }
 
+static VANILLA_REDSTONE_EMITTERS: LazyLock<Box<[bool]>> = LazyLock::new(|| {
+    let mut ids: Vec<u16> = vec![
+        Block::TRAPPED_CHEST.id.as_u16(),
+        Block::JUKEBOX.id.as_u16(),
+        Block::LECTERN.id.as_u16(),
+        Block::TEST_BLOCK.id.as_u16(),
+        Block::COMPARATOR.id.as_u16(),
+        Block::REPEATER.id.as_u16(),
+        Block::DAYLIGHT_DETECTOR.id.as_u16(),
+        Block::LEVER.id.as_u16(),
+        Block::LIGHTNING_ROD.id.as_u16(),
+        Block::OBSERVER.id.as_u16(),
+        Block::REDSTONE_BLOCK.id.as_u16(),
+        Block::REDSTONE_TORCH.id.as_u16(),
+        Block::REDSTONE_WALL_TORCH.id.as_u16(),
+        Block::REDSTONE_WIRE.id.as_u16(),
+        Block::SCULK_SENSOR.id.as_u16(),
+        Block::CALIBRATED_SCULK_SENSOR.id.as_u16(),
+        Block::TARGET.id.as_u16(),
+        Block::TRIPWIRE_HOOK.id.as_u16(),
+        Block::DETECTOR_RAIL.id.as_u16(),
+        Block::LIGHT_WEIGHTED_PRESSURE_PLATE.id.as_u16(),
+        Block::HEAVY_WEIGHTED_PRESSURE_PLATE.id.as_u16(),
+        Block::STONE_PRESSURE_PLATE.id.as_u16(),
+        Block::POLISHED_BLACKSTONE_PRESSURE_PLATE.id.as_u16(),
+    ];
+    ids.extend_from_slice(pumpkin_data::tag::Block::MINECRAFT_BUTTONS.1);
+    ids.extend_from_slice(pumpkin_data::tag::Block::MINECRAFT_PRESSURE_PLATES.1);
+    let max = usize::from(ids.iter().copied().max().unwrap_or(0));
+    let mut table = vec![false; max + 1];
+    for id in ids {
+        table[usize::from(id)] = true;
+    }
+    table.into_boxed_slice()
+});
+
+fn block_can_emit_redstone(block: &Block) -> bool {
+    if block.id.as_u16() >= pumpkin_data::BlockId::COUNT {
+        return redstone_callbacks(block).is_some() || native_chest_behaviour(block).is_some();
+    }
+    VANILLA_REDSTONE_EMITTERS
+        .get(usize::from(block.id.as_u16()))
+        .copied()
+        .unwrap_or(false)
+}
+
+fn block_receives_redstone_power_cached(cache: &mut ChunkCache<'_>, pos: &BlockPos) -> bool {
+    let world = cache.world;
+    for facing in BlockDirection::all() {
+        let neighbor_pos = pos.offset(facing.to_offset());
+        let Some(state_id) = cache.get_state(&neighbor_pos) else {
+            continue;
+        };
+        if state_id == BlockStateId::AIR {
+            continue;
+        }
+        let block = Block::from_state_id(state_id);
+        let state = BlockState::from_id(state_id);
+        if state.is_air() {
+            continue;
+        }
+        if state.is_solid_block() {
+            for side in BlockDirection::all() {
+                let side_pos = neighbor_pos.offset(side.to_offset());
+                let Some(side_id) = cache.get_state(&side_pos) else {
+                    continue;
+                };
+                if side_id == BlockStateId::AIR {
+                    continue;
+                }
+                let side_block = Block::from_state_id(side_id);
+                if !block_can_emit_redstone(side_block) {
+                    continue;
+                }
+                let side_state = BlockState::from_id(side_id);
+                if !side_state.is_air()
+                    && world
+                        .block_registry
+                        .get_strong_redstone_power(side_block, world, &side_pos, side_state, side)
+                        > 0
+                {
+                    return true;
+                }
+            }
+        }
+        if block_can_emit_redstone(block)
+            && world.block_registry.get_weak_redstone_power(
+                block,
+                world,
+                &neighbor_pos,
+                state,
+                facing,
+            ) > 0
+        {
+            return true;
+        }
+    }
+    false
+}
+
 unsafe extern "C" fn has_neighbor_signal(raw: WorldRef, pos: Pos) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -11030,6 +11587,34 @@ unsafe extern "C" fn has_neighbor_signal(raw: WorldRef, pos: Pos) -> bool {
     };
     let pos = block_pos(pos);
     world.get_block_state_id_if_loaded(&pos).is_some() && block_receives_redstone_power(world, &pos)
+}
+
+unsafe extern "C" fn has_neighbor_signal_batch(
+    raw: WorldRef,
+    pos: *const Pos,
+    out: *mut u8,
+    count: usize,
+) -> bool {
+    if count > MAX_BATCH || (count > 0 && (pos.is_null() || out.is_null())) {
+        return false;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if count == 0 {
+        return true;
+    }
+    let mut cache = ChunkCache::new(world);
+    for i in 0..count {
+        // SAFETY: `i < count` in both caller buffers.
+        let bp = unsafe { block_pos(*pos.add(i)) };
+        let powered =
+            cache.get_state(&bp).is_some() && block_receives_redstone_power_cached(&mut cache, &bp);
+        // SAFETY: `i < count` in caller's writable `out` buffer.
+        unsafe { *out.add(i) = u8::from(powered) };
+    }
+    true
 }
 
 unsafe extern "C" fn best_neighbor_signal(raw: WorldRef, pos: Pos) -> u8 {
@@ -11705,6 +12290,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     projectile_owner_uuid: crate::entities::projectile_owner_uuid,
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
+    entities_in_batch: crate::entities::entities_in_batch,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

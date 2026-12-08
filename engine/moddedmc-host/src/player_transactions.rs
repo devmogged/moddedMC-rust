@@ -5627,6 +5627,7 @@ pub fn compare_managed_block(
     let gate = world.try_entity_checkpoint()?;
     let dimension = menu_checkpoint::dimension_key(world)?;
     let state = before.state;
+    let incarnation = before.incarnation;
     let pos = [position.0.x, position.0.y, position.0.z];
     let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
         let (mut storage, cell_edit) = LiveCellStorage::prepare(
@@ -5665,6 +5666,7 @@ pub fn compare_managed_block(
         }
     })?;
     debug_assert!(change.is_none());
+    crate::content::bump_content_entity_version(world.uuid, position, incarnation);
     saved_data::acknowledge_external_checkpoint();
     Some(())
 }

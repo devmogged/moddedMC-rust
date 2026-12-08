@@ -1289,7 +1289,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
         assert_eq!(offset_of!(EntitiesV1, set_mob_collision_disabled), 968);
         assert_eq!(offset_of!(EntitiesV1, reset_player_floating_ticks), 976);
-        assert_eq!(size_of::<EntitiesV1>(), 984);
+        assert_eq!(offset_of!(EntitiesV1, entities_in_batch), 984);
+        assert_eq!(size_of::<EntitiesV1>(), 992);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2508,6 +2509,51 @@ pub struct BlockWorldV1 {
     pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
     /// Ring an exact loaded native bell in a horizontal direction.
     pub ring_bell: unsafe extern "C" fn(WorldRef, Pos, u32, u8) -> bool,
+    /// Batch version of `has_neighbor_signal`: writes 1 for powered loaded positions and 0
+    /// otherwise. Returns false for invalid arguments or `count > MAX_BATCH`.
+    pub has_neighbor_signal_batch:
+        unsafe extern "C" fn(world: WorldRef, pos: *const Pos, out: *mut u8, count: usize) -> bool,
+    /// Batch version of `rotate`: applies each rotation under one world-state lock and returns
+    /// the count accepted.
+    pub rotate_batch:
+        unsafe extern "C" fn(world: WorldRef, entries: *const BlockRotation, count: usize) -> usize,
+    /// Batch version of `write_entity`: writes each entry's named-root NBT to its custom block
+    /// entity, setting `applied[i]` to 1 on success and 0 on failure. Returns the count written.
+    pub write_entities_batch: unsafe extern "C" fn(
+        world: WorldRef,
+        entries: *const BlockEntityWrite,
+        applied: *mut u8,
+        count: usize,
+    ) -> usize,
+    /// Read each loaded custom block entity's monotonic write version (0 when absent or
+    /// unloaded), allowing callers to skip `read_entity` when unchanged.
+    pub content_entity_versions_batch:
+        unsafe extern "C" fn(world: WorldRef, pos: *const Pos, out: *mut u64, count: usize) -> bool,
+}
+
+/// Maximum items accepted in a single batched ABI call.
+pub const MAX_BATCH: usize = 4096;
+
+/// One rotation entry for `BlockWorldV1::rotate_batch`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockRotation {
+    /// Block position.
+    pub pos: Pos,
+    /// Axis: 0 = X, 1 = Y, 2 = Z.
+    pub axis: u8,
+    /// Rotation rate in RPM.
+    pub rpm: f32,
+}
+
+/// One custom block-entity NBT write for `BlockWorldV1::write_entities_batch`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct BlockEntityWrite {
+    /// Target custom block-entity position.
+    pub pos: Pos,
+    /// Named-root Java binary NBT payload.
+    pub nbt: Str,
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;
@@ -2647,7 +2693,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, ring_bell) + size_of::<usize>()
+            offset_of!(BlockWorldV1, content_entity_versions_batch) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2705,6 +2751,10 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
         assert_eq!(offset_of!(BlockWorldV1, snowing_at), 832);
         assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
+        assert_eq!(offset_of!(BlockWorldV1, has_neighbor_signal_batch), 848);
+        assert_eq!(offset_of!(BlockWorldV1, rotate_batch), 856);
+        assert_eq!(offset_of!(BlockWorldV1, write_entities_batch), 864);
+        assert_eq!(offset_of!(BlockWorldV1, content_entity_versions_batch), 872);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3339,6 +3389,39 @@ pub struct EntitiesV1 {
     pub set_mob_collision_disabled: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Reset a player's floating checks for server-controlled movement, without granting flight.
     pub reset_player_floating_ticks: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Run up to `count` box queries in one call. Writes matching entity ids sequentially into
+    /// `out`, setting `offsets[i]` and `counts[i]` for each query `i`, and returns total matches
+    /// (ids beyond `out_capacity` are omitted).
+    pub entities_in_batch: unsafe extern "C" fn(
+        world: WorldRef,
+        queries: *const EntityBoxQuery,
+        count: usize,
+        out: *mut i32,
+        out_capacity: usize,
+        offsets: *mut usize,
+        counts: *mut usize,
+    ) -> usize,
+}
+
+/// Filter flag for `EntitiesV1::entities_in_batch`: include all entities.
+pub const ENTITY_QUERY_ALL: u32 = 0;
+/// Filter flag for `EntitiesV1::entities_in_batch`: exclude display entities.
+pub const ENTITY_QUERY_EXCLUDE_DISPLAYS: u32 = 1 << 0;
+/// Filter flag for `EntitiesV1::entities_in_batch`: include only dropped item entities.
+pub const ENTITY_QUERY_ITEMS_ONLY: u32 = 1 << 1;
+
+/// One axis-aligned entity box query for `EntitiesV1::entities_in_batch`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EntityBoxQuery {
+    /// Minimum corner of the query box.
+    pub min: Vec3,
+    /// Maximum corner of the query box.
+    pub max: Vec3,
+    /// Entity id to exclude, or 0 to exclude none.
+    pub except: i32,
+    /// Bitmask of `ENTITY_QUERY_*` filters.
+    pub flags: u32,
 }
 
 #[repr(C)]
@@ -4961,7 +5044,41 @@ pub struct DisplaysV1ItemTransform {
     pub spawn_item_transformed: unsafe extern "C" fn(WorldRef, Str, *const BlockDisplay, u8) -> i32,
 }
 
+/// One batched item-display pose update for `DisplaysV1Batch::update_items`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemDisplayUpdate {
+    /// Live item display entity id.
+    pub id: i32,
+    /// Target pose and display parameters.
+    pub display: ItemDisplay,
+}
+
+/// Batched item-display operations appended to `DisplaysV1ItemTransform`.
+#[repr(C)]
+pub struct DisplaysV1Batch {
+    /// Previous `DisplaysV1ItemTransform` table.
+    pub base: DisplaysV1ItemTransform,
+    /// Update up to `count` live item displays under one host lock, writing 1 to `applied[i]`
+    /// for each live display updated and 0 otherwise. Returns the number updated.
+    pub update_items: unsafe extern "C" fn(
+        world: WorldRef,
+        entries: *const ItemDisplayUpdate,
+        applied: *mut u8,
+        count: usize,
+    ) -> usize,
+    /// Remove up to `count` item displays under one host lock.
+    pub remove_items: unsafe extern "C" fn(world: WorldRef, ids: *const i32, count: usize),
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(DisplaysV1Batch, update_items) == size_of::<DisplaysV1ItemTransform>()
+    );
+    assert!(
+        std::mem::offset_of!(DisplaysV1Batch, remove_items)
+            == size_of::<DisplaysV1ItemTransform>() + size_of::<usize>()
+    );
     assert!(
         std::mem::offset_of!(DisplaysV1ItemTransform, spawn_item_transformed)
             == size_of::<DisplaysV1ItemInterpolation>()
@@ -7174,6 +7291,44 @@ pub struct BlockDisplaysV1Offset {
     pub set_static_offset:
         unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32, offset: f32) -> bool,
 }
+
+/// One batched block-display pose update for `BlockDisplaysV1Batch::update_batch`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockDisplayUpdate {
+    /// Live block display entity id.
+    pub id: i32,
+    /// Target transform and interpolation parameters.
+    pub display: BlockDisplay,
+}
+
+/// Batched block-display operations appended to `BlockDisplaysV1Offset`.
+#[repr(C)]
+pub struct BlockDisplaysV1Batch {
+    /// Previous `BlockDisplaysV1Offset` table.
+    pub base: BlockDisplaysV1Offset,
+    /// Update up to `count` live block displays under one host lock, writing 1 to `applied[i]`
+    /// for each live display updated and 0 otherwise. Returns the number updated.
+    pub update_batch: unsafe extern "C" fn(
+        world: WorldRef,
+        entries: *const BlockDisplayUpdate,
+        applied: *mut u8,
+        count: usize,
+    ) -> usize,
+    /// Remove up to `count` block displays under one host lock.
+    pub remove_batch: unsafe extern "C" fn(world: WorldRef, ids: *const i32, count: usize),
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(BlockDisplaysV1Batch, update_batch)
+            == size_of::<BlockDisplaysV1Offset>()
+    );
+    assert!(
+        std::mem::offset_of!(BlockDisplaysV1Batch, remove_batch)
+            == size_of::<BlockDisplaysV1Offset>() + size_of::<usize>()
+    );
+};
 
 pub const MOBS: &str = "moddedmc:mobs";
 

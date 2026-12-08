@@ -2782,6 +2782,92 @@ pub unsafe extern "C" fn entities_in(
     count
 }
 
+pub unsafe extern "C" fn entities_in_batch(
+    raw: WorldRef,
+    queries: *const abi::EntityBoxQuery,
+    count: usize,
+    out: *mut i32,
+    out_capacity: usize,
+    offsets: *mut usize,
+    counts: *mut usize,
+) -> usize {
+    if count == 0
+        || count > abi::MAX_BATCH
+        || queries.is_null()
+        || offsets.is_null()
+        || counts.is_null()
+    {
+        return 0;
+    }
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // SAFETY: caller guarantees `queries` has `count` initialized entries.
+    let slice = unsafe { std::slice::from_raw_parts(queries, count) };
+    let players = world.players.load();
+    let mut total = 0usize;
+    for (index, query) in slice.iter().enumerate() {
+        let start = total;
+        let mut matched = 0usize;
+        if let (Some(min), Some(max)) = (finite(query.min), finite(query.max)) {
+            let aabb = BoundingBox::new(min, max);
+            let items_only = query.flags & abi::ENTITY_QUERY_ITEMS_ONLY != 0;
+            let exclude_displays = query.flags & abi::ENTITY_QUERY_EXCLUDE_DISPLAYS != 0;
+            if world.has_entities_in_box(&aabb) {
+                for found in world.get_entities_at_box(&aabb) {
+                    let base = found.get_entity();
+                    let id = base.entity_id;
+                    if id == query.except {
+                        continue;
+                    }
+                    if items_only {
+                        if found.get_item_entity().is_none() {
+                            continue;
+                        }
+                    } else if exclude_displays
+                        && (base.entity_type == &EntityType::ITEM_DISPLAY
+                            || base.entity_type == &EntityType::BLOCK_DISPLAY
+                            || base.entity_type == &EntityType::TEXT_DISPLAY)
+                    {
+                        continue;
+                    }
+                    if total < out_capacity && !out.is_null() {
+                        // SAFETY: `total < out_capacity` of caller's output buffer.
+                        unsafe { out.add(total).write(id) };
+                    }
+                    total += 1;
+                    matched += 1;
+                }
+            }
+            if !items_only {
+                for player in players.iter() {
+                    let base = player.get_entity();
+                    let id = base.entity_id;
+                    if id == query.except {
+                        continue;
+                    }
+                    if !base.bounding_box.load().intersects(&aabb) {
+                        continue;
+                    }
+                    if total < out_capacity && !out.is_null() {
+                        // SAFETY: `total < out_capacity` of caller's output buffer.
+                        unsafe { out.add(total).write(id) };
+                    }
+                    total += 1;
+                    matched += 1;
+                }
+            }
+        }
+        // SAFETY: `index < count` of caller's `offsets` and `counts` buffers.
+        unsafe {
+            offsets.add(index).write(start);
+            counts.add(index).write(matched);
+        }
+    }
+    total
+}
+
 pub unsafe extern "C" fn players(raw: WorldRef, out: *mut i32, capacity: usize) -> usize {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {

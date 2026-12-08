@@ -19,6 +19,7 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
 pub(crate) struct ModelDisplay {
     entity: Option<i32>,
     model: String,
+    last: Option<ItemDisplay>,
 }
 
 impl ModelDisplay {
@@ -129,14 +130,24 @@ impl ModelDisplay {
         let Some(displays) = DISPLAYS.get() else {
             return;
         };
+        if self.entity.is_some()
+            && duration.is_none()
+            && model == self.model
+            && self.last == Some(*transform)
+        {
+            return;
+        }
         let live = self.entity.filter(|&entity| match duration {
             Some(duration) => INTERPOLATION
                 .get()
                 .is_some_and(|api| api.update(world, entity, transform, duration)),
             None => displays.update(world, entity, transform),
         });
-        if live.is_some() && model == self.model {
-            return;
+        if live.is_some() {
+            self.last = Some(*transform);
+            if model == self.model {
+                return;
+            }
         }
         let Some(stack) = stack() else {
             return;
@@ -147,11 +158,13 @@ impl ModelDisplay {
             }
         } else {
             self.entity = displays.spawn_item(world, stack.as_ref(), transform);
+            self.last = self.entity.map(|_| *transform);
             model.clone_into(&mut self.model);
         }
     }
 
     pub(crate) fn clear(&mut self, world: World<'_>) {
+        self.last = None;
         if let (Some(displays), Some(entity)) = (DISPLAYS.get(), self.entity.take()) {
             displays.remove(world, entity);
         }

@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
-pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+pub use abi::{ItemDisplay, ItemDisplayUpdate, MAX_STACK_BYTES, StackInfo};
 pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
@@ -1150,35 +1150,117 @@ mod tests {
 }
 
 #[derive(Clone, Copy)]
-pub struct Displays(&'static abi::DisplaysV1);
+pub struct Displays(InterfacePrefix<abi::DisplaysV1Batch>);
 
 pub fn require_displays() -> Result<Displays, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:displays v1.
-    unsafe { require_interface(abi::DISPLAYS, 1) }.map(Displays)
+    // SAFETY: the base table is the published DisplaysV1 prefix; appended fields are size-checked.
+    unsafe { InterfacePrefix::require(abi::DISPLAYS, 1, size_of::<abi::DisplaysV1>()) }
+        .map(Displays)
 }
 
 impl Displays {
     /// A client-side item display that is never saved. Returns its id.
     pub fn spawn_item(self, world: World<'_>, stack: &[u8], display: &ItemDisplay) -> Option<i32> {
         // SAFETY: the world, bytes and display are borrowed for the call.
-        let id = unsafe { (self.0.spawn_item)(world.raw(), abi::Str::new(stack), display) };
+        let id = unsafe {
+            ((&raw const (*self.0.ptr).base.base.base.base.base.spawn_item).read())(
+                world.raw(),
+                abi::Str::new(stack),
+                display,
+            )
+        };
         (id != 0).then_some(id)
     }
 
     /// False when `id` is gone, for example because its chunk unloaded.
     pub fn update(self, world: World<'_>, id: i32, display: &ItemDisplay) -> bool {
         // SAFETY: the world and display are borrowed for the call.
-        unsafe { (self.0.update)(world.raw(), id, display) }
+        unsafe {
+            ((&raw const (*self.0.ptr).base.base.base.base.base.update).read())(
+                world.raw(),
+                id,
+                display,
+            )
+        }
     }
 
     pub fn set_item(self, world: World<'_>, id: i32, stack: &[u8]) -> bool {
         // SAFETY: the world and bytes are borrowed for the call.
-        unsafe { (self.0.set_item)(world.raw(), id, abi::Str::new(stack)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).base.base.base.base.base.set_item).read())(
+                world.raw(),
+                id,
+                abi::Str::new(stack),
+            )
+        }
     }
 
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
-        unsafe { (self.0.remove)(world.raw(), id) }
+        unsafe {
+            ((&raw const (*self.0.ptr).base.base.base.base.base.remove).read())(world.raw(), id)
+        }
+    }
+
+    /// Update many item displays under one host lock, writing 1 to `applied[i]` on success and 0
+    /// when a display is gone. Falls back to individual `update` calls on older hosts.
+    pub fn update_batch(
+        self,
+        world: World<'_>,
+        entries: &[ItemDisplayUpdate],
+        applied: &mut [u8],
+    ) -> usize {
+        if entries.len() != applied.len() || entries.is_empty() {
+            return 0;
+        }
+        if let Some(table) = self.0.upto(offset_of!(abi::DisplaysV1Batch, update_items)) {
+            let mut total = 0;
+            let mut offset = 0;
+            while offset < entries.len() {
+                let len = (entries.len() - offset).min(abi::MAX_BATCH);
+                // SAFETY: the field is size-checked and both slices cover `len` items.
+                total += unsafe {
+                    ((&raw const (*table).update_items).read())(
+                        world.raw(),
+                        entries.as_ptr().add(offset),
+                        applied.as_mut_ptr().add(offset),
+                        len,
+                    )
+                };
+                offset += len;
+            }
+            return total;
+        }
+        let mut total = 0;
+        for (entry, slot) in entries.iter().zip(applied.iter_mut()) {
+            let ok = self.update(world, entry.id, &entry.display);
+            *slot = u8::from(ok);
+            total += usize::from(ok);
+        }
+        total
+    }
+
+    /// Remove many item displays under one host lock, falling back on older hosts.
+    pub fn remove_batch(self, world: World<'_>, ids: &[i32]) {
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(table) = self.0.upto(offset_of!(abi::DisplaysV1Batch, remove_items)) {
+            for chunk in ids.chunks(abi::MAX_BATCH) {
+                // SAFETY: the field is size-checked and `chunk` is borrowed for the call.
+                unsafe {
+                    ((&raw const (*table).remove_items).read())(
+                        world.raw(),
+                        chunk.as_ptr(),
+                        chunk.len(),
+                    )
+                };
+            }
+            return;
+        }
+        for &id in ids {
+            self.remove(world, id);
+        }
     }
 }
 

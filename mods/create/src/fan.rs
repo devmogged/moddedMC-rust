@@ -484,12 +484,9 @@ impl AirCurrent {
         }
     }
 
-    fn tick_entities(&mut self, world: World<'_>, recipes: &RecipeBook) {
-        let Some(&entities) = ENTITIES.get() else {
-            return;
-        };
+    fn entity_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
         if self.distance < 0.25 {
-            return;
+            return None;
         }
         let axis = usize::from(face_axis(self.face));
         let direction = FACES[usize::from(self.face)].map(f64::from);
@@ -501,12 +498,24 @@ impl AirCurrent {
         let mut max = center.map(|c| c + 0.5);
         min[axis] = near.min(far);
         max[axis] = near.max(far);
-        if self.entity_cooldown == 0 {
-            self.caught_entities = entities.entities_in(world, min, max, 0);
-            self.entity_cooldown = ENTITY_SEARCH_COOLDOWN;
-        } else {
-            self.entity_cooldown -= 1;
+        Some((min, max))
+    }
+
+    fn tick_caught_entities(&mut self, world: World<'_>, recipes: &RecipeBook) {
+        let Some(&entities) = ENTITIES.get() else {
+            return;
+        };
+        let Some((min, max)) = self.entity_bounds() else {
+            return;
+        };
+        if self.caught_entities.is_empty() {
+            return;
         }
+        let axis = usize::from(face_axis(self.face));
+        let direction = FACES[usize::from(self.face)].map(f64::from);
+        let center =
+            [self.origin.x, self.origin.y, self.origin.z].map(|coord| f64::from(coord) + 0.5);
+        let near = center[axis] + direction[axis] * 0.5;
         let mut caught = std::mem::take(&mut self.caught_entities);
         caught.retain(|&id| {
             entities
@@ -758,6 +767,9 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let Some(catalysts) = catalysts.as_ref() else {
         return;
     };
+    let mut active_flows: Vec<(Pos, u8, Box<AirCurrent>)> = Vec::with_capacity(fans.len());
+    let mut query_slots: Vec<usize> = Vec::new();
+    let mut queries: Vec<moddedmc_api::entities::EntityBoxQuery> = Vec::new();
     for origin in fans {
         let Some(be) = kinetics.get_mut(origin) else {
             continue;
@@ -781,7 +793,32 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 Box::new(AirCurrent::rebuild(world, origin, face, speed, catalysts))
             });
         flow.block_cooldown -= 1;
-        flow.tick_entities(world, &recipes);
+        if let Some((min, max)) = flow.entity_bounds() {
+            if flow.entity_cooldown == 0 {
+                query_slots.push(active_flows.len());
+                queries.push(moddedmc_api::entities::EntityBoxQuery {
+                    min: moddedmc_api::abi::Vec3(min),
+                    max: moddedmc_api::abi::Vec3(max),
+                    except: 0,
+                    flags: moddedmc_api::entities::ENTITY_QUERY_EXCLUDE_DISPLAYS,
+                });
+                flow.entity_cooldown = ENTITY_SEARCH_COOLDOWN;
+            } else {
+                flow.entity_cooldown -= 1;
+            }
+        }
+        active_flows.push((origin, face, flow));
+    }
+    if !queries.is_empty()
+        && let Some(&entities) = ENTITIES.get()
+    {
+        let (all_ids, ranges) = entities.entities_in_batch(world, &queries);
+        for (slot, (start, end)) in query_slots.into_iter().zip(ranges) {
+            active_flows[slot].2.caught_entities = all_ids[start..end].to_vec();
+        }
+    }
+    for (origin, face, mut flow) in active_flows {
+        flow.tick_caught_entities(world, &recipes);
         for i in 1..=flow.types.len() {
             let here = offset(origin, FACES[usize::from(face)].map(|step| step * i as i32));
             let segment = flow.kind_at(i as f64 - 1.0);

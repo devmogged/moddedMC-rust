@@ -14,7 +14,8 @@ use crate::{
 
 pub use abi::{
     ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING,
-    ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView,
+    ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_QUERY_ALL, ENTITY_QUERY_EXCLUDE_DISPLAYS,
+    ENTITY_QUERY_ITEMS_ONLY, ENTITY_SNEAKING, EntityBody, EntityBoxQuery, EntityChange, EntityView,
     SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
 };
 
@@ -1418,6 +1419,83 @@ impl Entities {
         };
         ids.truncate(count.min(MAX_QUERY));
         ids
+    }
+
+    /// Run many axis-aligned box queries in one host call. Returns `(all_ids, ranges)` where
+    /// `all_ids[ranges[i].0..ranges[i].1]` holds the matching entity ids for `queries[i]`.
+    /// Falls back to individual `entities_in` calls on older hosts.
+    pub fn entities_in_batch(
+        self,
+        world: World<'_>,
+        queries: &[EntityBoxQuery],
+    ) -> (Vec<i32>, Vec<(usize, usize)>) {
+        if queries.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
+        if let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, entities_in_batch))
+        {
+            let mut all_ids = Vec::new();
+            let mut ranges = Vec::with_capacity(queries.len());
+            let mut offsets = Vec::new();
+            let mut counts = Vec::new();
+            let mut chunk_ids = Vec::new();
+            for chunk in queries.chunks(abi::MAX_BATCH) {
+                offsets.resize(chunk.len(), 0);
+                counts.resize(chunk.len(), 0);
+                let initial = (chunk.len() * 4).clamp(64, MAX_QUERY * 16);
+                if chunk_ids.len() < initial {
+                    chunk_ids.resize(initial, 0);
+                }
+                loop {
+                    // SAFETY: the field is size-checked and all buffers match the passed lengths.
+                    let total = unsafe {
+                        ((&raw const (*api).entities_in_batch).read())(
+                            world.raw(),
+                            chunk.as_ptr(),
+                            chunk.len(),
+                            chunk_ids.as_mut_ptr(),
+                            chunk_ids.len(),
+                            offsets.as_mut_ptr(),
+                            counts.as_mut_ptr(),
+                        )
+                    };
+                    if total <= chunk_ids.len() {
+                        let base = all_ids.len();
+                        all_ids.extend_from_slice(&chunk_ids[..total]);
+                        ranges.extend(
+                            offsets
+                                .iter()
+                                .zip(&counts)
+                                .map(|(&start, &len)| (base + start, base + start + len)),
+                        );
+                        break;
+                    }
+                    if total > MAX_QUERY * 64 {
+                        let cap = chunk_ids.len();
+                        let base = all_ids.len();
+                        all_ids.extend_from_slice(&chunk_ids);
+                        ranges.extend(offsets.iter().zip(&counts).map(|(&start, &len)| {
+                            let clamped_start = start.min(cap);
+                            let clamped_end = start.saturating_add(len).min(cap);
+                            (base + clamped_start, base + clamped_end)
+                        }));
+                        break;
+                    }
+                    chunk_ids.resize(total, 0);
+                }
+            }
+            return (all_ids, ranges);
+        }
+        let mut ids = Vec::new();
+        let mut ranges = Vec::with_capacity(queries.len());
+        for q in queries {
+            let start = ids.len();
+            ids.extend(self.entities_in(world, q.min.0, q.max.0, q.except));
+            ranges.push((start, ids.len()));
+        }
+        (ids, ranges)
     }
 
     /// Ids of the world's players, spectators and dead ones included. Needs

@@ -328,12 +328,32 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     let Some(recipes) = kinetics.recipes.as_ref().cloned() else {
         return;
     };
-    for pos in positions {
+    let mut check_below = Vec::new();
+    let mut check_indices = Vec::new();
+    for (idx, &pos) in positions.iter().enumerate() {
+        let below = above(pos, -2);
+        let processing_space = matches!(kinetics.kind(below), Some(Kind::Belt(_)))
+            || kinetics.depots.contains_key(&below);
+        if !processing_space {
+            check_below.push(below);
+            check_indices.push(idx);
+        }
+    }
+    let mut below_states = vec![content::UNLOADED_STATE; check_below.len()];
+    if !check_below.is_empty() {
+        world.read(&check_below, &mut below_states);
+    }
+    let mut is_basin_flags = vec![false; positions.len()];
+    for (idx, state) in check_indices.into_iter().zip(below_states) {
+        is_basin_flags[idx] = basin::is_basin(states, state);
+    }
+    let mut world_scan_positions: Vec<Pos> = Vec::new();
+    let mut world_scan_queries: Vec<moddedmc_api::entities::EntityBoxQuery> = Vec::new();
+    for (idx, pos) in positions.into_iter().enumerate() {
         let below = above(pos, -2);
         let is_belt = matches!(kinetics.kind(below), Some(Kind::Belt(_)));
         let processing_space = is_belt || kinetics.depots.contains_key(&below);
-        let mut state = [content::UNLOADED_STATE];
-        let on_basin = world.read(&[below], &mut state) && basin::is_basin(states, state[0]);
+        let on_basin = is_basin_flags[idx];
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -352,13 +372,21 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                     press.entity_scan_cooldown = ENTITY_SCAN;
                     if on_basin {
                         be.dirty |= start_basin(world, below, press, &recipes);
-                    } else if !processing_space
-                        && visit_items(world, above(pos, -1), 0.125, |entity| {
-                            try_process_in_world(&recipes, entity, true)
-                        })
-                    {
-                        press.start(WORLD);
-                        be.dirty = true;
+                    } else if !processing_space {
+                        let target = above(pos, -1);
+                        let [x, y, z] = [target.x, target.y, target.z].map(f64::from);
+                        let inset = 0.125;
+                        world_scan_positions.push(pos);
+                        world_scan_queries.push(moddedmc_api::entities::EntityBoxQuery {
+                            min: moddedmc_api::abi::Vec3([x + inset, y + inset, z + inset]),
+                            max: moddedmc_api::abi::Vec3([
+                                x + 1.0 - inset,
+                                y + 1.0 - inset,
+                                z + 1.0 - inset,
+                            ]),
+                            except: 0,
+                            flags: moddedmc_api::entities::ENTITY_QUERY_ITEMS_ONLY,
+                        });
                     }
                 }
             }
@@ -397,6 +425,34 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             }
         }
         be.dirty |= press.data != previous;
+    }
+    if !world_scan_queries.is_empty()
+        && let Some(&entities) = ENTITIES.get()
+    {
+        let (all_ids, ranges) = entities.entities_in_batch(world, &world_scan_queries);
+        for (pos, (start, end)) in world_scan_positions.into_iter().zip(ranges) {
+            if start == end {
+                continue;
+            }
+            let found = all_ids[start..end].iter().any(|&id| {
+                entities
+                    .with_entity(world, id, |entity| {
+                        entity.flags() & ENTITY_ALIVE != 0
+                            && entity
+                                .view()
+                                .is_some_and(|view| view.kind & ENTITY_ITEM != 0 && view.on_ground)
+                            && try_process_in_world(&recipes, entity, true)
+                    })
+                    .unwrap_or(false)
+            });
+            if found
+                && let Some(be) = kinetics.get_mut(pos)
+                && let Some(press) = &mut be.press
+            {
+                press.start(WORLD);
+                be.dirty = true;
+            }
+        }
     }
 }
 

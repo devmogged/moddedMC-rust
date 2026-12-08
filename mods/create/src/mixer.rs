@@ -2,7 +2,7 @@
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    block_displays::BlockDisplay,
+    block_displays::{BlockDisplay, BlockDisplayUpdate},
     content::{self, Block, Content, ShapeBox, State, World},
     items::Item,
 };
@@ -122,6 +122,7 @@ pub struct Mixer {
     displays: [i32; 2],
     angle: f32,
     shown: Option<(f32, f32)>,
+    last_empty_check: Option<(u64, u32)>,
 }
 
 impl Mixer {
@@ -144,10 +145,14 @@ impl Mixer {
         }
     }
 
-    fn show(&mut self, world: World<'_>, pos: Pos, rpm: f32) {
-        let Some((displays, content)) = BLOCK_DISPLAYS.get().zip(CONTENT.get()) else {
-            return;
-        };
+    fn collect_show(
+        &mut self,
+        pos: Pos,
+        rpm: f32,
+        time: u64,
+        updates: &mut Vec<(Pos, usize, &'static str, BlockDisplayUpdate)>,
+        spawns: &mut Vec<(Pos, usize, &'static str, BlockDisplay)>,
+    ) {
         let active = self.data.recipe.is_some();
         let tick = self.data.ticks;
         let head_speed = if !active {
@@ -157,8 +162,8 @@ impl Mixer {
         } else {
             rpm
         };
-        self.angle = (self.angle + head_speed * std::f32::consts::TAU / 1200.0)
-            .rem_euclid(std::f32::consts::TAU);
+        let delta = head_speed * std::f32::consts::TAU / 1200.0;
+        self.angle = (self.angle + delta).rem_euclid(std::f32::consts::TAU);
         let stroke =
             f32::from(tick.min(STROKE_END.saturating_sub(tick))) / f32::from(PROCESSING_STROKE);
         let down = 7.0 / 16.0
@@ -168,33 +173,55 @@ impl Mixer {
                 0.0
             };
         let last = self.shown;
+        let idle_interval: u64 = if !active && delta != 0.0 {
+            (1.5 / delta.abs()).clamp(1.0, 5.0) as u64
+        } else {
+            1
+        };
+        let phase = (pos.x.wrapping_mul(31) ^ pos.z) as u64;
         let position = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5);
-        for (index, ((model, _, _), id)) in DISPLAY_MODELS
-            .into_iter()
-            .zip(&mut self.displays)
-            .enumerate()
+        for (index, ((model, _, _), &id)) in
+            DISPLAY_MODELS.into_iter().zip(&self.displays).enumerate()
         {
             let head = index == 1;
-            if *id != 0
-                && last.is_some_and(|(y, angle)| y == down && (!head || angle == self.angle))
+            if id != 0
+                && last.is_some_and(|(y, angle)| {
+                    y == down
+                        && (!head
+                            || angle == self.angle
+                            || (idle_interval > 1
+                                && !time.wrapping_add(phase).is_multiple_of(idle_interval)))
+                })
             {
                 continue;
             }
-            let angle = if head { self.angle } else { 0.0 };
+            let (angle, interp) = if head {
+                if idle_interval > 1 && id != 0 {
+                    (
+                        (self.angle + delta * (idle_interval as f32 - 1.0))
+                            .rem_euclid(std::f32::consts::TAU),
+                        idle_interval as i32,
+                    )
+                } else {
+                    (self.angle, 1)
+                }
+            } else {
+                (0.0, 1)
+            };
             let (sin, cos) = angle.sin_cos();
             let shown = BlockDisplay {
                 position,
                 translation: [-(cos + sin) * 0.5, -0.5 - down, -(cos - sin) * 0.5],
                 rotation: [0.0, (angle / 2.0).sin(), 0.0, (angle / 2.0).cos()],
                 scale: [1.0; 3],
-                transform_interpolation: 1,
+                transform_interpolation: interp,
                 position_interpolation: 0,
                 brightness: -1,
             };
-            if (*id == 0 || !displays.update(world, *id, &shown))
-                && let Some(state) = content.state(model)
-            {
-                *id = displays.spawn(world, state, &shown).unwrap_or_default();
+            if id == 0 {
+                spawns.push((pos, index, model, shown));
+            } else {
+                updates.push((pos, index, model, BlockDisplayUpdate { id, display: shown }));
             }
         }
         self.shown = Some((down, self.angle));
@@ -209,37 +236,102 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
     let Some(book) = crate::processing_recipes::current() else {
         return;
     };
+
+    let mut advancing = Vec::new();
+    for (idx, &pos) in positions.iter().enumerate() {
+        let Some(be) = kinetics.get_mut(pos) else {
+            continue;
+        };
+        let speed = be.get_speed().abs();
+        let mixer = be.mixer.get_or_insert_with(Default::default);
+        if mixer.data.recipe.is_some() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
+            advancing.push((idx, pos, speed));
+        }
+    }
+
+    if !advancing.is_empty() {
+        let mut read_positions = Vec::with_capacity(advancing.len() * 2);
+        let mut basin_positions = Vec::with_capacity(advancing.len());
+        for &(_, pos, _) in &advancing {
+            let basin_pos = offset(pos, [0, -2, 0]);
+            basin_positions.push(basin_pos);
+            read_positions.push(basin_pos);
+            read_positions.push(offset(basin_pos, [0, -1, 0]));
+        }
+        let mut read_states = vec![content::UNLOADED_STATE; read_positions.len()];
+        world.read(&read_positions, &mut read_states);
+        let mut basin_versions = vec![0u64; basin_positions.len()];
+        let has_versions =
+            world.content_entity_versions_batch(&basin_positions, &mut basin_versions);
+
+        for (slot, (_, pos, speed)) in advancing.into_iter().enumerate() {
+            let basin_pos = basin_positions[slot];
+            let basin_state = read_states[slot * 2];
+            let heat_state = read_states[slot * 2 + 1];
+            let basin_version = basin_versions[slot];
+            let Some(be) = kinetics.get_mut(pos) else {
+                continue;
+            };
+            let mixer = be.mixer.get_or_insert_with(Default::default);
+            if !basin::is_basin(states, basin_state) {
+                let before = mixer.data.clone();
+                mixer.data = MixerData::default();
+                mixer.last_empty_check = None;
+                be.dirty |= mixer.data != before;
+                continue;
+            }
+            if mixer.data.recipe.is_none()
+                && has_versions
+                && mixer.last_empty_check == Some((basin_version, heat_state))
+            {
+                continue;
+            }
+            let before = mixer.data.clone();
+            mixer.data.advance_loaded(world, basin_pos, speed, &book);
+            if mixer.data.recipe.is_none() && has_versions {
+                mixer.last_empty_check = Some((basin_version, heat_state));
+            } else {
+                mixer.last_empty_check = None;
+            }
+            be.dirty |= mixer.data != before;
+        }
+    }
+
+    let mut updates = Vec::new();
+    let mut spawns = Vec::new();
     for pos in positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
         let rpm = be.get_speed();
-        let speed = rpm.abs();
         let mixer = be.mixer.get_or_insert_with(Default::default);
-        if mixer.data.recipe.is_some() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
-            let before = mixer.data.clone();
-            mixer.data.advance(world, pos, states, speed, &book);
-            be.dirty |= mixer.data != before;
+        mixer.collect_show(pos, rpm, time, &mut updates, &mut spawns);
+    }
+    let Some((displays, content)) = BLOCK_DISPLAYS.get().zip(CONTENT.get()) else {
+        return;
+    };
+    if !updates.is_empty() {
+        let batch: Vec<BlockDisplayUpdate> = updates.iter().map(|(_, _, _, u)| *u).collect();
+        let mut applied = vec![0u8; batch.len()];
+        displays.update_batch(world, &batch, &mut applied);
+        for ((pos, index, model, update), ok) in updates.into_iter().zip(applied) {
+            if ok == 0 {
+                spawns.push((pos, index, model, update.display));
+            }
         }
-        mixer.show(world, pos, rpm);
+    }
+    for (pos, index, model, shown) in spawns {
+        if let Some(state) = content.state(model)
+            && let Some(be) = kinetics.get_mut(pos)
+            && let Some(mixer) = &mut be.mixer
+        {
+            mixer.displays[index] = displays.spawn(world, state, &shown).unwrap_or_default();
+        }
     }
 }
 
 impl MixerData {
-    fn advance(
-        &mut self,
-        world: World<'_>,
-        pos: Pos,
-        states: &StateIds,
-        speed: f32,
-        book: &RecipeBook,
-    ) {
-        let basin_pos = offset(pos, [0, -2, 0]);
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[basin_pos], &mut state) || !basin::is_basin(states, state[0]) {
-            *self = Self::default();
-            return;
-        }
+    fn advance_loaded(&mut self, world: World<'_>, basin_pos: Pos, speed: f32, book: &RecipeBook) {
         let Some(recipe) = self.recipe.as_deref() else {
             let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
             if let Some(recipe) = basin::Basin::load(world, basin_pos)

@@ -3652,7 +3652,13 @@ fn turntable_entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>) {
 
 /// Save changed block entities and show their speed (`getSpeed`, zero when overstressed).
 fn flush(world: World<'_>, kinetics: &mut Kinetics) {
-    for (pos, be) in kinetics.dirty_snapshots() {
+    let snapshots = kinetics.dirty_snapshots();
+    if snapshots.is_empty() {
+        return;
+    }
+    let mut batch_writes: Vec<(Pos, Vec<u8>)> = Vec::with_capacity(snapshots.len());
+    let mut batch_rotations: Vec<content::BlockRotation> = Vec::with_capacity(snapshots.len());
+    for (pos, be) in snapshots {
         if be.addon.is_some() {
             let saved = addon_kinetics::flush(world, pos, &be);
             kinetics.finish_save(pos, saved);
@@ -3665,18 +3671,23 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         {
             data.covered = Some(belt_casing::display(world, pos, &be, kinetics, states));
         }
-        let saved = if matches!(be.kind, Kind::HosePulley(_)) {
-            fluids::hose_pulley::save_kinetics(world, pos, &data)
+        if matches!(be.kind, Kind::HosePulley(_)) {
+            let saved = fluids::hose_pulley::save_kinetics(world, pos, &data);
+            kinetics.finish_save(pos, saved);
         } else if matches!(be.kind, Kind::DisplayBoard(_)) {
-            display_board::save_kinetics(world, pos, &data)
+            let saved = display_board::save_kinetics(world, pos, &data);
+            kinetics.finish_save(pos, saved);
         } else if be.kind == Kind::Backtank {
-            backtank::save_kinetics(world, pos, &data)
+            let saved = backtank::save_kinetics(world, pos, &data);
+            kinetics.finish_save(pos, saved);
         } else if let Kind::Gauge(gauge) = be.kind {
-            kinetic_gauge::save_kinetics(world, pos, gauge, &be, &data)
+            let saved = kinetic_gauge::save_kinetics(world, pos, gauge, &be, &data);
+            kinetics.finish_save(pos, saved);
+        } else if let Ok(bytes) = fastnbt::to_bytes(&data) {
+            batch_writes.push((pos, bytes));
         } else {
-            fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
-        };
-        kinetics.finish_save(pos, saved);
+            kinetics.finish_save(pos, false);
+        }
         let rpm = if matches!(be.kind, Kind::Crafter(_)) {
             0.0
         } else if let Some(turn) = be.valve_handle {
@@ -3686,7 +3697,26 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         };
         // Rotation is best-effort: the host returns false for blocks without a rotating
         // model (e.g. middle belt segments). It must not keep a successful save dirty.
-        let _ = world.rotate(pos, be.kind.axis(), rpm);
+        batch_rotations.push(content::BlockRotation {
+            pos,
+            axis: be.kind.axis(),
+            rpm,
+        });
+    }
+    if !batch_writes.is_empty() {
+        batch_writes.sort_unstable_by_key(|(pos, _)| (pos.x >> 4, pos.z >> 4));
+        let refs: Vec<(Pos, &[u8])> = batch_writes
+            .iter()
+            .map(|(pos, bytes)| (*pos, bytes.as_slice()))
+            .collect();
+        let mut applied = vec![0u8; refs.len()];
+        world.set_entities_batch(&refs, &mut applied);
+        for ((pos, _), ok) in batch_writes.into_iter().zip(applied) {
+            kinetics.finish_save(pos, ok != 0);
+        }
+    }
+    if !batch_rotations.is_empty() {
+        let _ = world.rotate_batch(&batch_rotations);
     }
 }
 
