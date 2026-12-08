@@ -687,10 +687,47 @@ pub fn with_mixed_content(
         &mut dyn Storage,
     ) -> bool,
 ) -> bool {
+    with_mixed_destination(
+        world,
+        native_positions,
+        MixedDestination::Entities(cells),
+        operation,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub enum MixedDestination<'a> {
+    Entities(&'a [ContentEntitySettlement]),
+    Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
+}
+
+pub fn with_mixed_destination(
+    world: &World,
+    native_positions: &[BlockPos],
+    destination: MixedDestination<'_>,
+    operation: impl FnOnce(
+        &Server,
+        &str,
+        &tokio::sync::MutexGuard<'_, ()>,
+        &mut [BlockCellCheckpoint<'_>],
+        Vec<Edit>,
+        &mut dyn Storage,
+    ) -> bool,
+) -> bool {
     let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
-    with_fenced_content(world, &gate, native_positions, cells, operation)
+    let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
+    drop(gate);
+    result.is_some_and(|(applied, changes)| {
+        if matches!(destination, MixedDestination::Entities(_)) {
+            debug_assert!(changes.is_empty());
+        }
+        for change in changes {
+            change.publish(world);
+        }
+        applied
+    })
 }
 
 pub fn with_fenced_content(
@@ -707,22 +744,48 @@ pub fn with_fenced_content(
         &mut dyn Storage,
     ) -> bool,
 ) -> bool {
+    with_fenced_destination(
+        world,
+        gate,
+        native_positions,
+        MixedDestination::Entities(cells),
+        operation,
+    )
+    .is_some_and(|(applied, changes)| {
+        debug_assert!(changes.is_empty());
+        applied
+    })
+}
+
+fn with_fenced_destination(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    native_positions: &[BlockPos],
+    destination: MixedDestination<'_>,
+    operation: impl FnOnce(
+        &Server,
+        &str,
+        &tokio::sync::MutexGuard<'_, ()>,
+        &mut [BlockCellCheckpoint<'_>],
+        Vec<Edit>,
+        &mut dyn Storage,
+    ) -> bool,
+) -> Option<(bool, Vec<pumpkin_core::world::BlockCellChange>)> {
     if crate::saved_data::external_checkpoint().is_some() {
-        return false;
+        return None;
     }
-    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
-        return false;
+    let dimension = crate::menu_checkpoint::dimension_key(world)?;
+    let (entities, plan) = match destination {
+        MixedDestination::Entities(cells) => (cells, &[][..]),
+        MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
     };
-    let Ok(edits) = settlement_edits(&dimension, cells) else {
-        return false;
+    let mut edits = if entities.is_empty() {
+        Vec::new()
+    } else {
+        settlement_edits(&dimension, entities).ok()?
     };
-    if edits.is_empty() {
-        return false;
-    }
-    let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    let cells = cells
+    let server = world.server.upgrade()?;
+    let mut cells = entities
         .iter()
         .map(|cell| CellSettlement {
             position: cell.position,
@@ -733,12 +796,20 @@ pub fn with_fenced_content(
             },
         })
         .collect::<Vec<_>>();
+    if append_placement(&dimension, &mut cells, &mut edits, plan).is_err()
+        || edits.is_empty()
+        || plan
+            .iter()
+            .any(|cell| native_positions.contains(&cell.position))
+    {
+        return None;
+    }
     let positions = native_positions
         .iter()
         .copied()
         .chain(cells.iter().map(|cell| cell.position))
         .collect::<Vec<_>>();
-    let result = world.with_block_checkpoints(gate, &positions, |checkpoints| {
+    world.with_block_checkpoints(gate, &positions, |checkpoints| {
         let (native, content) = checkpoints.split_at_mut(native_positions.len());
         for (checkpoint, cell) in content.iter().zip(&cells) {
             if checkpoint.snapshot().as_ref() != Some(&cell.expected)
@@ -754,10 +825,6 @@ pub fn with_fenced_content(
             cells: &cells,
         };
         operation(&server, &dimension, gate, native, edits, &mut storage)
-    });
-    result.is_some_and(|(applied, changes)| {
-        debug_assert!(changes.is_empty());
-        applied
     })
 }
 

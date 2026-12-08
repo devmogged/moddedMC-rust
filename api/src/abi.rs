@@ -6079,11 +6079,30 @@ pub struct NativeContainerWithdrawV2 {
         unsafe extern "C" fn(WorldRef, PlayerRef, *const NativeContainerDebit) -> bool,
 }
 
+/// Adds a native-slot debit with an exact plain block placement.
+#[repr(C)]
+pub struct NativeContainerWithdrawV3 {
+    pub base: NativeContainerWithdrawV2,
+    pub withdraw_to_cell: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        *const NativeContainerDebit,
+        Pos,
+        u32,
+        u32,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(NativeContainerWithdrawV2, base) == 0);
     assert!(
         std::mem::offset_of!(NativeContainerWithdrawV2, withdraw_to_inventory)
             == size_of::<NativeContainerWithdrawV1>()
+    );
+    assert!(std::mem::offset_of!(NativeContainerWithdrawV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeContainerWithdrawV3, withdraw_to_cell)
+            == size_of::<NativeContainerWithdrawV2>()
     );
 };
 

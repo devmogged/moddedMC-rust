@@ -210,6 +210,47 @@ impl NativeContainerInventoryWithdraw {
 }
 
 #[derive(Clone, Copy)]
+pub struct NativeContainerCellWithdraw(&'static abi::NativeContainerWithdrawV3);
+
+pub fn require_native_container_cell_withdraw()
+-> Result<NativeContainerCellWithdraw, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v3 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 3) }
+        .map(NativeContainerCellWithdraw)
+}
+
+impl NativeContainerCellWithdraw {
+    /// Debit one matching block item and replace a reachable air or liquid cell.
+    pub fn to_cell(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        debit: NativeSlotDebit<'_>,
+        destination: (Pos, u32, u32),
+    ) -> bool {
+        let debit = abi::NativeContainerDebit {
+            position: debit.position,
+            state: debit.state,
+            slot: debit.slot,
+            face: debit.face,
+            count: debit.count,
+            expected: abi::Str::new(debit.expected),
+        };
+        // SAFETY: the world, player, descriptor and stack bytes are borrowed for the call.
+        unsafe {
+            (self.0.withdraw_to_cell)(
+                world.raw(),
+                player.raw,
+                &raw const debit,
+                destination.0,
+                destination.1,
+                destination.2,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
