@@ -209,7 +209,8 @@ pub(super) fn next_edges<'a>(
                 let previous = graph.edge(node, junction)?;
                 (previous, previous.can_travel_to(edge))
             };
-            (compatible && candidate.length() > 0.0).then_some(candidate)
+            (compatible && !candidate.switch_disabled && candidate.length() > 0.0)
+                .then_some(candidate)
         })
 }
 

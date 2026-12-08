@@ -28,6 +28,7 @@ pub(crate) mod schedule_mail;
 mod sections;
 pub(crate) mod signal;
 pub(crate) mod station;
+mod switches;
 mod targeting;
 mod track;
 mod track_outline;

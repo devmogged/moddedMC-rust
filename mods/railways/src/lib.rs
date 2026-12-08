@@ -144,7 +144,7 @@ impl Mod for Railways {
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
-        track_hardware::register(registry, content, physics)?;
+        track_hardware::register(registry, content, physics, *tracks)?;
         semaphores::register_signal_display(registry)?;
         palettes::register(content, physics, registry)?;
         flywheels::register(content, physics, registry)?;
@@ -357,6 +357,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if let Some(result) = smokestacks::use_block(context).or_else(|| semaphores::use_block(context))
     {
+        return result;
+    }
+    if let Some(result) = track_hardware::use_switch(context) {
         return result;
     }
     match track_hardware::wrench(context) {

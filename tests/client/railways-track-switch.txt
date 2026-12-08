@@ -1,0 +1,46 @@
+# Select a track, place its Andesite Switch and verify the saved target in a real client.
+seed 20261126
+area -8 148 -5 12 157 7
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 151 -5 12 157 7 minecraft:air
+cmd fill -8 150 -5 12 150 7 minecraft:smooth_stone
+cmd fill -5 151 0 9 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 30
+cmd railway 5 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:track_switch_andesite
+client hotbar_select {"slot":0}
+client camera {"pos":[6.5,151,1.5],"yaw":90,"pitch":35}
+client look_at {"pos":[4.5,151.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+client look_at {"pos":[5.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
+client-step 8 use {"ticks":1}
+cmd execute if block 5 151 2 railways:track_switch_andesite[locked=false]
+expect ^Test passed
+cmd data get block 5 151 2 TargetTrack
+expect block data: \[I; -1, 0, -2\]
+cmd clear TestClient railways:track_switch_andesite 0
+expect No items were found
+client look_at {"pos":[5.5,151.35,2.5]}
+client screenshot {"name":"andesite-switch-bound"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get block 5 151 2 TargetTrack
+expect block data: \[I; -1, 0, -2\]
+client assert_no_render_errors
+stop

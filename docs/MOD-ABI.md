@@ -4496,6 +4496,13 @@ Bezier interval using the full item display transform. Registration requires
 that host extension; absent or duplicate materials are rejected. The displays
 remain anchored at the primary endpoint and are removed with the curve.
 
+`declare_switch(block, placement_range)` registers an add-on block item for
+straight-track targeting. Its block must expose `facing` and `locked` states.
+The track provider saves the target and controls access to its junction legs.
+`cycle_switch` applies the requested directional interaction or full cycle.
+`switch_output` reports 0 for straight, 1 for left or 2 for right for use by
+the registered block's comparator callback.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
 gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
