@@ -4,6 +4,7 @@ use moddedmc_api::abi::{self, PlayerRef, Reg, Str, code};
 use pumpkin_core::{
     entity::player::{
         Player, PlayerDeathCause, PlayerInventoryDrop, install_player_death_drop_hook,
+        install_player_death_with_kept_inventory_hook,
     },
     world::World,
 };
@@ -19,6 +20,8 @@ pub enum Callback {
 }
 
 static CALLBACKS: Mutex<Vec<(&'static str, Callback)>> = Mutex::new(Vec::new());
+static KEPT_INVENTORY_CALLBACKS: Mutex<Vec<abi::PlayerDeathWithKeptInventoryCallback>> =
+    Mutex::new(Vec::new());
 
 pub static PLAYER_DEATH: abi::PlayerDeathV1Context = abi::PlayerDeathV1Context {
     base: abi::PlayerDeathV1 {
@@ -27,6 +30,69 @@ pub static PLAYER_DEATH: abi::PlayerDeathV1Context = abi::PlayerDeathV1Context {
     },
     on_drops_with_context,
 };
+
+pub static PLAYER_DEATH_WITH_KEPT_INVENTORY: abi::PlayerDeathWithKeptInventoryV1 =
+    abi::PlayerDeathWithKeptInventoryV1 {
+        size: size_of::<abi::PlayerDeathWithKeptInventoryV1>(),
+        observe: stage_kept_inventory,
+    };
+
+unsafe extern "C" fn stage_kept_inventory(
+    reg: Reg,
+    callback: abi::PlayerDeathWithKeptInventoryCallback,
+) -> i32 {
+    // SAFETY: the handle belongs to this mod's live registration.
+    let stage = unsafe { native::staging(reg) };
+    if stage.player_death_with_kept_inventory.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    stage.player_death_with_kept_inventory = Some(callback);
+    code::OK
+}
+
+pub fn register_kept_inventory(callback: Option<abi::PlayerDeathWithKeptInventoryCallback>) {
+    let Some(callback) = callback else {
+        return;
+    };
+    let mut callbacks = lock(&KEPT_INVENTORY_CALLBACKS);
+    if callbacks.is_empty()
+        && !install_player_death_with_kept_inventory_hook(dispatch_kept_inventory)
+    {
+        tracing::error!("moddedmc: player death with kept inventory hook is already installed");
+        return;
+    }
+    callbacks.push(callback);
+}
+
+fn damage_type_name(world: &World, cause: PlayerDeathCause) -> String {
+    world.server.upgrade().map_or_else(
+        || pumpkin_data::data_component_impl::IDSetContent::to_string(&cause.damage_type),
+        |server| crate::mob_ai::damage_type_name(&server, &cause.damage_type),
+    )
+}
+
+fn dispatch_kept_inventory(
+    player: &Player,
+    world: &World,
+    position: Vector3<f64>,
+    cause: PlayerDeathCause,
+) {
+    let callbacks = lock(&KEPT_INVENTORY_CALLBACKS).clone();
+    let damage_type = damage_type_name(world, cause);
+    let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
+    let context = abi::PlayerDeathWithKeptInventoryContext {
+        world: ptr::from_ref(world).cast(),
+        player: PlayerRef(ptr::from_ref(player).cast()),
+        player_uuid: *player.gameprofile.id.as_bytes(),
+        position: [position.x, position.y, position.z],
+        causing_player_uuid: causing_player.as_ref().map_or(ptr::null(), ptr::from_ref),
+        damage_type: Str::from(damage_type.as_str()),
+    };
+    for callback in callbacks {
+        // SAFETY: the context and all borrowed fields are live for the callback.
+        unsafe { callback(&raw const context) };
+    }
+}
 
 unsafe extern "C" fn on_drops(reg: Reg, callback: abi::PlayerDeathCallback) -> i32 {
     // SAFETY: forwarded from the registration entry point.
@@ -131,10 +197,7 @@ fn dispatch(
             stack: Str::new(stack),
         })
         .collect();
-    let damage_type = world.server.upgrade().map_or_else(
-        || pumpkin_data::data_component_impl::IDSetContent::to_string(&cause.damage_type),
-        |server| crate::mob_ai::damage_type_name(&server, &cause.damage_type),
-    );
+    let damage_type = damage_type_name(world, cause);
     let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
     callbacks.into_iter().any(|(owner, callback)| {
         if drops.is_empty() && matches!(callback, Callback::Legacy(_)) {

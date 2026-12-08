@@ -227,6 +227,7 @@ pub struct Staging<'a> {
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<player_death::Callback>,
+    player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
@@ -801,6 +802,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         target_veto,
         saved_keys,
         player_death_callback,
+        player_death_with_kept_inventory_callback,
         player_damage_callback,
         brewed_potion_callback,
         pre_actions,
@@ -872,6 +874,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
+            player_death_with_kept_inventory: None,
             player_damage: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
@@ -940,6 +943,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.target_veto,
             staging.saved_keys,
             staging.player_death,
+            staging.player_death_with_kept_inventory,
             staging.player_damage,
             staging.brewed_potion,
             staging.pre_actions,
@@ -1039,6 +1043,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
