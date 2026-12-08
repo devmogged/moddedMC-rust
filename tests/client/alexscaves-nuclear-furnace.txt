@@ -1,0 +1,35 @@
+# Assemble the last corner and collect an output in the Java client.
+seed 12345
+area 1035 103 1024 1045 110 1033
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1035 104 1024 1045 104 1033 minecraft:smooth_stone
+cmd fill 1035 105 1024 1045 110 1033 minecraft:air
+cmd fill 1039 105 1026 1040 106 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1040 106 1027 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1040.5,105,1029.5],"yaw":180,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1040.5,106,1027.5]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:nuclear_furnace_component
+client-step 8 use {"ticks":1}
+cmd execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] if block 1040 106 1027 alexscaves:nuclear_furnace_component[active=true]
+expect Test passed
+cmd data merge block 1039 105 1026 {Items:[{Slot:3b,id:"minecraft:iron_ingot",count:2}]}
+client look_at {"pos":[1040.5,105.6,1027.95]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client screenshot {"name":"nuclear-furnace-output"}
+client-step 8 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 2 matching item
+client close_screen
+client assert_no_render_errors
+stop

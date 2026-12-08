@@ -250,11 +250,7 @@ pub(crate) fn register(
         }
     }
 
-    content.on_replaced(registry, replaced)?;
-    INTERACTION
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .on_use_block(registry, use_block)
+    content.on_replaced(registry, replaced)
 }
 
 fn ids() -> Option<&'static [[[u32; 2]; 6]; 2]> {
@@ -331,7 +327,7 @@ pub(crate) fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
     field::tick(world, events);
 }
 
-fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
+pub(crate) fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = crate::dinosaur_chops::use_block(args) {
         result
     } else if apply_ingot(args).is_some() {
