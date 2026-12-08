@@ -1399,6 +1399,7 @@ unsafe extern "C" fn held_item_animation(
     animation: Str,
     main_hand: bool,
 ) -> bool {
+    const MAX_ANIMATION_ID: usize = 256;
     // SAFETY: the player and animation ID are borrowed for the call.
     let (Some(player), animation) = (
         unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
@@ -1406,7 +1407,6 @@ unsafe extern "C" fn held_item_animation(
     ) else {
         return false;
     };
-    const MAX_ANIMATION_ID: usize = 256;
     if animation.len() > MAX_ANIMATION_ID || !crate::valid_id(animation) {
         return false;
     }
