@@ -22,8 +22,13 @@ export function classify(paths) {
   return gates;
 }
 
-export function changedPaths(prHead) {
+export function changedPaths(prHead, base) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+  // A push to main: everything since the last commit a main push run passed on.
+  if (base !== undefined) {
+    if (!/^[0-9a-f]{40}$/.test(base)) throw new Error(`invalid base commit: ${base}`);
+    return git('diff', '--no-renames', '--name-only', '-z', base, 'HEAD').split('\0').filter(Boolean);
+  }
   // Verify we are diffing a PR merge commit, not an arbitrary head commit.
   if (!prHead || git('rev-parse', 'HEAD^2').trim() !== prHead) {
     throw new Error('PR merge commit does not match the event head');
@@ -36,7 +41,8 @@ export function changedPaths(prHead) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let gates;
   try {
-    gates = classify(changedPaths(process.argv[2]));
+    const [arg, base] = process.argv.slice(2);
+    gates = classify(arg === '--base' ? changedPaths(undefined, base) : changedPaths(arg));
   } catch (error) {
     console.error(`Cannot detect changed paths; running both workspaces: ${error.message}`);
     gates = full();
