@@ -212,7 +212,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill` |
-| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts` |
+| [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts`, `set_scatter` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
@@ -2091,9 +2091,22 @@ within 0–16. The two UV scale components also accept finite values from 0
 to 16, defaulting to one in the SDK. An empty slice clears the sample. Rejected input changes nothing.
 Part samples do not restart the named pose or affect physics. Current samples
 are replayed to late trackers and republished by the mod after reload. On
-64-bit targets the extended table is 24 bytes; `set` keeps its original
+64-bit targets the part-sample prefix is 24 bytes; `set` keeps its original
 16-byte prefix. Use `mobs::require_presentation()?.require_parts()?` before
 calling the SDK's `set_parts` with borrowed `MobPart` values.
+
+The appended operation at byte 24, `set_scatter(world, entity, sample)`,
+replaces one compact repeated-root-part sample; null clears it. The borrowed
+`MobPartScatter` names a template part, gives an inclusive one-based u32
+instance range (`first`, `last`), previous last index, u32 seed and tick
+clock, merge progress (0–1), spread and bob amplitude (0–16), a row-major
+3×3 basis and origin (finite within ±256), and scale multipliers (0–16).
+The model definition supplies wave frequencies, phase and a bounded draw
+budget. A sample has constant wire size regardless of the declared count;
+it never changes the authoritative gameplay count. Rejection leaves the
+previous state intact. The 32-byte table preserves both older prefixes.
+Use `mobs::require_presentation()?.require_scatter()?` and the SDK's
+borrowed `MobScatter` value; `None` clears it.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 
@@ -5216,7 +5229,8 @@ change movement, collision, damage, persistence or native carrier metadata.
 
 The appended operation at byte 16, `set_parts(world, entity, parts, count)`,
 replaces the complete transient sample (up to 64 unique nonempty part names).
-See the first mob presentation section for transform bounds and the SDK.
+The appended operation at byte 24, `set_scatter`, publishes a compact
+repeated-part range. See the first mob presentation section for bounds and the SDK.
 
 ## Save-global data (`moddedmc:saved_data` v1)
 

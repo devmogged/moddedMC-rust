@@ -498,8 +498,26 @@ inherits parent transforms. Hidden parts hide their descendants in every pass.
 Parts may additionally contain `faces`: a list of triangles or quads, each
 with three or four `[x, y, z, u, v]` vertices in model pixels and normalized
 texture coordinates. The 2,048 primitive limit counts both faces and cubes.
+An optional nonzero three-axis `face_normal` on a part replaces the calculated
+lighting normal of its explicit faces with a normalized model-space vector.
+The vertices must still form a nondegenerate face; cubes retain their own normals.
 An optional material `uv_scale_part` names the part whose dynamic UV scale
 multiplies that pass's texture coordinates.
+Translucent materials may specify `vertex_wave` with three-axis `amplitude`
+(signed blocks, at most one in magnitude), `phase` (radians, magnitude at
+most 16), `speed` (radians per normalized 24,000-tick game-time cycle,
+magnitude at most 6000) and boolean `absolute_y`. Each emitted position is
+offset by its own sine wave after the part and entity pose transforms; the Y
+wave may be made nonnegative before multiplying by amplitude. Normals, UVs,
+light and tint are preserved. This permits bounded animated gel materials
+without loading arbitrary resource-pack shader code.
+An optional `scatter` definition repeats one existing root leaf part with
+`part`, name `prefix`, one-based `first` index, `limit` (1–512),
+three-axis `frequency` and `phase` (finite within ±16). The expanded
+instance names must not collide with authored parts and the repeated geometry
+cannot exceed 2,048 primitives per pass. The companion reuses the template's
+baked geometry in each material that selects it. Only the server's public
+scatter descriptor determines the active range and transforms.
 The companion bakes
 native model parts, replaces the carrier's body submission and suppresses
 carrier-specific render layers only when the exact live mob has a valid model.
@@ -530,6 +548,14 @@ finite and bounded to ±4096. These offsets and scale multipliers apply
 after the authored pose; visibility overrides its default for that part.
 Unmentioned parts retain the authored pose. Consecutive samples interpolate
 over one client tick; a first or replayed sample is applied immediately.
+An optional `scatter` object carries `part`, inclusive one-based u32
+`first` and `last` indices, `previous_last`, `seed`, `ticks`, merge
+`progress` (0–1), `spread` and `bob` (0–16), row-major nine-component
+`basis`, three-component `origin` (each entry within ±256), and
+`scale` (0–16). The seeded offsets and periodic motion are transformed by
+the basis and origin. Consecutive samples of the same template and seed
+interpolate over one client tick. The descriptor is constant size regardless
+of instance count; the authored render limit bounds the emitted geometry.
 The host sends changed state,
 replays to newly tracking players, and refreshes every 20 ticks. The
 companion matches the live entity ID and UUID before returning state to a

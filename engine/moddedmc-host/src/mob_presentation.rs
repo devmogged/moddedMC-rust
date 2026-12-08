@@ -26,6 +26,22 @@ struct PartSample {
 
 type Parts = BTreeMap<String, PartSample>;
 
+#[derive(PartialEq, serde::Serialize)]
+struct ScatterSample {
+    part: String,
+    first: u32,
+    last: u32,
+    previous_last: u32,
+    seed: u32,
+    ticks: u32,
+    progress: f32,
+    spread: f32,
+    bob: f32,
+    basis: [f32; 9],
+    origin: [f32; 3],
+    scale: [f32; 3],
+}
+
 #[derive(Default)]
 struct Presentation {
     entity: i32,
@@ -36,6 +52,7 @@ struct Presentation {
     variant: String,
     overlay: String,
     parts: Parts,
+    scatter: Option<ScatterSample>,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
 }
@@ -47,6 +64,7 @@ pub static TABLE: abi::MobPresentationV1 = abi::MobPresentationV1 {
     size: size_of::<abi::MobPresentationV1>(),
     set,
     set_parts,
+    set_scatter,
 };
 
 fn valid_name(name: &str) -> bool {
@@ -64,6 +82,7 @@ impl Presentation {
         if self.entity != id || self.kind != kind {
             self.overlay.clear();
             self.parts.clear();
+            self.scatter = None;
         }
         self.entity = id;
         kind.clone_into(&mut self.kind);
@@ -97,6 +116,9 @@ impl Presentation {
         });
         if !self.parts.is_empty() {
             value["parts"] = serde_json::to_value(&self.parts).ok()?;
+        }
+        if let Some(scatter) = &self.scatter {
+            value["scatter"] = serde_json::to_value(scatter).ok()?;
         }
         let bytes = serde_json::to_vec(&value).ok()?;
         (bytes.len() <= MAX_PACKET).then_some(bytes)
@@ -180,6 +202,80 @@ unsafe extern "C" fn set_parts(
         }
         if state.parts != parts {
             state.parts = parts;
+            state.viewers.clear();
+        }
+    })
+}
+
+fn decode_scatter(sample: &abi::MobPartScatter) -> Option<ScatterSample> {
+    if sample.part.len == 0
+        || sample.part.len > 64
+        || sample.part.ptr.is_null()
+        || sample.first == 0
+        || sample.last < sample.first
+        || !(0.0..=1.0).contains(&sample.progress)
+        || !(0.0..=16.0).contains(&sample.spread)
+        || !(0.0..=16.0).contains(&sample.bob)
+        || sample
+            .basis
+            .iter()
+            .chain(&sample.origin)
+            .any(|v| !v.is_finite() || v.abs() > 256.0)
+        || sample.scale.iter().any(|v| !(0.0..=16.0).contains(v))
+    {
+        return None;
+    }
+    // SAFETY: the caller lends the bounded part name for this call.
+    let part = unsafe { sample.part.str() };
+    if part.is_empty() || !valid_name(part) {
+        return None;
+    }
+    Some(ScatterSample {
+        part: part.to_owned(),
+        first: sample.first,
+        last: sample.last,
+        previous_last: sample.previous_last,
+        seed: sample.seed,
+        ticks: sample.ticks,
+        progress: sample.progress,
+        spread: sample.spread,
+        bob: sample.bob,
+        basis: sample.basis,
+        origin: sample.origin,
+        scale: sample.scale,
+    })
+}
+
+unsafe extern "C" fn set_scatter(
+    raw: WorldRef,
+    mob: EntityRef,
+    sample: *const abi::MobPartScatter,
+) -> bool {
+    // SAFETY: the caller lends live handles and an optional readable sample.
+    let (Some(world), Some(mob), sample) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(mob),
+            sample.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let scatter = match sample {
+        Some(sample) => {
+            let Some(scatter) = decode_scatter(sample) else {
+                return false;
+            };
+            Some(scatter)
+        }
+        None => None,
+    };
+    with_presentation(world, mob, |state, id, kind| {
+        if state.entity != id || state.kind != kind {
+            state.update(id, kind, "", "");
+        }
+        if state.scatter != scatter {
+            state.scatter = scatter;
             state.viewers.clear();
         }
     })
@@ -364,6 +460,43 @@ pub fn tick(server: &Server, time: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn scatter_range_is_compact_validated_and_reset_on_identity_change() {
+        let mut sample = abi::MobPartScatter {
+            part: Str::new(b"head"),
+            first: 56,
+            last: 100,
+            previous_last: 55,
+            seed: 123,
+            ticks: 10,
+            progress: 0.5,
+            spread: 1.6,
+            bob: 0.32,
+            basis: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            origin: [0.0; 3],
+            scale: [1.0; 3],
+        };
+        let mut entry = Presentation::default();
+        entry.update(42, "example:animal", "idle", "");
+        entry.scatter = decode_scatter(&sample);
+        let uuid = Uuid::new_v4();
+        let ordinary = entry.payload(uuid, 0).unwrap();
+        sample.last = u32::MAX;
+        entry.scatter = decode_scatter(&sample);
+        let extreme = entry.payload(uuid, 0).unwrap();
+        assert!(extreme.len() <= ordinary.len() + 10);
+        let packet: serde_json::Value = serde_json::from_slice(&extreme).unwrap();
+        assert_eq!(packet["scatter"]["last"], u32::MAX);
+        sample.first = 0;
+        assert!(decode_scatter(&sample).is_none());
+        sample.first = 56;
+        sample.bob = f32::NAN;
+        assert!(decode_scatter(&sample).is_none());
+        entry.update(43, "example:animal", "idle", "");
+        assert!(entry.scatter.is_none());
+    }
 
     #[test]
     #[allow(clippy::unwrap_used)]

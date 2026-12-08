@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
-import net.minecraft.client.model.Model;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
@@ -39,6 +40,7 @@ import org.joml.Vector3f;
 public final class MobModels {
     private static final String PREFIX = "moddedmc/mob_models/";
     private static final int MAX_PARTS = 256;
+    private static final int MAX_SCATTER_INSTANCES = 512;
     private static volatile Map<Identifier, Definition> definitions = Map.of();
 
     public interface Holder {
@@ -56,13 +58,27 @@ public final class MobModels {
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
-                        String material, Frame baseFrame, List<Attachment> attachments) {
+                        String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter, List<Attachment> attachments) {
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                     String material, Frame baseFrame, float gameTime) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
+                    kind, variant, parts, material, baseFrame, gameTime, null, List.of());
+        }
+        public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
+                     float walk, float speed, float headYaw, float headPitch, boolean baby,
+                     Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
+                     String material, Frame baseFrame, float gameTime, MobPresentation.ScatterFrame scatter) {
+            this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
+                    kind, variant, parts, material, baseFrame, gameTime, scatter, List.of());
+        }
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                      float walk, float speed, float headYaw, float headPitch, boolean baby,
                      Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
                      String material) {
             this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
-                    kind, variant, parts, material, null, List.of());
+                    kind, variant, parts, material, null, 0);
         }
 
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
@@ -74,7 +90,7 @@ public final class MobModels {
 
         public Frame forMaterial(String material) {
             return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
-                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, List.of());
+                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, gameTime, scatter, List.of());
         }
     }
     /** A baked model in block coordinates, relative to a posed native bone. */
@@ -82,14 +98,16 @@ public final class MobModels {
     private enum Operation { ROTATE, MOVE, SCALE }
     private record Transform(String part, Operation operation, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
-    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces) {}
+    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces,
+                        Vector3f faceNormal) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
-                             Set<String> baseParts, Map<String, Material> materials,
-                             Map<String, List<Attachment>> overlayAttachments) {}
+                             Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter, Map<String, List<Attachment>> overlayAttachments) {}
+    public record ScatterModel(String part, String prefix, long first, int limit, float[] frequency, float[] phase) {}
     public enum MaterialMode { TRANSLUCENT, EMISSIVE, CUTOUT }
-    public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart) {
+    public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
+                           MobVertexWave vertexWave) {
         public net.minecraft.client.renderer.rendertype.RenderType renderType() {
             return switch (mode) {
                 case TRANSLUCENT -> RenderTypes.entityTranslucent(texture);
@@ -143,8 +161,13 @@ public final class MobModels {
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()),
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
-                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null,
-                definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()));
+                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null, gameTime(delta),
+                presentation.sampledScatter(delta), definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()));
+    }
+
+    private static float gameTime(float delta) {
+        var level = Minecraft.getInstance().level;
+        return level == null ? 0 : (Math.floorMod(level.getGameTime(), 24000L) + delta) / 24000f;
     }
 
     public static void submitAttachments(Frame frame, PoseStack pose, SubmitNodeCollector collector,
@@ -186,7 +209,8 @@ public final class MobModels {
         if (definition == null) return null;
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()), presentation.pose(), presentation.age() + delta,
-                0, 0, 0, 0, false, presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "");
+                0, 0, 0, 0, false, presentation.kind(), presentation.variant(), presentation.sampledParts(delta),
+                "", null, gameTime(delta), presentation.sampledScatter(delta));
     }
 
     private static float finite(float value) {
@@ -249,9 +273,17 @@ public final class MobModels {
             var parent = part.has("parent") ? name(part.get("parent").getAsString()) : null;
             var boxes = part.getAsJsonArray("cubes");
             var faces = part.has("faces") ? part.getAsJsonArray("faces") : new JsonArray();
+            Vector3f faceNormal = null;
+            if (part.has("face_normal")) {
+                var normal = vector(part.getAsJsonArray("face_normal"), 3);
+                faceNormal = new Vector3f(normal[0], normal[1], normal[2]);
+                if (faceNormal.lengthSquared() < 1e-10f || faces.isEmpty())
+                    throw new IllegalArgumentException("invalid face normal");
+                faceNormal.normalize();
+            }
             cubes += boxes.size() + faces.size();
             if (cubes > 2048 || parts.put(id, new Part(parent, vector(part.getAsJsonArray("pivot"), 3),
-                    vector(part.getAsJsonArray("rotation"), 3), boxes, faces)) != null)
+                    vector(part.getAsJsonArray("rotation"), 3), boxes, faces, faceNormal)) != null)
                 throw new IllegalArgumentException("duplicate part or cube limit");
         }
         var children = new HashMap<String, List<String>>();
@@ -285,7 +317,7 @@ public final class MobModels {
                 }
                 var geometry = new ArrayList<ModelPart.Cube>();
                 for (var box : builder.getCubes()) geometry.add(box.bake((int) dimensions[0], (int) dimensions[1]));
-                for (var face : part.faces()) geometry.add(bakeFace(face.getAsJsonArray()));
+                for (var face : part.faces()) geometry.add(bakeFace(face.getAsJsonArray(), part.faceNormal()));
                 var bakedChildren = new LinkedHashMap<String, ModelPart>();
                 for (String child : descendants) bakedChildren.put(child, models.get(child));
                 var p = part.pivot();
@@ -378,8 +410,46 @@ public final class MobModels {
                 String uvScalePart = layer.has("uv_scale_part") ? name(layer.get("uv_scale_part").getAsString()) : "";
                 if (!uvScalePart.isEmpty() && !models.containsKey(uvScalePart))
                     throw new IllegalArgumentException("unknown material UV scale part");
-                materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart));
+                MobVertexWave wave = null;
+                if (layer.has("vertex_wave")) {
+                    if (mode != MaterialMode.TRANSLUCENT) throw new IllegalArgumentException("wave material mode");
+                    var spec = layer.getAsJsonObject("vertex_wave");
+                    var amplitude = vector(spec.getAsJsonArray("amplitude"), 3);
+                    var phase = vector(spec.getAsJsonArray("phase"), 3);
+                    float speed = finite(spec.get("speed").getAsFloat());
+                    for (float value : amplitude)
+                        if (Math.abs(value) > 1) throw new IllegalArgumentException("wave amplitude");
+                    for (float value : phase)
+                        if (Math.abs(value) > 16) throw new IllegalArgumentException("wave phase");
+                    if (Math.abs(speed) > 6000) throw new IllegalArgumentException("wave speed");
+                    wave = new MobVertexWave(amplitude, phase, speed, spec.get("absolute_y").getAsBoolean());
+                }
+                materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart, wave));
             }
+        }
+        ScatterModel scatter = null;
+        if (json.has("scatter")) {
+            var spec = json.getAsJsonObject("scatter");
+            String part = name(spec.get("part").getAsString());
+            String prefix = name(spec.get("prefix").getAsString());
+            long first = spec.get("first").getAsBigDecimal().longValueExact();
+            int limit = spec.get("limit").getAsBigDecimal().intValueExact();
+            if (!roots.containsKey(part) || children.containsKey(part) || models.get(part).isEmpty()
+                    || prefix.length() > 53 || first < 1 || first > 0xffffffffL
+                    || limit < 1 || limit > MAX_SCATTER_INSTANCES || first + limit - 1 > 0xffffffffL)
+                throw new IllegalArgumentException("scatter model");
+            var template = parts.get(part);
+            if ((template.cubes().size() + template.faces().size()) * limit > 2048)
+                throw new IllegalArgumentException("scatter geometry budget");
+            for (long index = first; index < first + limit; index++)
+                if (models.containsKey(prefix + index)) throw new IllegalArgumentException("scatter part collision");
+            var frequency = vector(spec.getAsJsonArray("frequency"), 3);
+            var phase = vector(spec.getAsJsonArray("phase"), 3);
+            for (float value : frequency)
+                if (Math.abs(value) > 16) throw new IllegalArgumentException("scatter frequency");
+            for (float value : phase)
+                if (Math.abs(value) > 16) throw new IllegalArgumentException("scatter phase");
+            scatter = new ScatterModel(part, prefix, first, limit, frequency, phase);
         }
         var parents = new HashMap<String, String>();
         parts.forEach((id, part) -> { if (part.parent() != null) parents.put(id, part.parent()); });
@@ -413,11 +483,11 @@ public final class MobModels {
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
                 textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
-                java.util.Collections.unmodifiableMap(materials), Map.copyOf(overlayAttachments));
+                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments));
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
-    private static ModelPart.Cube bakeFace(JsonArray face) {
+    private static ModelPart.Cube bakeFace(JsonArray face, Vector3f faceNormal) {
         if (face.size() != 3 && face.size() != 4) throw new IllegalArgumentException("face vertex count");
         var vertices = new ModelPart.Vertex[4];
         var min = new Vector3f(Float.POSITIVE_INFINITY);
@@ -436,7 +506,8 @@ public final class MobModels {
         var normal = new Vector3f(b.x() - a.x(), b.y() - a.y(), b.z() - a.z())
                 .cross(c.x() - a.x(), c.y() - a.y(), c.z() - a.z());
         if (normal.lengthSquared() < 1e-10f) throw new IllegalArgumentException("degenerate face");
-        normal.normalize();
+        if (faceNormal == null) normal.normalize();
+        else normal.set(faceNormal);
         var cube = new ModelPart.Cube(0, 0, min.x, min.y, min.z,
                 max.x - min.x, max.y - min.y, max.z - min.z, 0, 0, 0,
                 false, 1, 1, Set.of(Direction.NORTH));
@@ -459,6 +530,11 @@ public final class MobModels {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
+        private MobVertexWave vertexWave;
+        private float waveTime;
+        private ScatterModel scatterModel;
+        private MobPresentation.ScatterFrame scatterFrame;
+        private int renderedScatterCount;
         private final Map<String, String> parents;
 
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
@@ -498,8 +574,16 @@ public final class MobModels {
 
         @Override public void setupAnim(Frame frame) {
             resetPose();
-            var draw = frame.material().isEmpty() ? frame.definition().baseParts()
-                    : frame.definition().materials().get(frame.material()).parts();
+            var material = frame.definition().materials().get(frame.material());
+            vertexWave = material == null ? null : material.vertexWave();
+            waveTime = frame.gameTime();
+            var draw = material == null ? frame.definition().baseParts() : material.parts();
+            renderedScatterCount = 0;
+            scatterModel = frame.definition().scatter();
+            scatterFrame = frame.scatter();
+            if (scatterModel == null || scatterFrame == null || !draw.contains(scatterModel.part())
+                    || !scatterModel.part().equals(scatterFrame.current().part())
+                    || scatterModel.first() != scatterFrame.current().first()) scatterFrame = null;
             parts.forEach((name, part) -> {
                 part.visible = true;
                 part.skipDraw = !draw.contains(name);
@@ -523,6 +607,67 @@ public final class MobModels {
                 part.yScale *= sample.scale().y();
                 part.zScale *= sample.scale().z();
             });
+        }
+
+        public VertexConsumer waveVertices(VertexConsumer vertices) {
+            return vertexWave == null ? vertices : vertexWave.wrap(vertices, waveTime);
+        }
+
+        public boolean hasVertexWave() {
+            return vertexWave != null;
+        }
+
+        /** The same root leaf geometry is reused for every scatter instance, including material passes. */
+        public void renderParts(ModelPart root, PoseStack pose, VertexConsumer vertices,
+                                int light, int overlay, int color) {
+            renderedScatterCount = 0;
+            vertices = waveVertices(vertices);
+            root.render(pose, vertices, light, overlay, color);
+            if (scatterFrame == null) return;
+            var scatter = scatterFrame.current();
+            var template = parts.get(scatterModel.part());
+            if (!template.visible || template.skipDraw) return;
+            var original = template.storePose();
+            boolean visible = template.visible, skipDraw = template.skipDraw;
+            var initial = template.getInitialPose();
+            var sample = new float[6];
+            var scratch = new float[6];
+            int count = (int) Math.min(scatter.last() - scatter.first() + 1, scatterModel.limit());
+            try {
+                template.visible = true;
+                template.skipDraw = false;
+                for (int i = 0; i < count; i++) {
+                    long index = scatter.first() + i;
+                    scatterFrame.sample(index, scatterModel.frequency(), scatterModel.phase(), sample, scratch);
+                    template.loadPose(initial);
+                    template.x += sample[0];
+                    template.y += sample[1];
+                    template.z += sample[2];
+                    template.xScale *= sample[3];
+                    template.yScale *= sample[4];
+                    template.zScale *= sample[5];
+                    template.render(pose, vertices, light, overlay, color);
+                    renderedScatterCount++;
+                }
+            } finally {
+                template.loadPose(original);
+                template.visible = visible;
+                template.skipDraw = skipDraw;
+            }
+        }
+
+        /** Observed only after the actual render pass; never allocates names on the render path. */
+        public List<String> renderedScatterParts() {
+            if (renderedScatterCount == 0 || scatterFrame == null) return List.of();
+            var result = new ArrayList<String>(renderedScatterCount);
+            for (int i = 0; i < renderedScatterCount; i++)
+                result.add(scatterModel.prefix() + (scatterFrame.current().first() + i));
+            return result;
+        }
+
+        public long declaredScatterCount() {
+            if (scatterFrame == null) return 0;
+            return scatterFrame.current().last() - scatterFrame.current().first() + 1;
         }
 
         private void applyAnimation(Frame frame) {
