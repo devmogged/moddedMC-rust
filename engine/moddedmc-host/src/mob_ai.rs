@@ -1497,6 +1497,7 @@ const PLAYER_KIND: &str = "minecraft:player";
 static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
 static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
 static PLAYER_HURT: OnceLock<Mutex<Vec<abi::HurtCallback>>> = OnceLock::new();
+static PLAYER_DEATH: Mutex<Vec<abi::MobDeathFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn on_damage_accepted(
     reg: Reg,
@@ -1598,9 +1599,18 @@ pub unsafe extern "C" fn on_use_mob(reg: Reg, kind: Str, callback: abi::UseMobFn
 }
 
 pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn) -> i32 {
-    // SAFETY: registration is live for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else {
-        return code::INVALID_DEFINITION;
+    // SAFETY: registration and kind are borrowed for this call.
+    let ai = unsafe {
+        if kind.str() == PLAYER_KIND {
+            native::staging(reg)
+                .mob_ai
+                .entry(PLAYER_KIND.into())
+                .or_default()
+        } else if let Some(ai) = staged(reg, kind) {
+            ai
+        } else {
+            return code::INVALID_DEFINITION;
+        }
     };
     if ai.death.replace(callback).is_some() {
         return code::DUPLICATE_ID;
@@ -2254,14 +2264,20 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
         event: &'a mut EntityDeathEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if types()
-                .values()
-                .all(|ai| ai.death.is_none() && ai.kill.is_none())
+            if crate::lock(&PLAYER_DEATH).is_empty()
+                && types()
+                    .values()
+                    .all(|ai| ai.death.is_none() && ai.kill.is_none())
             {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
+            };
+            let player_handlers = if entity.get_player().is_some() {
+                crate::lock(&PLAYER_DEATH).clone()
+            } else {
+                Vec::new()
             };
             let killer = event
                 .causing_entity_id
@@ -2277,7 +2293,7 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                     .and_then(|kind| bindings.get(kind).and_then(|ai| ai.kill));
                 (death, kill)
             };
-            if death.is_none() && kill.is_none() {
+            if player_handlers.is_empty() && death.is_none() && kill.is_none() {
                 return;
             }
             let base: &dyn EntityBase = entity.as_ref();
@@ -2290,11 +2306,10 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                         causing: event.causing_entity_id.unwrap_or(-1),
                     }
                 })));
-            if let Some(death) = death {
-                // SAFETY: the world and mob outlive this synchronous callback.
-                // The dying entity is still indexed during the event.
+            for callback in player_handlers.into_iter().chain(death) {
+                // SAFETY: the synchronous event runs with the dying entity still indexed.
                 unsafe {
-                    death(
+                    callback(
                         ptr::from_ref(world.as_ref()).cast(),
                         ptr::from_ref(&base).cast(),
                     );
@@ -2328,6 +2343,9 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         }
         if let Some(callback) = player.hurt {
             crate::lock(PLAYER_HURT.get_or_init(Mutex::default)).push(callback);
+        }
+        if let Some(callback) = player.death {
+            crate::lock(&PLAYER_DEATH).push(callback);
         }
     }
     let mut types = types();

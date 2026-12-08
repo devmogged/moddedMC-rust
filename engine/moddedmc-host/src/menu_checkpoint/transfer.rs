@@ -19,6 +19,7 @@ use super::{digest, put_bytes};
 
 pub mod block;
 pub mod entity;
+pub mod entity_tree;
 pub mod passenger;
 mod recovery;
 
@@ -61,6 +62,7 @@ pub enum Target {
     PlayerFood(Uuid),
     PlayerConsumption(Uuid),
     PlayerMeal(Uuid),
+    PlayerArrivalVitals(Uuid),
     Block {
         dimension: String,
         pos: [i32; 3],
@@ -72,6 +74,10 @@ pub enum Target {
     },
     Entity(Uuid),
     PassengerDismount(passenger::DismountTarget),
+    EntityTree {
+        dimension: String,
+        id: Uuid,
+    },
     /// A new entity whose publication is deferred until source retirement.
     Publication(Uuid),
     Archive(String),
@@ -99,14 +105,18 @@ impl Target {
                     pos: y,
                 },
             ) => a == b && x == y,
-            (Self::Entity(a) | Self::Publication(a), Self::Entity(b) | Self::Publication(b)) => {
-                a == b
-            }
             (
+                Self::Entity(a) | Self::Publication(a) | Self::EntityTree { id: a, .. },
+                Self::Entity(b) | Self::Publication(b),
+            )
+            | (Self::Entity(a) | Self::Publication(a), Self::EntityTree { id: b, .. })
+            | (
                 Self::Player(a)
                 | Self::PlayerExperience(a)
                 | Self::PlayerInventoryExperience(a)
                 | Self::PlayerArrival(a)
+                | Self::PlayerArrivalVitals(a)
+                | Self::PlayerVitals(a)
                 | Self::PlayerFood(a)
                 | Self::PlayerConsumption(a)
                 | Self::PlayerMeal(a)
@@ -115,6 +125,8 @@ impl Target {
                 | Self::PlayerExperience(b)
                 | Self::PlayerInventoryExperience(b)
                 | Self::PlayerArrival(b)
+                | Self::PlayerArrivalVitals(b)
+                | Self::PlayerVitals(b)
                 | Self::PlayerFood(b)
                 | Self::PlayerConsumption(b)
                 | Self::PlayerMeal(b)
@@ -152,6 +164,7 @@ impl Target {
             | Self::PlayerFood(id)
             | Self::PlayerConsumption(id)
             | Self::PlayerMeal(id)
+            | Self::PlayerArrivalVitals(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
                 tag.put_string(
@@ -166,6 +179,7 @@ impl Target {
                         Self::PlayerFood(_) => "player_food",
                         Self::PlayerConsumption(_) => "player_consumption",
                         Self::PlayerMeal(_) => "player_meal",
+                        Self::PlayerArrivalVitals(_) => "player_arrival_vitals",
                         Self::Publication(_) => "publication",
                         _ => "entity",
                     }
@@ -192,6 +206,14 @@ impl Target {
                 }
             }
             Self::PassengerDismount(dismount) => return dismount.encode(),
+            Self::EntityTree { dimension, id } => {
+                if !valid_dimension(dimension) {
+                    return None;
+                }
+                tag.put_string("kind", "entity_tree".to_owned());
+                tag.put_string("dimension", dimension.clone());
+                tag.put_uuid("id", *id);
+            }
             Self::Archive(key) => {
                 if !crate::saved_data::valid_checkpoint_participant(key) {
                     return None;
@@ -222,7 +244,14 @@ impl Target {
                 Self::PlayerConsumption(tag.get_uuid("id")?)
             }
             "player_meal" if tag.child_tags.len() == 2 => Self::PlayerMeal(tag.get_uuid("id")?),
+            "player_arrival_vitals" if tag.child_tags.len() == 2 => {
+                Self::PlayerArrivalVitals(tag.get_uuid("id")?)
+            }
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
+            "entity_tree" if tag.child_tags.len() == 3 => Self::EntityTree {
+                dimension: tag.get_string("dimension")?.to_owned(),
+                id: tag.get_uuid("id")?,
+            },
             "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {
                 dimension: tag.get_string("dimension")?.to_owned(),

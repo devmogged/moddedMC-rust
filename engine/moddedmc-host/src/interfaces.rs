@@ -63,12 +63,12 @@ static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     release: release_ticket,
     count: ticket_count,
 };
-static DIMENSION_TRAVEL: abi::DimensionTravelV5 = abi::DimensionTravelV5 {
+const DIMENSION_TRAVEL_V5: abi::DimensionTravelV5 = abi::DimensionTravelV5 {
     v4: abi::DimensionTravelV4 {
         v3: abi::DimensionTravelV3 {
             v2: abi::DimensionTravelV2 {
                 v1: abi::DimensionTravelV1 {
-                    size: size_of::<abi::DimensionTravelV5>(),
+                    size: size_of::<abi::DimensionTravelV10>(),
                     teleport: dimension_teleport,
                 },
                 guarded_local: guarded_local_travel,
@@ -78,6 +78,22 @@ static DIMENSION_TRAVEL: abi::DimensionTravelV5 = abi::DimensionTravelV5 {
         guarded_dimension: guarded_dimension_teleport,
     },
     journaled_dimension: journaled_dimension_teleport,
+};
+static DIMENSION_TRAVEL: abi::DimensionTravelV10 = abi::DimensionTravelV10 {
+    v9: abi::DimensionTravelV9 {
+        v8: abi::DimensionTravelV8 {
+            v7: abi::DimensionTravelV7 {
+                v6: abi::DimensionTravelV6 {
+                    v5: DIMENSION_TRAVEL_V5,
+                    journaled_entity_tree,
+                },
+                journaled_dimension_slots: journaled_dimension_teleport_slots,
+            },
+            journaled_dimension_vitals: journaled_dimension_teleport_vitals,
+        },
+        journaled_dimension_archives: journaled_dimension_teleport_archives,
+    },
+    journaled_dimension_followers: journaled_dimension_teleport_followers,
 };
 static PORTAL_TRAVEL: abi::PortalTravelV1 = abi::PortalTravelV1 {
     size: size_of::<abi::PortalTravelV1>(),
@@ -957,6 +973,252 @@ unsafe extern "C" fn journaled_dimension_teleport(
     ) -> bool,
     completed: ChunkCompletion,
 ) -> bool {
+    // SAFETY: forward the borrowed request with an empty slot batch.
+    unsafe {
+        journaled_dimension_teleport_slots(
+            raw,
+            dimension,
+            abi::Vec3([x, y, z]),
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            edit,
+            participants,
+            ptr::null(),
+            0,
+            ctx,
+            validate,
+            completed,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_dimension_teleport_slots(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    position: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    participants: *const abi::TravelArrivalParticipants,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: forward the borrowed descriptors and request no extra debit.
+    unsafe {
+        journaled_dimension_teleport_vitals(
+            raw,
+            dimension,
+            position,
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            edit,
+            participants,
+            slots,
+            slot_count,
+            abi::TravelVitalCosts::default(),
+            ctx,
+            validate,
+            completed,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_dimension_teleport_vitals(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    position: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    participants: *const abi::TravelArrivalParticipants,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    vitals: abi::TravelVitalCosts,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    let update = abi::TravelArrivalUpdate {
+        hand: edit,
+        participants,
+        slots,
+        slot_count,
+        vitals,
+        extra_archive: ptr::null(),
+    };
+    // SAFETY: the compatibility wrapper borrows the original descriptors.
+    unsafe {
+        journaled_dimension_teleport_archives(
+            raw,
+            dimension,
+            position,
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            &raw const update,
+            ctx,
+            validate,
+            completed,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_dimension_teleport_archives(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    position: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    update: *const abi::TravelArrivalUpdate,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the compatibility wrapper borrows the original descriptors.
+    unsafe {
+        journaled_dimension_teleport_with(
+            raw,
+            dimension,
+            position,
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            update,
+            Vec::new(),
+            ctx,
+            validate,
+            completed,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_dimension_teleport_followers(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    position: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    update: *const abi::TravelArrivalUpdate,
+    followers: *const abi::TravelFollower,
+    follower_count: usize,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    let followers = match follower_count {
+        0 => Vec::new(),
+        1..=abi::MAX_TRAVEL_FOLLOWERS if !followers.is_null() => {
+            // SAFETY: the caller borrows this bounded descriptor array during submission.
+            unsafe { std::slice::from_raw_parts(followers, follower_count) }
+                .iter()
+                .map(|follower| (follower.entity, uuid::Uuid::from_bytes(follower.uuid)))
+                .collect()
+        }
+        _ => return false,
+    };
+    // SAFETY: pass the original borrowed request with the owned follower identities.
+    unsafe {
+        journaled_dimension_teleport_with(
+            raw,
+            dimension,
+            position,
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            update,
+            followers,
+            ctx,
+            validate,
+            completed,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn journaled_dimension_teleport_with(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    position: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    update: *const abi::TravelArrivalUpdate,
+    followers: Vec<(i32, uuid::Uuid)>,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: submission borrows the descriptor and any nested descriptors.
+    let Some(update) = (unsafe { update.as_ref() }) else {
+        return false;
+    };
+    let abi::TravelArrivalUpdate {
+        hand,
+        participants,
+        slots,
+        slot_count,
+        vitals,
+        extra_archive,
+    } = *update;
+    if !vitals.health.is_finite() || vitals.health < 0.0 || vitals.food > 20 {
+        return false;
+    }
+    let slots = match slot_count {
+        0 => Vec::new(),
+        1..=41 if !slots.is_null() => {
+            // SAFETY: the caller borrows this bounded descriptor array during submission.
+            let slots = unsafe { std::slice::from_raw_parts(slots, slot_count) };
+            let Some(slots) = crate::player_transactions::read_arrival_slots(slots) else {
+                return false;
+            };
+            slots
+        }
+        _ => return false,
+    };
     // SAFETY: the submission borrows the descriptor and its optional participants.
     let Some(participants) = (unsafe { participants.as_ref() }) else {
         return false;
@@ -972,31 +1234,43 @@ unsafe extern "C" fn journaled_dimension_teleport(
         }
         None => None,
     };
-    // SAFETY: the archive descriptor is borrowed through submission.
-    let archive = match unsafe { participants.archive.as_ref() } {
-        Some(archive) => {
+    let mut archives = Vec::new();
+    for archive in [participants.archive, extra_archive] {
+        // SAFETY: optional descriptors are borrowed during submission.
+        if let Some(archive) = unsafe { archive.as_ref() } {
             let Some(edit) = crate::block_output::archive_edit(archive) else {
                 return false;
             };
-            Some(edit)
+            if archives
+                .iter()
+                .any(|prior: &crate::menu_checkpoint::transfer::Edit| prior.target == edit.target)
+            {
+                return false;
+            }
+            archives.push(edit);
         }
-        None => None,
-    };
+    }
     // SAFETY: pass the ABI request through with its original borrow scope.
     unsafe {
         guarded_dimension_teleport_impl(
             raw,
             dimension,
-            abi::Vec3([x, y, z]),
+            position,
             yaw,
             pitch,
             expected_points,
             cost,
-            edit,
+            hand,
             ctx,
             validate,
             completed,
-            DimensionSettlement::Journaled(Box::new(ArrivalEdits { cell, archive })),
+            DimensionSettlement::Journaled(Box::new(ArrivalEdits {
+                cell,
+                archives,
+                slots,
+                vitals,
+                followers,
+            })),
         )
     }
 }
@@ -1008,7 +1282,10 @@ enum DimensionSettlement {
 
 struct ArrivalEdits {
     cell: Option<crate::menu_checkpoint::transfer::block::ContentEntitySettlement>,
-    archive: Option<crate::menu_checkpoint::transfer::Edit>,
+    archives: Vec<crate::menu_checkpoint::transfer::Edit>,
+    slots: Vec<crate::player_transactions::Edit>,
+    vitals: abi::TravelVitalCosts,
+    followers: Vec<(i32, uuid::Uuid)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1046,6 +1323,10 @@ unsafe fn guarded_dimension_teleport_impl(
         pitch,
         expected_points,
         cost,
+        vitals: match &settlement {
+            DimensionSettlement::Live => abi::TravelVitalCosts::default(),
+            DimensionSettlement::Journaled(edits) => edits.vitals,
+        },
     };
     if !arrival.valid() {
         return false;
@@ -1120,8 +1401,17 @@ unsafe fn guarded_dimension_teleport_impl(
         pending.generated = moved;
     };
     if let DimensionSettlement::Journaled(edits) = settlement {
-        let ArrivalEdits { cell, archive } = *edits;
+        let ArrivalEdits {
+            cell,
+            archives,
+            slots,
+            vitals: _,
+            followers,
+        } = *edits;
         if same_world {
+            if !followers.is_empty() {
+                return false;
+            }
             drop(gate);
             let moved = live.teleport_local_with(
                 request.position,
@@ -1129,7 +1419,17 @@ unsafe fn guarded_dimension_teleport_impl(
                 pitch,
                 |world| Arc::ptr_eq(&source, &live.world()) && validate(&live, world, world),
                 |world, publish| {
-                    arrival.settle(&live, world, world, change, cell.as_ref(), archive, publish)
+                    arrival.settle(
+                        &live,
+                        world,
+                        world,
+                        change,
+                        cell.as_ref(),
+                        archives,
+                        slots,
+                        &[],
+                        publish,
+                    )
                 },
             );
             complete(moved);
@@ -1140,7 +1440,17 @@ unsafe fn guarded_dimension_teleport_impl(
             request,
             validate,
             move |player, from, to, publish| {
-                arrival.settle(player, from, to, change, cell.as_ref(), archive, publish)
+                arrival.settle(
+                    player,
+                    from,
+                    to,
+                    change,
+                    cell.as_ref(),
+                    archives,
+                    slots,
+                    &followers,
+                    publish,
+                )
             },
             complete,
         );
@@ -1159,11 +1469,88 @@ unsafe fn guarded_dimension_teleport_impl(
 unsafe extern "C" fn dimension_teleport(
     raw: abi::EntityRef,
     dimension: Str,
-    position: abi::Vec3,
+    abi::Vec3([x, y, z]): abi::Vec3,
     yaw: f32,
     pitch: f32,
     ctx: *mut c_void,
     completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: pass the original borrowed request to the shared admission path.
+    unsafe {
+        submit_entity_teleport(
+            raw,
+            dimension,
+            [x, y, z],
+            (yaw, pitch),
+            ctx,
+            completed,
+            None,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_entity_tree(
+    raw: abi::EntityRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    cell: *const abi::ContentEntityEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::EntityRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    use crate::menu_checkpoint::transfer::{block::decode_participant, entity_tree};
+    // SAFETY: callers borrow the optional cell descriptor during submission.
+    let cell = if let Some(cell) = unsafe { cell.as_ref() } {
+        let Some(cell) = decode_participant(cell) else {
+            return false;
+        };
+        Some(cell)
+    } else {
+        None
+    };
+    let address = ctx.expose_provenance();
+    let settle: pumpkin_core::world::EntityTreeSettlement = Box::new(move |root, arrival| {
+        // SAFETY: the host owns the context until completion. Root and worlds are
+        // borrowed only for validation while the engine holds the transfer fences.
+        let valid = unsafe {
+            validate(
+                ptr::with_exposed_provenance_mut(address),
+                ptr::from_ref(&root).cast(),
+                ptr::from_ref(arrival.source.world).cast(),
+                ptr::from_ref(arrival.destination.world).cast(),
+            )
+        };
+        valid && entity_tree::settle(&arrival, cell.as_ref())
+    });
+    // SAFETY: pass the original borrowed request and the settlement owned on acceptance.
+    unsafe {
+        submit_entity_teleport(
+            raw,
+            dimension,
+            [x, y, z],
+            (yaw, pitch),
+            ctx,
+            completed,
+            Some(settle),
+        )
+    }
+}
+
+unsafe fn submit_entity_teleport(
+    raw: abi::EntityRef,
+    dimension: Str,
+    [x, y, z]: [f64; 3],
+    (yaw, pitch): (f32, f32),
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+    settle: Option<pumpkin_core::world::EntityTreeSettlement>,
 ) -> bool {
     // SAFETY: the entity and dimension ID are borrowed during submission.
     let (Some(entity), dimension) = (unsafe { crate::content::entity(raw) }, unsafe {
@@ -1174,10 +1561,11 @@ unsafe extern "C" fn dimension_teleport(
     submit_dimension_teleport(
         entity,
         dimension,
-        position,
+        abi::Vec3([x, y, z]),
         (yaw, pitch),
         (ctx, completed),
         None,
+        settle,
     )
 }
 
@@ -1213,6 +1601,7 @@ unsafe extern "C" fn portal_enter(
         (base.yaw.load(), base.pitch.load()),
         (ctx, completed),
         Some(world),
+        None,
     )
 }
 
@@ -1279,6 +1668,7 @@ fn submit_dimension_teleport(
     (yaw, pitch): (f32, f32),
     (ctx, completed): (*mut c_void, ChunkCompletion),
     portal_world: Option<&World>,
+    settle: Option<pumpkin_core::world::EntityTreeSettlement>,
 ) -> bool {
     if ![x, y, z]
         .iter()
@@ -1321,17 +1711,21 @@ fn submit_dimension_teleport(
     } else {
         None
     };
+    if settle.is_some() && (entity.get_player().is_some() || Arc::ptr_eq(&source, destination)) {
+        return false;
+    }
     let mut completion = PendingCompletion {
         ctx,
         completed,
         generated: false,
     };
-    server.request_dimension_teleport(
+    server.request_dimension_teleport_with(
         source,
         base.entity_id,
         destination.clone(),
         Vector3::new(x, y, z),
         (yaw, pitch),
+        settle,
         move |transferred| {
             drop(portal);
             completion.generated = transferred;

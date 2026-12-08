@@ -571,7 +571,10 @@ impl MultiCellStorage<'_, '_> {
 
 impl Storage for MultiCellStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if matches!(target, Target::Player(_) | Target::PlayerArrival(_)) {
+        if matches!(
+            target,
+            Target::Player(_) | Target::PlayerArrival(_) | Target::PlayerArrivalVitals(_)
+        ) {
             return super::player::PlayerStorage(&self.server.player_data_storage).read(target);
         }
         let (index, pos) = self.index(target)?;
@@ -590,7 +593,10 @@ impl Storage for MultiCellStorage<'_, '_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if matches!(edit.target, Target::Player(_) | Target::PlayerArrival(_)) {
+        if matches!(
+            edit.target,
+            Target::Player(_) | Target::PlayerArrival(_) | Target::PlayerArrivalVitals(_)
+        ) {
             return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
         }
         let (index, pos) = self.index(&edit.target)?;
@@ -681,6 +687,26 @@ pub fn with_mixed_content(
         &mut dyn Storage,
     ) -> bool,
 ) -> bool {
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    with_fenced_content(world, &gate, native_positions, cells, operation)
+}
+
+pub fn with_fenced_content(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    native_positions: &[BlockPos],
+    cells: &[ContentEntitySettlement],
+    operation: impl FnOnce(
+        &Server,
+        &str,
+        &tokio::sync::MutexGuard<'_, ()>,
+        &mut [BlockCellCheckpoint<'_>],
+        Vec<Edit>,
+        &mut dyn Storage,
+    ) -> bool,
+) -> bool {
     if crate::saved_data::external_checkpoint().is_some() {
         return false;
     }
@@ -694,9 +720,6 @@ pub fn with_mixed_content(
         return false;
     }
     let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
     let cells = cells
@@ -715,7 +738,7 @@ pub fn with_mixed_content(
         .copied()
         .chain(cells.iter().map(|cell| cell.position))
         .collect::<Vec<_>>();
-    let result = world.with_block_checkpoints(&gate, &positions, |checkpoints| {
+    let result = world.with_block_checkpoints(gate, &positions, |checkpoints| {
         let (native, content) = checkpoints.split_at_mut(native_positions.len());
         for (checkpoint, cell) in content.iter().zip(&cells) {
             if checkpoint.snapshot().as_ref() != Some(&cell.expected)
@@ -730,9 +753,8 @@ pub fn with_mixed_content(
             dimension: &dimension,
             cells: &cells,
         };
-        operation(&server, &dimension, &gate, native, edits, &mut storage)
+        operation(&server, &dimension, gate, native, edits, &mut storage)
     });
-    drop(gate);
     result.is_some_and(|(applied, changes)| {
         debug_assert!(changes.is_empty());
         applied

@@ -1490,6 +1490,7 @@ pub enum MobsExtension {
     CurrentVillagerOffers,
     SpawnPoolWeight,
     RememberAttacker,
+    TravelRelationships,
 }
 
 /// A native villager's remembered point of interest.
@@ -2206,10 +2207,12 @@ unsafe extern "C" fn death(world: abi::WorldRef, mob: abi::EntityRef) {
         let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
             return;
         };
-        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(mob)) else {
-            return;
+        let kind = if mob.as_player().is_some() {
+            Some("minecraft:player")
+        } else {
+            require().ok().and_then(|mobs| mobs.kind(mob))
         };
-        if let Some(handler) = death_handler(kind) {
+        if let Some(handler) = kind.and_then(death_handler) {
             handler(world, mob);
         }
     });
@@ -2441,6 +2444,10 @@ impl Mobs {
             MobsExtension::RememberAttacker => (
                 std::mem::offset_of!(abi::MobsV1, remember_attacker),
                 "moddedmc:mobs.remember_attacker",
+            ),
+            MobsExtension::TravelRelationships => (
+                std::mem::offset_of!(abi::MobsV1, controlling_passenger),
+                "moddedmc:mobs.travel_relationships",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -3676,8 +3683,8 @@ impl Mobs {
         }
     }
 
-    /// Hear deaths for one registered mob kind. Different kinds can have
-    /// independent handlers, dispatched by the mob's persisted native identity.
+    /// Hear deaths for a registered mob kind or for `minecraft:player`.
+    /// Mob callbacks use the entity's persisted native kind.
     pub fn on_death(
         self,
         reg: &mut Registry<'_>,
@@ -3929,6 +3936,38 @@ impl Mobs {
         unsafe {
             ((&raw const (*api).update_native_pet).read())(entity.raw(), &raw const owner, sitting)
         }
+    }
+
+    /// The native leash's current live holder.
+    pub fn leash_holder(self, entity: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, leash_holder))?;
+        // SAFETY: the size-gated entry borrows the live entity.
+        let id = unsafe { ((&raw const (*api).leash_holder).read())(entity.raw()) };
+        (id != 0).then_some(id)
+    }
+
+    /// Whether a tamable mob is ordered to sit.
+    pub fn ordered_to_sit(self, entity: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, ordered_to_sit))
+        else {
+            return false;
+        };
+        // SAFETY: the size-gated entry borrows the live entity.
+        unsafe { ((&raw const (*api).ordered_to_sit).read())(entity.raw()) }
+    }
+
+    /// The native controlling rider, when one exists.
+    pub fn controlling_passenger(self, entity: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, controlling_passenger))?;
+        // SAFETY: the size-gated entry borrows the live entity.
+        let id = unsafe { ((&raw const (*api).controlling_passenger).read())(entity.raw()) };
+        (id != 0).then_some(id)
     }
 
     pub fn team(self, entity: Entity<'_>) -> Option<String> {
