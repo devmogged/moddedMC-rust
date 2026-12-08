@@ -7,10 +7,13 @@ wait 3
 expect \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3002.5 105 3005.5
-wait 3
+await 10 \[bot\] teleported to .*3002\.5.*105\.0.*3005\.5
+await-cmd 30 ^Test passed && execute if loaded 2994 97 2994 if loaded 3008 110 3016
 cmd fill 2994 97 2994 3008 110 3016 minecraft:air
 cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+await-cmd 20 ^Test passed && execute if block 3000 99 3008 minecraft:stone if block 3000 100 3008 minecraft:air
 cmd tp tester 3002.5 100 3005.5
+await 10 \[bot\] teleported to .*3002\.5.*100\.0.*3005\.5
 cmd item replace entity tester hotbar.0 with create:redstone_link
 bot hotbar 0
 wait 0.5
