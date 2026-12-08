@@ -1167,7 +1167,10 @@ public final class Testkit implements FabricClientGameTest {
         var id = Identifier.parse(Wire.string(request.args(), "model"));
         int layers = Wire.integer(request.args(), "layers", 2, 16);
         int ticks = Wire.integer(request.args(), "ticks", 2, 60);
+        int minRotationStep = integer(request.args(), "min_rotation_step", 0, 180, 0);
         Set<List<Float>> rotations = new HashSet<>();
+        List<Float> previous = null;
+        double largestStep = 0;
         for (int i = 0; i < ticks; i++) {
             waitTicks(request, 1);
             var rotation = ctx.computeOnClient(mc -> {
@@ -1185,9 +1188,16 @@ public final class Testkit implements FabricClientGameTest {
             });
             if (rotation.isEmpty()) throw fail("ASSERTION", "Expected " + layers + " held item layers");
             rotations.add(rotation);
+            if (previous != null) {
+                double dot = previous.get(0) * rotation.get(0) + previous.get(1) * rotation.get(1);
+                largestStep = Math.max(largestStep, Math.toDegrees(Math.acos(Math.clamp(dot, -1, 1))));
+            }
+            previous = rotation;
         }
         if (rotations.size() < 2) throw fail("ASSERTION", "Held item layer did not rotate");
-        return Wire.object("layers", layers, "distinct_rotations", rotations.size());
+        if (largestStep < minRotationStep)
+            throw fail("ASSERTION", "Held item layer rotated only " + largestStep + " degrees per tick");
+        return Wire.object("layers", layers, "distinct_rotations", rotations.size(), "largest_step", largestStep);
     }
 
     private JsonObject assertItemContext(JsonObject args) {

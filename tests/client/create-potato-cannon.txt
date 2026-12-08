@@ -21,6 +21,7 @@ client hotbar_select {"slot":0}
 client-step 8 assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":8}
 client screenshot {"name":"potato-cannon-held"}
 client-step 2 use {"ticks":1}
+client assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":4,"min_rotation_step":12}
 tick 3
 cmd data get entity TestClient Inventory[{Slot:1b}].count
 expect data: 1$

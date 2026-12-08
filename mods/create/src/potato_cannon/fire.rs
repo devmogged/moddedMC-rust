@@ -261,6 +261,7 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
         player.player_item_ready(ID, cooldown);
     }
     if let Some(effects) = EFFECTS.get() {
+        effects.held_item_animation(player, "create:potato_cannon_shot", main_hand);
         effects.play_sound(
             world,
             launch.origin,

@@ -4517,6 +4517,8 @@ pub struct EffectsV1 {
     pub entity_explosion_keep: unsafe extern "C" fn(EntityRef, Vec3, f32, Str) -> bool,
     /// Play the given runtime block state's material hit sound at a precise position.
     pub play_block_hit_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
+    /// Trigger a companion animation on one of the player's held items.
+    pub held_item_animation: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.
@@ -4737,7 +4739,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_block_hit_sound),
         projectile_prefix + 30 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 31 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, held_item_animation),
+        projectile_prefix + 31 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 32 * pointer);
     assert_eq!(size_of::<MobSoundProfile>(), 88);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);

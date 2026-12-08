@@ -1698,6 +1698,17 @@ impl Effects {
         }
     }
 
+    /// Trigger a namespaced companion animation for the specified hand.
+    pub fn held_item_animation(self, player: Entity<'_>, animation: &str, main_hand: bool) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, held_item_animation)) else {
+            return false;
+        };
+        // SAFETY: the table field is size checked, and the player and animation ID are borrowed.
+        unsafe {
+            ((&raw const (*api).held_item_animation).read())(player.raw(), s(animation), main_hand)
+        }
+    }
+
     pub fn require_entity_sound(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EffectsV1, play_entity_sound))
