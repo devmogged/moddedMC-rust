@@ -28,6 +28,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -53,7 +55,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_item_context", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_chat", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
+        "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -433,6 +435,19 @@ public final class Testkit implements FabricClientGameTest {
         return widget.active && x >= 0 && y >= 0 && x < screen.width && y < screen.height
             && reachesWidget(screen, widget, x, y);
     }
+    private static <T> JsonObject readTag(Registry<T> registry, Identifier tag, JsonObject args) {
+        var named = registry.get(TagKey.create(registry.key(), tag))
+            .orElseThrow(() -> fail("ASSERTION", "Client did not receive tag " + tag));
+        var members = named.stream().map(holder -> registry.getKey(holder.value()).toString())
+            .sorted().toList();
+        var result = Wire.object("tag", tag.toString(), "members", members);
+        if (args.has("entry")) {
+            String entry = Identifier.parse(Wire.string(args, "entry")).toString();
+            result.addProperty("contains", members.contains(entry));
+        }
+        return result;
+    }
+
     private JsonObject readScreen(JsonObject a) {
         return ctx.computeOnClient(mc -> {
             Screen screen = mc.gui.screen();
@@ -1552,6 +1567,19 @@ public final class Testkit implements FabricClientGameTest {
                 yield result;
             }
             case "read_screen" -> readScreen(a);
+            case "read_tag" -> {
+                String registry = Wire.string(a, "registry");
+                Identifier tag = Identifier.parse(Wire.string(a, "tag"));
+                yield ctx.computeOnClient(mc -> {
+                    if (mc.level == null) throw blocked("NOT_CONNECTED", "No client world");
+                    var access = mc.level.registryAccess();
+                    return switch (registry) {
+                        case "item" -> readTag(access.lookupOrThrow(Registries.ITEM), tag, a);
+                        case "block" -> readTag(access.lookupOrThrow(Registries.BLOCK), tag, a);
+                        default -> throw new IllegalArgumentException("Expected item or block registry");
+                    };
+                });
+            }
             case "assert_chat" -> {
                 String text = Wire.string(a, "text");
                 if (text.isBlank()) throw new IllegalArgumentException("Empty chat text");
