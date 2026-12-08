@@ -51,8 +51,11 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
     let data = || {
         let api = API.get()?;
         let snapshot = world.entity_snapshot(pos)?;
-        let family = storage(snapshot.state)?.family;
-        if family == Family::Shulker || !packing::is_packed_bytes(&snapshot.nbt) {
+        let family = storage(snapshot.state).map(|storage| storage.family);
+        if !packing::is_packed_bytes(&snapshot.nbt)
+            || family == Some(Family::Shulker)
+            || (family.is_none() && !crate::tanks::is_state(snapshot.state))
+        {
             return None;
         }
         Some((api.content.state("minecraft:yellow_terracotta")?, family))
@@ -65,7 +68,7 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         return;
     };
     wraps.entry((world.id(), pos)).or_insert_with(|| {
-        let (start, width, height) = if family == Family::Chest {
+        let (start, width, height) = if family == Some(Family::Chest) {
             let bounds = CHEST_SHAPE[0];
             (
                 f32::from(bounds.min[0]) / 16.0,
