@@ -2,6 +2,10 @@
 //! World inspection and item transactions are deliberately supplied by the caller.
 
 use crate::chorus_generation::JavaRandom;
+use fastnbt::Value;
+use std::collections::HashMap;
+
+type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -31,6 +35,10 @@ impl Face {
 
     fn axis(self) -> u8 {
         self as u8 / 2
+    }
+
+    fn from_ordinal(ordinal: i32) -> Option<Self> {
+        Self::ALL.get(usize::try_from(ordinal).ok()?).copied()
     }
 }
 
@@ -111,6 +119,198 @@ fn target_face(
     backlogged
 }
 
+/// The exact released stack compound accompanies the transit metadata. Unknown
+/// components must survive a hop, a partial insertion, and a save/reload.
+#[derive(Clone, Debug, PartialEq)]
+struct Transit {
+    stack: Compound,
+    ticks: i32,
+    incoming: Face,
+    outgoing: Face,
+    backlog: Option<Face>,
+    seed: i64,
+    age: i32,
+    last_tick: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Progress {
+    Waiting,
+    Transfer(Face),
+    Eject(Face),
+}
+
+impl Transit {
+    fn new(stack: Compound, incoming: Face, seed: i64, time: i64) -> Option<Self> {
+        if !matches!(stack.get("id"), Some(Value::String(id)) if !id.is_empty() && id != "minecraft:air")
+            || !matches!(stack.get("count"), Some(Value::Int(count)) if *count > 0)
+        {
+            return None;
+        }
+        Some(Self {
+            stack,
+            ticks: 0,
+            incoming,
+            outgoing: incoming,
+            backlog: None,
+            seed,
+            age: 0,
+            last_tick: Some(time),
+        })
+    }
+
+    /// Advance at most once per world tick. The host must settle Transfer/Eject
+    /// with the source debit in one transaction; the original image stays
+    /// authoritative if that transaction rejects.
+    fn advance(
+        &mut self,
+        time: i64,
+        effective_speed: i32,
+        fits: impl FnMut(Face) -> bool,
+    ) -> Progress {
+        if self.last_tick != Some(time) {
+            self.last_tick = Some(time);
+            self.ticks = self.ticks.wrapping_add(1);
+            self.age = self.age.wrapping_add(1);
+            if self.ticks == effective_speed / 2 - 1 {
+                let Some(outgoing) = target_face(self.incoming, self.backlog, &mut self.seed, fits)
+                else {
+                    return Progress::Eject(self.outgoing);
+                };
+                self.outgoing = outgoing;
+            }
+        }
+        if self.ticks >= effective_speed {
+            Progress::Transfer(self.outgoing)
+        } else {
+            Progress::Waiting
+        }
+    }
+
+    /// A successful pipe-to-pipe hop cannot tick again on the receiver this tick.
+    fn hop(&self, time: i64) -> Self {
+        Self {
+            ticks: 0,
+            incoming: self.outgoing.opposite(),
+            outgoing: self.outgoing.opposite(),
+            backlog: None,
+            last_tick: Some(time),
+            ..self.clone()
+        }
+    }
+
+    /// Failed output, or its exact remaining stack after a partial insertion.
+    /// The old incoming side is the release's backlogged fallback.
+    fn bounce(&self, remaining: Compound, time: i64) -> Option<Self> {
+        let mut next = Self::new(remaining, self.outgoing, self.seed, time)?;
+        next.age = self.age;
+        next.backlog = Some(self.incoming);
+        Some(next)
+    }
+
+    fn write(&self) -> Compound {
+        let mut fields = self.stack.clone();
+        fields.insert("ticksInPipe".into(), Value::Int(self.ticks));
+        fields.insert("incomingFace".into(), Value::Int(self.incoming as i32));
+        fields.insert("outgoingFace".into(), Value::Int(self.outgoing as i32));
+        fields.insert(
+            "backloggedFace".into(),
+            Value::Int(self.backlog.map_or(-1, |face| face as i32)),
+        );
+        fields.insert("rngSeed".into(), Value::Long(self.seed));
+        fields.insert("timeInWorld".into(), Value::Int(self.age));
+        if let Some(time) = self.last_tick {
+            fields.insert("moddedmc:last_tick".into(), Value::Long(time));
+        }
+        fields
+    }
+
+    fn read(mut fields: Compound) -> Option<Self> {
+        fn take_int(fields: &mut Compound, key: &str) -> Option<i32> {
+            match fields.remove(key)? {
+                Value::Int(value) => Some(value),
+                _ => None,
+            }
+        }
+        let ticks = take_int(&mut fields, "ticksInPipe")?;
+        if ticks < 0 {
+            return None;
+        }
+        let incoming = Face::from_ordinal(take_int(&mut fields, "incomingFace")?)?;
+        let outgoing = Face::from_ordinal(take_int(&mut fields, "outgoingFace")?)?;
+        let backlog = match take_int(&mut fields, "backloggedFace")? {
+            -1 => None,
+            ordinal => Some(Face::from_ordinal(ordinal)?),
+        };
+        let Value::Long(seed) = fields.remove("rngSeed")? else {
+            return None;
+        };
+        let age = take_int(&mut fields, "timeInWorld")?;
+        let last_tick = match fields.remove("moddedmc:last_tick") {
+            None => None,
+            Some(Value::Long(time)) => Some(time),
+            _ => return None,
+        };
+        let mut transit = Self::new(fields, incoming, seed, 0)?;
+        transit.ticks = ticks;
+        transit.outgoing = outgoing;
+        transit.backlog = backlog;
+        transit.age = age;
+        transit.last_tick = last_tick;
+        Some(transit)
+    }
+}
+
+/// A complete saved pipe image; malformed data fails closed instead of erasing
+/// the remaining contents. Preserve any metadata outside the released list.
+#[derive(Clone, Debug, PartialEq)]
+struct PipeState {
+    root: Compound,
+    items: Vec<Transit>,
+}
+
+impl PipeState {
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let mut root: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let items = match root.remove("pipeItems") {
+            None => Vec::new(),
+            Some(Value::List(items)) => items
+                .into_iter()
+                .map(|entry| {
+                    let Value::Compound(fields) = entry else {
+                        return None;
+                    };
+                    Transit::read(fields)
+                })
+                .collect::<Option<Vec<_>>>()?,
+            _ => return None,
+        };
+        Some(Self { root, items })
+    }
+
+    fn bytes(&self) -> Option<Vec<u8>> {
+        let mut root = self.root.clone();
+        root.insert(
+            "pipeItems".into(),
+            Value::List(
+                self.items
+                    .iter()
+                    .map(|item| Value::Compound(item.write()))
+                    .collect(),
+            ),
+        );
+        fastnbt::to_bytes(&root).ok()
+    }
+
+    fn comparator(&self) -> u8 {
+        self.items.len().min(15) as u8
+    }
+
+    fn overloaded(&self, max_items: usize) -> bool {
+        max_items != 0 && self.items.len() > max_items
+    }
+}
+
 #[test]
 fn straight_end_opens_but_junction_does_not() {
     use Connection::{None, Opening, Pipe, Terminal, TerminalOffset};
@@ -175,4 +375,87 @@ fn excludes_incoming_and_backlog_then_returns_backlog_or_ejects() {
         target_face(Face::North, None, &mut seed, |face| face == Face::North),
         None
     );
+}
+
+fn marked_stack(count: i32) -> Compound {
+    fastnbt::from_bytes(
+        &fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:diamond", "count": count,
+            "components": {"minecraft:custom_data": {"marker": 91i32}}
+        }))
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn exact_transit_ticks_route_then_hop_without_double_advance() {
+    let stack = marked_stack(7);
+    let mut item = Transit::new(stack.clone(), Face::West, 42, 100).unwrap();
+    assert_eq!(
+        item.advance(100, 10, |_| panic!("same tick")),
+        Progress::Waiting
+    );
+    for tick in 101..104 {
+        assert_eq!(
+            item.advance(tick, 10, |_| panic!("early route")),
+            Progress::Waiting
+        );
+    }
+    assert_eq!(
+        item.advance(104, 10, |face| face == Face::East),
+        Progress::Waiting
+    );
+    assert_eq!(item.outgoing, Face::East);
+    for tick in 105..110 {
+        assert_eq!(
+            item.advance(tick, 10, |_| panic!("second route")),
+            Progress::Waiting
+        );
+    }
+    assert_eq!(
+        item.advance(110, 10, |_| false),
+        Progress::Transfer(Face::East)
+    );
+    let mut next = item.hop(110);
+    assert_eq!(next.stack, stack);
+    assert_eq!(next.age, 10);
+    assert_eq!(next.incoming, Face::West);
+    assert_eq!(next.advance(110, 10, |_| false), Progress::Waiting);
+    assert_eq!(next.ticks, 0);
+    assert_eq!(next.advance(111, 10, |_| false), Progress::Waiting);
+    assert_eq!(next.ticks, 1);
+}
+
+#[test]
+fn blocked_route_ejects_at_midpoint_and_partial_remainder_bounces() {
+    let mut item = Transit::new(marked_stack(7), Face::West, 42, 0).unwrap();
+    for tick in 1..4 {
+        assert_eq!(item.advance(tick, 10, |_| false), Progress::Waiting);
+    }
+    assert_eq!(item.advance(4, 10, |_| false), Progress::Eject(Face::West));
+    item.outgoing = Face::East;
+    let bounced = item.bounce(marked_stack(3), 4).unwrap();
+    assert_eq!(bounced.incoming, Face::East);
+    assert_eq!(bounced.backlog, Some(Face::West));
+    assert_eq!(bounced.stack, marked_stack(3));
+    assert_eq!(bounced.age, 4);
+    assert_eq!(bounced.ticks, 0);
+}
+
+#[test]
+fn saved_image_preserves_components_and_rejects_corrupt_faces() {
+    let mut state =
+        PipeState::read(&fastnbt::to_bytes(&fastnbt::nbt!({"name": "pipe"})).unwrap()).unwrap();
+    let mut item = Transit::new(marked_stack(2), Face::Down, -12, 7).unwrap();
+    item.advance(8, 10, |_| false);
+    state.items.resize(17, item.clone());
+    assert_eq!(state.comparator(), 15);
+    assert!(state.overloaded(16));
+    assert!(!state.overloaded(0));
+    assert!(!state.overloaded(17));
+    assert_eq!(PipeState::read(&state.bytes().unwrap()), Some(state));
+    let mut corrupt = item.write();
+    corrupt.insert("incomingFace".into(), Value::Int(6));
+    assert!(Transit::read(corrupt).is_none());
 }
