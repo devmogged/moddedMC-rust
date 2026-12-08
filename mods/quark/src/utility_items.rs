@@ -2,7 +2,9 @@
 
 use std::{fs, io::ErrorKind};
 
-use moddedmc_api::{RegistrationError, Registry, items};
+use moddedmc_api::{RegistrationError, Registry, items, resources};
+
+use crate::utility_recipe_flags::RECIPES;
 
 struct Config {
     compostable_toxins: bool,
@@ -54,6 +56,9 @@ impl Config {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if !register_recipe_options(registry)? {
+        return Ok(());
+    }
     let overrides =
         items::require_vanilla_overrides().map_err(|_| RegistrationError::InvalidDefinition)?;
     let config = Config::load();
@@ -71,4 +76,40 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     // The release's config-change handler clears the remainder when effectiveDragonBreath is on.
     let remainder = (!config.effective_dragon_breath).then_some("minecraft:glass_bottle");
     overrides.remainder(registry, "minecraft:dragon_breath", remainder)
+}
+
+fn register_recipe_options(registry: &mut Registry<'_>) -> Result<bool, RegistrationError> {
+    let path = moddedmc_api::data_dir().join("utility-recipes.json");
+    let options = match fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(value) if value.is_object() => value,
+            _ => {
+                moddedmc_api::error("quark: invalid utility-recipes.json; using release defaults");
+                return Ok(true);
+            }
+        },
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(true),
+        Err(err) => {
+            moddedmc_api::error(&format!(
+                "quark: cannot read utility-recipes.json: {err}; using release defaults"
+            ));
+            return Ok(true);
+        }
+    };
+    let enabled = |key| {
+        options
+            .get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true)
+    };
+    let module_enabled = enabled("enabled");
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for &(option, files) in RECIPES {
+        if !module_enabled || !enabled(option) {
+            for file in files {
+                resources.disable_pack_resource(registry, file)?;
+            }
+        }
+    }
+    Ok(module_enabled)
 }

@@ -54,6 +54,7 @@ mod slabs_to_blocks;
 mod stone_palette;
 mod thatch_landing;
 mod utility_items;
+mod utility_recipe_flags;
 mod variant_chests;
 mod variant_furnaces;
 mod vertical_planks;

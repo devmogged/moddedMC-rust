@@ -8,11 +8,13 @@ use moddedmc_api::{
     abi::{BlockUpdate, UNLOADED_STATE, UPDATE_ALL},
     content::WorldExtension,
     interaction::{self, Interaction, InteractionExtension, UseOnBlock, UseResult},
+    resources,
 };
 
 use crate::CONTENT;
 
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
+static ENABLED: OnceLock<bool> = OnceLock::new();
 // Indexed by water level, with the empty cauldron at index zero.
 static CAULDRONS: OnceLock<[u32; 4]> = OnceLock::new();
 
@@ -29,6 +31,11 @@ pub fn register(
     reg: &mut Registry<'_>,
     callback: interaction::Use,
 ) -> Result<(), RegistrationError> {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let _ = ENABLED.set(
+        crate::module_enabled("map-washing.json")
+            && resources.packaged_mod_present("supplementaries") != Some(true),
+    );
     INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
@@ -63,7 +70,10 @@ fn blank_maps(count: u32) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
-    if args.sneaking || !matches!(args.item, "filled_map" | "minecraft:filled_map") {
+    if ENABLED.get() != Some(&true)
+        || args.sneaking
+        || !matches!(args.item, "filled_map" | "minecraft:filled_map")
+    {
         return UseResult::Pass;
     }
     let Some(states) = states() else {
@@ -98,6 +108,12 @@ pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
             }]) == 1
     };
     if changed {
+        let position = args.position;
+        args.world.emit_game_event(
+            "minecraft:block_change",
+            [position.x, position.y, position.z].map(|axis| f64::from(axis) + 0.5),
+            None,
+        );
         UseResult::Success
     } else {
         // The callback holds a private copy of the hand stack; restore it if

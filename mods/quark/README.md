@@ -93,6 +93,14 @@ glass bottle crafting remainder when enabled. Set `compostableToxins`,
 `config/quark/utility-items.json` before startup to disable that rule. Omitted
 options default to `true`.
 
+The optional `config/quark/utility-recipes.json` controls the released recipe
+groups and their unlock advancements. Each option defaults to `true`.
+The recipe keys are `betterStoneToolCrafting`, `enableDispenser`,
+`enableRepeater`, `enableMinecarts`, `enableChestBoats`, `logsToChests`,
+`coralToDye`, `bentRecipes`, `boneMealUtility`, `charcoalToBlackDye`,
+`easyHopper`, `easySticks` and `smeltRawOreBlocks`. Set `enabled` to
+`false` to disable the recipe groups and the utility item rules at startup.
+
 `quark-utility-items.txt` and `quark-utility-items-disabled.txt` passed against
 engine `d5dc22ff5f3a`: survival furnace input, both 400-tick durations, manual
 and hopper compost, the exact crafting remainder, restored behavior when
@@ -611,9 +619,10 @@ the water one level. Sneak-use and non-water cauldrons pass through. The
 implementation uses compare-state for levels 3 and 2; for level 1, whose
 replacement is a different block type, the current ABI permits a preimage
 reread followed by an ordinary notify-all write. It restores the held stack
-if a transition fails. Cross-type conditional replacement and vanilla
-BLOCK_CHANGE vibration emission remain pending #397; module configuration
-and anti-overlap detection when Supplementaries is installed remain pending.
+if a transition fails. A successful wash emits the native block-change game
+event. Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
+washing at startup. The module also disables itself when Supplementaries is
+in the pack.
 
 `quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
 engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
