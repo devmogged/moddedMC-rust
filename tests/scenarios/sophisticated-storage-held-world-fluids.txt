@@ -35,7 +35,7 @@ cmd tp tester 1031.5 100 1023.5
 await Teleported tester
 cmd item replace entity tester hotbar.3 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:tank",tankFluid:{id:"minecraft:water",amount:1000}}}]
 bot hotbar 3
-bot use 1031 100 1025 up
+bot use 1031 100 1025 up main 0.5 0.5 0.5
 await-cmd 10 ^Test passed$ && execute if block 1031 100 1025 minecraft:oak_slab[type=bottom,waterlogged=true]
 await-cmd 10 ^Found no elements matching .*pumpkin:portable_block_entity && data get entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
 bot quit

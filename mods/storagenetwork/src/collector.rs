@@ -1,6 +1,6 @@
 //! Collector remote's pickup route. The ground stack and receiving slot are
 //! participants in the host journal, so a failed insert never consumes the drop.
-use fastnbt::Value;
+use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::SOUND_PLAYERS,
@@ -8,13 +8,15 @@ use moddedmc_api::{
     content::World,
     effects::{self, Effects},
     entities::Entity,
-    player_transactions::{self, ArchiveTransfers, InventorySnapshot, TransferHooks},
+    player_actions::{self, ACTION_PRESSED, PlayerActions},
+    player_transactions::{self, ArchiveTransfers, InventorySnapshot, SlotEdit, TransferHooks},
 };
 use std::collections::HashMap;
 
 use crate::{OPERATIONS, RUNTIME, stack::Stack, topology::Role};
 
 const ID: &str = "storagenetwork:collector_remote";
+const TOGGLE: &str = "storagenetwork:collector_toggle";
 
 #[derive(Clone, Copy)]
 pub(crate) struct Hooks {
@@ -22,6 +24,7 @@ pub(crate) struct Hooks {
     inventory: ArchiveTransfers,
     ground: GroundInsert,
     effects: Effects,
+    actions: PlayerActions,
 }
 
 impl Hooks {
@@ -33,11 +36,20 @@ impl Hooks {
             inventory: player_transactions::require_archive_transfers()?,
             ground: containers::require_ground_insert()?,
             effects,
+            actions: player_actions::require()?,
         })
     }
 
     pub fn register(self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        self.pickup.on_pickup(registry, pickup)
+        self.pickup.on_pickup(registry, pickup)?;
+        self.actions.add(
+            registry,
+            TOGGLE,
+            "key.storagenetwork.collector_toggle",
+            "key.keyboard.delete",
+            ACTION_PRESSED,
+            toggle,
+        )
     }
 }
 
@@ -45,7 +57,7 @@ impl Hooks {
 /// and offhand. A disabled first matching remote must not silently select a
 /// second remote. Unbound remotes are skipped; malformed bindings fail closed.
 /// Curios and ender chest lookup require their separate inventory interfaces.
-fn binding(snapshot: &InventorySnapshot) -> Option<(String, Pos)> {
+fn remote(snapshot: &InventorySnapshot) -> Option<(usize, Stack, Vec<u8>)> {
     let selected = usize::from(snapshot.selected);
     let order = std::iter::once(selected).chain((0..41).filter(|&slot| slot != selected));
     for slot in order {
@@ -64,14 +76,76 @@ fn binding(snapshot: &InventorySnapshot) -> Option<(String, Pos)> {
         let Some(Value::ByteArray(raw)) = custom.get("moddedmc:data") else {
             return None;
         };
-        let data: Vec<u8> = raw.iter().map(|&b| b as u8).collect();
-        let fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
-        if !matches!(fields.get("Enabled"), None | Some(Value::Byte(1))) {
-            return None;
-        }
-        return crate::decode_binding(&data);
+        let data = raw.iter().map(|&b| b as u8).collect();
+        return Some((slot, item, data));
     }
     None
+}
+
+fn binding(snapshot: &InventorySnapshot) -> Option<(String, Pos)> {
+    let (_, _, data) = remote(snapshot)?;
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
+    if !enabled(&fields)? {
+        return None;
+    }
+    crate::decode_binding(&data)
+}
+
+fn enabled(fields: &HashMap<String, Value>) -> Option<bool> {
+    match fields.get("Enabled") {
+        None | Some(Value::Byte(1)) => Some(true),
+        Some(Value::Byte(0)) => Some(false),
+        _ => None,
+    }
+}
+
+fn toggle(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
+    if action != TOGGLE || phase != ACTION_PRESSED {
+        return;
+    }
+    let toggle = || {
+        let _guard = OPERATIONS.try_lock().ok()?;
+        let snapshot = crate::EARLY.get()?.collector.inventory.snapshot(player)?;
+        let (slot, mut item, data) = remote(&snapshot)?;
+        crate::decode_binding(&data)?;
+        let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
+        let enabled = !enabled(&fields)?;
+        fields.insert("Enabled".into(), Value::Byte(i8::from(enabled)));
+        let data = ByteArray::new(
+            fastnbt::to_bytes(&fields)
+                .ok()?
+                .into_iter()
+                .map(|b| b as i8)
+                .collect(),
+        );
+        let Value::Compound(components) = item.key.get_mut("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
+            return None;
+        };
+        custom.insert("moddedmc:data".into(), Value::ByteArray(data));
+        let replacement = item.with_count(item.count)?;
+        let ok = player_transactions::require().ok()?.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot: u32::try_from(slot).ok()?,
+                expected: snapshot.slots.get(slot)?,
+                replacement: &replacement,
+            }],
+            None,
+        );
+        if ok {
+            player.as_player()?.action_bar(if enabled {
+                "Collector Remote enabled"
+            } else {
+                "Collector Remote disabled"
+            });
+        }
+        Some(())
+    };
+    let _ = toggle();
 }
 
 /// Check the complete simulated remainder, preserving item components. The
@@ -95,6 +169,9 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     let Some(early) = crate::EARLY.get() else {
         return false;
     };
+    let Ok(_guard) = OPERATIONS.try_lock() else {
+        return false;
+    };
     let hooks = early.collector;
     let Some((dimension, root)) = hooks.inventory.snapshot(player).as_ref().and_then(binding)
     else {
@@ -103,9 +180,6 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     if world.dimension_id() != Some(dimension.as_str()) {
         return false;
     }
-    let Ok(_guard) = OPERATIONS.try_lock() else {
-        return false;
-    };
     if !crate::is_entry_point(api, world, root, true) {
         return false;
     }

@@ -46,8 +46,9 @@ inventory remote's menu. The collector remote routes ordinary pickups to its bou
 network, using the host's durable ground-to-slot transaction for every accepted portion. It
 preserves components, honors link filters and priority, and leaves unaccepted items available
 for ordinary pickup. Selected-hand precedence and the saved enabled flag are supported; the
-toggle key, Curios/ender-chest discovery and cross-dimension pickup remain
-outstanding. Bind a Picker Remote to a root, then use it on a block to request
+Delete toggles the first bound remote in the carried inventory and preserves
+its state across restart. Curios/ender-chest discovery and cross-dimension
+pickup remain outstanding. Bind a Picker Remote to a root, then use it on a block to request
 a stack of that block's item, or sneak-use for one item. This uses the bound
 network in the same loaded dimension and delivers to the inventory or drops
 overflow without opening a menu. The Builder Remote remains outstanding.

@@ -1,0 +1,84 @@
+# #2091 and #47: held tank world fluids and the Collector Remote key across restart.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:stone
+cmd fill -1 149 -1 1 149 1 minecraft:stone
+cmd setblock 0 149 -1 minecraft:air
+cmd setblock 0 149 0 minecraft:water[level=0]
+cmd setblock 3 149 0 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd setblock 5 149 4 storagenetwork:master
+cmd setblock 6 149 4 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 7 149 4 minecraft:barrel
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 0 minecraft:air
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount
+expect following entity data: 1000$
+client screenshot {"name":"world-source-collected"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:tank",tankFluid:{id:"minecraft:water",amount:1000}}}]
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":22}
+client wait_chunks
+client look_at {"pos":[3.5,149.45,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 149 0 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+expect Found no elements matching
+client screenshot {"name":"tank-waterlogged-slab"}
+cmd item replace entity TestClient hotbar.4 with storagenetwork:collector_remote
+client hotbar_select {"slot":4}
+client camera {"pos":[5.5,149,1.5],"yaw":0,"pitch":15}
+client look_at {"pos":[5.5,149.5,4.5]}
+client-step 10 use {"ticks":1}
+client-step 10 key_press {"mapping":"key.storagenetwork.collector_toggle","ticks":1}
+cmd execute at TestClient run summon minecraft:item ~ ~0.1 ~ {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+live 7000
+client wait_ticks {"ticks":40}
+freeze
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd data get block 7 149 4 Items
+expect following block data: \[\]
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 0 149 0 minecraft:air if block 3 149 0 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect Test passed
+client camera {"pos":[5.5,149,1.5],"yaw":0,"pitch":15}
+cmd execute at TestClient run summon minecraft:item ~ ~0.1 ~ {Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+live 7000
+client wait_ticks {"ticks":40}
+freeze
+cmd clear TestClient minecraft:diamond 0
+expect Found 5 matching item
+cmd data get block 7 149 4 Items
+expect following block data: \[\]
+client hotbar_select {"slot":4}
+client-step 10 key_press {"mapping":"key.storagenetwork.collector_toggle","ticks":1}
+cmd execute at TestClient run summon minecraft:item ~ ~0.1 ~ {Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+live 7000
+client wait_ticks {"ticks":40}
+freeze
+cmd data get block 7 149 4 Items[0].count
+expect following block data: 7
+cmd data get block 7 149 4 Items[0].components."minecraft:custom_data".Marker
+expect following block data: 47
+client screenshot {"name":"collector-reenabled","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop
