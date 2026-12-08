@@ -4533,6 +4533,15 @@ Registered ladder-shaped blocks in `moddedmc:floating_ladders` can be placed
 and remain in the world without a backing block. They retain the standard
 ladder collision plane and waterlogging.
 
+### Create Potato Cannon add-on actions
+
+An add-on can publish `<namespace>:potato_cannon_action/<action>` v1 for
+the `on_block_hit.type` in a Potato Cannon projectile definition. The provider
+plans a replacement ammunition stack and a separate projectile stack without
+mutating inventory. Create commits ammunition with projectile spawn. On block
+impact, the provider receives the borrowed world, block position, face, and
+projectile NBT. A handled impact suppresses the ordinary recovery drop.
+
 ### Create tracks (`create:tracks` v1)
 
 The Create add-on service registers one standard-gauge track's block, item and
