@@ -46,6 +46,31 @@ wait 0.5
 expect tester has the following entity data:.*Depot.*count: 17, id: "minecraft:diamond".*count: 1, id: "create:cardboard_package_10x8"
 bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 0.5 count 0
 bot expect entity minecraft:item_display near 3050.5 100.25 3050.5 within 0.5 count 0
+# Keep the first recovered package intact while testing a second physical box.
+cmd item replace entity tester hotbar.1 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"Offhand",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+bot hotbar 1
+wait 0.5
+bot use 3050 99 3050 up main 0.5 1 0.5
+wait 1
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 0.5 count 1
+cmd item replace entity tester hotbar.1 with minecraft:stone 3
+cmd item replace entity tester weapon.offhand with minecraft:stick 2
+wait 0.5
+bot use-entity interaction 3050.5 100 3050.5 main
+bot use-entity interaction 3050.5 100 3050.5 off
+wait 1
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 0.5 count 1
+await-cmd 5 following entity data: 2$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with minecraft:air
+wait 0.5
+bot use-entity interaction 3050.5 100 3050.5 off
+wait 1
+await-cmd 5 following entity data: "create:cardboard_package_12x10" && data get entity tester equipment.offhand.id
+await-cmd 5 following entity data: "Offhand" && data get entity tester equipment.offhand.components."minecraft:custom_data"."create:package".package_address
+await-cmd 5 following entity data: 11$ && data get entity tester equipment.offhand.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+await-cmd 5 following entity data: "minecraft:emerald" && data get entity tester equipment.offhand.components."minecraft:custom_data"."create:package".package_contents[0].item.id
+await-cmd 5 Found 3 matching item && clear tester minecraft:stone 0
+bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 0.5 count 0
 cmd save-all
 wait 1
 stop
@@ -57,6 +82,11 @@ wait 2
 cmd data get entity tester Inventory
 wait 0.5
 expect tester has the following entity data:.*Depot.*count: 17, id: "minecraft:diamond".*count: 1, id: "create:cardboard_package_10x8"
+await-cmd 5 following entity data: "Offhand" && data get entity tester equipment.offhand.components."minecraft:custom_data"."create:package".package_address
+await-cmd 5 following entity data: 11$ && data get entity tester equipment.offhand.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+await-cmd 5 Found 1 matching item && clear tester create:cardboard_package_10x8 0
+await-cmd 5 Found 1 matching item && clear tester create:cardboard_package_12x10 0
+await-cmd 5 Found 3 matching item && clear tester minecraft:stone 0
 bot expect entity minecraft:interaction near 3050.5 100 3050.5 within 0.5 count 0
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop

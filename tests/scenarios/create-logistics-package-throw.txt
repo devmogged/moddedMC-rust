@@ -23,6 +23,7 @@ bot use-item main
 wait 1.2
 bot release-item
 wait 3
+expect \[bot\] sound: entity\.snowball\.throw
 cmd data get entity tester Inventory
 wait 0.5
 expect tester has the following entity data: \[\]
@@ -39,6 +40,7 @@ wait 3
 bot expect entity minecraft:interaction near 3050.5 100 3061.5 within 1 count 1
 bot use-entity interaction 3050.5 100 3061.5 main
 wait 1
+expect \[bot\] sound: entity\.item\.pickup
 cmd data get entity tester Inventory
 wait 0.5
 expect tester has the following entity data:.*Thrown.*count: 11, id: "minecraft:emerald".*count: 1, id: "create:cardboard_package_12x10"

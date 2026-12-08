@@ -291,12 +291,18 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 - **[review]** Place each package style on a floor, wall and underside. Check the release
   size, display orientation, face offset and gravity. Restart before picking
-  it up; the model should reappear once and an empty selected slot should
-  receive exactly the same addressed package. A held item should prevent
-  pickup. Charge and release a package in the air, then retrieve it after
+  it up; the model should reappear once and the empty clicked hand should
+  receive exactly the same addressed package. Both occupied hands should prevent
+  pickup. The [physical package real-client fixture](../tests/client/create-logistics-physical-package.txt)
+  passes 107/107 on `dea649b50d`, including actual main/offhand input,
+  occupied-hand rejection, exact contents, pickup sounds, vanilla Interaction
+  control and restart. Three captures inspected: placed box, offhand recovery
+  with retained sticks and reconnect. Exact staged archive and headless
+  pickup/throw evidence are recorded in `docs/ws/create-gaps.md`.
+  Charge and release a package in the air, then retrieve it after
   collision and restart. Check the partial/full charge range and short-charge
   cancellation; the released bow animation needs host support (#418).
-  Damage, per-hand selection and entity collision parity remain pending.
+  Damage, all-style geometry and entity collision parity remain pending.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
   and spawn-egg behavior on destruction pass the earlier candidate's
