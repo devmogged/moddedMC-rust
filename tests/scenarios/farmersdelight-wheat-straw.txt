@@ -1,4 +1,4 @@
-# Mature wheat yields straw only with a released straw harvester.
+# Each released knife tier yields straw from mature wheat.
 mods target\mods\farmersdelight.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
@@ -7,37 +7,52 @@ cmd forceload add 1024 1024
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 1025.5 105 1025.5
+cmd tp tester 1027.5 105 1025.5
 wait 2
 cmd fill 1020 105 1020 1030 109 1030 minecraft:air
 cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
-cmd fill 1025 104 1027 1027 104 1027 minecraft:farmland[moisture=7]
-cmd setblock 1025 105 1027 minecraft:wheat[age=7]
-cmd setblock 1026 105 1027 minecraft:wheat[age=6]
-cmd setblock 1027 105 1027 minecraft:wheat[age=7]
-cmd item replace entity tester hotbar.0 with farmersdelight:iron_knife
+cmd fill 1025 104 1027 1029 104 1028 minecraft:farmland[moisture=7]
+cmd fill 1025 105 1027 1029 105 1027 minecraft:wheat[age=7]
+cmd setblock 1026 105 1028 minecraft:wheat[age=6]
+cmd setblock 1027 105 1028 minecraft:wheat[age=7]
+cmd item replace entity tester hotbar.0 with farmersdelight:flint_knife
+cmd item replace entity tester hotbar.1 with farmersdelight:iron_knife
+cmd item replace entity tester hotbar.2 with farmersdelight:golden_knife
+cmd item replace entity tester hotbar.3 with farmersdelight:diamond_knife
+cmd item replace entity tester hotbar.4 with farmersdelight:netherite_knife
 wait 0.5
 bot dig start 1025 105 1027 up
 bot dig finish
-await-cmd 8 Test passed && execute if block 1025 105 1027 minecraft:air
-await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..2,nbt={Item:{id:"farmersdelight:straw",count:1}}]
-cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..2] run tp @s tester
-await-cmd 12 Found 1 matching item && clear tester farmersdelight:straw 0
+bot hotbar 1
 bot dig start 1026 105 1027 up
 bot dig finish
-await-cmd 8 Test passed && execute if block 1026 105 1027 minecraft:air
-bot hotbar 1
+bot hotbar 2
 bot dig start 1027 105 1027 up
 bot dig finish
-await-cmd 8 Test passed && execute if block 1027 105 1027 minecraft:air unless entity @e[type=minecraft:item,x=1026.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:straw"}}]
-await-cmd 8 Found 1 matching item && clear tester farmersdelight:straw 0
+bot hotbar 3
+bot dig start 1028 105 1027 up
+bot dig finish
+bot hotbar 4
+bot dig start 1029 105 1027 up
+bot dig finish
+await-cmd 8 Test passed && execute if block 1025 105 1027 minecraft:air if block 1026 105 1027 minecraft:air if block 1027 105 1027 minecraft:air if block 1028 105 1027 minecraft:air if block 1029 105 1027 minecraft:air
+cmd execute as @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:straw"}}] run tp @s tester
+await-cmd 12 Found 5 matching item && clear tester farmersdelight:straw 0
+bot dig start 1026 105 1028 up
+bot dig finish
+await-cmd 8 Test passed && execute if block 1026 105 1028 minecraft:air
+bot hotbar 5
+bot dig start 1027 105 1028 up
+bot dig finish
+await-cmd 8 Test passed && execute if block 1027 105 1028 minecraft:air unless entity @e[type=minecraft:item,x=1027.5,y=105,z=1028.5,distance=..4,nbt={Item:{id:"farmersdelight:straw"}}]
+await-cmd 8 Found 5 matching item && clear tester farmersdelight:straw 0
 bot quit
 stop
 
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 Found 1 matching item && clear tester farmersdelight:straw 0
+await-cmd 8 Found 5 matching item && clear tester farmersdelight:straw 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
