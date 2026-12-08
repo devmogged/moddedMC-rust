@@ -81,6 +81,7 @@ mod saved_data;
 mod scoreboard;
 mod services;
 mod stacks;
+mod structure_cells;
 mod stats;
 mod tags;
 mod text_localization;

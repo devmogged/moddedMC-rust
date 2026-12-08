@@ -7167,6 +7167,21 @@ pub struct BlockLightV1 {
 
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
+/// Bounded snapshots and horizontal transformations for editable structures.
+pub const STRUCTURE_CELLS: &str = "moddedmc:structure_cells";
+
+#[repr(C)]
+pub struct StructureCellsV1 {
+    pub size: usize,
+    /// Capture in the 26.3 structure-template NBT format, using inclusive corners.
+    /// The sink is called once on success. Includes only loaded block states.
+    pub capture: unsafe extern "C" fn(world: WorldRef, first: Pos, second: Pos, out: Sink) -> bool,
+    /// Transform an exact runtime state, applying the mirror before the rotation.
+    /// Mirror uses 0 none, 1 left/right, 2 front/back. Rotation uses clockwise quarter turns.
+    /// Invalid arguments return UNLOADED_STATE.
+    pub transform_state: unsafe extern "C" fn(state: u32, mirror: u8, rotation: u8) -> u32,
+}
+
 pub const BREWING: &str = "moddedmc:brewing";
 
 /// Registration for native brewing recipes and named effects.

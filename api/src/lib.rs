@@ -74,6 +74,7 @@ pub mod saved_data;
 pub mod scoreboard;
 pub mod services;
 pub mod stacks;
+pub mod structure_cells;
 pub mod tags;
 pub mod text_localization;
 pub mod villager_trades;

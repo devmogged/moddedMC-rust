@@ -142,6 +142,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
 | `moddedmc:block_fire` | v1 | `set` |
+| `moddedmc:structure_cells` | v1 | `capture`, `transform_state` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity`, `on_land` |
@@ -7470,6 +7471,22 @@ checks the player's live merchant screen and finds its native villager by
 the trading player UUID and screen sync ID. The native check still requires
 zero trade XP and no active payment. The companion key prefix
 `moddedmc:merchant/` dispatches a normal press action within merchant screens.
+
+### Structure cells
+
+`moddedmc:structure_cells` v1 starts with a byte size and provides two operations.
+`capture` accepts inclusive corners in either order and returns one uncompressed
+26.3 structure-template NBT compound, up to 65,536 cells. Relative positions
+begin at the lower corner. Air is omitted from the block list. The palette uses
+registry names and full state properties. The selection must fit entirely in the
+dimension's build range and be loaded. Block-entity data and entities are outside
+this snapshot contract. The mod owns player authorization, storage and placement.
+
+`transform_state` applies vanilla horizontal mirror before clockwise rotation to
+one exact runtime state. Mirror values are 0 for none, 1 for left/right (Z), and
+2 for front/back (X). Rotation is 0 through 3 quarter turns. Invalid arguments
+return `UNLOADED_STATE`. The mod transforms relative positions and checks the
+destination before writing them.
 
 ### Active content entity ticks
 
