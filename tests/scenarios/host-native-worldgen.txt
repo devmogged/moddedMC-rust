@@ -12,6 +12,7 @@ start
 expect registered content block abi_worldgen:marker
 cmd execute in abi_worldgen:target run forceload add -80 0 112 15
 await-cmd 60 Test passed && execute in abi_worldgen:target if block 8 300 8 minecraft:emerald_block if block 8 303 8 abi_worldgen:marker if block 8 -50 8 abi_worldgen:marker if block -79 301 8 abi_worldgen:marker if block 109 301 8 abi_worldgen:marker if block -80 301 8 minecraft:air if block 110 301 8 minecraft:air if block 15 301 8 abi_worldgen:marker if block 16 301 8 abi_worldgen:marker
+await-cmd 20 Test passed && execute in abi_worldgen:target if block 8 304 8 abi_worldgen:marker
 # The vertical dimension selects a different biome above Y=0 and puts a small water cap on its surface.
 cmd execute in abi_worldgen:vertical run forceload add 16 0 31 15
 await-cmd 60 native worldgen heightmap probe passed && execute in abi_worldgen:vertical unless biome 24 -59 8 abi_worldgen:vertical_marker if biome 24 64 8 abi_worldgen:vertical_marker

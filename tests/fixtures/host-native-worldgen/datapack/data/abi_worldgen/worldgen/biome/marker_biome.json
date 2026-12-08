@@ -1,1 +1,1 @@
-{"attributes":{"minecraft:visual/sky_color":"#78a7ff"},"carvers":[],"downfall":0.4,"effects":{"water_color":"#3f76e4"},"features":[[],[],[],[],[],[],[],["abi_worldgen:gold_early"],[],[],["abi_worldgen:gold_late"]],"has_precipitation":true,"temperature":0.8}
+{"attributes":{"minecraft:visual/sky_color":"#78a7ff"},"carvers":[],"downfall":0.4,"effects":{"water_color":"#3f76e4"},"features":[[],[],[],[],[],[],[],["abi_worldgen:gold_early"],[],[],["abi_worldgen:gold_late","abi_worldgen:fluid_probe"]],"has_precipitation":true,"temperature":0.8}

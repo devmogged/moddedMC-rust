@@ -5,6 +5,8 @@ use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, require_interface, s,
 };
 
+pub use abi::WorldgenFluidState as FluidState;
+
 static TABLE: OnceLock<&'static abi::WorldgenConfiguredFeaturesV1> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
@@ -51,6 +53,18 @@ impl PlacementFilters {
 }
 
 impl ConfiguredFeatures {
+    /// Require exact fluid state and solid block queries in the placement region.
+    pub fn require_region_queries(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the named size-checked extension preserves the published v1 prefix.
+        unsafe {
+            require_interface::<abi::WorldgenConfiguredFeaturesV1Queries>(
+                abi::WORLDGEN_CONFIGURED_FEATURES,
+                1,
+            )
+        }
+        .map(|_| ())
+    }
+
     /// Register a codec type in this mod's namespace. The callback may run concurrently.
     pub fn register(
         self,
@@ -106,6 +120,51 @@ pub struct Region<'a> {
 }
 
 impl Region<'_> {
+    /// Return the exact fluid registry ID and state at an available position.
+    ///
+    /// Dry positions report `minecraft:empty`. Out-of-radius and unavailable positions
+    /// report `None`. Requires `ConfiguredFeatures::require_region_queries()`.
+    pub fn fluid_at(&self, pos: Pos) -> Option<(String, FluidState)> {
+        // SAFETY: the named v1 extension is size checked before access.
+        let table = unsafe {
+            require_interface::<abi::WorldgenConfiguredFeaturesV1Queries>(
+                abi::WORLDGEN_CONFIGURED_FEATURES,
+                1,
+            )
+        }
+        .ok()?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        let mut state = FluidState::default();
+        // SAFETY: the region and both output buffers are borrowed for this synchronous call.
+        if !unsafe { (table.fluid_at)(self.raw, pos, sink, &raw mut state) } {
+            return None;
+        }
+        Some((String::from_utf8(bytes).ok()?, state))
+    }
+
+    /// Return vanilla `BlockState.isSolid` for an available position.
+    /// Requires `ConfiguredFeatures::require_region_queries()`.
+    pub fn block_solid(&self, pos: Pos) -> Option<bool> {
+        // SAFETY: the named v1 extension is size checked before access.
+        let table = unsafe {
+            require_interface::<abi::WorldgenConfiguredFeaturesV1Queries>(
+                abi::WORLDGEN_CONFIGURED_FEATURES,
+                1,
+            )
+        }
+        .ok()?;
+        // SAFETY: the region is borrowed for the synchronous call.
+        match unsafe { (table.block_solid)(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn read(&self, pos: Pos) -> Option<u32> {
         // SAFETY: the placement callback lends this region for the lifetime of self.
         let state = unsafe { (self.table.read)(self.raw, pos) };
