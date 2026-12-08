@@ -291,12 +291,18 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 - **[review]** Place each package style on a floor, wall and underside. Check the release
   size, display orientation, face offset and gravity. Restart before picking
-  it up; the model should reappear once and an empty selected slot should
-  receive exactly the same addressed package. A held item should prevent
-  pickup. Charge and release a package in the air, then retrieve it after
+  it up; the model should reappear once and the empty clicked hand should
+  receive exactly the same addressed package. Both occupied hands should prevent
+  pickup. The [physical package real-client fixture](../tests/client/create-logistics-physical-package.txt)
+  passes 107/107 on `dea649b50d`, including actual main/offhand input,
+  occupied-hand rejection, exact contents, pickup sounds, vanilla Interaction
+  control and restart. Three captures inspected: placed box, offhand recovery
+  with retained sticks and reconnect. Exact staged archive and headless
+  pickup/throw evidence are recorded in `docs/ws/create-gaps.md`.
+  Charge and release a package in the air, then retrieve it after
   collision and restart. Check the partial/full charge range and short-charge
   cancellation; the released bow animation needs host support (#418).
-  Damage, per-hand selection and entity collision parity remain pending.
+  Damage, all-style geometry and entity collision parity remain pending.
   Put a package in water and a waterlogged block; check the package disappears
   and its original contents drop once. The release's pop particles/sound
   and spawn-egg behavior on destruction pass the earlier candidate's
@@ -431,6 +437,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
   The server-side package projection and cleanup are scenario-verified.
+  The [real-client motion fixture](../tests/client/create-logistics-chain-package-motion.txt)
+  passes 101/101: both body and rigging have distinct intermediate rotations
+  on 19/27 forward and 26/27 reversed ticks, retain their skylight and exact
+  payload, and reconstruct after restart. Four captures inspected. Exact
+  release frame curves, wheel/shaft geometry and scrolling UVs remain open.
   Compare both rendered chain strands and endpoint guards, including a sloped
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
@@ -971,7 +982,8 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - [ ] **[review]** Test each energiser tier on a depot and moving belt at positive, zero and negative speed. Feed a two-item iron or gold stack with insufficient then sufficient FE; expect starvation hold, exact conversion/FE debit, one completion sound and six glow particles, release head/shaft animation, no duplicate displays. Restart while held, then finish; expect the same reserved energy/input and cleanup. Compare all six standalone recipes, four sequenced assemblies and optional chargeable items; expect correct outputs and persistence.
 - [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound.
 - [x] **[auto]** `tests/client/create-new-age-reactor-wrench-pickup.txt` (#309): PASS 88/88, real 26.3 client run `run-000001a251ad9340-ff28a8e71fe441dab852ab595b5f16da` with the Create 6.0.10 and New Age 1.2.0 release asset jars. Active rod remains intact and accepts ordinary offhand placement, inactive survival pickup yields one rod, inactive creative pickup yields no extra rod, and adventure cannot pick it up. Inspected textured rod and recovered item, adjacent dirt and removal screenshots; exact artifacts recorded on #309.
-- [x] **[auto]** `tests/client/create-luminous-machine-placement.txt` (#2500): PASS 85/85, real 26.3 client run `run-000001a2522397ae-549e1ff96e624a79adeac3d7816c95a0` with both exact release asset jars. Heater, street light and both lit burner variants retained their cells during survival placement; four adjacent dirt blocks consumed exactly four items. Initial emission probes passed (heater/regular/soul adjacent glass 3/11/8; street light 15), models matched, no render errors. Inspected eight screenshots showing the textured machines, orange/cyan flames and dirt placement. Pre-existing live lighting updates (#2529) and full burner outline (#2532) remain separate.
+- [x] **[auto]** `tests/client/create-luminous-machine-placement.txt` (#2500): PASS 85/85, real 26.3 client run `run-000001a2522397ae-549e1ff96e624a79adeac3d7816c95a0` with both exact release asset jars. Heater, street light and both lit burner variants retained their cells during survival placement; four adjacent dirt blocks consumed exactly four items. Initial emission probes passed (heater/regular/soul adjacent glass 3/11/8; street light 15), models matched, no render errors. Inspected eight screenshots showing the textured machines, orange/cyan flames and dirt placement. Pre-existing live lighting updates (#2529) remain separate.
+- [x] **[auto]** `tests/client/create-lit-burner-outline.txt` (#2532): PASS 79/79, real 26.3 client run `run-000001a252f7523c-0a2529b8e7444d118585e6ddf2ebc096` on production commit `43bfa6e385` and scenario `457a74adf1` (Windows preview 47944916306, server SHA256 `1B70F4DFFD5AD98024894BCD26A6B9F500E543BBD909577587304148ED640FA4`). Both Create 6.0.10 lit burner variants hit the inset upper cage at 2.5625 blocks, miss outside the inset, stop survival movement at the exact inset and allow the side path. The vanilla detector retains its low outline; restart/reconnect preserves both picks, with no render errors. Inspected the orange and cyan flame screenshots; complete artifact hashes and report are on #2532.
 
 ### Heat and nuclear
 - [ ] **[review]** Place pipes (plain, encased, reactor-encased), heater, Stirling and pumps in all supported orientations, including each of six pump arms and combinations of neighbors. Expect exact center/arm/casing meshes for all 384 pump states, correct normal/sneak facing, no visual/collision divergence, pipe heating/cooling and aligned pump transfer; opposed pumps reject transfer. Wrench same-axis and other-axis, expect release no-op/rotation and saved heat. Cross chunk borders and restart.
@@ -1682,7 +1694,8 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** Compare needle animation with a vanilla compass and check the found item after changing dimensions. Its tracker should retain the original dimension and the dialog should avoid advertising a target at the same coordinates in the new dimension. Review group navigation and result messages. The tracking scenario now asserts baked item sprites and geometry against the vanilla model before and after a successful search.
 - **[auto]** Set Nature's per-biome cost to three levels and Explorer's group and member costs to two and one/three levels. Verify the displayed cost, insufficient-funds refusal, XP debit once per accepted search, creative exemption, wear only on success, and a fresh stack after repair. The paid-search bot fixtures passed across restart. The [Java 26.3 tracking scenario](../tests/client/compasses-client-tracking.txt) passed 134/134 steps for crafting, selection, tracking, reconnect and restart. The inspected inventory capture showed 7- and 9-pixel wear bars, and the client asserted both widths again after restart. The [teleport scenario](../tests/scenarios/compasses-teleport.txt) verified both items, hand changes, deop, refusal of an unsafe landing and restart. In the sea-level tie Nature's Compass chose Y 65, and Explorer's Compass reached the desert pyramid at Y 63. The #2230 imported-start client scenario passed 32/32 steps and retained the exact tracker after reconnect.
-- **[auto]** Inspect the global catalog tooltips in both dimensions, including an unplaced structure and a structure with no generating dimension from the catalog-only datapack. Wrong-dimension/unplaced selections must refuse before spending XP or altering the existing tracker. The protocol scenarios check global visibility, dimension switching, the tooltip metadata and rejection; the real graphical dialog remains unchecked.
+- **[auto]** Inspect the global catalog tooltips in both dimensions, including an unplaced structure and a structure with no generating dimension from the catalog-only datapack. Wrong-dimension/unplaced selections must refuse before spending XP or altering the existing tracker. The protocol scenarios check global visibility, dimension switching, the tooltip metadata and rejection. The [Java 26.3 catalog scenario](../tests/client/compasses-global-catalog.txt) passed 46/46 steps after restart: both actual dialog buttons report the correct dimension metadata, reject selection, retain seven XP levels and leave the tracker absent and wear pristine. The catalog screenshot was inspected.
+- **[auto]** The [Java 26.3 guarded teleport scenario](../tests/client/compasses-teleport.txt) passed 135/135 steps: creative without operator rights has no teleport button, an empty column refuses relocation, permission revocation and same-ID replacement invalidate an open action, and the persisted Nature's target lands at (-286.5, 65, 6.5) after restart. Explorer lands at (-1375.5, 63, -1759.5). The actual dialog and both landing screenshots were inspected. Both corresponding bot scenarios passed with an explicit Nature search origin to avoid randomized spawn offsets (#432).
 
 ## Create More Recipes (issue #69; pending manual execution)
 

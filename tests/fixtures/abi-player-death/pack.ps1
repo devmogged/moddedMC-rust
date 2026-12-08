@@ -27,3 +27,4 @@ function Pack-Fixture([string] $Name, [string] $Id, [string[]] $Features) {
 
 Pack-Fixture 'abi-player-death' 'abi_player_death' @()
 Pack-Fixture 'z-abi-player-death-observer' 'abi_player_death_observer' @('--no-default-features', '--features', 'observer')
+Pack-Fixture 'zz-abi-player-death-context' 'abi_death_context' @('--no-default-features', '--features', 'context')

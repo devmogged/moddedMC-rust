@@ -23,6 +23,7 @@ struct TrackDefinition {
     material: String,
     gauge: Gauge,
     universal: bool,
+    curve_parts: Option<[String; 3]>,
 }
 
 impl TrackDefinition {
@@ -34,6 +35,30 @@ impl TrackDefinition {
 }
 
 static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
+
+pub(super) fn declare_curve_parts(material: &str, models: [&str; 3]) -> bool {
+    if STATE_IDS.get().is_some()
+        || moddedmc_api::stacks::require_item_transforms().is_err()
+        || models
+            .iter()
+            .any(|id| !crate::display_link::valid_resource_id(id))
+    {
+        return false;
+    }
+    let mut addons = ADDONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(track) = addons.iter_mut().find(|track| track.material == material) else {
+        return false;
+    };
+    if track.curve_parts.is_some() {
+        return false;
+    }
+    track.curve_parts = Some(models.map(str::to_owned));
+    true
+}
+
+pub(super) fn curve_parts(content: Content, track: usize) -> Option<&'static [String; 3]> {
+    states(content).definitions[track].curve_parts.as_ref()
+}
 
 pub(super) fn declare_universal_material(material: &str) -> bool {
     let mut addons = ADDONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -226,6 +251,7 @@ pub(super) fn register_addon(
         material: track.material.to_owned(),
         gauge,
         universal: false,
+        curve_parts: None,
     });
     Ok(())
 }
@@ -414,6 +440,7 @@ fn states(content: Content) -> &'static TrackStates {
             material: ANDESITE.into(),
             gauge: Gauge::Standard,
             universal: false,
+            curve_parts: None,
         });
         result
             .definitions
@@ -498,6 +525,7 @@ mod tests {
             material: "test:material".into(),
             gauge: Gauge::Standard,
             universal: false,
+            curve_parts: None,
         };
         assert!(track.permits_pathfinding(1 << Gauge::Standard as u8));
         assert!(!track.permits_pathfinding(1 << Gauge::Narrow as u8));

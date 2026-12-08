@@ -4,6 +4,8 @@ start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd item replace entity tester weapon.offhand with naturescompass:naturescompass
 bot use-item off
 wait 1
@@ -18,6 +20,10 @@ expect \[bot\] expect inventory ok tracker 45 minecraft:overworld -287 6
 bot use-item off
 wait 1
 expect \[bot\] dialog: .*minecraft:birch_forest in minecraft:overworld.*Distance: [0-9]+ blocks
+cmd execute in minecraft:the_nether run forceload add 0 0
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if loaded 0 80 0
+cmd execute in minecraft:the_nether run fill 0 80 0 2 82 2 minecraft:air
+cmd execute in minecraft:the_nether run fill 0 79 0 2 79 2 minecraft:smooth_stone
 cmd execute in minecraft:the_nether run tp tester 0 80 0
 wait 6
 bot click-label Find next / retry
@@ -40,7 +46,7 @@ await 2 tester has 7 experience levels
 bot expect tracker 45 minecraft:overworld -287 6
 wait 1
 expect \[bot\] expect inventory ok tracker 45 minecraft:overworld -287 6
-cmd execute in minecraft:overworld run tp tester 0 100 0
+cmd execute in minecraft:overworld run tp tester -30.5 83 6.5
 wait 6
 bot use-item off
 wait 1

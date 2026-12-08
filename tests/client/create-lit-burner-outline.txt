@@ -1,0 +1,92 @@
+# The comparator carriers are vanilla daylight detectors (6/16 high). Both lit
+# burners have registered outline and collision [1,0,1]..[15,14,15] in sixteenths.
+seed 2532
+area -7 145 -7 12 158 8
+properties gamemode=creative
+properties view-distance=4
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 12 157 8 minecraft:air
+cmd fill -7 148 -7 12 148 8 minecraft:smooth_stone
+cmd setblock 0 150 0 create:lit_blaze_burner[flame_type=regular]
+cmd setblock 5 150 0 create:lit_blaze_burner[flame_type=soul]
+cmd setblock 10 149 0 minecraft:smooth_stone
+cmd setblock 10 150 0 minecraft:daylight_detector
+cmd setblock 0 150 2 minecraft:smooth_stone
+cmd setblock 5 150 2 minecraft:smooth_stone
+cmd setblock 10 150 2 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+# Horizontal ray at y=150.62, above the vanilla carrier but inside the cage.
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client assert_model {"pos":[0,150,0],"expected":"create:block/moddedmc/lit_burner_regular"}
+client screenshot {"name":"regular-burner-center-outline"}
+client camera {"pos":[0.08,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client camera {"pos":[0.04,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,2],"face":"north"}}
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client assert_model {"pos":[5,150,0],"expected":"create:block/moddedmc/lit_burner_soul"}
+client screenshot {"name":"soul-burner-center-outline"}
+client camera {"pos":[5.08,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client camera {"pos":[5.04,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,2],"face":"north"}}
+client camera {"pos":[10.5,149,-2.5],"yaw":0,"pitch":0}
+cmd execute if block 10 150 0 minecraft:daylight_detector
+expect Test passed
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,2],"face":"north"}}
+# A half-block walkway puts the player's feet above the stock detector's top.
+# A top-slab ceiling leaves room to stand, but prevents stepping onto the cage.
+# Both cage variants must stop movement at their inset north face.
+cmd fill -2 149 -6 7 149 6 minecraft:smooth_stone
+cmd fill -2 150 -6 7 150 -1 minecraft:smooth_stone_slab[type=bottom]
+cmd fill -2 150 1 7 150 1 minecraft:smooth_stone_slab[type=bottom]
+cmd fill -2 152 -6 7 152 2 minecraft:smooth_stone_slab[type=top]
+cmd setblock -1 150 0 minecraft:smooth_stone_slab[type=bottom]
+cmd setblock 4 150 0 minecraft:smooth_stone_slab[type=bottom]
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,150.5,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+client wait_position {"pos":[0.5,150.5,-0.2375],"tolerance":0.03}
+cmd execute if entity @a[name=TestClient,x=0,y=150,z=-1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[5.5,150.5,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+client wait_position {"pos":[5.5,150.5,-0.2375],"tolerance":0.03}
+cmd execute if entity @a[name=TestClient,x=5,y=150,z=-1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+# The player's right edge clears the 1/16 inset cage, on each side walkway.
+client camera {"pos":[-0.26,150.5,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+client wait_position {"pos":[-0.26,150.5,1.7],"tolerance":0.03}
+cmd execute if entity @a[name=TestClient,x=-1,y=150,z=1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[4.74,150.5,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+client wait_position {"pos":[4.74,150.5,1.7],"tolerance":0.03}
+cmd execute if entity @a[name=TestClient,x=4,y=150,z=1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+# Restore the lower floor for picking and verify saved states after restart.
+cmd fill -2 149 -6 7 149 6 minecraft:air
+cmd fill -2 150 -6 7 150 -1 minecraft:air
+cmd fill -2 152 -6 7 152 2 minecraft:air
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,0],"face":"north"},"ranges":{"distance":[2.56,2.57]}}
+client assert_no_render_errors
+client disconnect
+stop

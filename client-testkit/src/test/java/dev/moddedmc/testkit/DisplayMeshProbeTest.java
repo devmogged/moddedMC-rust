@@ -23,6 +23,8 @@ class DisplayMeshProbeTest {
             "{\"count\":0,\"carriers\":1,\"meshes\":{}}").getAsJsonObject();
         assertFalse(Testkit.meshMatches(fallback, 1, expected));
         assertFalse(Testkit.meshMatches(fallback, 0, null));
+        assertTrue(Testkit.meshMatches(fallback, 0, 1, null));
+        assertFalse(Testkit.meshMatches(fallback, 0, 2, null));
         fallback.addProperty("carriers", 0);
         assertTrue(Testkit.meshMatches(fallback, 0, null));
     }
@@ -33,5 +35,16 @@ class DisplayMeshProbeTest {
         assertFalse(DisplayMeshProbe.uvChanged(before, sample("a", 11, 0, 0xF000F0)));
         assertFalse(DisplayMeshProbe.uvChanged(before, sample("b", 11, 0.2, 0xF000F0)));
         assertTrue(DisplayMeshProbe.uvChanged(before, sample("a", 11, 0.2, 0xF000F0)));
+    }
+
+    @Test void distinguishesLocalLightingFromFullBrightLayers() {
+        var frame = JsonParser.parseString("""
+            {"meshes":{"a":[{"full_bright":false,"packed_light":15728640}],
+            "b":[{"full_bright":true,"packed_light":15728880}]}}
+            """).getAsJsonObject();
+        assertFalse(DisplayMeshProbe.varyingLight(frame));
+        frame.getAsJsonObject("meshes").getAsJsonArray("b").get(0).getAsJsonObject()
+            .addProperty("full_bright", false);
+        assertTrue(DisplayMeshProbe.varyingLight(frame));
     }
 }

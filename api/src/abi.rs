@@ -4951,7 +4951,18 @@ pub struct DisplaysV1ItemInterpolation {
         unsafe extern "C" fn(WorldRef, i32, *const ItemDisplay, i32) -> bool,
 }
 
+/// Spawn an item display with the complete vanilla display transform.
+#[repr(C)]
+pub struct DisplaysV1ItemTransform {
+    pub base: DisplaysV1ItemInterpolation,
+    pub spawn_item_transformed: unsafe extern "C" fn(WorldRef, Str, *const BlockDisplay, u8) -> i32,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(DisplaysV1ItemTransform, spawn_item_transformed)
+            == size_of::<DisplaysV1ItemInterpolation>()
+    );
     assert!(
         std::mem::offset_of!(DisplaysV1ItemInterpolation, update_item_interpolated)
             == size_of::<DisplaysV1ItemBillboard>()
@@ -8939,6 +8950,27 @@ pub struct PlayerDeathV1 {
     pub on_drops: unsafe extern "C" fn(reg: Reg, callback: PlayerDeathCallback) -> i32,
 }
 
+/// Extended callback context. The base retains its published v1 layout.
+#[repr(C)]
+pub struct PlayerDeathContextWithCause {
+    pub base: PlayerDeathContext,
+    /// Null if the immediate causing entity is not a player.
+    pub causing_player_uuid: *const [u8; 16],
+    /// Namespaced key of the fatal damage type, borrowed for this call.
+    pub damage_type: Str,
+}
+
+pub type PlayerDeathCauseCallback =
+    unsafe extern "C" fn(context: *const PlayerDeathContextWithCause);
+
+/// Size-checked extension of player death callbacks with fatal attribution.
+#[repr(C)]
+pub struct PlayerDeathV1Context {
+    pub base: PlayerDeathV1,
+    /// Like on_drops, but also observes eligible empty batches. Empty claims fail.
+    pub on_drops_with_context: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
+}
+
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
@@ -9923,6 +9955,16 @@ fn player_death_v1_layout() {
     assert_eq!(offset_of!(PlayerDeathContext, drops), 56);
     assert_eq!(offset_of!(PlayerDeathContext, claim), 80);
     assert_eq!(size_of::<PlayerDeathContext>(), 88);
+    assert_eq!(offset_of!(PlayerDeathV1Context, base), 0);
+    assert_eq!(offset_of!(PlayerDeathV1Context, on_drops_with_context), 16);
+    assert_eq!(size_of::<PlayerDeathV1Context>(), 24);
+    assert_eq!(offset_of!(PlayerDeathContextWithCause, base), 0);
+    assert_eq!(
+        offset_of!(PlayerDeathContextWithCause, causing_player_uuid),
+        88
+    );
+    assert_eq!(offset_of!(PlayerDeathContextWithCause, damage_type), 96);
+    assert_eq!(size_of::<PlayerDeathContextWithCause>(), 112);
 }
 
 /// Register process-lifetime, independently versioned C interface tables supplied by mods.

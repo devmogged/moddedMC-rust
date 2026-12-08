@@ -3,6 +3,7 @@
 # catalog entry changes: the entire presented snapshot is authoritative.
 # Only tags are changed: no dynamic worldgen registry hot-reload assumption.
 mods target\mods\compasses.mmc
+datapack tests/scenarios/compasses-fixtures/visibility-reload visibility-reload
 start
 # Fresh worlds auto-enable newly discovered packs. Start this fixture with
 # the hiding tags disabled so the first enable invalidates an actual menu.
@@ -11,6 +12,8 @@ await 10 Disabling data pack \[file/visibility-reload\]
 botstart tester
 wait 3
 expect \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 bot hotbar 0
 wait 1

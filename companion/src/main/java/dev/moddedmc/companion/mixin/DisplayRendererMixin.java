@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -38,6 +39,8 @@ abstract class DisplayRendererMixin {
     @Unique
     private static final boolean moddedmc$hasGeckoLib = FabricLoader.getInstance().isModLoaded("geckolib");
     @Unique private final WeakHashMap<DisplayEntityRenderState, Component> moddedmc$potatoLabels = new WeakHashMap<>();
+    @Unique private final WeakHashMap<DisplayEntityRenderState, TotemLabel> moddedmc$totemLabels = new WeakHashMap<>();
+    @Unique private record TotemLabel(Component text, double height) {}
 
     @Shadow
     protected abstract void submitInner(
@@ -47,6 +50,7 @@ abstract class DisplayRendererMixin {
             at = @At("TAIL"))
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
         moddedmc$potatoLabels.remove(state);
+        moddedmc$totemLabels.remove(state);
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
             if (itemState != null) {
@@ -56,7 +60,19 @@ abstract class DisplayRendererMixin {
                 }
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
                 var tag = custom == null ? null : custom.copyTag();
-                if (tag != null && tag.getBooleanOr("moddedmc:display_light_exterior", false)) {
+                var lightOffset = tag == null ? null : tag.getIntArray("moddedmc:display_light_offset").orElse(null);
+                if (tag != null && tag.getBooleanOr("moddedmc:display_full_block_light", false)) {
+                    state.lightCoords = LightCoordsUtil.pack(15, LightCoordsUtil.sky(state.lightCoords));
+                } else if (lightOffset != null && lightOffset.length == 3
+                        && Math.abs((long) lightOffset[0]) <= 1024
+                        && Math.abs((long) lightOffset[1]) <= 1024
+                        && Math.abs((long) lightOffset[2]) <= 1024) {
+                    // Transformed parts can share an owner cell but need light at their own geometry.
+                    var sample = item.blockPosition().offset(lightOffset[0], lightOffset[1], lightOffset[2]);
+                    if (item.level().hasChunkAt(sample)) {
+                        state.lightCoords = LightCoordsUtil.getLightCoords(item.level(), sample);
+                    }
+                } else if (tag != null && tag.getBooleanOr("moddedmc:display_light_exterior", false)) {
                     // A bounded static overlay replaces the visible block
                     // surfaces. Sample actual neighboring light, rather than
                     // the interior of its opaque wire carrier.
@@ -100,6 +116,22 @@ abstract class DisplayRendererMixin {
                     ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
                     return;
                 }
+                // The Totem is a selectable native actor with a separate item display.
+                // Match its exact UUID rather than a nearby display or player name.
+                var client = Minecraft.getInstance();
+                var actor = tag == null ? null : tag.getIntArray("quark:totem_actor").orElse(null);
+                if (actor != null && actor.length == 4 && !client.gui.hud.isHidden()
+                        && client.hitResult instanceof EntityHitResult hit) {
+                    var target = hit.getEntity();
+                    long high = ((long) actor[0] << 32) | Integer.toUnsignedLong(actor[1]);
+                    long low = ((long) actor[2] << 32) | Integer.toUnsignedLong(actor[3]);
+                    var name = itemState.itemStack().get(DataComponents.CUSTOM_NAME);
+                    if (name != null && target.getUUID().getMostSignificantBits() == high
+                            && target.getUUID().getLeastSignificantBits() == low) {
+                        moddedmc$totemLabels.put(state, new TotemLabel(name,
+                            target.getY() + target.getBbHeight() + 0.5 - item.getY()));
+                    }
+                }
             }
             RigFrame frame = ArcFrames.extract(item, delta);
             if (frame == null) frame = FluidBoxes.extract(item, state.lightCoords);
@@ -116,19 +148,20 @@ abstract class DisplayRendererMixin {
     private void moddedmc$submitPotatoLabel(DisplayEntityRenderState state, PoseStack pose,
             SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
         var name = moddedmc$potatoLabels.get(state);
-        if (name == null) return;
+        var totem = moddedmc$totemLabels.get(state);
+        if (name == null && totem == null) return;
         var client = Minecraft.getInstance();
         int background = (int) (client.options.getBackgroundOpacity(0.25f) * 255f) << 24;
         pose.pushPose();
-        pose.translate(0.0, 0.4, 0.0);
+        pose.translate(0.0, totem == null ? 0.4 : totem.height(), 0.0);
         pose.rotate(camera.orientation);
-        float scale = 0.016666668f * 1.6f;
+        float scale = totem == null ? 0.016666668f * 1.6f : 0.025f;
         // 26.3's camera-facing text uses positive X and negative Y (see
         // SubmitNodeCollection.submitNameTag). The old double-negative
         // transform submits text facing away from the camera.
         pose.scale(scale, -scale, scale);
-        moddedmc$labelLine(name, pose, collector, state.lightCoords, background, Font.DisplayMode.NORMAL);
-        var subtitle = TinyPotatoArt.subtitle(name);
+        moddedmc$labelLine(totem == null ? name : totem.text(), pose, collector, state.lightCoords, background, Font.DisplayMode.NORMAL);
+        var subtitle = totem == null ? TinyPotatoArt.subtitle(name) : null;
         if (subtitle != null) {
             pose.translate(0.0, 14.0, 0.0);
             moddedmc$labelLine(subtitle, pose, collector, state.lightCoords, background, Font.DisplayMode.SEE_THROUGH);

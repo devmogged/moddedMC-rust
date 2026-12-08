@@ -11,11 +11,19 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct PlayerDeaths(&'static abi::PlayerDeathV1);
 
+#[derive(Clone, Copy)]
+pub struct PlayerDeathsWithContext(&'static abi::PlayerDeathV1Context);
+
 pub struct Death<'a> {
     pub world: World<'a>,
     pub player: Player<'a>,
     pub player_uuid: [u8; 16],
     pub position: [f64; 3],
+    /// The immediate fatal damage's causing player, including projectile owners.
+    /// None for non-player causes (or when using the legacy callback).
+    pub causing_player: Option<[u8; 16]>,
+    /// Fatal damage registry key; None when using the legacy callback.
+    pub damage_type: Option<&'a str>,
     drops: &'a [abi::PlayerDeathStack],
     context: &'a abi::PlayerDeathContext,
 }
@@ -39,6 +47,9 @@ impl<'a> Death<'a> {
     /// Commit the mod's record under a registered saved-data key and claim all the drops.
     /// False leaves the batch available to a later claim or the normal drop path.
     pub fn claim(&mut self, key: Key, record: &[u8]) -> bool {
+        if self.drops.is_empty() {
+            return false;
+        }
         // SAFETY: the transaction and bytes are borrowed for this synchronous call.
         unsafe { (self.context.claim)(self.context.transaction, key.0, abi::Str::new(record)) }
     }
@@ -53,6 +64,32 @@ pub fn require() -> Result<PlayerDeaths, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: PlayerDeathV1 is the published type for the named interface.
     unsafe { require_interface(abi::PLAYER_DEATH, 1) }.map(PlayerDeaths)
+}
+
+/// Require the extended table without changing the legacy interface prefix.
+pub fn require_context() -> Result<PlayerDeathsWithContext, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: PlayerDeathV1Context is the appended, size-checked table.
+    unsafe { require_interface(abi::PLAYER_DEATH, 1) }.map(PlayerDeathsWithContext)
+}
+
+impl PlayerDeathsWithContext {
+    /// Observe unclaimed eligible death batches, including empty batches.
+    /// Only a nonempty batch can be claimed. A successful earlier claim
+    /// prevents dispatch, exactly as in the legacy interface.
+    pub fn on_drops(
+        self,
+        registry: &mut Registry<'_>,
+        claim: Claim,
+    ) -> Result<(), RegistrationError> {
+        CLAIM
+            .set(claim)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the checked table, registration and static trampoline are live.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_drops_with_context)(registry.reg, dispatch_with_context)
+        })
+    }
 }
 
 impl PlayerDeaths {
@@ -90,8 +127,49 @@ unsafe extern "C" fn dispatch(context: *const abi::PlayerDeathContext) {
             player,
             player_uuid: context.player_uuid,
             position: context.position,
+            causing_player: None,
+            damage_type: None,
             drops,
             context,
+        });
+    })
+}
+
+unsafe extern "C" fn dispatch_with_context(context: *const abi::PlayerDeathContextWithCause) {
+    guard("player death context", (), || {
+        // SAFETY: the host lends the complete extended context for this callback.
+        let (Some(context), Some(claim)) = (unsafe { context.as_ref() }, CLAIM.get()) else {
+            return;
+        };
+        let base = &context.base;
+        let (Some(world), Some(player)) = (World::borrowed(base.world), Player::new(base.player))
+        else {
+            return;
+        };
+        let drops = if base.count == 0 {
+            &[]
+        } else if base.drops.is_null() {
+            return;
+        } else {
+            // SAFETY: the host provides count live entries for the callback duration.
+            unsafe { std::slice::from_raw_parts(base.drops, base.count) }
+        };
+        // SAFETY: both the optional UUID and damage key are borrowed for this call.
+        let (causing_player, damage_type) = unsafe {
+            (
+                context.causing_player_uuid.as_ref().copied(),
+                context.damage_type.str(),
+            )
+        };
+        claim(Death {
+            world,
+            player,
+            player_uuid: base.player_uuid,
+            position: base.position,
+            causing_player,
+            damage_type: Some(damage_type),
+            drops,
+            context: base,
         });
     })
 }

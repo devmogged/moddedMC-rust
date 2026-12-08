@@ -6,6 +6,9 @@ expect moddedmc: loaded compasses
 cmd difficulty peaceful
 botstart tester
 await 25 \[bot\] joined as tester
+# The search grid is relative to the player, not the randomized world spawn.
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 bot hotbar 0
 wait 0.5

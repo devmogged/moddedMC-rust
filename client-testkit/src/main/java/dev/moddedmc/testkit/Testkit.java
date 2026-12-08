@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
@@ -35,6 +36,8 @@ import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
+import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
+import dev.moddedmc.testkit.mixin.TooltipTextAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -49,7 +52,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -406,6 +409,30 @@ public final class Testkit implements FabricClientGameTest {
     private static JsonObject stack(ItemStack s) {
         return Wire.object("item", BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "count", s.getCount());
     }
+    private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {
+        for (var child : parent.children()) {
+            if (child instanceof AbstractWidget widget) {
+                if (!widget.visible) continue;
+                if (widget.getMessage().getString().equals(label)) matches.add(widget);
+            }
+            if (child instanceof ContainerEventHandler nested) namedWidgets(nested, label, matches);
+        }
+    }
+    private static List<AbstractWidget> namedWidgets(Screen screen, String label) {
+        if (label.isBlank() || label.length() > 256) throw new IllegalArgumentException("Invalid widget label");
+        List<AbstractWidget> matches = new ArrayList<>();
+        if (screen != null) namedWidgets(screen, label, matches);
+        return matches;
+    }
+    private static boolean reachesWidget(ContainerEventHandler parent, AbstractWidget widget, int x, int y) {
+        var child = parent.getChildAt(x, y).orElse(null);
+        return child == widget || child instanceof ContainerEventHandler nested && reachesWidget(nested, widget, x, y);
+    }
+    private static boolean clickableWidget(Screen screen, AbstractWidget widget) {
+        int x = widget.getX() + widget.getWidth() / 2, y = widget.getY() + widget.getHeight() / 2;
+        return widget.active && x >= 0 && y >= 0 && x < screen.width && y < screen.height
+            && reachesWidget(screen, widget, x, y);
+    }
     private JsonObject readScreen(JsonObject a) {
         return ctx.computeOnClient(mc -> {
             Screen screen = mc.gui.screen();
@@ -414,6 +441,20 @@ public final class Testkit implements FabricClientGameTest {
                 "container_id", null, "slots", null, "cursor", null);
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
+            }
+            if (a.has("button_label")) {
+                String label = Wire.string(a, "button_label");
+                var matches = namedWidgets(screen, label);
+                if (matches.size() > 1) throw fail("ASSERTION", "Ambiguous widget label " + label);
+                if (matches.isEmpty()) {
+                    info.add("button", JsonNull.INSTANCE);
+                } else {
+                    var widget = matches.getFirst();
+                    var tooltip = ((WidgetTooltipAccess) widget).testkitTooltip().get();
+                    info.add("button", Wire.object("label", widget.getMessage().getString(),
+                        "active", widget.active, "clickable", clickableWidget(screen, widget),
+                        "tooltip", tooltip == null ? null : ((TooltipTextAccess) tooltip).testkitMessage().getString()));
+                }
             }
             if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
                 String identity = null;
@@ -770,6 +811,35 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
+    private JsonObject assertItemDisplayInterpolation(Wire.Request r) {
+        requireConnected();
+        var values = r.args().getAsJsonArray("models");
+        if (values == null || values.isEmpty() || values.size() > 16)
+            throw new IllegalArgumentException("Expected 1 to 16 item model IDs");
+        Set<String> models = new TreeSet<>();
+        for (var value : values) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                    || !models.add(Identifier.parse(value.getAsString()).toString()))
+                throw new IllegalArgumentException("Expected distinct item model IDs");
+        }
+        int ticks = Wire.integer(r.args(), "ticks", 2, 200);
+        Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<List<Float>>> observed = new TreeMap<>();
+        for (int i = 0; i < ticks; i++) {
+            waitTicks(r, 1);
+            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, models));
+            samples.forEach((model, rotations) -> {
+                if (RenderProbes.intermediateRotation(rotations)) {
+                    counts.merge(model, 1, Integer::sum);
+                    observed.put(model, rotations);
+                }
+            });
+        }
+        if (models.stream().anyMatch(model -> counts.getOrDefault(model, 0) < 2))
+            throw fail("ASSERTION", "Expected partial-tick rotation on at least two client ticks per model; observed " + counts);
+        return Wire.object("interpolated_ticks", counts, "samples", observed);
+    }
+
     private JsonObject assertDisplayMesh(Wire.Request r) {
         requireConnected();
         var a = r.args();
@@ -779,7 +849,10 @@ public final class Testkit implements FabricClientGameTest {
         BlockPos pos = BlockPos.containing(v);
         Identifier model = Identifier.parse(Wire.string(a, "model"));
         int count = Wire.integer(a, "count", 0, 512);
+        int carriers = integer(a, "carriers", count, 512, count);
         int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
+        boolean varyingLight = a.has("varying_light") && a.get("varying_light").getAsBoolean();
+        if (varyingLight && count < 2) throw new IllegalArgumentException("Varying light requires multiple submitted meshes");
         JsonArray layers = a.has("layers") ? a.getAsJsonArray("layers") : null;
         if (count == 0 ? layers != null || uvTicks != 0 :
                 layers == null || layers.isEmpty() || layers.size() > 32)
@@ -802,12 +875,13 @@ public final class Testkit implements FabricClientGameTest {
             while (before == null) {
                 checkActive(r);
                 observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
-                if (observed != null && meshMatches(observed, count, layers)) {
+                if (observed != null && meshMatches(observed, count, carriers, layers)
+                        && (!varyingLight || DisplayMeshProbe.varyingLight(observed))) {
                     before = observed;
                 } else {
                     if (System.nanoTime() >= r.deadline())
-                        throw fail("ASSERTION", "Expected " + count + " submitted meshes with layers " + layers
-                            + "; observed " + observed);
+                        throw fail("ASSERTION", "Expected " + count + " submitted meshes from " + carriers + " carriers with layers " + layers
+                            + (varyingLight ? " and varying non-emissive light" : "") + "; observed " + observed);
                     tick();
                 }
             }
@@ -815,7 +889,8 @@ public final class Testkit implements FabricClientGameTest {
             for (int i = 0; i < uvTicks; i++) {
                 waitTicks(r, 1);
                 observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
-                if (observed != null && meshMatches(observed, count, layers)
+                if (observed != null && meshMatches(observed, count, carriers, layers)
+                        && (!varyingLight || DisplayMeshProbe.varyingLight(observed))
                         && DisplayMeshProbe.uvChanged(before, observed)) {
                     return Wire.object("model", model.toString(), "count", count, "before", before,
                         "after", observed, "observed_change", true);
@@ -945,7 +1020,11 @@ public final class Testkit implements FabricClientGameTest {
     }
 
     static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
-        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
+        return meshMatches(observed, count, count, expectedLayers);
+    }
+
+    static boolean meshMatches(JsonObject observed, int count, int carriers, JsonArray expectedLayers) {
+        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != carriers)
             return false;
         if (count == 0) return true;
         for (var entry : observed.getAsJsonObject("meshes").entrySet()) {
@@ -1556,9 +1635,8 @@ public final class Testkit implements FabricClientGameTest {
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
                     if (a.has("label")) {
                         String label = Wire.string(a, "label");
-                        var widgets = screen.children().stream()
-                            .filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast)
-                            .filter(w -> w.visible && w.active && w.getMessage().getString().equals(label))
+                        var widgets = namedWidgets(screen, label).stream()
+                            .filter(w -> clickableWidget(screen, w))
                             .toList();
                         if (widgets.size() != 1) throw fail("ASSERTION", "Expected one visible button labeled " + label);
                         var widget = widgets.getFirst();
@@ -1606,6 +1684,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_world_text" -> assertWorldText(r);
+            case "assert_item_display_interpolation" -> assertItemDisplayInterpolation(r);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_placement_presentation" -> assertPlacementPresentation(r);

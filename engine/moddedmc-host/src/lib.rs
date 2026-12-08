@@ -225,7 +225,7 @@ pub struct Staging<'a> {
     advancement_completed: Option<abi::AdvancementCompletedFn>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
-    player_death: Option<abi::PlayerDeathCallback>,
+    player_death: Option<player_death::Callback>,
     player_damage: Option<player_damage::Veto>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,

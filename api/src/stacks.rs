@@ -1218,6 +1218,31 @@ impl ItemInterpolation {
 #[derive(Clone, Copy)]
 pub struct TextDisplays(&'static abi::DisplaysV1Text);
 
+#[derive(Clone, Copy)]
+pub struct ItemTransforms(&'static abi::DisplaysV1ItemTransform);
+
+pub fn require_item_transforms() -> Result<ItemTransforms, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(ItemTransforms)
+}
+
+impl ItemTransforms {
+    /// Spawn an unsaved item display anchored at the given position, with independent scale and translation.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        stack: &[u8],
+        transform: &abi::BlockDisplay,
+        context: u8,
+    ) -> Option<i32> {
+        // SAFETY: all arguments are borrowed for this call.
+        let id = unsafe {
+            (self.0.spawn_item_transformed)(world.raw(), abi::Str::new(stack), transform, context)
+        };
+        (id != 0).then_some(id)
+    }
+}
+
 pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {
     // SAFETY: the full extended v1 table is required; older hosts reject it.
     unsafe { require_interface(abi::DISPLAYS, 1) }.map(TextDisplays)
