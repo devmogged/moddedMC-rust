@@ -1,6 +1,6 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, commands,
     content::{self, Block, EntitySnapshot, State, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
@@ -81,19 +81,80 @@ impl Mod for Fixture {
             }
         })?;
         interaction.on_use_on_block(reg, |args| disjoint_use(args, "post"))?;
-        reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)
+        reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)?;
+        reg.add_command("abi_player_pair_run", "Test paired player slots", 3)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
         let passed = command
             .player
             .as_ref()
-            .and_then(|p| p.with_entity_context(|world, player| run(tag, world, player)))
+            .and_then(|p| {
+                p.with_entity_context(|world, player| {
+                    if tag == 3 {
+                        run_pair(&command, world, player)
+                    } else {
+                        run(tag, world, player)
+                    }
+                })
+            })
             .flatten()
             .unwrap_or(false);
         moddedmc_api::info(&format!("abi player tx tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn run_pair(command: &Command<'_>, world: World<'_>, first: Entity<'_>) -> Option<bool> {
+    let pair = player_transactions::require_player_pair_slots().ok()?;
+    let commands = commands::require().ok()?;
+    let mut passed = None;
+    commands.online_player(command, "pair_peer", |_, second, _| {
+        passed = (|| {
+            let first_before = first.player_inventory_stack(0)?;
+            let second_before = second.player_inventory_stack(40)?;
+            let first_stack = read(&first_before)?;
+            let second_stack = read(&second_before)?;
+            if !exact_diamond(&first_stack, 7, 19) || !exact_diamond(&second_stack, 5, 23) {
+                return Some(false);
+            }
+            let first_after = encode(&with_count(&first_stack, 6))?;
+            let second_after = encode(&with_count(&second_stack, 4))?;
+            let first_edit = || SlotEdit {
+                slot: 0,
+                expected: &first_before,
+                replacement: &first_after,
+            };
+            if pair.compare(
+                world,
+                first,
+                first_edit(),
+                second,
+                SlotEdit {
+                    slot: 40,
+                    expected: &second_after,
+                    replacement: &second_before,
+                },
+            ) || first.player_inventory_stack(0)? != first_before
+                || second.player_inventory_stack(40)? != second_before
+            {
+                return Some(false);
+            }
+            moddedmc_api::info("abi player pair: stale edit left both slots intact");
+            Some(pair.compare(
+                world,
+                first,
+                first_edit(),
+                second,
+                SlotEdit {
+                    slot: 40,
+                    expected: &second_before,
+                    replacement: &second_after,
+                },
+            ))
+        })();
+    });
+    passed
 }
 
 fn read(bytes: &[u8]) -> Option<Compound> {
