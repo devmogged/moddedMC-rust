@@ -22,7 +22,11 @@ cmd execute if block 0 100 0 minecraft:air
 expect Test passed
 cmd clear TestClient minecraft:pumpkin_pie 0
 expect Found 1 matching item
-client-step 10 use {"ticks":1,"sneaking":true}
+client-step 10 sneak {"phase":"hold","ticks":4}
+client look_at {"pos":[0.5,99.99,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,99,0],"face":"up"}}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
 cmd execute if block 0 100 0 farmersdelight:pumpkin_pie[bites=0]
 expect Test passed
 cmd clear TestClient minecraft:pumpkin_pie 0
