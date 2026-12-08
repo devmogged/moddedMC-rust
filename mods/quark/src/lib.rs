@@ -53,6 +53,7 @@ mod simple_harvest;
 mod slabs_to_blocks;
 mod stone_palette;
 mod thatch_landing;
+mod trowel;
 mod utility_items;
 mod variant_chests;
 mod variant_furnaces;
@@ -397,6 +398,7 @@ impl Mod for Quark {
         items::require_defaults()?;
         items::require_vanilla_overrides()?;
         anvil_tweaks::require()?;
+        trowel::require()?;
         slabs_to_blocks::require()?;
         villagers_follow_emeralds::require()?;
         moddedmc_api::block_fire::require()?;
@@ -510,6 +512,7 @@ impl Mod for Quark {
         slabs_to_blocks::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        trowel::register(registry)?;
         ancient_fruit::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;

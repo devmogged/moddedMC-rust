@@ -1217,6 +1217,18 @@ bypass pairing.
 `config/quark/double-door-opening.json` accepts `enableDoors` and
 `enableFenceGates`. Both default to true.
 
+## Trowel
+
+Right-click a block with the Trowel to place a block selected from the hotbar.
+The saved seed controls the ordered selection, and the selected block stack and
+Trowel state settle in one transaction. Creative preserves the selected stack.
+The native placement path covers ordinary vanilla blocks, logs, slabs, stairs,
+doors, barrels and shulker boxes.
+
+The startup settings in `config/quark/trowel.json` are `enabled` (default true)
+and `maxDamage` (default zero). A positive value enables wear on successful
+survival placement. The released item has 255 durability.
+
 ## Simple Harvest
 
 Right-click mature wheat, carrots, potatoes, beetroot, nether wart or cocoa to
