@@ -19,6 +19,9 @@
           "absolute": -20
         }
       }
+    },
+    {
+      "type": "create:config_filter"
     }
   ]
 }
