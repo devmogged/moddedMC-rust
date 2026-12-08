@@ -374,6 +374,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   [real-client fixture](../tests/client/create-logistics-postbox-manual.txt)
   verifies ordinary shift-click, stone rejection, exact package recovery,
   and one barrel sound per transition. Multiple-viewer client checks remain.
+  The [populated-inventory pickup regression](../tests/client/create-logistics-postbox-pickup.txt)
+  passed 90/90 real-client steps: pickup and return through the cursor,
+  rejection of ordinary stone, and exact package and stone recovery after
+  restart with player persistence enabled (#1455). The generic inventory
+  screen remains a fallback for the released Postbox UI.
   On the Postbox, observe the flag raise and wiggle when a package is inserted,
   lower when emptied, and recover from restart without duplicate displays.
   Listen for the assemble/disassemble sounds and check that loaded train mail

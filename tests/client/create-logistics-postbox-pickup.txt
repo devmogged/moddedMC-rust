@@ -1,0 +1,96 @@
+# Regression #1455: real managed-menu pickup/return with a populated player inventory.
+seed 1795489417605656088
+area -5 145 -5 5 155 5
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:red_postbox[facing=north,open=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stone 3
+client hotbar_select {"slot":2}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Postbox"}
+client-step 8 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/46/count","equals":3}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd data get block 0 150 0 Inventory.Items
+expect following block data: \[\]
+cmd clear TestClient minecraft:stone 0
+expect Found 3 matching item
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd data get block 0 150 0 Inventory.Items[0].components."minecraft:custom_data"."create:package".package_address
+expect following block data: "Depot"
+cmd data get block 0 150 0 Inventory.Items[0].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following block data: 17$
+# Ordinary stone can be picked up, but cannot be placed into the package port.
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 10 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/46/count","equals":3}
+client screenshot {"name":"postbox-pickup-return"}
+client close_screen
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,150.4,0.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Postbox"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/46/count","equals":3}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client close_screen
+cmd data get block 0 150 0 Inventory.Items
+expect following block data: \[\]
+cmd data get entity TestClient Inventory
+expect following entity data:.*package_address: "Depot".*count: 17, id: "minecraft:diamond".*count: 1, id: "create:cardboard_package_12x12".*count: 3, id: "minecraft:stone"
+cmd clear TestClient create:cardboard_package_12x12 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:stone 0
+expect Found 3 matching item
+client screenshot {"name":"postbox-pickup-restart"}
+client assert_no_render_errors
+client disconnect
+stop
