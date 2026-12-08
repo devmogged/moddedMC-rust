@@ -248,6 +248,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
         }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::merchant_screen::MERCHANT_SCREEN).cast()

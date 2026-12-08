@@ -531,11 +531,20 @@ fn give_block(player: &Player, block_id: &str) -> bool {
     true
 }
 
-fn show_dialog(player: &Player, dialog: &Dialog) {
+fn show_dialog(player: &Player, dialog: &Dialog, columns: Option<u8>) {
     let ClientPlatform::Java(client) = player.client.as_ref() else {
         return;
     };
-    let nbt = IdOr::Value(DialogNBT::from_dialog(dialog));
+    let layout = columns.map(|columns| {
+        let mut data = dialog.to_nbt(&client.version.load());
+        data.put_int("columns", i32::from(columns));
+        data
+    });
+    let nbt = IdOr::Value(
+        layout
+            .as_ref()
+            .map_or_else(|| DialogNBT::from_dialog(dialog), DialogNBT::from_nbt),
+    );
     // A full send queue drops the dialog; the player can use the block again.
     let _ = match client.connection_state.load() {
         ConnectionState::Config => client.try_send_packet(&CConfigShowDialog::new(nbt)),

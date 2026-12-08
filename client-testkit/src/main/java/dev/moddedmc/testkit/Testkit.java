@@ -468,6 +468,7 @@ public final class Testkit implements FabricClientGameTest {
                     var tooltip = ((WidgetTooltipAccess) widget).testkitTooltip().get();
                     info.add("button", Wire.object("label", widget.getMessage().getString(),
                         "active", widget.active, "clickable", clickableWidget(screen, widget),
+                        "text_fits", mc.font.width(widget.getMessage()) <= widget.getWidth() - 4,
                         "tooltip", tooltip == null ? null : ((TooltipTextAccess) tooltip).testkitMessage().getString()));
                 }
             }

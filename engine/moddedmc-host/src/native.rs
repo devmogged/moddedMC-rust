@@ -678,12 +678,45 @@ unsafe extern "C" fn teleport(
     true
 }
 
+pub static MENU_LAYOUT: moddedmc_api::abi::MenuLayoutV1 = moddedmc_api::abi::MenuLayoutV1 {
+    size: size_of::<moddedmc_api::abi::MenuLayoutV1>(),
+    show: show_menu_layout,
+};
+
+unsafe extern "C" fn show_menu_layout(
+    p: PlayerRef,
+    title: Str,
+    body: Str,
+    buttons: *const MenuButton,
+    count: usize,
+    columns: u8,
+    width: u16,
+) {
+    if columns == 0 || !(1..=1024).contains(&width) {
+        return;
+    }
+    // SAFETY: the player and button array are borrowed through the menu call.
+    unsafe { show_menu_inner(p, title, body, buttons, count, Some((columns, width))) };
+}
+
 unsafe extern "C" fn show_menu(
     p: PlayerRef,
     title: Str,
     body: Str,
     buttons: *const MenuButton,
     count: usize,
+) {
+    // SAFETY: the player and button array are borrowed through the menu call.
+    unsafe { show_menu_inner(p, title, body, buttons, count, None) };
+}
+
+unsafe fn show_menu_inner(
+    p: PlayerRef,
+    title: Str,
+    body: Str,
+    buttons: *const MenuButton,
+    count: usize,
+    layout: Option<(u8, u16)>,
 ) {
     // SAFETY: a live player and `count` borrowed buttons.
     unsafe {
@@ -716,7 +749,7 @@ unsafe extern "C" fn show_menu(
                 .map(|b| ActionButton {
                     text: TextComponent::text(text(b.label)),
                     tooltip: (b.tooltip.len > 0).then(|| TextComponent::text(text(b.tooltip))),
-                    width: None,
+                    width: layout.map(|(_, width)| u32::from(width)),
                     action: DialogAction::Custom {
                         id: text(b.action),
                         payload: None,
@@ -729,7 +762,7 @@ unsafe extern "C" fn show_menu(
             can_close_with_escape: true,
             external_title: None,
         };
-        crate::show_dialog(p, &dialog);
+        crate::show_dialog(p, &dialog, layout.map(|(columns, _)| columns));
     }
 }
 

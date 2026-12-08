@@ -436,6 +436,15 @@ impl<'a> Player<'a> {
 
     /// Shows a menu of buttons; a pick arrives in [`Mod::menu_click`] with the button's action.
     pub fn show_menu(&self, menu: &Menu) {
+        self.show_menu_inner(menu, None);
+    }
+
+    /// Show a menu with the given column count and button width on supported hosts.
+    pub fn show_menu_with_layout(&self, menu: &Menu, columns: u8, button_width: u16) {
+        self.show_menu_inner(menu, Some((columns, button_width)));
+    }
+
+    fn show_menu_inner(&self, menu: &Menu, layout: Option<(u8, u16)>) {
         let buttons: Vec<abi::MenuButton> = menu
             .buttons
             .iter()
@@ -445,6 +454,26 @@ impl<'a> Player<'a> {
                 action: s(&b.action),
             })
             .collect();
+        if let Some((columns, width)) = layout {
+            // SAFETY: this is the published table for moddedmc:menu_layout v1.
+            if let Ok(table) =
+                unsafe { require_interface::<abi::MenuLayoutV1>(abi::MENU_LAYOUT, 1) }
+            {
+                // SAFETY: the player, text and button array live through the call.
+                unsafe {
+                    (table.show)(
+                        self.raw,
+                        s(&menu.title),
+                        s(&menu.body),
+                        buttons.as_ptr(),
+                        buttons.len(),
+                        columns,
+                        width,
+                    );
+                }
+                return;
+            }
+        }
         // SAFETY: everything is borrowed for the call.
         unsafe {
             (host_field!(show_menu))(

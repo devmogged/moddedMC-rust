@@ -99,6 +99,18 @@ pub struct MenuButton {
     pub action: Str,
 }
 
+/// Optional layout for vanilla menu dialogs.
+pub const MENU_LAYOUT: &str = "moddedmc:menu_layout";
+
+/// Show a button menu with an explicit grid layout.
+#[repr(C)]
+pub struct MenuLayoutV1 {
+    /// Size of this table in bytes.
+    pub size: usize,
+    /// Show borrowed buttons with the specified column count and button width.
+    pub show: unsafe extern "C" fn(PlayerRef, Str, Str, *const MenuButton, usize, u8, u16),
+}
+
 #[repr(C)]
 pub struct TickEntry {
     pub entity_type: u32,

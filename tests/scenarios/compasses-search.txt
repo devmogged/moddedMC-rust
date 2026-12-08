@@ -1,9 +1,11 @@
-# Stock protocol search and per-item persistence. Use a fixed seed when running.
+# Stock protocol search and per-item persistence. Run with -Seed 42.
 mods target\mods\compasses.mmc
 start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 cmd item replace entity tester hotbar.1 with naturescompass:naturescompass
 bot hotbar 0
