@@ -1,0 +1,53 @@
+# Release drinks and custard apply their own effects and return containers from stacks.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 104 1025
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+await-cmd 6 entity data: 20$ && data get entity tester foodLevel
+
+cmd item replace entity tester hotbar.0 with farmersdelight:apple_cider 2
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:apple_cider 0
+await-cmd 6 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 6 entity data: 1[01][0-9][0-9]$ && data get entity tester active_effects[{id:"minecraft:absorption"}].duration
+await-cmd 6 entity data: 20$ && data get entity tester foodLevel
+
+cmd item replace entity tester hotbar.0 with farmersdelight:glow_berry_custard 2
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:glow_berry_custard 0
+await-cmd 6 minecraft:glowing && data get entity tester active_effects[{id:"minecraft:glowing"}]
+await-cmd 6 Found 2 matching item && clear tester minecraft:glass_bottle 0
+cmd effect give tester minecraft:hunger 8 255 true
+wait 8.5
+await-cmd 6 entity data: 0$ && data get entity tester foodLevel
+
+cmd item replace entity tester hotbar.0 with farmersdelight:bone_broth 2
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:bone_broth 0
+await-cmd 6 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 6 entity data: 8$ && data get entity tester foodLevel
+# Vanilla FoodData caps the release's 11.2 saturation at the restored food level.
+await-cmd 6 entity data: 8f$ && data get entity tester foodSaturationLevel
+await-cmd 6 entity data: 1[01][0-9][0-9]$ && data get entity tester active_effects[{id:"farmersdelight:nourishment"}].duration
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 entity data: 8$ && data get entity tester foodLevel
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:bone_broth 0
+await-cmd 6 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 6 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 6 farmersdelight:nourishment && data get entity tester active_effects[{id:"farmersdelight:nourishment"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

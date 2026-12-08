@@ -33,6 +33,9 @@ client-step 8 wait_ticks {"ticks":6}
 client screenshot {"name":"cooking-pot-unheated"}
 cmd setblock 0 100 0 minecraft:magma_block
 client-step 140 wait_ticks {"ticks":120,"timeout_ms":45000}
+client assert_particle {"id":"minecraft:bubble_pop","since_tick":0}
+client assert_particle {"id":"farmersdelight:steam","since_tick":0}
+client assert_sound {"id":"farmersdelight:block.cooking_pot.boil","since_tick":0}
 client read_screen
 client assert_result {"pointer":"/slots/8/count","equals":1}
 cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id

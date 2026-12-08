@@ -1,13 +1,43 @@
 use std::sync::{PoisonError, RwLock};
 
 use moddedmc_api::{
-    RegistrationError, Registry, items::ItemDefaults, resources::Resources, tags::Tags,
+    Pos, RegistrationError, Registry, content::World, effects::Effects, items::ItemDefaults,
+    resources::Resources, tags::Tags,
 };
+use rand::Rng;
 use serde::Deserialize;
 
 use crate::cutting::{Ingredient, ResultItem};
 
 pub(crate) const INPUT_SLOTS: usize = 6;
+
+pub(super) fn particle_position(pos: Pos, y: f64, radius: f64, random: &mut impl Rng) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5 + random.random_range(-radius..radius),
+        f64::from(pos.y) + y,
+        f64::from(pos.z) + 0.5 + random.random_range(-radius..radius),
+    ]
+}
+
+pub(super) fn steam(
+    effects: Effects,
+    world: World<'_>,
+    pos: Pos,
+    height: f64,
+    random: &mut impl Rng,
+) {
+    let position = particle_position(pos, height + 0.3, 0.2, random);
+    let rise = if random.random() { 0.015 } else { 0.005 };
+    effects.custom_particles(
+        world,
+        "farmersdelight:steam",
+        position,
+        [0.0, rise, 0.0],
+        1.0,
+        0,
+        32.0,
+    );
+}
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct CampfireRecipe {
