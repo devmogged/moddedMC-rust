@@ -1,0 +1,25 @@
+# Build the host-player-transaction fixture and place its DLL in target/fixtures.
+# After the durable decision, startup must replay edits to both players.
+mods target/fixtures/host_player_transaction_fixture.dll
+start-crash host_after_transfer_commit
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 10 Replaced a slot on tester && item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:19}] 7
+await-cmd 10 Replaced a slot on pair_peer && item replace entity pair_peer weapon.offhand with minecraft:diamond[minecraft:custom_data={Marker:23}] 5
+botselect tester
+bot cmd abi_player_pair_run
+await-crash 30
+expect abi player pair: stale edit left both slots intact
+expect injected process termination at host_after_transfer_commit
+start
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 10 tester has the following entity data: 6$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 pair_peer has the following entity data: 4$ && data get entity pair_peer Inventory[{Slot:-106b}].count
+await-cmd 10 tester has the following entity data: 19$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 pair_peer has the following entity data: 23$ && data get entity pair_peer Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+stop
