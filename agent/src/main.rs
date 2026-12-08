@@ -8,6 +8,7 @@ mod config;
 mod device;
 mod external;
 mod mods;
+mod players;
 mod playit;
 mod pregen;
 mod pumpkin_config;
@@ -70,6 +71,8 @@ async fn main() {
             get(settings::get).put(settings::put),
         )
         .route("/v1/servers/{name}/console", get(servers::console))
+        .route("/v1/servers/{name}/players", get(players::get))
+        .route("/v1/servers/{name}/players/{action}", post(players::post))
         .route("/v1/servers/{name}/deploy", post(servers::deploy))
         .route("/v1/servers/{name}/mods", get(mods::list))
         .route(
