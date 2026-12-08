@@ -1,0 +1,40 @@
+# One or two held Extendo Grips extend normal block placement range.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 3000.5 103 3000.5 0 0
+await-cmd 20 ^Test passed && execute if loaded 2998 99 2998 if loaded 3003 105 3009
+cmd fill 2998 100 2998 3003 104 3009 minecraft:air
+cmd fill 2998 99 2998 3003 99 3009 minecraft:stone
+cmd gamemode survival tester
+cmd tp tester 3000.5 100 3000.5 0 0
+cmd attribute tester minecraft:block_interaction_range base set 4.5
+cmd item replace entity tester hotbar.0 with minecraft:andesite 2
+bot hotbar 0
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
+
+# The offhand grip extends the normal main-hand placement rather than replacing it.
+cmd item replace entity tester weapon.offhand with create:extendo_grip
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 7\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:extendo_grip=true,create:extendo_grip_dual=false}]
+bot place 3000 99 3006
+await-cmd 10 ^Test passed && execute if block 3000 100 3006 minecraft:andesite
+
+cmd item replace entity tester hotbar.0 with create:extendo_grip
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 9\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:extendo_grip=true,create:extendo_grip_dual=true}]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 9\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:extendo_grip=true,create:extendo_grip_dual=true}]
+cmd item replace entity tester weapon.offhand with minecraft:air
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 7\.5$ && attribute tester minecraft:block_interaction_range get
+bot hotbar 1
+await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
