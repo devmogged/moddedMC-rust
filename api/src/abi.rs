@@ -9717,6 +9717,23 @@ fn player_death_with_kept_inventory_v1_layout() {
 
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 
+pub const PLAYER_BLOCK_PLACEMENTS: &str = "moddedmc:player_block_placements";
+
+pub type PlayerBlockPlacedObserver = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool);
+
+#[repr(C)]
+pub struct PlayerBlockPlacementsV1 {
+    pub size: usize,
+    pub observe: unsafe extern "C" fn(Reg, PlayerBlockPlacedObserver) -> i32,
+}
+
+#[test]
+fn player_block_placements_v1_layout() {
+    assert_eq!(std::mem::offset_of!(PlayerBlockPlacementsV1, size), 0);
+    assert_eq!(std::mem::offset_of!(PlayerBlockPlacementsV1, observe), 8);
+    assert_eq!(size_of::<PlayerBlockPlacementsV1>(), 16);
+}
+
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
 pub type PlayerPreDamageFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str) -> bool;
 

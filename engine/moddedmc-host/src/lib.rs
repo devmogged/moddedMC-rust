@@ -389,6 +389,9 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     let _ =
         pumpkin_core::block::registry::install_block_item_placed_hook(content::block_item_placed);
+    let _ = pumpkin_core::block::registry::install_player_block_placement_committed_hook(
+        content::player_block_placement_committed,
+    );
     let _ = pumpkin_core::entity::lightning::install_first_strike_hook(effects::first_strike);
     let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
         content::player_block_permission,
