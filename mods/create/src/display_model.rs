@@ -75,7 +75,27 @@ impl ModelDisplay {
     /// Exterior machine geometry may be anchored inside an opaque carrier.
     /// Ask the companion to sample neighboring world light, never fullbright.
     pub(crate) fn show_exterior(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
-        self.show_item(world, model, transform, None, || {
+        self.show_exterior_with_duration(world, model, transform, None);
+    }
+
+    pub(crate) fn show_exterior_interpolated(
+        &mut self,
+        world: World<'_>,
+        model: &str,
+        transform: &ItemDisplay,
+        duration: i32,
+    ) {
+        self.show_exterior_with_duration(world, model, transform, Some(duration));
+    }
+
+    fn show_exterior_with_duration(
+        &mut self,
+        world: World<'_>,
+        model: &str,
+        transform: &ItemDisplay,
+        duration: Option<i32>,
+    ) {
+        self.show_item(world, model, transform, duration, || {
             let stack = fastnbt::nbt!({
                 "id": "minecraft:paper",
                 "count": 1i32,
