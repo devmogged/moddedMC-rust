@@ -158,7 +158,11 @@ impl Mod for Corpse {
             .menus()
             .register(registry, menus::changed)?;
         interfaces.menus.on_action(registry, menus::clicked)?;
-        interfaces.death.on_drops(registry, capture)?;
+        if let Ok(death) = player_death::require_context() {
+            death.on_drops(registry, capture)?;
+        } else {
+            interfaces.death.on_drops(registry, capture)?;
+        }
         interfaces.content.on_tick(registry, retry_pending)?;
         registry.add_command(
             "corpse_recover",
@@ -324,10 +328,15 @@ fn capture(mut death: Death<'_>) {
         current.next_id = id;
         current.deaths.push(grave.clone());
         let bytes = fastnbt::to_bytes(current).ok()?;
-        if !death.claim(runtime.key, &bytes) {
-            return None;
-        }
-        Some(grave)
+        let stored = if grave.items.is_empty() {
+            let saved = runtime.interfaces.saved;
+            saved
+                .commit(&death.world, runtime.key, &bytes)
+                .unwrap_or_else(|| saved.write(&death.world, runtime.key, &bytes))
+        } else {
+            death.claim(runtime.key, &bytes)
+        };
+        stored.then_some(grave)
     })
     .flatten();
     if let Some(grave) = saved {
