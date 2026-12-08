@@ -5533,7 +5533,8 @@ struct NativeFluid {
     block: String,
     still_texture: String,
     flow_texture: String,
-    properties: abi::NativeFluidProperties,
+    properties: abi::NativeFluidPropertiesV2,
+    placement: Option<abi::NativeFluidPlacementFn>,
 }
 
 #[derive(Debug)]
@@ -5631,8 +5632,8 @@ pub unsafe extern "C" fn register_native_fluid(
     reg: Reg,
     def: *const abi::NativeFluidDefinition,
 ) -> i32 {
-    // SAFETY: the registrar and complete definition are borrowed for the call.
-    let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
+    // SAFETY: the complete definition is borrowed for this registration call.
+    let Some(def) = (unsafe { def.as_ref() }) else {
         return code::INVALID_DEFINITION;
     };
     // SAFETY: all strings belong to the live definition.
@@ -5646,10 +5647,39 @@ pub unsafe extern "C" fn register_native_fluid(
             def.flow_texture.str(),
         )
     };
+    let properties = abi::NativeFluidPropertiesV2 {
+        base: def.properties,
+        // V1 fluids behaved like water for swimming and fall-distance reset, but never drowned
+        // entities. Preserve that behavior when the V2 metadata is synthesized for old mods.
+        fall_distance_modifier: 0.0,
+        ..abi::NativeFluidPropertiesV2::default()
+    };
+    // SAFETY: the registrar and definition strings remain live for the helper call.
+    unsafe {
+        register_native_fluid_inner(
+            reg, source, flowing, block, bucket, still, flow, properties, None,
+        )
+    }
+}
+
+unsafe fn register_native_fluid_inner(
+    reg: Reg,
+    source: &str,
+    flowing: &str,
+    block: &str,
+    bucket: &str,
+    still: &str,
+    flow: &str,
+    properties: abi::NativeFluidPropertiesV2,
+    placement: Option<abi::NativeFluidPlacementFn>,
+) -> i32 {
+    // SAFETY: the registrar is valid for the duration of this synchronous registration call.
+    let Some(staging) = (unsafe { native::staging(reg) }) else {
+        return code::INVALID_DEFINITION;
+    };
     let Some(mut pair) = FluidIdentity::new(source, flowing, bucket) else {
         return code::INVALID_DEFINITION;
     };
-    let properties = def.properties;
     if !crate::valid_id(block)
         || !content_pack::valid_model(block)
         || block.split_once(':').map(|(namespace, _)| namespace)
@@ -5657,12 +5687,12 @@ pub unsafe extern "C" fn register_native_fluid(
         || ![still, flow]
             .into_iter()
             .all(|texture| !texture.is_empty() && content_pack::valid_model(texture))
-        || !properties.blast_resistance.is_finite()
-        || properties.blast_resistance < 0.0
-        || properties.tint_rgb > 0xffffff
-        || properties.tick_delay == 0
-        || !(1..=8).contains(&properties.level_decrease)
-        || properties.slope_find_distance > content::MAX_REGISTERED_SLOPE_DISTANCE
+        || !properties.base.blast_resistance.is_finite()
+        || properties.base.blast_resistance < 0.0
+        || properties.base.tint_rgb > 0xffffff
+        || properties.base.tick_delay == 0
+        || !(1..=8).contains(&properties.base.level_decrease)
+        || properties.base.slope_find_distance > content::MAX_REGISTERED_SLOPE_DISTANCE
     {
         return code::INVALID_DEFINITION;
     }
@@ -5684,6 +5714,7 @@ pub unsafe extern "C" fn register_native_fluid(
         still_texture: still.into(),
         flow_texture: flow.into(),
         properties,
+        placement,
     });
     // SAFETY: the liquid block was staged without changing the item array.
     let item = &mut unsafe { native::staging(reg) }.content_items[index];
@@ -5698,7 +5729,63 @@ pub unsafe extern "C" fn register_native_fluid(
     code::OK
 }
 
-unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluidProperties) -> i32 {
+pub unsafe extern "C" fn register_native_fluid_v2(
+    reg: Reg,
+    def: *const abi::NativeFluidDefinitionV2,
+) -> i32 {
+    // SAFETY: the complete definition is borrowed for this registration call.
+    let Some(def) = (unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    let properties = def.properties;
+    if properties.light_level > 15
+        || !properties.fall_distance_modifier.is_finite()
+        || !(0.0..=1.0).contains(&properties.fall_distance_modifier)
+        || (properties.experience_vaporize_on_placement && def.placement.is_none())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let legacy = abi::NativeFluidDefinition {
+        source: def.source,
+        flowing: def.flowing,
+        block: def.block,
+        bucket: def.bucket,
+        still_texture: def.still_texture,
+        flow_texture: def.flow_texture,
+        properties: properties.base,
+    };
+    // SAFETY: the complete definition is borrowed for this registration call.
+    let (source, flowing, block, bucket, still, flow) = unsafe {
+        (
+            legacy.source.str(),
+            legacy.flowing.str(),
+            legacy.block.str(),
+            legacy.bucket.str(),
+            legacy.still_texture.str(),
+            legacy.flow_texture.str(),
+        )
+    };
+    // SAFETY: the registrar and definition strings remain live for the helper call.
+    unsafe {
+        register_native_fluid_inner(
+            reg,
+            source,
+            flowing,
+            block,
+            bucket,
+            still,
+            flow,
+            properties,
+            def.placement,
+        )
+    }
+}
+
+unsafe fn stage_liquid_block(
+    reg: Reg,
+    block: &str,
+    properties: abi::NativeFluidPropertiesV2,
+) -> i32 {
     let selectors = std::array::from_fn::<_, 16, _>(|level| format!("level={level}"));
     let templates = selectors
         .each_ref()
@@ -5739,7 +5826,7 @@ unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluid
     let template = Block::WATER.default_state;
     block.physics = Some(content::BlockPhysics {
         hardness: template.hardness,
-        blast_resistance: properties.blast_resistance,
+        blast_resistance: properties.base.blast_resistance,
         tool_required: false,
         sound_type: template.sound_type,
     });
@@ -5747,14 +5834,15 @@ unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluid
         0,
         content_pack::ModelTint {
             kind: 0,
-            rgb: properties.tint_rgb,
-            item_rgb: properties.tint_rgb,
+            rgb: properties.base.tint_rgb,
+            item_rgb: properties.base.tint_rgb,
             position_noise: None,
         },
     );
     for state in &mut block.states {
         state.visual.glass_render = Some(content_pack::GlassRender::Fluid);
         state.outline_shape = Some(Vec::new());
+        state.luminance = Some(properties.light_level);
     }
     code::OK
 }
@@ -5762,6 +5850,32 @@ unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluid
 pub unsafe extern "C" fn native_fluid_definition(
     id: Str,
     properties: *mut abi::NativeFluidProperties,
+    out: Sink,
+) -> bool {
+    if properties.is_null() {
+        return false;
+    }
+    // SAFETY: the fluid name is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(native) = fluid_identity_by(id, false).and_then(|pair| pair.native.as_ref()) else {
+        return false;
+    };
+    // SAFETY: the caller supplies a writable properties record for this call.
+    unsafe { properties.write(native.properties.base) };
+    for (key, value) in [
+        (0, &native.block),
+        (1, &native.still_texture),
+        (2, &native.flow_texture),
+    ] {
+        // SAFETY: the sink and string are borrowed for this synchronous call.
+        unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
+    }
+    true
+}
+
+pub unsafe extern "C" fn native_fluid_definition_v2(
+    id: Str,
+    properties: *mut abi::NativeFluidPropertiesV2,
     out: Sink,
 ) -> bool {
     if properties.is_null() {
@@ -5790,6 +5904,118 @@ fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity
         .get()?
         .iter()
         .find(|pair| pair.matches(id, by_bucket))
+}
+
+fn native_fluid_placement(
+    fluid: &'static Fluid,
+    pos: BlockPos,
+    amount: u32,
+    source: pumpkin_core::item::items::bucket::NativeFluidPlacementSource,
+    player: Option<&Player>,
+) -> pumpkin_core::item::items::bucket::NativeFluidPlacementPlan {
+    use pumpkin_core::item::items::bucket::{
+        NativeFluidPlacementAction as Action, NativeFluidPlacementPlan as Plan,
+    };
+    let place = || Plan {
+        action: Action::Place,
+        accepted: 0,
+        experience: 0,
+        sound: None,
+        volume: 0.0,
+        pitch: 0.0,
+    };
+    let refuse = || Plan {
+        action: Action::Refuse,
+        ..place()
+    };
+    let Some(native) = fluid_identity_by(fluid.name, false).and_then(|pair| pair.native.as_ref())
+    else {
+        return place();
+    };
+    let Some(callback) = native.placement else {
+        return if native.properties.experience_vaporize_on_placement {
+            refuse()
+        } else {
+            place()
+        };
+    };
+    let source = match source {
+        pumpkin_core::item::items::bucket::NativeFluidPlacementSource::PlayerBucket => {
+            abi::NATIVE_FLUID_SOURCE_PLAYER_BUCKET
+        }
+        pumpkin_core::item::items::bucket::NativeFluidPlacementSource::Dispenser => {
+            abi::NATIVE_FLUID_SOURCE_DISPENSER
+        }
+        pumpkin_core::item::items::bucket::NativeFluidPlacementSource::Api => {
+            abi::NATIVE_FLUID_SOURCE_API
+        }
+    };
+    let position = abi::Pos {
+        x: pos.0.x,
+        y: pos.0.y,
+        z: pos.0.z,
+    };
+    let player = abi::PlayerRef(player.map_or(ptr::null(), |player| ptr::from_ref(player).cast()));
+    let invoke = || {
+        let mut raw = abi::NativeFluidPlacementPlan::default();
+        // SAFETY: the callback, output and borrowed identifiers remain live for this call.
+        if !unsafe {
+            callback(
+                position,
+                Str::from(fluid.name),
+                amount,
+                source,
+                player,
+                &raw mut raw,
+            )
+        } || raw.sound.len > 1024
+            || (raw.sound.len != 0 && raw.sound.ptr.is_null())
+            || !raw.volume.is_finite()
+            || !raw.pitch.is_finite()
+        {
+            return None;
+        }
+        // SAFETY: the callback promises its returned sound borrow remains live until this
+        // placement callback returns; copy it before invoking the callback again.
+        let sound = std::str::from_utf8(unsafe { raw.sound.bytes() }).ok()?;
+        let sound = (!sound.is_empty()).then(|| sound.to_owned());
+        let (action, accepted) = match raw.action {
+            abi::NATIVE_FLUID_PLACE_PASS
+                if raw.accepted == 0 && raw.experience == 0 && sound.is_none() =>
+            {
+                (Action::Place, 0)
+            }
+            abi::NATIVE_FLUID_PLACE_HANDLED
+                if raw.accepted == amount
+                    && sound.as_ref().is_none_or(|sound| {
+                        crate::valid_id(sound) && raw.volume >= 0.0 && raw.pitch > 0.0
+                    }) =>
+            {
+                (Action::Handled, raw.accepted)
+            }
+            abi::NATIVE_FLUID_PLACE_REFUSE
+                if raw.accepted == 0 && raw.experience == 0 && sound.is_none() =>
+            {
+                (Action::Refuse, 0)
+            }
+            _ => return None,
+        };
+        Some(Plan {
+            action,
+            accepted,
+            experience: raw.experience,
+            sound,
+            volume: raw.volume,
+            pitch: raw.pitch,
+        })
+    };
+    let Some(first) = invoke() else {
+        return refuse();
+    };
+    if invoke().as_ref() != Some(&first) {
+        return refuse();
+    }
+    first
 }
 
 pub unsafe extern "C" fn fluid_identity(id: Str, by_bucket: bool, out: Sink) -> bool {
@@ -7158,7 +7384,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter()
         .filter_map(|pair| {
             let native = pair.native.as_ref()?;
-            let props = native.properties;
+            let props = native.properties.base;
             Some(content::FluidDefinition {
                 source: pair.source.clone(),
                 flowing: pair.flowing.clone(),
@@ -7170,6 +7396,16 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     slope_find_distance: props.slope_find_distance,
                 },
                 source_conversion: props.source_conversion,
+                physics: content::FluidPhysics {
+                    light_level: native.properties.light_level,
+                    fall_distance_modifier: native.properties.fall_distance_modifier,
+                    can_push_entity: native.properties.can_push_entity,
+                    can_swim: native.properties.can_swim,
+                    can_drown: native.properties.can_drown,
+                },
+                experience_vaporize_on_placement: native
+                    .properties
+                    .experience_vaporize_on_placement,
             })
         })
         .collect();
@@ -7374,6 +7610,9 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
             ))
         || !install_content_behaviour(Arc::new(Behaviour))
         || !install_native_upper_placement(select_upper_placement)
+        || !pumpkin_core::item::items::bucket::install_native_fluid_placement_hook(
+            native_fluid_placement,
+        )
         || (has_item_ticks
             && !pumpkin_core::entity::item::install_item_tick_hooks(crate::stacks::item_tick_hook))
         || !crate::interaction::install()

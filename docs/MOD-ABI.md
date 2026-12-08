@@ -1337,6 +1337,26 @@ renders translucent flat surfaces by level, with animated textures when the asse
 animation metadata. The companion uses an empty collision and outline shape for the carrier.
 The liquid block can use the existing block-fire registration interface.
 
+`NativeFluids::register` and the v1 table keep their original layout and behavior. Mods that
+need entity physics or placement effects call `require_placement()` and register a
+`NativeFluidDefinitionV2` through the appended `FluidWorldV1Placement` table.
+Its `NativeFluidPropertiesV2` embeds the complete v1 properties and adds block light level,
+fall-distance modifier, entity push/swim/drowning flags, and the experience-vaporization metadata.
+Light level must be 0 through 15; fall-distance modifier must be finite and nonnegative. The
+v1 defaults are preserved: zero light, a fall modifier of 1, and push, swim and drowning enabled.
+
+The optional placement callback returns a pure `NativeFluidPlacementPlan`. The host invokes it
+twice with the same target, offered millibuckets, placement source and optional player, and
+requires identical results before committing anything. `PASS` places a normal source block and
+requires exactly 1000 mB. `HANDLED` consumes exactly the offered amount, skips source-block
+placement, and lets the host spawn the requested experience orbs and play the requested sound.
+`REFUSE` accepts zero and leaves the target untouched. A partial acceptance is refused. A fluid
+with `experience_vaporize_on_placement` set must provide a callback; the callback can return
+`PASS` when its configuration disables vaporization so normal flowing and bucket collection
+continue to work. The direct `NativeFluidPlacement::place` operation uses the same path as player
+bucket and dispenser placement. Simulation validates the target and callback result without
+changing blocks, inventory, sounds or entities.
+
 ## Player item transactions during block use
 
 `player_item_transaction` compare operations can also run inside a single

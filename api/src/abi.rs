@@ -2865,6 +2865,33 @@ impl Default for NativeFluidProperties {
     }
 }
 
+/// Appended native-fluid physics metadata. `base` preserves the complete v1 property layout.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeFluidPropertiesV2 {
+    pub base: NativeFluidProperties,
+    pub light_level: u8,
+    pub fall_distance_modifier: f32,
+    pub can_push_entity: bool,
+    pub can_swim: bool,
+    pub can_drown: bool,
+    pub experience_vaporize_on_placement: bool,
+}
+
+impl Default for NativeFluidPropertiesV2 {
+    fn default() -> Self {
+        Self {
+            base: NativeFluidProperties::default(),
+            light_level: 0,
+            fall_distance_modifier: 1.0,
+            can_push_entity: true,
+            can_swim: true,
+            can_drown: false,
+            experience_vaporize_on_placement: false,
+        }
+    }
+}
+
 #[repr(C)]
 pub struct NativeFluidDefinition {
     pub source: Str,
@@ -2874,6 +2901,77 @@ pub struct NativeFluidDefinition {
     pub still_texture: Str,
     pub flow_texture: Str,
     pub properties: NativeFluidProperties,
+}
+
+/// Native-fluid registration with physics metadata and a pure placement decision callback.
+#[repr(C)]
+pub struct NativeFluidDefinitionV2 {
+    pub source: Str,
+    pub flowing: Str,
+    pub block: Str,
+    pub bucket: Str,
+    pub still_texture: Str,
+    pub flow_texture: Str,
+    pub properties: NativeFluidPropertiesV2,
+    pub placement: Option<NativeFluidPlacementFn>,
+}
+
+pub const NATIVE_FLUID_PLACE_PASS: u8 = 0;
+pub const NATIVE_FLUID_PLACE_HANDLED: u8 = 1;
+pub const NATIVE_FLUID_PLACE_REFUSE: u8 = 2;
+
+/// A placement callback's plan. The host validates and commits the plan's effects.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NativeFluidPlacementPlan {
+    /// One of `NATIVE_FLUID_PLACE_*`.
+    pub action: u8,
+    /// Exact offered millibuckets consumed by a handled placement; zero for pass/refuse.
+    pub accepted: u32,
+    /// Total experience points to spawn as orbs on a handled placement.
+    pub experience: u32,
+    /// Optional registered sound event id, played at the target in the blocks category.
+    pub sound: Str,
+    pub volume: f32,
+    pub pitch: f32,
+}
+
+impl Default for NativeFluidPlacementPlan {
+    fn default() -> Self {
+        Self {
+            action: NATIVE_FLUID_PLACE_PASS,
+            accepted: 0,
+            experience: 0,
+            sound: Str::EMPTY,
+            volume: 0.0,
+            pitch: 0.0,
+        }
+    }
+}
+
+/// Placement sources, passed to a native fluid's placement callback.
+pub const NATIVE_FLUID_SOURCE_PLAYER_BUCKET: u8 = 0;
+pub const NATIVE_FLUID_SOURCE_DISPENSER: u8 = 1;
+pub const NATIVE_FLUID_SOURCE_API: u8 = 2;
+
+/// A placement callback is a pure decision function. The host calls it twice and requires
+/// identical plans before applying the returned sound/experience. `player` is null when the
+/// placement comes from a dispenser or the direct API.
+pub type NativeFluidPlacementFn =
+    unsafe extern "C" fn(Pos, Str, u32, u8, PlayerRef, *mut NativeFluidPlacementPlan) -> bool;
+
+pub const NATIVE_FLUID_OUTCOME_PLACED: u8 = 0;
+pub const NATIVE_FLUID_OUTCOME_HANDLED: u8 = 1;
+pub const NATIVE_FLUID_OUTCOME_REFUSED: u8 = 2;
+
+/// Result of the host's authoritative native-fluid placement operation.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NativeFluidPlacementOutcome {
+    /// One of `NATIVE_FLUID_OUTCOME_*`.
+    pub status: u8,
+    /// Millibuckets accepted. Zero on refusal.
+    pub amount: u32,
 }
 
 #[repr(C)]
@@ -2891,6 +2989,26 @@ pub struct FluidWorldV1Contact {
     pub base: FluidWorldV1Native,
     pub source_outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     pub volume: unsafe extern "C" fn(WorldRef, Str, CollisionBox, *mut f64) -> bool,
+}
+
+/// Append-only native placement registration and transaction operations.
+#[repr(C)]
+pub struct FluidWorldV1Placement {
+    pub base: FluidWorldV1Contact,
+    /// Stage a native fluid with v2 metadata and an optional placement decision callback.
+    pub register_v2: unsafe extern "C" fn(Reg, *const NativeFluidDefinitionV2) -> i32,
+    /// Lookup v2 metadata by either canonical fluid id. Sink keys are block, still and flow textures.
+    pub definition_v2: unsafe extern "C" fn(Str, *mut NativeFluidPropertiesV2, Sink) -> bool,
+    /// Simulate or commit placement of an exact native-fluid quantity in a loaded cell.
+    pub place: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        u32,
+        u8,
+        bool,
+        *mut NativeFluidPlacementOutcome,
+    ) -> bool,
 }
 
 #[test]
@@ -2917,6 +3035,59 @@ fn fluid_world_registration_layout() {
     );
     assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, volume), 128);
     assert_eq!(size_of::<FluidWorldV1Contact>(), 136);
+    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidPropertiesV2, light_level),
+        20
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidPropertiesV2, fall_distance_modifier),
+        24
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidPropertiesV2, can_push_entity),
+        28
+    );
+    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, can_swim), 29);
+    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, can_drown), 30);
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidPropertiesV2, experience_vaporize_on_placement),
+        31
+    );
+    assert_eq!(size_of::<NativeFluidPropertiesV2>(), 32);
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidDefinitionV2, properties),
+        96
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidDefinitionV2, placement),
+        128
+    );
+    assert_eq!(size_of::<NativeFluidDefinitionV2>(), 136);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, action), 0);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, accepted), 4);
+    assert_eq!(
+        std::mem::offset_of!(NativeFluidPlacementPlan, experience),
+        8
+    );
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, sound), 16);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, volume), 32);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, pitch), 36);
+    assert_eq!(size_of::<NativeFluidPlacementPlan>(), 40);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementOutcome, status), 0);
+    assert_eq!(std::mem::offset_of!(NativeFluidPlacementOutcome, amount), 4);
+    assert_eq!(size_of::<NativeFluidPlacementOutcome>(), 8);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Placement, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1Placement, register_v2),
+        136
+    );
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1Placement, definition_v2),
+        144
+    );
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Placement, place), 152);
+    assert_eq!(size_of::<FluidWorldV1Placement>(), 160);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";

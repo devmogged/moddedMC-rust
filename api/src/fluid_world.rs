@@ -2,7 +2,10 @@
 
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
-pub use abi::{FluidHeights, NativeFluidProperties};
+pub use abi::{
+    FluidHeights, NativeFluidPlacementFn, NativeFluidPlacementPlan, NativeFluidProperties,
+    NativeFluidPropertiesV2,
+};
 
 #[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
@@ -178,6 +181,149 @@ impl NativeFluids {
             still_texture,
             flow_texture,
             properties,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeFluidPlacement(&'static abi::FluidWorldV1Placement);
+
+pub struct NativeFluidDefinitionV2<'a> {
+    pub source: &'a str,
+    pub flowing: &'a str,
+    pub block: &'a str,
+    pub bucket: &'a str,
+    pub still_texture: &'a str,
+    pub flow_texture: &'a str,
+    pub properties: NativeFluidPropertiesV2,
+    pub placement: Option<NativeFluidPlacementFn>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeFluidInfoV2 {
+    pub block: String,
+    pub still_texture: String,
+    pub flow_texture: String,
+    pub properties: NativeFluidPropertiesV2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeFluidPlacementStatus {
+    Placed,
+    Handled,
+    Refused,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum NativeFluidPlacementSource {
+    /// Reserved for actual player bucket interactions. Direct `place` calls with this source
+    /// are refused because they cannot provide the callback's `PlayerRef`.
+    PlayerBucket = abi::NATIVE_FLUID_SOURCE_PLAYER_BUCKET,
+    Dispenser = abi::NATIVE_FLUID_SOURCE_DISPENSER,
+    Api = abi::NATIVE_FLUID_SOURCE_API,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeFluidPlacementOutcome {
+    pub status: NativeFluidPlacementStatus,
+    pub amount: u32,
+}
+
+/// Require the append-only placement and v2 registration table for fluid_world v1.
+pub fn require_placement() -> Result<NativeFluidPlacement, InterfaceUnavailable> {
+    // SAFETY: this is the appended placement table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Placement>(abi::FLUID_WORLD, 1) }
+        .map(NativeFluidPlacement)
+}
+
+impl NativeFluidPlacement {
+    /// Stage a native fluid with physics metadata and an optional transactional placement handler.
+    pub fn register(
+        self,
+        reg: &mut crate::Registry<'_>,
+        definition: NativeFluidDefinitionV2<'_>,
+    ) -> Result<(), crate::RegistrationError> {
+        let definition = abi::NativeFluidDefinitionV2 {
+            source: definition.source.into(),
+            flowing: definition.flowing.into(),
+            block: definition.block.into(),
+            bucket: definition.bucket.into(),
+            still_texture: definition.still_texture.into(),
+            flow_texture: definition.flow_texture.into(),
+            properties: definition.properties,
+            placement: definition.placement,
+        };
+        // SAFETY: the registration and all parts of the definition are borrowed synchronously.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_v2)(reg.reg, &raw const definition)
+        })
+    }
+
+    /// Look up v2 metadata from either canonical fluid id.
+    pub fn definition(self, fluid: &str) -> Option<NativeFluidInfoV2> {
+        let mut properties = NativeFluidPropertiesV2::default();
+        let mut values = [String::new(), String::new(), String::new()];
+        let sink = abi::Sink {
+            ctx: (&raw mut values).cast(),
+            put: collect_identity,
+        };
+        // SAFETY: both outputs and the fluid name are borrowed for this call.
+        if !unsafe { (self.0.definition_v2)(fluid.into(), &raw mut properties, sink) } {
+            return None;
+        }
+        let [block, still_texture, flow_texture] = values;
+        Some(NativeFluidInfoV2 {
+            block,
+            still_texture,
+            flow_texture,
+            properties,
+        })
+    }
+
+    /// Simulate or commit placement of an exact native-fluid quantity in a loaded cell.
+    /// Simulation performs validation and callback planning without changing the world or
+    /// applying effects. A handled commit consumes the amount without placing a source block;
+    /// a normal commit places the source block. A refused placement accepts zero.
+    pub fn place(
+        self,
+        world: World<'_>,
+        fluid: &str,
+        pos: Pos,
+        amount: u32,
+        source: NativeFluidPlacementSource,
+        simulate: bool,
+    ) -> Option<NativeFluidPlacementOutcome> {
+        if source == NativeFluidPlacementSource::PlayerBucket {
+            return Some(NativeFluidPlacementOutcome {
+                status: NativeFluidPlacementStatus::Refused,
+                amount: 0,
+            });
+        }
+        let mut out = abi::NativeFluidPlacementOutcome::default();
+        // SAFETY: the world, fluid name and output are borrowed for this call.
+        if !unsafe {
+            (self.0.place)(
+                world.raw(),
+                fluid.into(),
+                pos,
+                amount,
+                source as u8,
+                simulate,
+                &raw mut out,
+            )
+        } {
+            return None;
+        }
+        let status = match out.status {
+            abi::NATIVE_FLUID_OUTCOME_PLACED => NativeFluidPlacementStatus::Placed,
+            abi::NATIVE_FLUID_OUTCOME_HANDLED => NativeFluidPlacementStatus::Handled,
+            abi::NATIVE_FLUID_OUTCOME_REFUSED => NativeFluidPlacementStatus::Refused,
+            _ => return None,
+        };
+        Some(NativeFluidPlacementOutcome {
+            status,
+            amount: out.amount,
         })
     }
 }
