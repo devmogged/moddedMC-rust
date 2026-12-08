@@ -3,26 +3,46 @@ use std::{collections::BTreeMap, ffi::c_void, sync::Mutex};
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
 use pumpkin_data::BlockDirection;
 use pumpkin_util::math::vector3::Vector3;
-use pumpkin_world::generation::native_features::{
-    MAX_RADIUS,
-    configured::{self, FeatureType, Handler, Placement},
+use pumpkin_world::generation::{
+    install_placement_filters,
+    native_features::{
+        MAX_RADIUS,
+        configured::{self, FeatureType, Handler, Placement},
+    },
 };
 
-pub type Types = BTreeMap<String, FeatureType>;
-static PENDING: Mutex<Types> = Mutex::new(BTreeMap::new());
+pub struct Registrations {
+    types: BTreeMap<String, FeatureType>,
+    filters: BTreeMap<String, bool>,
+}
 
-pub static TABLE: abi::WorldgenConfiguredFeaturesV1 = abi::WorldgenConfiguredFeaturesV1 {
-    size: size_of::<abi::WorldgenConfiguredFeaturesV1>(),
-    register,
-    read,
-    replace,
-    replaceable,
-    has_water,
-    face_sturdy,
-    ocean_floor_height,
-    next_int,
-    next_float,
-};
+impl Registrations {
+    pub const fn new() -> Self {
+        Self {
+            types: BTreeMap::new(),
+            filters: BTreeMap::new(),
+        }
+    }
+}
+
+static PENDING: Mutex<Registrations> = Mutex::new(Registrations::new());
+
+pub static TABLE: abi::WorldgenConfiguredFeaturesV1PlacementFilters =
+    abi::WorldgenConfiguredFeaturesV1PlacementFilters {
+        base: abi::WorldgenConfiguredFeaturesV1 {
+            size: size_of::<abi::WorldgenConfiguredFeaturesV1PlacementFilters>(),
+            register,
+            read,
+            replace,
+            replaceable,
+            has_water,
+            face_sturdy,
+            ocean_floor_height,
+            next_int,
+            next_float,
+        },
+        register_placement_filter,
+    };
 
 struct Callback {
     tag: u64,
@@ -60,19 +80,15 @@ unsafe extern "C" fn register(
     }
     // SAFETY: the registrar and id are borrowed from the mod's registration.
     let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
-    if id.len() > 256
-        || !crate::valid_id(id)
-        || !id.split_once(':').is_some_and(|(ns, _)| {
-            ns != "minecraft"
-                && crate::module(staging.mod_idx).is_some_and(|module| module.id == ns)
-        })
-    {
+    if !owns_id(staging.mod_idx, id) {
         return code::INVALID_DEFINITION;
     }
-    if staging.configured_features.contains_key(id) || crate::lock(&PENDING).contains_key(id) {
+    if staging.configured_features.types.contains_key(id)
+        || crate::lock(&PENDING).types.contains_key(id)
+    {
         return code::DUPLICATE_ID;
     }
-    staging.configured_features.insert(
+    staging.configured_features.types.insert(
         id.to_owned(),
         FeatureType {
             radius,
@@ -82,14 +98,44 @@ unsafe extern "C" fn register(
     code::OK
 }
 
-pub fn commit(types: Types) {
-    crate::lock(&PENDING).extend(types);
+fn owns_id(mod_idx: usize, id: &str) -> bool {
+    id.len() <= 256
+        && crate::valid_id(id)
+        && id.split_once(':').is_some_and(|(ns, _)| {
+            ns != "minecraft" && crate::module(mod_idx).is_some_and(|module| module.id == ns)
+        })
+}
+
+unsafe extern "C" fn register_placement_filter(reg: Reg, id: Str, allowed: bool) -> i32 {
+    if crate::native::SERVER.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and id are borrowed from the mod's registration.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    if !owns_id(staging.mod_idx, id) {
+        return code::INVALID_DEFINITION;
+    }
+    let filters = &mut staging.configured_features.filters;
+    if filters.contains_key(id) || crate::lock(&PENDING).filters.contains_key(id) {
+        return code::DUPLICATE_ID;
+    }
+    filters.insert(id.to_owned(), allowed);
+    code::OK
+}
+
+pub fn commit(registrations: Registrations) {
+    let mut pending = crate::lock(&PENDING);
+    pending.types.extend(registrations.types);
+    pending.filters.extend(registrations.filters);
 }
 
 pub fn install() {
-    let types = std::mem::take(&mut *crate::lock(&PENDING));
-    if let Err(error) = configured::install(types) {
+    let registrations = std::mem::replace(&mut *crate::lock(&PENDING), Registrations::new());
+    if let Err(error) = configured::install(registrations.types) {
         tracing::error!("moddedmc: could not install configured feature types: {error}");
+    }
+    if let Err(error) = install_placement_filters(registrations.filters) {
+        tracing::error!("moddedmc: could not install placement filters: {error}");
     }
 }
 

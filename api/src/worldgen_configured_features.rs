@@ -27,6 +27,29 @@ pub fn require() -> Result<ConfiguredFeatures, InterfaceUnavailable> {
     Ok(ConfiguredFeatures(table))
 }
 
+#[derive(Clone, Copy)]
+pub struct PlacementFilters(&'static abi::WorldgenConfiguredFeaturesV1PlacementFilters);
+
+pub fn require_placement_filters() -> Result<PlacementFilters, InterfaceUnavailable> {
+    // SAFETY: the size-checked extension preserves the v1 prefix.
+    unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1) }.map(PlacementFilters)
+}
+
+impl PlacementFilters {
+    /// Register a fixed placement filter in this mod's namespace before load.
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+        allowed: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and id are borrowed only during this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register_placement_filter)(registry.reg, s(id), allowed)
+        })
+    }
+}
+
 impl ConfiguredFeatures {
     /// Register a codec type in this mod's namespace. The callback may run concurrently.
     pub fn register(

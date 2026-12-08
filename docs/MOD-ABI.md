@@ -262,7 +262,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
-| [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
+| [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float`, `register_placement_filter` (appended) |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
@@ -4438,6 +4438,7 @@ block-entity initialization.
 | Interface | Operation | Contract |
 | --- | --- | --- |
 | `moddedmc:worldgen_configured_features` v1 | `register(reg, id, radius, tag, place)` | Startup-only registration of a configured feature type in the owning mod's namespace. Reference the registered ID in `data/<namespace>/worldgen/feature/*.json`. The vanilla placed-feature pipeline selects placement positions, applies biome and height filters, and supplies its random stream. The callback receives the origin, minimum Y, registration tag, and borrowed JSON configuration (up to 64 KiB). |
+| `moddedmc:worldgen_configured_features` v1 appended | `register_placement_filter(reg, id, allowed)` | Register a fixed filter in the owning mod namespace before world load. Datapacks reference its ID as the placement modifier type. At its position in the modifier list, it either passes the position through or rejects it without reading randomness. The setting is applied at startup. |
 | | `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height` | Synchronous decoration-region queries. The registered horizontal radius (0–128 blocks) and the engine's available generation neighborhood bound all access. Writes compare the exact state, affect only chunks still being decorated, preserve vanilla block entities, and create default native block entities where needed. Ocean floor returns the exclusive generation heightmap entry. |
 | | `next_int`, `next_float` | Consume the live placement random stream. Integer bounds must be positive and are exclusive. Floats are in [0, 1). Callbacks may run concurrently, so mod-side content state must be thread safe. SDK: `worldgen_configured_features::require()`. |
 
@@ -7579,6 +7580,7 @@ Require `WorldExtension::OutlineWithFluids` and call `World::outline_with_fluids
 | Interface | Operation | Contract |
 | --- | --- | --- |
 | `moddedmc:worldgen_configured_features` v1 | `register(reg, id, radius, tag, place)` | Startup-only registration of a configured feature type in the owning mod's namespace. Reference the registered ID in `data/<namespace>/worldgen/feature/*.json`. The vanilla placed-feature pipeline selects placement positions, applies biome and height filters, and supplies its random stream. The callback receives the origin, minimum Y, registration tag, and borrowed JSON configuration (up to 64 KiB). |
+| `moddedmc:worldgen_configured_features` v1 appended | `register_placement_filter(reg, id, allowed)` | Register a fixed filter in the owning mod namespace before world load. Datapacks reference its ID as the placement modifier type. At its position in the modifier list, it either passes the position through or rejects it without reading randomness. The setting is applied at startup. |
 | | `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height` | Synchronous decoration-region queries. The registered horizontal radius (0–128 blocks) and the engine's available generation neighborhood bound all access. Writes compare the exact state, affect only chunks still being decorated, preserve vanilla block entities, and create default native block entities where needed. Ocean floor returns the exclusive generation heightmap entry. |
 | | `next_int`, `next_float` | Consume the live placement random stream. Integer bounds must be positive and are exclusive. Floats are in [0, 1). Callbacks may run concurrently, so mod-side content state must be thread safe. SDK: `worldgen_configured_features::require()`. |
 
