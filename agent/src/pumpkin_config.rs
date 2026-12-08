@@ -9,8 +9,17 @@ pub const FILE: &str = "pumpkin.toml";
 
 /// Settings for a new server: its port, offline mode, telemetry off (like `host`), and no
 /// Bedrock listener, so several servers on one machine don't fight over Bedrock's fixed ports.
-pub async fn seed(dir: &Path, port: Option<u16>) -> std::io::Result<()> {
+/// A blank or missing world seed leaves Pumpkin to pick a random one.
+pub async fn defaults(
+    dir: &Path,
+    port: Option<u16>,
+    world_seed: Option<&str>,
+) -> std::io::Result<()> {
     let mut table = Table::new();
+    if let Some(world_seed) = world_seed.map(str::trim).filter(|s| !s.is_empty()) {
+        // Pumpkin reads the seed as text: a number, or any word hashed like vanilla.
+        table.insert("seed".into(), Value::String(world_seed.into()));
+    }
     let java = section(&mut table, &["networking", "java"]);
     java.insert("online_mode".into(), Value::Boolean(false));
     if let Some(port) = port {
@@ -89,4 +98,20 @@ pub async fn write(dir: &Path, table: &Table) -> std::io::Result<()> {
     let tmp = dir.join("pumpkin.toml.tmp");
     tokio::fs::write(&tmp, text).await?;
     tokio::fs::rename(&tmp, dir.join(FILE)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn defaults_write_seed_only_when_given() {
+        let dir = std::env::temp_dir().join(format!("agent-seed-{}", std::process::id()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        defaults(&dir, None, Some("  -42 ")).await.unwrap();
+        assert_eq!(read(&dir).await.unwrap()["seed"].as_str(), Some("-42"));
+        defaults(&dir, None, Some("  ")).await.unwrap();
+        assert!(read(&dir).await.unwrap().get("seed").is_none());
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
 }
