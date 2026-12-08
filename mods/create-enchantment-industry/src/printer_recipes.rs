@@ -21,7 +21,7 @@ use serde_json::Value as Json;
 
 type Tag = HashMap<String, Value>;
 const TYPE: &str = "create_enchantment_industry:printing";
-const UNITS_PER_MB: u64 = 81;
+use crate::recipe_data::{Ingredient, UNITS_PER_MB, canonical};
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
@@ -36,46 +36,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-#[derive(Debug)]
-enum Ingredient {
-    Item(String),
-    Tag(String),
-    Alternatives(Vec<Ingredient>),
-}
-
-fn canonical(id: &str) -> String {
-    if id.contains(':') {
-        id.into()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 impl Ingredient {
-    fn parse(value: &Json) -> Option<Self> {
-        if let Some(items) = value.as_array() {
-            return (!items.is_empty()).then_some(Self::Alternatives(
-                items.iter().map(Self::parse).collect::<Option<Vec<_>>>()?,
-            ));
-        }
-        let object = value.as_object()?;
-        if object.len() != 1 {
-            return None;
-        }
-        if let Some(id) = object.get("item").and_then(Json::as_str) {
-            return Some(Self::Item(canonical(id)));
-        }
-        Some(Self::Tag(canonical(object.get("tag")?.as_str()?)))
-    }
-
-    fn matches(&self, registry: &str, id: &str, tags: &impl Fn(&str, &str, &str) -> bool) -> bool {
-        match self {
-            Self::Item(item) => item == id,
-            Self::Tag(tag) => tags(registry, tag, id),
-            Self::Alternatives(items) => items.iter().any(|item| item.matches(registry, id, tags)),
-        }
-    }
-
     fn matches_fluid(&self, id: &str, tags: &impl Fn(&str, &str, &str) -> bool) -> bool {
         if self.matches("fluid", id, tags) {
             return true;
@@ -239,22 +200,8 @@ pub(super) fn find(
     }
     let mut recipes = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
     if recipes.as_ref().is_none_or(|(old, _)| *old != generation) {
-        // The native server uses singular recipe directories. Accept the legacy
-        // Fabric plural directory too, without loading the same id twice.
-        let mut paths = std::collections::BTreeMap::new();
-        for directory in ["recipes", "recipe"] {
-            for path in resources.list(directory).unwrap_or_default() {
-                let Some((namespace, rest)) = path.split_once(':') else {
-                    continue;
-                };
-                let Some(rest) = rest.strip_prefix(&format!("{directory}/")) else {
-                    continue;
-                };
-                paths.insert(format!("{namespace}:{rest}"), path);
-            }
-        }
-        let parsed = paths
-            .values()
+        let parsed = crate::recipe_data::paths(*resources)
+            .iter()
             .filter_map(|path| {
                 let value = serde_json::from_slice(&resources.read(path)?).ok()?;
                 Recipe::parse(&value)
