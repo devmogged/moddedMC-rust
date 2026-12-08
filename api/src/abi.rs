@@ -8706,6 +8706,15 @@ pub struct MobLifecycleV1Policies {
     pub set_base_experience_reward: unsafe extern "C" fn(Reg, Str, u32) -> i32,
 }
 
+/// Append-only lifecycle extension for per-kind fluid standing, current push and fire immunity.
+#[repr(C)]
+pub struct MobLifecycleV1Environment {
+    pub base: MobLifecycleV1Policies,
+    pub add_standing_fluid: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    pub set_pushed_by_fluids: unsafe extern "C" fn(Reg, Str, bool) -> i32,
+    pub set_fire_immune: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
 const _: () = assert!(
     std::mem::offset_of!(MobLifecycleV1MonsterCategory, monster_category)
         == size_of::<MobLifecycleV1Classification>()
@@ -8786,6 +8795,17 @@ mod mobs_layout {
             136
         );
         assert_eq!(size_of::<MobLifecycleV1Policies>(), 144);
+        assert_eq!(offset_of!(MobLifecycleV1Environment, base), 0);
+        assert_eq!(
+            offset_of!(MobLifecycleV1Environment, add_standing_fluid),
+            144
+        );
+        assert_eq!(
+            offset_of!(MobLifecycleV1Environment, set_pushed_by_fluids),
+            152
+        );
+        assert_eq!(offset_of!(MobLifecycleV1Environment, set_fire_immune), 160);
+        assert_eq!(size_of::<MobLifecycleV1Environment>(), 168);
     }
 
     #[test]

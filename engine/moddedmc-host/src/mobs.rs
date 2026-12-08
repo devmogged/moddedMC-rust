@@ -2432,35 +2432,40 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Policies = abi::MobLifecycleV1Policies {
-    base: abi::MobLifecycleV1Control {
-        base: abi::MobLifecycleV1MonsterCategory {
-            base: abi::MobLifecycleV1Classification {
-                base: abi::MobLifecycleV1Physics {
-                    base: abi::MobLifecycleV1 {
-                        size: size_of::<abi::MobLifecycleV1Policies>(),
-                        configure: configure_lifecycle,
-                        age: native_age,
-                        name: native_name,
-                        attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Environment = abi::MobLifecycleV1Environment {
+    base: abi::MobLifecycleV1Policies {
+        base: abi::MobLifecycleV1Control {
+            base: abi::MobLifecycleV1MonsterCategory {
+                base: abi::MobLifecycleV1Classification {
+                    base: abi::MobLifecycleV1Physics {
+                        base: abi::MobLifecycleV1 {
+                            size: size_of::<abi::MobLifecycleV1Environment>(),
+                            configure: configure_lifecycle,
+                            age: native_age,
+                            name: native_name,
+                            attribute_base: native_attribute_base,
+                        },
+                        configure_physics,
+                        set_pose: set_mob_pose,
+                        set_no_physics: set_mob_no_physics,
+                        move_relative: move_mob_relative,
+                        block_slipperiness,
+                        travel_state: mob_travel_state,
                     },
-                    configure_physics,
-                    set_pose: set_mob_pose,
-                    set_no_physics: set_mob_no_physics,
-                    move_relative: move_mob_relative,
-                    block_slipperiness,
-                    travel_state: mob_travel_state,
+                    no_ai: native_no_ai,
+                    monster_class: native_monster_class,
                 },
-                no_ai: native_no_ai,
-                monster_class: native_monster_class,
+                monster_category: native_monster_category,
             },
-            monster_category: native_monster_category,
+            configure_move_control,
+            set_experience_reward,
         },
-        configure_move_control,
-        set_experience_reward,
+        set_daylight_burning,
+        set_base_experience_reward,
     },
-    set_daylight_burning,
-    set_base_experience_reward,
+    add_standing_fluid,
+    set_pushed_by_fluids,
+    set_fire_immune,
 };
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
@@ -2480,6 +2485,10 @@ struct Lifecycle {
     move_control: Option<abi::MobMoveControlFn>,
     experience_reward: Option<EmbeddedMobExperience>,
     daylight_burning: Option<bool>,
+    standing_fluids: &'static [&'static str],
+    standing_resolved: Option<&'static [&'static pumpkin_data::fluid::Fluid]>,
+    pushed_by_fluids: Option<bool>,
+    fire_immune: bool,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2672,11 +2681,70 @@ unsafe extern "C" fn set_daylight_burning(reg: Reg, kind: Str, enabled: bool) ->
     code::OK
 }
 
+unsafe extern "C" fn add_standing_fluid(reg: Reg, kind: Str, fluid: Str) -> i32 {
+    // SAFETY: registration and identifiers are borrowed for the call.
+    let (staging, kind, fluid) = unsafe { (native::staging(reg), kind.str(), fluid.str()) };
+    if !crate::valid_resource_id(fluid) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.standing_fluids.contains(&fluid) {
+        return code::DUPLICATE_ID;
+    }
+    // Registration runs once per kind, so the small leaked list lives as long as the kind.
+    let mut fluids = lifecycle.standing_fluids.to_vec();
+    fluids.push(Box::leak(fluid.into()));
+    lifecycle.standing_fluids = Box::leak(fluids.into_boxed_slice());
+    code::OK
+}
+
+unsafe extern "C" fn set_pushed_by_fluids(reg: Reg, kind: Str, pushed: bool) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let slot = &mut mob
+        .lifecycle
+        .get_or_insert_with(Lifecycle::default)
+        .pushed_by_fluids;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(pushed);
+    code::OK
+}
+
+unsafe extern "C" fn set_fire_immune(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.fire_immune {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.fire_immune = true;
+    code::OK
+}
+
 pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
     let Some(mob) = base.get_mob() else { return };
     let profile = profile_for_kind(kind);
     mob.get_mob_entity()
         .set_carrier_overrides(profile.map_or(0, |profile| profile.carrier_overrides));
+    // Entity.fireImmune overrides only add immunity; the carrier type flag still applies.
+    if types()
+        .get(kind)
+        .and_then(|registration| registration.lifecycle)
+        .is_some_and(|lifecycle| lifecycle.fire_immune)
+    {
+        base.get_entity().fire_immune.store(true, Ordering::Relaxed);
+    }
 }
 
 pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobProfile> {
@@ -2685,7 +2753,20 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
 
 fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     use pumpkin_core::entity::mob::carrier_behavior as native_flags;
-    let config = types().get(kind)?.lifecycle?;
+    let mut types = types();
+    let config = types.get_mut(kind)?.lifecycle.as_mut()?;
+    // Native fluids exist only once the runtime is installed, so resolve on first use.
+    let standing_fluids = *config.standing_resolved.get_or_insert_with(|| {
+        Box::leak(
+            config
+                .standing_fluids
+                .iter()
+                .filter_map(|id| pumpkin_data::fluid::Fluid::from_registry_key(id))
+                .collect::<Box<[_]>>(),
+        )
+    });
+    let config = *config;
+    drop(types);
     let mut flags = 0;
     for (enabled, native) in [
         (
@@ -2732,6 +2813,8 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     Some(EmbeddedMobProfile {
         carrier_overrides: flags,
         experience_reward: config.experience_reward,
+        standing_fluids,
+        pushed_by_fluids: config.pushed_by_fluids != Some(false),
     })
 }
 
