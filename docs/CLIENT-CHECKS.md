@@ -514,6 +514,16 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Sneak-wrench the middle conveyor of two spans (eight and six blocks); the
   five chains and one conveyor return directly, both peers disconnect, and
   creative pickup adds nothing. Fresh/restart bot checks pass.
+  The [real-client linked Frogport transport fixture](../tests/client/create-logistics-frogport-transport.txt)
+  exercises both ports with ordinary survival input, deposit and catch sounds,
+  catch particles, exact head/tongue/package/rigging display models, restart
+  during both animations and exact 17-diamond delivery. It samples head
+  interpolation and asserts the tongue reaches the north/chain edge but not
+  the south edge. Inspect the idle, active and elevated chain-side captures to
+  confirm the tongue points into the conveyor and the package remains visible;
+  repeat for the receiving Frogport and after restart. The real-client run and
+  screenshot inspection are pending. Hover nameplate and two-player inventory
+  presentation remain separate acceptance checks.
 - **[review]** Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned

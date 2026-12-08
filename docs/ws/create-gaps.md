@@ -549,25 +549,27 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the tongue appears to extend away from the target conveyor and the active
   package is not clearly visible. These captures do not establish released
   transport visual parity.
-  Current-main visual candidate: `c3e683afed` cancels the Java 26.3 item
-  display renderer's final Y-180 in the left rotation, while retaining the
-  block-center entity position: the generated cuboid item model's
-  `ItemTransform.NO_TRANSFORM` translates its [0,1] geometry by -0.5 on each
-  axis before rendering. The follow-up removes an earlier, incorrect entity
-  origin offset. It keeps the released head hinge fixed and treats generated
+  Current-main visual candidate: `bba75b728c` cancels the Java 26.3 item
+  display renderer's final Y-180 in the left rotation while retaining the
+  block-center entity position. The generated cuboid item model uses
+  `ItemDisplayContext.NONE`; `ItemTransform.NO_TRANSFORM` translates its [0,1]
+  geometry by -0.5 on each axis before rendering, so an extra entity offset is
+  incorrect. The fix keeps the released head hinge fixed and treats generated
   tongue models as root-centered rather than scaling the head's hinge offset.
-  Unit tests cover four yaws and three pitches; the transport fixture follow-up
-  `39bfab328a` also asserts extracted bounds for head, tongue, package and
-  rigging, and captures low-angle package views during deposit and catch.
-  `cargo fmt -p create -- --check` and `git diff --check` pass. After fixing two
-  test-helper typing errors from the first gated attempt, the exact current-main
-  root workspace library test run passed (gate exit 0, `cargo test --locked
-  --profile pack --lib`, including Create). Its Create test binary is
-  `N:\mmc-target\sol-landing\pack\build\create\a94a6a66204b79f4\out\create-a94a6a66204b79f4.exe`
-  (SHA-256 `68A67D1CB6211EB7D0A97BD82E68DC02F15B33C874019794A9305E1A5D914470`).
-  Strict Clippy, packaging, headless scenarios and the real-client visual rerun
-  remain pending; no fresh visual acceptance is claimed for these commits. The
-  prior 131/131 result above remains evidence for the earlier archive only.
+  Unit tests cover four yaws and three pitches. The transport fixture follow-up
+  `af0030ce36` asserts extracted bounds for head, tongue, package and rigging,
+  requires the tongue to reach the north edge but not the south edge, and adds
+  elevated chain-side captures during deposit and catch.
+  `cargo fmt -p create -- --check` and `git diff --check` pass. The focused
+  `cargo test --locked --profile pack -p create --lib logistics_port::frog_visual
+  -- --nocapture` passed all six tests on binary SHA-256
+  `68A67D1CB6211EB7D0A97BD82E68DC02F15B33C874019794A9305E1A5D914470`.
+  The exact current-main `scripts/check.ps1 -Changed` gate also passed: strict
+  Clippy and all 443 Create tests, test binary SHA-256
+  `BDEDE9AC405B8CC0F3243B5AD7BF5CBA21C4D1DCF29150EBEF69CAEB826258D2`.
+  Repackaging, fresh/restart server scenarios and the real-client visual rerun
+  remain pending; the prior 131/131 result above remains evidence for the
+  earlier archive only.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
