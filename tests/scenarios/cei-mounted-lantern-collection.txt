@@ -1,0 +1,53 @@
+# A moving lantern collects XP into another mounted tank when its own is full.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2921.5 282 2922.5
+await-cmd 20 ^Test passed$ && execute if loaded 2916 280 2916 if loaded 2926 285 2924
+cmd fill 2916 281 2916 2926 285 2924 minecraft:air
+cmd fill 2916 280 2916 2926 280 2924 minecraft:stone
+cmd setblock 2917 281 2919 create:creative_motor[facing=east]
+await-cmd 8 at 2917 281 2919 Speed=16\b && kinetics 2917 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 at 2917 281 2919 Speed=0\b && kinetics 2917 281 2919
+cmd setblock 2918 281 2919 create:mechanical_bearing[facing=east]
+cmd setblock 2919 281 2919 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd data merge block 2919 281 2919 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}]}
+await-cmd 8 Tank\(create_enchantment_industry:experience 1000/1000 mB\) && fluidpipe 2919 281 2919
+cmd setblock 2920 281 2919 create:fluid_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) && fluidpipe 2920 281 2919
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2919 281 2919 up
+wait 0.4
+bot use 2920 281 2919 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2920,y=281,z=2919.5,distance=..0.25]
+cmd kinetics 2917 281 2919 1
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 minecraft:air if block 2920 281 2919 minecraft:air
+cmd gamemode survival tester
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd experience add tester 11 points
+cmd tp tester 2919.5 281 2920.35
+await-cmd 8 block data: 11$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+await-cmd 5 tester has 0 experience levels && experience query tester levels
+await-cmd 5 tester has 0 experience points && experience query tester points
+cmd gamemode spectator tester
+cmd tp tester 2921.5 282 2922.5
+cmd summon minecraft:experience_orb 2919.5 281.45 2919.5 {Value:3s,Count:2,NoGravity:1b}
+await-cmd 8 block data: 17$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 17$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+await-cmd 8 block data: 1000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+cmd kinetics 2917 281 2919 0
+await-cmd 8 Tank\(create_enchantment_industry:experience 17/8000 mB\) && fluidpipe 2920 281 2919
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
