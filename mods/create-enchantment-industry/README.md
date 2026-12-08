@@ -20,6 +20,19 @@ Verification: `cargo test -p create-enchantment-industry` (1/1), `cargo fmt --pa
 
 ## Experience processing milestone
 
+Liquid Experience has its own flowing block and Bucket o' Enchanting. By
+default, a player or dispenser releases 1,000 XP when emptying the bucket into
+a valid space. To place the liquid instead, set
+`{"experienceVaporizeOnPlacement":false}` in
+`config/create-enchantment-industry/fluids.json`. An empty bucket can then
+recover a source. This option does not change transferring the bucket's
+contents into Create storage.
+
+An open Create pipe consumes Liquid Experience at one XP per mB. It awards
+XP to a player inside the pipe's effect area or releases experience orbs when
+the area is empty. Hatch deposits, hatch withdrawals, and player showers award
+their corresponding advancements after the transfer succeeds.
+
 The native Create item drain accepts experience bottles, returning an empty
 glass bottle and transferring 10 mB of experience per bottle. The basin and
 mechanical press compact the released cake-base recipe; a spout consumes
@@ -63,6 +76,13 @@ dependency-gated smithing recipe, advancement, sounds, renderer
 and exact client feedback are still outstanding.
 
 ## Printer (Fabric 2.5.4)
+
+Engineer's Goggles show the printer's tank and the known cost for enchanted
+book and custom name printing. The front slot displays the current template.
+The release's `enable*Printing` flags and `printingCustomNameAsItemName`
+can be set in `config/create-enchantment-industry/fluids.json`.
+The printer plays its start cue once it reserves an operation. A custom
+printing recipe can configure its completion sound and pitch range.
 
 Create exposes the printer's existing single 4,000 mB tank on UP and all
 four horizontal faces, including the front, but not DOWN. Unsided access
@@ -135,9 +155,7 @@ discarding NBT or approximating fluid quantities.
 
 ## Missing
 
-This is **not** a complete enchantment-processing port. Blaze enchanters,
-remaining printer parity, mechanical grindstone, world XP fluid, live experience hatch and
-lantern, enchanting templates and other contents still depend on
-source-matched processing, item components, Create services, fluid handlers
-and host callbacks. Full original Fabric 2.5.4 oracle parity and stock-client
-visual checks remain outstanding.
+The [Fabric 2.5.4 tracking checklist](https://github.com/devmogged/moddedMC-rust/issues/69)
+records verified machine behavior and remaining checks. Open work includes
+sequenced assembly, optional Apotheosis integrations, and the remaining
+client comparisons.

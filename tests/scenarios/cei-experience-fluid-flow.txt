@@ -1,0 +1,24 @@
+# Stage tests/fixtures/cei-experience-fluid/fluids.json as
+# config/create-enchantment-industry/fluids.json before starting.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 9 150 9
+cmd fill 7 149 7 11 149 11 minecraft:stone
+cmd fill 7 150 7 11 154 11 minecraft:air
+cmd setblock 9 150 8 minecraft:dispenser[facing=south]
+cmd item replace block 9 150 8 container.0 with create_enchantment_industry:experience_bucket
+cmd setblock 9 151 8 minecraft:redstone_block
+await-cmd 10 block data: "minecraft:bucket" && data get block 9 150 8 Items[0].id
+await-cmd 10 Test passed && execute if block 9 150 9 create_enchantment_industry:experience[level=0] if block 10 150 9 create_enchantment_industry:experience[level=1]
+cmd save-all flush
+stop
+start
+await-cmd 20 Test passed && execute if block 9 150 9 create_enchantment_industry:experience[level=0] if block 10 150 9 create_enchantment_industry:experience[level=1]
+cmd setblock 9 151 8 minecraft:air
+cmd setblock 9 151 8 minecraft:redstone_block
+await-cmd 10 block data: "create_enchantment_industry:experience_bucket" && data get block 9 150 8 Items[0].id
+await-cmd 5 Test passed && execute unless block 9 150 9 create_enchantment_industry:experience[level=0]
+reject (?i)panicked|trapped|failed to register|registration failed
+stop

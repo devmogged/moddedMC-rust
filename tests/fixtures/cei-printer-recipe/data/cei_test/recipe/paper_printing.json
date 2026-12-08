@@ -5,5 +5,6 @@
     {"item": "minecraft:stick"},
     {"fluid": "minecraft:water", "amount": 2025, "nbt": {}}
   ],
-  "results": [{"item": "minecraft:book", "count": 2}]
+  "results": [{"item": "minecraft:book", "count": 2}],
+  "sound": {"sound": "minecraft:block.amethyst_block.chime", "volume": 0.5, "minimum_pitch": 0.85, "maximum_pitch": 0.85}
 }

@@ -1,0 +1,42 @@
+# Fabric 2.5.4 Liquid Experience vaporizes on bucket use and dispensation.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 9 150 9
+cmd fill 1 149 1 11 149 11 minecraft:stone
+cmd fill 1 150 1 11 154 11 minecraft:air
+cmd setblock 3 150 5 minecraft:stone
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3.5 150 3.5 0 20
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:experience_bucket
+bot hotbar 0
+bot look 0 20
+bot use-item main
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 5 Test passed && execute if block 3 151 5 minecraft:air
+cmd tp tester 3.5 151 5.5
+await-cmd 25 tester has 26 experience levels && experience query tester levels
+await-cmd 5 tester has 3 experience points && experience query tester points
+cmd setblock 9 150 8 minecraft:dispenser[facing=south]
+cmd item replace block 9 150 8 container.0 with create_enchantment_industry:experience_bucket
+cmd setblock 9 151 8 minecraft:redstone_block
+await-cmd 10 block data: "minecraft:bucket" && data get block 9 150 8 Items[0].id
+await-cmd 5 Test passed && execute positioned 9.5 150.5 9.5 if entity @e[type=minecraft:experience_orb,distance=..2] if block 9 150 9 minecraft:air
+cmd save-all flush
+bot quit
+stop
+start
+await-cmd 10 block data: "minecraft:bucket" && data get block 9 150 8 Items[0].id
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 5 tester has 26 experience levels && experience query tester levels
+await-cmd 5 tester has 3 experience points && experience query tester points
+reject (?i)panicked|trapped|failed to register|registration failed|\[bot\] error
+bot quit
+stop

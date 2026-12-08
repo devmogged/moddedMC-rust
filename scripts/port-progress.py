@@ -36,7 +36,7 @@ PORTS = [
     ("Create: New Age", "create-new-age", "1.2.0+mc1.21.1", "create_new_age", "create-new-age"),
     ("Create: Central Kitchen", "create-central-kitchen", "2.6.2b", "create_central_kitchen", "create-central-kitchen"),
     ("Create: Copper and Zinc", "create-copper-zinc", "2.0.0", "create_copper_and_zinc", "create-copper-zinc"),
-    ("Create: Enchantment Industry", "create-enchantment-industry", "1.4.1", "create_enchantment_industry", "create-enchantment-industry"),
+    ("Create: Enchantment Industry", "create-enchantment-industry", "mtiLMpfe", "create_enchantment_industry", "create-enchantment-industry"),
     ("Create Recycle Everything", None, None, "create_crush_everything", "create-recycle"),
     ("Create: Ultimate Factory", "create-ultimate-factory", "2.2.4", "create_ultimate_factory", "create-ultimate-factory"),
     ("Create Crafts & Additions", "createaddition", "neoforge-1.21.1-1.7.2", "createaddition", "createaddition"),

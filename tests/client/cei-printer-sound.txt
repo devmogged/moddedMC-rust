@@ -1,0 +1,37 @@
+# The start cue and custom completion sound accompany the committed print.
+seed 69
+area -6 145 -6 6 158 6
+gamerules deterministic
+world-file ../fixtures/cei-printer-recipe/pack.mcmeta datapacks/cei-recipe/pack.mcmeta
+world-file ../fixtures/cei-printer-recipe/data/cei_test/recipe/paper_printing.json datapacks/cei-recipe/data/cei_test/recipe/paper_printing.json
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:depot
+cmd setblock 0 151 0 create_enchantment_industry:printer[facing=north]
+tick 10
+cmd data merge block 0 151 0 {PrintingTemplate:{id:"minecraft:stick",count:1},Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:30}}}]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-19}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:paper",count:1},PickupDelay:32767s}
+client-step 75 wait_ticks {"ticks":75}
+client assert_sound {"id":"create:spout","since_tick":0}
+client assert_sound {"id":"minecraft:block.amethyst_block.chime","since_tick":0}
+cmd data get block 0 149 0 HeldItem.Item.id
+expect block data: "minecraft:book"$
+cmd data get block 0 149 0 HeldItem.Item.count
+expect block data: 2$
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 HeldItem.Item.count
+expect block data: 2$
+cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client assert_no_render_errors
+stop

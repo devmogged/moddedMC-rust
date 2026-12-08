@@ -247,6 +247,7 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
 
 fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
     crate::blaze_fuel::tick(world, ticks, events);
+    crate::printer::tick(world, ticks, events);
     crate::experience_lantern::tick(world, events);
     crate::drain_processing::flush_drops(world);
     let Some(&kinetics) = KINETICS.get() else {

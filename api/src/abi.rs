@@ -3051,6 +3051,16 @@ pub struct FluidWorldV1Contact {
     pub volume: unsafe extern "C" fn(WorldRef, Str, CollisionBox, *mut f64) -> bool,
 }
 
+/// Return true after handling a filled bucket without placing its fluid.
+pub type FluidBucketVaporizeFn = unsafe extern "C" fn(WorldRef, Pos) -> bool;
+
+/// Native bucket placement can invoke a registered vaporization callback.
+#[repr(C)]
+pub struct FluidWorldV1BucketVaporize {
+    pub base: FluidWorldV1Contact,
+    pub set_bucket_vaporize: unsafe extern "C" fn(Reg, Str, FluidBucketVaporizeFn) -> i32,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -3075,6 +3085,12 @@ fn fluid_world_registration_layout() {
     );
     assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, volume), 128);
     assert_eq!(size_of::<FluidWorldV1Contact>(), 136);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1BucketVaporize, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1BucketVaporize, set_bucket_vaporize),
+        136
+    );
+    assert_eq!(size_of::<FluidWorldV1BucketVaporize>(), 144);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";

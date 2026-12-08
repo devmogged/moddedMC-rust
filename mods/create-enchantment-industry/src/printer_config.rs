@@ -6,19 +6,41 @@ const DEFAULT_CAPACITY: i32 = 4000;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Settings {
+    pub experience_vaporize_on_placement: bool,
     pub capacity: i32,
     pub generation_change: i32,
     pub enchantment_cost_multiplier: f64,
+    pub written_books: bool,
+    pub enchanted_books: bool,
+    pub create_copies: bool,
+    pub package_patterns: bool,
+    pub package_addresses: bool,
+    pub custom_names: bool,
+    pub banner_patterns: bool,
+    pub print_as_item_name: bool,
 }
 
 const DEFAULT: Settings = Settings {
+    experience_vaporize_on_placement: true,
     capacity: DEFAULT_CAPACITY,
     generation_change: -3,
     enchantment_cost_multiplier: 1.0,
+    written_books: true,
+    enchanted_books: true,
+    create_copies: true,
+    package_patterns: true,
+    package_addresses: true,
+    custom_names: true,
+    banner_patterns: true,
+    print_as_item_name: false,
 };
 
 fn parse(value: &serde_json::Value) -> Settings {
+    let enabled = |key: &str| value[key].as_bool().unwrap_or(true);
     Settings {
+        experience_vaporize_on_placement: value["experienceVaporizeOnPlacement"]
+            .as_bool()
+            .unwrap_or(DEFAULT.experience_vaporize_on_placement),
         capacity: value[KEY]
             .as_i64()
             .and_then(|n| i32::try_from(n).ok())
@@ -32,6 +54,16 @@ fn parse(value: &serde_json::Value) -> Settings {
             .as_f64()
             .filter(|n| (0.01..=100.0).contains(n))
             .unwrap_or(DEFAULT.enchantment_cost_multiplier),
+        written_books: enabled("enableWrittenBookPrinting"),
+        enchanted_books: enabled("enableEnchantedBookPrinting"),
+        create_copies: enabled("enableCreateCopiableItemPrinting"),
+        package_patterns: enabled("enablePackagePatternPrinting"),
+        package_addresses: enabled("enablePackageAddressPrinting"),
+        custom_names: enabled("enableCustomNamePrinting"),
+        banner_patterns: enabled("enableBannerPatternPrinting"),
+        print_as_item_name: value["printingCustomNameAsItemName"]
+            .as_bool()
+            .unwrap_or(false),
     }
 }
 

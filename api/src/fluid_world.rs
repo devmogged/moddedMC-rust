@@ -185,6 +185,39 @@ pub fn require_native() -> Result<NativeFluids, InterfaceUnavailable> {
     unsafe { require_interface::<abi::FluidWorldV1Native>(abi::FLUID_WORLD, 1) }.map(NativeFluids)
 }
 
+#[derive(Clone, Copy)]
+pub struct FluidBucketVaporize(&'static abi::FluidWorldV1BucketVaporize);
+
+pub fn require_bucket_vaporize() -> Result<FluidBucketVaporize, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required before accessing the callback setter.
+    unsafe { require_interface(abi::FLUID_WORLD, 1) }.map(FluidBucketVaporize)
+}
+
+pub trait VaporizeBucket {
+    /// Called after a player or dispenser may place the fluid at this position.
+    /// Return true to keep the ordinary bucket remainder but skip fluid placement.
+    fn vaporize(world: World<'_>, position: Pos) -> bool;
+}
+
+impl FluidBucketVaporize {
+    /// Set the vaporization behavior for an already registered native filled bucket.
+    pub fn register<B: VaporizeBucket>(
+        self,
+        registry: &mut crate::Registry<'_>,
+        bucket: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        unsafe extern "C" fn vaporize<B: VaporizeBucket>(world: abi::WorldRef, pos: Pos) -> bool {
+            crate::guard("vaporize filled bucket", false, || {
+                World::borrowed(world).is_some_and(|world| B::vaporize(world, pos))
+            })
+        }
+        // SAFETY: the registrar and item id are borrowed; the trampoline is static.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.set_bucket_vaporize)(registry.reg, bucket.into(), vaporize::<B>)
+        })
+    }
+}
+
 impl NativeFluids {
     /// Stage a liquid with persistent block levels and a filled bucket staged by this mod.
     pub fn register(

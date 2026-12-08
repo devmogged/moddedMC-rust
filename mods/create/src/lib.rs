@@ -408,6 +408,7 @@ impl Mod for Create {
         addon_unpack::publish(registry)?;
         addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
+        fluids::addon_open_pipe::publish(registry)?;
         addon_recipe_conversion::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;

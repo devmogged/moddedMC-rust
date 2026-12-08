@@ -253,6 +253,14 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         xp.compare(&player, balance + delta, -delta);
         return BlockUseResult::Fail;
     }
+    if let (Some(mobs), Some(entity)) = (crate::content::MOBS.get(), ctx.player) {
+        let trigger = if ctx.sneaking {
+            crate::content::SPIRITUAL_RETURN
+        } else {
+            crate::content::SPIRIT_TAKING
+        };
+        mobs.fire_criterion_trigger(entity, trigger, "{}");
+    }
     BlockUseResult::Success
 }
 

@@ -667,14 +667,17 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Contact = abi::FluidWorldV1Contact {
-    base: abi::FluidWorldV1Native {
-        base: FLUID_WORLD_GEOMETRY,
-        register: crate::content::register_native_fluid,
-        definition: crate::content::native_fluid_definition,
+pub static FLUID_WORLD: abi::FluidWorldV1BucketVaporize = abi::FluidWorldV1BucketVaporize {
+    base: abi::FluidWorldV1Contact {
+        base: abi::FluidWorldV1Native {
+            base: FLUID_WORLD_GEOMETRY,
+            register: crate::content::register_native_fluid,
+            definition: crate::content::native_fluid_definition,
+        },
+        source_outline: crate::content::source_outline,
+        volume,
     },
-    source_outline: crate::content::source_outline,
-    volume,
+    set_bucket_vaporize: crate::content::set_fluid_bucket_vaporize,
 };
 
 const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
@@ -683,7 +686,7 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1Contact>(),
+                        size: size_of::<abi::FluidWorldV1BucketVaporize>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,
@@ -1305,7 +1308,7 @@ mod handler_tests {
         for (x, expected) in [(8.5, true), (9.5, false)] {
             // SAFETY: the world and output live for the call.
             assert!(unsafe {
-                (FLUID_WORLD.source_outline)(
+                (FLUID_WORLD.base.source_outline)(
                     world_ref,
                     abi::Vec3([x, 64.95, 8.5]),
                     abi::Vec3([x, 64.1, 8.5]),
