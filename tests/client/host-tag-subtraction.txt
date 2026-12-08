@@ -125,7 +125,7 @@ client-step 9 slot_click {"slot":7,"button":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client screenshot {"name":"quark-subtracted-infested-cobblestone-rejected"}
-client close_screen
+client-step 12 close_screen
 cmd clear TestClient minecraft:infested_cobblestone 0
 expect Found 1 matching item
 cmd clear TestClient minecraft:stick 0
