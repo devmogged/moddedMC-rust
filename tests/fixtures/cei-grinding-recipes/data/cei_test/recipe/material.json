@@ -1,0 +1,6 @@
+{
+  "type": "create_enchantment_industry:grinding",
+  "ingredients": [{ "tag": "cei_test:grinding_materials" }],
+  "results": [{ "fluid": "create_enchantment_industry:experience", "amount": 567 }],
+  "processingTime": 40
+}

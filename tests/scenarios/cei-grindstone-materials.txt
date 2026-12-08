@@ -1,5 +1,6 @@
 # Fabric 2.5.4: counter-rotating aligned grindstones melt single XP materials.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+datapack tests/fixtures/cei-grinding-recipes cei-grinding-recipes
 start
 botstart tester
 wait 4
@@ -49,6 +50,12 @@ cmd data get block 1025 100 1025 CEIGrindingInput
 await 5 Found no elements matching CEIGrindingInput
 cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"create:experience_nugget",count:2},PickupDelay:32767s}
 await-cmd 10 block data: 66$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd kinetics 1025 101 1024 64
+cmd summon minecraft:item 1025.5 100.85 1025.5 {Item:{id:"minecraft:amethyst_shard",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "minecraft:amethyst_shard" && data get block 1025 100 1025 CEIGrindingInput.id
+await-cmd 5 block data: 66$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
+cmd kinetics 1025 101 1024 -64
+await-cmd 10 block data: 73$ && data get block 1025 100 1025 Tanks[0].TankContent.Fluid.amount
 cmd setblock 1028 100 1025 create_enchantment_industry:grindstone_drain[facing=north]
 cmd summon minecraft:item 1028.5 101.5 1025.5 {Item:{id:"create_enchantment_industry:super_experience_nugget",count:1},PickupDelay:32767s}
 await-cmd 10 block data: "create_enchantment_industry:super_experience_nugget" && data get block 1028 100 1025 CEIGrindingInput.id

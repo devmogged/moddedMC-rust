@@ -1,16 +1,94 @@
 //! Release 2.5.4 Fabric GrindstoneHelper arithmetic, independent of the host.
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// Experience fluid output of the four unconditional material recipes, in mB.
-pub fn material_yield(id: &str) -> Option<u32> {
-    match id {
-        "create:experience_nugget" | "create_enchantment_industry:super_experience_nugget" => {
-            Some(3)
+use moddedmc_api::{
+    InterfaceUnavailable,
+    resources::{self, Resources},
+    tags::{self, Tags},
+};
+use serde_json::Value as Json;
+
+use crate::recipe_data::{self, Ingredient, UNITS_PER_MB};
+
+static RESOURCES: OnceLock<Resources> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
+static RECIPES: Mutex<Option<(u64, Vec<Recipe>)>> = Mutex::new(None);
+
+struct Recipe {
+    input: Ingredient,
+    amount: u32,
+    duration: f32,
+}
+
+impl Recipe {
+    fn parse(json: &Json) -> Option<Self> {
+        if json.get("type")?.as_str()? != "create_enchantment_industry:grinding"
+            || json.get("fabric:load_conditions").is_some()
+        {
+            return None;
         }
-        "create:experience_block" | "create_enchantment_industry:super_experience_block" => {
-            Some(27)
+        let [input] = json.get("ingredients")?.as_array()?.as_slice() else {
+            return None;
+        };
+        let [result] = json.get("results")?.as_array()?.as_slice() else {
+            return None;
+        };
+        if result.get("fluid")?.as_str()? != "create_enchantment_industry:experience"
+            || result.as_object()?.len() != 2
+        {
+            return None;
         }
-        _ => None,
+        let droplets = result.get("amount")?.as_u64()?;
+        if droplets == 0 || droplets % UNITS_PER_MB != 0 {
+            return None;
+        }
+        let duration = match json.get("processingTime") {
+            Some(value) => i32::try_from(value.as_u64()?).ok()?,
+            None => 0,
+        };
+        Some(Self {
+            input: Ingredient::parse(input)?,
+            amount: u32::try_from(droplets / UNITS_PER_MB).ok()?,
+            duration: duration as f32,
+        })
     }
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = RESOURCES.set(resources::require()?);
+    let _ = TAGS.set(tags::require()?);
+    Ok(())
+}
+
+pub(crate) fn material(id: &str) -> Option<(u32, f32)> {
+    #[cfg(test)]
+    if RESOURCES.get().is_none() && id == "create:experience_nugget" {
+        let data = include_str!(
+            "../resources/data/create_enchantment_industry/recipe/grinding/experience_nugget.json"
+        );
+        let recipe = Recipe::parse(&serde_json::from_str(data).ok()?)?;
+        return Some((recipe.amount, recipe.duration));
+    }
+    let resources = *RESOURCES.get()?;
+    let tags = TAGS.get()?;
+    let generation = resources.generation();
+    if generation == 0 {
+        return None;
+    }
+    let mut recipes = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
+    if recipes.as_ref().is_none_or(|(old, _)| *old != generation) {
+        let parsed = recipe_data::paths(resources)
+            .iter()
+            .filter_map(|path| Recipe::parse(&serde_json::from_slice(&resources.read(path)?).ok()?))
+            .collect();
+        *recipes = Some((generation, parsed));
+    }
+    let recipe = recipes.as_ref()?.1.iter().find(|recipe| {
+        recipe.input.matches("item", id, &|registry, tag, item| {
+            tags.contains(registry, tag, item)
+        })
+    })?;
+    Some((recipe.amount, recipe.duration))
 }
 
 /// GrindstoneHelper adds a random integer in [0, ceil(sum / 2)).
@@ -67,18 +145,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unconditional_materials_produce_ordinary_experience() {
-        assert_eq!(material_yield("create:experience_nugget"), Some(3));
-        assert_eq!(material_yield("create:experience_block"), Some(27));
-        assert_eq!(
-            material_yield("create_enchantment_industry:super_experience_nugget"),
-            Some(3)
-        );
-        assert_eq!(
-            material_yield("create_enchantment_industry:super_experience_block"),
-            Some(27)
-        );
-        assert_eq!(material_yield("minecraft:experience_bottle"), None);
+    fn tagged_recipe_keeps_its_duration_and_exact_fluid_units() {
+        let mut json = serde_json::json!({
+            "type": "create_enchantment_industry:grinding",
+            "ingredients": [{"tag": "fixture:materials"}],
+            "results": [{"fluid": "create_enchantment_industry:experience", "amount": 567}],
+            "processingTime": 90
+        });
+        let recipe = Recipe::parse(&json).unwrap();
+        assert_eq!((recipe.amount, recipe.duration), (7, 90.));
+        json["results"][0]["amount"] = serde_json::json!(568);
+        assert!(Recipe::parse(&json).is_none());
     }
 
     #[test]

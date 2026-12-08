@@ -58,6 +58,7 @@ static DROPS: LazyLock<Mutex<Drops>> = LazyLock::new(Mutex::default);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
+    crate::grinding::require()?;
     let _ = STACKS.set(stacks::require()?);
     let _ = CONTENT.set(content);
     let _ = ITEM_INPUT.set(item_input::require()?);
@@ -106,11 +107,11 @@ fn compound(value: &Value) -> Option<&Compound> {
     }
 }
 
-fn material(stack: &Compound) -> Option<u32> {
+fn material(stack: &Compound) -> Option<(u32, f32)> {
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
-    crate::grinding::material_yield(id)
+    crate::grinding::material(id)
 }
 
 fn polishing(stack: &Compound) -> Option<Compound> {
@@ -159,7 +160,7 @@ fn save(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Compound) -> bo
 
 fn admit(data: &mut Compound, mut one: Compound) -> bool {
     one.insert("count".into(), Value::Int(1));
-    let yield_mb = material(&one).or_else(|| {
+    let yield_mb = material(&one).map(|(amount, _)| amount).or_else(|| {
         if polishing(&one).is_some() {
             None
         } else {
@@ -335,8 +336,6 @@ pub fn relative_speed(drain: f32, wheel: f32) -> f32 {
     }
 }
 
-// All four material recipes omit processingTime, so the release's <5 threshold
-// is reached on the first powered tick. There are no item outputs.
 pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
     if speed <= 0. {
         return;
@@ -357,7 +356,7 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
     let Some(input) = data.get(INPUT).and_then(compound) else {
         return;
     };
-    let Some(yield_mb) = material(input) else {
+    let Some((yield_mb, duration)) = material(input) else {
         if let Some(output) = polishing(input) {
             if advance(&mut data, step, 50.) < 5. {
                 data.remove(INPUT);
@@ -407,6 +406,10 @@ pub fn tick(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, speed: f32) {
         return;
     };
     if amount > CAPACITY {
+        return;
+    }
+    if advance(&mut data, step, duration) >= 5. {
+        save(world, pos, snapshot, &data);
         return;
     }
     set_xp(&mut data, amount);
