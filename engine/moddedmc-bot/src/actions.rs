@@ -366,11 +366,13 @@ mod tests {
                 .observe(p::SET_PLAYER_INVENTORY.0, &payload)
         };
         let (result, sent) = tokio::join!(
-            await_inventory(&state, "2 item minecraft:oak_planks"),
+            crate::expect_within("2 item minecraft:oak_planks", "inventory", async |check| {
+                state.lock().await.check_inventory(check)
+            }),
             update,
         );
         sent?;
-        assert_eq!(result?, "item minecraft:oak_planks in slot 44");
+        assert_eq!(result?.1, "item minecraft:oak_planks in slot 44");
         assert_eq!(
             state
                 .lock()
