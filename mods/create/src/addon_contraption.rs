@@ -9,7 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
     content::World,
-    services::{self, create_contraption::*},
+    services::{self, create_contraption::*, create_mounted_fluid_actors as fluid_actors},
 };
 
 use crate::{
@@ -23,9 +23,9 @@ type Hooks = (TransformCallback, SettledCallback);
 const MAX_NATIVE_NBT: usize = 64 << 10;
 static DECLARED: Mutex<Option<HashMap<String, Hooks>>> = Mutex::new(None);
 static HOOKS: OnceLock<HashMap<String, Hooks>> = OnceLock::new();
-static MOVEMENT_DECLARED: LazyLock<Mutex<HashMap<String, MovementCallback>>> =
+static MOVEMENT_DECLARED: LazyLock<Mutex<HashMap<String, MovementEffect>>> =
     LazyLock::new(Mutex::default);
-static MOVEMENT: OnceLock<HashMap<String, MovementCallback>> = OnceLock::new();
+static MOVEMENT: OnceLock<HashMap<String, MovementEffect>> = OnceLock::new();
 struct Rotor {
     model: String,
     casing: Option<String>,
@@ -38,6 +38,10 @@ static TABLE: Table = Table {
     declare_movement,
     declare_rotor,
     declare_cased_rotor,
+};
+static FLUID_ACTORS: fluid_actors::Table = fluid_actors::Table {
+    size: size_of::<fluid_actors::Table>(),
+    declare: declare_fluid_actor,
 };
 
 unsafe extern "C" fn declare_rotor(
@@ -206,8 +210,16 @@ impl MountedRotor {
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // SAFETY: immutable process-lifetime v1 table.
-    unsafe { host.publish(reg, NAME, VERSION, (&raw const TABLE).cast()) }
+    // SAFETY: both tables are immutable and live for the process lifetime.
+    unsafe {
+        host.publish(reg, NAME, VERSION, (&raw const TABLE).cast())?;
+        host.publish(
+            reg,
+            fluid_actors::NAME,
+            fluid_actors::VERSION,
+            (&raw const FLUID_ACTORS).cast(),
+        )
+    }
 }
 
 unsafe extern "C" fn declare(
@@ -356,8 +368,22 @@ fn block_id(id: &str) -> bool {
 }
 
 unsafe extern "C" fn declare_movement(id: abi::Str, callback: MovementCallback) -> bool {
+    register_movement(id, MovementEffect::Observe(callback))
+}
+
+unsafe extern "C" fn declare_fluid_actor(id: abi::Str, callback: fluid_actors::Callback) -> bool {
+    register_movement(id, MovementEffect::Fluid(callback))
+}
+
+#[derive(Clone, Copy, Debug)]
+enum MovementEffect {
+    Observe(MovementCallback),
+    Fluid(fluid_actors::Callback),
+}
+
+fn register_movement(id: abi::Str, callback: MovementEffect) -> bool {
     catch_unwind(|| {
-        if id.len > 256 {
+        if id.ptr.is_null() || !(3..=256).contains(&id.len) {
             return false;
         }
         // SAFETY: the provider lends the block ID for this call.
@@ -369,7 +395,13 @@ unsafe extern "C" fn declare_movement(id: abi::Str, callback: MovementCallback) 
             return false;
         }
         if let Some(&old) = declared.get(id) {
-            return std::ptr::fn_addr_eq(old, callback);
+            return match (old, callback) {
+                (MovementEffect::Observe(a), MovementEffect::Observe(b)) => {
+                    std::ptr::fn_addr_eq(a, b)
+                }
+                (MovementEffect::Fluid(a), MovementEffect::Fluid(b)) => std::ptr::fn_addr_eq(a, b),
+                _ => false,
+            };
         }
         declared.insert(id.to_owned(), callback);
         true
@@ -382,7 +414,7 @@ pub(crate) struct MovingBlock {
     index: usize,
     state: u32,
     nbt: Vec<u8>,
-    callback: MovementCallback,
+    callback: MovementEffect,
 }
 
 pub(crate) fn has_movement(blocks: &mut Blocks) -> bool {
@@ -426,11 +458,18 @@ pub(crate) fn has_movement(blocks: &mut Blocks) -> bool {
         .is_empty()
 }
 
-pub(crate) fn movement_effects(blocks: &mut Blocks, world: World<'_>, before: Frame, after: Frame) {
+pub(crate) fn movement_effects(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+) -> bool {
     if !has_movement(blocks) {
-        return;
+        return false;
     }
-    for actor in blocks.movement_effects.iter().flatten() {
+    let actors = blocks.movement_effects.take().unwrap_or_default();
+    let mut changed = false;
+    for actor in &actors {
         let Some(block) = blocks.block_list.get(actor.index) else {
             continue;
         };
@@ -451,7 +490,105 @@ pub(crate) fn movement_effects(blocks: &mut Blocks, world: World<'_>, before: Fr
             displacement: std::array::from_fn(|axis| center[axis] - old[axis]),
             nbt: abi::Str::new(&actor.nbt),
         };
-        // SAFETY: the input, NBT and world are borrowed for this call.
-        unsafe { (actor.callback)(world.as_raw(), &raw const input) };
+        match actor.callback {
+            // SAFETY: the input, NBT and world are borrowed for this call.
+            MovementEffect::Observe(callback) => unsafe {
+                callback(world.as_raw(), &raw const input)
+            },
+            MovementEffect::Fluid(callback) => {
+                let mut storage = ActorStorage {
+                    blocks,
+                    changed: false,
+                };
+                let input = fluid_actors::TickInput {
+                    center: abi::Vec3(center),
+                    state: actor.state,
+                    storage: (&raw mut storage).cast(),
+                    insert: insert_fluid,
+                };
+                // SAFETY: the actor borrows the world and storage until it returns.
+                unsafe { callback(world.as_raw(), &raw const input) };
+                changed |= storage.changed;
+            }
+        }
+    }
+    blocks.movement_effects = Some(actors);
+    changed
+}
+
+struct ActorStorage<'a> {
+    blocks: &'a mut Blocks,
+    changed: bool,
+}
+
+unsafe extern "C" fn insert_fluid(
+    storage: *mut std::ffi::c_void,
+    fluid: abi::Str,
+    amount: u32,
+    simulate: bool,
+) -> u32 {
+    catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if fluid.ptr.is_null() || !(3..=256).contains(&fluid.len) || amount == 0 {
+            return 0;
+        }
+        // SAFETY: the ABI lends the ID, and storage is the current ActorStorage supplied above.
+        let (Ok(id), storage) = (unsafe {
+            (
+                std::str::from_utf8(fluid.bytes()),
+                storage.cast::<ActorStorage<'_>>().as_mut(),
+            )
+        }) else {
+            return 0;
+        };
+        let Some(storage) = storage.filter(|_| crate::display_link::valid_resource_id(id)) else {
+            return 0;
+        };
+        let fluid = crate::fluids::pipe_connection::FluidStack {
+            id: id.into(),
+            amount,
+            components: None,
+        };
+        let accepted = crate::fluids::mounted_transfer::insert(storage.blocks, &fluid, simulate);
+        storage.changed |= !simulate && accepted > 0;
+        accepted
+    }))
+    .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fluid_actor_simulates_and_persists_only_the_accepted_volume() {
+        let mut blocks = Blocks::default();
+        let tank = blocks.push(
+            Pos { x: 0, y: 0, z: 0 },
+            PaletteEntry::parse("create:fluid_tank"),
+            &mut HashMap::new(),
+        );
+        tank.nbt = Some(HashMap::new());
+        let mut storage = ActorStorage {
+            blocks: &mut blocks,
+            changed: false,
+        };
+        let input = fluid_actors::TickInput {
+            center: abi::Vec3([0.5; 3]),
+            state: 0,
+            storage: (&raw mut storage).cast(),
+            insert: insert_fluid,
+        };
+        let insert = |fluid: &str, amount, simulate| {
+            // SAFETY: the fixture keeps storage and the fluid ID live for each call.
+            unsafe { (input.insert)(input.storage, fluid.into(), amount, simulate) }
+        };
+        assert_eq!(insert("minecraft:water", 9000, true), 8000);
+        assert!(!storage.changed);
+        assert!(crate::fluids::mounted_tank::first_fluid(storage.blocks).is_none());
+        assert_eq!(insert("minecraft:water", 9000, false), 8000);
+        assert!(storage.changed);
+        assert_eq!(insert("minecraft:lava", 1000, false), 0);
+        let fluid = crate::fluids::mounted_tank::first_fluid(storage.blocks).unwrap();
+        assert_eq!((fluid.id.as_str(), fluid.amount), ("minecraft:water", 8000));
     }
 }

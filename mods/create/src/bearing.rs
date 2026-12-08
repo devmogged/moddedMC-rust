@@ -221,11 +221,15 @@ impl MechanicalBearing {
         let contraption = self.data.contraption.as_mut()?;
         let anchor = contraption.anchor()?;
         self.displays.apply_clicks(world, &mut contraption.blocks);
-        self.data.angle = if contraption.blocks.tick_breakers(
-            world,
-            collider::Frame::rotating(anchor, axis, before),
-            collider::Frame::rotating(anchor, axis, angle),
-        ) {
+        self.data.angle = if contraption
+            .blocks
+            .tick_breakers(
+                world,
+                collider::Frame::rotating(anchor, axis, before),
+                collider::Frame::rotating(anchor, axis, angle),
+            )
+            .0
+        {
             before
         } else {
             angle
@@ -491,7 +495,7 @@ impl MechanicalBearing {
             if let Some(hand) = hand
                 && let Some(anchor) = hand.anchor()
             {
-                let stalled = hand.blocks.tick_breakers(
+                let (stalled, storage_changed) = hand.blocks.tick_breakers(
                     world,
                     collider::Frame::rotating(anchor, axis, before),
                     collider::Frame::rotating(anchor, axis, *angle),
@@ -499,7 +503,7 @@ impl MechanicalBearing {
                 if stalled {
                     *angle = before;
                 }
-                dirty |= stalled || *angle != before;
+                dirty |= stalled || storage_changed || *angle != before;
                 collider::collide_rotating(world, &mut hand.blocks, anchor, axis, before, *angle);
                 displays.show(
                     world,
@@ -594,11 +598,13 @@ impl MechanicalBearing {
             if let Some(contraption) = &mut self.data.contraption
                 && let Some(anchor) = contraption.anchor()
             {
-                if contraption.blocks.tick_breakers(
+                let (stalled, storage_changed) = contraption.blocks.tick_breakers(
                     world,
                     collider::Frame::rotating(anchor, axis, before),
                     collider::Frame::rotating(anchor, axis, angle),
-                ) {
+                );
+                dirty |= storage_changed;
+                if stalled {
                     self.data.angle = before;
                     moved = false;
                 }

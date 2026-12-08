@@ -446,9 +446,10 @@ impl Blocks {
         }
     }
 
-    pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
+    pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
-        let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
+        let (mut stalled, storage_changed) =
+            crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
                 actor.disable();
@@ -465,7 +466,7 @@ impl Blocks {
             }
         }
         self.breakers = breakers;
-        stalled
+        (stalled, storage_changed)
     }
 
     fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {

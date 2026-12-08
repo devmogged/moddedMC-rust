@@ -580,7 +580,7 @@ impl RopePulley {
             speed
         };
         let next = (before + delta).clamp(0.0, self.data.extension_range as f32);
-        let stalled = self.data.blocks.tick_breakers(
+        let (stalled, storage_changed) = self.data.blocks.tick_breakers(
             world,
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(before), 0.0]),
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(next), 0.0]),
@@ -644,6 +644,7 @@ impl RopePulley {
         let dirty = doors_changed
             || bell_changed
             || floor_changed
+            || storage_changed
             || stalled
             || before != self.data.offset
             || previous_target != motion.target;
@@ -744,7 +745,7 @@ impl RopePulley {
         let before = self.data.offset;
         let extent = self.data.extension_range as f32;
         let next = next.clamp(0.0, extent);
-        let stalled = self.data.blocks.tick_breakers(
+        let (stalled, _) = self.data.blocks.tick_breakers(
             world,
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(before), 0.0]),
             collider::Frame::translated(below(pos, 1), [0.0, -f64::from(next), 0.0]),
