@@ -13,6 +13,7 @@ mod dune_bomb;
 mod dune_sentinel;
 mod eggs;
 mod encounters;
+mod endersent;
 mod entity_catalog;
 mod equipment;
 mod flameborn_guard;
@@ -254,6 +255,7 @@ impl Mod for LegendaryMonsters {
         companions::require()?;
         skeletosaurus_egg::start()?;
         ancient_guardian::require()?;
+        endersent::require()?;
         Ok(())
     }
 

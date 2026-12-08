@@ -453,7 +453,7 @@ fn area_attack(
     should_grab
 }
 
-fn disable_shield(victim: Entity<'_>, ticks: u32) {
+pub(crate) fn disable_shield(victim: Entity<'_>, ticks: u32) {
     let Some(equipment) = EQUIPMENT.get() else {
         return;
     };
@@ -556,7 +556,7 @@ fn feet_in_fluid(world: World<'_>, own: EntityView) -> bool {
         .is_some_and(|fluid| fluid != "minecraft:empty")
 }
 
-fn motion(entity: Entity<'_>, motion: [f64; 3]) {
+pub(crate) fn motion(entity: Entity<'_>, motion: [f64; 3]) {
     entity.change(&EntityChange {
         mask: SET_MOTION,
         motion,
@@ -564,7 +564,7 @@ fn motion(entity: Entity<'_>, motion: [f64; 3]) {
     });
 }
 
-fn face(mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
+pub(crate) fn face(mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) {
     let yaw = ((to[2] - from[2]).atan2(to[0] - from[0]).to_degrees() - 90.0) as f32;
     mob.change(&EntityChange {
         mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
