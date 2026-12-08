@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
-pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+pub use abi::{ItemDisplay, ItemDisplayAlternative, MAX_STACK_BYTES, StackInfo};
 pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
@@ -1236,6 +1236,39 @@ impl Displays {
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
         unsafe { (self.0.remove)(world.raw(), id) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemDisplayAlternatives(&'static abi::ItemDisplayAlternativesV1);
+
+/// Require the transient item display alternative interface.
+pub fn require_item_display_alternatives() -> Result<ItemDisplayAlternatives, InterfaceUnavailable>
+{
+    // SAFETY: this is the published table type for moddedmc:item_display_alternatives v1.
+    unsafe { require_interface(abi::ITEM_DISPLAY_ALTERNATIVES, 1) }.map(ItemDisplayAlternatives)
+}
+
+impl ItemDisplayAlternatives {
+    /// Attach an alternate pose to a visual copy of an item stack.
+    /// Use the result as a transient display stack.
+    pub fn decorate(
+        self,
+        stack: &[u8],
+        preference: &str,
+        alternative: &ItemDisplayAlternative,
+    ) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        // SAFETY: the inputs and byte sink are borrowed for this call.
+        unsafe {
+            (self.0.decorate)(
+                abi::Str::new(stack),
+                preference.into(),
+                alternative,
+                crate::content::sink(&mut bytes),
+            )
+        }
+        .then_some(bytes)
     }
 }
 
