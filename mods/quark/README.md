@@ -112,10 +112,9 @@ in this slice have release-data coverage; they have not each been individually c
 Better stone tools adds the five released recipes and their five tick-triggered
 recipe advancements. The source's stone material tag includes `#c:stones`,
 `#c:cobblestones`, flint, sandstone, blackstone, calcite and the four released
-Quark stones, excluding infested cobblestone. The native loader does not yet
-implement NeoForge `remove`; use the three non-infested cobblestone subtags as
-an equivalent projection for the current registered material set. Direct
-additions to the parent tag are not covered until #1012 lands.
+Quark stones, excluding infested cobblestone via NeoForge `remove`. The tag
+uses the exact release definition, including direct additions from datapacks
+to the parent cobblestone tag (#1012).
 
 Fresh `quark-better-stone-tools-01` passed on base `a575c3300`, engine tree
 `c08190672687e9776cee14916177a7b7cb44bb38`: all five tools in survival,

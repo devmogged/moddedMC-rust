@@ -1,0 +1,1 @@
+{"criteria":{"material":{"trigger":"minecraft:inventory_changed","conditions":{"items":[{"items":"#quark:stone_tool_materials"}]}}},"requirements":[["material"]]}
