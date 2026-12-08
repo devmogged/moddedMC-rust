@@ -343,10 +343,9 @@ fn disconnect(
     give: impl FnOnce(&[u8]) -> bool,
 ) -> Option<()> {
     let states = crate::states()?;
-    let refund = fastnbt::to_bytes(
-        &fastnbt::nbt!({"id":CHAIN,"count":chain_cost(target.step) as i32}),
-    )
-    .ok()?;
+    let refund =
+        fastnbt::to_bytes(&fastnbt::nbt!({"id":CHAIN,"count":chain_cost(target.step) as i32}))
+            .ok()?;
     let dropped = crate::with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let dropped = kinetics.disconnect_conveyors(
@@ -393,7 +392,8 @@ pub(super) fn pre_use_riding(ctx: &PreUseRay<'_>) -> bool {
         let Some(interaction) = crate::INTERACTION.get() else {
             return false;
         };
-        let Some(target) = crate::with_world(ctx.world, |kinetics| pick(kinetics, ctx.eye, ctx.end))
+        let Some(target) =
+            crate::with_world(ctx.world, |kinetics| pick(kinetics, ctx.eye, ctx.end))
         else {
             return false;
         };

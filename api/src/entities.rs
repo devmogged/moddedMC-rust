@@ -1885,10 +1885,10 @@ impl Entity<'_> {
     /// Reset the connection's floating counters for validated server-controlled movement.
     /// Does not grant flight. False for nonplayers or hosts without the extension.
     pub fn reset_player_floating_ticks(self) -> bool {
-        let Some(api) = self
-            .api
-            .upto(std::mem::offset_of!(abi::EntitiesV1, reset_player_floating_ticks))
-        else {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            reset_player_floating_ticks
+        )) else {
             return false;
         };
         // SAFETY: the entity is live for this callback and the appended slot is present.
