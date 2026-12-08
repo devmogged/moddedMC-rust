@@ -1082,6 +1082,22 @@ mod layout {
             offset_of!(ItemStacksV1Match, components_empty),
             offset_of!(ItemStacksV1Match, crafting_remainder) + size_of::<usize>()
         );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, spawn_with_flags),
+            offset_of!(ItemStacksV1Match, components_empty) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<ItemStacksV1Match>(),
+            offset_of!(ItemStacksV1Match, spawn_with_flags) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobLootV1, set_immediate_death_drop_flags),
+            offset_of!(MobLootV1, on_kill) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobLootV1>(),
+            offset_of!(MobLootV1, set_immediate_death_drop_flags) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -4825,6 +4841,10 @@ pub struct ItemStacksV1Match {
     /// Whether the effective component map is empty, not just its serialized patch.
     /// Returns -1 for an invalid stack.
     pub components_empty: unsafe extern "C" fn(Str) -> i32,
+    /// Spawn a physical item entity with optional glowing and finite extended-lifetime flags.
+    /// The normal pickup delay, gravity and supplied position/motion are preserved.
+    /// Returns the entity id, or 0 if validation or publication fails.
+    pub spawn_with_flags: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, u8) -> i32,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
@@ -7431,7 +7451,8 @@ pub struct MobsV1 {
     pub register_custom_stat: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Read a registered player statistic; -1 for unavailable.
     pub custom_stat: unsafe extern "C" fn(EntityRef, Str) -> i32,
-    /// Increment a registered player statistic and return its new value, or -1.
+    /// Increment a registered player statistic by a positive amount and return
+    /// its new total, saturating at i32::MAX; return -1 for invalid inputs.
     pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
     /// Observe a completed advancement before its native rewards are granted.
     pub on_advancement_completed: unsafe extern "C" fn(Reg, AdvancementCompletedFn) -> i32,
@@ -7663,16 +7684,28 @@ pub struct MobLootV1 {
     pub prepare_delayed_items: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
     /// Run a registered mob's kill callback before the victim's native table roll.
     pub on_kill: unsafe extern "C" fn(Reg, Str, MobKillFn) -> i32,
+    /// Apply glowing and/or finite extended lifetime to this mob's immediate native death drops.
+    /// Only callable from the initial death callback; does not defer items or experience.
+    pub set_immediate_death_drop_flags: unsafe extern "C" fn(EntityRef, u8) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.
 pub type MobKillFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
 
+/// Presentation flags shared by physical item-entity spawn operations.
+pub mod item_entity_flags {
+    pub const GLOWING: u8 = 2;
+    /// Vanilla finite extended lifetime: item age starts at -6000 and expires at +6000.
+    pub const EXTENDED_LIFETIME: u8 = 8;
+    pub const ALL: u8 = GLOWING | EXTENDED_LIFETIME;
+}
+
 pub mod death_drop_flags {
     pub const NO_GRAVITY: u8 = 1;
-    pub const GLOWING: u8 = 2;
+    pub const GLOWING: u8 = super::item_entity_flags::GLOWING;
     pub const UNLIMITED_LIFETIME: u8 = 4;
-    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME;
+    pub const EXTENDED_LIFETIME: u8 = super::item_entity_flags::EXTENDED_LIFETIME;
+    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME;
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";

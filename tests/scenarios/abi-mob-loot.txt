@@ -1,0 +1,81 @@
+# Immediate native death loot keeps its ordinary publication timing, but can opt into glowing
+# and finite extended lifetime. The explicit ItemStacks spawn path shares the same age behavior.
+# Run with -Seed 1795016550555834739.
+mods target\mods\abi-mob-loot.mmc
+start
+await 15 abi_mob_loot ready
+botstart tester
+await 15 joined
+cmd forceload add 3040 3040 3080 3060
+await-cmd 30 ^Test passed$ && execute if loaded 3040 63 3040 if loaded 3080 63 3060
+cmd fill 3040 63 3040 3080 63 3060 minecraft:stone
+await-cmd 15 Test passed && execute if block 3050 63 3050 minecraft:stone run say Test passed
+cmd fill 3040 64 3040 3080 70 3060 minecraft:air
+await-cmd 15 Test passed && execute if block 3050 64 3050 minecraft:air run say Test passed
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:entity_drops true
+cmd gamemode survival tester
+cmd tp tester 3045.5 64 3050.5
+cmd tick freeze
+cmd give tester minecraft:diamond 1
+bot cmd abi_mob_loot_spawn_item
+await 10 abi_mob_loot explicit item spawned
+bot expect slot 36 minecraft:diamond 1
+cmd clear tester minecraft:diamond
+bot cmd abi_mob_loot_spawn
+await 10 abi_mob_loot probes spawned
+cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_loot:probe"}}},limit=1] add loot_probe
+await-cmd 5 Test passed && execute if entity @e[tag=loot_probe] run say Test passed
+cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_loot:control"}}},limit=1] add loot_control_mob
+await-cmd 5 Test passed && execute if entity @e[tag=loot_control_mob] run say Test passed
+cmd damage @e[tag=loot_probe,limit=1] 100 minecraft:player_attack by tester
+await 10 abi_mob_loot probe immediate flags set
+cmd damage @e[tag=loot_control_mob,limit=1] 100 minecraft:player_attack by tester
+await 10 abi_mob_loot control table selected
+cmd tag @e[type=minecraft:item,x=3050,y=64,z=3050,distance=..4,nbt={Item:{id:"minecraft:diamond"},Glowing:1b},limit=1] add loot_extended
+await-cmd 5 Test passed && execute if entity @e[tag=loot_extended] run say Test passed
+cmd tag @e[type=minecraft:item,x=3060,y=64,z=3050,distance=..4,nbt={Item:{id:"minecraft:diamond"}},limit=1] add loot_control
+await-cmd 5 Test passed && execute if entity @e[tag=loot_control] run say Test passed
+cmd tag @e[type=minecraft:item,x=3070,y=65,z=3050,distance=..4,nbt={Item:{id:"minecraft:diamond"}},limit=1] add loot_spawn_api
+await-cmd 5 Test passed && execute if entity @e[tag=loot_spawn_api] run say Test passed
+await-cmd 5 Test passed && execute if entity @e[tag=loot_probe] run say Test passed
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:experience_orb,x=3050,y=64,z=3050,distance=..4] run say Test passed
+await-cmd 5 Test passed && execute if entity @e[tag=loot_extended,nbt={Glowing:1b}] run say Test passed
+await-cmd 5 Test passed && execute unless entity @e[tag=loot_extended,nbt={NoGravity:1b}] run say Test passed
+await-cmd 5 following entity data: 10s$ && data get entity @e[tag=loot_extended,limit=1] PickupDelay
+await-cmd 5 following entity data: -6000s$ && data get entity @e[tag=loot_extended,limit=1] Age
+await-cmd 5 Test passed && execute unless entity @e[tag=loot_control,nbt={Glowing:1b}] run say Test passed
+await-cmd 5 following entity data: 10s$ && data get entity @e[tag=loot_control,limit=1] PickupDelay
+await-cmd 5 following entity data: 0s$ && data get entity @e[tag=loot_control,limit=1] Age
+await-cmd 5 Test passed && execute unless entity @e[tag=loot_spawn_api,nbt={Glowing:1b}] run say Test passed
+await-cmd 5 following entity data: 10s$ && data get entity @e[tag=loot_spawn_api,limit=1] PickupDelay
+await-cmd 5 following entity data: -6000s$ && data get entity @e[tag=loot_spawn_api,limit=1] Age
+cmd tick unfreeze
+wait 2
+bot quit
+stop
+start
+cmd tick freeze
+await 15 abi_mob_loot ready
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 Test passed && execute if entity @e[tag=loot_extended,nbt={Glowing:1b}] run say Test passed
+await-cmd 10 following entity data: -[0-9]+s$ && data get entity @e[tag=loot_extended,limit=1] Age
+await-cmd 10 following entity data: -[0-9]+s$ && data get entity @e[tag=loot_spawn_api,limit=1] Age
+cmd data merge entity @e[tag=loot_spawn_api,limit=1] {Age:5998s}
+await-cmd 5 following entity data: 5998s$ && data get entity @e[tag=loot_spawn_api,limit=1] Age
+cmd tick sprint 1
+await 10 commands.tick.sprint.report
+await-cmd 5 Test passed && execute if entity @e[tag=loot_spawn_api] run say Test passed
+cmd tick sprint 1
+await 10 commands.tick.sprint.report
+await-cmd 5 Test passed && execute unless entity @e[tag=loot_spawn_api] run say Test passed
+cmd tp tester 3050.5 64 3050.5
+cmd tick step 20
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
+bot expect slot 36 minecraft:diamond 1
+await-cmd 5 Test passed && execute unless entity @e[tag=loot_extended] run say Test passed
+bot quit
+stop

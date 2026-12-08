@@ -273,7 +273,7 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
         unsafe { entity(raw) }.and_then(EntityBase::get_player),
         unsafe { id.str() },
     );
-    let Some(player) = player.filter(|_| amount >= 0 && custom_stat_registered(id)) else {
+    let Some(player) = player.filter(|_| amount > 0 && custom_stat_registered(id)) else {
         return -1;
     };
     player
@@ -281,6 +281,7 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .increment_named_custom(id, amount)
+        .unwrap_or(-1)
 }
 
 const NAMED_STATISTICS_CHANNEL: &str = "moddedmc:named_statistics";
@@ -1595,6 +1596,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     defer_death_drops,
     prepare_delayed_items,
     on_kill: crate::mob_ai::on_kill,
+    set_immediate_death_drop_flags,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1636,15 +1638,41 @@ unsafe extern "C" fn defer_death_drops(
         return false;
     };
     flags & !f::ALL == 0
+        && flags & (f::UNLIMITED_LIFETIME | f::EXTENDED_LIFETIME)
+            != f::UNLIMITED_LIFETIME | f::EXTENDED_LIFETIME
         && base.get_living_entity().is_some_and(|living| {
             living.defer_death_loot(pumpkin_core::entity::living::DeathDropOptions {
                 no_gravity: flags & f::NO_GRAVITY != 0,
                 glowing: flags & f::GLOWING != 0,
                 unlimited_lifetime: flags & f::UNLIMITED_LIFETIME != 0,
+                extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
             })
         })
+}
+
+unsafe extern "C" fn set_immediate_death_drop_flags(raw: EntityRef, flags: u8) -> bool {
+    use abi::item_entity_flags as f;
+    // SAFETY: the entity is borrowed for this callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if flags == 0
+        || flags & !f::ALL != 0
+        || !crate::mob_ai::in_death_callback(base.get_entity().entity_id)
+    {
+        return false;
+    }
+    base.get_living_entity().is_some_and(|living| {
+        living.set_immediate_death_drop_options(
+            pumpkin_core::entity::living::ImmediateDeathDropOptions {
+                glowing: flags & f::GLOWING != 0,
+                extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
+            },
+        )
+    })
 }
 
 unsafe extern "C" fn prepare_delayed_items(raw: EntityRef, out: *mut abi::Pos) -> bool {
