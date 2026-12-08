@@ -13,12 +13,16 @@ cmd item replace entity survivor hotbar.0 with minecraft:emerald
 await-cmd 10 Found 1 matching item && clear survivor minecraft:emerald 0
 cmd summon minecraft:villager 5.5 151 6.5 {Tags:["trade_fixture"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:bread",count:6},uses:0,maxUses:16,rewardExp:0b}]}}
 await-cmd 15 Test passed && execute if entity @e[type=minecraft:villager,tag=trade_fixture]
-wait 0.5
+bot expect entity-within 45 minecraft:villager near 5.5 151 6.5 within 0.25 count 1
+await 50 \[bot\] did: expect entity-within 45 minecraft:villager
 bot interact minecraft:villager 5.5 151 6.5 main
 await 10 \[bot\] did: interact minecraft:villager
-wait 0.5
+bot expect inventory-within 45 slot 30 minecraft:emerald 1
+await 50 \[bot\] did: expect inventory-within 45 slot 30 minecraft:emerald 1
 bot inventory-click 30 left
 bot inventory-click 0 left
+bot expect inventory-within 45 slot 2 minecraft:bread 6
+await 50 \[bot\] did: expect inventory-within 45 slot 2 minecraft:bread 6
 bot inventory-click 2 left
 bot inventory-click 31 left
 await 15 \[bot\] did: inventory-click 31 left
