@@ -90,8 +90,26 @@ pub fn can_attack(mob: Entity<'_>, target: i32) -> bool {
 pub fn select_target(
     world: World<'_>,
     mob: Entity<'_>,
+    state: TargetState,
+    first_ambient_rank: u8,
+    priority: impl Fn(Entity<'_>, Option<&str>) -> Option<u8>,
+) -> TargetState {
+    select_target_in_range(
+        world,
+        mob,
+        state,
+        first_ambient_rank,
+        FOLLOW_RANGE,
+        priority,
+    )
+}
+
+pub fn select_target_in_range(
+    world: World<'_>,
+    mob: Entity<'_>,
     mut state: TargetState,
     first_ambient_rank: u8,
+    follow_range: f64,
     priority: impl Fn(Entity<'_>, Option<&str>) -> Option<u8>,
 ) -> TargetState {
     let (Some(ai), Some(entities), Some(rules), Some(mobs), Some(own)) = (
@@ -117,7 +135,7 @@ pub fn select_target(
     let current = haunted_guard::target(world, mob).is_some_and(|(id, at)| {
         let flags = rules.target_predicates(mob, id);
         if flags & native_target_predicate::CAN_ATTACK == 0
-            || distance_squared(own.position, at) > FOLLOW_RANGE * FOLLOW_RANGE
+            || distance_squared(own.position, at) > follow_range * follow_range
         {
             return false;
         }
@@ -142,8 +160,8 @@ pub fn select_target(
     if !searches.iter().any(|&search| search) {
         return state;
     }
-    let min = own.position.map(|axis| axis - FOLLOW_RANGE);
-    let max = own.position.map(|axis| axis + FOLLOW_RANGE);
+    let min = own.position.map(|axis| axis - follow_range);
+    let max = own.position.map(|axis| axis + follow_range);
     let mut closest = None;
     for id in entities.entities_matching(world, min, max, mob.id(), 0) {
         let candidate = entities
@@ -155,7 +173,7 @@ pub fn select_target(
                     native_target_predicate::CAN_ATTACK | native_target_predicate::LINE_OF_SIGHT;
                 (searches[usize::from(rank - 1)]
                     && (rank == 2 || (at[1] - own.position[1]).abs() <= 4.0)
-                    && range < FOLLOW_RANGE * FOLLOW_RANGE
+                    && range < follow_range * follow_range
                     && rules.target_predicates(mob, id) & required == required)
                     .then_some((rank, range, id))
             })

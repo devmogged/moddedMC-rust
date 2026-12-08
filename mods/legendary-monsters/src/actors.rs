@@ -9,7 +9,7 @@ use moddedmc_api::{
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
 
-use crate::{dune_bomb, shulker_mimic, terrain_attacks};
+use crate::{dune_bomb, hovering_hurricane, shulker_mimic, terrain_attacks};
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -52,6 +52,9 @@ fn dispatch(event: Event<'_>) -> bool {
         }
         if data.starts_with(shulker_mimic::bullets::PAYLOAD) {
             return shulker_mimic::bullets::tick(event, &data);
+        }
+        if data.starts_with(hovering_hurricane::PAYLOAD) {
+            return hovering_hurricane::tick_tornado(event, &data);
         }
     }
     if event.phase == Phase::Tick {

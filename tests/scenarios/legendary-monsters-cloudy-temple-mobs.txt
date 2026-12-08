@@ -1,0 +1,59 @@
+# Use pinned 2.2.4 Cloudy Temple templates and -Seed 4267.
+mods target/mods/legendary-monsters.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd execute positioned 0 63 0 run locate structure legendary_monsters:cloudy_temple
+await 30 nearest legendary_monsters:cloudy_temple is at \[336, ~, 3488\]
+cmd tp hunter 336.5 280 3488.5
+cmd forceload add 288 3440 384 3536
+await-cmd 45 ^Test passed[.] Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:breeze,nbt={data:{moddedmc:{mob:"legendary_monsters:hovering_hurricane"}}}]
+await-cmd 45 ^Test passed[.] Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:breeze,nbt={data:{moddedmc:{mob:"legendary_monsters:stratling"}}}]
+cmd forceload remove all
+cmd tp hunter 1024.5 300 1024.5
+cmd forceload add 1008 1008 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1024 299 1024
+cmd fill 1020 299 1020 1054 299 1040 minecraft:smooth_stone
+cmd fill 1020 300 1020 1054 306 1040 minecraft:air
+cmd item replace entity hunter hotbar.0 with legendary_monsters:hovering_hurricane_spawn_egg
+bot hotbar 0
+bot use 1026 299 1024 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute positioned 1026.5 300 1024.5 if entity @e[type=minecraft:breeze,distance=..2,nbt={data:{moddedmc:{mob:"legendary_monsters:hovering_hurricane"}}}]
+cmd execute positioned 1026.5 300 1024.5 run tag @e[type=minecraft:breeze,distance=..2,limit=1] add temple_hurricane
+cmd attribute @e[tag=temple_hurricane,limit=1] minecraft:movement_speed base set 0
+cmd tp hunter 1034.5 300 1024.5
+cmd attribute hunter minecraft:max_health base set 80
+cmd effect give hunter minecraft:instant_health 1 4
+cmd gamemode survival hunter
+await-cmd 18 ^Test passed(?:[.] Count: 1)?$ && execute positioned 1026.5 300 1024.5 as @e[distance=..20,type=!minecraft:player] on passengers if entity @s[name=hunter]
+await-cmd 5 following entity data: (?:[1-7][0-9])(?:[.][0-9]+)?f$ && data get entity hunter Health
+await-cmd 5 Added tag 'caught_tornado' && execute as hunter on vehicle run tag @s add caught_tornado
+cmd gamemode creative hunter
+await-cmd 45 ^Test passed$ && execute unless entity @e[tag=caught_tornado]
+cmd tp hunter 1047.5 300 1031.5
+cmd item replace entity hunter hotbar.0 with legendary_monsters:stratling_spawn_egg
+bot hotbar 0
+bot use 1049 299 1031 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute positioned 1049.5 300 1031.5 if entity @e[type=minecraft:breeze,distance=..2,nbt={data:{moddedmc:{mob:"legendary_monsters:stratling"}}}]
+cmd execute positioned 1049.5 300 1031.5 run tag @e[type=minecraft:breeze,distance=..2,limit=1] add temple_stratling
+cmd attribute @e[tag=temple_stratling,limit=1] minecraft:movement_speed base set 0
+cmd effect give hunter minecraft:instant_health 1 4
+cmd gamemode survival hunter
+wait 1.5
+await-cmd 5 following entity data: 80(?:[.]0)?f$ && data get entity hunter Health
+cmd damage @e[tag=temple_stratling,limit=1] 1 minecraft:player_attack by hunter
+await-cmd 10 following entity data: (?:[1-7][0-9])(?:[.][0-9]+)?f$ && data get entity hunter Health
+cmd gamemode creative hunter
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[tag=temple_hurricane,nbt={data:{moddedmc:{mob:"legendary_monsters:hovering_hurricane"}}}]
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[tag=temple_stratling,nbt={data:{moddedmc:{mob:"legendary_monsters:stratling"}}}]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

@@ -20,8 +20,8 @@ use moddedmc_api::{
 use crate::{
     COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
     flameborn_guard, flameborn_warrior, fractured, fractured_apostle, frostbitten_golem,
-    haunted_guard, haunted_knight, lava_eater, shulker_mimic, skeletosaurus, wandering_eye,
-    warped_fungussus, wilds,
+    haunted_guard, haunted_knight, hovering_hurricane, lava_eater, shulker_mimic, skeletosaurus,
+    wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -614,6 +614,8 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if frostbitten_golem::owns_goal(key) => frostbitten_golem::goal(phase, key, world, mob),
         _ if shulker_mimic::owns_goal(key) => shulker_mimic::goal(phase, key, world, mob),
         _ if skeletosaurus::owns_goal(key) => skeletosaurus::goal(phase, key, world, mob),
+        _ if hovering_hurricane::owns_goal(key) => hovering_hurricane::goal(phase, key, world, mob),
+        _ if crate::stratling::owns_goal(key) => crate::stratling::goal(phase, key, world, mob),
         _ if crate::mossy_golem::owns_goal(key) => crate::mossy_golem::goal(phase, key, world, mob),
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
@@ -799,6 +801,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     shulker_mimic::register(registry)?;
     ai.on_hurt(registry, shulker_mimic::ID, hurt)?;
     skeletosaurus::register(registry)?;
+    hovering_hurricane::register(registry)?;
+    crate::stratling::register(registry)?;
     wilds::register(registry)?;
     wandering_eye::register(registry)?;
     warped_fungussus::register(registry)?;

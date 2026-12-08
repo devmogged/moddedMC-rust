@@ -26,6 +26,7 @@ mod fractured_apostle;
 mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
+mod hovering_hurricane;
 mod lava_eater;
 mod mossy_golem;
 mod sand_cannon;
@@ -33,6 +34,7 @@ mod shulker_mimic;
 mod skeletosaurus;
 mod skeletosaurus_egg;
 mod somber_trapdoor;
+mod stratling;
 mod terrain_attacks;
 mod traps;
 mod wandering_eye;
@@ -270,6 +272,7 @@ impl Mod for LegendaryMonsters {
         mossy_golem::require()?;
         shulker_mimic::require()?;
         skeletosaurus::require()?;
+        hovering_hurricane::require()?;
         Ok(())
     }
 
