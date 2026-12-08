@@ -515,6 +515,13 @@ mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
 translucent layer on the current pose. Overlay changes retain the pose age.
+An optional `overlay_attachments` map selects up to eight baked display parts
+per overlay name (up to 64 names). Each entry names an existing `bone`, a
+`model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
+(each component within ±4), and XYZ `rotation` in degrees (within ±360).
+The part uses its authored block origin and inherits the full sampled ancestor
+pose, visibility and scale. The overlay selector can select attachments without
+selecting a texture; clearing it removes the parts without restarting animation.
 Optional `parts` holds a complete map of up to 64 named transforms. Each
 entry has three-component `translation` (pixels), `rotation` (radians),
 `scale` (0 to 16), optional two-component `uv_scale` (0 to 16, default
@@ -702,6 +709,16 @@ the display's client age including partial ticks; they require no server animati
 packets and restart when the display is recreated. Each layer can animate separately.
 Mods can select different mesh descriptors by changing the item model. Viewer-local
 tracking, smoothed state transitions and particles are not yet part of this contract.
+
+Mesh item stacks may also carry `moddedmc:display_glyphs` in their custom data:
+a list of up to 16 local luminous text elements. Each compound contains literal
+`text` (up to eight code points), `x`, `y`, `z` (local block coordinates, ±4),
+`scale` (positive, at most 0.5 blocks per font pixel), `height` (baseline offset
+in font pixels, ±16), optional `roll` (degrees, ±360), and `bright` and `dark`
+24-bit RGB colors. The front and rear electrodes render at full brightness with
+a small deterministic flicker and a recessed shadow. Invalid lists are ignored;
+the mesh still renders. These are world-space glyphs, not camera-facing labels
+or dynamic text components.
 
 For release assets supplied as a textured quad OBJ, a `display_parts.json`
 entry may instead be an object with `obj` (a fully qualified `models/*.obj`

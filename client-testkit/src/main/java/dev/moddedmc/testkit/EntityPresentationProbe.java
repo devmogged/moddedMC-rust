@@ -109,6 +109,17 @@ public final class EntityPresentationProbe {
         targetFrame = frame;
         result.add("model_passes", new JsonObject());
         result.add("model_render_types", new JsonObject());
+        // The optional companion attachment declaration is sampled from this
+        // exact extracted frame. Framebuffer inspection verifies its actual geometry.
+        try {
+            var attachments = new ArrayList<String>();
+            for (Object attachment : (Iterable<?>) value(frame, "attachments")) {
+                attachments.add(value(attachment, "model").toString());
+            }
+            result.add("attachment_models", Wire.GSON.toJsonTree(attachments));
+        } catch (NoSuchMethodException ignored) {
+            // Older companion versions have no pack-authored attachment support.
+        }
         Object sample = model.getClass().getMethod("animationSample", frame.getClass()).invoke(model, frame);
         if (sample != null) {
             result.addProperty("animation", pose);

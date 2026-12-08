@@ -21,7 +21,8 @@ cmd item replace entity survivor hotbar.0 with minecraft:red_bed
 wait 0.5
 bot expect slot 36 minecraft:red_bed 1
 bot place 5 -61 4 up
-await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 -60 3 minecraft:red_bed[part=head] run tellraw survivor {"text":"Raid village bed placed"}
+await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 -60 4 minecraft:red_bed[part=foot] run tellraw survivor {"text":"Raid village bed placed"}
+await-cmd 15 No items were found && clear survivor minecraft:red_bed 0
 cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
 await-cmd 30 ^\[bot\] chat: .*Raid village bed claimed$ && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}] run tellraw survivor {"text":"Raid village bed claimed"}
 cmd tp survivor 5.5 -60 8.5 0 -70
@@ -39,10 +40,15 @@ cmd tick sprint 900
 await 450 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 # A fresh world allocates raid 1. The pre-fix pillagers spawned without RaidId.
 await-cmd 30 ^\[bot\] chat: .*Live raid wave 1 spawned$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Live raid wave 1 spawned"}
+# Raid spawn positions are random, and raiders that move beyond 112 blocks
+# lose membership normally. Move the live wave inside the village radius
+# before recording its identities so this isolates cold restart recovery.
+cmd tp @e[nbt={RaidId:1,Wave:1}] 25.5 -60 8.5
 cmd scoreboard objectives add raid_recovery dummy
 cmd scoreboard players set @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
 cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #before raid_recovery 1
 await-cmd 15 #before has [4-6] raid_recovery$ && scoreboard players get #before raid_recovery
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run data get entity @s Pos
 # Easy adds up to two 24-health raiders to the four base members.
 cmd tick sprint 1
 await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
@@ -58,9 +64,16 @@ cmd tick freeze
 botstart survivor
 await 30 ^\[bot\] joined as survivor
 bot physics manual
-await-cmd 120 ^\[bot\] chat: .*Original raid wave loaded$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Original raid wave loaded"}
+# The first loaded raider is not a barrier for asynchronous chunk recovery.
+# Require the same persisted force-loaded arena before checking membership.
+# Ordinary-speed steps allow the asynchronous entity-chunk reads to finish;
+# a sprint can exhaust its entire tick budget before those reads complete.
+await-cmd 180 ^\[bot\] chat: .*Raid arena restored$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 -104 minecraft:grass_block if block -104 -61 119 minecraft:grass_block if block 119 -61 119 minecraft:grass_block run tellraw survivor {"text":"Raid arena restored"}
+cmd tick step 80
+wait 5
 cmd tick sprint 1
 await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run data get entity @s Pos
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 4 Raid health: 96 / 96|Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144)$
 # Non-player scoreboard holders are UUIDs. Original holders were marked 1, so

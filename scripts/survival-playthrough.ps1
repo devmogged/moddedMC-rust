@@ -85,6 +85,7 @@ $clientScenarios = @{
     'spawn-radius' = 'survival-spawn-radius.txt'
     'natural-crafting' = 'survival-inventory-crafting.txt'
     'nether-advancement' = 'survival-nether-travel-advancement.txt'
+    'raid-active-wave' = 'survival-raid-active-wave-restart.txt'
     'first-night' = 'survival-crafting.txt'
     'end-arena' = 'survival-end-entry.txt'
     'dragon-victory' = 'survival-dragon-victory.txt'

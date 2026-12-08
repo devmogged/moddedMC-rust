@@ -123,11 +123,16 @@ pub(crate) const fn name(aspect: SignalAspect) -> &'static str {
 }
 
 pub(crate) fn parse(text: &str) -> SignalAspect {
+    parse_exact(text).unwrap_or(SignalAspect::Invalid)
+}
+
+pub(crate) fn parse_exact(text: &str) -> Option<SignalAspect> {
     match text {
-        "RED" => SignalAspect::Red,
-        "YELLOW" => SignalAspect::Yellow,
-        "GREEN" => SignalAspect::Green,
-        _ => SignalAspect::Invalid,
+        "RED" => Some(SignalAspect::Red),
+        "YELLOW" => Some(SignalAspect::Yellow),
+        "GREEN" => Some(SignalAspect::Green),
+        "INVALID" => Some(SignalAspect::Invalid),
+        _ => None,
     }
 }
 
@@ -182,5 +187,8 @@ mod tests {
         }
         assert_eq!(parse("red"), SignalAspect::Invalid);
         assert_eq!(parse("RED "), SignalAspect::Invalid);
+        assert_eq!(parse_exact("INVALID"), Some(SignalAspect::Invalid));
+        assert_eq!(parse_exact("red"), None);
+        assert_eq!(parse_exact("RED "), None);
     }
 }
