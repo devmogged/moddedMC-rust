@@ -464,8 +464,7 @@ pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
                     ctx.position,
                     0,
                     crate::Opened::AtBlock,
-                    Some((resource, 1)),
-                    false,
+                    crate::ViewMode::Request(resource, 1),
                 );
                 false
             }
