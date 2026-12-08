@@ -1,0 +1,73 @@
+# Verify the stock anvil preview, tagged repair, rename and persistence in survival.
+seed 12345
+area -5 149 -5 5 155 5
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file fixtures/quark-anvil/pack.mcmeta datapacks/quark-anvil/pack.mcmeta
+world-file fixtures/quark-anvil/cosmetic_anvil_items.json datapacks/quark-anvil/data/quark/tags/item/cosmetic_anvil_items.json
+start
+cmd datapack enable "file/quark-anvil" last
+restart
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack
+cmd experience set TestClient 10 levels
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_pickaxe[minecraft:damage=800]
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_ingot
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:netherite_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:netherite_pickaxe"}
+client assert_result {"pointer":"/slots/2/damage","equals":293}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:netherite_pickaxe"}
+cmd experience query TestClient levels
+expect TestClient has 9 experience levels
+cmd execute if block 0 150 0 minecraft:anvil[facing=north]
+expect Test passed
+
+# With no right input a rename still charges one level, and the anvil remains intact.
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 screen_click {"dx":12,"dy":-53}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 10 type_text {"text":" Trail Marker"}
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 5 close_screen
+cmd data get entity TestClient Inventory[{id:"minecraft:stick"}].components."minecraft:custom_name"
+expect Trail Marker
+cmd experience query TestClient levels
+expect TestClient has 8 experience levels
+cmd execute if block 0 150 0 minecraft:anvil[facing=north]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+cmd data get entity TestClient Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:damage"
+expect entity data: 293$
+cmd data get entity TestClient Inventory[{id:"minecraft:stick"}].components."minecraft:custom_name"
+expect Trail Marker
+cmd experience query TestClient levels
+expect TestClient has 8 experience levels
+cmd execute if block 0 150 0 minecraft:anvil[facing=north]
+expect Test passed
+stop

@@ -1552,6 +1552,22 @@ pub struct MiningOverflowV1 {
 }
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
 pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
+
+pub const ANVIL_RULES: &str = "moddedmc:anvil_rules";
+
+#[repr(C)]
+pub struct AnvilRulesV1 {
+    pub size: usize,
+    pub repair_material: unsafe extern "C" fn(Reg, item: Str, material: Str) -> i32,
+    pub prevent_wear: unsafe extern "C" fn(Reg, right_item_tag: Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(AnvilRulesV1, size) == 0);
+    assert!(std::mem::offset_of!(AnvilRulesV1, repair_material) == 8);
+    assert!(std::mem::offset_of!(AnvilRulesV1, prevent_wear) == 16);
+    assert!(std::mem::size_of::<AnvilRulesV1>() == 24);
+};
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
 
 #[repr(C)]

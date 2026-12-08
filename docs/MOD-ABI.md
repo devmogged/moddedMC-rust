@@ -254,6 +254,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:tags` | v1 | `values`, `contains` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
+| `moddedmc:anvil_rules` | v1 | `repair_material`, `prevent_wear` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |

@@ -1132,6 +1132,7 @@ mod registration_tests {
             custom_effects: Vec::new(),
             brewing: crate::brewing::Registration::default(),
             trade_compost: crate::trade_compost::Registration::default(),
+            anvil: crate::anvil::Registration::default(),
             enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();

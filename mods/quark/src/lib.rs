@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 mod abacus;
 mod ambient_discs;
 mod ancient_sapling_loot;
+mod anvil_tweaks;
 mod auto_walk;
 mod automation_catalogue;
 mod back_key;
@@ -392,6 +393,7 @@ impl Mod for Quark {
         let items = items::require()?;
         items::require_defaults()?;
         items::require_vanilla_overrides()?;
+        anvil_tweaks::require()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
         moddedmc_api::villager_trades::require()?;
@@ -498,6 +500,7 @@ impl Mod for Quark {
         }
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
+        anvil_tweaks::register(registry)?;
         catalog_items::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;

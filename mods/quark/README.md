@@ -1231,6 +1231,22 @@ netherite hoe reaches two blocks away. The optional
 The radius is the width from center through edge and accepts 1 through 5.
 Right-click harvesting uses the released default of no durability cost.
 
+## Anvil tweaks
+
+Netherite tools and armor use diamonds for anvil material repairs. In
+`config/quark/diamond-repair.json`, set `enabled` to false to restore the
+vanilla materials, or supply `repairItemChanges` as a list of
+`"item=material,material"` entries. `unrepairableItems` disables material
+repairs for those items even if they have replacement ingredients. Entries
+with only unknown ingredients leave the vanilla materials available.
+
+Renames with an empty right slot and applications of items in
+`#quark:cosmetic_anvil_items` preserve the anvil. Survival operations still
+use the normal items and experience. In
+`config/quark/no-durability-on-cosmetics.json`, `allowCosmeticItems: false`
+keeps the rename exemption and restores wear for tagged items. Set
+`enabled` to false to restore wear for both. Both files are read at startup.
+
 ## Crab shell brewing
 
 Crab shells brew awkward potions into Potions of Stability (Resilience), or
