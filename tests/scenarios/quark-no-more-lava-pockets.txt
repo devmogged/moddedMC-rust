@@ -1,0 +1,18 @@
+# -Seed 42
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run forceload add 0 0 15 31
+await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 0 50 0 if loaded 0 50 16
+# Probe the same chunk above the Nether lava sea. The clone never changes the source.
+cmd execute in minecraft:the_nether run clone 0 48 0 15 106 15 0 150 16 filtered minecraft:lava
+await 10 No blocks were cloned
+stop
+
+start
+expect moddedmc: loaded quark
+await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 0 50 0 if loaded 0 50 16
+cmd execute in minecraft:the_nether run clone 0 48 0 15 106 15 0 150 16 filtered minecraft:lava
+await 10 No blocks were cloned
+stop
