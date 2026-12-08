@@ -308,6 +308,7 @@ struct Live {
     incarnation: u64,
     clock: DischargeClock,
     zap: ZapClock,
+    ambient: Option<crate::ambient::Source>,
 }
 struct ZapClock(u16);
 
@@ -462,6 +463,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                             incarnation: s.incarnation,
                             clock: DischargeClock::default(),
                             zap: ZapClock::default(),
+                            ambient: None,
                         });
                     }
                     let l = entry.as_mut().expect("initialized live coil");
@@ -472,6 +474,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     let zap = l.zap.step(powered, || {
                         100 + (RandomState::new().hash_one(p) % 200) as u16
                     });
+                    crate::ambient::update(
+                        world,
+                        p,
+                        &mut l.ambient,
+                        powered.then_some(crate::ambient::Source::Tesla),
+                    );
                     (fire, powered, zap)
                 })
         };

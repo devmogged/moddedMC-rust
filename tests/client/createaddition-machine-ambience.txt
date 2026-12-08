@@ -1,0 +1,33 @@
+# Play the pinned Additions machine sounds on the companion's ambient channel.
+seed 12345
+area -8 96 -8 9 108 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 108 8 minecraft:air
+cmd setblock -5 100 1 create:creative_motor[facing=east]
+cmd setblock -4 100 1 createaddition:alternator[facing=east]
+cmd setblock -1 100 1 createaddition:modular_accumulator
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client-step 40 assert_sound {"id":"createaddition:electric_motor_buzz","since_tick":0,"timeout_ms":30000}
+cmd data merge block -1 100 1 {EnergyContent:{energy:1000}}
+client-step 40 assert_sound {"id":"createaddition:electric_charge","since_tick":0,"timeout_ms":30000}
+client-step 40 wait_ticks {"ticks":40}
+cmd setblock 4 100 1 createaddition:tesla_coil[facing=north,powered=false]
+cmd setblock 5 100 1 createaddition:creative_energy
+cmd setblock 4 100 0 minecraft:redstone_block
+client-step 60 assert_sound {"id":"createaddition:electric_charge","timeout_ms":30000}
+cmd execute if block 4 100 1 createaddition:tesla_coil[powered=true]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client-step 40 assert_sound {"id":"createaddition:electric_motor_buzz","since_tick":0,"timeout_ms":30000}
+client assert_no_render_errors
+stop

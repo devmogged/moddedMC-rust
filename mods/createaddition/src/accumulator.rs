@@ -408,8 +408,16 @@ struct Split {
 struct Runtime {
     splits: HashMap<Pos, Option<Accumulator>>,
     loaded: HashSet<Pos>,
+    charge_audio: HashMap<Pos, ChargeAudio>,
     dirty: bool,
     healthy: bool,
+}
+
+#[derive(Default)]
+struct ChargeAudio {
+    last_energy: i32,
+    until: u64,
+    published: Option<crate::ambient::Source>,
 }
 type Saved = BTreeMap<String, Vec<Split>>;
 fn read_saved(world: World<'_>) -> Option<Saved> {
@@ -826,14 +834,15 @@ fn form(world: World<'_>, splits: &HashMap<Pos, Option<Accumulator>>, seeds: Vec
 }
 
 pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let loaded = with_runtime(world, |r| {
+    let (loaded, mut charge_audio) = with_runtime(world, |r| {
         if !r.healthy {
-            return Vec::new();
+            return (Vec::new(), HashMap::new());
         }
         let mut seeds = Vec::new();
         for event in events {
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&event.position);
+                r.charge_audio.remove(&event.position);
                 continue;
             }
             if !matches!(
@@ -868,6 +877,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 }
             } else {
                 r.loaded.remove(&event.position);
+                r.charge_audio.remove(&event.position);
             }
         }
         if r.dirty || !seeds.is_empty() || time.is_multiple_of(20) {
@@ -885,12 +895,36 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         form(world, &r.splits, seeds);
         let mut positions: Vec<_> = r.loaded.iter().copied().collect();
         positions.sort_by_key(|&p| part_order(p));
-        positions
+        (positions, std::mem::take(&mut r.charge_audio))
     });
     // Source actively sends only from the top and bottom of each column.
     // Release the topology mutex before entering other machine handlers.
     for p in loaded {
-        let Some((owner, _, _, a)) = canonical(world, p) else {
+        let accumulator = canonical(world, p);
+        if let Some((owner, _, _, a)) = &accumulator
+            && *owner == p
+            && crate::config::get().audio_enabled
+        {
+            let audio = charge_audio.entry(p).or_default();
+            if audio.last_energy != a.energy {
+                audio.last_energy = a.energy;
+                audio.until = time.saturating_add(20);
+            }
+            let pitch = match a.volume() {
+                0..=3 => 1.25,
+                4..=8 => 1.,
+                _ => 0.75,
+            };
+            crate::ambient::update(
+                world,
+                p,
+                &mut audio.published,
+                (time < audio.until).then_some(crate::ambient::Source::Charge(pitch)),
+            );
+        } else if let Some(mut audio) = charge_audio.remove(&p) {
+            crate::ambient::update(world, p, &mut audio.published, None);
+        }
+        let Some((owner, _, _, a)) = accumulator else {
             continue;
         };
         if blocked(world, owner) {
@@ -929,6 +963,7 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
     }
+    with_runtime(world, |r| r.charge_audio = charge_audio);
 }
 pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
     let (_, _, _, a) = canonical(world, p)?;
