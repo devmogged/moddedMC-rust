@@ -16,5 +16,6 @@ serde = { version = "1", features = ["derive"], optional = true }
 default = ["claimant"]
 claimant = ["dep:fastnbt", "dep:serde"]
 observer = []
+context = []
 
 [workspace]

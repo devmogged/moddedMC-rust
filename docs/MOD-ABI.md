@@ -2179,6 +2179,19 @@ the normal drop path remains available. No interface layout changes are needed.
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.
 
+`player_death::require_context()` requires the appended
+`PlayerDeathV1Context::on_drops_with_context` at byte 16 (24-byte table).
+It lends the original context followed by the immediate causing player's
+UUID, if any, and fatal damage registry key. It observes eligible empty
+batches too; `Death::claim` rejects an empty batch. Legacy callbacks remain
+nonempty-only. Both callback kinds share registration order and the first
+committed claim stops dispatch. The extended callback is not a general death
+notification: canceled deaths, spectators and keepInventory remain excluded,
+and an earlier claimant's batch is not delivered to later observers.
+
+`tests/scenarios/abi-player-death-context.txt` checks exact fatal attribution,
+empty-batch observation and the legacy claim ordering.
+
 ## Actor projectile contacts (`moddedmc:actor_projectile_contact` v1)
 
 Use `projectile_world::require_actor_contact` for mod-controlled native
