@@ -170,6 +170,42 @@ impl MobBehavior {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobPolicies(&'static abi::MobLifecycleV1Policies);
+
+pub fn require_policies() -> Result<MobPolicies, InterfaceUnavailable> {
+    // SAFETY: this is the size-checked extension to the published lifecycle table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobPolicies)
+}
+
+impl MobPolicies {
+    /// Set whether a registered species ignites in sunlight.
+    pub fn set_daylight_burning(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        enabled: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifier are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_daylight_burning)(reg.reg, s(kind), enabled)
+        })
+    }
+
+    /// Set a registered species' base XP and retain native equipment bonuses.
+    pub fn set_base_experience_reward(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        reward: u32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifier are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_base_experience_reward)(reg.reg, s(kind), reward)
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (

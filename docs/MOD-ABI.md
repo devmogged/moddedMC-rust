@@ -2065,6 +2065,17 @@ It is supported for the slime carrier with the appended table. Its flag is
 Managed goals can use `goal_control::REDUCED_TICK` for the native
 non-urgent goal cadence.
 
+`mobs::require_policies()` requires two more registration fields.
+`set_daylight_burning(reg, kind, enabled)` at byte 128 explicitly selects or
+suppresses the native sunlight ignition check for a logical species. Normal
+fire and lava handling is unchanged. Without a policy, the carrier's native
+daylight behavior applies. The policy is restored when a saved mob loads.
+`set_base_experience_reward(reg, kind, reward)` at byte 136 replaces the base
+reward and retains the native 1?3 XP bonus for each eligible equipped slot when
+the base is positive. Guaranteed drops are excluded. Both XP setters share the
+same registration slot, so using both for one kind returns a duplicate error.
+The extended v1 table is 144 bytes on 64-bit hosts.
+
 Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
