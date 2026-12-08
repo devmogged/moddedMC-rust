@@ -1,0 +1,29 @@
+# Build the host-player-transaction fixture and copy the DLL to target/fixtures.
+mods target/fixtures/host_player_transaction_fixture.dll
+start-crash host_after_transfer_commit
+cmd difficulty peaceful
+cmd forceload add 3004 3004
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+cmd fill 2999 299 2999 3010 299 3010 minecraft:stone
+cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd data merge block 3004 300 3004 {Meal:{id:"minecraft:honey_bottle",count:1}}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5
+await 15 \[bot\] teleported to
+cmd effect give tester minecraft:poison 60
+await-cmd 10 following entity data: "minecraft:poison"$ && data get entity tester active_effects[{id:"minecraft:poison"}].id
+wait 2
+bot cmd abi_placed_consume_run
+await-crash 30
+expect abi placed consume: stale source left the ledger intact
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 3004 3004
+await-cmd 30 block data: "minecraft:glass_bottle"$ && data get block 3004 300 3004 Meal.id
+await-cmd 10 block data: 1$ && data get block 3004 300 3004 Meal.count
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^Found no elements matching active_effects && data get entity tester active_effects[{id:"minecraft:poison"}]
+stop

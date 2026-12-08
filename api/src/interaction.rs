@@ -216,6 +216,43 @@ impl DurableConsumable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct PlacedConsumable(&'static abi::PlacedConsumableV1);
+
+pub fn require_placed_consumable() -> Result<PlacedConsumable, InterfaceUnavailable> {
+    // SAFETY: this is the complete placed consumable v1 table.
+    unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 1) }.map(PlacedConsumable)
+}
+
+impl PlacedConsumable {
+    /// Finish one detached consumable in the current world tick.
+    /// The replacement must account for the debit and native remainder.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        source: crate::multi_entity_cas::Participant<'_>,
+    ) -> bool {
+        let edit = abi::ContentEntityEdit {
+            position: source.position,
+            state: source.expected.state,
+            incarnation: source.expected.incarnation,
+            expected: abi::Str::new(&source.expected.nbt),
+            replacement: abi::Str::new(source.replacement),
+        };
+        // SAFETY: the world, player, stack and exact cell edit are borrowed for the call.
+        unsafe {
+            (self.0.finish)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(stack),
+                &raw const edit,
+            )
+        }
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.
