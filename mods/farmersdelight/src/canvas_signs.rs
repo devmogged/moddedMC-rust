@@ -38,6 +38,7 @@ static APPEARANCES: OnceLock<HashMap<u32, String>> = OnceLock::new();
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_sign_pairs()?;
+    content.require_sign_text_color()?;
     let _ = HOST.set((content, block_entity_presentation::require()?));
     Ok(())
 }
@@ -73,7 +74,11 @@ fn properties(form: usize) -> Vec<String> {
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let (content, _) = *HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let dark = &crate::config::get()
+        .settings
+        .canvas_sign_dark_background_list;
     for (color, label) in COLORS {
+        let white_text = !color.is_empty() && dark.iter().any(|name| name == color);
         for (form, (path, carrier)) in FORMS.into_iter().enumerate() {
             let hanging = form >= 2;
             let is_wall = form % 2 != 0;
@@ -119,6 +124,12 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 },
                 None,
             )?;
+            if white_text {
+                content.set_sign_text_color(registry, &id, true, "white")?;
+                if hanging {
+                    content.set_sign_text_color(registry, &id, false, "white")?;
+                }
+            }
             if is_wall {
                 content.set_block_itemless(registry, &id, Some(&primary))?;
                 content.set_sign_pair(registry, &primary, &id)?;

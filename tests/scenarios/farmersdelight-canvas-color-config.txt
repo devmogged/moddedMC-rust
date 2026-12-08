@@ -1,0 +1,31 @@
+# Copy tests/fixtures/farmersdelight-canvas-color/common.json into RunDir/config/farmersdelight before starting.
+mods target\mods\farmersdelight.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1027
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd item replace entity tester hotbar.0 with farmersdelight:white_canvas_sign
+bot use 1025 104 1027 up
+await-cmd 8 block data: "white"$ && data get block 1025 105 1027 front_text.color
+await-cmd 8 block data: "black"$ && data get block 1025 105 1027 back_text.color
+cmd item replace entity tester hotbar.0 with farmersdelight:red_canvas_sign
+bot use 1026 104 1027 up
+await-cmd 8 ^1026, 105, 1027 has the following block data: "black"$ && data get block 1026 105 1027 front_text.color
+cmd item replace entity tester hotbar.0 with farmersdelight:canvas_sign
+bot use 1027 104 1027 up
+await-cmd 8 ^1027, 105, 1027 has the following block data: "black"$ && data get block 1027 105 1027 front_text.color
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 block data: "white"$ && data get block 1025 105 1027 front_text.color
+await-cmd 8 ^1026, 105, 1027 has the following block data: "black"$ && data get block 1026 105 1027 front_text.color
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
