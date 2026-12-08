@@ -4,5 +4,5 @@
     {"tag": "cmr_test:fan_inputs"},
     {"type": "neoforge:single", "fluid": "minecraft:water", "amount": 1}
   ],
-  "results": [{"id": "minecraft:gold_ingot"}]
+  "results": [{"item": {"id": "minecraft:gold_ingot", "components": {"minecraft:custom_data": {"CMR": 69}}}}]
 }

@@ -957,13 +957,27 @@ fn parse_fluid_ingredient(
 
 impl ResultStack {
     fn into_nbt(self) -> Option<Value> {
-        if !(1..=99).contains(&self.count) || self.components.is_some() || self.amount.is_some() {
+        if self.components.is_some() {
             return None;
         }
-        Some(Value::Compound(HashMap::from([
+        self.into_nbt_with_components()
+    }
+
+    fn into_nbt_with_components(self) -> Option<Value> {
+        if !(1..=99).contains(&self.count) || self.amount.is_some() {
+            return None;
+        }
+        let mut stack = HashMap::from([
             ("id".into(), Value::String(canonical_id(&self.id))),
             ("count".into(), Value::Int(self.count)),
-        ])))
+        ]);
+        if let Some(components) = self.components {
+            if !components.is_object() {
+                return None;
+            }
+            stack.insert("components".into(), json_to_nbt(&components)?);
+        }
+        Some(Value::Compound(stack))
     }
 }
 
@@ -980,7 +994,7 @@ impl Recipe {
         let chances = results.iter().map(|result| result.chance).collect();
         let outputs: Vec<_> = results
             .into_iter()
-            .map(ResultStack::into_nbt)
+            .map(ResultStack::into_nbt_with_components)
             .collect::<Option<_>>()?;
         outputs.iter().all(is_registered_output).then_some(Self {
             outputs,
@@ -1036,6 +1050,32 @@ pub fn item_id(item: &Value) -> Option<&str> {
     match values.get("id") {
         Some(Value::String(id)) => Some(id),
         _ => None,
+    }
+}
+
+pub(crate) fn json_to_nbt(value: &Json) -> Option<Value> {
+    match value {
+        Json::Null => None,
+        Json::Bool(value) => Some(Value::Byte(i8::from(*value))),
+        Json::Number(value) => {
+            if let Some(integer) = value.as_i64() {
+                Some(i32::try_from(integer).map_or(Value::Long(integer), Value::Int))
+            } else if value.is_f64() {
+                value.as_f64().map(Value::Double)
+            } else {
+                None
+            }
+        }
+        Json::String(value) => Some(Value::String(value.clone())),
+        Json::Array(values) => Some(Value::List(
+            values.iter().map(json_to_nbt).collect::<Option<_>>()?,
+        )),
+        Json::Object(values) => Some(Value::Compound(
+            values
+                .iter()
+                .map(|(key, val)| Some((key.clone(), json_to_nbt(val)?)))
+                .collect::<Option<_>>()?,
+        )),
     }
 }
 

@@ -160,22 +160,26 @@ impl Recipe {
         for result in results {
             let mut output = result.as_object()?.clone();
             if output.get("id").and_then(Json::as_str).is_none() {
-                // ProcessingOutput's legacy codec also accepts a plain single-item stack.
+                // ProcessingOutput accepts a wrapped stack as well as a flat item.
                 let item = output.remove("item")?;
-                if item.get("components").is_some() {
-                    return None;
-                }
                 let id = item
                     .as_str()
                     .or_else(|| item.get("id").and_then(Json::as_str))?;
                 output.insert("id".into(), Json::String(id.to_owned()));
+                for field in ["components", "count"] {
+                    if let Some(value) = item.get(field) {
+                        output.entry(field).or_insert_with(|| value.clone());
+                    }
+                }
             }
-            let count = result.get("count").map_or(Some(1), Json::as_u64)?;
+            let count = output.get("count").map_or(Some(1), Json::as_u64)?;
             let chance = result.get("chance").map_or(Some(1.0), Json::as_f64)?;
             if !(1..=99).contains(&count)
                 || !(0.0..=1.0).contains(&chance)
                 || result.get("amount").is_some()
-                || result.get("components").is_some()
+                || output
+                    .get("components")
+                    .is_some_and(|value| !value.is_object())
             {
                 return None;
             }
