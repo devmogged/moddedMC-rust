@@ -1,0 +1,41 @@
+# Use the pinned 2.2.4 encounter templates and -Seed 4267.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd execute in minecraft:the_end positioned 1000 70 1000 run locate structure legendary_monsters:shulker_tower
+await 30 nearest legendary_monsters:shulker_tower is at \[-720, ~, 1184\]
+cmd execute in minecraft:the_end run tp hunter -719.5 135 1184.5
+cmd execute in minecraft:the_end run forceload add -768 1136 -672 1232
+await-cmd 45 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:shulker_mimic",state:[B;76B,77B,83B,1B,1B]}}}]
+cmd execute in minecraft:the_end run tag @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:shulker_mimic"}}}] add shulker_encounter
+cmd execute in minecraft:the_end run damage @e[tag=shulker_encounter,limit=1] 110 minecraft:magic
+await-cmd 5 following entity data: 200(?:[.]0)?f$ && execute in minecraft:the_end run data get entity @e[tag=shulker_encounter,limit=1] Health
+cmd execute in minecraft:the_end at @e[tag=shulker_encounter,limit=1] run kill @e[type=minecraft:shulker,distance=..70]
+cmd execute in minecraft:the_end at @e[tag=shulker_encounter,limit=1] run fill ~-14 ~-1 ~-14 ~14 ~-1 ~14 minecraft:stone
+cmd execute in minecraft:the_end at @e[tag=shulker_encounter,limit=1] run fill ~-14 ~ ~-14 ~14 ~7 ~14 minecraft:air
+cmd attribute hunter minecraft:max_health base set 80
+cmd effect give hunter minecraft:instant_health 1 4
+cmd execute in minecraft:the_end at @e[tag=shulker_encounter,limit=1] run tp hunter ~3 ~ ~
+cmd gamemode survival hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=shulker_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,83B,1B,0B]}}}]
+await-cmd 15 following entity data: [1-7][0-9](?:[.][0-9]+)?f$ && data get entity hunter Health
+cmd gamemode creative hunter
+cmd execute in minecraft:the_end run damage @e[tag=shulker_encounter,limit=1] 110 minecraft:magic
+await-cmd 8 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=shulker_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,83B,2B,0B]}}}]
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=shulker_encounter,nbt={data:{moddedmc:{mob:"legendary_monsters:shulker_mimic",state:[B;76B,77B,83B,2B,0B]}}}]
+cmd execute in minecraft:the_end run damage @e[tag=shulker_encounter,limit=1] 50 minecraft:magic
+await-cmd 8 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=shulker_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,83B,3B,0B]}}}]
+cmd execute in minecraft:the_end run damage @e[tag=shulker_encounter,limit=1] 1000 minecraft:generic_kill by hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:large_shulker_shell"}}]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
