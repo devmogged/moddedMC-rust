@@ -21,15 +21,16 @@ pub struct FoodProfile {
     pub name: String,
     pub source: String,
     pub nutrition: Option<i32>,
+    pub saturation: Option<f32>,
     pub saturation_modifier: Option<f32>,
     pub saturation_literal: Option<String>,
     pub fast: Option<bool>,
+    pub consume_seconds: Option<f32>,
     pub always_edible: Option<bool>,
     pub using_converts_to: Option<String>,
     #[serde(default)]
     pub effects: Vec<Effect>,
     pub constructor_java: Option<String>,
-    pub requires_manual_java_1_21_1_record_semantic_review: Option<bool>,
     pub item_id: Option<String>,
 }
 
@@ -46,7 +47,6 @@ pub struct FoodManifest {
 static MANIFEST: OnceLock<FoodManifest> = OnceLock::new();
 
 /// The exact 1.21.1 source profiles, parsed once, never on an item-use hot path.
-/// The KELP_ROLL explicit Java constructor is deliberately left unresolved.
 pub fn reference() -> &'static FoodManifest {
     MANIFEST.get_or_init(|| {
         serde_json::from_str(include_str!("../food_values.json"))
@@ -146,14 +146,14 @@ mod tests {
     }
 
     #[test]
-    fn explicit_constructor_is_not_guessed() {
+    fn explicit_constructor_uses_absolute_saturation_and_duration() {
         let kelp = profile("KELP_ROLL").unwrap();
         assert_eq!(kelp.source, "explicit_constructor");
-        assert_eq!(
-            kelp.requires_manual_java_1_21_1_record_semantic_review,
-            Some(true)
-        );
-        assert_eq!(kelp.nutrition, None);
+        assert_eq!(kelp.nutrition, Some(12));
+        assert_eq!(kelp.saturation, Some(12.0));
+        assert_eq!(kelp.saturation_modifier, None);
+        assert_eq!(kelp.always_edible, Some(false));
+        assert_eq!(kelp.consume_seconds, Some(2.4));
         assert!(
             kelp.constructor_java
                 .as_ref()

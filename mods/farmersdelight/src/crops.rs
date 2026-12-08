@@ -32,6 +32,8 @@ const BUDDING: usize = 4;
 const TOMATO: usize = 5;
 const HANGING: usize = 6;
 const MAX_AGE: [u8; 7] = [7, 7, 3, 3, 3, 3, 3];
+// RiceBlock and RicePaniclesBlock share the same inset and height at each age.
+const RICE_OUTLINE: [(f64, f64); 4] = [(3., 8.), (3., 10.), (2., 12.), (1., 16.)];
 const TOMATO_OUTLINE: CollisionBox = CollisionBox {
     min: [2. / 16., 0., 2. / 16.],
     max: [14. / 16., 1., 14. / 16.],
@@ -217,31 +219,32 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
-        if matches!(kind, CABBAGE | BUDDING | TOMATO | HANGING) {
+        if matches!(kind, CABBAGE | RICE | PANICLES | BUDDING | TOMATO | HANGING) {
             // The original crops have no collision but do have selection geometry.
             // Explicit empty collision also keeps their client carriers transparent
             // when a live block update causes skylight to be recalculated.
             for properties in data.variants.keys() {
-                let outline = if matches!(kind, CABBAGE | BUDDING) {
+                let outline = if matches!(kind, TOMATO | HANGING) {
+                    TOMATO_OUTLINE
+                } else {
                     let age = properties
                         .strip_prefix("age=")
+                        .and_then(|properties| properties.split(',').next())
                         .and_then(|age| age.parse::<usize>().ok())
                         .ok_or(RegistrationError::InvalidDefinition)?;
-                    // CabbageBlock and BuddingTomatoBlock override CropBlock's outline by age.
-                    let heights: &[f64] = if kind == CABBAGE {
-                        &[2., 3., 5., 7., 8., 9., 9., 10.]
-                    } else {
-                        &[2., 6., 10., 14., 14.]
-                    };
-                    let height = *heights
-                        .get(age)
-                        .ok_or(RegistrationError::InvalidDefinition)?;
-                    CollisionBox {
-                        min: [0., 0., 0.],
-                        max: [1., height / 16., 1.],
+                    let (inset, height) = match kind {
+                        RICE | PANICLES => RICE_OUTLINE.get(age).copied(),
+                        CABBAGE => [2., 3., 5., 7., 8., 9., 9., 10.]
+                            .get(age)
+                            .map(|height| (0., *height)),
+                        _ => [2., 6., 10., 14., 14.].get(age).map(|height| (0., *height)),
                     }
-                } else {
-                    TOMATO_OUTLINE
+                    .ok_or(RegistrationError::InvalidDefinition)?;
+                    let inset = inset / 16.;
+                    CollisionBox {
+                        min: [inset, 0., inset],
+                        max: [1. - inset, height / 16., 1. - inset],
+                    }
                 };
                 content.set_state_shapes(
                     registry,

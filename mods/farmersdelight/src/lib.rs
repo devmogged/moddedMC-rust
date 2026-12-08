@@ -7,7 +7,6 @@ mod baking;
 mod board;
 mod cabinet;
 mod canvas_signs;
-mod chest_loot;
 mod comfort;
 mod config;
 mod cooking;
@@ -19,6 +18,7 @@ mod drinks;
 mod feasts;
 pub mod food_values;
 mod knives;
+mod loot;
 mod nourishment;
 mod pies;
 mod pot;
@@ -180,7 +180,9 @@ fn food_components(
     container: Option<(&str, i32)>,
 ) -> Result<Value, RegistrationError> {
     let drink = matches!(profile.name.as_str(), "APPLE_CIDER" | "BONE_BROTH");
-    let consume_seconds = if profile.fast == Some(true) { 0.8 } else { 1.6 };
+    let consume_seconds = profile
+        .consume_seconds
+        .unwrap_or(if profile.fast == Some(true) { 0.8 } else { 1.6 });
     let mut consumable = HashMap::from([
         ("consume_seconds".into(), Value::Float(consume_seconds)),
         (
@@ -208,15 +210,18 @@ fn food_components(
     }
     let mut components =
         HashMap::from([("minecraft:consumable".into(), Value::Compound(consumable))]);
-    if let (Some(nutrition), Some(modifier)) = (profile.nutrition, profile.saturation_modifier) {
+    if let Some(nutrition) = profile.nutrition
+        && let Some(saturation) = profile.saturation.or_else(|| {
+            profile
+                .saturation_modifier
+                .map(|modifier| nutrition as f32 * modifier * 2.0)
+        })
+    {
         components.insert(
             "minecraft:food".into(),
             Value::Compound(HashMap::from([
                 ("nutrition".into(), Value::Int(nutrition)),
-                (
-                    "saturation".into(),
-                    Value::Float(nutrition as f32 * modifier * 2.0),
-                ),
+                ("saturation".into(), Value::Float(saturation)),
                 (
                     "can_always_eat".into(),
                     Value::Byte(i8::from(profile.always_edible == Some(true))),
@@ -288,6 +293,7 @@ impl Mod for FarmersDelight {
         items.require_crafting_remainder()?;
         let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
+        knives::start()?;
         crops::start(content)?;
         rope_fence::start(content)?;
         safety_net::start()?;
@@ -295,7 +301,7 @@ impl Mod for FarmersDelight {
         cabinet::start()?;
         canvas_signs::start(content)?;
         cabinet::basket::start(content)?;
-        chest_loot::start()?;
+        loot::start()?;
         comfort::start()?;
         feasts::start()?;
         pies::start(content)?;
@@ -319,6 +325,7 @@ impl Mod for FarmersDelight {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         config::load()?;
+        config::configure_pack(registry)?;
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (name, display_name) in INGREDIENTS {
@@ -436,7 +443,7 @@ impl Mod for FarmersDelight {
         cabinet::register(*content, registry)?;
         canvas_signs::register(registry)?;
         cabinet::basket::register(*content, registry)?;
-        chest_loot::register(registry)?;
+        loot::register(registry)?;
         comfort::register(registry)?;
         feasts::register(*content, registry)?;
         pies::register(*content, registry)?;

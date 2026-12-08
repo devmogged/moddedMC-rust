@@ -1,0 +1,36 @@
+# The released whole Kelp Roll takes 2.4 seconds and restores 12 hunger and 12 saturation.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd item replace entity tester hotbar.0 with farmersdelight:kelp_roll
+cmd effect give tester minecraft:hunger 5 255 true
+wait 5.5
+await-cmd 5 has the following entity data: 0$ && data get entity tester foodLevel
+bot use-item main
+wait 1.9
+bot release-item
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:kelp_roll 0
+await-cmd 5 has the following entity data: 0$ && data get entity tester foodLevel
+bot use-item main
+await-cmd 8 has the following entity data: 12$ && data get entity tester foodLevel
+await-cmd 5 has the following entity data: 12f$ && data get entity tester foodSaturationLevel
+await-cmd 5 No items were found && clear tester farmersdelight:kelp_roll 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 has the following entity data: 12$ && data get entity tester foodLevel
+await-cmd 5 has the following entity data: 12f$ && data get entity tester foodSaturationLevel
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

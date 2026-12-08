@@ -1,0 +1,42 @@
+# Compare two charged critical hits after the enchanted knife survives restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content item farmersdelight:flint_knife
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 10 Test passed && execute if loaded 1025 104 1031
+cmd fill 1024 104 1030 1030 104 1035 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1033.5 180 0
+await 8 \[bot\] teleported to .*1025\.5.*1033\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:flint_knife
+await 8 Replaced a slot on tester with \[Flint Knife\]
+cmd enchant tester farmersdelight:backstabbing 3
+await-cmd 10 farmersdelight:backstabbing && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"
+cmd summon minecraft:cow 1025.5 105 1031.5 {Tags:["fd_front"],NoAI:1b,Rotation:[0f,0f],Health:10f}
+await 8 Summoned new Cow
+wait 1.5
+bot expect entity minecraft:cow near 1025.5 105 1031.5 within 1 count 1
+bot attack minecraft:cow 1025.5 105 1031.5
+await-cmd 8 has the following entity data: 6\.25f$ && data get entity @e[tag=fd_front,limit=1] Health
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 farmersdelight:backstabbing && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"
+cmd tp tester 1028.5 105 1031.5 0 0
+await 8 \[bot\] teleported to .*1028\.5.*1031\.5
+cmd summon minecraft:cow 1028.5 105 1033.5 {Tags:["fd_rear"],NoAI:1b,Rotation:[0f,0f],Health:10f}
+await 8 Summoned new Cow
+wait 1.5
+bot expect entity minecraft:cow near 1028.5 105 1033.5 within 1 count 1
+bot attack minecraft:cow 1028.5 105 1033.5
+await-cmd 8 has the following entity data: 3\.25f$ && data get entity @e[tag=fd_rear,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
