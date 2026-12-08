@@ -1,0 +1,67 @@
+# Exercise loaded fluid contact, an installed Hazmat set and Nether bucket vaporization.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd difficulty normal
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1026 104 1026 1037 110 1035 minecraft:smooth_stone
+cmd fill 1027 105 1027 1036 108 1034 minecraft:air
+cmd setblock 1030 105 1028 alexscaves:metal_barrel[facing=east]
+cmd setblock 1031 105 1028 alexscaves:acid
+await-cmd 8 Test passed && execute if block 1030 105 1028 alexscaves:rusty_barrel[facing=east]
+cmd setblock 1034 105 1028 minecraft:water
+cmd setblock 1033 105 1028 alexscaves:acid
+await-cmd 8 Test passed && execute if block 1033 105 1028 minecraft:mud
+cmd fill 1032 105 1031 1035 105 1033 minecraft:smooth_stone
+cmd setblock 1034 105 1032 minecraft:water
+cmd setblock 1033 105 1032 alexscaves:purple_soda
+await-cmd 8 Test passed && execute if block 1033 105 1032 alexscaves:rock_candy_blue
+cmd setblock 1028 105 1031 alexscaves:acid
+botstart chemist
+await 25 \[bot\] joined as chemist
+bot physics manual
+cmd gamemode survival chemist
+cmd tp chemist 1028.5 105 1031.5
+await 15 \[bot\] teleported to .*1028\.5.*1031\.5
+await-cmd 8 following entity data: (?:1[0-9]|[0-9])(?:\.\d+)?f$ && data get entity chemist Health
+cmd tp chemist 1036.5 105 1033.5
+await 15 \[bot\] teleported to .*1036\.5.*1033\.5
+cmd item replace entity chemist armor.head with alexscaves:hazmat_mask
+cmd item replace entity chemist armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity chemist armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity chemist armor.feet with alexscaves:hazmat_boots
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 8 following entity data: 20f$ && data get entity chemist Health
+cmd tp chemist 1028.5 105 1031.5
+await 15 \[bot\] teleported to .*1028\.5.*1031\.5
+wait 2
+await-cmd 8 following entity data: 20f$ && data get entity chemist Health
+cmd execute in minecraft:the_nether run forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute in minecraft:the_nether if loaded 1030 105 1030
+cmd execute in minecraft:the_nether run fill 1027 104 1027 1035 107 1035 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill 1028 105 1028 1034 107 1034 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1030 105 1030 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 1031 105 1030 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run tp chemist 1030.5 105 1032.5 180 24
+await 20 \[bot\] teleported to .*1030\.5.*1032\.5
+cmd item replace entity chemist hotbar.0 with alexscaves:acid_bucket
+bot look 180 24
+bot hotbar 0
+bot use-item main
+await-cmd 8 Test passed && execute in minecraft:the_nether if block 1030 105 1031 alexscaves:unrefined_waste
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+cmd execute in minecraft:the_nether run tp chemist 1031.5 105 1032.5 180 24
+await 15 \[bot\] teleported to .*1031\.5.*1032\.5
+cmd item replace entity chemist hotbar.0 with alexscaves:purple_soda_bucket
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 Test passed && execute in minecraft:the_nether if block 1031 105 1031 minecraft:air
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute in minecraft:the_nether if block 1030 105 1031 alexscaves:unrefined_waste
+await-cmd 30 Test passed && execute if block 1030 105 1028 alexscaves:rusty_barrel[facing=east] if block 1033 105 1028 minecraft:mud if block 1033 105 1032 alexscaves:rock_candy_blue
+reject (?i)panicked|failed to register
+stop
