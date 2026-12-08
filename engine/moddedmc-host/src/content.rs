@@ -6899,15 +6899,19 @@ fn check_beacon_carrier(
     Ok(())
 }
 
+const REGISTRY_IDS: &str = "moddedmc/registry.dat";
+
 fn open_registry(
     path: &Path,
+    saved_ids: content::SavedIds,
     blocks: &mut [(usize, Registration)],
     items: &[ItemDefinition],
     fluids: &[content::FluidDefinition],
 ) -> io::Result<content::Registry> {
     let definitions = block_definitions(blocks)?;
-    let mut registry = content::Registry::open_with_fluids(
-        &path.join("moddedmc/registry.dat"),
+    let mut registry = content::Registry::open_with_saved_ids(
+        &path.join(REGISTRY_IDS),
+        saved_ids,
         &definitions,
         items,
         fluids,
@@ -7020,6 +7024,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
+    let ids = path.join(REGISTRY_IDS);
+    // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
+    let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
     load_mods();
     let Pending {
         mut blocks,
@@ -7149,7 +7156,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .map(|(owner, block)| RuntimeBlock::from_registration(*owner, block))
         .collect();
-    let registry = open_registry(path, &mut blocks, &item_definitions, &fluids)?;
+    let saved_ids = saved_ids
+        .join()
+        .map_err(|_| io::Error::other("saved registry id reader panicked"))??;
+    let registry = open_registry(path, saved_ids, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
     }
