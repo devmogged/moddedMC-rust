@@ -845,10 +845,15 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
             seen.extend(layout.nodes.iter().map(|&(pos, _)| pos));
             layout.tick(world, kinetics, time);
         }
-        if let Some(be) = kinetics.get_mut(pos)
-            && let Some(crafter) = &mut be.crafter
-        {
-            crafter.render(world, pos, block);
+        if let Some(be) = kinetics.get_mut(pos) {
+            if be.get_speed() != 0.0
+                && let Some(owner) = &mut be.advancement_owner
+            {
+                owner.award(world, "create:mechanical_crafter");
+            }
+            if let Some(crafter) = &mut be.crafter {
+                crafter.render(world, pos, block);
+            }
         }
     }
 }

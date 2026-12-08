@@ -2040,6 +2040,8 @@ fn nearest_looking_direction(yaw: f32, pitch: f32) -> u8 {
 #[serde(rename_all = "PascalCase")]
 struct KineticData {
     #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<fastnbt::IntArray>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     bracket: Option<contraption::PaletteEntry>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     conveyor: Option<logistics_chain::Data>,
@@ -2153,6 +2155,14 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
     }) else {
         return be;
     };
+    if advancements::uses_machine_owner(kind) {
+        be.advancement_owner = data
+            .owner
+            .as_deref()
+            .and_then(advancements::decode_owner)
+            .map(advancements::MachineOwner::new)
+            .map(Box::new);
+    }
     if kind.fluid_wheel() {
         be.generated = data.flow_score.unwrap_or(0);
     }
@@ -2300,6 +2310,10 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
 
 fn save(pos: Pos, be: &Be) -> KineticData {
     KineticData {
+        owner: be
+            .advancement_owner
+            .as_ref()
+            .map(|owner| advancements::encode_owner(owner.uuid)),
         speed: be.speed,
         sequence: be.sequence,
         sequence_program: be.gearshift.as_deref().cloned(),
@@ -2792,10 +2806,17 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 },
             }
         }
+        for (pos, uuid) in std::mem::take(&mut kinetics.machine_placers) {
+            if let Some(be) = kinetics.get_mut(pos) {
+                be.advancement_owner = Some(Box::new(advancements::MachineOwner::new(uuid)));
+                be.dirty = true;
+            }
+        }
         if gantry_changed {
             gantry::refresh_lines(world, &mut level, kinetics);
         }
         kinetics.tick(&mut level);
+        speed_controller::award_running(world, kinetics);
         let mut encased_cogwheel_visuals = std::mem::take(&mut kinetics.encased_cogwheel_visuals);
         encased_cogwheel_visuals.tick(world, time, kinetics);
         kinetics.encased_cogwheel_visuals = encased_cogwheel_visuals;
@@ -2964,6 +2985,15 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     if let Some(states) = states() {
         elevator::player_placed(world, pos, state, states);
+        if states
+            .kind(state)
+            .is_some_and(advancements::uses_machine_owner)
+            && let Some(uuid) = moddedmc_api::mobs::require()
+                .ok()
+                .and_then(|mobs| mobs.uuid(player))
+        {
+            with_world(world, |kinetics| kinetics.machine_placers.insert(pos, uuid));
+        }
         if states.steam_engines.contains_key(&state)
             || states.steam_whistles.contains_key(&state)
             || fluids::runtime::is_tank(state)

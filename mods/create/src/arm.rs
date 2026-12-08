@@ -800,13 +800,18 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
         else {
             continue;
         };
+        let depositing = arm.phase == Phase::MoveToOutput;
         let changed = arm.step(&Context { world, pos, states }, kinetics, speed, time);
+        let deposited = depositing && arm.phase != Phase::MoveToOutput;
         kinetics
             .arm_displays
             .entry(pos)
             .or_default()
             .render(world, pos, ceiling, &arm);
         if let Some(be) = kinetics.get_mut(pos) {
+            if deposited && let Some(owner) = &mut be.advancement_owner {
+                owner.award(world, "create:mechanical_arm");
+            }
             be.arm = Some(arm);
             be.dirty |= changed;
         }

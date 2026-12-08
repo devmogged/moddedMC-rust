@@ -150,6 +150,20 @@ pub(crate) fn is_pair(wheel_pos: Pos, wheel: Kind, pos: Pos, controller: Kind) -
         && wheel_pos.z == pos.z
 }
 
+pub(crate) fn award_running(world: World<'_>, kinetics: &mut crate::kinetics::Kinetics) {
+    for pos in kinetics.positions(|kind| matches!(kind, Kind::SpeedController(_))) {
+        if matches!(
+            kinetics.kind(offset(pos, FACES[1])),
+            Some(Kind::Large(0 | 2))
+        ) && let Some(be) = kinetics.get_mut(pos)
+            && be.get_speed() != 0.0
+            && let Some(owner) = &mut be.advancement_owner
+        {
+            owner.award(world, "create:speed_controller");
+        }
+    }
+}
+
 pub(crate) fn conveyed(
     wheel_pos: Pos,
     wheel: &Be,

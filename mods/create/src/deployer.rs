@@ -444,9 +444,16 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
                 Phase::Expanding => {
                     if let Some(recipe) = application()
                         && manual_application::apply(world, target, recipe)
-                        && !recipe.keep_held_item
                     {
-                        deployer.consume_held();
+                        if !recipe.keep_held_item {
+                            deployer.consume_held();
+                        }
+                        if let Some(owner) = &mut be.advancement_owner {
+                            owner.award(world, "create:deployer");
+                            if recipe.result == "create:brass_casing" {
+                                owner.award(world, "create:brass_casing");
+                            }
+                        }
                     }
                     deployer.phase = Phase::Retracting;
                     deployer.timer = RETRACT;
@@ -589,6 +596,15 @@ pub fn process(
         }
     }
     let outputs = recipe.finish();
+    if let Some(owner) = &mut be.advancement_owner {
+        owner.award(world, "create:deployer");
+        if outputs
+            .iter()
+            .any(|item| item_id(item) == Some("create:brass_casing"))
+        {
+            owner.award(world, "create:brass_casing");
+        }
+    }
     Convert {
         consumed: 1,
         outputs,

@@ -51,6 +51,7 @@ expect Found 2 matching item
 cmd kinetics 2496 106 2500
 wait 0.5
 expect create:mechanical_crafter\[facing=north,pointing=up\] at 2496 106 2500 Speed=0
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:mechanical_crafter=false}]
 
 # Build a chain toward the center bottom slot and the barrel beneath it.
 cmd setblock 2496 105 2500 minecraft:barrel
@@ -250,6 +251,7 @@ cmd setblock 2493 108 2500 create:cogwheel[axis=z,waterlogged=false]
 cmd setblock 2493 108 2501 create:creative_motor[facing=north]
 wait 0.5
 cmd kinetics 2493 108 2501 4
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:mechanical_crafter=true}]
 wait 0.5
 cmd data get block 2494 110 2500 Crafter.Phase
 wait 0.5

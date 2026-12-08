@@ -12,7 +12,7 @@ cmd fill 2596 100 2596 2606 108 2607 minecraft:air
 cmd setblock 2599 102 2600 create:creative_motor[facing=east]
 cmd setblock 2600 102 2600 create:deployer
 cmd setblock 2600 100 2600 create:brass_casing
-wait 0.5
+wait 1.5
 bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 3
 wait 0.5
 expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.5 2600.5
@@ -37,6 +37,9 @@ expect block data: 2$
 cmd execute if block 2600 100 2600 create:brass_casing
 wait 0.5
 expect Test passed
+# Seed the release Owner field with the fixture bot's offline UUID before restart.
+cmd data merge block 2600 102 2600 {Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+await-cmd 5 following block data: \[I; && data get block 2600 102 2600 Owner
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
@@ -68,12 +71,14 @@ expect block data: 2$
 cmd execute if block 2600 100 2600 minecraft:granite
 wait 0.5
 expect Test passed
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:deployer=false}]
 
 cmd setblock 2600 100 2600 create:brass_casing
 wait 1.5
 cmd execute if block 2600 100 2600 create:railway_casing
 wait 0.5
 expect Test passed
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:deployer=true}]
 cmd data get block 2600 102 2600 Deployer.HeldItem.count
 wait 0.5
 expect block data: 1$
