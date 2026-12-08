@@ -673,12 +673,14 @@ public final class Testkit implements FabricClientGameTest {
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
                 boolean edges = bool(a, "display_edges", false);
-                var display = RenderProbes.displayModel(mc, pos, expected, edges);
+                int radius = displayRadius(a);
+                boolean prefix = bool(a, "display_prefix", false);
+                var display = RenderProbes.displayModel(mc, pos, radius, expected, prefix, edges);
                 if (display != null) {
                     if (edges && !display.has("display_edges")) throw blocked("UNSUPPORTED", "Fixed display geometry unavailable");
                     return display;
                 }
-                if (edges) throw fail("ASSERTION", "Expected fixed item display " + expected);
+                if (edges || prefix) throw fail("ASSERTION", "Expected item display " + expected);
             }
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();
@@ -772,14 +774,20 @@ public final class Testkit implements FabricClientGameTest {
             return Wire.object("item_rgb", colors);
         });
     }
+
+    private static int displayRadius(JsonObject args) {
+        return args.has("display_radius") ? Wire.integer(args, "display_radius", 1, 8) : 0;
+    }
+
     private JsonObject assertItemDisplays(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
         String model = Wire.string(a, "model");
         int expected = Wire.integer(a, "count", 0, 512);
+        int radius = displayRadius(a);
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            var lights = RenderProbes.displayLights(mc, pos, model);
+            var lights = RenderProbes.displayLights(mc, pos, radius, model);
             int count = lights.size();
             if (count != expected) throw fail("ASSERTION", "Expected " + expected +
                 " displays of " + model + "; observed " + count);
@@ -789,7 +797,7 @@ public final class Testkit implements FabricClientGameTest {
             var result = Wire.object("model", model, "count", count, "sky_lights", lights);
             if (a.has("glint_texture")) {
                 try {
-                    var textures = RenderProbes.displayGlints(mc, pos, model);
+                    var textures = RenderProbes.displayGlints(mc, pos, radius, model);
                     String expectedTexture = Wire.string(a, "glint_texture");
                     if (!textures.equals(Set.of(expectedTexture)))
                         throw fail("ASSERTION", "Expected glint " + expectedTexture + "; observed " + textures);
@@ -838,11 +846,12 @@ public final class Testkit implements FabricClientGameTest {
                 throw new IllegalArgumentException("Expected distinct item model IDs");
         }
         int ticks = Wire.integer(r.args(), "ticks", 2, 200);
+        BlockPos pos = r.args().has("pos") ? BlockPos.containing(position(r.args())) : null;
         Map<String, Integer> counts = new TreeMap<>();
         Map<String, List<List<Float>>> observed = new TreeMap<>();
         for (int i = 0; i < ticks; i++) {
             waitTicks(r, 1);
-            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, models));
+            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, pos, models));
             samples.forEach((model, rotations) -> {
                 if (RenderProbes.intermediateRotation(rotations)) {
                     counts.merge(model, 1, Integer::sum);
