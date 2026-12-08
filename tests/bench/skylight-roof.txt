@@ -1,0 +1,92 @@
+# Runtime skylight queue benchmark: six cycles of a 289-block roof.
+# Use scripts/scenario.ps1 -Benchmark and the host-sky-light fixture DLL.
+# Build tests/fixtures/host-sky-light/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_sky_light_fixture.dll
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+# Include the surrounding propagation radius so this regression isolates runtime
+# queue convergence from asynchronous generation at neighboring chunk borders.
+cmd forceload add 1008 992 1103 1071
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1031.5 300 1030.5
+await-cmd 90 ^Test passed$ && execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056
+cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
+await 60 ^Successfully filled 289 block\(s\)$
+await-cmd 30 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\) && execute in minecraft:overworld run abi_light_sample 1050 301 1030
+timer-start cover1
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover1
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover1
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover1
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start cover2
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover2
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover2
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover2
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start cover3
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover3
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover3
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover3
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start cover4
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover4
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover4
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover4
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start cover5
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover5
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover5
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover5
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start cover6
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop cover6
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+timer-start uncover6
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+timer-stop uncover6
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\(\d+\)
+bot quit
+stop
