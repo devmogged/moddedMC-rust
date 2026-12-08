@@ -1,0 +1,29 @@
+# A held offhand grip extends stock crosshair targeting and main-hand placement.
+seed 20261126
+area -3 148 -3 4 155 10
+gamerules deterministic
+start
+cmd fill -3 150 -3 4 154 10 minecraft:air
+cmd fill -3 149 -3 4 149 10 minecraft:smooth_stone
+cmd setblock 0 151 6 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:block_interaction_range base set 4.5
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":null}
+cmd item replace entity TestClient weapon.offhand with create:extendo_grip
+tick 6
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,6],"face":"north"}}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 5 minecraft:andesite
+expect ^Test passed$
+cmd setblock 0 151 5 minecraft:air
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+tick 6
+client assert_pick {"expected":null}
+client assert_no_render_errors
+stop

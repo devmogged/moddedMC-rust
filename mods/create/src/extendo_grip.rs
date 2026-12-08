@@ -1,0 +1,82 @@
+//! Create's held Extendo Grip block interaction range.
+
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+use moddedmc_api::{
+    InterfaceUnavailable,
+    content::World,
+    mobs::{self, AttributeModifiers, AttributeOperation},
+};
+
+use crate::ENTITIES;
+
+pub(crate) const ID: &str = "create:extendo_grip";
+const OFFHAND: u32 = 40;
+const REACH: &str = "minecraft:block_interaction_range";
+const SINGLE: &str = "create:single_range_attribute_modifier";
+const DUAL: &str = "create:double_range_attribute_modifier";
+
+static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
+type HeldGrips = HashMap<i32, u8>;
+static ACTIVE: LazyLock<Mutex<HashMap<usize, HeldGrips>>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
+    Ok(())
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    let (Some(entities), Some(attributes)) = (ENTITIES.get(), ATTRIBUTES.get()) else {
+        return;
+    };
+    let previous = {
+        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        active.remove(&world.id()).unwrap_or_default()
+    };
+    let mut next = HashMap::new();
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            let main = player
+                .player_selected_slot()
+                .and_then(|slot| player.player_inventory_item(slot));
+            let off = player.player_inventory_item(OFFHAND);
+            let count =
+                u8::from(main.as_deref() == Some(ID)) + u8::from(off.as_deref() == Some(ID));
+            next.insert(id, count);
+            if previous.get(&id) == Some(&count) {
+                return;
+            }
+            if count != 1 {
+                attributes.remove(player, REACH, SINGLE);
+            }
+            if count != 2 {
+                attributes.remove(player, REACH, DUAL);
+            }
+            let (modifier, extra, advancement) = match count {
+                1 => (SINGLE, 3.0, ID),
+                2 => (DUAL, 5.0, "create:extendo_grip_dual"),
+                _ => return,
+            };
+            if attributes.set(
+                player,
+                REACH,
+                modifier,
+                extra,
+                AttributeOperation::AddValue,
+                false,
+            ) && let Ok(mobs) = mobs::require()
+            {
+                mobs.award_advancement(player, advancement, "0");
+            }
+        });
+    }
+    if !next.is_empty() {
+        ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(world.id(), next);
+    }
+}

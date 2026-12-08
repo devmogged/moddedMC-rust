@@ -91,6 +91,7 @@ mod drill;
 mod elevator;
 mod encased_cogwheel;
 mod experience_materials;
+mod extendo_grip;
 mod fan;
 mod filtering;
 mod food;
@@ -291,6 +292,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         food::require()?;
+        extendo_grip::require()?;
         release_armor::require()?;
         release_catalog::require()?;
         metal_ladder::require()?;
@@ -2437,6 +2439,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    extendo_grip::tick(world);
     linked_controller::editor::tick(world);
     toolbox::tick(world);
     logistics_stock::tick(world, time, events);
