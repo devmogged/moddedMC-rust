@@ -13,6 +13,7 @@ cmd weather clear
 cmd fill 0 149 0 22 158 22 minecraft:air
 cmd fill 0 148 0 22 148 22 minecraft:smooth_stone
 cmd setblock 5 148 9 minecraft:glowstone
+cmd setblock 8 154 17 minecraft:smooth_stone
 cmd setblock 12 149 4 create:track[shape=xo,turn=false,waterlogged=false]
 cmd setblock 4 149 12 railways:track_phantom[shape=zo,turn=false,waterlogged=false]
 cmd datapack disable "file/phantom-reveal"
@@ -40,7 +41,7 @@ cmd data get block 4 149 12 Connections[0].Material
 expect block data: "railways:phantom"$
 cmd clear TestClient railways:track_phantom 0
 expect Found 20 matching item
-client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":43}
+client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":35}
 client-step 30 wait_ticks {"ticks":25}
 client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"varying_light":true,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
 client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
@@ -72,7 +73,7 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":43}
+client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":35}
 client-step 30 wait_ticks {"ticks":25}
 client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
 client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
