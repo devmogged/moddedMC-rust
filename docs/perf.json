@@ -360,6 +360,19 @@
         ["Vanilla 26.3 0.24x (2.4k items)", 18.79, 44.0, 80.4, 72.9, 618.8, 1138.2, 3279.4],
         ["Vanilla 26.3 1x (10k items)", 1.93, 301.7, 852.9, 1089.3, 1089.3, 1344.8, 1500.7]
       ]
+    },
+    {
+      "id": "skylight-roof-fill",
+      "title": "Runtime skylight: opaque roof edits",
+      "date": "2026-12-08",
+      "commit": "00defa15e",
+      "setup": "Exploratory comparison on shared Windows host, seed 1795016550555834739, six cycles of a 17x17 roof, surrounding chunks loaded. Console fill-to-acknowledgement medians. Baseline engine 41006058 and candidate 948c29fb plus stale-entry guard differ beyond the guard; concurrent machine load was uncontrolled. These measurements do not isolate guard cost.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2561#issuecomment-7500737943",
+      "columns": ["Server", "Median cover (ms)", "Median uncover (ms)", "Peak RSS (MB)"],
+      "rows": [
+        ["Exploratory baseline", 455.69, 1028.13, 477.9],
+        ["Exploratory guard", 1412.81, 1214.79, 454.85]
+      ]
     }
   ]
 }
