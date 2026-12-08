@@ -1419,5 +1419,14 @@ no totem and no ground item.
 | Settings scenario | `FC6A73F937E1D1044159F48AFC74806AD345C29AEDF7FC46819BC1990D7B2024` |
 | Journal scenario | `3CD671DE51C7A3CB1839E17C1D5D109D5C2E94D28D938AACF0FA5C2D135D5E64` |
 
-Real-client acceptance and the external Curios integration remain tracked
-in #2092.
+The isolated Java 26.3 `quark/totem-of-holding.txt` scenario passed 55/55
+steps on the same artifacts. Inspected captures show the release sprite,
+portal particles, the targeted owner name (absent off target), recovery
+particles and restored equipment while the actor rises. The harness
+observed three damage-indicator and three enchanted-hit particles, exact
+helmet and shield damage, and removal of both actor and display. No render
+errors were reported. Report SHA-256:
+`6DFE2FB5BC2A4C42D98C0CE657E43DB3D573C939CC3C87ED253836C63B50DA5B`.
+
+External Curios accessory recovery remains tracked in #2092; the pack has
+no native Curios inventory provider yet.
