@@ -46,7 +46,8 @@ cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
 expect Test passed
 client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_supporting","lighting":true,"terrain_quads":true}
 client assert_result {"pointer":"/solid_render","equals":false}
-client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+# The stem is in water, where the sampled daylight is lower than at the panicle.
+client assert_result {"pointer":"/particle_min_sky_light","equals":13}
 client assert_result {"pointer":"/has_collision","equals":false}
 client assert_model {"pos":[1050,301,1030],"expected":"farmersdelight:block/rice_panicles_stage3","lighting":true,"terrain_quads":true}
 client assert_result {"pointer":"/solid_render","equals":false}
