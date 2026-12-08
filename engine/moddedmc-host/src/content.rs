@@ -3022,7 +3022,7 @@ unsafe extern "C" fn set_state_shapes(
     else {
         return code::INVALID_DEFINITION;
     };
-    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+    let Some(state) = staged_exact_state(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if state.outline_shape.is_some() {
@@ -3050,7 +3050,7 @@ unsafe extern "C" fn set_collision_envelope(
     ) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(state) = staged_exact_state(&mut staging.content, selector) else {
+    let Some(state) = staged_exact_state(staging, selector) else {
         return code::INVALID_DEFINITION;
     };
     if state.collision_callback.is_none() {
@@ -3963,7 +3963,7 @@ unsafe extern "C" fn set_connection_overrides(
     };
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+    let Some(state) = staged_exact_state(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if state.connections.is_some() {
@@ -4034,7 +4034,7 @@ unsafe extern "C" fn set_state_predicates(
     };
     // SAFETY: registration and selector are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+    let Some(state) = staged_exact_state(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if state.predicates.is_some() {
@@ -4180,7 +4180,7 @@ unsafe extern "C" fn set_native_placement(
 unsafe extern "C" fn set_face_support(reg: Reg, id: Str, mask: u8) -> i32 {
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+    let Some(state) = staged_exact_state(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if state.face_support.is_some() {
@@ -4193,7 +4193,7 @@ unsafe extern "C" fn set_face_support(reg: Reg, id: Str, mask: u8) -> i32 {
 unsafe extern "C" fn set_water_fill(reg: Reg, id: Str, allowed: bool) -> i32 {
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+    let Some(state) = staged_exact_state(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if state.water_fill.is_some() {
@@ -4203,20 +4203,34 @@ unsafe extern "C" fn set_water_fill(reg: Reg, id: Str, allowed: bool) -> i32 {
     code::OK
 }
 
+/// `add_block` gives every staged state an interned property map, so a selector resolved
+/// through the same cache matches its state by pointer.
 fn staged_exact_state<'a>(
-    blocks: &'a mut [Registration],
+    staging: &'a mut crate::Staging<'_>,
     id: &str,
 ) -> Option<&'a mut RegisteredState> {
     if RUNTIME.get().is_some() {
         return None;
     }
-    let (name, props) = selector(id)?;
-    blocks
+    let (name, props) = match id.split_once('[') {
+        Some((name, props)) => (name, props.strip_suffix(']')?),
+        None => (id, ""),
+    };
+    let cache = &staging.state_cache;
+    let wanted = Arc::as_ptr(
+        cache
+            .properties
+            .get(props)
+            .or_else(|| cache.distinct_properties.get(&properties(props)?))?,
+    );
+    staging
+        .content
         .iter_mut()
+        .rev()
         .find(|block| block.id == name)?
         .states
         .iter_mut()
-        .find(|state| *state.properties == props)
+        .find(|state| Arc::as_ptr(&state.properties) == wanted)
 }
 
 unsafe extern "C" fn set_block_fire(
