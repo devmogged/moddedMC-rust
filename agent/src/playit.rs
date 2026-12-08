@@ -50,6 +50,11 @@ fn parse_secret(text: &str) -> Option<String> {
         .then_some(key)
 }
 
+/// Read only the already saved key for support-bundle redaction, without importing a key.
+pub async fn support_secret() -> Option<String> {
+    parse_secret(&tokio::fs::read_to_string(secret_path()).await.ok()?)
+}
+
 /// This machine's playit key: ours, or the one playit's own app saved, copied over once. After
 /// `sign-out` our file exists but is empty, so the old key isn't copied back.
 async fn secret() -> Option<String> {

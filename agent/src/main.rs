@@ -13,6 +13,7 @@ mod pregen;
 mod pumpkin_config;
 mod servers;
 mod settings;
+mod support;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -69,6 +70,8 @@ async fn main() {
             get(settings::get).put(settings::put),
         )
         .route("/v1/servers/{name}/console", get(servers::console))
+        .route("/v1/servers/{name}/support.zip", get(support::zip))
+        .route("/v1/servers/{name}/support.txt", get(support::text))
         .route("/v1/servers/{name}/deploy", post(servers::deploy))
         .route("/v1/servers/{name}/mods", get(mods::list))
         .route(
