@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify } from './ci-changes.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { changedPaths, classify } from './ci-changes.mjs';
 
 const neither = { root: false, engine: false };
 const root = { root: true, engine: false };
@@ -30,4 +34,31 @@ test('shared build inputs and unknown paths select both', () => {
   }
   assert.deepEqual(classify(null), both);
   assert.deepEqual(classify(['mods/foo/src/lib.rs', 'engine/pumpkin']), both);
+});
+
+test('a push covers every commit since the last passing one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-changes-'));
+  const cwd = process.cwd();
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=ci', '-c', 'user.email=ci@example.com', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+  try {
+    git('init', '-q');
+    writeFileSync(join(dir, 'README.md'), 'a');
+    git('add', '.');
+    git('commit', '-qm', 'a');
+    const base = git('rev-parse', 'HEAD');
+    mkdirSync(join(dir, 'engine'));
+    writeFileSync(join(dir, 'engine', 'Cargo.lock'), 'b');
+    git('add', '.');
+    git('commit', '-qm', 'engine');
+    writeFileSync(join(dir, 'README.md'), 'c');
+    git('commit', '-qam', 'docs');
+    process.chdir(dir);
+    // The README push replaced the engine push's run, so the engine still has to be checked.
+    assert.deepEqual(classify(changedPaths(undefined, base)), engine);
+    assert.deepEqual(classify(changedPaths(undefined, git('rev-parse', 'HEAD~1'))), neither);
+    assert.throws(() => changedPaths(undefined, 'HEAD~1'), /invalid base commit/);
+  } finally {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
