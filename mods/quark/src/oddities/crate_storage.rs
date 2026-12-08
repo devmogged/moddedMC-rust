@@ -314,6 +314,8 @@ mod tests {
         assert_eq!(s.viewport(usize::MAX).0, 72);
         assert_eq!(s.viewport(54).1[0], Some(stack("minecraft:diamond", 1, 54)));
         assert_eq!(s.slots()[79], Some(stack("minecraft:diamond", 1, 79)));
+        let hidden = s.slots()[79].as_ref().unwrap();
+        assert_eq!(Stack::read(&hidden.bytes().unwrap()).as_ref(), Some(hidden));
         assert_eq!(
             Storage::read(&s.bytes().unwrap(), DEFAULT_CAPACITY),
             Some(s)
