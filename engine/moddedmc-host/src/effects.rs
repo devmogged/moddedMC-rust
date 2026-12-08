@@ -1394,6 +1394,33 @@ unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool
     true
 }
 
+unsafe extern "C" fn held_item_animation(
+    raw: abi::EntityRef,
+    animation: Str,
+    main_hand: bool,
+) -> bool {
+    const MAX_ANIMATION_ID: usize = 256;
+    // SAFETY: the player and animation ID are borrowed for the call.
+    let (Some(player), animation) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { animation.str() },
+    ) else {
+        return false;
+    };
+    if animation.len() > MAX_ANIMATION_ID || !crate::valid_id(animation) {
+        return false;
+    }
+    let mut payload = [0; MAX_ANIMATION_ID + 1];
+    payload[0] = u8::from(main_hand);
+    let len = 1 + animation.len();
+    payload[1..len].copy_from_slice(animation.as_bytes());
+    player.try_send_client_packet(&CCustomPayload::new(
+        "moddedmc:held_item_animation",
+        &payload[..len],
+    ));
+    true
+}
+
 unsafe extern "C" fn fall_distance(raw: abi::EntityRef) -> f32 {
     // SAFETY: entity is borrowed for this call.
     unsafe { crate::content::entity(raw) }
@@ -2424,6 +2451,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     alternate_mob_sounds: crate::mobs::alternate_mob_sounds,
     entity_explosion_keep,
     play_block_hit_sound,
+    held_item_animation,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
