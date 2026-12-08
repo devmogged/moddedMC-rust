@@ -314,6 +314,7 @@ To check a block display's clientbound state, use `bot expect entity minecraft:b
 **Particle packets.** Start a per-viewer observation window with `bot alice particles-clear`, advance the server with `tick n` (and perform any triggering actions), then use `bot alice expect particle minecraft:flame near x y z within d count 20`. The count is the packet's particle count, not the number of packets. Append `offset dx dy dz speed sx sy sz within tolerance` to constrain both motion vectors, and/or `packets n` to require exactly that many matching packets (including zero for a distant viewer). Without `packets`, at least one match is required. Numeric particle IDs are also accepted. Each assertion covers packets since the last clear; use a new clear to start the next tick window. These checks establish delivery to the named bot, not rendering.
 
 In a live scenario omit the bot name and check the corresponding `^\[bot\] expect entity ok` or `^\[bot\] expect block ok` line.
+Use `bot expect entity-within 30 minecraft:villager near x y z within d` when the next action depends on receiving the entity's spawn packet. The timeout does not advance frozen server ticks.
 
 The action fence sends a block action at a position beyond the world border. Both servers acknowledge it on the same ordered play connection after earlier actions. Attack and clicks also fence before selecting the target or menu. These acknowledgements confirm processing. Use probes or snapshots to check the result, including failed moves or attacks that correctly do no damage.
 

@@ -26,7 +26,10 @@ mod particles;
 mod terrain;
 mod vehicles;
 
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use pumpkin_data::{
     BlockDirection,
@@ -240,9 +243,20 @@ async fn main() -> Result<(), String> {
                 .check(particle)
                 .map(|count| println!("[bot] expect particle ok {particle} ({count} packets)")),
             "expect" if let Some(assertion) = rest.strip_prefix("inventory-within ") => {
-                actions::await_inventory(&actions, assertion)
-                    .await
-                    .map(|result| println!("[bot] expect inventory ok {result}"))
+                expect_within(assertion, "inventory", async |check| {
+                    actions.lock().await.check_inventory(check)
+                })
+                .await
+                .map(|(_, result)| println!("[bot] expect inventory ok {result}"))
+            }
+            "expect" if let Some(assertion) = rest.strip_prefix("entity-within ") => {
+                expect_within(assertion, "entity", async |check| {
+                    player.lock().await.entities.check(check)
+                })
+                .await
+                .map(|(entity, count)| {
+                    println!("[bot] expect entity ok {entity} ({count} visible)");
+                })
             }
             "expect"
                 if rest.starts_with("slot ")
@@ -287,6 +301,29 @@ async fn main() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+async fn expect_within<'a, T>(
+    args: &'a str,
+    kind: &str,
+    mut check: impl AsyncFnMut(&'a str) -> Result<T, String>,
+) -> Result<(&'a str, T), String> {
+    let (seconds, assertion) = args
+        .split_once(' ')
+        .ok_or_else(|| format!("{kind}-within requires seconds and an assertion"))?;
+    let seconds = seconds
+        .parse::<u64>()
+        .ok()
+        .filter(|seconds| (1..=120).contains(seconds))
+        .ok_or_else(|| format!("{kind}-within requires 1 to 120 seconds"))?;
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    loop {
+        match check(assertion).await {
+            Ok(result) => return Ok((assertion, result)),
+            Err(error) if Instant::now() >= deadline => return Err(error),
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    }
 }
 
 /// Exercise the same semantic action packet as the companion, including its play-channel hello.

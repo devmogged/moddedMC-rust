@@ -1,0 +1,42 @@
+# A sealed standalone tank keeps its fluid and blocks bucket exchange across restart.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3500}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 0 149 0 {packed:1b,tankFluid:{id:"minecraft:water",amount:3500}}
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client screenshot {"name":"sealed-fluid-tank"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client look_at {"pos":[0.5,149.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 0 149 0 {packed:1b,tankFluid:{id:"minecraft:water",amount:3500}}
+expect Test passed
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:bucket"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

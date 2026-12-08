@@ -1,0 +1,31 @@
+# Carve a pumpkin and slice a candle cake with an iron knife on the 26.3 client.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+cmd setblock 0 100 0 minecraft:pumpkin
+cmd setblock 1 100 0 minecraft:blue_candle_cake[lit=true]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:iron_knife
+client look_at {"pos":[0.5,100.5,0.1]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,100,0],"face":"north"}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:carved_pumpkin[facing=north]
+expect Test passed
+client assert_sound {"id":"minecraft:block.pumpkin.carve","since_tick":0}
+client look_at {"pos":[1.5,100.25,0.2]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,100,0]}}
+client-step 10 use {"ticks":1}
+cmd execute if block 1 100 0 minecraft:cake[bites=1]
+expect Test passed
+client assert_sound {"id":"farmersdelight:block.food.slice","since_tick":0}
+client screenshot {"name":"knife-carving-and-cake"}
+client assert_no_render_errors
+stop

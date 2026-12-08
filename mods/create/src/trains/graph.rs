@@ -146,11 +146,16 @@ pub(super) struct TrackEdge {
     pub material: String,
     pub turn: Option<TrackTurn>,
     pub switch_disabled: bool,
+    pub switch_request: Option<super::switches::AutomaticRequest>,
 }
 
 // Pending: M3 graph traversal consumes directed travel predicates
 #[cfg_attr(not(test), allow(dead_code))]
 impl TrackEdge {
+    pub(super) fn train_can_enter(&self) -> bool {
+        !self.switch_disabled || self.switch_request.is_some()
+    }
+
     pub fn length(&self) -> f64 {
         if self.from.dimension != self.to.dimension {
             0.0
@@ -190,6 +195,7 @@ impl TrackEdge {
 pub(super) struct TrackGraph {
     pub nodes: HashMap<TrackNodeLocation, TrackNode>,
     pub connections: HashMap<TrackNodeLocation, HashMap<TrackNodeLocation, TrackEdge>>,
+    pub has_automatic_switches: bool,
 }
 
 // Pending: rail removal and graph splits are later M1 work
@@ -203,13 +209,22 @@ impl TrackGraph {
         self.connections.get(from)?.get(to)
     }
 
-    pub(super) fn disable_switch_leg(&mut self, from: &TrackNodeLocation, to: &TrackNodeLocation) {
+    pub(super) fn disable_switch_leg(
+        &mut self,
+        from: &TrackNodeLocation,
+        to: &TrackNodeLocation,
+        request: Option<super::switches::AutomaticRequest>,
+    ) {
+        self.has_automatic_switches |= request.is_some();
         for (from, to) in [(from, to), (to, from)] {
             if let Some(edge) = self
                 .connections
                 .get_mut(from)
                 .and_then(|edges| edges.get_mut(to))
             {
+                if !edge.switch_disabled || request.is_none() {
+                    edge.switch_request = request;
+                }
                 edge.switch_disabled = true;
             }
         }
@@ -271,6 +286,7 @@ impl TrackGraph {
             material: material.to_owned(),
             turn: forward_turn,
             switch_disabled: false,
+            switch_request: None,
         };
         let reverse = TrackEdge {
             from: b.clone(),
@@ -278,6 +294,7 @@ impl TrackGraph {
             material: material.to_owned(),
             turn: reverse_turn,
             switch_disabled: false,
+            switch_request: None,
         };
         self.connections
             .entry(a.clone())
@@ -521,6 +538,7 @@ mod tests {
             material: "create:andesite".into(),
             turn: None,
             switch_disabled: false,
+            switch_request: None,
         };
         let forward = TrackEdge {
             from: b.clone(),
@@ -528,6 +546,7 @@ mod tests {
             material: edge.material.clone(),
             turn: None,
             switch_disabled: false,
+            switch_request: None,
         };
         let turning = TrackEdge {
             from: b.clone(),
@@ -535,6 +554,7 @@ mod tests {
             material: edge.material.clone(),
             turn: None,
             switch_disabled: false,
+            switch_request: None,
         };
         assert_eq!(edge.length(), 4.0);
         assert!(edge.can_travel_to(&forward));
@@ -553,6 +573,7 @@ mod tests {
             material: "create:andesite".into(),
             turn: None,
             switch_disabled: false,
+            switch_request: None,
         };
         assert_eq!(portal.length(), 0.0);
         assert!(edge.can_travel_to(&portal));

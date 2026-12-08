@@ -184,7 +184,7 @@ export const api = {
 
   deviceInfo: (device: string) => agent<DeviceInfo>(device, "GET", "/v1/device"),
   servers: (device: string) => agent<ServerInfo[]>(device, "GET", "/v1/servers"),
-  createServer: (device: string, server: { name: string; exe: string; port?: number }) =>
+  createServer: (device: string, server: { name: string; exe: string; port?: number; seed?: string }) =>
     agent<void>(device, "POST", "/v1/servers", server),
   setServerPort: (device: string, server: string, port: number) =>
     agent<void>(device, "PUT", `/v1/servers/${encodeURIComponent(server)}/port`, { port }),

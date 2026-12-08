@@ -107,6 +107,9 @@ pub(super) fn register(
             return Err(RegistrationError::InvalidDefinition);
         }
     }
+    if tracks.enable_automatic_switch(BRASS_SWITCH) != Some(true) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     content.on_comparator_output(registry, &switches, |world, position, _| {
         super::TRACKS
             .get()

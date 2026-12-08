@@ -86,6 +86,7 @@ export function NewServerDialog({
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [port, setPort] = useState(25565);
+  const [seed, setSeed] = useState("");
   const [hosting, setHosting] = useState<Hosting>("playit");
   const [busy, setBusy] = useState(false);
 
@@ -94,6 +95,7 @@ export function NewServerDialog({
       setStep(1);
       setName("");
       setPort(25565);
+      setSeed("");
       setBusy(false);
     }
   }, [open]);
@@ -105,7 +107,7 @@ export function NewServerDialog({
     try {
       const exe = await api.runtimeServerExe();
       // New servers go on this PC, running the server files the app installed.
-      await api.createServer("local", { name, exe, port });
+      await api.createServer("local", { name, exe, port, seed: seed.trim() || undefined });
       onCreated("local", name);
       setStep(2);
     } catch (err) {
@@ -125,7 +127,7 @@ export function NewServerDialog({
             <DialogHeader>
               <DialogTitle>New server</DialogTitle>
               <DialogDescription>
-                A fresh world. You can change everything later in its Settings.
+                A fresh world. You can change everything but the seed later in its Settings.
               </DialogDescription>
             </DialogHeader>
             <DialogPanel className="flex flex-col gap-4">
@@ -146,6 +148,17 @@ export function NewServerDialog({
                   className="w-32 tabular-nums"
                   value={port}
                   onChange={(e) => setPort(Number(e.target.value) || 0)}
+                />
+              </Field>
+              <Field
+                label="Seed"
+                hint="Optional. Leave blank for a random world. Can't be changed after the server is made."
+              >
+                <Input
+                  value={seed}
+                  placeholder="Random"
+                  spellCheck={false}
+                  onChange={(e) => setSeed(e.target.value)}
                 />
               </Field>
             </DialogPanel>

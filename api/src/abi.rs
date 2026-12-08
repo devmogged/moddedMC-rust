@@ -5921,6 +5921,22 @@ pub struct NativeContainerWithdrawV1 {
     ) -> bool,
 }
 
+/// Adds a player inventory delivery path independent of any native menu.
+#[repr(C)]
+pub struct NativeContainerWithdrawV2 {
+    pub base: NativeContainerWithdrawV1,
+    pub withdraw_to_inventory:
+        unsafe extern "C" fn(WorldRef, PlayerRef, *const NativeContainerDebit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeContainerWithdrawV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeContainerWithdrawV2, withdraw_to_inventory)
+            == size_of::<NativeContainerWithdrawV1>()
+    );
+};
+
 pub const ENERGY_WORLD: &str = "moddedmc:energy_world";
 
 /// World energy plans for a loaded port and exact preimage.

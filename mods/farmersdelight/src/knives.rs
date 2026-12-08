@@ -1,6 +1,7 @@
 //! Knife item defaults from Farmer's Delight 1.21.1-1.3.4.
 
 mod backstabbing;
+mod use_block;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -97,13 +98,15 @@ fn modifier(attribute: &str, amount: f64) -> Value {
 }
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
-    backstabbing::start()
+    backstabbing::start()?;
+    use_block::start()
 }
 
 pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    use_block::register(registry)?;
     const CARRIER: &str = "minecraft:paper";
 
     for knife in KNIVES {
