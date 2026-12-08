@@ -18,6 +18,7 @@ await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 3002.5 300 3002.5
 await 15 \[bot\] teleported to
+wait 2
 bot cmd abi_native_place_run
 await 15 abi player tx tag=5 passed=true
 await-cmd 10 block data: 1$ && data get block 3003 300 3004 Items[0].count
@@ -38,6 +39,7 @@ cmd forceload add 3004 3004
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 20 ^Test passed$ && execute if loaded 3005 300 3004
+wait 2
 bot cmd abi_player_output_run
 await-crash 30
 expect abi player output: stale cell left both sources intact
