@@ -90,6 +90,10 @@ impl BezierGeometry {
         point(self.starts, self.controls, t.clamp(0.0, 1.0))
     }
 
+    pub fn tangent(&self, t: f64) -> Vec3 {
+        derivative(self.starts, self.controls, t.clamp(0.0, 1.0)).normalized()
+    }
+
     pub fn length(&self) -> f64 {
         self.length
     }

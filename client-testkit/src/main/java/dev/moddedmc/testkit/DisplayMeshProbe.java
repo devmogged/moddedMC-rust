@@ -76,6 +76,20 @@ public final class DisplayMeshProbe {
 
     static JsonObject sample() { return completed; }
 
+    static boolean varyingLight(JsonObject observed) {
+        Integer first = null;
+        for (var mesh : observed.getAsJsonObject("meshes").entrySet()) {
+            for (var layerValue : mesh.getValue().getAsJsonArray()) {
+                var layer = layerValue.getAsJsonObject();
+                if (layer.get("full_bright").getAsBoolean()) continue;
+                int light = layer.get("packed_light").getAsInt();
+                if (first == null) first = light;
+                else if (first != light) return true;
+            }
+        }
+        return false;
+    }
+
     /** Same entity/layer, and a different completed client tick. */
     static boolean uvChanged(JsonObject before, JsonObject after) {
         if (after.get("client_tick").getAsLong() <= before.get("client_tick").getAsLong()) return false;

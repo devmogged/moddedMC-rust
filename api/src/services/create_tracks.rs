@@ -54,6 +54,8 @@ pub struct Table {
     pub declare_portable_train_sound: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
     pub set_bogey_pathfinding_gauges: unsafe extern "C" fn(abi::Str, u8) -> bool,
     pub declare_universal_material: unsafe extern "C" fn(abi::Str) -> bool,
+    /// Supply tie, left rail and right rail item model IDs for curves of a registered material.
+    pub declare_curve_parts: unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, abi::Str) -> bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -126,6 +128,27 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    pub fn declare_curve_parts(
+        self,
+        material: &str,
+        tie: &str,
+        left: &str,
+        right: &str,
+    ) -> Option<bool> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_curve_parts))?;
+        // SAFETY: the checked table contains this member; the provider copies the borrowed IDs.
+        Some(unsafe {
+            ((&raw const (*table).declare_curve_parts).read())(
+                material.into(),
+                tie.into(),
+                left.into(),
+                right.into(),
+            )
+        })
+    }
+
     /// Queue delivery after the empty-hand interaction releases the player's borrowed hand.
     pub fn collect_operator_schedules(
         self,

@@ -31,6 +31,7 @@ mod advancements;
 mod archive;
 mod download;
 mod jukebox;
+mod obj_mesh;
 mod snapshot;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -1233,6 +1234,36 @@ fn build_pack(
     }
     pack.model_tint_catalog(blocks, item_tints)?;
     pack.chest_material_catalog(blocks)?;
+    // Explicit part selectors are independent of the block-state overlay IDs.
+    // Only allow a namespace to gate its own generated display parts.
+    for (namespace, catalog) in reveal_catalogs {
+        for (path, members) in catalog {
+            if path.starts_with("moddedmc/parts/")
+                && valid_model(&format!("{namespace}:{path}"))
+                && pack
+                    .files
+                    .contains_key(&format!("assets/{namespace}/items/{path}.json"))
+                && !members.is_empty()
+                && members.iter().all(|id| !id.is_empty() && valid_model(id))
+            {
+                display_visibility.insert(format!("{namespace}:{path}"), members);
+            }
+        }
+    }
+    for (namespace, catalog) in reveal_tag_catalogs {
+        for (path, members) in catalog {
+            if path.starts_with("moddedmc/parts/")
+                && valid_model(&format!("{namespace}:{path}"))
+                && pack
+                    .files
+                    .contains_key(&format!("assets/{namespace}/items/{path}.json"))
+                && !members.is_empty()
+                && members.iter().all(|id| crate::valid_resource_id(id))
+            {
+                display_visibility_tags.insert(format!("{namespace}:{path}"), members);
+            }
+        }
+    }
     if !display_visibility.is_empty() {
         pack.json(
             "assets/moddedmc/moddedmc/display_visibility.json",
@@ -3019,6 +3050,32 @@ impl Pack {
                 .filter(|model| !model.is_empty() && valid_model(model))
             {
                 self.item(&item_path, model)?;
+            } else if let Some(obj) = part.get("obj").and_then(Value::as_str) {
+                let textures = part.get("textures").and_then(|value| {
+                    serde_json::from_value::<BTreeMap<String, String>>(value.clone()).ok()
+                });
+                let mesh = obj
+                    .split_once(':')
+                    .filter(|_| valid_model(obj))
+                    .filter(|(_, path)| {
+                        path.starts_with("models/")
+                            && std::path::Path::new(path)
+                                .extension()
+                                .is_some_and(|ext| ext.eq_ignore_ascii_case("obj"))
+                    })
+                    .and_then(|(source, path)| {
+                        self.asset(source, &format!("assets/{source}/{path}"))
+                    })
+                    .and_then(|bytes| obj_mesh::convert(&bytes, &textures?));
+                if let Some(mesh) = mesh {
+                    let descriptor =
+                        format!("assets/{namespace}/moddedmc/meshes/moddedmc/parts/{name}.json");
+                    self.mesh_bytes(descriptor, mesh);
+                } else {
+                    tracing::warn!("moddedmc: invalid or missing display OBJ {obj}");
+                    self.missing = true;
+                }
+                self.item(&item_path, EMPTY_MODEL)?;
             } else if part.get("model").is_some_and(Value::is_object) {
                 // A tinted model descriptor references the same shipped model graph
                 // as a simple string entry; collect it before emitting the item.

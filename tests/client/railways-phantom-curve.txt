@@ -1,0 +1,88 @@
+# Mixed-material endpoints and the released Phantom curve's three textured partials.
+seed 20261126
+area 0 145 0 22 160 22
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/railways-phantom-reveal/pack.mcmeta datapacks/phantom-reveal/pack.mcmeta
+world-file ../fixtures/railways-phantom-reveal/phantom_track_revealing.json datapacks/phantom-reveal/data/railways/tags/item/phantom_track_revealing.json
+world-file ../fixtures/railways-phantom-reveal/phantom_test_tools.json datapacks/phantom-reveal/data/railways/tags/item/phantom_test_tools.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 0 22 158 22 minecraft:air
+cmd fill 0 148 0 22 148 22 minecraft:smooth_stone
+cmd setblock 5 148 9 minecraft:glowstone
+cmd setblock 8 154 17 minecraft:smooth_stone
+cmd setblock 12 149 4 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 4 149 12 railways:track_phantom[shape=zo,turn=false,waterlogged=false]
+cmd datapack disable "file/phantom-reveal"
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom 32
+client hotbar_select {"slot":0}
+client camera {"pos":[14.5,149,4.5],"yaw":90,"pitch":32}
+client-step 20 wait_ticks {"ticks":15}
+client look_at {"pos":[12.5,149.08,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,4]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[4.5,149,10.5],"yaw":0,"pitch":32}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[4.5,149.08,12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,12]}
+client-step 8 use {"ticks":1}
+cmd data get block 12 149 4 Connections[0].Material
+expect block data: "railways:phantom"$
+cmd data get block 4 149 12 Connections[0].Material
+expect block data: "railways:phantom"$
+cmd clear TestClient railways:track_phantom 0
+expect Found 20 matching item
+client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":35}
+client-step 30 wait_ticks {"ticks":25}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"varying_light":true,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/right","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client screenshot {"name":"phantom-curve-default","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:carrot
+client-step 8 wait_ticks {"ticks":5}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":0,"carriers":23}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":0,"carriers":23}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/right","count":0,"carriers":23}
+client screenshot {"name":"phantom-curve-hidden","hide_hud":true}
+cmd datapack enable "file/phantom-reveal" last
+client-step 60 wait_ticks {"ticks":60}
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom
+client-step 8 wait_ticks {"ticks":5}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":0,"carriers":23}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 8 wait_ticks {"ticks":5}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
+cmd item replace entity TestClient hotbar.0 with minecraft:carrot
+cmd item replace entity TestClient weapon.offhand with railways:paint_brush
+client-step 8 wait_ticks {"ticks":5}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/right","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client screenshot {"name":"phantom-curve-offhand","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,155,17.5],"yaw":180,"pitch":35}
+client-step 30 wait_ticks {"ticks":25}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_mip_phantom.png","quads":4,"full_bright":false},{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":6,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/right","count":23,"layers":[{"texture":"railways:textures/block/track/phantom/standard_track_phantom.png","quads":8,"full_bright":false}]}
+client screenshot {"name":"phantom-curve-restarted","hide_hud":true}
+cmd setblock 4 149 12 minecraft:air
+client-step 30 wait_ticks {"ticks":25}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/tie","count":0}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/left","count":0}
+client assert_display_mesh {"pos":[12,149,4],"model":"railways:moddedmc/parts/phantom_curve/right","count":0}
+client assert_no_render_errors
+stop

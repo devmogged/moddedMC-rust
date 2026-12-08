@@ -703,6 +703,15 @@ packets and restart when the display is recreated. Each layer can animate separa
 Mods can select different mesh descriptors by changing the item model. Viewer-local
 tracking, smoothed state transitions and particles are not yet part of this contract.
 
+For release assets supplied as a textured quad OBJ, a `display_parts.json`
+entry may instead be an object with `obj` (a fully qualified `models/*.obj`
+asset ID) and `textures` (OBJ `usemtl` names mapped to full PNG resource IDs).
+The host converts the explicit asset to the same bounded mesh format, preserving
+vertex coordinates, winding and normalized UVs (flipping V from OBJ convention).
+Only positive vertex/UV indices and quad faces are accepted; unsupported or
+missing geometry is reported and uses an empty item fallback. No arbitrary OBJ
+loader runs on the client. Item and tag visibility rules apply before mesh submission.
+
 ### Fluid volumes
 
 For a tank or open vessel, a transient item display can carry
@@ -728,6 +737,13 @@ Transient item displays for open vessels may set the boolean
 light one block above their anchor (including attenuated light from the four
 adjacent cells) rather than inside an opaque wire carrier.
 This is not a full-bright override and remains responsive to world lighting.
+
+Transformed item-display parts sharing an anchor may instead supply
+`moddedmc:display_light_offset` as an NBT int array of three block offsets
+relative to their anchor. The companion samples the loaded target cell each
+frame (each offset is bounded to 1024 blocks); otherwise it retains the
+normal display lighting. This lets a curved track's pieces use their own
+segment light without moving their primary-endpoint ownership.
 
 ## Scaffolding shapes
 
