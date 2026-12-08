@@ -1,6 +1,6 @@
-# Run with createaddition-wire-config/createaddition-common.toml (face checks enabled).
-# Losing a loaded support must remove the attached block and its reciprocal wire.
+# A loaded block can lose its support face without becoming air.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/createaddition-wire-config/createaddition-common.toml createaddition/createaddition-common.toml
 start
 cmd difficulty peaceful
 botstart tester
@@ -10,6 +10,11 @@ cmd tp tester 1026.5 101 1023.5
 await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
 cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
 cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1024 100 1023 minecraft:oak_fence
+cmd item replace entity tester weapon.mainhand with createaddition:redstone_relay
+wait 1
+bot use 1024 100 1023 up
+await-cmd 8 Test passed && execute if block 1024 101 1023 createaddition:redstone_relay[vertical=false]
 cmd setblock 1024 100 1025 minecraft:stone
 cmd setblock 1029 100 1025 minecraft:stone
 cmd setblock 1025 100 1025 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
@@ -21,8 +26,8 @@ await 5 \[bot\] chat: Wire endpoint selected
 bot use 1028 100 1025
 await 5 \[bot\] chat: Wire linked
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1028 100 1025
-cmd setblock 1024 100 1025 minecraft:air
-await-cmd 8 Test passed && execute if block 1025 100 1025 minecraft:air
+cmd setblock 1024 100 1025 minecraft:torch
+await-cmd 8 Test passed && execute if block 1024 100 1025 minecraft:torch if block 1025 100 1025 minecraft:air
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1028 100 1025
 cmd clear tester
 cmd gamemode survival tester
@@ -31,8 +36,8 @@ await-cmd 8 Found 1 matching && clear tester createaddition:connector 0
 await-cmd 8 Found 4 matching && clear tester createaddition:copper_wire 0
 cmd gamemode creative tester
 cmd setblock 1025 100 1027 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
-cmd setblock 1025 99 1027 minecraft:air
-await-cmd 8 Test passed && execute if block 1025 100 1027 minecraft:air
+cmd setblock 1025 99 1027 minecraft:stone_slab[type=bottom,waterlogged=false]
+await-cmd 8 Test passed && execute if block 1025 99 1027 minecraft:stone_slab[type=bottom] if block 1025 100 1027 minecraft:air
 cmd gamemode survival tester
 cmd tp tester 1025.5 99 1027.5
 await-cmd 8 Found 1 matching && clear tester createaddition:redstone_relay 0
@@ -41,7 +46,7 @@ stop
 start
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 Test passed && execute if block 1025 100 1025 minecraft:air if block 1025 100 1027 minecraft:air
+await-cmd 8 Test passed && execute if block 1024 101 1023 createaddition:redstone_relay[vertical=false] if block 1025 100 1025 minecraft:air if block 1025 100 1027 minecraft:air
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1028 100 1025
 await-cmd 5 Found 1 matching && clear tester createaddition:connector 0
 await-cmd 5 Found 4 matching && clear tester createaddition:copper_wire 0

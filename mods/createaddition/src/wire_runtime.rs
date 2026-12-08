@@ -6,6 +6,7 @@ use crate::wire_graph::{
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
@@ -356,7 +357,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
     api.require_extension(content::WorldExtension::GameTime)?;
     api.require_extension(content::WorldExtension::Signal)?;
-    api.require_extension(content::WorldExtension::FaceSturdy)?;
+    api.require_extension(content::WorldExtension::SupportFaces)?;
     api.require_extension(content::WorldExtension::Destroy)?;
     api.require_extension(content::WorldExtension::DescribeState)?;
     let interaction = interaction::require()?;
@@ -503,24 +504,15 @@ pub(crate) fn placement(args: Placement<'_>) -> Option<u32> {
                 _ => 3,
             }
         };
-        let support = if spec.vertical { spec.face } else { 0 };
-        if !args
-            .world
-            .face_sturdy(offset(args.position, support), support ^ 1)
-        {
-            return None;
-        }
     } else {
         // The host placement direction points from the new block to its
         // support, i.e. opposite the Java BlockPlaceContext clicked face.
         spec.face = args.face;
-        if !crate::config::get().connector_ignore_face_check
-            && !args
-                .world
-                .face_sturdy(offset(args.position, spec.face), spec.face ^ 1)
-        {
-            return None;
-        }
+    }
+    if can_survive(args.world, args.position, spec) != Some(true) {
+        return None;
+    }
+    if spec.block != 3 {
         spec.mode = crate::machines::connector_mode(
             args.world,
             offset(args.position, spec.face),
@@ -1518,26 +1510,59 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
 fn relay_tick_power(powered: bool, input: bool) -> bool {
     !powered || input
 }
-// A loaded air block cannot provide either the release's connector arm
-// support or relay center support. Do not mistake an unloaded neighbor
-// or a partial support shape for air; exact support geometry is #389.
-fn support_lost(world: World<'_>, p: Pos, spec: Spec) -> bool {
-    if spec.block != 3 && crate::config::get().connector_ignore_face_check {
-        return false;
-    }
+fn can_survive(world: World<'_>, p: Pos, spec: Spec) -> Option<bool> {
     let support = if spec.block == 3 && !spec.vertical {
         0
     } else {
         spec.face
     };
-    actual(world, offset(p, support))
-        .and_then(|id| CONTENT.get()?.describe_state(id))
-        .is_some_and(|name| {
-            matches!(
-                name.split('[').next(),
-                Some("minecraft:air" | "minecraft:cave_air" | "minecraft:void_air")
-            )
+    let backing = offset(p, support);
+    let face = support ^ 1;
+    if spec.block == 3 {
+        return world.can_support_center(backing, face);
+    }
+    if crate::config::get().connector_ignore_face_check || world.center_support(backing, face)? {
+        return Some(true);
+    }
+    Some(covers_connector_arm(
+        &world.support_face_shape(backing, face)?,
+        face,
+    ))
+}
+
+fn covers_connector_arm(boxes: &[CollisionBox], face: u8) -> bool {
+    // AbstractConnectorBlock.boxwe and boxsn; getFaceShape extrudes the normal.
+    const ARMS: [([f64; 3], [f64; 3]); 2] =
+        [([0., 7., 7.], [10., 9., 9.]), ([7., 7., 0.], [9., 9., 10.])];
+    const EPSILON: f64 = 1.0e-7;
+    let [x, y] = match face {
+        0 | 1 => [0, 2],
+        2 | 3 => [0, 1],
+        _ => [1, 2],
+    };
+    ARMS.into_iter().any(|(min, max)| {
+        let [left, right, bottom, top] = [min[x], max[x], min[y], max[y]].map(|v| v / 16.);
+        let mut columns = vec![left, right];
+        let mut rows = vec![bottom, top];
+        for shape in boxes {
+            columns.extend([shape.min[x], shape.max[x]].map(|v| v.clamp(left, right)));
+            rows.extend([shape.min[y], shape.max[y]].map(|v| v.clamp(bottom, top)));
+        }
+        columns.sort_by(f64::total_cmp);
+        rows.sort_by(f64::total_cmp);
+        columns.windows(2).all(|column| {
+            column[1] - column[0] <= EPSILON
+                || rows.windows(2).all(|row| {
+                    row[1] - row[0] <= EPSILON
+                        || boxes.iter().any(|shape| {
+                            shape.min[x] <= column[0] + EPSILON
+                                && shape.max[x] >= column[1] - EPSILON
+                                && shape.min[y] <= row[0] + EPSILON
+                                && shape.max[y] >= row[1] - EPSILON
+                        })
+                })
         })
+    })
 }
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     // The host dispatches content callbacks even while /tick freeze is
@@ -1551,7 +1576,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }
         if let Some(state) = actual(world, event.position)
             && let Some(spec) = states().get(&state).copied()
-            && support_lost(world, event.position, spec)
+            && can_survive(world, event.position, spec) == Some(false)
         {
             // Like the release, unlink while the old block entity is still
             // addressable. The replacement callback sees no remaining wires.
@@ -1936,6 +1961,29 @@ pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connector_wall_arm_can_span_multiple_support_boxes() {
+        let mut shapes = [
+            CollisionBox {
+                min: [7. / 16., 7. / 16., 0.],
+                max: [8. / 16., 9. / 16., 1.],
+            },
+            CollisionBox {
+                min: [8. / 16., 7. / 16., 0.],
+                max: [9. / 16., 9. / 16., 1.],
+            },
+        ];
+        assert!(covers_connector_arm(&shapes, 2));
+        let top_face = shapes.map(|shape| CollisionBox {
+            min: [shape.min[0], 0., shape.min[1]],
+            max: [shape.max[0], 1., shape.max[1]],
+        });
+        assert!(!covers_connector_arm(&top_face, 1));
+        shapes[1].min[0] = 8.5 / 16.;
+        assert!(!covers_connector_arm(&shapes, 2));
+    }
+
     #[test]
     fn scheduled_relay_tick_preserves_release_short_pulse_behavior() {
         assert!(relay_tick_power(false, false));
