@@ -1944,3 +1944,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Refined Storage Monitor item readout (#46)
 
 - **[review]** Set a north-facing Storage Monitor to diamonds with 1,264 in connected storage. Check that the diamond and count face outward, the count changes to 1,372 when stock changes, and both disappear when disconnected. Capture the readout before and after the stock change. The server scenario verified the two display entities, live text, restart, and disconnect. The combined client run reached the Monitor after passing the Manager and Builder checks. Its display probe used the owning cell before the display anchor moved there, so the corrected client readout remains unverified.
+
+### Sophisticated Storage barrel upgrade row (#2091)
+
+- **[review]** Put a Filter Upgrade in a barrel and use the Storage Tool in Upgrades Display mode on the front. Verify that the installed upgrade appears along the bottom edge, persists after restart, and disappears after toggling it off. The survival scenario verified the saved setting and display entity after restart. Both Java runs stopped in the installation setup before reaching the toggle. The client fixture now starts with an installed upgrade so the readout can be checked independently.

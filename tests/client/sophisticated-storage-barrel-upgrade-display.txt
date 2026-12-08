@@ -1,0 +1,35 @@
+# Show an installed upgrade on a barrel, then hide the row again.
+seed 2091
+area -6 145 -6 6 157 6
+properties gamemode=survival
+start
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1}]}
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+client look_at {"pos":[0.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade"}]
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:filter_upgrade","count":0}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"UPGRADES_DISPLAY"}]
+client-step 8 wait_ticks {"ticks":8}
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {showUpgrades:1b}
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:filter_upgrade","count":1}
+client screenshot {"name":"barrel-filter-upgrade-row"}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {showUpgrades:0b}
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:filter_upgrade","count":0}
+client assert_no_render_errors
+client disconnect
+stop
