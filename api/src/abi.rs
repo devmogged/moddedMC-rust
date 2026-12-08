@@ -1556,6 +1556,22 @@ pub const COMPOSTABILITY: &str = "moddedmc:compostability";
 pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 
 pub const ANVIL_RULES: &str = "moddedmc:anvil_rules";
+pub const NATIVE_BLOCK_RULES: &str = "moddedmc:native_block_rules";
+
+/// Startup rules for native block environmental checks and sponge absorption.
+#[repr(C)]
+pub struct NativeBlockRulesV1 {
+    pub size: usize,
+    pub support: unsafe extern "C" fn(Reg, u8, Str, bool) -> i32,
+    pub sponge_limits: unsafe extern "C" fn(Reg, u8, u16) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeBlockRulesV1, size) == 0);
+    assert!(std::mem::offset_of!(NativeBlockRulesV1, support) == 8);
+    assert!(std::mem::offset_of!(NativeBlockRulesV1, sponge_limits) == 16);
+    assert!(std::mem::size_of::<NativeBlockRulesV1>() == 24);
+};
 
 /// Pre-world registration of anvil material replacements and block wear exemptions.
 #[repr(C)]

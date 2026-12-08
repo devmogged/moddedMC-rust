@@ -61,6 +61,7 @@ mod mob_ai;
 mod mob_presentation;
 mod mobs;
 mod native;
+mod native_block_rules;
 mod native_entity;
 mod native_minecarts;
 mod pack_item_filter;
@@ -266,6 +267,7 @@ pub struct Staging<'a> {
     brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
     anvil: anvil::Registration,
+    native_block_rules: native_block_rules::Registration,
     enchantment_support: Vec<enchantments::Support>,
 }
 
@@ -839,6 +841,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         brewing,
         trade_compost,
         anvil,
+        native_block_rules,
         enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
@@ -909,6 +912,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
             anvil: anvil::Registration::default(),
+            native_block_rules: native_block_rules::Registration::default(),
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
@@ -976,6 +980,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.brewing,
             staging.trade_compost,
             staging.anvil,
+            staging.native_block_rules,
             staging.enchantment_support,
         )
     };
@@ -1071,6 +1076,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     brewing::commit(brewing);
     trade_compost::commit(trade_compost);
     anvil::commit(anvil);
+    native_block_rules::commit(native_block_rules);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,

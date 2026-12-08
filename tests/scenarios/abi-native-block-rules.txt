@@ -1,0 +1,34 @@
+# Build tests/fixtures/abi-native-block-rules with the pack profile.
+mods target/fixtures/abi_native_block_rules.dll
+start
+await 15 abi_native_block_rules ready
+cmd forceload add 112 112 159 159
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 126 150 126 145 150 135 minecraft:stone
+cmd fill 126 151 126 145 158 135 minecraft:air
+cmd setblock 128 150 128 minecraft:magma_block
+cmd setblock 128 151 128 minecraft:cyan_concrete_powder
+cmd setblock 129 151 128 minecraft:water
+cmd setblock 133 151 128 minecraft:cyan_concrete_powder
+cmd setblock 134 151 128 minecraft:water
+await-cmd 10 ^Test passed && execute if block 133 151 128 minecraft:cyan_concrete
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:cyan_concrete_powder
+
+cmd setblock 138 150 128 minecraft:emerald_block
+cmd setblock 138 151 128 minecraft:tube_coral_fan[waterlogged=false]
+cmd setblock 141 151 128 minecraft:tube_coral_fan[waterlogged=false]
+cmd setblock 138 151 129 minecraft:stone
+cmd setblock 141 151 129 minecraft:stone
+await-cmd 10 ^Test passed && execute if block 141 151 128 minecraft:dead_tube_coral_fan
+await-cmd 10 ^Test passed && execute if block 138 151 128 minecraft:tube_coral_fan[waterlogged=false]
+
+cmd fill 127 151 132 132 151 134 minecraft:stone
+cmd setblock 128 151 133 minecraft:sponge
+cmd setblock 130 151 133 minecraft:water
+cmd setblock 129 151 133 minecraft:water
+await-cmd 10 ^Test passed && execute if block 128 151 133 minecraft:wet_sponge if block 130 151 133 minecraft:water
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:cyan_concrete_powder if block 138 151 128 minecraft:tube_coral_fan
+stop
