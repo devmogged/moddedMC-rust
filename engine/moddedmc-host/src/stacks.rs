@@ -378,6 +378,21 @@ pub unsafe extern "C" fn spawn(
     motion: abi::Vec3,
     stack: Str,
 ) -> i32 {
+    // SAFETY: this forwards the same borrowed arguments and opts into no presentation flags.
+    unsafe { spawn_with_flags(raw, position, motion, stack, 0) }
+}
+
+unsafe extern "C" fn spawn_with_flags(
+    raw: WorldRef,
+    position: abi::Vec3,
+    motion: abi::Vec3,
+    stack: Str,
+    flags: u8,
+) -> i32 {
+    use abi::item_entity_flags as f;
+    if flags & !f::ALL != 0 {
+        return 0;
+    }
     // SAFETY: the world is borrowed for this call.
     let (Some(world), Some(position), Some(motion), Some(stack)) = (
         unsafe { world(raw) }.and_then(shared),
@@ -399,6 +414,7 @@ pub unsafe extern "C" fn spawn(
     }
     let item =
         ItemEntity::new_with_velocity(entity, stack, motion, ItemEntity::DEFAULT_PICKUP_DELAY);
+    item.set_drop_presentation(flags & f::GLOWING != 0, flags & f::EXTENDED_LIFETIME != 0);
     if world.spawn_entity(Arc::new(item)) {
         id
     } else {
@@ -1720,6 +1736,7 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     registry_name,
     crafting_remainder,
     components_empty,
+    spawn_with_flags,
 };
 
 pub static ITEM_INSPECTION: abi::ItemInspectionV1Mining = abi::ItemInspectionV1Mining {

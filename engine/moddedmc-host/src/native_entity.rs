@@ -953,6 +953,9 @@ fn replace_item_spawn(item: &ItemEntity) -> Option<Arc<dyn EntityBase>> {
     };
     let (_, actor) = prepare_spawn_with_id(&settings, Some(entity.entity_id))?;
     actor.entity.set_velocity(entity.velocity.load());
+    if entity.has_glowing_tag.load(Ordering::Relaxed) {
+        actor.entity.set_glowing(true);
+    }
     Some(actor)
 }
 
