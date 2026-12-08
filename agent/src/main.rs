@@ -11,6 +11,7 @@ mod mods;
 mod playit;
 mod pregen;
 mod pumpkin_config;
+mod restart_policy;
 mod servers;
 mod settings;
 
@@ -61,6 +62,10 @@ async fn main() {
         .route("/v1/servers/{name}/start", post(servers::start))
         .route("/v1/servers/{name}/stop", post(servers::stop))
         .route("/v1/servers/{name}/restart", post(servers::restart))
+        .route(
+            "/v1/servers/{name}/restart-policy",
+            get(servers::get_restart_policy).put(servers::put_restart_policy),
+        )
         .route("/v1/servers/{name}/stats", get(servers::stats))
         .route("/v1/servers/{name}/addresses", get(playit::get))
         .route("/v1/servers/{name}/playit", post(playit::start))
@@ -122,6 +127,7 @@ async fn main() {
     }
 
     tokio::spawn(backups::run_schedules(app.clone()));
+    tokio::spawn(servers::run_restart_policies(app.clone()));
 
     let mut tasks = Vec::new();
     for addr in addrs {
