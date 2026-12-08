@@ -4,6 +4,20 @@ Modded Minecraft Java 26.3 on a fast, light Rust server. Popular Forge and Fabri
 
 The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). Players join with a Fabric 26.3 client and the one [moddedMC companion](docs/COMPANION.md) mod, which gets every server mod's items, models, sounds, screens and keybinds from the server, so nobody installs the mods themselves.
 
+## Performance
+
+| | Before | moddedMC |
+| --- | ---: | ---: |
+| Restart to ready | 8.22 s, vanilla with no mods | **1.5 s** with 32 mods<br>**95 ms** with none |
+| Memory while exploring, steady / peak | 1.69 / 1.70 GB, vanilla with no mods | **850 / 906 MB** with 32 mods |
+| Memory at idle | 732 MB, vanilla with no mods | **446 MB** with 32 mods |
+| Item-flood lag machine | 1.93 TPS, vanilla | **19.20 TPS** with no mods |
+| Memory in five lag-machine benchmarks | 0.99 to 1.58 GB, vanilla | **301 to 350 MB** with no mods |
+| World save size | 7.85 MB, Anvil | **2.44 MB**, converts back losslessly |
+| Mod resource pack download | 56.2 MB, stock pack | **28.7 MB**, nothing on reconnect |
+
+Vanilla is the official 26.3 Java server on Temurin 25 with `-Xmx4G`; "32 mods" is the full BUJA pack. Windows 11, Core i7-12700H, seed `20261126`, view distance 10. Every run and method is in [docs/perf/STATUS.md](docs/perf/STATUS.md); startup work is tracked in [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507).
+
 ## Progress
 
 [![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
