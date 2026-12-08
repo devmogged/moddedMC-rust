@@ -76,4 +76,5 @@ client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/pa
 client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/frogport/body","count":0}
 client screenshot {"name":"frogport-decorated-removed","hide_hud":true}
 client assert_no_render_errors
+client disconnect
 stop

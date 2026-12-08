@@ -426,7 +426,14 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   approach anticipation, catch/deposit sounds and particle effects against
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
-  client check is pending. Apply Engineer's Goggles to a Frogport, observe
+  [transport fixture](../tests/client/create-logistics-frogport-transport.txt)
+  passed 131/131 on the interpolated-head candidate: real placement and linking,
+  deposit/catch sounds, catch particles, active display identities, two restarts,
+  exact delivery and retained source contents. The four inspected screenshots
+  show head opening and tongue extension during transport, but the tongue
+  appears to extend away from the target conveyor and the package is not
+  clearly visible in the captures. Frame-accurate visual parity remains open.
+  Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
   decoration, retained item, head-slot equip and display cleanup. The strict
@@ -434,7 +441,9 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   passed 73/73 against the integrated overflow-body fix: base, body and head
   variants receive skylight 15 before and after restart and are removed on
   break. Five screenshots confirm the textured base and decorated head;
-  the worn goggles geometry remains visibly offset. Open the
+  a follow-up on the interpolated-head candidate passed 74/74 with explicit
+  disconnect and clean shutdown. The worn goggles geometry remains visibly
+  offset. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
