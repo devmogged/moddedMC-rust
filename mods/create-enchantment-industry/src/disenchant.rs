@@ -4,8 +4,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     effects::{self, Effects, SOUND_BLOCKS},
-    interaction::{BlockUseResult, UseBlock},
-    mobs::{self, Mobs},
+    interaction::{self, BlockUseResult, PlayerExperienceAward, UseBlock},
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -14,11 +13,11 @@ use std::{
 };
 
 pub type Compound = HashMap<String, Value>;
-static MOBS: OnceLock<Mobs> = OnceLock::new();
+static XP_AWARD: OnceLock<PlayerExperienceAward> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = MOBS.set(mobs::require()?);
+    let _ = XP_AWARD.set(interaction::require_player_experience_award()?);
     let _ = EFFECTS.set(effects::require()?);
     Ok(())
 }
@@ -145,26 +144,27 @@ pub fn hand(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(after) = fastnbt::to_bytes(&result.item) else {
         return BlockUseResult::Fail;
     };
-    let Some(view) = player.view() else {
+    let (Some(target), Some(award)) = (player.as_player(), XP_AWARD.get()) else {
         return BlockUseResult::Fail;
     };
     if !ctx.stack.write(&after) {
         return BlockUseResult::Fail;
     }
-    let points = roll(result.bound);
-    // shortcut: the SDK awards XP via physical orbs. Replace with direct
-    // mending-aware player award when the shared player XP interface exists.
-    if points > 0
-        && MOBS.get().and_then(|m| {
-            m.award_experience(
-                ctx.world,
-                [view.position[0], view.position[1] + 1.2, view.position[2]],
-                points,
-            )
-        }) != Some(true)
-    {
+    let points = roll(result.bound) as i32;
+    if points > 0 && !award.award(&target, points) {
         ctx.stack.write(&before);
         return BlockUseResult::Fail;
+    }
+    if let Some(mobs) = crate::content::MOBS.get() {
+        use crate::content::{GONE_WITH_THE_FOIL, GRINDSTONE_XP};
+        mobs.fire_criterion_trigger(player, GONE_WITH_THE_FOIL, "{}");
+        if points > 0
+            && mobs
+                .increment_custom_stat(player, GRINDSTONE_XP, points)
+                .is_some()
+        {
+            mobs.fire_custom_stat_criterion(player, GRINDSTONE_XP, GRINDSTONE_XP);
+        }
     }
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(

@@ -1,5 +1,6 @@
 # Single-item Fabric GrindstoneHelper: preserve curses, damage and unrelated components.
 mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+datapack tests/fixtures/cei-grindstone-progress cei-grindstone-progress
 start
 botstart tester
 wait 4
@@ -26,11 +27,13 @@ await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot
 await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:repair_cost"
 await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 10 tester has 1 experience points && experience query tester points
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:gone_with_the_foil=true,cei_test:grindstone_two_points=false}]
 cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":1}]
 wait 1
 bot use 1025 101 1025 north
 await-cmd 5 following entity data: "minecraft:book" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 10 tester has 2 experience points && experience query tester points
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={cei_test:grindstone_two_points=true}]
 bot quit
 stop
 start
@@ -38,6 +41,12 @@ botstart tester
 wait 4
 await-cmd 5 following entity data: "minecraft:book" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 tester has 2 experience points && experience query tester points
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:gone_with_the_foil=true,cei_test:grindstone_two_points=true}]
+cmd item replace entity tester hotbar.0 with create:rose_quartz
+wait 1
+bot use 1025 101 1025 north
+await-cmd 5 following entity data: "create:polished_rose_quartz" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:grind_to_polish=true}]
 reject (?i)panicked|trapped|failed to register|dependencies missing
 bot quit
 stop
