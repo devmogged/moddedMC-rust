@@ -1,9 +1,7 @@
 # Actual client hand swaps use the live smithing recipe manager.
-# BLOCKED (#1517): this scenario requires persisted player data for durable
-# player/block transfers. The current reserved-port client runner disables it.
-# Do not interpret a rejection after enabling the datapack as recipe failure.
 seed 69
 area -8 145 -8 8 158 8
+properties save-player-data=true
 gamerules deterministic
 world-file ../fixtures/cmr-smithing-roles/pack.mcmeta datapacks/cmr-smithing-roles/pack.mcmeta
 world-file ../fixtures/cmr-smithing-roles/data/cmr_test/recipe/custom_smithing.json datapacks/cmr-smithing-roles/data/cmr_test/recipe/custom_smithing.json
