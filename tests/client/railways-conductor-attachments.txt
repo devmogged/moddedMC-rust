@@ -13,7 +13,7 @@ client join
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
-client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":24}
 client look_at {"pos":[0.5,149.8,0.5]}
 client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"renderer":"railways:conductor","texture":"railways:textures/entity/conductor.png","custom":true,"visible":true,"attachment_models":[]}}
 client screenshot {"name":"conductor-operator","hide_hud":true}
@@ -32,7 +32,7 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":24}
 client look_at {"pos":[0.5,149.8,0.5]}
 client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/spy_goggles"]}}
 client screenshot {"name":"conductor-spy-restarted","hide_hud":true}
@@ -53,7 +53,7 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":24}
 client look_at {"pos":[0.5,149.8,0.5]}
 client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
 client screenshot {"name":"conductor-remote-restarted","hide_hud":true}
