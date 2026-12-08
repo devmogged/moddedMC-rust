@@ -12,11 +12,7 @@ use crate::{
 };
 
 use super::{
-    mounted_tank,
-    network::FluidHandler,
-    pipe_connection::FluidStack,
-    tank::TankInventory,
-    tank_runtime::{from_tag, is_tank_id},
+    mounted_tank, network::FluidHandler, pipe_connection::FluidStack, tank::TankInventory,
 };
 
 struct Body<'a> {
@@ -136,12 +132,7 @@ impl<'a> DockedFluids<'a> {
             .iter()
             .enumerate()
             .filter_map(|(index, block)| {
-                let entry = blocks.palette.get(block.palette_index())?;
-                let tag = block.nbt.as_ref()?;
-                (is_tank_id(&entry.name)
-                    && family.accepts(&entry.name)
-                    && !tag.contains_key("Controller"))
-                .then(|| Some((index, from_tag(tag)?)))?
+                mounted_tank::mounted_inventory(blocks, block, family).map(|tank| (index, tank))
             })
             .collect::<Vec<_>>();
         let mut request = fluid.clone();
@@ -188,8 +179,7 @@ impl Transfer {
                 continue;
             }
             let tag = body.blocks.block_list[*index].nbt.as_mut().unwrap();
-            // A newly captured singleton may lack serialized controller fields.
-            tag.extend(next.write_controller_nbt());
+            mounted_tank::store_inventory(tag, &next);
             mounted.changed.insert(body.controller);
         }
         for dock in body.blocks.docks.values_mut() {
@@ -235,6 +225,7 @@ fn exchange(tanks: &mut [(usize, TankInventory)], fluid: &FluidStack, drain: boo
 mod tests {
     use super::*;
     use crate::contraption::PaletteEntry;
+    use crate::fluids::tank_runtime::from_tag;
 
     #[test]
     fn dock_preserves_distinct_components_and_refunds_the_original_tanks() {

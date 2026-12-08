@@ -1,0 +1,54 @@
+# Mounted Experience Lantern storage survives restart and can supply a portable fluid dock.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2921.5 282 2922.5
+await-cmd 20 ^Test passed$ && execute if loaded 2916 280 2916 if loaded 2926 285 2924
+cmd fill 2916 281 2916 2926 285 2924 minecraft:air
+cmd fill 2916 280 2916 2926 280 2924 minecraft:stone
+cmd setblock 2917 281 2919 create:creative_motor[facing=east]
+await-cmd 8 at 2917 281 2919 Speed=16\b && kinetics 2917 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 at 2917 281 2919 Speed=0\b && kinetics 2917 281 2919
+cmd setblock 2918 281 2919 create:mechanical_bearing[facing=east]
+cmd setblock 2919 281 2919 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd data merge block 2919 281 2919 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:600}}}]}
+await-cmd 8 Tank\(create_enchantment_industry:experience 600/1000 mB\) && fluidpipe 2919 281 2919
+cmd setblock 2920 281 2919 create:portable_fluid_interface[facing=east]
+cmd setblock 2922 281 2919 create:portable_fluid_interface[facing=west]
+cmd setblock 2922 282 2919 minecraft:redstone_block
+cmd setblock 2924 281 2919 create:fluid_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) && fluidpipe 2924 281 2919
+cmd setblock 2923 281 2920 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2924 281 2920 create:creative_motor[facing=west]
+cmd setblock 2923 281 2919 create:mechanical_pump[facing=east,waterlogged=false]
+await-cmd 8 at 2923 281 2919 Speed=-?16\b && kinetics 2923 281 2919
+cmd kinetics 2924 281 2920 128
+await-cmd 8 at 2923 281 2919 Speed=-?128 && kinetics 2923 281 2919
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2919 281 2919 up
+wait 0.4
+bot use 2920 281 2919 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2920,y=281,z=2919.5,distance=..0.25]
+cmd kinetics 2917 281 2919 1
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 minecraft:air if block 2920 281 2919 minecraft:air
+await-cmd 8 block data: 600$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 600$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+cmd setblock 2922 282 2919 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2919 create:portable_fluid_interface[facing=west,connected=true]
+await-cmd 12 Tank\(create_enchantment_industry:experience 600/8000 mB\) && fluidpipe 2924 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2919 281 2919
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 create_enchantment_industry:experience_lantern[facing=up,light=0]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

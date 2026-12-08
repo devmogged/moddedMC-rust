@@ -55,7 +55,9 @@ impl FluidPort {
         match self {
             Self::Standard => matches!(
                 family,
-                crate::fluids::tank_runtime::ID | crate::fluids::tank_runtime::CREATIVE_ID
+                crate::fluids::tank_runtime::ID
+                    | crate::fluids::tank_runtime::CREATIVE_ID
+                    | crate::fluids::cei_lantern::ID
             ),
             Self::Addon(id) => family == id,
         }
