@@ -166,6 +166,9 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     update_native_pet,
     remember_attacker,
     set_rider_offset,
+    leash_holder,
+    ordered_to_sit,
+    controlling_passenger,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1227,6 +1230,28 @@ unsafe extern "C" fn tame_status(raw: EntityRef, family: u8) -> i32 {
         }
         _ => -1,
     }
+}
+
+unsafe extern "C" fn leash_holder(raw: EntityRef) -> i32 {
+    // SAFETY: the caller borrows the entity until this returns.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.get_entity().get_leash_holder())
+        .map_or(0, |holder| holder.get_entity().entity_id)
+}
+
+unsafe extern "C" fn ordered_to_sit(raw: EntityRef) -> bool {
+    // SAFETY: the caller borrows the entity until this returns.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .is_some_and(pumpkin_core::entity::mob::Mob::ordered_to_sit)
+}
+
+unsafe extern "C" fn controlling_passenger(raw: EntityRef) -> i32 {
+    // SAFETY: the caller borrows the entity until this returns.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_controlling_passenger)
+        .map_or(0, |rider| rider.get_entity().entity_id)
 }
 
 unsafe extern "C" fn pet_owner(raw: EntityRef, out: *mut [u8; 16]) -> bool {

@@ -38,15 +38,37 @@ pub fn write_experience(nbt: &mut NbtCompound, total: i32) -> Option<()> {
 
 const LOCATION_KEYS: [&str; 3] = ["Dimension", "Pos", "Rotation"];
 
+#[derive(Clone, Copy)]
+pub struct Vitals {
+    pub health: f32,
+    pub food: u8,
+}
+
+impl Vitals {
+    pub fn read(nbt: &NbtCompound) -> Option<Self> {
+        let health = nbt.get_float("Health")?;
+        let food = u8::try_from(nbt.get_int("foodLevel")?).ok()?;
+        (health.is_finite() && health > 0.0 && food <= 20).then_some(Self { health, food })
+    }
+
+    pub fn write(self, nbt: &mut NbtCompound) {
+        nbt.put_float("Health", self.health);
+        nbt.put_int("foodLevel", i32::from(self.food));
+    }
+}
+
 /// Canonical player-side transfer image. The pose, inventory and XP all live
 /// in one player file and reach storage together.
-pub fn arrival_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
+pub fn arrival_image(id: uuid::Uuid, nbt: &NbtCompound, vitals: bool) -> Option<Vec<u8>> {
     let mut image = NbtCompound::new();
     for key in LOCATION_KEYS {
         image.put(key, nbt.get(key)?.clone());
     }
     let balance = i32::from_le_bytes(experience_image(nbt)?.try_into().ok()?);
     image.put_int("xp", balance);
+    if vitals {
+        Vitals::read(nbt)?.write(&mut image);
+    }
     put_bytes(
         &mut image,
         "inventory",
@@ -55,7 +77,7 @@ pub fn arrival_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
     Some(Nbt::from(image).write_canonical().to_vec())
 }
 
-fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8]) -> Option<()> {
+fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8], vitals: bool) -> Option<()> {
     let image = crate::content::read_nbt(bytes_)?;
     let dimension = image.get_string("Dimension")?;
     if dimension.len() > 256 || !dimension.contains(':') {
@@ -84,8 +106,11 @@ fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8]) -> Option
     }
     nbt.put_int("PortalCooldown", 0);
     write_experience(nbt, image.get_int("xp")?)?;
+    if vitals {
+        Vitals::read(&image)?.write(nbt);
+    }
     inventory.write_nbt(nbt)?;
-    (arrival_image(id, nbt)?.as_slice() == bytes_).then_some(())
+    (arrival_image(id, nbt, vitals)?.as_slice() == bytes_).then_some(())
 }
 
 const POTION_FIELDS: [&str; 4] = ["Health", "AbsorptionAmount", "attributes", "active_effects"];
@@ -358,12 +383,13 @@ impl Storage for PlayerStorage<'_> {
                 .map(|nbt| image(*id, &nbt).ok_or(ReplayError::Stale))
                 .transpose();
         }
-        if let Target::PlayerArrival(id) = target {
+        if let Target::PlayerArrival(id) | Target::PlayerArrivalVitals(id) = target {
+            let vitals = matches!(target, Target::PlayerArrivalVitals(_));
             return self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)?
-                .map(|nbt| arrival_image(*id, &nbt).ok_or(ReplayError::Stale))
+                .map(|nbt| arrival_image(*id, &nbt, vitals).ok_or(ReplayError::Stale))
                 .transpose();
         }
         if let Target::PlayerExperience(id) = target {
@@ -429,26 +455,28 @@ impl Storage for PlayerStorage<'_> {
                 Err(ReplayError::Unavailable)
             };
         }
-        if let Target::PlayerArrival(id) = &edit.target {
+        if let Target::PlayerArrival(id) | Target::PlayerArrivalVitals(id) = &edit.target {
+            let vitals = matches!(edit.target, Target::PlayerArrivalVitals(_));
             let mut nbt = self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)?
                 .ok_or(ReplayError::Stale)?;
-            if arrival_image(*id, &nbt) != edit.before {
+            if arrival_image(*id, &nbt, vitals) != edit.before {
                 return Err(ReplayError::Stale);
             }
             write_arrival(
                 *id,
                 &mut nbt,
                 edit.after.as_deref().ok_or(ReplayError::Stale)?,
+                vitals,
             )
             .ok_or(ReplayError::Stale)?;
             let saved = self
                 .0
                 .save_menu_snapshot(id, None, nbt)
                 .map_err(|_| ReplayError::Unavailable)?;
-            if arrival_image(*id, &saved) != edit.after {
+            if arrival_image(*id, &saved, vitals) != edit.after {
                 return Err(ReplayError::Unavailable);
             }
             return Ok(());
@@ -531,8 +559,8 @@ mod tests {
             .unwrap();
         let edit = Edit {
             target: Target::PlayerArrival(id),
-            before: arrival_image(id, &before),
-            after: arrival_image(id, &after),
+            before: arrival_image(id, &before, false),
+            after: arrival_image(id, &after, false),
         };
         assert!(edit.before.is_some() && edit.after.is_some() && edit.before != edit.after);
         storage.save_menu_snapshot(&id, None, before).unwrap();
@@ -574,6 +602,40 @@ mod tests {
         assert_eq!(saved.get_int("XpTotal"), Some(0));
         assert_eq!(saved.get_int("PortalCooldown"), Some(12));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn arrival_vitals_use_a_distinct_preimage_and_preserve_legacy_replay() {
+        let id = Uuid::new_v4();
+        let (journal, mut saved) = fixture_journal(id, "fixture:vitals", b"new");
+        saved.put_string("Dimension", "minecraft:overworld".to_owned());
+        saved.put_list("Pos", vec![0.5f64.into(), 64.0f64.into(), 0.5f64.into()]);
+        saved.put_list("Rotation", vec![0.0f32.into(), 0.0f32.into()]);
+        write_experience(&mut saved, 42).unwrap();
+        Vitals {
+            health: 19.0,
+            food: 18,
+        }
+        .write(&mut saved);
+        let legacy_before = arrival_image(id, &saved, false);
+        let before = arrival_image(id, &saved, true);
+        let mut after = saved.clone();
+        Vitals {
+            health: 16.5,
+            food: 14,
+        }
+        .write(&mut after);
+        assert_eq!(legacy_before, arrival_image(id, &after, false));
+        assert_ne!(before, arrival_image(id, &after, true));
+        Image::decode(id, &journal.pending.after)
+            .unwrap()
+            .write_nbt(&mut after)
+            .unwrap();
+        let image = arrival_image(id, &after, true).unwrap();
+        write_arrival(id, &mut saved, &image, true).unwrap();
+        assert_eq!(saved.get_float("Health"), Some(16.5));
+        assert_eq!(saved.get_int("foodLevel"), Some(14));
+        assert_eq!(arrival_image(id, &saved, true), Some(image));
     }
 
     #[test]

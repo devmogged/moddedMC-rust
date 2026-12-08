@@ -2057,7 +2057,7 @@ pub static ACTOR_TRANSACTIONS_V3: abi::ActorTransactionV3Player = abi::ActorTran
     compare_player: compare_actor_player,
 };
 
-struct Edit {
+pub struct Edit {
     slot: usize,
     expected: ItemStack,
     replacement: ItemStack,
@@ -2115,6 +2115,48 @@ pub struct TravelArrival {
     pub pitch: f32,
     pub expected_points: i32,
     pub cost: i32,
+    pub vitals: abi::TravelVitalCosts,
+}
+
+struct VitalDebit {
+    before: menu_checkpoint::transfer::player::Vitals,
+    after: menu_checkpoint::transfer::player::Vitals,
+}
+
+impl VitalDebit {
+    fn prepare(saved: &NbtCompound, costs: abi::TravelVitalCosts) -> Option<Self> {
+        let before = menu_checkpoint::transfer::player::Vitals::read(saved)?;
+        let health = before.health - costs.health;
+        let food = before.food.checked_sub(u8::try_from(costs.food).ok()?)?;
+        (health > 0.0).then_some(Self {
+            before,
+            after: menu_checkpoint::transfer::player::Vitals { health, food },
+        })
+    }
+
+    fn commit(self, player: &Player, publish: impl FnOnce() -> bool) -> bool {
+        // A lethal hit cannot change the health preimage across the journal decision.
+        let Some(_mutation) = player.get_entity().try_checkpoint_mutation() else {
+            return false;
+        };
+        let living = &player.living_entity;
+        if living.health.load().to_bits() != self.before.health.to_bits() {
+            return false;
+        }
+        player
+            .hunger_manager
+            .compare_food_level_with(self.before.food, self.after.food, || {
+                if !publish() {
+                    return false;
+                }
+                living.health.store(self.after.health);
+                player.get_entity().set_synced_data(
+                    pumpkin_data::tracked_data::living_entity::DATA_HEALTH_ID,
+                    self.after.health,
+                );
+                true
+            })
+    }
 }
 
 impl TravelArrival {
@@ -2131,6 +2173,10 @@ impl TravelArrival {
 
     /// Journal the exact player arrival while the engine owns the transfer fence.
     #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the player, location and costs share one save fence"
+    )]
     pub fn settle(
         self,
         player: &Player,
@@ -2138,7 +2184,9 @@ impl TravelArrival {
         destination: &World,
         hand: Option<TravelHandChange>,
         cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
-        archive: Option<TransferEdit>,
+        archives: Vec<TransferEdit>,
+        mut edits: Vec<Edit>,
+        followers: &[(i32, Uuid)],
         publish: &mut dyn FnMut(),
     ) -> bool {
         use menu_checkpoint::transfer::player::{
@@ -2161,17 +2209,29 @@ impl TravelArrival {
         }
         let id = player.gameprofile.id;
         let inventory = player.inventory();
+        let include_vitals = self.vitals != abi::TravelVitalCosts::default();
         storage
             .with_transfer_save(player, |save| {
-                let edits = hand.map(|hand| Edit {
-                    slot: if hand.main_hand {
+                let vitals = if include_vitals {
+                    Some(VitalDebit::prepare(&save.nbt, self.vitals)?)
+                } else {
+                    None
+                };
+                if let Some(hand) = hand {
+                    let slot = if hand.main_hand {
                         usize::from(inventory.get_selected_slot())
                     } else {
                         PlayerInventory::OFF_HAND_SLOT
-                    },
-                    expected: hand.expected,
-                    replacement: hand.replacement,
-                });
+                    };
+                    if edits.iter().any(|edit| edit.slot == slot) {
+                        return None;
+                    }
+                    edits.push(Edit {
+                        slot,
+                        expected: hand.expected,
+                        replacement: hand.replacement,
+                    });
+                }
                 let edits = edits.as_slice();
                 let prepared = prepare(inventory, edits)?;
                 let mut image = Image::from_nbt(id, &save.nbt)?;
@@ -2184,7 +2244,7 @@ impl TravelArrival {
                 if self.cost != 0 && balance != self.expected_points {
                     return None;
                 }
-                let before = arrival_image(id, &save.nbt)?;
+                let before = arrival_image(id, &save.nbt, include_vitals)?;
                 player_slot_images(&mut image, edits)?;
                 let mut after = save.nbt.clone();
                 image.write_nbt(&mut after)?;
@@ -2204,23 +2264,40 @@ impl TravelArrival {
                 if self.cost != 0 {
                     write_experience(&mut after, self.expected_points - self.cost)?;
                 }
+                let target = vitals.as_ref().map_or(Target::PlayerArrival(id), |vitals| {
+                    vitals.after.write(&mut after);
+                    Target::PlayerArrivalVitals(id)
+                });
                 let mut edits_and_arrival = vec![menu_checkpoint::transfer::Edit {
-                    target: Target::PlayerArrival(id),
+                    target,
                     before: Some(before),
-                    after: Some(arrival_image(id, &after)?),
+                    after: Some(arrival_image(id, &after, include_vitals)?),
                 }];
-                edits_and_arrival.extend(archive);
+                edits_and_arrival.extend(archives);
                 let transfer = Transfer {
                     id: Uuid::new_v4(),
                     edits: edits_and_arrival,
                 };
                 let commit = || {
-                    if !persist_arrival(source, storage, id, save, transfer, cell) {
+                    if !persist_arrival(
+                        &self,
+                        player,
+                        destination,
+                        storage,
+                        save,
+                        transfer,
+                        cell,
+                        followers,
+                    ) {
                         return false;
                     }
                     player.menu_checkpoint.store(metadata);
                     prepared.commit(edits);
                     true
+                };
+                let commit = || match vitals {
+                    Some(vitals) => vitals.commit(player, commit),
+                    None => commit(),
                 };
                 let committed = if self.cost == 0 {
                     player.with_experience_balance(balance, commit)
@@ -2233,28 +2310,66 @@ impl TravelArrival {
                 publish();
                 Some(())
             })
+            .map(|()| {
+                sync_slot_edits(player, edits);
+                if include_vitals {
+                    player.send_health();
+                }
+            })
             .is_some()
     }
 }
 
+pub fn read_arrival_slots(edits: &[abi::PlayerSlotEdit]) -> Option<Vec<Edit>> {
+    parse_edits(edits, true)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn persist_arrival(
-    source: &World,
+    arrival: &TravelArrival,
+    player: &Player,
+    destination: &World,
     storage: &pumpkin_core::data::player_server::ServerPlayerData,
-    id: Uuid,
     save: &MenuSave<'_>,
-    transfer: menu_checkpoint::transfer::Transfer,
+    mut transfer: menu_checkpoint::transfer::Transfer,
     cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
+    followers: &[(i32, Uuid)],
 ) -> bool {
     if storage
-        .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+        .save_menu_preimage(&player.gameprofile.id, save.before_order, save.nbt.clone())
         .is_err()
     {
         return false;
     }
-    let path = saved_data::world_save_path(source);
+    let source = player.world();
+    if !followers.is_empty() {
+        let Some(server) = source.server.upgrade() else {
+            return false;
+        };
+        let worlds = server.worlds.load();
+        let Some(destination) = worlds
+            .iter()
+            .find(|world| std::ptr::eq(world.as_ref(), destination))
+        else {
+            return false;
+        };
+        let [x, y, z] = arrival.position;
+        let position = pumpkin_util::math::vector3::Vector3::new(x, y, z);
+        return source.settle_entity_arrivals(
+            destination,
+            followers,
+            position,
+            (arrival.yaw, arrival.pitch),
+            |trees| {
+                menu_checkpoint::transfer::entity_tree::settle_with(trees, cell, &mut transfer)
+                    .is_some()
+            },
+        );
+    }
+    let path = saved_data::world_save_path(&source);
     if let Some(cell) = cell {
         return menu_checkpoint::transfer::block::with_mixed_content(
-            source,
+            &source,
             &[],
             std::slice::from_ref(cell),
             |_, _, _, _, edits, mut adapter| {

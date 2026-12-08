@@ -835,6 +835,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Player(id)
         | Target::PlayerExperience(id)
         | Target::PlayerInventoryExperience(id)
+        | Target::PlayerArrivalVitals(id)
         | Target::PlayerArrival(id)
         | Target::PlayerLiving(id)
         | Target::PlayerVitals(id)
@@ -843,7 +844,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         | Target::PlayerMeal(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
-        Target::Entity(id) | Target::Publication(id) => {
+        Target::Entity(id) | Target::Publication(id) | Target::EntityTree { id, .. } => {
             !values.contains_key(&drop_key(*id))
                 && transfer_available(values, target)
                 && menu_output_available(values, *id)

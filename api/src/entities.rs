@@ -128,6 +128,99 @@ fn transfer_completion<F: FnOnce(bool) + Send + 'static>(
 }
 
 #[derive(Clone, Copy)]
+pub struct JournaledEntityTravel(&'static abi::DimensionTravelV6);
+
+pub fn require_journaled_entity_travel() -> Result<JournaledEntityTravel, InterfaceUnavailable> {
+    // SAFETY: require the whole published table before calling its last field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(JournaledEntityTravel)
+}
+
+impl JournaledEntityTravel {
+    /// Submit a cross-world tree move. The validation callback borrows the live
+    /// root and both worlds and can only read state. Completion runs once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<V, C>(
+        self,
+        entity: Entity<'_>,
+        dimension: &str,
+        position: [f64; 3],
+        rotation: (f32, f32),
+        cell: Option<crate::multi_entity_cas::Participant<'_>>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(Entity<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        struct Pending<V, C> {
+            validate: Option<V>,
+            complete: C,
+        }
+        unsafe extern "C" fn check<V, C>(
+            ctx: *mut c_void,
+            root: abi::EntityRef,
+            source: abi::WorldRef,
+            destination: abi::WorldRef,
+        ) -> bool
+        where
+            V: for<'a> FnOnce(Entity<'a>, World<'a>, World<'a>) -> bool,
+        {
+            guard("entity tree travel validation", false, || {
+                // SAFETY: the host borrows the pending context and worlds for this call.
+                let pending = unsafe { &mut *ctx.cast::<Pending<V, C>>() };
+                let (Some(validate), Some(root), Some(source), Some(destination)) = (
+                    pending.validate.take(),
+                    Entity::borrowed(root),
+                    World::borrowed(source),
+                    World::borrowed(destination),
+                ) else {
+                    return false;
+                };
+                validate(root, source, destination)
+            })
+        }
+        unsafe extern "C" fn done<V, C: FnOnce(bool)>(ctx: *mut c_void, result: bool) {
+            // SAFETY: accepted requests return the owned context exactly once.
+            let pending = unsafe { Box::from_raw(ctx.cast::<Pending<V, C>>()) };
+            guard("entity tree travel completion", (), || {
+                (pending.complete)(result)
+            });
+        }
+        let cell = cell.map(|cell| abi::ContentEntityEdit {
+            position: cell.position,
+            state: cell.expected.state,
+            incarnation: cell.expected.incarnation,
+            expected: abi::Str::new(&cell.expected.nbt),
+            replacement: abi::Str::new(cell.replacement),
+        });
+        let pending = Box::into_raw(Box::new(Pending {
+            validate: Some(validate),
+            complete,
+        }));
+        // SAFETY: the cell and entity are borrowed only during submission.
+        let accepted = unsafe {
+            (self.0.journaled_entity_tree)(
+                entity.raw(),
+                crate::s(dimension),
+                abi::Vec3(position),
+                rotation.0,
+                rotation.1,
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                pending.cast(),
+                check::<V, C>,
+                done::<V, C>,
+            )
+        };
+        if !accepted {
+            // SAFETY: a rejected submission leaves the context with the caller.
+            drop(unsafe { Box::from_raw(pending) });
+        }
+        accepted
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct GuardedLocalTravel(&'static abi::DimensionTravelV2);
 
 pub fn require_guarded_local_travel() -> Result<GuardedLocalTravel, InterfaceUnavailable> {
@@ -228,6 +321,10 @@ pub struct GuardedDimensionTravel(DimensionOperation);
 enum DimensionOperation {
     Guarded(abi::GuardedDimensionTravelFn),
     Journaled(&'static abi::DimensionTravelV5),
+    JournaledSlots(&'static abi::DimensionTravelV7),
+    JournaledVitals(&'static abi::DimensionTravelV8),
+    JournaledArchives(&'static abi::DimensionTravelV9),
+    JournaledFollowers(&'static abi::DimensionTravelV10),
 }
 
 pub fn require_guarded_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
@@ -244,6 +341,31 @@ pub fn require_journaled_dimension_travel() -> Result<GuardedDimensionTravel, In
         .map(|table| GuardedDimensionTravel(DimensionOperation::Journaled(table)))
 }
 
+pub fn require_journaled_slot_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the complete table containing the slot settlement operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV7>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::JournaledSlots(table)))
+}
+
+pub fn require_journaled_vitals_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the complete table containing the vital-cost operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV8>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::JournaledVitals(table)))
+}
+
+pub fn require_journaled_archive_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the complete appended table before using its newest operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV9>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::JournaledArchives(table)))
+}
+
+/// Require guarded movement with optional non-player roots in the same journal decision.
+pub fn require_journaled_follower_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the complete appended table before using its newest operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV10>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::JournaledFollowers(table)))
+}
+
 pub struct DimensionTravelRequest<'a> {
     pub dimension: &'a str,
     pub position: [f64; 3],
@@ -258,6 +380,9 @@ pub struct DimensionTravelRequest<'a> {
 pub struct ArrivalParticipants<'a> {
     pub cell: Option<crate::multi_entity_cas::Participant<'a>>,
     pub archive: Option<crate::block_output::ArchiveEdit<'a>>,
+    pub slots: &'a [crate::player_transactions::SlotEdit<'a>],
+    pub vitals: abi::TravelVitalCosts,
+    pub extra_archive: Option<crate::block_output::ArchiveEdit<'a>>,
 }
 
 impl GuardedDimensionTravel {
@@ -296,11 +421,69 @@ impl GuardedDimensionTravel {
         V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
         C: FnOnce(bool) + Send + 'static,
     {
-        let ArrivalParticipants { cell, archive } = participants;
-        if (cell.is_some() || archive.is_some()) && matches!(self.0, DimensionOperation::Guarded(_))
+        self.teleport_with_followers(player, request, participants, &[], validate, complete)
+    }
+
+    /// Journal non-player roots together with the player's exact arrival.
+    /// All followers must be live in the source world. Nonempty lists require a dimension change.
+    pub fn teleport_with_followers<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        participants: ArrivalParticipants<'_>,
+        followers: &[abi::TravelFollower],
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        let ArrivalParticipants {
+            cell,
+            archive,
+            slots,
+            vitals,
+            extra_archive,
+        } = participants;
+        if ((cell.is_some() || archive.is_some())
+            && matches!(self.0, DimensionOperation::Guarded(_)))
+            || (!slots.is_empty()
+                && !matches!(
+                    self.0,
+                    DimensionOperation::JournaledSlots(_)
+                        | DimensionOperation::JournaledVitals(_)
+                        | DimensionOperation::JournaledArchives(_)
+                        | DimensionOperation::JournaledFollowers(_)
+                ))
+            || (vitals != abi::TravelVitalCosts::default()
+                && !matches!(
+                    self.0,
+                    DimensionOperation::JournaledVitals(_)
+                        | DimensionOperation::JournaledArchives(_)
+                        | DimensionOperation::JournaledFollowers(_)
+                ))
+            || (extra_archive.is_some()
+                && !matches!(
+                    self.0,
+                    DimensionOperation::JournaledArchives(_)
+                        | DimensionOperation::JournaledFollowers(_)
+                ))
+            || (!followers.is_empty()
+                && !matches!(self.0, DimensionOperation::JournaledFollowers(_)))
+            || slots.len() > 41
+            || followers.len() > abi::MAX_TRAVEL_FOLLOWERS
         {
             return false;
         }
+        let slots = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect::<Vec<_>>();
         let cell = cell.map(|cell| abi::ContentEntityEdit {
             position: cell.position,
             state: cell.expected.state,
@@ -308,12 +491,15 @@ impl GuardedDimensionTravel {
             expected: abi::Str::new(&cell.expected.nbt),
             replacement: abi::Str::new(cell.replacement),
         });
-        let archive = archive.map(|archive| abi::OutputArchiveEdit {
-            key: archive.key.0,
-            expected_present: archive.expected.is_some(),
-            expected: abi::Str::new(archive.expected.unwrap_or_default()),
-            replacement: abi::Str::new(archive.replacement),
-        });
+        let archive_entry =
+            |archive: crate::block_output::ArchiveEdit<'_>| abi::OutputArchiveEdit {
+                key: archive.key.0,
+                expected_present: archive.expected.is_some(),
+                expected: abi::Str::new(archive.expected.unwrap_or_default()),
+                replacement: abi::Str::new(archive.replacement),
+            };
+        let archive = archive.map(archive_entry);
+        let extra_archive = extra_archive.map(archive_entry);
         let participants = abi::TravelArrivalParticipants {
             cell: cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
             archive: archive
@@ -365,6 +551,16 @@ impl GuardedDimensionTravel {
         }));
         // SAFETY: the request borrows the descriptor only for submission.
         let hand = edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        let update = abi::TravelArrivalUpdate {
+            hand,
+            participants: &raw const participants,
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            vitals,
+            extra_archive: extra_archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+        };
         let accepted = unsafe {
             match self.0 {
                 DimensionOperation::Guarded(teleport) => teleport(
@@ -376,6 +572,69 @@ impl GuardedDimensionTravel {
                     request.expected_points,
                     request.cost,
                     hand,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::JournaledArchives(table) => (table
+                    .journaled_dimension_archives)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    &raw const update,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::JournaledFollowers(table) => (table
+                    .journaled_dimension_followers)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    &raw const update,
+                    followers.as_ptr(),
+                    followers.len(),
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::JournaledVitals(table) => (table.journaled_dimension_vitals)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    &raw const participants,
+                    slots.as_ptr(),
+                    slots.len(),
+                    vitals,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::JournaledSlots(table) => (table.journaled_dimension_slots)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    &raw const participants,
+                    slots.as_ptr(),
+                    slots.len(),
                     pending.cast(),
                     validate_pending::<V, C>,
                     finish_pending::<V, C>,

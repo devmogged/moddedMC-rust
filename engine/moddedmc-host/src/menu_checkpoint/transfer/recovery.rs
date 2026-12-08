@@ -7,6 +7,7 @@ use super::{Edit, ReplayError, Storage, Target};
 use super::{
     block::{BlockStorage, CellStorage},
     entity::EntityStorage,
+    entity_tree::TreeRecovery,
     passenger::DormantDismountStorage,
     player::PlayerStorage,
 };
@@ -22,6 +23,7 @@ impl Storage for StartupStorage<'_> {
             Target::Player(_)
             | Target::PlayerExperience(_)
             | Target::PlayerInventoryExperience(_)
+            | Target::PlayerArrivalVitals(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
             | Target::PlayerVitals(_)
@@ -48,6 +50,11 @@ impl Storage for StartupStorage<'_> {
                 root: self.root,
             }
             .read(target),
+            Target::EntityTree { .. } => TreeRecovery {
+                server: self.server,
+                root: self.root,
+            }
+            .read(target),
             Target::Archive(_) | Target::Publication(_) => Err(ReplayError::Unavailable),
         }
     }
@@ -57,6 +64,7 @@ impl Storage for StartupStorage<'_> {
             Target::Player(_)
             | Target::PlayerExperience(_)
             | Target::PlayerInventoryExperience(_)
+            | Target::PlayerArrivalVitals(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
             | Target::PlayerVitals(_)
@@ -79,6 +87,11 @@ impl Storage for StartupStorage<'_> {
             }
             .apply(edit),
             Target::PassengerDismount(_) => DormantDismountStorage {
+                server: self.server,
+                root: self.root,
+            }
+            .apply(edit),
+            Target::EntityTree { .. } => TreeRecovery {
                 server: self.server,
                 root: self.root,
             }

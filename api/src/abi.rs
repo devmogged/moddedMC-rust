@@ -542,6 +542,144 @@ pub struct DimensionTravelV5 {
     ) -> bool,
 }
 
+/// Dimension travel with a journaled non-player entity tree.
+#[repr(C)]
+pub struct DimensionTravelV6 {
+    pub v5: DimensionTravelV5,
+    /// Journal a non-player entity tree and an optional exact source cell.
+    pub journaled_entity_tree: unsafe extern "C" fn(
+        EntityRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        *const ContentEntityEdit,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, EntityRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
+/// Dimension travel with exact player inventory edits.
+#[repr(C)]
+pub struct DimensionTravelV7 {
+    pub v6: DimensionTravelV6,
+    /// Journal player slot edits with the destination and the other arrival participants.
+    pub journaled_dimension_slots: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelHandEdit,
+        *const TravelArrivalParticipants,
+        *const PlayerSlotEdit,
+        usize,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
+/// Dimension travel that also settles health and food costs.
+#[repr(C)]
+pub struct DimensionTravelV8 {
+    pub v7: DimensionTravelV7,
+    /// Journal health and hunger debits with an exact arrival.
+    pub journaled_dimension_vitals: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelHandEdit,
+        *const TravelArrivalParticipants,
+        *const PlayerSlotEdit,
+        usize,
+        TravelVitalCosts,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
+/// Dimension travel with an additional archive participant.
+#[repr(C)]
+pub struct DimensionTravelV9 {
+    pub v8: DimensionTravelV8,
+    /// Journal a second named saved-data archive with the arrival.
+    pub journaled_dimension_archives: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelArrivalUpdate,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
+pub const MAX_TRAVEL_FOLLOWERS: usize = 6;
+
+/// The live runtime and persisted identities of a follower root.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TravelFollower {
+    pub entity: i32,
+    pub uuid: [u8; 16],
+}
+
+/// Dimension travel that also settles bounded follower trees.
+#[repr(C)]
+pub struct DimensionTravelV10 {
+    pub v9: DimensionTravelV9,
+    /// Add exact live non-player roots to the same cross-dimension journal decision.
+    pub journaled_dimension_followers: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelArrivalUpdate,
+        *const TravelFollower,
+        usize,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
+/// Exact participant edits for a journaled player arrival.
+#[repr(C)]
+pub struct TravelArrivalUpdate {
+    pub hand: *const TravelHandEdit,
+    pub participants: *const TravelArrivalParticipants,
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub vitals: TravelVitalCosts,
+    pub extra_archive: *const OutputArchiveEdit,
+}
+
+/// Health and food to debit on committed arrival.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TravelVitalCosts {
+    /// Nonnegative health points. A debit must leave the player alive.
+    pub health: f32,
+    /// Nonnegative food points, up to the native maximum.
+    pub food: u32,
+}
+
 /// Optional preimages and replacements copied during travel submission.
 #[repr(C)]
 pub struct TravelArrivalParticipants {
@@ -7562,6 +7700,12 @@ pub struct MobsV1 {
     pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Override a registered rider's feet offset from its current direct vehicle.
     pub set_rider_offset: unsafe extern "C" fn(EntityRef, i32, Vec3) -> bool,
+    /// Live holder entity ID, or zero if the entity has no live holder.
+    pub leash_holder: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Whether a tamable mob was ordered to sit, independent of its current pose.
+    pub ordered_to_sit: unsafe extern "C" fn(EntityRef) -> bool,
+    /// The living entity currently controlling this vehicle, or zero.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 pub mod villager_poi_kind {
@@ -8584,8 +8728,20 @@ mod mobs_layout {
             offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, leash_holder),
             offset_of!(MobsV1, set_rider_offset) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, ordered_to_sit),
+            offset_of!(MobsV1, leash_holder) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, controlling_passenger),
+            offset_of!(MobsV1, ordered_to_sit) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, controlling_passenger) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
