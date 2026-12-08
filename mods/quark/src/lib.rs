@@ -593,6 +593,18 @@ impl Mod for Quark {
         abacus::register(registry)?;
         back_key::register(registry)?;
         auto_walk::register(registry)?;
+        if module_enabled("soul-candles.json") {
+            moddedmc_api::player_actions::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .add(
+                    registry,
+                    "quark:soul_candles",
+                    "quark.hint.soul_fire_candles",
+                    "key.keyboard.unknown",
+                    moddedmc_api::player_actions::ACTION_PRESSED,
+                    back_key::ignore,
+                )?;
+        }
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
