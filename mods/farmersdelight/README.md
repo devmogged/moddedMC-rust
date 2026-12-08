@@ -111,7 +111,19 @@ below. Restart the server after changing the file.
     "enableTomatoVineClimbingTaggedRopes": true,
     "defaultTomatoVineRope": "farmersdelight:rope"
   },
-  "overrides": {"enableCuttingBoardDispenserBehavior": true},
+  "crafting": {
+    "enableVanillaCropCrates": true,
+    "cuttingBoardFortuneBonus": 0.1
+  },
+  "overrides": {
+    "enableCuttingBoardDispenserBehavior": true,
+    "enablePumpkinPieSneakToPlace": false
+  },
+  "world": {
+    "generateFDChestLoot": true,
+    "generateVillageCompostHeaps": true,
+    "generateFDCropsOnVillageFarms": true
+  },
   "debug": {"enableTomatoRopePermanence": true}
 }
 ```
@@ -129,6 +141,13 @@ farmer and wandering trader offers; existing saved offers are preserved.
 Rich soil boost chance accepts 0 (disabled) through 1 (every eligible soil
 random tick), with 0.2 as the default. Normal crop growth and mushroom
 colonization are independent of the boost. Out-of-range values are rejected.
+Turning off vanilla crop crate recipes disables packing carrots, potatoes
+and beetroots. Existing crates can still be unpacked. Fortune adds the
+configured probability per level to each cutting-board output roll. It
+accepts 0 through 1. The pumpkin pie switch requires sneaking to place a
+vanilla pumpkin pie. The world switches independently control loot in newly
+opened chests, compost heaps in new villages, and crop replacements in new
+village farms.
 
 ## Source-verified food values (reference only)
 
