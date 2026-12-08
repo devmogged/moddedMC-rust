@@ -37,12 +37,11 @@ fn translated(origin: [f64; 3], delta: [f32; 3]) -> [f64; 3] {
 fn transform(position: [f64; 3], rotation: [f32; 4], scale: f32) -> ItemDisplay {
     // ItemDisplayRenderer applies a 180-degree Y rotation to the item model.
     // Cancel it here so the released block-model orientation is preserved.
-    // Its centered JSON origin is also offset by (+0.5,-0.5,+0.5); move the
-    // display entity by the inverse offset so `position` remains the model center.
+    // The generated cuboid item model uses ItemTransform.NO_TRANSFORM, which
+    // centers its [0, 1] JSON geometry at the entity origin; do not offset position.
     let rotation = compose(rotation, spin(1, std::f32::consts::PI));
-    let offset = rotate_vector(rotation, [-0.5, 0.5, -0.5]);
     ItemDisplay {
-        position: translated(position, offset),
+        position,
         rotation,
         scale,
         context: 0,
@@ -445,10 +444,9 @@ mod tests {
     use super::*;
 
     fn rendered_center(display: ItemDisplay) -> [f64; 3] {
-        translated(
-            display.position,
-            rotate_vector(display.rotation, [0.5, -0.5, 0.5]),
-        )
+        // ItemTransform.NO_TRANSFORM first translates the raw model center
+        // ([0.5, 0.5, 0.5]) to [0, 0, 0]. The display rotations preserve zero.
+        display.position
     }
 
     fn rendered_rotation(display: ItemDisplay) -> [f32; 4] {

@@ -549,11 +549,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the tongue appears to extend away from the target conveyor and the active
   package is not clearly visible. These captures do not establish released
   transport visual parity.
-  Current-main visual candidate: `c3e683afed` applies the Java 26.3 fixed
-  item-display transform (including its final Y-180) and model-origin offset,
-  keeps the released head hinge fixed, and treats the generated tongue models
-  as root-centered rather than scaling the head's hinge offset. Unit tests
-  cover four yaws and three pitches; the transport fixture follow-up
+  Current-main visual candidate: `c3e683afed` cancels the Java 26.3 item
+  display renderer's final Y-180 in the left rotation, while retaining the
+  block-center entity position: the generated cuboid item model's
+  `ItemTransform.NO_TRANSFORM` translates its [0,1] geometry by -0.5 on each
+  axis before rendering. The follow-up removes an earlier, incorrect entity
+  origin offset. It keeps the released head hinge fixed and treats generated
+  tongue models as root-centered rather than scaling the head's hinge offset.
+  Unit tests cover four yaws and three pitches; the transport fixture follow-up
   `39bfab328a` also asserts extracted bounds for head, tongue, package and
   rigging, and captures low-angle package views during deposit and catch.
   `cargo fmt -p create -- --check` and `git diff --check` pass. After fixing two
