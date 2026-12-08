@@ -1,0 +1,49 @@
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1008 1008 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1024 299 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1020 299 1020
+cmd fill 1020 299 1020 1033 299 1033 minecraft:smooth_stone
+cmd fill 1020 300 1020 1033 306 1033 minecraft:air
+botstart hunter
+await 20 \[bot\] joined as hunter
+cmd tp hunter 1024.5 300 1024.5 0 0
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:skeloraptor_spawn_egg
+bot hotbar 0
+bot use 1026 299 1024 up
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}]
+cmd tag @e[type=minecraft:wolf,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}] add ridden_skeloraptor
+cmd attribute @e[tag=ridden_skeloraptor,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:iron_golem 1026.5 300 1026.0 {NoAI:1b,PersistenceRequired:1b,Tags:["raptor_target"]}
+bot action legendary_monsters:skeloraptor_attack pressed
+await 5 \[bot\] did: action legendary_monsters:skeloraptor_attack pressed
+await-cmd 5 following entity data: 100(?:[.]0)?f$ && data get entity @e[tag=raptor_target,limit=1] Health
+cmd ride hunter mount @e[tag=ridden_skeloraptor,limit=1]
+await-cmd 8 ^Test passed(?:[.] Count: 1)?$ && execute as @e[tag=ridden_skeloraptor,limit=1] on passengers if entity @s[name=hunter]
+bot look 0 0
+bot action legendary_monsters:skeloraptor_attack released
+bot action legendary_monsters:skeloraptor_attack pressed
+await-cmd 12 following entity data: [1-9][0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=raptor_target,limit=1] Health
+cmd tick sprint 320t
+await 35 \[bot\].*commands.tick.sprint.report
+bot action legendary_monsters:skeloraptor_roar pressed
+await 15 \[bot\] sound: legendary_monsters:ancient_guardian_roar
+bot quit
+stop
+start
+botstart hunter
+await 20 \[bot\] joined as hunter
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[tag=ridden_skeloraptor,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}]
+cmd ride hunter dismount
+cmd tp hunter 1024.5 300 1024.5 0 0
+cmd item replace entity hunter armor.chest with legendary_monsters:mossy_chestplate
+cmd summon minecraft:cow 1023.75 300 1023.20 {NoAI:1b,Tags:["mossy_probe"]}
+bot action legendary_monsters:mossy_chestplate_ability pressed
+await-cmd 8 following entity data: .*amplifier: 2b.*minecraft:poison && data get entity @e[tag=mossy_probe,limit=1] active_effects
+await-cmd 8 following entity data: .*amplifier: 2b.*minecraft:regeneration && data get entity hunter active_effects
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

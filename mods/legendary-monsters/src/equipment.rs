@@ -30,6 +30,7 @@ const SHULKER_SHIELD: &str = "legendary_monsters:shulker_shield";
 const SPIKY_SHIELD: &str = "legendary_monsters:spiky_shield";
 const FIERY_BOOTS: &str = "legendary_monsters:fiery_boots";
 const BOOTS_ACTION: &str = "legendary_monsters:fiery_boots_ability";
+const MOSSY_ACTION: &str = "legendary_monsters:mossy_chestplate_ability";
 const TRAIL_TICKS: u64 = 300;
 const TRAIL_CADENCE: i32 = 5;
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
@@ -185,8 +186,24 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     }
 }
 
-fn boot_action(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
-    if player.player_inventory_item(36).as_deref() == Some(FIERY_BOOTS)
+fn gear_action(world: World<'_>, player: Entity<'_>, action: &str, _: u8) {
+    if matches!(
+        action,
+        super::skeloraptor::ROAR_ACTION | super::skeloraptor::ATTACK_ACTION
+    ) {
+        super::skeloraptor::rider_action(world, player, action);
+        return;
+    }
+    if action == MOSSY_ACTION {
+        if player.player_inventory_item(38).as_deref() == Some(MOSSY_CHESTPLATE)
+            && player.player_item_ready(MOSSY_CHESTPLATE, 240)
+        {
+            super::terrain_attacks::mossy_spawner(world, player);
+        }
+        return;
+    }
+    if action == BOOTS_ACTION
+        && player.player_inventory_item(36).as_deref() == Some(FIERY_BOOTS)
         && player.player_item_ready(FIERY_BOOTS, 500)
     {
         BOOT_TRAILS.with(player, |until| {
@@ -1027,17 +1044,31 @@ pub fn register(
         equipment.blocking_use_duration(registry, shield, 72_000)?;
         equipment.on_blocking_hurt(registry, shield, shield_hurt)?;
     }
-    ACTIONS
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .add(
-            registry,
+    let actions = ACTIONS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for (id, translation, key) in [
+        (
             BOOTS_ACTION,
             "key.legendary_monsters.fiery_boots_ability",
             "key.keyboard.x",
-            ACTION_PRESSED,
-            boot_action,
-        )?;
+        ),
+        (
+            MOSSY_ACTION,
+            "key.legendary_monsters.mossy_chestplate_ability",
+            "key.keyboard.r",
+        ),
+        (
+            super::skeloraptor::ROAR_ACTION,
+            "key.legendary_monsters.roar_ability",
+            "key.keyboard.r",
+        ),
+        (
+            super::skeloraptor::ATTACK_ACTION,
+            "key.legendary_monsters.skeloraptor_attack_ability",
+            "key.mouse.left",
+        ),
+    ] {
+        actions.add(registry, id, translation, key, ACTION_PRESSED, gear_action)?;
+    }
     let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
     let somber_config = WeaponMultipliers::load("somber_key.txt")?;
     let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;

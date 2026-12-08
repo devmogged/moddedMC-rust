@@ -33,6 +33,7 @@ mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus;
 mod skeletosaurus_egg;
+mod skeloraptor;
 mod somber_trapdoor;
 mod stratling;
 mod terrain_attacks;
