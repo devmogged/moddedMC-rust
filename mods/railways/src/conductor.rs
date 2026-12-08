@@ -1,5 +1,5 @@
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry, client_presentation,
     content::{self, BlockUpdate, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -28,6 +28,14 @@ enum Job {
 }
 
 impl Job {
+    fn attachment(self) -> &'static str {
+        match self {
+            Self::RedstoneOperator => "",
+            Self::Spy => "spy",
+            Self::RemoteControl => "remote_control",
+        }
+    }
+
     fn equipment(self) -> Option<&'static str> {
         match self {
             Self::RedstoneOperator => None,
@@ -69,6 +77,7 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     mobs::require_health()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
+    client_presentation::require()?;
     mob_ai::require()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
@@ -231,11 +240,15 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(presentation) = mobs::require_presentation() else {
         return;
     };
-    let variant = usize::try_from(color(mob))
+    let state = load(mob);
+    let variant = usize::try_from(state.color)
         .ok()
         .and_then(|index| super::caps::COLORS.get(index))
         .map_or("blue", |&(id, _)| id);
     presentation.set(world, mob, "", variant);
+    if let Ok(client) = client_presentation::require() {
+        client.set_mob_overlay(world, mob, state.job.attachment());
+    }
 }
 
 fn use_mob(context: &mut UseMob<'_>) -> UseResult {

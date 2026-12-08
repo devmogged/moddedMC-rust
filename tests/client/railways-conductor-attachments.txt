@@ -1,0 +1,67 @@
+# The real companion displays the pinned head props selected by persisted roles.
+seed 20261207
+area -5 146 -5 5 157 5
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd summon minecraft:iron_golem 0.5 149 0.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,2224],data:{moddedmc:{mob:"railways:conductor"}}}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"renderer":"railways:conductor","texture":"railways:textures/entity/conductor.png","custom":true,"visible":true,"attachment_models":[]}}
+client screenshot {"name":"conductor-operator","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:goggles
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:goggles 0
+expect No items were found on player TestClient
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"renderer":"railways:conductor","texture":"railways:textures/entity/conductor.png","custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/spy_goggles"]}}
+client screenshot {"name":"conductor-spy","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/spy_goggles"]}}
+client screenshot {"name":"conductor-spy-restarted","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 12 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:goggles 0
+expect Found 1 matching item
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":[]}}
+cmd item replace entity TestClient hotbar.0 with create:redstone_link
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:redstone_link 0
+expect No items were found on player TestClient
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
+client screenshot {"name":"conductor-remote","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
+client screenshot {"name":"conductor-remote-restarted","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 12 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:redstone_link 0
+expect Found 1 matching item
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"custom":true,"visible":true,"attachment_models":[]}}
+client screenshot {"name":"conductor-operator-restored","hide_hud":true}
+client assert_no_render_errors
+stop

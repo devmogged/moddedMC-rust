@@ -515,6 +515,13 @@ mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
 variant changed, saturated at u32 maximum), and optional `overlay`. A model's
 `overlay_textures` map selects from its declared textures to draw a second
 translucent layer on the current pose. Overlay changes retain the pose age.
+An optional `overlay_attachments` map selects up to eight baked display parts
+per overlay name (up to 64 names). Each entry names an existing `bone`, a
+`model` item ID under `moddedmc/parts/`, a `translation` in bone-local blocks
+(each component within ±4), and XYZ `rotation` in degrees (within ±360).
+The part uses its authored block origin and inherits the full sampled ancestor
+pose, visibility and scale. The overlay selector can select attachments without
+selecting a texture; clearing it removes the parts without restarting animation.
 Optional `parts` holds a complete map of up to 64 named transforms. Each
 entry has three-component `translation` (pixels), `rotation` (radians),
 `scale` (0 to 16), optional two-component `uv_scale` (0 to 16, default

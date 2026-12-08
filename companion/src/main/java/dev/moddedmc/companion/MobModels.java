@@ -3,6 +3,8 @@ package dev.moddedmc.companion;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,17 +14,24 @@ import java.util.Map;
 import java.util.Set;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.slf4j.LoggerFactory;
 import org.joml.Vector3f;
 
@@ -47,13 +56,13 @@ public final class MobModels {
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
-                        String material, Frame baseFrame) {
+                        String material, Frame baseFrame, List<Attachment> attachments) {
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                      float walk, float speed, float headYaw, float headPitch, boolean baby,
                      Identifier kind, String variant, Map<String, MobPresentation.PartTransform> parts,
                      String material) {
             this(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch, baby,
-                    kind, variant, parts, material, null);
+                    kind, variant, parts, material, null, List.of());
         }
 
         public Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
@@ -65,9 +74,11 @@ public final class MobModels {
 
         public Frame forMaterial(String material) {
             return new Frame(definition, texture, overlay, pose, age, walk, speed, headYaw, headPitch,
-                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame);
+                    baby, kind, variant, parts, material, baseFrame == null ? this : baseFrame, List.of());
         }
     }
+    /** A baked model in block coordinates, relative to a posed native bone. */
+    public record Attachment(String bone, Identifier model, float[] translation, float[] rotation) {}
     private enum Operation { ROTATE, MOVE, SCALE }
     private record Transform(String part, Operation operation, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
@@ -75,7 +86,8 @@ public final class MobModels {
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
-                             Set<String> baseParts, Map<String, Material> materials) {}
+                             Set<String> baseParts, Map<String, Material> materials,
+                             Map<String, List<Attachment>> overlayAttachments) {}
     public enum MaterialMode { TRANSLUCENT, EMISSIVE, CUTOUT }
     public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart) {
         public net.minecraft.client.renderer.rendertype.RenderType renderType() {
@@ -131,7 +143,37 @@ public final class MobModels {
         return new Frame(definition, texture, definition.overlays().get(presentation.overlay()),
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
-                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "");
+                presentation.kind(), presentation.variant(), presentation.sampledParts(delta), "", null,
+                definition.overlayAttachments().getOrDefault(presentation.overlay(), List.of()));
+    }
+
+    public static void submitAttachments(Frame frame, PoseStack pose, SubmitNodeCollector collector,
+                                         int light, int overlay, int outline) {
+        if (frame.attachments().isEmpty()) return;
+        var client = Minecraft.getInstance();
+        var model = frame.definition().model();
+        // The body is submitted to a deferred queue; sample the same pose now for the item matrices.
+        model.setupAnim(frame);
+        for (var attachment : frame.attachments()) {
+            pose.pushPose();
+            if (model.applyBonePose(attachment.bone(), pose)) {
+                var t = attachment.translation();
+                var r = attachment.rotation();
+                pose.translate(t[0], t[1], t[2]);
+                pose.rotate(Axis.XP.rotationDegrees(r[0]));
+                pose.rotate(Axis.YP.rotationDegrees(r[1]));
+                pose.rotate(Axis.ZP.rotationDegrees(r[2]));
+                // NONE renders a baked model about its center; restore the authored block origin.
+                pose.translate(.5f, .5f, .5f);
+                var stack = new ItemStack(Items.PAPER);
+                stack.set(DataComponents.ITEM_MODEL, attachment.model());
+                var rendering = new ItemStackRenderState();
+                client.getItemModelResolver().updateForTopItem(rendering, stack,
+                        ItemDisplayContext.NONE, client.level, null, 0);
+                rendering.submit(pose, collector, light, overlay, outline);
+            }
+            pose.popPose();
+        }
     }
 
     public static boolean hasProjectileModel(MobPresentation.State presentation) {
@@ -339,10 +381,39 @@ public final class MobModels {
                 materials.put(name(entry.getKey()), new Material(id, mode, selected, uvScalePart));
             }
         }
-        return new Definition(new NativeModel(root, models, animations, holdFinal), base,
+        var parents = new HashMap<String, String>();
+        parts.forEach((id, part) -> { if (part.parent() != null) parents.put(id, part.parent()); });
+        var overlayAttachments = new HashMap<String, List<Attachment>>();
+        if (json.has("overlay_attachments")) {
+            var sets = json.getAsJsonObject("overlay_attachments").entrySet();
+            if (sets.size() > 64) throw new IllegalArgumentException("attachment set count");
+            for (var entry : sets) {
+                var attachments = entry.getValue().getAsJsonArray();
+                if (attachments.isEmpty() || attachments.size() > 8)
+                    throw new IllegalArgumentException("attachment count");
+                var parsed = new ArrayList<Attachment>();
+                for (var value : attachments) {
+                    var attachment = value.getAsJsonObject();
+                    String bone = name(attachment.get("bone").getAsString());
+                    if (!models.containsKey(bone)) throw new IllegalArgumentException("attachment bone");
+                    var item = Identifier.parse(attachment.get("model").getAsString());
+                    if (!item.getPath().startsWith("moddedmc/parts/"))
+                        throw new IllegalArgumentException("attachment model must be a display part");
+                    var translation = vector(attachment.getAsJsonArray("translation"), 3);
+                    var rotation = vector(attachment.getAsJsonArray("rotation"), 3);
+                    for (float axis : translation)
+                        if (Math.abs(axis) > 4) throw new IllegalArgumentException("attachment translation");
+                    for (float axis : rotation)
+                        if (Math.abs(axis) > 360) throw new IllegalArgumentException("attachment rotation");
+                    parsed.add(new Attachment(bone, item, translation, rotation));
+                }
+                overlayAttachments.put(name(entry.getKey()), List.copyOf(parsed));
+            }
+        }
+        return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
                 textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
-                java.util.Collections.unmodifiableMap(materials));
+                java.util.Collections.unmodifiableMap(materials), Map.copyOf(overlayAttachments));
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
@@ -388,13 +459,24 @@ public final class MobModels {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
         private final Set<String> holdFinal;
+        private final Map<String, String> parents;
 
         NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
-                    Set<String> holdFinal) {
+                    Set<String> holdFinal, Map<String, String> parents) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
             this.holdFinal = Set.copyOf(holdFinal);
+            this.parents = Map.copyOf(parents);
+        }
+
+        boolean applyBonePose(String bone, PoseStack pose) {
+            var part = parts.get(bone);
+            if (part == null || !part.visible) return false;
+            String parent = parents.get(bone);
+            if (parent != null && !applyBonePose(parent, pose)) return false;
+            part.translateAndRotate(pose);
+            return true;
         }
 
         /** Read-only sample of the exact timeline used by setupAnim for a submitted frame. */
