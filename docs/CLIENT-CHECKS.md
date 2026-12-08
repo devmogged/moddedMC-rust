@@ -1934,6 +1934,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Full-pack terrain carrier checks
 
 - **[review]** Run `tests/client/alexscaves-limestone-overlay.txt` with the 32 compatible BUJA archives and local Create and Alex's Caves release JARs. Compare the north-facing chiseled limestone texture and lighting with the same block in the original release. The official 26.3 companion client matched one visible fallback display, zero after removal, and one after replacement. The full construction palette screenshot showed the textured cube beside amber and underweed. The pack-wide diagnostics step still reports missing model references.
+- **[review]** Load the Alex's Caves 2.0.2 release assets, place a redstone block beside a Nuclear Siren, then remove it. Listen for the alarm loop to start and fade out. The Java client sound assertion timed out. The server scenario verified the powered state, comparator output and natural pedestal through restart.
 
 ## Native mob daylight and ordinary fire
 

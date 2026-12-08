@@ -37,6 +37,7 @@ mod magnetic_light;
 mod magnetic_nodes;
 mod mob_catalog;
 mod neodymium;
+mod nuclear_siren;
 mod ores;
 mod paintings;
 mod pewen_branch;
@@ -99,6 +100,7 @@ impl Mod for AlexsCaves {
         primordial_flora::require(content)?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
+        nuclear_siren::require(content)?;
         mob_catalog::require()?;
         ferrouslime::require(content)?;
         actor_catalog::require()?;
@@ -189,6 +191,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        nuclear_siren::register(content, registry)?;
         cave_connections::register(content, physics, registry)?;
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
@@ -224,6 +227,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
+    nuclear_siren::on_changes(world, events);
     discovery::tick(world);
 }
 
