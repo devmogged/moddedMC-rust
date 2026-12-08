@@ -846,11 +846,12 @@ public final class Testkit implements FabricClientGameTest {
                 throw new IllegalArgumentException("Expected distinct item model IDs");
         }
         int ticks = Wire.integer(r.args(), "ticks", 2, 200);
+        BlockPos pos = r.args().has("pos") ? BlockPos.containing(position(r.args())) : null;
         Map<String, Integer> counts = new TreeMap<>();
         Map<String, List<List<Float>>> observed = new TreeMap<>();
         for (int i = 0; i < ticks; i++) {
             waitTicks(r, 1);
-            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, models));
+            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, pos, models));
             samples.forEach((model, rotations) -> {
                 if (RenderProbes.intermediateRotation(rotations)) {
                     counts.merge(model, 1, Integer::sum);

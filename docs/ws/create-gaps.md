@@ -556,20 +556,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   geometry by -0.5 on each axis before rendering, so an extra entity offset is
   incorrect. The fix keeps the released head hinge fixed and treats generated
   tongue models as root-centered rather than scaling the head's hinge offset.
-  Unit tests cover four yaws and three pitches. The transport fixture follow-up
-  `af0030ce36` asserts extracted bounds for head, tongue, package and rigging,
-  requires the tongue to reach the north edge but not the south edge, and adds
-  elevated chain-side captures during deposit and catch.
-  `cargo fmt -p create -- --check` and `git diff --check` pass. The focused
-  `cargo test --locked --profile pack -p create --lib logistics_port::frog_visual
-  -- --nocapture` passed all six tests on binary SHA-256
-  `68A67D1CB6211EB7D0A97BD82E68DC02F15B33C874019794A9305E1A5D914470`.
-  The exact current-main `scripts/check.ps1 -Changed` gate also passed: strict
-  Clippy and all 443 Create tests, test binary SHA-256
-  `BDEDE9AC405B8CC0F3243B5AD7BF5CBA21C4D1DCF29150EBEF69CAEB826258D2`.
-  Repackaging, fresh/restart server scenarios and the real-client visual rerun
-  remain pending; the prior 131/131 result above remains evidence for the
-  earlier archive only.
+  Unit tests cover four yaws and three pitches. The transport fixture measures
+  the rendered bounds of the head, tongue, package and rigging. Both tongues
+  extend toward the chain relative to their hinge anchors. The moving package
+  and deposit rigging sample exterior light and extract at skylight 15.
+  The revised 26.3 client fixture passed all 160 steps. It observed three
+  interpolated sender head ticks and two receiver head ticks after restarting
+  in each animation. The elevated captures show the lit package with rigging
+  during deposit and without rigging during catch. After restart the head
+  closes and the receiver delivers exactly one 17-diamond package. The sender
+  keeps the Origin-addressed package and three stone. Fresh/restart headless
+  visual, deposit and catch scenarios passed on the same Create archive.
+  Archive SHA-256 `DFAFC45C0FD69D117F5BF380B4DAE2975D757181CEB843017DA4D4B5D0AD7EDA`,
+  server SHA-256 `4ACA6B5F06A79B2579906421817DB629C198A95AB0ED4AF3A67BAE22F6B601F0`.
+  Report: `target/client-runs/9243991de26e2654d7acc3a432c655ce/run-000001a2556f321c-9e68aa9e9de4499b9b140a849431fb98/report.json`
+  (SHA-256 `7D2B3D8EDC16561E8AAC2AA4FA777D54D4C2C12C06AB6F72D4936FF985E961F6`).
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the

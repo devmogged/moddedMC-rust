@@ -137,6 +137,10 @@ final class RenderProbes {
                     result.add("display_edges", Wire.object("north", b.minZ <= 0.01, "east", b.maxX >= 0.99,
                         "south", b.maxZ >= 0.99, "west", b.minX <= 0.01));
                     result.add("display_bounds", Wire.GSON.toJsonTree(List.of(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)));
+                    double offsetX = (b.minX + b.maxX) / 2 - (entity.getX() - pos.getX());
+                    double offsetZ = (b.minZ + b.maxZ) / 2 - (entity.getZ() - pos.getZ());
+                    result.add("display_center_side", Wire.object("north", offsetZ < -0.01, "east", offsetX > 0.01,
+                        "south", offsetZ > 0.01, "west", offsetX < -0.01));
                 }
             }
             return result;
@@ -206,10 +210,10 @@ final class RenderProbes {
     }
 
     /** Sample the same live item display at three partial ticks, not three game ticks. */
-    static Map<String, List<List<Float>>> itemRotationSamples(Minecraft mc, Set<String> models) {
+    static Map<String, List<List<Float>>> itemRotationSamples(Minecraft mc, BlockPos pos, Set<String> models) {
         Map<String, List<List<Float>>> result = new TreeMap<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Display.ItemDisplay display)) continue;
+            if (!(entity instanceof Display.ItemDisplay display) || (pos != null && !entity.blockPosition().equals(pos))) continue;
             var item = display.itemRenderState();
             if (item == null) continue;
             var model = item.itemStack().get(DataComponents.ITEM_MODEL);
