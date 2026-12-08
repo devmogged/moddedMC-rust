@@ -9,40 +9,31 @@ expect Loaded datapack 'weighted-group'
 stop
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 cmd item replace entity tester hotbar.1 with explorerscompass:explorerscompass
 bot hotbar 0
 wait 1
 bot use-item main
-wait 1
-reject \[bot\] dialog button: minecraft:(badlands|bamboo_jungle) ->
-expect \[bot\] dialog button: minecraft:birch_forest ->
+await 10 \[bot\] dialog: (?!.*label minecraft:(badlands|bamboo_jungle)\b).*label minecraft:birch_forest\b
 bot click-label minecraft:birch_forest
-wait 2
-expect Compass search started
-wait 15
+await 10 Compass search started
+await 30 Found minecraft:birch_forest in minecraft:overworld
 reject Found minecraft:birch_forest at X
-expect Found minecraft:birch_forest in minecraft:overworld
-bot expect tracker 36 minecraft:overworld -287 6
-wait 1
-expect \[bot\] expect inventory ok tracker 36 minecraft:overworld -287 6
+bot expect inventory-within 10 tracker 36 minecraft:overworld -287 6
+await 15 \[bot\] expect inventory ok tracker 36 minecraft:overworld -287 6
 bot use-item main
-wait 1
-reject \[bot\] dialog button: Find next / retry ->
-reject \[bot\] dialog: .*minecraft:birch_forest in minecraft:overworld: X
-expect \[bot\] dialog: .*minecraft:birch_forest in minecraft:overworld
+await 10 \[bot\] dialog: (?!.*Find next / retry)(?!.*minecraft:birch_forest in minecraft:overworld: X).*minecraft:birch_forest in minecraft:overworld
 bot hotbar 1
 wait 1
 bot use-item main
-wait 1
-reject \[bot\] dialog button: (aaa_compass_test:member_a|minecraft:ancient_city) ->
-expect \[bot\] dialog button: aaa_compass_test:member_b ->
+await 10 \[bot\] dialog: (?!.*label (aaa_compass_test:member_a|minecraft:ancient_city)\b).*label aaa_compass_test:member_b\b
 bot click-label Search groups
-wait 1
+await 10 \[bot\] dialog button: aaa_compass_test:weighted_pair ->
 bot click-label aaa_compass_test:weighted_pair
-wait 2
-expect Compass search started
+await 10 Compass search started
 await 30 Found aaa_compass_test:member_b at X 137, Z 875 in minecraft:overworld
 bot use-item main
 wait 1

@@ -4,8 +4,9 @@ mods target\mods\compasses.mmc
 start
 cmd difficulty peaceful
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd gamemode survival tester
 cmd experience set tester 7 levels
 cmd experience set tester 3 points
@@ -77,7 +78,9 @@ bot quit
 stop
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 bot expect tracker 36 absent
 wait 1
 expect \[bot\] expect inventory ok tracker 36 absent

@@ -4,7 +4,9 @@ mods target\mods\compasses.mmc
 start
 cmd difficulty peaceful
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
 cmd experience set tester 2 levels
@@ -57,7 +59,9 @@ bot quit
 stop
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
+cmd tp tester -30.5 83 6.5
+await 10 \[bot\] teleported to Vector3 .*x: -30\.5, y: 83\.0, z: 6\.5
 bot hotbar 0
 cmd experience query tester levels
 await 2 tester has 2 experience levels
