@@ -1,0 +1,46 @@
+# Drive a wireless receiver from the companion's held and lectern controllers.
+seed 20261126
+area -8 148 -8 9 156 9
+gamerules deterministic
+start
+cmd fill -7 149 -7 8 149 8 minecraft:smooth_stone
+cmd fill -7 150 -7 8 155 8 minecraft:air
+cmd setblock 3 150 1 create:redstone_link[facing=up,receiver=true,powered=false]
+cmd setblock 4 150 1 minecraft:redstone_lamp
+cmd setblock 0 150 1 minecraft:lectern[facing=north,has_book=false,powered=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:linked_controller
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,-1.5],"yaw":180,"pitch":-10}
+client-step 8 use {"ticks":1}
+client-step 8 key_press {"mapping":"create:controller_forward","phase":"hold"}
+cmd execute if block 3 150 1 create:redstone_link[receiver=true,powered=true]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.item_frame.add_item","since_tick":0}
+client-step 8 key_press {"mapping":"create:controller_forward","phase":"release"}
+cmd execute if block 3 150 1 create:redstone_link[receiver=true,powered=false]
+expect ^Test passed$
+
+# Mount the controller and verify a fresh client session can operate it.
+client look_at {"pos":[0.5,150.8,1.4]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 1 create:lectern_controller[facing=north,has_book=true,powered=false]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client look_at {"pos":[0.5,150.8,1.4]}
+client-step 8 use {"ticks":1}
+client-step 8 key_press {"mapping":"create:controller_forward","phase":"hold"}
+cmd execute if block 3 150 1 create:redstone_link[receiver=true,powered=true]
+expect ^Test passed$
+client-step 8 key_press {"mapping":"create:controller_forward","phase":"release"}
+cmd execute if block 3 150 1 create:redstone_link[receiver=true,powered=false]
+expect ^Test passed$
+client assert_no_render_errors
+stop
