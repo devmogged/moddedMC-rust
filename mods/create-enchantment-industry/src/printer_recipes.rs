@@ -170,7 +170,7 @@ impl Recipe {
                 }
                 let amount = ingredient.get("amount")?.as_u64()?;
                 if amount % UNITS_PER_MB != 0
-                    || !(1..=crate::printer_config::capacity() as u64)
+                    || !(1..=crate::fluid_config::capacity() as u64)
                         .contains(&(amount / UNITS_PER_MB))
                 {
                     return None;

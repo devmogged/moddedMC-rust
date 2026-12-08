@@ -32,6 +32,8 @@ An open Create pipe consumes Liquid Experience at one XP per mB. It awards
 XP to a player inside the pipe's effect area or releases experience orbs when
 the area is empty. Hatch deposits, hatch withdrawals, and player showers award
 their corresponding advancements after the transfer succeeds.
+The lantern reads the release's capacity, drain rate, orb pull toggle, radius
+and force from `fluids.json`. Create pipes use the same configured capacity.
 
 The native Create item drain accepts experience bottles, returning an empty
 glass bottle and transferring 10 mB of experience per bottle. The basin and
@@ -143,7 +145,7 @@ ships no instances of this recipe type; `cei-printer-recipe.txt` supplies
 a synthetic test fixture with real vanilla water. Remaining parity gaps:
 legacy SNBT-to-native-components migration and fluid NBT subset matching,
 Fabric load conditions, last-recipe priority for overlapping recipes,
-fractional-mB quantities, and source/flowing equivalence. Sequenced
+fractional-mB quantities. Sequenced
 assembly needs a Create provider contract that retains and matches both
 ordered item ingredients and the fluid ingredient: `create_assembly` v1
 only queries a single input, and `Assembly::parse` accepts external steps

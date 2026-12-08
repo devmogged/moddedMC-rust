@@ -9,7 +9,7 @@ use moddedmc_api::{
 
 use super::{flow_runtime::EndpointKind, smart_tank, tank::TankInventory};
 
-pub(super) use super::cei_printer_capacity::get as capacity;
+pub(super) use super::cei_fluid_capacity::printer as capacity;
 const FACES: u8 = 0b11_1110; // up, north, south, west, east
 
 pub(super) fn accessible(face: u8) -> bool {

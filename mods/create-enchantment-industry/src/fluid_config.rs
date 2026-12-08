@@ -1,4 +1,4 @@
-//! Released Fabric 2.5.4 CEIFluidsConfig printer capacity and book settings.
+//! Released Fabric 2.5.4 CEIFluidsConfig settings.
 use std::sync::OnceLock;
 
 const KEY: &str = "printerFluidCapacity";
@@ -18,6 +18,16 @@ pub(crate) struct Settings {
     pub custom_names: bool,
     pub banner_patterns: bool,
     pub print_as_item_name: bool,
+    pub lantern: LanternSettings,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LanternSettings {
+    pub capacity: u32,
+    pub drain_rate: u32,
+    pub pull: bool,
+    pub radius: u32,
+    pub force: f64,
 }
 
 const DEFAULT: Settings = Settings {
@@ -33,10 +43,24 @@ const DEFAULT: Settings = Settings {
     custom_names: true,
     banner_patterns: true,
     print_as_item_name: false,
+    lantern: LanternSettings {
+        capacity: 1000,
+        drain_rate: 50,
+        pull: true,
+        radius: 10,
+        force: 0.075,
+    },
 };
 
 fn parse(value: &serde_json::Value) -> Settings {
     let enabled = |key: &str| value[key].as_bool().unwrap_or(true);
+    let integer = |key: &str, min, default| {
+        value[key]
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| (min..=i32::MAX as u32).contains(value))
+            .unwrap_or(default)
+    };
     Settings {
         experience_vaporize_on_placement: value["experienceVaporizeOnPlacement"]
             .as_bool()
@@ -64,6 +88,20 @@ fn parse(value: &serde_json::Value) -> Settings {
         print_as_item_name: value["printingCustomNameAsItemName"]
             .as_bool()
             .unwrap_or(false),
+        lantern: LanternSettings {
+            capacity: integer(
+                "experienceLanternFluidCapacity",
+                100,
+                DEFAULT.lantern.capacity,
+            ),
+            drain_rate: integer("experienceLanternDrainRate", 1, DEFAULT.lantern.drain_rate),
+            pull: enabled("experienceLanternPullToggle"),
+            radius: integer("experienceLanternPullRadius", 0, DEFAULT.lantern.radius),
+            force: value["experienceLanternPullForceMultiplier"]
+                .as_f64()
+                .filter(|force| (0.0..=0.5).contains(force))
+                .unwrap_or(DEFAULT.lantern.force),
+        },
     }
 }
 

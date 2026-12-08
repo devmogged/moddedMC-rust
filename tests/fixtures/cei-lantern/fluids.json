@@ -1,0 +1,7 @@
+{
+  "experienceLanternFluidCapacity": 250,
+  "experienceLanternDrainRate": 7,
+  "experienceLanternPullToggle": false,
+  "experienceLanternPullRadius": 2,
+  "experienceLanternPullForceMultiplier": 0.25
+}

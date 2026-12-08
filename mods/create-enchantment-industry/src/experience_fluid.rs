@@ -78,7 +78,7 @@ pub(crate) fn register(
     for level in 0..16 {
         light.set_emission(registry, &format!("{EXPERIENCE}[level={level}]"), 15)?;
     }
-    if crate::printer_config::get().experience_vaporize_on_placement {
+    if crate::fluid_config::get().experience_vaporize_on_placement {
         fluid_world::require_bucket_vaporize()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .register::<ExperienceBucket>(registry, BUCKET)?;
