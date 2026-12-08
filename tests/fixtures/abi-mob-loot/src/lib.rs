@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry, abi,
-    content::World,
+    content::{self, World},
     entities::{self, EntitiesExtension, Entity},
     mobs::{self, Mob, MobBehavior, MobHealth, MobLoot, Mobs},
     stacks::{self, ItemStacks, StacksExtension},
@@ -59,6 +59,7 @@ struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?;
         let _ = MOBS.set(mobs::require()?);
         let loot = mobs::require_loot()?;
         loot.require_select_default()?;
@@ -71,7 +72,9 @@ impl Mod for Fixture {
         let stacks = stacks::require()?;
         stacks.require_extension(StacksExtension::SpawnWithFlags)?;
         let _ = STACKS.set(stacks);
-        entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
         Ok(())
     }
 

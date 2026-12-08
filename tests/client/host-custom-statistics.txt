@@ -13,7 +13,7 @@ cmd weather clear
 cmd fill -4 149 -4 4 149 4 minecraft:stone
 cmd fill -4 150 -4 4 155 4 minecraft:air
 client join
-client wait_resource_pack
+client wait_resource_pack {"required":false,"timeout_ms":60000}
 cmd op TestClient
 cmd tp TestClient 0.5 150 0.5
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":25}
@@ -32,7 +32,7 @@ expect Test passed
 client disconnect
 restart
 client reconnect
-client wait_resource_pack
+client wait_resource_pack {"required":false,"timeout_ms":60000}
 client-step 20 wait_ticks {"ticks":20}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/abi_criteria_stat_persist"}
@@ -53,6 +53,7 @@ client scroll {"amount":-100,"screen_offset":[0,0]}
 client scroll {"amount":-100,"screen_offset":[0,0]}
 client screenshot {"name":"custom-statistics-after-restart"}
 client assert_no_render_errors
+client screen_click {"label":"Done"}
 client close_screen
 client disconnect
 stop

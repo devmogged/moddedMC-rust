@@ -33,10 +33,12 @@ cmd execute if entity @a[name=tester,advancements={abi_criteria:stat_threshold=t
 await Test passed
 cmd execute unless entity @a[name=tester2,advancements={abi_criteria:stat_threshold=true}]
 await Test passed
-botselect tester2
+botselect tester
 bot cmd abi_criteria_stat_isolate_check
 await abi criteria command 7 passed=true
+botselect tester2
 bot quit
+await 15 tester2 left the game
 botselect tester
 bot cmd abi_criteria_kill
 await abi criteria lethal passed=true
