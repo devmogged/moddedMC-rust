@@ -83,7 +83,10 @@ pub unsafe extern "C" fn drop_damage_loot(raw: EntityRef, table: Str, damage_typ
     ) else {
         return false;
     };
-    let Some((causing, direct)) = DAMAGE_SOURCE.get() else {
+    let Some(DamageSource {
+        causing, direct, ..
+    }) = DAMAGE_SOURCE.get()
+    else {
         return false;
     };
     let world = target.get_entity().world.load();
@@ -884,14 +887,30 @@ pub fn target_changed(
     }
 }
 
+#[derive(Clone, Copy)]
+struct DamageSource {
+    causing: i32,
+    direct: i32,
+    hit_region: i32,
+}
+
 thread_local! {
-    static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    static DAMAGE_SOURCE: Cell<Option<DamageSource>> = const { Cell::new(None) };
     static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+pub static DAMAGE_REGION: abi::MobDamageRegionV1 = abi::MobDamageRegionV1 {
+    size: std::mem::size_of::<abi::MobDamageRegionV1>(),
+    hit_region,
+};
+
+unsafe extern "C" fn hit_region() -> i32 {
+    DAMAGE_SOURCE.get().map_or(-1, |source| source.hit_region)
 }
 
 /// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
 pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
-    struct Restore(Option<(i32, i32)>, Option<f32>);
+    struct Restore(Option<DamageSource>, Option<f32>);
     impl Drop for Restore {
         fn drop(&mut self) {
             DAMAGE_SOURCE.set(self.0);
@@ -899,10 +918,14 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
         }
     }
     let _restore = Restore(
-        DAMAGE_SOURCE.replace(Some((
-            event.causing_entity_id.unwrap_or(-1),
-            event.direct_entity_id.unwrap_or(-1),
-        ))),
+        DAMAGE_SOURCE.replace(Some(DamageSource {
+            causing: event.causing_entity_id.unwrap_or(-1),
+            direct: event.direct_entity_id.unwrap_or(-1),
+            hit_region: event
+                .hit_region
+                .and_then(|region| i32::try_from(region).ok())
+                .unwrap_or(-1),
+        })),
         INCOMING_DAMAGE.replace(None),
     );
     callback()
@@ -918,14 +941,13 @@ pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
 
 unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool {
     let source = DAMAGE_SOURCE.get();
-    let (causing_id, direct_id) = source.unwrap_or((-1, -1));
     // SAFETY: non-null output pointers are writable for the call.
     if let Some(out) = unsafe { causing.as_mut() } {
-        *out = causing_id;
+        *out = source.map_or(-1, |source| source.causing);
     }
     // SAFETY: a non-null direct output pointer is writable for the call.
     if let Some(out) = unsafe { direct.as_mut() } {
-        *out = direct_id;
+        *out = source.map_or(-1, |source| source.direct);
     }
     source.is_some()
 }
@@ -934,27 +956,29 @@ unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool 
 mod damage_source_tests {
     use super::*;
 
-    fn read_source() -> (bool, i32, i32) {
+    fn read_source() -> (bool, i32, i32, i32) {
         let (mut causing, mut direct) = (0, 0);
         // SAFETY: both output pointers are live.
         let active = unsafe { damage_source(&raw mut causing, &raw mut direct) };
-        (active, causing, direct)
+        // SAFETY: the query only reads thread-local state.
+        (active, causing, direct, unsafe { hit_region() })
     }
 
     #[test]
     fn nested_hurt_callbacks_restore_outer_source() {
-        let projectile =
-            EntityDamageEvent::new(1, DamageType::ARROW, 2.0).with_source(Some(3), Some(4));
+        let projectile = EntityDamageEvent::new(1, DamageType::ARROW, 2.0)
+            .with_source(Some(3), Some(4))
+            .with_hit_region(Some(1));
         let fall = EntityDamageEvent::new(1, DamageType::FALL, 1.0);
-        assert_eq!(read_source(), (false, -1, -1));
+        assert_eq!(read_source(), (false, -1, -1, -1));
         with_damage_source(&projectile, || {
-            assert_eq!(read_source(), (true, 3, 4));
+            assert_eq!(read_source(), (true, 3, 4, 1));
             with_damage_source(&fall, || {
-                assert_eq!(read_source(), (true, -1, -1));
+                assert_eq!(read_source(), (true, -1, -1, -1));
             });
-            assert_eq!(read_source(), (true, 3, 4));
+            assert_eq!(read_source(), (true, 3, 4, 1));
         });
-        assert_eq!(read_source(), (false, -1, -1));
+        assert_eq!(read_source(), (false, -1, -1, -1));
     }
 
     #[test]

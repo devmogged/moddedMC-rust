@@ -9522,6 +9522,23 @@ pub struct PlayerDeathV1Context {
     pub on_drops_with_context: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
 }
 
+pub const MOB_DAMAGE_REGION: &str = "moddedmc:mob_damage_region";
+
+#[repr(C)]
+pub struct MobDamageRegionV1 {
+    pub size: usize,
+    /// Current zero-based multipart hit region, or -1 without a selected region.
+    pub hit_region: unsafe extern "C" fn() -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn mob_damage_region_v1_layout() {
+    assert_eq!(std::mem::offset_of!(MobDamageRegionV1, size), 0);
+    assert_eq!(std::mem::offset_of!(MobDamageRegionV1, hit_region), 8);
+    assert_eq!(std::mem::size_of::<MobDamageRegionV1>(), 16);
+}
+
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.

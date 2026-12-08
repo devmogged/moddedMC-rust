@@ -13,3 +13,8 @@ moddedmc-api = { path = "../../../api" }
 serde = { version = "1", features = ["derive"] }
 
 [workspace]
+
+[profile.pack]
+inherits = "release"
+lto = false
+incremental = true

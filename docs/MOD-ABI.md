@@ -210,6 +210,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3 | `compare_player` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
+| [moddedmc:mob_damage_region](#selected-mob-damage-region-moddedmcmob_damage_region-v1) | v1 | `hit_region` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1240,6 +1241,16 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Selected mob damage region (`moddedmc:mob_damage_region` v1)
+
+Require `mob_ai::require_damage_region()` at startup. Call `hit_region()` inside an
+incoming, final, observed, accepted or rejected damage callback to read the
+engine-selected zero-based index in the mob's published multipart regions.
+The v1 table has one function at byte 8. It returns -1 (SDK `None`) for a hit
+without a selected region or outside a damage callback. A nested callback sees its
+own hit and the enclosing region is restored when it returns. Damage attribution,
+amount and cancellation use the existing interfaces.
 
 ### Global mob target veto
 

@@ -363,6 +363,32 @@ pub fn require() -> Result<MobAi, InterfaceUnavailable> {
     unsafe { InterfacePrefix::require(abi::MOB_AI, 1, abi::MOB_AI_V1_BASE_SIZE) }.map(MobAi)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobDamageRegion(InterfacePrefix<abi::MobDamageRegionV1>);
+
+pub fn require_damage_region() -> Result<MobDamageRegion, InterfaceUnavailable> {
+    // SAFETY: this is the published named v1 ABI table.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_DAMAGE_REGION,
+            1,
+            std::mem::offset_of!(abi::MobDamageRegionV1, hit_region),
+        )
+    }
+    .map(MobDamageRegion)
+}
+
+impl MobDamageRegion {
+    /// The selected multipart region of the current damage callback, if any.
+    pub fn hit_region(self) -> Option<u32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobDamageRegionV1, hit_region))?;
+        // SAFETY: the function field is covered by the checked table prefix.
+        u32::try_from(unsafe { ((&raw const (*api).hit_region).read())() }).ok()
+    }
+}
+
 unsafe extern "C" fn hurt(
     world: abi::WorldRef,
     mob: abi::EntityRef,

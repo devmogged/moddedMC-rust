@@ -17,6 +17,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 mod actor_prediction;
 mod item_interpolation;
+mod mob_damage_region;
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static MODIFIERS: OnceLock<AttributeModifiers> = OnceLock::new();
@@ -377,11 +378,15 @@ impl Mod for Fixture {
             "Spawn prediction controls",
             11,
         )?;
+        mob_damage_region::register(registry)?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 12 {
+            return i32::from(mob_damage_region::spawn(command));
+        }
         if tag == 11 {
             return i32::from(actor_prediction::spawn(
                 command,
