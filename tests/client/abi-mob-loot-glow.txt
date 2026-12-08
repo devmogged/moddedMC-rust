@@ -26,8 +26,8 @@ tick 20
 cmd execute if entity @e[type=minecraft:item,x=3050,y=64,z=3050,distance=..4,nbt={Item:{id:"minecraft:diamond"},Glowing:1b}]
 expect Test passed
 cmd gamemode spectator TestClient
-cmd tp TestClient 3050.5 64.5 3047 0 30
-client-step 20 wait_position {"pos":[3050.5,64.5,3047]}
+cmd tp TestClient 3050.5 64.5 3047.5 0 30
+client-step 20 wait_position {"pos":[3050.5,64.5,3047.5]}
 client wait_chunks
 client screenshot {"name":"glowing-native-mob-loot","hide_hud":true}
 client assert_no_render_errors
