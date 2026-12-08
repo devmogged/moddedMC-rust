@@ -184,6 +184,16 @@ pub(super) fn placement(
     } else {
         TARGET_PLACEMENT_RANGE
     };
+    placement_with_range(context, content, selection, clicked, range)
+}
+
+pub(super) fn placement_with_range(
+    context: &UseOnBlock<'_>,
+    content: Content,
+    selection: &Selection,
+    clicked: u32,
+    range: i64,
+) -> Option<(Pos, u32, [i32; 3])> {
     let world = context.world;
     let states = crate::states()?;
     let position = if states.replaceable.contains(&clicked) {

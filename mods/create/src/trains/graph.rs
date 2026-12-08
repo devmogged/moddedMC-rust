@@ -145,6 +145,7 @@ pub(super) struct TrackEdge {
     pub to: TrackNodeLocation,
     pub material: String,
     pub turn: Option<TrackTurn>,
+    pub switch_disabled: bool,
 }
 
 // Pending: M3 graph traversal consumes directed travel predicates
@@ -202,6 +203,18 @@ impl TrackGraph {
         self.connections.get(from)?.get(to)
     }
 
+    pub(super) fn disable_switch_leg(&mut self, from: &TrackNodeLocation, to: &TrackNodeLocation) {
+        for (from, to) in [(from, to), (to, from)] {
+            if let Some(edge) = self
+                .connections
+                .get_mut(from)
+                .and_then(|edges| edges.get_mut(to))
+            {
+                edge.switch_disabled = true;
+            }
+        }
+    }
+
     pub fn create_node_if_absent(&mut self, location: TrackNodeLocation, normal: Vec3) -> bool {
         if self.nodes.contains_key(&location) {
             return false;
@@ -257,12 +270,14 @@ impl TrackGraph {
             to: b.clone(),
             material: material.to_owned(),
             turn: forward_turn,
+            switch_disabled: false,
         };
         let reverse = TrackEdge {
             from: b.clone(),
             to: a.clone(),
             material: material.to_owned(),
             turn: reverse_turn,
+            switch_disabled: false,
         };
         self.connections
             .entry(a.clone())
@@ -505,18 +520,21 @@ mod tests {
             to: b.clone(),
             material: "create:andesite".into(),
             turn: None,
+            switch_disabled: false,
         };
         let forward = TrackEdge {
             from: b.clone(),
             to: c,
             material: edge.material.clone(),
             turn: None,
+            switch_disabled: false,
         };
         let turning = TrackEdge {
             from: b.clone(),
             to: side,
             material: edge.material.clone(),
             turn: None,
+            switch_disabled: false,
         };
         assert_eq!(edge.length(), 4.0);
         assert!(edge.can_travel_to(&forward));
@@ -534,6 +552,7 @@ mod tests {
             ),
             material: "create:andesite".into(),
             turn: None,
+            switch_disabled: false,
         };
         assert_eq!(portal.length(), 0.0);
         assert!(edge.can_travel_to(&portal));

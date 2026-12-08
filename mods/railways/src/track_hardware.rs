@@ -3,6 +3,7 @@ use moddedmc_api::{
     block_physics::BlockPhysics,
     content::{self, Block, BlockMaterial, CollisionBox, Content, Placement, State},
     interaction::{BlockUseResult, UseBlock},
+    services::create_tracks::{SwitchAction, Tracks},
 };
 use serde::Deserialize;
 
@@ -17,6 +18,7 @@ pub(super) fn register(
     registry: &mut Registry<'_>,
     content: Content,
     physics: BlockPhysics,
+    tracks: Tracks,
 ) -> Result<(), RegistrationError> {
     for (id, label, palette) in [
         (COUPLER, "Train Coupler", "podzol"),
@@ -96,7 +98,20 @@ pub(super) fn register(
         )?;
         physics.set(registry, id, 3.0, 6.0, true, NETHERITE)?;
     }
-    Ok(())
+    let range = super::server_config::CONFIG
+        .switch_placement_range
+        .clamp(16, 128);
+    let switches = [ANDESITE_SWITCH, BRASS_SWITCH];
+    for id in switches {
+        if tracks.declare_switch(id, range) != Some(true) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
+    content.on_comparator_output(registry, &switches, |world, position, _| {
+        super::TRACKS
+            .get()
+            .map_or(0, |tracks| tracks.switch_output(world, position))
+    })
 }
 
 fn switch_shape(manual: bool, turns: usize) -> Vec<CollisionBox> {
@@ -131,15 +146,40 @@ pub(super) fn placed(args: Placement<'_>, content: Content, id: &str) -> Option<
     }
     let direction = ((args.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
     let (facing, _) = FACINGS[direction];
-    let mut above = args.position;
-    above.y += 1;
-    let locked = args.world.signal(above, 0) != 0;
+    let mut below = args.position;
+    below.y -= 1;
+    let locked = args.world.signal(below, 0) != 0;
     content.state(&format!("{id}[facing={facing},locked={locked}]"))
 }
 
 #[derive(Deserialize)]
 struct ItemId {
     id: String,
+}
+
+pub(super) fn use_switch(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let selector = content::require().ok()?.describe_state(context.state)?;
+    if !matches!(selector.split('[').next()?, ANDESITE_SWITCH | BRASS_SWITCH) {
+        return None;
+    }
+    if context.with_item
+        && context
+            .stack
+            .read()
+            .and_then(|stack| fastnbt::from_bytes::<ItemId>(&stack).ok())
+            .is_some_and(|stack| stack.id == "create:wrench")
+    {
+        return None;
+    }
+    let action = if context.sneaking {
+        SwitchAction::Left
+    } else {
+        SwitchAction::Right
+    };
+    super::TRACKS
+        .get()?
+        .cycle_switch(context.world, context.position, action);
+    Some(BlockUseResult::Success)
 }
 
 pub(super) fn wrench(context: &UseBlock<'_>) -> BlockUseResult {
