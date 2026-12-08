@@ -764,7 +764,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
                 return false;
             };
             let reversed = be.get_speed() < 0.;
-            riding::embark(kinetics, player.id(), ctx.position, None, angle, reversed);
+            riding::embark(kinetics, player, ctx.position, None, angle, reversed);
             true
         });
         if mounted {
