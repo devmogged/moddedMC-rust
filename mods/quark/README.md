@@ -1180,6 +1180,13 @@ chance is 20 percent, and the original models come from the local Quark jar.
 The six carpets made from Quark's own foliage depend on the ancient and
 blossom tree ports. Each vanilla-leaf carpet adds one native block state.
 
+## Chorus Vegetation
+
+Set `radius` in `config/quark/chorus-vegetation.json` to change how far the
+generator checks for End Highlands sources. The release default is seven
+blocks, rounded up to one chunk. Zero disables generation. The host supports
+radii up to 128 blocks.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

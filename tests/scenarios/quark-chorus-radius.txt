@@ -1,0 +1,20 @@
+# Use seed 42. The source at 1696 1216 is three chunks away from the target.
+# No source within two chunks of 1744 1216 rolls successfully at the default rarity.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/chorus-radius.json quark/chorus-vegetation.json
+start
+expect moddedmc: loaded quark
+cmd execute in minecraft:the_end run forceload add 1744 1216 1775 1231
+await-cmd 45 ^Test passed$ && execute in minecraft:the_end if loaded 1744 70 1216 if loaded 1760 130 1216
+cmd execute in minecraft:the_end run clone 1744 40 1216 1759 101 1231 1760 130 1216 filtered quark:chorus_weeds
+await 5 Successfully cloned [1-9][0-9]* block\(s\)
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+expect moddedmc: loaded quark
+cmd execute in minecraft:the_end run forceload add 1744 1216 1775 1231
+await-cmd 45 ^Test passed$ && execute in minecraft:the_end if loaded 1744 70 1216 if loaded 1760 130 1216
+cmd execute in minecraft:the_end run clone 1744 40 1216 1759 101 1231 1760 130 1216 filtered quark:chorus_weeds
+await 5 Successfully cloned [1-9][0-9]* block\(s\)
+stop
