@@ -1,0 +1,42 @@
+# A knife adds raw or smoked ham to Hoglin loot and leaves ordinary pork drops intact.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 110 1031 minecraft:air
+cmd fill 1020 104 1020 1030 104 1031 minecraft:stone
+cmd item replace entity tester hotbar.0 with farmersdelight:netherite_knife
+cmd item replace entity tester hotbar.1 with minecraft:netherite_sword
+cmd summon minecraft:hoglin 1025.5 105 1027.5 {NoAI:1b,IsImmuneToZombification:1b,Health:4f}
+wait 1.5
+bot attack minecraft:hoglin 1025.5 105 1027.5
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"farmersdelight:ham",count:1}}] if entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"minecraft:porkchop"}}]
+cmd execute as @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5] run tp @s tester
+await-cmd 10 Found 1 matching item && clear tester farmersdelight:ham 0
+cmd summon minecraft:hoglin 1025.5 105 1027.5 {NoAI:1b,IsImmuneToZombification:1b,Fire:240s,Health:4f}
+wait 1.5
+bot attack minecraft:hoglin 1025.5 105 1027.5
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"farmersdelight:smoked_ham",count:1}}] if entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"minecraft:cooked_porkchop"}}]
+cmd execute as @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5] run tp @s tester
+await-cmd 10 Found 1 matching item && clear tester farmersdelight:smoked_ham 0
+cmd summon minecraft:hoglin 1025.5 105 1027.5 {NoAI:1b,IsImmuneToZombification:1b,Health:4f}
+bot hotbar 1
+wait 1.5
+bot attack minecraft:hoglin 1025.5 105 1027.5
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"minecraft:porkchop"}}] unless entity @e[type=minecraft:item,distance=..4,x=1025.5,y=105,z=1027.5,nbt={Item:{id:"farmersdelight:ham"}}]
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:ham 0
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:smoked_ham 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
