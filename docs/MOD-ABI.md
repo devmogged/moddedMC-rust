@@ -2169,6 +2169,17 @@ the base is positive. Guaranteed drops are excluded. Both XP setters share the
 same registration slot, so using both for one kind returns a duplicate error.
 The extended v1 table is 144 bytes on 64-bit hosts.
 
+`mobs::require_environment()` appends three per-kind policies. `add_standing_fluid(reg,
+kind, fluid)` at byte 144 lets a logical species stand on the source surface of
+a fluid family, vanilla or native, as `Mob.canStandOnFluid` and
+`LiquidBlock.STABLE_SHAPE` do for striders: the mob collides with the upper
+half of a source block that has no matching fluid above it, and travels on land
+rules while standing in that fluid. Flowing blocks and submersion are
+unchanged. Call it once per fluid family. `set_pushed_by_fluids(reg, kind,
+pushed)` at byte 152 sets `Entity.isPushedByFluid`; with `false`, currents no
+longer move the mob, while fluid contact, swimming and drowning still apply.
+`set_fire_immune(reg, kind)` at byte 160 makes the species fire immune like an `Entity.fireImmune` override returning true: it never burns and takes no fire or lava damage. It can only add immunity; a carrier type that is already immune stays immune. All three are restored when a saved mob loads. The table is 168 bytes.
+
 Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
