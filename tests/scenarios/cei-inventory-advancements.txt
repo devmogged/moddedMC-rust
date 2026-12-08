@@ -1,0 +1,23 @@
+# Fabric CEI acquisition advancements use the actual inventory change criterion.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+config-file ../fixtures/cei-classic-enchanter/classic.json create-enchantment-industry/classic.json
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blaze_enchantery=false,create_enchantment_industry:legacy_ignition=false,create_enchantment_industry:born_talent_of_fire=false,create_enchantment_industry:lightning_catalysis=false,create_enchantment_industry:lumen_nexus=false}]
+cmd give tester create_enchantment_industry:blaze_enchanter
+cmd give tester create_enchantment_industry:classic_blaze_enchanter
+cmd give tester create_enchantment_industry:blaze_forger
+cmd give tester create_enchantment_industry:super_experience_block
+cmd give tester create_enchantment_industry:experience_lantern
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blaze_enchantery=true,create_enchantment_industry:legacy_ignition=true,create_enchantment_industry:born_talent_of_fire=true,create_enchantment_industry:lightning_catalysis=true,create_enchantment_industry:lumen_nexus=true}]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blaze_enchantery=true,create_enchantment_industry:legacy_ignition=true,create_enchantment_industry:born_talent_of_fire=true,create_enchantment_industry:lightning_catalysis=true,create_enchantment_industry:lumen_nexus=true}]
+reject (?i)panicked|trapped|failed to register|invalid advancement|\[bot\] error
+bot quit
+stop
