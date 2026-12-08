@@ -1,5 +1,5 @@
-# Seed -Seed 12345. With the staged BUJA pack, harvest a naturally generated
-# oak and craft a wooden pickaxe. No supplied tools or position teleports.
+# Seed -Seed 12345. Harvest generated oak and stone to craft a stone pickaxe.
+# The same player retains harvested materials and crafted tools across restarts.
 start
 cmd gamerule minecraft:respawn_radius 0
 botstart survivor
@@ -128,6 +128,21 @@ bot input none
 bot physics-tick 13
 await 15 \[bot\] did: physics-tick 13
 bot expect pos 98.3 135 -24.15 within 0.5
+# Wait for the server to receive the approach, then walk across the scattered logs.
+await-cmd 30 ^Test passed && execute positioned 98.3 135 -24.15 if entity @a[name=survivor,distance=..0.75]
+bot look 45 0
+bot input forward
+bot physics-tick 5
+bot input none
+bot physics-tick 12
+await 15 \[bot\] did: physics-tick 12
+bot look -90 0
+bot input forward
+bot physics-tick 7
+bot input none
+bot physics-tick 12
+await 15 \[bot\] did: physics-tick 12
+await-cmd 30 ^Test passed && execute positioned 98.5 134 -23.5 if entity @a[name=survivor,distance=..1.25]
 await-cmd 60 Found [3-6] matching item && clear survivor minecraft:oak_log 0
 
 # Make planks, a crafting table, and sticks in the player inventory.
@@ -220,5 +235,177 @@ await 90 \[bot\] did: expect inventory-within 60 slot 44 minecraft:wooden_pickax
 await-cmd 30 ^Test passed$ && execute if block 99 135 -24 minecraft:crafting_table
 await-cmd 60 Found 2 matching item && clear survivor minecraft:stick 0
 await-cmd 60 Found (?:3|7|11|15) matching item && clear survivor minecraft:oak_planks 0
+bot physics manual
+bot expect inventory-within 30 slot 44 minecraft:wooden_pickaxe 1
+bot hotbar 8
+bot look 135 0
+bot input forward sneak
+bot physics-tick 6
+bot input none
+bot physics-tick 10
+await 15 \[bot\] did: physics-tick 10
+await-cmd 30 ^Test passed && execute positioned 98.5 133.9 -23.5 if entity @a[name=survivor,distance=..0.25]
+bot look 0 90
+bot dig start 98 133 -24 up
+await 20 \[bot\] did: dig start 98 133 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 133 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 133 -23.5 if entity @a[name=survivor,distance=..0.7]
+bot dig start 98 132 -24 up
+await 20 \[bot\] did: dig start 98 132 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 132 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 132 -23.5 if entity @a[name=survivor,distance=..0.7]
+bot dig start 98 131 -24 up
+await 20 \[bot\] did: dig start 98 131 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 131 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 131 -23.5 if entity @a[name=survivor,distance=..0.7]
+bot dig start 98 130 -24 up
+await 20 \[bot\] did: dig start 98 130 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 130 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 130 -23.5 if entity @a[name=survivor,distance=..0.7]
+bot dig start 98 129 -24 up
+await 20 \[bot\] did: dig start 98 129 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 129 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 129 -23.5 if entity @a[name=survivor,distance=..0.7]
+bot dig start 98 128 -24 up
+await 20 \[bot\] did: dig start 98 128 -24 up
+wait 2.5
+bot dig finish
+await-cmd 20 ^Test passed && execute if block 98 128 -24 minecraft:air
+bot physics-tick 14
+await 15 \[bot\] did: physics-tick 14
+await-cmd 30 ^Test passed && execute positioned 98.5 128 -23.5 if entity @a[name=survivor,distance=..0.7]
+await-cmd 40 Found 3 matching item && clear survivor minecraft:cobblestone 0
+bot expect inventory-within 30 item minecraft:cobblestone
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 60 \[bot\] joined as survivor
+await-cmd 30 Found 3 matching item && clear survivor minecraft:cobblestone 0
+
+# Use the mined dirt and spare planks to climb back up to the crafting table.
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned 98.5 128 -23.5 if entity @a[name=survivor,distance=..0.7]
+await-cmd 30 Found 3 matching item && clear survivor minecraft:dirt 0
+bot inventory-click minecraft:dirt swap-4
+bot expect inventory-within 30 slot 40 minecraft:dirt 3
+bot hotbar 4
+bot look 0 90
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 129.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 127 -24 up
+await-cmd 30 ^Test passed && execute if block 98 128 -24 minecraft:dirt
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 129 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 130.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 128 -24 up
+await-cmd 30 ^Test passed && execute if block 98 129 -24 minecraft:dirt
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 130 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 131.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 129 -24 up
+await-cmd 30 ^Test passed && execute if block 98 130 -24 minecraft:dirt
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 131 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot inventory-click minecraft:oak_planks swap-4
+bot expect inventory-within 30 item minecraft:oak_planks
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 132.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 130 -24 up
+await-cmd 30 ^Test passed && execute if block 98 131 -24 minecraft:oak_planks
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 132 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 133.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 131 -24 up
+await-cmd 30 ^Test passed && execute if block 98 132 -24 minecraft:oak_planks
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 133 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot input jump
+bot physics-tick 6
+bot input none
+await 15 \[bot\] did: physics-tick 6
+await-cmd 30 ^Test passed && execute positioned 98.5 134.2 -23.5 if entity @a[name=survivor,distance=..0.5]
+bot place 98 132 -24 up
+await-cmd 30 ^Test passed && execute if block 98 133 -24 minecraft:oak_planks
+bot physics-tick 15
+await 15 \[bot\] did: physics-tick 15
+await-cmd 30 ^Test passed && execute positioned 98.5 134 -23.5 if entity @a[name=survivor,distance=..0.5]
+
+# Craft a stone pickaxe at the original table and reconnect with it.
+bot look -90 10
+await-cmd 30 Found 3 matching item && clear survivor minecraft:cobblestone 0
+bot use 99 135 -24 west
+bot expect inventory-within 30 slot 45 minecraft:wooden_pickaxe 1
+await 40 \[bot\] did: expect inventory-within 30 slot 45 minecraft:wooden_pickaxe 1
+bot inventory-click minecraft:cobblestone left
+bot inventory-click 1 right
+bot expect inventory-within 30 slot 1 minecraft:cobblestone 1
+bot inventory-click 2 right
+bot expect inventory-within 30 slot 2 minecraft:cobblestone 1
+bot inventory-click 3 right
+bot expect inventory-within 30 slot 3 minecraft:cobblestone 1
+bot inventory-click minecraft:stick left
+bot inventory-click 5 right
+bot expect inventory-within 30 slot 5 minecraft:stick 1
+bot inventory-click 8 right
+bot expect inventory-within 30 slot 8 minecraft:stick 1
+bot expect inventory-within 30 slot 0 minecraft:stone_pickaxe 1
+bot inventory-click 0 shift-left
+bot inventory-close
+await 30 \[bot\] did: inventory-close
+await-cmd 30 Found 1 matching item && clear survivor minecraft:stone_pickaxe 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 60 \[bot\] joined as survivor
+await-cmd 30 Found 1 matching item && clear survivor minecraft:stone_pickaxe 0
 bot quit
 stop
