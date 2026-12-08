@@ -1,5 +1,7 @@
 //! Native cave biome selection and surface rules from the 2.0.2 defaults.
 
+pub(crate) mod caves;
+mod dino_bowl;
 pub(crate) mod ferrocave;
 mod layout;
 mod noise;
@@ -15,11 +17,12 @@ use moddedmc_api::{
 };
 
 const MAGNETIC_CAVES: &str = "alexscaves:magnetic_caves";
+const PRIMORDIAL_CAVES: &str = "alexscaves:primordial_caves";
 const TOXIC_CAVES: &str = "alexscaves:toxic_caves";
 const FORLORN_HOLLOWS: &str = "alexscaves:forlorn_hollows";
 const CAVE_BIOMES: [&str; 6] = [
     MAGNETIC_CAVES,
-    "alexscaves:primordial_caves",
+    PRIMORDIAL_CAVES,
     TOXIC_CAVES,
     "alexscaves:abyssal_chasm",
     FORLORN_HOLLOWS,

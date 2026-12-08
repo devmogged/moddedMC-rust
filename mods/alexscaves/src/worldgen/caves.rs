@@ -1,0 +1,151 @@
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    abi::ProceduralStructureStart,
+    worldgen_procedural_structures::{Piece, PieceContext, Start, Structures},
+};
+
+use super::{dino_bowl, ferrocave};
+
+const DINO_BOWL_TAG: u64 = 1;
+pub(super) const CHUNK_SIZE: i32 = 16;
+const CEILING: i32 = 320;
+pub(super) const DIRECTIONS: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+pub(super) const CAVE_PAYLOAD_SIZE: usize = 25;
+
+pub(crate) fn register(
+    structures: Structures,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    structures.register(registry, ferrocave::ID, 0, start, carve)?;
+    structures.register(registry, dino_bowl::ID, DINO_BOWL_TAG, start, carve)
+}
+
+fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
+    if context.tag == DINO_BOWL_TAG {
+        dino_bowl::start(region, context)
+    } else {
+        ferrocave::start(region, context)
+    }
+}
+
+fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
+    if context.tag == DINO_BOWL_TAG {
+        dino_bowl::carve(region, context);
+    } else {
+        ferrocave::carve(region, context);
+    }
+}
+
+pub(super) fn add_pieces(
+    region: &mut Start<'_>,
+    context: ProceduralStructureStart,
+    center: Pos,
+    [max_height, max_width]: [i32; 2],
+    biome: &str,
+    biome_top: Option<i32>,
+) -> bool {
+    let above = biome_distance(region, center, DIRECTIONS[1], max_height, biome) - 5;
+    let below = biome_distance(region, center, DIRECTIONS[0], max_height, biome) - 5;
+    let ground = Pos {
+        y: center.y - below + 2,
+        ..center
+    };
+    let width = DIRECTIONS[2..]
+        .iter()
+        .map(|&direction| biome_distance(region, ground, direction, max_width, biome))
+        .sum::<i32>()
+        / 4;
+    let height = (above + below) / 2;
+    let width_chunks = div_ceil(width + CHUNK_SIZE, CHUNK_SIZE * 2) + 2;
+    let height_chunks = div_ceil(height + CHUNK_SIZE, CHUNK_SIZE * 2);
+    let bottom_chunk = div_ceil(context.bottom_y, CHUNK_SIZE);
+    let top_chunk = CEILING / CHUNK_SIZE;
+    for chunk_x in -width_chunks..=width_chunks {
+        for chunk_z in -width_chunks..=width_chunks {
+            for chunk_y in (-height_chunks).max(bottom_chunk)..=height_chunks.min(top_chunk) {
+                let corner_x = center.x + chunk_x * CHUNK_SIZE;
+                let corner_y = center.y + chunk_y * CHUNK_SIZE;
+                let corner_z = center.z + chunk_z * CHUNK_SIZE;
+                let min = Pos {
+                    x: corner_x,
+                    y: (corner_y - 2).max(context.bottom_y),
+                    z: corner_z,
+                };
+                let max = Pos {
+                    x: corner_x + CHUNK_SIZE - 1,
+                    y: (corner_y + CHUNK_SIZE).min(context.top_y - 1),
+                    z: corner_z + CHUNK_SIZE - 1,
+                };
+                let mut payload = [0; CAVE_PAYLOAD_SIZE + 4];
+                payload[0] = 1;
+                let (words, _) = payload[1..CAVE_PAYLOAD_SIZE].as_chunks_mut::<4>();
+                for (word, value) in words
+                    .iter_mut()
+                    .zip([corner_y, center.x, center.y, center.z, height, width])
+                {
+                    *word = value.to_le_bytes();
+                }
+                let len = if let Some(top) = biome_top {
+                    payload[CAVE_PAYLOAD_SIZE..].copy_from_slice(&top.to_le_bytes());
+                    payload.len()
+                } else {
+                    CAVE_PAYLOAD_SIZE
+                };
+                if min.y <= max.y && !region.add_piece(min, max, &payload[..len]) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn div_ceil(value: i32, divisor: i32) -> i32 {
+    -(-value).div_euclid(divisor)
+}
+
+fn biome_distance(
+    region: &mut Start<'_>,
+    center: Pos,
+    [dx, dy, dz]: [i32; 3],
+    max: i32,
+    biome: &str,
+) -> i32 {
+    let mut distance = 0;
+    while distance < max
+        && region.biome(Pos {
+            x: (center.x + distance * dx) >> 2,
+            y: (center.y + distance * dy) >> 2,
+            z: (center.z + distance * dz) >> 2,
+        }) == Some(biome)
+    {
+        distance += CHUNK_SIZE;
+    }
+    distance.min(max)
+}
+
+pub(super) fn decode(payload: &[u8]) -> Option<[i32; 6]> {
+    let [1, bytes @ ..] = payload else {
+        return None;
+    };
+    let (words, []) = bytes.as_chunks::<4>() else {
+        return None;
+    };
+    Some(
+        <[[u8; 4]; 6]>::try_from(words)
+            .ok()?
+            .map(i32::from_le_bytes),
+    )
+}
+
+pub(super) fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
+    let h = (k - (a - b).abs()).max(0.0) / k;
+    a.min(b) - h * h * k * 0.25
+}
