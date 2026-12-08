@@ -498,6 +498,7 @@ pub enum EntitiesExtension {
     CombatRandom,
     DominantArm,
     MobCollisionControl,
+    PlayerFloatingTicks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1219,6 +1220,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, set_mob_collision_disabled),
                 "moddedmc:entities.set_mob_collision_disabled",
             ),
+            EntitiesExtension::PlayerFloatingTicks => (
+                std::mem::offset_of!(abi::EntitiesV1, reset_player_floating_ticks),
+                "moddedmc:entities.reset_player_floating_ticks",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1875,6 +1880,19 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).reset_fall_distance).read())(self.raw) }
+    }
+
+    /// Reset the connection's floating counters for validated server-controlled movement.
+    /// Does not grant flight. False for nonplayers or hosts without the extension.
+    pub fn reset_player_floating_ticks(self) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            reset_player_floating_ticks
+        )) else {
+            return false;
+        };
+        // SAFETY: the entity is live for this callback and the appended slot is present.
+        unsafe { ((&raw const (*api).reset_player_floating_ticks).read())(self.raw) }
     }
 
     /// Vanilla `LivingEntity.addEffect`.
@@ -3231,6 +3249,39 @@ mod tests {
         assert_eq!(entity.world_random_int(18), Some(17));
         assert_eq!(entity.world_random_int(1), None);
         assert_eq!(entity.world_random_int(0), None);
+    }
+
+    #[test]
+    fn floating_ticks_extension_checks_prefix_and_forwards_result() {
+        unsafe extern "C" fn reset(raw: abi::EntityRef) -> bool {
+            !raw.is_null()
+        }
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        // SAFETY: the test initializes and reads only the appended function pointer.
+        unsafe { (&raw mut (*table.as_mut_ptr()).reset_player_floating_ticks).write(reset) };
+        let mut entity = Entity {
+            raw: std::ptr::null(),
+            api: InterfacePrefix {
+                ptr: table.as_ptr(),
+                size: std::mem::offset_of!(abi::EntitiesV1, reset_player_floating_ticks),
+            },
+            scope: PhantomData,
+        };
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::PlayerFloatingTicks)
+                .is_err()
+        );
+        assert!(!entity.reset_player_floating_ticks());
+        entity.api.size = std::mem::size_of::<abi::EntitiesV1>();
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::PlayerFloatingTicks)
+                .is_ok()
+        );
+        assert!(!entity.reset_player_floating_ticks());
+        entity.raw = std::ptr::dangling::<std::ffi::c_void>();
+        assert!(entity.reset_player_floating_ticks());
     }
 
     #[test]

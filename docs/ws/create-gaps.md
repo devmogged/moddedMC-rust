@@ -549,8 +549,22 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   exact package persistence, direct loop Frogport selection and delivery of
   eleven emeralds after restarting the motor, with target and delivery preserved
   after restart. The chain regression verifies strand removal, exact refund,
-  package drop, repeated removal, and reconnection. Real-client skyhook rendering,
-  third-party rideable-item dispatch and branch selection live checks remain
+  package drop, repeated removal, and reconnection. The rider slice at
+  `45b58cd70e852a28b4b6ed3c3002d6935074dc61` refreshes floating counters only for
+  validated riders, accepts rideable items in either hand, and plays the release
+  mount/dismount sound. The exact integrated archive SHA-256 is
+  `B8F4C2D1E618ED75667775E067DF985C33D257F6A3287328CD015496AF87188C`, server
+  `D3D172F07430FB1FE6808051390D6EABCD240F173B1EDD4C3735A97906440C0D`.
+  Actual-client riding passed 105/105, including a 100-tick stationary window,
+  forward/reverse travel, sneak and item-loss dismount, sounds and restart.
+  The third-party rideable fixture passed 95/95 with Refined Storage archive
+  `9DFB1F3DAB05B62B1B09240DEC108682AD9767A1A91928E3142E5F970110405F`:
+  offhand wrench dispatch, disconnect, exact refund and restart retention.
+  Four inspected captures show the chain, held tools, mount hint and disconnect
+  feedback. Reports: `cache/r70r/72cb0b5612572f7173c67de44a63845b/run-000001a2536ce48e-662f2317df394b6aa7b1c6b3ac84ac59/report.json`
+  and `cache/r70t/d35dfa2b76130b8710f7eb8c8db55195/run-000001a2536eab7c-100b50547742444994c46d3d47acde7f/report.json`.
+  The ordinary-player floating differential control reports no differences
+  against vanilla. Release skyhook pose/rendering and branch selection remain
   pending. Direct package removal now uses the clipped native use ray (#622)
   and exact player/block-entity transfers. Fresh/restart scenario
   `create-logistics-chain-pickup.txt` passed in `run/chain-pickup-70-v2`
