@@ -688,6 +688,22 @@ impl EventRwHandler<WorldSaveEvent> for SavedDataSaveHandler {
     }
 }
 
+/// Registry and world loading free a few hundred MB of temporary data before the first tick,
+/// and glibc keeps that memory mapped. Hand it back to the OS once, off the tick thread.
+fn release_startup_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> std::ffi::c_int;
+        }
+        ONCE.call_once(|| {
+            // SAFETY: malloc_trim only releases free heap pages and is thread safe.
+            std::thread::spawn(|| unsafe { malloc_trim(0) });
+        });
+    }
+}
+
 struct TickHandler;
 
 impl EventRwHandler<ServerTickStartEvent> for TickHandler {
@@ -700,6 +716,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if event.tick <= 1 {
                 register_legacy_mods(server);
                 interfaces::server_started();
+                release_startup_heap();
             }
             console::run_queued(server);
             mob_ai::journal_pending_deaths();

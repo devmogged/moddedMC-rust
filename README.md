@@ -11,6 +11,7 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 | Restart to ready | 8.22 s, vanilla with no mods | **1.5 s** with 32 mods<br>**95 ms** with none |
 | Memory while exploring, steady / peak | 1.69 / 1.70 GB, vanilla with no mods | **850 / 906 MB** with 32 mods |
 | Memory at idle | 732 MB, vanilla with no mods | **446 MB** with 32 mods |
+| Memory at idle on a Raspberry Pi 5 | 576 to 629 MB, moddedMC before the startup heap trim | **362 to 366 MB** with 31 mods |
 | Item-flood lag machine (10k items, 1k XP) | 1.93 TPS (301.7 ms mean), vanilla | **20.00 TPS** (15.4 ms mean, 23.7 ms p99) with no mods |
 | Redstone-clock lag machine | 1x limit (2x p99 64.7 ms), vanilla | **100x at 20.01 TPS** (32.2 ms mean, 49.7 ms p99) with no mods |
 | Piston / flying-machine lag machine | 5x limit (10x p99 55.1 ms), vanilla | **50x at 20.00 TPS** (36.8 ms p99), **100x at 19.99 TPS** with no mods |
