@@ -556,12 +556,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cover four yaws and three pitches; the transport fixture follow-up
   `39bfab328a` also asserts extracted bounds for head, tongue, package and
   rigging, and captures low-angle package views during deposit and catch.
-  `cargo fmt -p create -- --check` and `git diff --check` pass. Exact-commit
-  crate tests have not passed yet: the first gated attempt found two test-helper
-  typing errors, now fixed; the next attempt was refused because all three
-  machine-wide build slots were occupied. No fresh package, scenario or client
-  visual result is claimed for these commits; the prior 131/131 result above
-  remains evidence for the earlier archive only.
+  `cargo fmt -p create -- --check` and `git diff --check` pass. After fixing two
+  test-helper typing errors from the first gated attempt, the exact current-main
+  root workspace library test run passed (gate exit 0, `cargo test --locked
+  --profile pack --lib`, including Create). Its Create test binary is
+  `N:\mmc-target\sol-landing\pack\build\create\a94a6a66204b79f4\out\create-a94a6a66204b79f4.exe`
+  (SHA-256 `68A67D1CB6211EB7D0A97BD82E68DC02F15B33C874019794A9305E1A5D914470`).
+  Strict Clippy, packaging, headless scenarios and the real-client visual rerun
+  remain pending; no fresh visual acceptance is claimed for these commits. The
+  prior 131/131 result above remains evidence for the earlier archive only.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
