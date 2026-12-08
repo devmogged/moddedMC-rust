@@ -2988,12 +2988,14 @@ mod tests {
         let living = pig.get_living_entity().ok_or("Expected a living pig")?;
         assert!(world.spawn_entity(pig.clone()));
         let before = living.health.load();
+        let initial_velocity = pig.get_entity().velocity.load();
         let center = Vector3::new(8.5, 64.5, 8.5);
         assert!(!explode_keep(&world, center, f32::NAN));
         assert!(!explode_keep(&world, Vector3::new(160.5, 64.5, 8.5), 3.0));
         assert_eq!(living.health.load(), before);
         assert!(explode_keep(&world, center, 3.0));
         assert!(living.health.load() < before);
+        assert!(pig.get_entity().velocity.load().x > initial_velocity.x);
         assert_eq!(world.get_block_state(&BlockPos::new(6, 64, 8)).id, glass);
         server.shutdown().await;
         std::fs::remove_dir_all(root)?;

@@ -4284,6 +4284,7 @@ pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
 
+/// Native explosions centered in a world with no source entity.
 #[repr(C)]
 pub struct WorldExplosionV1 {
     pub size: usize,

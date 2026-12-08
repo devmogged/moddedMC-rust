@@ -316,6 +316,7 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
     .map(Effects)
 }
 
+/// Native explosions that damage and push entities while preserving blocks.
 #[derive(Clone, Copy)]
 pub struct WorldExplosion(InterfacePrefix<abi::WorldExplosionV1>);
 
