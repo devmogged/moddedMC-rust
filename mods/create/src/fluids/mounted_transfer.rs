@@ -36,7 +36,7 @@ pub(super) struct DockedFluids<'a> {
 impl<'a> DockedFluids<'a> {
     pub(super) fn collect(
         world: World<'_>,
-        blocks: &'a mut HashMap<Pos, Be>,
+        blocks: &'a mut rustc_hash::FxHashMap<Pos, Be>,
         trains: &'a mut TrainRuntime,
     ) -> Self {
         let Some(now) = world.game_time() else {
