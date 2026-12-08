@@ -1,0 +1,1 @@
+{"criteria":{"experience":{"trigger":"abi_criteria:stat","conditions":{"type":"minecraft:custom","value":"abi_criteria:experience","bounds":{"min":1000000}}}}}

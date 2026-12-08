@@ -1,0 +1,59 @@
+# Registered custom statistics are visible with their saved values after restart.
+seed 2033
+area -4 145 -4 4 156 4
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/host-criterion-triggers/datapack/pack.mcmeta datapacks/criterion-fixture/pack.mcmeta
+world-file ../fixtures/host-criterion-triggers/datapack/data/abi_criteria/advancement/stat_threshold.json datapacks/criterion-fixture/data/abi_criteria/advancement/stat_threshold.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+cmd fill -4 150 -4 4 155 4 minecraft:air
+client join
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+cmd op TestClient
+cmd tp TestClient 0.5 150 0.5
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":25}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_criteria_stat_seed"}
+client-step 20 screen_key {"key":"enter"}
+expect abi criteria command 3 passed=true
+cmd execute unless entity @a[name=TestClient,advancements={abi_criteria:stat_threshold=true}]
+expect Test passed
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_criteria_stat_cross"}
+client-step 20 screen_key {"key":"enter"}
+expect abi criteria command 4 passed=true
+cmd execute if entity @a[name=TestClient,advancements={abi_criteria:stat_threshold=true}]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_criteria_stat_persist"}
+client-step 20 screen_key {"key":"enter"}
+expect abi criteria command 5 passed=true
+cmd execute if entity @a[name=TestClient,advancements={abi_criteria:stat_threshold=true}]
+expect Test passed
+client close_screen
+client open_screen {"screen":"pause"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.achievement.StatsScreen"}
+client scroll {"amount":-100,"screen_offset":[0,0]}
+client scroll {"amount":-100,"screen_offset":[0,0]}
+client scroll {"amount":-100,"screen_offset":[0,0]}
+client screenshot {"name":"custom-statistics-after-restart"}
+client assert_no_render_errors
+client screen_click {"label":"Done"}
+client close_screen
+client disconnect
+stop
