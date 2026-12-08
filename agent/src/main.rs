@@ -56,6 +56,7 @@ async fn main() {
     let router = Router::new()
         .route("/v1/device", get(device::get))
         .route("/v1/servers", get(servers::list).post(servers::create))
+        .route("/v1/world-types", get(settings::world_types))
         .route("/v1/servers/{name}", delete(servers::delete))
         .route("/v1/servers/{name}/port", put(servers::set_port))
         .route("/v1/servers/{name}/start", post(servers::start))
