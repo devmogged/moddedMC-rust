@@ -374,6 +374,69 @@
         ["Stale-entry guard only", 43.74, 42.95, 429.67],
         ["Guard + generation lighting", 42.03, 40.27, 420.95]
       ]
+    },
+    {
+      "id": "lag-redstone-clocks",
+      "title": "Lag machine: redstone clocks",
+      "date": "2026-12-08",
+      "commit": "7b0bc6908",
+      "setup": "Windows 11, i7-12700H (14C/20T), seed 20261126, VD/SD 10, 60 s window, one stationary bot. 1x measured on integrated mmc-engine#126 (7b0bc6908) with live chunk light packets; 100x measured on #126 (948c29fb7) prior to live chunk light broadcast. Pack profile, no mods, RUST_LOG=info.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2510",
+      "columns": ["Server & scale", "TPS", "Mean MSPT", "p95 MSPT", "p99 med MSPT", "Max MSPT", "Steady RSS (MB)", "Wire (KB/min)"],
+      "rows": [
+        ["moddedMC 1x", 20.00, 6.04, 8.90, 10.06, 11.05, 313.9, 2732.4],
+        ["moddedMC 100x", 20.01, 32.22, 44.09, 52.17, 54.26, 1954.6, 3970.3]
+      ]
+    },
+    {
+      "id": "lag-pistons",
+      "title": "Lag machine: pistons and flying machines",
+      "date": "2026-12-08",
+      "commit": "7b0bc6908",
+      "setup": "Windows 11, i7-12700H (14C/20T), seed 20261126, VD/SD 10, 60 s window, one stationary bot. 1x measured on integrated mmc-engine#126 (7b0bc6908) with live chunk light packets; 75x and 100x measured on #126 (948c29fb7) prior to live chunk light broadcast. Pack profile, no mods, RUST_LOG=info.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2510",
+      "columns": ["Server & scale", "TPS", "Mean MSPT", "p95 MSPT", "p99 med MSPT", "Max MSPT", "Steady RSS (MB)", "Wire (KB/min)"],
+      "rows": [
+        ["moddedMC 1x", 20.00, 6.43, 10.33, 11.47, 12.52, 311.6, 2637.4],
+        ["moddedMC 75x", 19.99, 34.10, 51.19, 57.53, 58.76, 1219.7, 2019.6],
+        ["moddedMC 100x", 19.99, 38.16, 60.85, 66.10, 68.50, 1535.9, 2028.9]
+      ]
+    },
+    {
+      "id": "lag-item-flood",
+      "title": "Lag machine: item flood and XP orbs",
+      "date": "2026-12-08",
+      "commit": "b67b2ffd2",
+      "setup": "Windows 11, i7-12700H (14C/20T), seed 20261126, VD/SD 10, 60 s window, one stationary bot. Engine mmc-engine#128 (b67b2ffd2), pack profile, no mods, RUST_LOG=info. Batched entity removal, zero-copy parallel entity-island planner with flat linked-list grid and query deduplication, resting-item fast paths, and compact SynchedEntityData.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2511",
+      "columns": ["Server & scale", "TPS", "Mean MSPT", "p95 MSPT", "p99 med MSPT", "Max MSPT", "Steady RSS (MB)", "Wire (KB/min)"],
+      "rows": [
+        ["moddedMC 1x (10k items)", 20.00, 15.37, 21.23, 23.69, 24.65, 345.3, 8479.1]
+      ]
+    },
+    {
+      "id": "lag-mob-farm",
+      "title": "Lag machine: mob farm",
+      "date": "2026-12-08",
+      "commit": "b67b2ffd2",
+      "setup": "Windows 11, i7-12700H (14C/20T), seed 20261126, VD/SD 10, 60 s window, one stationary bot. Engine mmc-engine#128 (b67b2ffd2), pack profile, no mods, RUST_LOG=info. Chunk-section palette pre-checks in MoveToTargetPos, O(1) entity type counts and lock-free scoreboard team check, pooled PathTypeCache, and GoalSelector lock/condvar optimizations.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2511",
+      "columns": ["Server & scale", "TPS", "Mean MSPT", "p95 MSPT", "p99 med MSPT", "Max MSPT", "Steady RSS (MB)", "Wire (KB/min)"],
+      "rows": [
+        ["moddedMC 1x", 20.01, 8.29, 11.83, 13.41, 15.01, 316.2, 1186.3]
+      ]
+    },
+    {
+      "id": "lag-villagers",
+      "title": "Lag machine: villager hall",
+      "date": "2026-12-08",
+      "commit": "b67b2ffd2",
+      "setup": "Windows 11, i7-12700H (14C/20T), seed 20261126, VD/SD 10, 60 s window, one stationary bot. Engine mmc-engine#128 (b67b2ffd2), pack profile, no mods, RUST_LOG=info. Indexed POI village-distance cache and per-type counts, lock-free job-site caches, non-farmer sensor skip, pooled PathTypeCache, and lock-free NearestVisibleLivingEntities cache.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2511",
+      "columns": ["Server & scale", "TPS", "Mean MSPT", "p95 MSPT", "p99 med MSPT", "Max MSPT", "Steady RSS (MB)", "Wire (KB/min)"],
+      "rows": [
+        ["moddedMC 1x", 20.01, 5.53, 10.05, 13.06, 21.96, 332.2, 1289.2]
+      ]
     }
   ]
 }
