@@ -1,0 +1,18 @@
+# Render naturally generated Primordial decorations around the Dino Bowl on seed 12345.
+seed 12345
+area 6112 -32 -4530 6120 25 -4518
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give @a minecraft:night_vision 120 0 true
+client camera {"pos":[6118.5,-27,-4523.5],"yaw":180,"pitch":-26}
+client wait_chunks
+client assert_model {"pos":[6118,-23,-4528],"expected":"alexscaves:block/amber_monolith"}
+client assert_model {"pos":[6113,-24,-4519],"expected":"alexscaves:block/cycad_top"}
+client screenshot {"name":"primordial-monolith","hide_hud":true}
+client assert_no_render_errors
+stop

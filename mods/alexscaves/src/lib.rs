@@ -132,7 +132,9 @@ impl Mod for AlexsCaves {
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
         let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
-        let _ = STRUCTURES.set(worldgen_procedural_structures::require()?);
+        let structures = worldgen_procedural_structures::require()?;
+        structures.require_biome_sections()?;
+        let _ = STRUCTURES.set(structures);
         Ok(())
     }
 
@@ -208,12 +210,12 @@ impl Mod for AlexsCaves {
         let features = *CONFIGURED_FEATURES
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
-        magnetic_nodes::register(features, registry)?;
+        worldgen::register_features(features, registry)?;
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
         let structures = *STRUCTURES
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
-        worldgen::ferrocave::register(structures, registry)?;
+        worldgen::caves::register(structures, registry)?;
         worldgen::register(content, biomes, registry)
     }
 }

@@ -1,0 +1,19 @@
+# With -Seed 12345, locate the unloaded Dino Bowl, then verify the carved floor and features.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 12 Test passed && execute unless loaded 6208 -31 -4464
+cmd execute positioned 6236 -32 -4432 run locate structure alexscaves:dino_bowl
+await 40 alexscaves:dino_bowl is at \[6208, ~, -4464\]
+await-cmd 12 Test passed && execute unless loaded 6208 -31 -4464
+cmd forceload add 6112 -4544 6208 -4464
+await-cmd 90 Test passed && execute if biome 6208 -30 -4464 alexscaves:primordial_caves if block 6208 -30 -4464 minecraft:cave_air if block 6208 -31 -4464 minecraft:grass_block if block 6208 -32 -4464 minecraft:dirt if block 6208 -64 -4464 minecraft:bedrock
+await-cmd 30 Test passed && execute if block 6118 -28 -4528 alexscaves:limestone_pillar[axis=y] if block 6118 -24 -4528 alexscaves:limestone_pillar[axis=y] if block 6118 -23 -4528 alexscaves:amber_monolith if block 6115 -26 -4528 alexscaves:limestone_pillar[axis=x]
+await-cmd 30 Test passed && execute if block 6113 -25 -4519 alexscaves:cycad[top=false] if block 6113 -24 -4519 alexscaves:cycad[top=true] if block 6112 15 -4523 alexscaves:archaic_vine_plant if block 6112 14 -4523 alexscaves:archaic_vine[age=0]
+stop
+
+start
+await-cmd 90 Test passed && execute if block 6208 -30 -4464 minecraft:cave_air if block 6208 -31 -4464 minecraft:grass_block if block 6118 -23 -4528 alexscaves:amber_monolith if block 6113 -24 -4519 alexscaves:cycad[top=true] if block 6112 14 -4523 alexscaves:archaic_vine[age=0]
+reject (?i)skipping .*(dino_bowl|cycad|amber_monolith|archaic_vine)|panicked
+stop

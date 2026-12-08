@@ -6,6 +6,7 @@ use moddedmc_api::{
     worldgen_configured_features::{Context, Region},
 };
 
+use super::{block_id, has_tag, roll, shift};
 use crate::{CONTENT, spire, tesla_bulb};
 
 const BASE_BLOCKS: &str = "alexscaves:tesla_bulb_base_blocks";
@@ -114,30 +115,4 @@ fn pillar(region: &mut Region<'_>, tags: Tags, support: Pos, height: i32, down: 
         }
         count += 1;
     }
-}
-
-fn shift(pos: Pos, dy: i32) -> Pos {
-    Pos {
-        y: pos.y + dy,
-        ..pos
-    }
-}
-
-fn has_tag(tags: Tags, region: &Region<'_>, pos: Pos, tag: &str) -> bool {
-    region
-        .read(pos)
-        .and_then(block_id)
-        .is_some_and(|id| tags.contains("block", tag, &id))
-}
-
-fn block_id(state: u32) -> Option<String> {
-    let mut description = CONTENT.get()?.describe_state(state)?;
-    if let Some(index) = description.find('[') {
-        description.truncate(index);
-    }
-    Some(description)
-}
-
-fn roll(region: &mut Region<'_>, bound: i32) -> i32 {
-    region.next_int(bound).unwrap_or_default()
 }

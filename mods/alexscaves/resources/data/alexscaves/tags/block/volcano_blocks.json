@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "minecraft:lava",
     "alexscaves:flood_basalt",
     "alexscaves:primal_magma",
     "alexscaves:fissure_primal_magma",

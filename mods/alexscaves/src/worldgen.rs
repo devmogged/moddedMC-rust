@@ -1,9 +1,12 @@
 //! Native cave biome selection and surface rules from the 2.0.2 defaults.
 
+pub(crate) mod caves;
+mod dino_bowl;
 pub(crate) mod ferrocave;
 mod layout;
 mod noise;
 mod noise_tables;
+mod primordial_features;
 pub(crate) mod tesla_bulbs;
 
 use std::sync::OnceLock;
@@ -11,15 +14,18 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::Content,
+    tags::Tags,
     worldgen_biomes::{BiomeQuery, Biomes, ClimateSampler, Selector, SurfaceQuery, SurfaceRule},
+    worldgen_configured_features::{ConfiguredFeatures, Context, Region},
 };
 
 const MAGNETIC_CAVES: &str = "alexscaves:magnetic_caves";
+const PRIMORDIAL_CAVES: &str = "alexscaves:primordial_caves";
 const TOXIC_CAVES: &str = "alexscaves:toxic_caves";
 const FORLORN_HOLLOWS: &str = "alexscaves:forlorn_hollows";
 const CAVE_BIOMES: [&str; 6] = [
     MAGNETIC_CAVES,
-    "alexscaves:primordial_caves",
+    PRIMORDIAL_CAVES,
     TOXIC_CAVES,
     "alexscaves:abyssal_chasm",
     FORLORN_HOLLOWS,
@@ -73,6 +79,11 @@ const CAVE_CONDITIONS: [BiomeCondition; CAVE_BIOMES.len()] = [
     },
 ];
 const OVERWORLD: &[&str] = &["minecraft:overworld"];
+const MAGNETIC_NODE_FEATURE: u64 = 0;
+const TESLA_BULB_FEATURE: u64 = 1;
+const AMBERSOL_FEATURE: u64 = 2;
+const CYCAD_FEATURE: u64 = 3;
+const AMBER_MONOLITH_FEATURE: u64 = 4;
 const SURFACE_BLOCKS: [&str; 8] = [
     "alexscaves:galena",
     "alexscaves:energized_galena_azure",
@@ -83,6 +94,59 @@ const SURFACE_BLOCKS: [&str; 8] = [
     "alexscaves:coprolith",
     "alexscaves:guanostone",
 ];
+
+pub(crate) fn register_features(
+    features: ConfiguredFeatures,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for (id, radius, tag) in [
+        ("alexscaves:magnetic_node", 8, MAGNETIC_NODE_FEATURE),
+        (crate::tesla_bulb::ID, 4, TESLA_BULB_FEATURE),
+        (crate::ambersol::AMBERSOL, 5, AMBERSOL_FEATURE),
+        ("alexscaves:cycad", 0, CYCAD_FEATURE),
+        ("alexscaves:amber_monolith", 3, AMBER_MONOLITH_FEATURE),
+    ] {
+        features.register(registry, id, radius, tag, place_feature)?;
+    }
+    Ok(())
+}
+
+fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
+    match context.tag {
+        MAGNETIC_NODE_FEATURE => crate::magnetic_nodes::place(region, context),
+        TESLA_BULB_FEATURE => tesla_bulbs::place(region, context),
+        AMBERSOL_FEATURE => crate::ambersol::generate(region, context),
+        CYCAD_FEATURE => primordial_features::cycad(region, context),
+        AMBER_MONOLITH_FEATURE => primordial_features::amber_monolith(region, context),
+        _ => false,
+    }
+}
+
+fn shift(pos: Pos, dy: i32) -> Pos {
+    Pos {
+        y: pos.y + dy,
+        ..pos
+    }
+}
+
+fn has_tag(tags: Tags, region: &Region<'_>, pos: Pos, tag: &str) -> bool {
+    region
+        .read(pos)
+        .and_then(block_id)
+        .is_some_and(|id| tags.contains("block", tag, &id))
+}
+
+fn block_id(state: u32) -> Option<String> {
+    let mut description = crate::CONTENT.get()?.describe_state(state)?;
+    if let Some(index) = description.find('[') {
+        description.truncate(index);
+    }
+    Some(description)
+}
+
+pub(crate) fn roll(region: &mut Region<'_>, bound: i32) -> i32 {
+    region.next_int(bound).unwrap_or_default()
+}
 
 pub(crate) fn register(
     content: Content,

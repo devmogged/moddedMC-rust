@@ -2,14 +2,14 @@
 mods target/mods/alexscaves.mmc
 start
 cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 6208 -4464 6271 -4401
-await-cmd 90 Test passed && execute if loaded 6255 -17 -4447 if loaded 6271 47 -4452
+cmd forceload add 6160 -4464 6271 -4401
+await-cmd 90 Test passed && execute if loaded 6163 -8 -4414 if loaded 6271 47 -4452
 await-cmd 15 Test passed && execute if biome 6236 -32 -4432 alexscaves:primordial_caves
-await-cmd 15 Test passed && execute if block 6255 -17 -4447 alexscaves:ambersol if block 6255 -18 -4447 alexscaves:amber if block 6271 47 -4452 alexscaves:ambersol if block 6270 47 -4452 alexscaves:amber
+await-cmd 15 Test passed && execute if block 6163 -8 -4414 alexscaves:ambersol if block 6163 -9 -4414 alexscaves:ambersol_light[waterlogged=false] if block 6271 47 -4452 alexscaves:ambersol if block 6270 47 -4452 alexscaves:amber
 await-cmd 15 Test passed && execute if block 6271 46 -4452 alexscaves:ambersol_light[waterlogged=false] if block 6271 22 -4452 alexscaves:ambersol_light[waterlogged=false]
 stop
 
 start
-await-cmd 90 Test passed && execute if block 6255 -17 -4447 alexscaves:ambersol if block 6271 47 -4452 alexscaves:ambersol if block 6271 22 -4452 alexscaves:ambersol_light[waterlogged=false]
+await-cmd 90 Test passed && execute if block 6163 -8 -4414 alexscaves:ambersol if block 6271 47 -4452 alexscaves:ambersol if block 6271 22 -4452 alexscaves:ambersol_light[waterlogged=false]
 reject (?i)skipping .*feature alexscaves:ambersol|panicked
 stop

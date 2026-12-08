@@ -69,10 +69,11 @@
       "minecraft:disk_gravel",
       "alexscaves:ambersol",
       "alexscaves:packed_mud_replace_dirt",
-      "alexscaves:moss_replace_grass"
+      "alexscaves:moss_replace_grass",
+      "alexscaves:cycad"
     ],
     [],
-    [],
+    ["alexscaves:amber_monolith"],
     [
       "minecraft:glow_lichen",
       "minecraft:patch_tall_grass_2",
@@ -82,7 +83,8 @@
       "minecraft:brown_mushroom_normal",
       "minecraft:red_mushroom_normal",
       "minecraft:patch_pumpkin",
-      "minecraft:patch_sugar_cane"
+      "minecraft:patch_sugar_cane",
+      "alexscaves:archaic_vine"
     ],
     [
       "minecraft:freeze_top_layer"
