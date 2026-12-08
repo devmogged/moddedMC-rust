@@ -204,7 +204,10 @@ await 15 \[bot\] expect entity ok minecraft:item_frame
 bot attack minecraft:item_frame 2037.5 138.5 -319.96875
 await 15 \[bot\] did: attack minecraft:item_frame
 await-cmd 25 Test passed && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..8,nbt={Item:{id:"minecraft:elytra"}},nbt=!{PumpkinPrivateContainerOwner:"lootr"}]
+# A Lootr frame stays in the world. Its claim is visible before the journaled drop is published.
+await-cmd 25 ^\[bot\] chat: .*Elytra drop is ready$ && execute in minecraft:the_end positioned 2037 138 -320 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}}] run tellraw survivor {"text":"Elytra drop is ready"}
 cmd execute in minecraft:the_end positioned 2037 138 -320 at @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}},limit=1] run tp survivor ~ ~ ~
+await 20 \[bot\] teleported to
 await-cmd 30 Found 1 matching item && clear survivor minecraft:elytra 0
 cmd save-all flush
 await 40 Saved the game
