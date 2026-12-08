@@ -38,6 +38,8 @@ static TABLE: Table = Table {
     cycle_switch,
     switch_output,
     enable_automatic_switch,
+    declare_coupler,
+    coupler_output,
 };
 
 unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
@@ -49,6 +51,34 @@ unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
         super::switches::enable_automatic(unsafe { block.str() })
     })
     .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_coupler(block: abi::Str, strict: bool) -> bool {
+    catch_unwind(|| {
+        if block.ptr.is_null() || !(3..=256).contains(&block.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the ID during registration.
+        super::couplers::declare(unsafe { block.str() }, strict)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn coupler_output(world: abi::WorldRef, position: moddedmc_api::Pos) -> u8 {
+    catch_unwind(|| {
+        let Some(&content) = crate::CONTENT.get() else {
+            return 0;
+        };
+        // SAFETY: the SDK borrows the world during this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                super::couplers::output(world, content, position)
+            })
+        }
+        .flatten()
+        .unwrap_or(0)
+    })
+    .unwrap_or(0)
 }
 
 unsafe extern "C" fn declare_switch(block: abi::Str, range: u16) -> bool {
@@ -533,6 +563,7 @@ unsafe extern "C" fn events(
                 super::buffer::observe(world, content, events);
                 crate::with_world(world, |kinetics| {
                     super::switches::observe(world, content, events);
+                    super::couplers::observe(world, content, events, &mut kinetics.train_runtime);
                     kinetics.rail_updates.observe(world, content, events);
                 });
             })
@@ -554,6 +585,7 @@ unsafe extern "C" fn use_item(
                     .get()
                     .and_then(|&content| {
                         super::switches::use_item(context, content)
+                            .or_else(|| super::couplers::use_item(context, content))
                             .or_else(|| super::portable::use_on_block(context, content))
                     })
                     .unwrap_or_else(|| super::item::use_on_block(context))

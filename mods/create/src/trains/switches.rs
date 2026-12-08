@@ -297,6 +297,7 @@ fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
         && !claimed(world, target)
         && !super::station::claimed(world, target)
         && !super::observer::claimed(world, content, target)
+        && !super::couplers::claimed(world, target)
 }
 
 pub(super) fn use_item(context: &mut UseOnBlock<'_>, content: Content) -> Option<UseResult> {

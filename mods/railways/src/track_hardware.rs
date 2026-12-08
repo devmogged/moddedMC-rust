@@ -110,11 +110,27 @@ pub(super) fn register(
     if tracks.enable_automatic_switch(BRASS_SWITCH) != Some(true) {
         return Err(RegistrationError::InvalidDefinition);
     }
-    content.on_comparator_output(registry, &switches, |world, position, _| {
-        super::TRACKS
-            .get()
-            .map_or(0, |tracks| tracks.switch_output(world, position))
-    })
+    if tracks.declare_coupler(COUPLER, super::server_config::CONFIG.strict_coupler) != Some(true) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    content.on_comparator_output(
+        registry,
+        &[ANDESITE_SWITCH, BRASS_SWITCH, COUPLER],
+        |world, position, state| {
+            let Some(tracks) = super::TRACKS.get() else {
+                return 0;
+            };
+            if content::require()
+                .ok()
+                .and_then(|content| content.describe_state(state))
+                .is_some_and(|selector| selector.split('[').next() == Some(COUPLER))
+            {
+                tracks.coupler_output(world, position)
+            } else {
+                tracks.switch_output(world, position)
+            }
+        },
+    )
 }
 
 fn switch_shape(manual: bool, turns: usize) -> Vec<CollisionBox> {

@@ -60,6 +60,8 @@ pub struct Table {
     pub cycle_switch: unsafe extern "C" fn(abi::WorldRef, crate::Pos, u8) -> bool,
     pub switch_output: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
     pub enable_automatic_switch: unsafe extern "C" fn(abi::Str) -> bool,
+    pub declare_coupler: unsafe extern "C" fn(abi::Str, bool) -> bool,
+    pub coupler_output: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -147,6 +149,22 @@ impl Tracks {
             .upto(std::mem::offset_of!(Table, enable_automatic_switch))?;
         // SAFETY: the checked member borrows the block identifier.
         Some(unsafe { ((&raw const (*table).enable_automatic_switch).read())(block.into()) })
+    }
+
+    /// Register a coupler whose second target follows its adjustable spacing.
+    pub fn declare_coupler(self, block: &str, strict: bool) -> Option<bool> {
+        let table = self.0.upto(std::mem::offset_of!(Table, declare_coupler))?;
+        // SAFETY: the checked member borrows the block identifier.
+        Some(unsafe { ((&raw const (*table).declare_coupler).read())(block.into(), strict) })
+    }
+
+    /// Return the native coupler's occupied-target and action bits.
+    pub fn coupler_output(self, world: World<'_>, position: crate::Pos) -> u8 {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, coupler_output)) else {
+            return 0;
+        };
+        // SAFETY: the checked member borrows the world for this call.
+        unsafe { ((&raw const (*table).coupler_output).read())(world.raw(), position) }
     }
 
     /// Register a straight-track targeting block with facing and locked states.
