@@ -365,13 +365,14 @@
       "id": "skylight-roof-fill",
       "title": "Runtime skylight: opaque roof edits",
       "date": "2026-12-08",
-      "commit": "00defa15e",
-      "setup": "Exploratory comparison on shared Windows host, seed 1795016550555834739, six cycles of a 17x17 roof, surrounding chunks loaded. Console fill-to-acknowledgement medians. Baseline engine 41006058 and candidate 948c29fb plus stale-entry guard differ beyond the guard; concurrent machine load was uncontrolled. These measurements do not isolate guard cost.",
-      "source": "https://github.com/devmogged/moddedMC-rust/issues/2561#issuecomment-7500737943",
+      "commit": "ab35de385",
+      "setup": "Matched engine base a128c211b, stale-entry guard 4956885a7, and generation-lighting fix ab35de385. Shared Windows host, seed 1795016550555834739, six cycles of a 17x17 roof with 30 surrounding chunks loaded, using tests/bench/skylight-roof.txt. Console fill-to-acknowledgement medians; concurrent machine load was uncontrolled. Covered center was exactly 6 in 5/6 baseline, 5/6 guard-only, and 6/6 full candidate samples; uncovered center was 15 in every sample. These small samples do not establish a performance improvement.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2561",
       "columns": ["Server", "Median cover (ms)", "Median uncover (ms)", "Peak RSS (MB)"],
       "rows": [
-        ["Exploratory baseline", 455.69, 1028.13, 477.9],
-        ["Exploratory guard", 1412.81, 1214.79, 454.85]
+        ["Matched baseline", 48.21, 64.65, 421.74],
+        ["Stale-entry guard only", 43.74, 42.95, 429.67],
+        ["Guard + generation lighting", 42.03, 40.27, 420.95]
       ]
     }
   ]
