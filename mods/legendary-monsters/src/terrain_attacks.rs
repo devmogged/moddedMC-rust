@@ -18,10 +18,12 @@ const BREATH_HALF_ARC: f64 = 22.5;
 const SPIKE_WIDTH: f32 = 0.6;
 const SPIKE_HEIGHT: f32 = 1.95;
 const SPIKE_LIFETIME: u8 = 34;
+const SHOCKWAVE_LIFETIME: u8 = 3;
 const MAX_WARMUP: u8 = 16;
 const COLUMN: u8 = 0;
 const BREATH: u8 = 1;
 const ICE_SPIKE: u8 = 2;
+const SHOCKWAVE: u8 = 3;
 
 pub const PAYLOAD: &[u8; 5] = b"LMTA\x01";
 
@@ -44,7 +46,7 @@ impl Fire {
 
     fn decode(bytes: &[u8]) -> Option<Self> {
         let (owner, &[attack, age, warmup]) = bytes.get(5..)?.split_last_chunk::<3>()?;
-        (attack <= ICE_SPIKE && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
+        (attack <= SHOCKWAVE && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
             .then_some(Self {
                 owner: owner.try_into().ok()?,
                 attack,
@@ -55,10 +57,10 @@ impl Fire {
 }
 
 fn spawn(world: World<'_>, position: [f64; 3], fire: Fire) {
-    let (width, height) = if fire.attack == ICE_SPIKE {
-        (SPIKE_WIDTH, SPIKE_HEIGHT)
-    } else {
-        (COLUMN_WIDTH, COLUMN_HEIGHT)
+    let (width, height) = match fire.attack {
+        ICE_SPIKE => (SPIKE_WIDTH, SPIKE_HEIGHT),
+        SHOCKWAVE => (1.0, 1.0),
+        _ => (COLUMN_WIDTH, COLUMN_HEIGHT),
     };
     actors::spawn(
         world,
@@ -157,6 +159,22 @@ pub fn ice_spike(
     );
 }
 
+pub fn shockwave(world: World<'_>, owner: [u8; 16], origin: [f64; 3], [x, z]: [f64; 2]) {
+    let Some(y) = floor_at(world, x as i32, z as i32, origin[1], origin[1] + 1.0) else {
+        return;
+    };
+    spawn(
+        world,
+        [x, y, z],
+        Fire {
+            owner,
+            attack: SHOCKWAVE,
+            age: 0,
+            warmup: 0,
+        },
+    );
+}
+
 pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
     if event.phase != Phase::Tick {
         return false;
@@ -176,6 +194,10 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
             tick_ground_attack(&event, fire);
             fire.age <= SPIKE_LIFETIME + fire.warmup
         }
+        SHOCKWAVE => {
+            tick_shockwave(&event, fire);
+            fire.age <= SHOCKWAVE_LIFETIME
+        }
         _ => tick_breath(&event, fire) && fire.age <= BREATH_LIFETIME,
     };
     if live {
@@ -184,6 +206,53 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
         actor.discard();
     }
     false
+}
+
+fn tick_shockwave(event: &Event<'_>, fire: Fire) {
+    let actor = event.actor.entity;
+    let (Some(mobs), Some(entities), Some(effects), Some(body), Some(own)) = (
+        MOBS.get(),
+        ENTITIES.get(),
+        EFFECTS.get(),
+        actor.body(),
+        actor.view(),
+    ) else {
+        return;
+    };
+    let world = event.world;
+    effects.particles(
+        world,
+        "minecraft:cloud",
+        own.position,
+        [0.3, 0.4, 0.3],
+        0.02,
+        1,
+    );
+    if fire.age != 1 {
+        return;
+    }
+    let Some(owner) = mobs.by_uuid(world, &fire.owner) else {
+        return;
+    };
+    let min = [body.min[0] - 0.2, body.min[1], body.min[2] - 0.2];
+    let max = [body.max[0] + 0.2, body.max[1], body.max[2] + 0.2];
+    entities.with_entity(world, owner, |source| {
+        for id in entities.entities_matching(world, min, max, owner, 0) {
+            entities.with_entity(world, id, |victim| {
+                if living(victim) && !mobs.allied(source, victim) {
+                    effects.play_sound(
+                        world,
+                        own.position,
+                        "minecraft:block.stone.break",
+                        5,
+                        1.0,
+                        0.5,
+                    );
+                    victim.hurt_by(owner, "minecraft:mob_attack", 17.0);
+                }
+            });
+        }
+    });
 }
 
 fn tick_ground_attack(event: &Event<'_>, fire: Fire) {

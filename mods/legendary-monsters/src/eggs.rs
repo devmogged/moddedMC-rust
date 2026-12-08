@@ -25,7 +25,7 @@ struct Egg {
     epic: bool,
 }
 
-const EGGS: [Egg; 20] = [
+const EGGS: [Egg; 21] = [
     Egg {
         id: "chorusling_spawn_egg",
         label: "Chorusling Spawn Egg",
@@ -72,6 +72,14 @@ const EGGS: [Egg; 20] = [
         carrier: "minecraft:iron_golem_spawn_egg",
         kind: crate::ancient_guardian::ID,
         height: 3,
+        epic: false,
+    },
+    Egg {
+        id: "skeletosaurus_spawn_egg",
+        label: "Skeletosaurus Spawn Egg",
+        carrier: "minecraft:ravager_spawn_egg",
+        kind: crate::skeletosaurus::ID,
+        height: 4,
         epic: false,
     },
     Egg {
@@ -189,7 +197,7 @@ const EGGS: [Egg; 20] = [
 ];
 
 // Released eggs whose mob registrations are still pending.
-const PENDING: [(&str, &str); 12] = [
+const PENDING: [(&str, &str); 11] = [
     (
         "annihilation_pursuer_spawn_egg",
         "Annihilation Pursuer Spawn Egg",
@@ -213,7 +221,6 @@ const PENDING: [(&str, &str); 12] = [
         "resurrected_knight_spawn_egg",
         "Resurrected Knight Spawn Egg",
     ),
-    ("skeletosaurus_spawn_egg", "Skeletosaurus Spawn Egg"),
     ("stratling_spawn_egg", "Stratling Spawn Egg"),
     ("the_obliterator_spawn_egg", "The Obliterator Spawn Egg"),
     (

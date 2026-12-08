@@ -30,6 +30,7 @@ mod lava_eater;
 mod mossy_golem;
 mod sand_cannon;
 mod shulker_mimic;
+mod skeletosaurus;
 mod skeletosaurus_egg;
 mod somber_trapdoor;
 mod terrain_attacks;
@@ -268,6 +269,7 @@ impl Mod for LegendaryMonsters {
         frostbitten_golem::require()?;
         mossy_golem::require()?;
         shulker_mimic::require()?;
+        skeletosaurus::require()?;
         Ok(())
     }
 
