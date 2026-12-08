@@ -35,6 +35,9 @@ pub struct Settings {
     pub allow_nether: bool,
     pub allow_end: bool,
     pub spawn_protection: u32,
+    /// The configured seed, or the saved world's seed. Never changed by PUT.
+    #[serde(default)]
+    pub seed: Option<String>,
     /// The server-list icon, a 64x64 PNG, kept as `icon.png` in the server folder.
     pub icon: Option<Vec<u8>>,
 }
@@ -43,6 +46,69 @@ const ICON: &str = "icon.png";
 const MAX_ICON: usize = 256 * 1024;
 const DIFFICULTIES: [&str; 4] = ["Peaceful", "Easy", "Normal", "Hard"];
 const GAMEMODES: [&str; 4] = ["Survival", "Creative", "Adventure", "Spectator"];
+// Pumpkin supports loading other presets, but its fresh-world startup has no preset setting.
+const WORLD_TYPES: [&str; 1] = ["default"];
+
+#[derive(Deserialize, Default)]
+pub struct CreationSettings {
+    gamemode: Option<String>,
+    difficulty: Option<String>,
+    hardcore: Option<bool>,
+    world_type: Option<String>,
+}
+
+impl CreationSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_gameplay(self.gamemode.as_deref(), self.difficulty.as_deref())?;
+        if self
+            .world_type
+            .as_deref()
+            .is_some_and(|kind| !WORLD_TYPES.contains(&kind))
+        {
+            return Err("unknown world type".into());
+        }
+        Ok(())
+    }
+
+    pub fn apply(&self, table: &mut Table) {
+        set_gameplay(
+            table,
+            self.gamemode.as_deref(),
+            self.difficulty.as_deref(),
+            self.hardcore,
+        );
+    }
+}
+
+pub async fn world_types() -> Json<[&'static str; 1]> {
+    Json(WORLD_TYPES)
+}
+
+fn validate_gameplay(gamemode: Option<&str>, difficulty: Option<&str>) -> Result<(), String> {
+    if gamemode.is_some_and(|mode| !GAMEMODES.contains(&mode))
+        || difficulty.is_some_and(|value| !DIFFICULTIES.contains(&value))
+    {
+        return Err("unknown difficulty or game mode".into());
+    }
+    Ok(())
+}
+
+fn set_gameplay(
+    table: &mut Table,
+    gamemode: Option<&str>,
+    difficulty: Option<&str>,
+    hardcore: Option<bool>,
+) {
+    if let Some(mode) = gamemode {
+        table.insert("default_gamemode".into(), Value::String(mode.into()));
+    }
+    if let Some(value) = difficulty {
+        table.insert("default_difficulty".into(), Value::String(value.into()));
+    }
+    if let Some(value) = hardcore {
+        table.insert("hardcore".into(), Value::Boolean(value));
+    }
+}
 
 pub async fn get(State(app): State<Arc<App>>, UrlPath(name): UrlPath<String>) -> Response {
     if let Some(response) = bad_name(&name) {
@@ -130,6 +196,7 @@ pub async fn read(dir: &Path) -> std::io::Result<Settings> {
         allow_nether: boolean(&t, &["allow_nether"], true),
         allow_end: boolean(&t, &["allow_end"], true),
         spawn_protection: number(&t, &["spawn_protection"], 16),
+        seed: pumpkin_config::seed(dir, &t).await,
         icon,
     })
 }
@@ -148,9 +215,7 @@ pub fn validate(s: &Settings) -> Result<(), String> {
     if s.motd.chars().count() > 256 {
         return Err("the message of the day is at most 256 characters".into());
     }
-    if !DIFFICULTIES.contains(&s.difficulty.as_str()) || !GAMEMODES.contains(&s.gamemode.as_str()) {
-        return Err("unknown difficulty or game mode".into());
-    }
+    validate_gameplay(Some(&s.gamemode), Some(&s.difficulty))?;
     if let Some(icon) = &s.icon
         && (icon.len() > MAX_ICON || !icon.starts_with(b"\x89PNG\r\n\x1a\n"))
     {
@@ -178,12 +243,12 @@ pub async fn save(dir: &Path, s: &Settings) -> std::io::Result<()> {
     bedrock.insert("enabled".into(), Value::Boolean(s.bedrock));
     bedrock.insert("motd".into(), Value::String(s.motd.clone()));
     bedrock.insert("max_players".into(), Value::Integer(s.max_players.into()));
-    t.insert(
-        "default_difficulty".into(),
-        Value::String(s.difficulty.clone()),
+    set_gameplay(
+        &mut t,
+        Some(&s.gamemode),
+        Some(&s.difficulty),
+        Some(s.hardcore),
     );
-    t.insert("default_gamemode".into(), Value::String(s.gamemode.clone()));
-    t.insert("hardcore".into(), Value::Boolean(s.hardcore));
     t.insert("white_list".into(), Value::Boolean(s.white_list));
     t.insert("allow_nether".into(), Value::Boolean(s.allow_nether));
     t.insert("allow_end".into(), Value::Boolean(s.allow_end));
@@ -228,12 +293,23 @@ mod tests {
         .unwrap();
         let mut s = read(&dir).await.unwrap();
         assert!(s.java && !s.bedrock && s.icon.is_none());
+        assert_eq!(s.seed.as_deref(), Some("42"));
+        let mut old_client = serde_json::to_value(&s).unwrap();
+        old_client.as_object_mut().unwrap().remove("seed");
+        assert!(
+            serde_json::from_value::<Settings>(old_client)
+                .unwrap()
+                .seed
+                .is_none()
+        );
+        s.seed = Some("ignored".into());
         s.bedrock = true;
         s.online_mode = false;
         s.motd = "hi".into();
         s.icon = Some(b"\x89PNG\r\n\x1a\nrest".to_vec());
         validate(&s).unwrap();
         save(&dir, &s).await.unwrap();
+        s.seed = Some("42".into());
         assert_eq!(read(&dir).await.unwrap(), s);
         let text = tokio::fs::read_to_string(dir.join(FILE)).await.unwrap();
         assert!(text.contains("seed = \"42\"") && text.contains("0.0.0.0:25570"));

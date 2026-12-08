@@ -1053,7 +1053,40 @@ pub struct CreateServer {
     #[serde(default)]
     seed: Option<String>,
     #[serde(flatten)]
+    settings: crate::settings::CreationSettings,
+    #[serde(flatten)]
     file: ServerFile,
+}
+
+#[cfg(test)]
+#[test]
+fn create_settings_are_optional_and_validated() {
+    let old: CreateServer = serde_json::from_str(r#"{"name":"test","exe":"server.exe"}"#).unwrap();
+    old.settings.validate().unwrap();
+    let mut table = toml::Table::new();
+    old.settings.apply(&mut table);
+    assert!(table.is_empty());
+
+    let new: CreateServer = serde_json::from_str(r#"{"name":"test","exe":"server.exe","seed":"123","port":25566,"gamemode":"Creative","difficulty":"Hard","hardcore":true,"world_type":"default"}"#).unwrap();
+    new.settings.validate().unwrap();
+    assert_eq!(new.seed.as_deref(), Some("123"));
+    assert_eq!(new.file.port, Some(25566));
+    new.settings.apply(&mut table);
+    assert_eq!(table["default_gamemode"].as_str(), Some("Creative"));
+    assert_eq!(table["default_difficulty"].as_str(), Some("Hard"));
+    assert_eq!(table["hardcore"].as_bool(), Some(true));
+    assert!(!table.contains_key("world_type"));
+
+    for (key, value) in [
+        ("gamemode", "Unknown"),
+        ("difficulty", "Unknown"),
+        ("world_type", "flat"),
+    ] {
+        let mut body = serde_json::json!({"name":"test","exe":"server.exe"});
+        body[key] = serde_json::json!(value);
+        let invalid: CreateServer = serde_json::from_value(body).unwrap();
+        assert!(invalid.settings.validate().is_err());
+    }
 }
 
 pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>) -> Response {
@@ -1068,6 +1101,9 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
             StatusCode::BAD_REQUEST,
             "Choose a port from 1 to 65535.".into(),
         );
+    }
+    if let Err(message) = body.settings.validate() {
+        return error(StatusCode::BAD_REQUEST, message);
     }
     let _busy = match Busy::claim(&body.name) {
         Ok(busy) => busy,
@@ -1093,8 +1129,13 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
     if !tokio::fs::try_exists(dir.join("pumpkin.toml"))
         .await
         .unwrap_or(true)
-        && let Err(e) =
-            crate::pumpkin_config::defaults(&dir, body.file.port, body.seed.as_deref()).await
+        && let Err(e) = crate::pumpkin_config::defaults(
+            &dir,
+            body.file.port,
+            body.seed.as_deref(),
+            &body.settings,
+        )
+        .await
     {
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
