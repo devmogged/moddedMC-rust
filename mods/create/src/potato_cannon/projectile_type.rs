@@ -144,37 +144,12 @@ impl DropStack {
             ("count".into(), Tag::Int(self.count)),
         ]);
         if let Some(components) = &self.components {
-            fields.insert("components".into(), json_to_nbt(components)?);
+            fields.insert(
+                "components".into(),
+                crate::processing_recipes::json_to_nbt(components)?,
+            );
         }
         Some(Tag::Compound(fields))
-    }
-}
-
-fn json_to_nbt(value: &Value) -> Option<fastnbt::Value> {
-    use fastnbt::Value as Tag;
-
-    match value {
-        Value::Null => None,
-        Value::Bool(value) => Some(Tag::Byte(i8::from(*value))),
-        Value::Number(value) => {
-            if let Some(integer) = value.as_i64() {
-                Some(i32::try_from(integer).map_or(Tag::Long(integer), Tag::Int))
-            } else if value.is_f64() {
-                value.as_f64().map(Tag::Double)
-            } else {
-                None
-            }
-        }
-        Value::String(value) => Some(Tag::String(value.clone())),
-        Value::Array(values) => Some(Tag::List(
-            values.iter().map(json_to_nbt).collect::<Option<_>>()?,
-        )),
-        Value::Object(values) => Some(Tag::Compound(
-            values
-                .iter()
-                .map(|(key, val)| Some((key.clone(), json_to_nbt(val)?)))
-                .collect::<Option<_>>()?,
-        )),
     }
 }
 
