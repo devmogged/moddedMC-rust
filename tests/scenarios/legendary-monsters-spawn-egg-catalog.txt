@@ -11,6 +11,7 @@ cmd gamerule minecraft:spawn_mobs false
 cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
 cmd fill 1022 105 1022 1030 110 1030 minecraft:air
 cmd gamemode survival hunter
+cmd effect give hunter minecraft:resistance 120 4 true
 cmd item replace entity hunter hotbar.0 with legendary_monsters:dune_sentinel_spawn_egg
 cmd item replace entity hunter hotbar.1 with legendary_monsters:ancient_guardian_spawn_egg
 cmd item replace entity hunter hotbar.2 with legendary_monsters:endersent_spawn_egg
@@ -23,15 +24,20 @@ await-cmd 5 following entity data: "legendary_monsters:dune_sentinel" && data ge
 await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:dune_sentinel_spawn_egg 0
 bot hotbar 1
 bot use 1027 104 1025 up
-await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
-await-cmd 5 ^Test passed$ && execute positioned 1027.5 105 1025.5 unless entity @e[distance=..1,type=!minecraft:player]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute positioned 1027.5 105 1025.5 if entity @e[type=minecraft:iron_golem,distance=..4,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
+bot hotbar 4
+bot use 1025 104 1023 up
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0
+await-cmd 5 ^Test passed$ && execute positioned 1025.5 105 1023.5 unless entity @e[distance=..1,type=!minecraft:player]
 bot quit
 stop
 start
 botstart hunter
 await 10 \[bot\] joined as hunter
 await-cmd 8 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
-await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:endersent_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeloraptor_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0

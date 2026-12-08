@@ -1,0 +1,24 @@
+seed 4267
+area -10 94 -10 10 125 10
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 100 -8 8 100 8 minecraft:smooth_stone
+cmd fill -8 101 -8 8 106 8 minecraft:air
+cmd setblock 2 100 0 minecraft:farmland[moisture=7]
+cmd setblock 2 101 0 minecraft:wheat[age=0]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:totem_of_moss
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+probe data get entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}},limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:mossy_golem"
+client-step 60 wait_ticks {"ticks":55}
+client assert_sound {"id":"minecraft:item.bone_meal.use","since_tick":0}
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+stop

@@ -71,6 +71,14 @@ pub fn bind_owner(mob: Entity<'_>, owner: [u8; 16]) -> bool {
     Ownership { owner, command: 0 }.save(mob)
 }
 
+pub fn command(mob: Entity<'_>) -> Option<u8> {
+    Ownership::read(mob).map(|state| state.command)
+}
+
+pub fn owner(mob: Entity<'_>) -> Option<[u8; 16]> {
+    Ownership::read(mob).map(|state| state.owner)
+}
+
 fn item(stack: &Stack<'_>) -> Option<String> {
     let fields: HashMap<String, Value> = fastnbt::from_bytes(&stack.read()?).ok()?;
     match fields.get("id")? {
@@ -182,7 +190,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return state.command == 1;
     }
-    if state.command == 2 || !mobs.passengers(mob).is_empty() {
+    if state.command == 2
+        || state.command == 3 && mobs.kind(mob) == Some(MOSSY_GOLEM)
+        || !mobs.passengers(mob).is_empty()
+    {
         return false;
     }
     let Some(owner) = mobs.by_uuid(world, &state.owner).and_then(|id| {
@@ -292,6 +303,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
         entities.mob_geometry(registry, id, [width, height, height * 0.85], false, "")?;
         ai.replace_goals(registry, id)?;
+        if id == MOSSY_GOLEM {
+            crate::mossy_golem::register(registry)?;
+        }
         ai.add_goal(
             registry,
             &Goal {

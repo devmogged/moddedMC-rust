@@ -1,0 +1,40 @@
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart gardener
+await 15 \[bot\] joined as gardener
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamemode creative gardener
+cmd tp gardener 1025.5 100 1022.5
+wait 2
+cmd fill 1021 99 1021 1032 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1032 105 1032 minecraft:air
+cmd setblock 1027 99 1025 minecraft:farmland[moisture=7]
+cmd setblock 1027 100 1025 minecraft:wheat[age=0]
+cmd setblock 1029 99 1025 minecraft:farmland[moisture=7]
+cmd setblock 1029 100 1025 minecraft:wheat[age=2]
+cmd setblock 1030 99 1025 minecraft:farmland[moisture=7]
+cmd setblock 1030 100 1025 minecraft:wheat[age=0]
+cmd item replace entity gardener hotbar.0 with legendary_monsters:totem_of_moss 2
+cmd gamemode survival gardener
+bot hotbar 0
+bot use 1025 99 1025 up
+await-cmd 6 ^Test passed[.] Count: 1$ && execute if entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}]
+cmd tag @e[limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}] add mossy
+cmd attribute @e[tag=mossy,limit=1] minecraft:movement_speed base set 0
+await-cmd 6 ^Found 1 matching item\(s\) on player gardener$ && clear gardener legendary_monsters:totem_of_moss 0
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:wheat[age=5] if block 1029 100 1025 minecraft:wheat[age=7] if block 1030 100 1025 minecraft:wheat[age=0]
+cmd summon minecraft:iron_golem 1025.5 100 1027.5 {NoAI:1b,Tags:["mossy_attacker"]}
+cmd damage gardener 1 minecraft:mob_attack by @e[tag=mossy_attacker,limit=1]
+await-cmd 12 following entity data: 92[.]5f$ && data get entity @e[tag=mossy_attacker,limit=1] Health
+bot quit
+stop
+start
+botstart gardener
+await 15 \[bot\] joined as gardener
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=mossy,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}]
+await-cmd 5 ^Test passed$ && execute if block 1029 100 1025 minecraft:wheat[age=7] if block 1030 100 1025 minecraft:wheat[age=0]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

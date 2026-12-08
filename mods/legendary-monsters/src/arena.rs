@@ -81,6 +81,12 @@ pub fn player_and_golem_priority(entity: Entity<'_>, kind: Option<&str>) -> Opti
     }
 }
 
+pub fn can_attack(mob: Entity<'_>, target: i32) -> bool {
+    RULES.get().is_some_and(|rules| {
+        rules.target_predicates(mob, target) & native_target_predicate::CAN_ATTACK != 0
+    })
+}
+
 pub fn select_target(
     world: World<'_>,
     mob: Entity<'_>,
