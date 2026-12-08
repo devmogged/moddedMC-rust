@@ -74,6 +74,7 @@ fn support(check: EnvironmentalSupport, block: &'static Block) -> Option<bool> {
     let index = match check {
         EnvironmentalSupport::ConcreteHardening => 0,
         EnvironmentalSupport::FloorCoralMoisture => 1,
+        EnvironmentalSupport::FloorCoralSurvival => return None,
     };
     lock(&RULES).support[index].get(block.name).copied()
 }

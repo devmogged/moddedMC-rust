@@ -16,23 +16,26 @@ use pumpkin_world::generation::{
 static PENDING: Mutex<Vec<Feature>> = Mutex::new(Vec::new());
 static POOLS: Mutex<Vec<PoolAddition>> = Mutex::new(Vec::new());
 
-pub static TABLE: abi::WorldgenFeaturesV1Terrain = abi::WorldgenFeaturesV1Terrain {
-    base: abi::WorldgenFeaturesV1FilteredPools {
-        base: abi::WorldgenFeaturesV1Pools {
-            base: abi::WorldgenFeaturesV1 {
-                size: size_of::<abi::WorldgenFeaturesV1Terrain>(),
-                register,
-                read,
-                replace,
-                surface_height,
+pub static TABLE: abi::WorldgenFeaturesV1Generator = abi::WorldgenFeaturesV1Generator {
+    base: abi::WorldgenFeaturesV1Terrain {
+        base: abi::WorldgenFeaturesV1FilteredPools {
+            base: abi::WorldgenFeaturesV1Pools {
+                base: abi::WorldgenFeaturesV1 {
+                    size: size_of::<abi::WorldgenFeaturesV1Generator>(),
+                    register,
+                    read,
+                    replace,
+                    surface_height,
+                },
+                ocean_floor_height,
+                add_pool_template,
             },
-            ocean_floor_height,
-            add_pool_template,
+            add_filtered_pool_template,
         },
-        add_filtered_pool_template,
+        motion_blocking_height,
+        biome_at,
     },
-    motion_blocking_height,
-    biome_at,
+    noise_biome_at,
 };
 
 struct Callbacks {
@@ -107,6 +110,11 @@ fn resource_id(id: &str) -> bool {
 }
 
 pub unsafe fn identifiers(ptr: *const Str, len: usize) -> Option<Vec<String>> {
+    // SAFETY: the slice is borrowed from the supplied registrar.
+    unsafe { selectors(ptr, len, false) }
+}
+
+unsafe fn selectors(ptr: *const Str, len: usize, allow_tags: bool) -> Option<Vec<String>> {
     if len > 256 || (len != 0 && ptr.is_null()) {
         return None;
     }
@@ -119,7 +127,12 @@ pub unsafe fn identifiers(ptr: *const Str, len: usize) -> Option<Vec<String>> {
     for entry in entries {
         // SAFETY: the strings are borrowed for the registration call.
         let id = unsafe { entry.str() };
-        if !resource_id(id) || result.iter().any(|value| value == id) {
+        let resource = if allow_tags {
+            id.strip_prefix('#').unwrap_or(id)
+        } else {
+            id
+        };
+        if !resource_id(resource) || result.iter().any(|value| value == id) {
             return None;
         }
         result.push(id.to_owned());
@@ -155,7 +168,7 @@ unsafe extern "C" fn register(reg: Reg, raw: *const abi::WorldgenFeatureDefiniti
     // SAFETY: both arrays are supplied by the caller for this registration.
     let (Some(dimensions), Some(biomes)) = (
         unsafe { identifiers(def.dimensions, def.dimension_count) },
-        unsafe { identifiers(def.biomes, def.biome_count) },
+        unsafe { selectors(def.biomes, def.biome_count, true) },
     ) else {
         return code::INVALID_DEFINITION;
     };
@@ -280,6 +293,19 @@ unsafe extern "C" fn biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) -> boo
     // SAFETY: the region and sink are borrowed during the synchronous callback.
     let Some(biome) = (unsafe { raw.cast::<Region<'_>>().as_ref() })
         .and_then(|region| region.biome_at(Vector3::new(pos.x, pos.y, pos.z)))
+    else {
+        return false;
+    };
+    let name = full_id(biome.registry_id);
+    // SAFETY: the sink copies the biome name synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
+}
+
+unsafe extern "C" fn noise_biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) -> bool {
+    // SAFETY: the region and sink are borrowed during the synchronous callback.
+    let Some(biome) = (unsafe { raw.cast::<Region<'_>>().as_mut() })
+        .and_then(|region| region.noise_biome_at(Vector3::new(pos.x, pos.y, pos.z)))
     else {
         return false;
     };

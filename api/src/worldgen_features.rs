@@ -33,6 +33,8 @@ pub struct Feature<'a> {
     pub dimensions: &'a [&'a str],
     /// Optional biome allowlist checked at the anchor Y, or at the top of the
     /// dimension when `column_biome` is set. Empty matches every biome.
+    /// Entries beginning with `#` match runtime biome tags and require
+    /// `Features::require_generator_biomes()`.
     pub biomes: &'a [&'a str],
     pub tag: u64,
     pub order: i32,
@@ -65,6 +67,13 @@ pub fn require() -> Result<Features, InterfaceUnavailable> {
 }
 
 impl Features {
+    /// Require generator biome sampling and biome tag selectors in feature definitions.
+    pub fn require_generator_biomes(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the named size-checked extension preserves the published v1 prefix.
+        unsafe { require_interface::<abi::WorldgenFeaturesV1Generator>(abi::WORLDGEN_FEATURES, 1) }
+            .map(|_| ())
+    }
+
     /// Require live motion-blocking height and terrain-generation biome accessors.
     pub fn require_terrain(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: this is the published append-only terrain table.
@@ -221,6 +230,27 @@ pub struct Region<'a> {
 }
 
 impl Region<'_> {
+    /// Read the noise biome without loading or reading the source chunk.
+    ///
+    /// The position must be in the dimension and inside the feature's horizontal reach of
+    /// the target chunk. Requires `Features::require_generator_biomes()`.
+    pub fn noise_biome_at(&mut self, pos: Pos) -> Option<String> {
+        // SAFETY: the named v1 extension is size checked before access.
+        let table = unsafe {
+            require_interface::<abi::WorldgenFeaturesV1Generator>(abi::WORLDGEN_FEATURES, 1)
+        }
+        .ok()?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the region is exclusively borrowed and the sink copies the biome ID.
+        unsafe { (table.noise_biome_at)(self.raw, pos, sink) }
+            .then(|| String::from_utf8(bytes).ok())
+            .flatten()
+    }
+
     /// The first Y above the frozen `OCEAN_FLOOR_WG` heightmap.
     ///
     /// Requires `Features::require_pool_templates()`. Returns `None` when the

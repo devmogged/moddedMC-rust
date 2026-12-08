@@ -1,0 +1,4 @@
+{
+  "feature": "abi_worldgen:fluid_probe",
+  "placement": [{"type":"minecraft:fixed_placement","positions":[[8,304,8]]}]
+}

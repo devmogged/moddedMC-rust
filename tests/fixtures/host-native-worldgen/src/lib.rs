@@ -3,6 +3,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Block, State},
     worldgen_biomes::{self, BiomeQuery, ClimateSampler, Selector, SurfaceQuery, SurfaceRule},
+    worldgen_configured_features::{self, Context as ConfiguredPlacement},
     worldgen_features::{self, Feature, Placement, Region, Source, Step},
 };
 use std::sync::OnceLock;
@@ -11,6 +12,7 @@ const MARKER: &str = "abi_worldgen:marker";
 const DIMS: &[&str] = &["abi_worldgen:target", "abi_worldgen:wrong_biome"];
 const VERTICAL_DIMS: &[&str] = &["abi_worldgen:vertical"];
 const BIOMES: &[&str] = &["abi_worldgen:marker_biome"];
+const BIOME_TAG: &[&str] = &["#abi_worldgen:marker_generation"];
 const VERTICAL_BIOMES: &[&str] = &["abi_worldgen:vertical_marker"];
 const FIXTURE_FEATURES: [(&str, u64, Step, i32, u16, bool); 7] = [
     (
@@ -159,6 +161,11 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
             if placement.chunk_z != 0 {
                 return;
             }
+            let distant = pos((placement.chunk_x << 4) + 48, anchor.y, anchor.z);
+            assert_eq!(region.read(distant), None);
+            assert_eq!(region.noise_biome_at(distant).as_deref(), Some(BIOMES[0]));
+            let outside = pos((placement.chunk_x << 4) + 16 + 94, anchor.y, anchor.z);
+            assert_eq!(region.noise_biome_at(outside), None);
             let min = (placement.chunk_x << 4).max(anchor.x - 94);
             let max = ((placement.chunk_x << 4) + 15).min(anchor.x + 94);
             for x in min..=max {
@@ -233,6 +240,70 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
     }
 }
 
+fn probe_fluid(
+    region: &mut worldgen_configured_features::Region<'_>,
+    placement: ConfiguredPlacement<'_>,
+) -> bool {
+    let content = content::require().unwrap();
+    let origin = placement.origin;
+    let dry = region.fluid_at(origin).unwrap();
+    assert_eq!(dry.0, "minecraft:empty");
+    assert_eq!(region.read(origin), Some(states().air));
+    assert_eq!(region.block_solid(origin), Some(false));
+    let solid = pos(origin.x, origin.y, origin.z + 1);
+    let stone = content.state("minecraft:stone").unwrap();
+    assert!(region.replace(solid, states().air, stone));
+    assert_eq!(region.block_solid(solid), Some(true));
+
+    for (offset, block, id, source, falling) in [
+        (
+            1,
+            "minecraft:water[level=0]",
+            "minecraft:water",
+            true,
+            false,
+        ),
+        (
+            2,
+            "minecraft:water[level=1]",
+            "minecraft:flowing_water",
+            false,
+            false,
+        ),
+        (
+            3,
+            "minecraft:water[level=8]",
+            "minecraft:flowing_water",
+            false,
+            true,
+        ),
+        (4, "minecraft:lava[level=0]", "minecraft:lava", true, false),
+        (
+            5,
+            "minecraft:oak_slab[type=bottom,waterlogged=true]",
+            "minecraft:water",
+            true,
+            false,
+        ),
+    ] {
+        let location = pos(origin.x + offset, origin.y, origin.z);
+        let state = content.state(block).unwrap();
+        assert!(region.replace(location, states().air, state));
+        assert_eq!(region.read(location), Some(state));
+        let (fluid, properties) = region.fluid_at(location).unwrap();
+        assert_eq!(fluid, id);
+        assert_eq!(properties.is_source, source);
+        assert_eq!(properties.falling, falling);
+    }
+
+    assert_eq!(region.fluid_at(pos(origin.x + 6, origin.y, origin.z)), None);
+    assert_eq!(
+        region.block_solid(pos(origin.x + 6, origin.y, origin.z)),
+        None
+    );
+    region.replace(origin, states().air, states().marker)
+}
+
 fn select_vertical_biome(_sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32> {
     ((4..16).contains(&query.quart.x) && query.quart.y >= 0 && query.seed & 1 == 1).then_some(0)
 }
@@ -261,6 +332,8 @@ impl Mod for Fixture {
         let features = worldgen_features::require()?;
         features.require_terrain()?;
         features.require_pool_templates()?;
+        features.require_generator_biomes()?;
+        worldgen_configured_features::require()?.require_region_queries()?;
         worldgen_biomes::require()?;
         Ok(())
     }
@@ -287,6 +360,13 @@ impl Mod for Fixture {
             None,
         )?;
         let api = worldgen_features::require().unwrap();
+        worldgen_configured_features::require().unwrap().register(
+            reg,
+            "abi_worldgen:fluid_probe",
+            5,
+            0,
+            probe_fluid,
+        )?;
         let biomes = worldgen_biomes::require().unwrap();
         biomes.register_selector(
             reg,
@@ -318,7 +398,7 @@ impl Mod for Fixture {
                     order,
                     radius,
                     dimensions: DIMS,
-                    biomes: BIOMES,
+                    biomes: BIOME_TAG,
                     column_biome: true,
                     below_base_surface,
                 },

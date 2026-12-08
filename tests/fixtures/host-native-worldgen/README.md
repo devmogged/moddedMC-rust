@@ -9,6 +9,11 @@ The callback compares the frozen world-surface height with the live
 `OCEAN_FLOOR_WG` height, and verifies that every query stays inside the bounded
 generation region.
 
+The same fixture admits a custom biome through a datapack tag and samples
+unloaded source columns with the bounded noise-biome query. A configured
+feature checks exact block and fluid states for dry, source, flowing,
+falling, lava and waterlogged cells before writing its marker.
+
 Build the fixture through the worktree's build gate, then stage the raw DLL for
 the server scenario and package the same library for the real client:
 

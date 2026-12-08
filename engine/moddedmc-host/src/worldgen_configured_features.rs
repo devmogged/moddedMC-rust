@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, ffi::c_void, sync::Mutex};
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
-use pumpkin_data::BlockDirection;
+use pumpkin_data::{BlockDirection, structure_registry::full_id};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::generation::{
     install_placement_filters,
@@ -27,21 +27,25 @@ impl Registrations {
 
 static PENDING: Mutex<Registrations> = Mutex::new(Registrations::new());
 
-pub static TABLE: abi::WorldgenConfiguredFeaturesV1PlacementFilters =
-    abi::WorldgenConfiguredFeaturesV1PlacementFilters {
-        base: abi::WorldgenConfiguredFeaturesV1 {
-            size: size_of::<abi::WorldgenConfiguredFeaturesV1PlacementFilters>(),
-            register,
-            read,
-            replace,
-            replaceable,
-            has_water,
-            face_sturdy,
-            ocean_floor_height,
-            next_int,
-            next_float,
+pub static TABLE: abi::WorldgenConfiguredFeaturesV1Queries =
+    abi::WorldgenConfiguredFeaturesV1Queries {
+        base: abi::WorldgenConfiguredFeaturesV1PlacementFilters {
+            base: abi::WorldgenConfiguredFeaturesV1 {
+                size: size_of::<abi::WorldgenConfiguredFeaturesV1Queries>(),
+                register,
+                read,
+                replace,
+                replaceable,
+                has_water,
+                face_sturdy,
+                ocean_floor_height,
+                next_int,
+                next_float,
+            },
+            register_placement_filter,
         },
-        register_placement_filter,
+        fluid_at,
+        block_solid,
     };
 
 struct Callback {
@@ -166,6 +170,39 @@ unsafe extern "C" fn has_water(raw: *mut c_void, pos: Pos) -> bool {
     // SAFETY: caller borrows the placement passed to its callback.
     unsafe { raw.cast::<Placement<'_>>().as_ref() }
         .is_some_and(|placement| placement.has_water(vector(pos)))
+}
+
+unsafe extern "C" fn fluid_at(
+    raw: *mut c_void,
+    pos: Pos,
+    out_id: abi::Sink,
+    out_state: *mut abi::WorldgenFluidState,
+) -> bool {
+    // SAFETY: the region, sink and state output are borrowed for this synchronous call.
+    let Some((placement, result)) =
+        (unsafe { raw.cast::<Placement<'_>>().as_ref().zip(out_state.as_mut()) })
+    else {
+        return false;
+    };
+    let Some((fluid, state)) = placement.fluid_at(vector(pos)) else {
+        return false;
+    };
+    *result = abi::WorldgenFluidState {
+        level: state.level,
+        is_source: state.is_source,
+        falling: state.falling,
+    };
+    let id = full_id(fluid.name);
+    // SAFETY: the sink copies the borrowed fluid identifier before returning.
+    unsafe { (out_id.put)(out_id.ctx, 0, Str::from(id.as_str())) };
+    true
+}
+
+unsafe extern "C" fn block_solid(raw: *mut c_void, pos: Pos) -> i32 {
+    // SAFETY: the region is borrowed for the synchronous call.
+    unsafe { raw.cast::<Placement<'_>>().as_ref() }
+        .and_then(|placement| placement.read(vector(pos)))
+        .map_or(-1, |state| i32::from(state.to_state().is_solid()))
 }
 
 unsafe extern "C" fn face_sturdy(raw: *mut c_void, pos: Pos, face: u8) -> bool {

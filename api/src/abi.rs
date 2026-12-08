@@ -10757,6 +10757,37 @@ pub struct WorldgenConfiguredFeaturesV1PlacementFilters {
     pub register_placement_filter: unsafe extern "C" fn(Reg, Str, bool) -> i32,
 }
 
+/// The fluid at the queried position, including falling and source state.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldgenFluidState {
+    pub level: i16,
+    pub is_source: bool,
+    pub falling: bool,
+}
+
+/// Exact fluid and solid-block queries in a configured feature's placement region.
+#[repr(C)]
+pub struct WorldgenConfiguredFeaturesV1Queries {
+    pub base: WorldgenConfiguredFeaturesV1PlacementFilters,
+    pub fluid_at:
+        unsafe extern "C" fn(*mut std::ffi::c_void, Pos, Sink, *mut WorldgenFluidState) -> bool,
+    pub block_solid: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> i32,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
+            == std::mem::size_of::<WorldgenConfiguredFeaturesV1PlacementFilters>()
+    );
+    assert!(std::mem::size_of::<WorldgenFluidState>() == 4);
+    assert!(
+        std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, block_solid)
+            == std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
+                + std::mem::size_of::<usize>()
+    );
+};
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 
@@ -10931,6 +10962,13 @@ pub struct WorldgenFeaturesV1Terrain {
     pub biome_at: unsafe extern "C" fn(*mut c_void, Pos, Sink) -> bool,
 }
 
+/// Noise-biome lookup independent of generation chunk availability.
+#[repr(C)]
+pub struct WorldgenFeaturesV1Generator {
+    pub base: WorldgenFeaturesV1Terrain,
+    pub noise_biome_at: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, Sink) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(WorldgenFeaturesV1Terrain, motion_blocking_height)
@@ -10940,6 +10978,10 @@ const _: () = {
         std::mem::offset_of!(WorldgenFeaturesV1Terrain, biome_at)
             == std::mem::size_of::<WorldgenFeaturesV1FilteredPools>()
                 + std::mem::size_of::<usize>()
+    );
+    assert!(
+        std::mem::offset_of!(WorldgenFeaturesV1Generator, noise_biome_at)
+            == std::mem::size_of::<WorldgenFeaturesV1Terrain>()
     );
 };
 
