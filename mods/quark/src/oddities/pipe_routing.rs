@@ -9,6 +9,53 @@ pub(crate) mod runtime;
 
 type Compound = HashMap<String, Value>;
 
+fn stack_remainder(stack: &Compound, accepted: i32) -> Option<Option<Compound>> {
+    let Value::Int(total) = stack.get("count")? else {
+        return None;
+    };
+    let left = total.checked_sub(accepted)?;
+    if accepted < 0 || left < 0 {
+        return None;
+    }
+    if left == 0 {
+        return Some(None);
+    }
+    let mut remaining = stack.clone();
+    remaining.insert("count".into(), Value::Int(left));
+    Some(Some(remaining))
+}
+
+/// The host plans only whole-stack inserts. Find the largest accepted prefix
+/// against one immutable target image, retaining every other stack field.
+fn accepted_prefix(
+    stack: &Compound,
+    mut plan: impl FnMut(&[u8]) -> Option<Vec<u8>>,
+) -> Option<(i32, Vec<u8>)> {
+    let Value::Int(total) = stack.get("count")? else {
+        return None;
+    };
+    if *total <= 0 {
+        return None;
+    }
+    if let Some(image) = plan(&fastnbt::to_bytes(stack).ok()?) {
+        return Some((*total, image));
+    }
+    let (mut low, mut high) = (1, total - 1);
+    let mut best = None;
+    let mut offered = stack.clone();
+    while low <= high {
+        let count = low + (high - low) / 2;
+        offered.insert("count".into(), Value::Int(count));
+        if let Some(image) = plan(&fastnbt::to_bytes(&offered).ok()?) {
+            best = Some((count, image));
+            low = count + 1;
+        } else {
+            high = count - 1;
+        }
+    }
+    best
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum Face {
@@ -455,6 +502,32 @@ fn blocked_route_ejects_at_midpoint_and_partial_remainder_bounces() {
     assert_eq!(bounced.stack, marked_stack(3));
     assert_eq!(bounced.age, 4);
     assert_eq!(bounced.ticks, 0);
+}
+
+#[test]
+fn container_plan_accepts_largest_prefix_and_bounces_exact_remainder() {
+    let stack = marked_stack(7);
+    let (accepted, image) = accepted_prefix(&stack, |offered| {
+        let candidate: Compound = fastnbt::from_bytes(offered).unwrap();
+        let Value::Int(count) = candidate["count"] else {
+            panic!("count")
+        };
+        assert_eq!(candidate, marked_stack(count));
+        (count <= 3).then(|| offered.to_vec())
+    })
+    .unwrap();
+    assert_eq!(accepted, 3);
+    assert_eq!(
+        fastnbt::from_bytes::<Compound>(&image).unwrap(),
+        marked_stack(3)
+    );
+    let remaining = stack_remainder(&stack, accepted).unwrap().unwrap();
+    let mut item = Transit::new(stack.clone(), Face::West, 42, 0).unwrap();
+    item.outgoing = Face::East;
+    assert_eq!(item.bounce(remaining, 10).unwrap().stack, marked_stack(4));
+    assert_eq!(stack_remainder(&stack, 7), Some(None));
+    assert!(stack_remainder(&stack, 8).is_none());
+    assert!(accepted_prefix(&stack, |_| None).is_none());
 }
 
 #[test]

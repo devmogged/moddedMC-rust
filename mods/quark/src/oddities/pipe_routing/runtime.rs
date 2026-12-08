@@ -705,29 +705,16 @@ fn feedback(host: &Host, world: World<'_>, pos: Pos, at: [f64; 3], pickup: bool,
     }
 }
 
-fn fits(host: &Host, world: World<'_>, pos: Pos, face: Face, stack: &[u8]) -> bool {
+fn fits(host: &Host, world: World<'_>, pos: Pos, face: Face) -> bool {
     let other = neighbor(pos, face);
     if state_at(world, other).is_some_and(is_pipe) {
         return !world.has_neighbor_signal(other);
     }
-    let Some(container) = host.containers.at(world, other, face.opposite() as u8) else {
-        return false;
-    };
-    if let Some(snapshot) = world.entity_snapshot(other) {
-        return host.plans.insert(&container, &snapshot, stack).is_some();
-    }
-    let Some(offered) = host.stacks.info(stack) else {
-        return false;
-    };
-    container
-        .insert_stacked(stack, true)
-        .is_some_and(|remainder| {
-            remainder.is_empty()
-                || host
-                    .stacks
-                    .info(&remainder)
-                    .is_some_and(|i| i.count < offered.count)
-        })
+    // Zeta's canPutIntoInv(..., doSimulation=false) checks handler presence,
+    // not capacity. A full destination is still a route; passOut bounces it.
+    host.containers
+        .at(world, other, face.opposite() as u8)
+        .is_some()
 }
 
 fn update(world: World<'_>, pos: Pos, snapshot: &EntitySnapshot, pipe: &PipeState) -> bool {
@@ -741,7 +728,7 @@ fn settle_item(host: &Host, world: World<'_>, pos: Pos, index: usize, time: i64)
     let mut item = pipe.items.get(index)?.clone();
     let bytes = fastnbt::to_bytes(&item.stack).ok()?;
     let progress = item.advance(time, host.settings.speed, |face| {
-        fits(host, world, pos, face, &bytes)
+        fits(host, world, pos, face)
     });
     match progress {
         Progress::Waiting => {
@@ -812,29 +799,38 @@ fn settle_item(host: &Host, world: World<'_>, pos: Pos, index: usize, time: i64)
                 return Some(());
             }
             if let Some(container) = host.containers.at(world, other, face.opposite() as u8) {
-                if let Some(target) = world.entity_snapshot(other) {
-                    if let Some(target_bytes) = host.plans.insert(&container, &target, &bytes) {
-                        if host.multi.compare(
-                            world,
-                            &[
-                                Participant {
-                                    position: pos,
-                                    expected: &snapshot,
-                                    replacement: &replacement,
-                                },
-                                Participant {
-                                    position: other,
-                                    expected: &target,
-                                    replacement: &target_bytes,
-                                },
-                            ],
-                        ) {
-                            world.update_comparator_output(pos);
-                            world.update_comparator_output(other);
-                        }
-                        return Some(());
+                if let Some(target) = world.entity_snapshot(other)
+                    && let Some((accepted, target_bytes)) =
+                        super::accepted_prefix(&item.stack, |offered| {
+                            host.plans.insert(&container, &target, offered)
+                        })
+                {
+                    let mut after = pipe.clone();
+                    if let Some(remaining) = super::stack_remainder(&item.stack, accepted)? {
+                        after.items.insert(index, item.bounce(remaining, time)?);
                     }
-                } else {
+                    let after = after.bytes()?;
+                    if host.multi.compare(
+                        world,
+                        &[
+                            Participant {
+                                position: pos,
+                                expected: &snapshot,
+                                replacement: &after,
+                            },
+                            Participant {
+                                position: other,
+                                expected: &target,
+                                replacement: &target_bytes,
+                            },
+                        ],
+                    ) {
+                        world.update_comparator_output(pos);
+                        world.update_comparator_output(other);
+                    }
+                    return Some(());
+                }
+                {
                     let total = host.stacks.info(&bytes)?.count;
                     for slot in 0..container.slots()? {
                         let Some(remainder) = container.insert(slot, &bytes, true) else {
