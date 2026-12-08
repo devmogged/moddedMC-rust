@@ -1,0 +1,73 @@
+# Install tests/fixtures/quark-oddities/enabled.json as config/quark/oddities.json.
+# A default eligible death claims exact items, survives restart and restores them on a punch.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1028 300 1031
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 300 1031.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemProbe:71}] 7
+cmd item replace entity tester armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={TotemProbe:72}]
+cmd item replace entity tester weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={TotemProbe:73}]
+cmd damage tester 100 minecraft:generic
+await 10 quark: captured Totem of Holding death drops
+await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
+await-cmd 10 Test passed && execute positioned 1028.5 300 1031.5 unless entity @e[type=minecraft:item,distance=..5]
+bot respawn
+wait 3
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1028.5 300 1033.5 180 0
+wait 3
+bot expect entity minecraft:interaction near 1028.5 301 1031.5 within 0.2 count 1
+await 10 \[bot\] expect entity ok
+bot attack interaction 1028.5 301 1031.5
+await-cmd 10 Found 7 matching item\(s\) && clear tester minecraft:diamond[minecraft:custom_data={TotemProbe:71}] 0
+await-cmd 10 following entity data: 37$ && data get entity tester equipment.head.components."minecraft:damage"
+await-cmd 10 following entity data: 72$ && data get entity tester equipment.head.components."minecraft:custom_data".TotemProbe
+await-cmd 10 following entity data: 11$ && data get entity tester equipment.offhand.components."minecraft:damage"
+await-cmd 10 following entity data: 73$ && data get entity tester equipment.offhand.components."minecraft:custom_data".TotemProbe
+await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+cmd clear tester
+cmd tp tester 1032.5 300 1031.5
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={TotemProbe:74}] 5
+cmd damage tester 100 minecraft:generic
+await 10 quark: captured Totem of Holding death drops
+await-cmd 10 Test passed && execute positioned 1032.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
+bot respawn
+wait 3
+cmd tp tester 1026.5 300 1026.5
+# An eligible second death with no items invalidates the previous totem.
+cmd damage tester 100 minecraft:generic
+await-cmd 10 Test passed && execute positioned 1032.5 301 1031.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+await-cmd 10 Test passed && execute positioned 1032.5 301 1031.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{TotemProbe:74}}}}]
+bot respawn
+wait 3
+botstart slayer
+await 20 \[bot\] joined as slayer
+cmd gamemode survival slayer
+cmd tp slayer 1034.5 300 1034.5
+cmd tp tester 1027.5 300 1027.5
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={TotemProbe:75}] 2
+cmd damage tester 100 minecraft:player_attack by slayer
+wait 1
+reject quark: captured Totem of Holding death drops
+await-cmd 10 Test passed && execute positioned 1027.5 300 1027.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{TotemProbe:75}}}}]
+await-cmd 10 Test passed && execute positioned 1027.5 301 1027.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+botselect tester
+bot respawn
+wait 3
+bot quit
+botselect slayer
+bot quit
+reject (?i)panic|panicked|failed to register|\[bot\] error
+stop

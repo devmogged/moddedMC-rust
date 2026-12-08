@@ -1387,3 +1387,17 @@ scenario passed 27/27 steps, including client prediction correction.
 | Denied client report | `FB88692E900FBC84FD3AB4D01564067FB0F8A6905CF758319EF07635D15A1531` |
 
 Other Oddities modules and compatibility remain tracked in #2092.
+
+## Totem of Holding
+
+The release's optional module uses the same Oddities opt-in. Its native
+settings are in `config/quark/totem-of-holding.json`: `enabled` (true),
+`darkSoulsMode` (true), `enableOnPK` (false), `destroyLostItems` (false),
+`allowAnyoneToCollect` (true), and `dropAllItemsOnHit` (false).
+The death archive owns exact saved stack images. A journaled publication
+projects the archive's stable UUID as a selectable native actor; a later
+player punch transfers the first three to six stacks (or all by setting).
+The equipment and inventory transaction preserves components, with owed
+overflow retained until its durable ground publication. Empty eligible
+deaths supersede the prior actor without claiming a nonexistent drop batch.
+Server and real-client acceptance for this module is tracked in #2092.
