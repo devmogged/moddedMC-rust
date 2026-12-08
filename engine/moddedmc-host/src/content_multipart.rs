@@ -11,9 +11,30 @@ pub struct Multipart {
 
 #[derive(Deserialize)]
 pub struct Part {
-    #[serde(default)]
-    when: BTreeMap<String, String>,
+    when: Option<Condition>,
     pub apply: ModelVariant,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Condition {
+    Group(Group),
+    Properties(BTreeMap<String, Values>),
+}
+
+#[derive(Deserialize)]
+enum Group {
+    #[serde(rename = "OR")]
+    Any(Vec<Condition>),
+    #[serde(rename = "AND")]
+    All(Vec<Condition>),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Values {
+    Alternatives(String),
+    Boolean(bool),
 }
 
 #[derive(Deserialize)]
@@ -53,11 +74,28 @@ impl Multipart {
 
 impl Part {
     fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
-        self.when.iter().all(|(key, values)| {
-            properties
-                .get(key)
-                .is_some_and(|actual| values.split('|').any(|value| value == actual))
-        })
+        self.when
+            .as_ref()
+            .is_none_or(|condition| condition.matches(properties))
+    }
+}
+
+impl Condition {
+    fn matches(&self, properties: &BTreeMap<String, String>) -> bool {
+        match self {
+            Self::Group(Group::Any(conditions)) => conditions
+                .iter()
+                .any(|condition| condition.matches(properties)),
+            Self::Group(Group::All(conditions)) => conditions
+                .iter()
+                .all(|condition| condition.matches(properties)),
+            Self::Properties(required) => required.iter().all(|(key, values)| {
+                properties.get(key).is_some_and(|actual| match values {
+                    Values::Alternatives(values) => values.split('|').any(|value| value == actual),
+                    Values::Boolean(value) => actual == if *value { "true" } else { "false" },
+                })
+            }),
+        }
     }
 }
 
@@ -104,6 +142,29 @@ mod tests {
         assert_eq!(fixed_angles(90, 90), [-90.0, 0.0, -90.0]);
         assert_eq!(fixed_angles(90, 0), [-90.0, 0.0, 0.0]);
         assert_eq!(fixed_angles(0, 90), [0.0, -90.0, 0.0]);
+    }
+
+    #[test]
+    fn grouped_boolean_conditions_select_each_model_at_most_once() -> Result<(), &'static str> {
+        let parts = Multipart::read(
+            br#"{"multipart":[
+            {"apply":{"model":"test:block/glass"}},
+            {"when":{"north":true},"apply":{"model":"test:block/side"}},
+            {"when":{"AND":[{"north":false},{"OR":[{"south":false},{"up":true}]}]},
+            "apply":{"model":"test:block/center"}}
+        ]}"#,
+        )
+        .ok_or("invalid multipart blockstate")?;
+        let flags = |north: &str, south: &str, up: &str| {
+            let state = [("north", north), ("south", south), ("up", up)]
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .into();
+            parts.flags(&state)
+        };
+        assert_eq!(flags("true", "false", "true"), 0b011);
+        assert_eq!(flags("false", "false", "true"), 0b101);
+        assert_eq!(flags("false", "true", "false"), 0b001);
+        Ok(())
     }
 
     #[test]
