@@ -12,6 +12,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
+    fluid_world::{self, FluidRegistration},
     resources::{self, Resources},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -24,12 +25,14 @@ const UNITS_PER_MB: u64 = 81;
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUIDS: OnceLock<FluidRegistration> = OnceLock::new();
 static RECIPES: Mutex<Option<(u64, Vec<Recipe>)>> = Mutex::new(None);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
     let _ = STACKS.set(stacks::require()?);
     let _ = TAGS.set(tags::require()?);
+    let _ = FLUIDS.set(fluid_world::require_registration()?);
     Ok(())
 }
 
@@ -70,6 +73,29 @@ impl Ingredient {
             Self::Item(item) => item == id,
             Self::Tag(tag) => tags(registry, tag, id),
             Self::Alternatives(items) => items.iter().any(|item| item.matches(registry, id, tags)),
+        }
+    }
+
+    fn matches_fluid(&self, id: &str, tags: &impl Fn(&str, &str, &str) -> bool) -> bool {
+        if self.matches("fluid", id, tags) {
+            return true;
+        }
+        match id {
+            "minecraft:water" => self.matches("fluid", "minecraft:flowing_water", tags),
+            "minecraft:flowing_water" => self.matches("fluid", "minecraft:water", tags),
+            "minecraft:lava" => self.matches("fluid", "minecraft:flowing_lava", tags),
+            "minecraft:flowing_lava" => self.matches("fluid", "minecraft:lava", tags),
+            _ => FLUIDS
+                .get()
+                .and_then(|registry| registry.by_fluid(id))
+                .is_some_and(|family| {
+                    let other = if id == family.source {
+                        &family.flowing
+                    } else {
+                        &family.source
+                    };
+                    self.matches("fluid", other, tags)
+                }),
         }
     }
 }
@@ -197,7 +223,7 @@ impl Recipe {
     ) -> bool {
         id(template).is_some_and(|id| self.template.matches("item", id, tags))
             && id(base).is_some_and(|id| self.base.matches("item", id, tags))
-            && fluid.is_none_or(|id| self.fluid.matches("fluid", id, tags))
+            && fluid.is_none_or(|id| self.fluid.matches_fluid(id, tags))
     }
 }
 

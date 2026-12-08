@@ -1,0 +1,9 @@
+{
+  "type": "create_enchantment_industry:printing",
+  "ingredients": [
+    {"item": "minecraft:paper"},
+    {"item": "minecraft:stick"},
+    {"fluid": "create_enchantment_industry:flowing_experience", "amount": 2025}
+  ],
+  "results": [{"item": "minecraft:book", "count": 2}]
+}
