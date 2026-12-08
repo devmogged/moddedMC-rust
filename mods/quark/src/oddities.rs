@@ -12,6 +12,10 @@ use moddedmc_api::{
 use crate::{BlockSpec, register_solid};
 
 pub(crate) mod tiny_potato;
+// The storage rules are exercised independently until #2498 supplies a
+// transaction-wide logical viewport. Do not expose an incomplete crate.
+#[cfg(test)]
+mod crate_storage;
 
 const HIDE: &str = "quark:ravager_hide";
 const BONDED: &str = "quark:bonded_ravager_hide";
