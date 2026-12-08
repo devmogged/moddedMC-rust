@@ -129,15 +129,14 @@ impl Mod for Fixture {
                 i32::from(spawned)
             }
             1 => {
-                let (Some(stack), Some(&stacks)) = (player.player_inventory_stack(0), STACKS.get())
-                else {
-                    moddedmc_api::info(
-                        "abi_mob_loot explicit spawn needs a stack in hotbar slot 1",
-                    );
+                let Some(&stacks) = STACKS.get() else {
                     return 0;
                 };
                 let spawned = player
-                    .with_entity_context(|world, _| {
+                    .with_entity_context(|world, entity| {
+                        let Some(stack) = entity.player_inventory_stack(0) else {
+                            return false;
+                        };
                         stacks
                             .spawn_with_flags(
                                 world,
