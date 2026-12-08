@@ -432,8 +432,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
-  display assertions pass; actual animation, sound, worn goggles model and
-  hover overlay remain client checks.
+  display assertions pass. The [real-client manual fixture](../tests/client/create-logistics-frogport-manual.txt)
+  passed 59/59: intermediate head rotation, quarter-block tongue, one open and
+  one close sound, skylight 15 and closed state after restart. The two-player
+  graphical case, worn goggles model, release inventory screen and hover
+  overlay remain client checks.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.

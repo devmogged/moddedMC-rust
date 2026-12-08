@@ -109,6 +109,7 @@ fn rigging(style: &str) -> &str {
 struct Frog {
     body: ModelDisplay,
     head: ModelDisplay,
+    head_pose: Option<ItemDisplay>,
     tongue: ModelDisplay,
     package: ModelDisplay,
     rigging: ModelDisplay,
@@ -125,6 +126,7 @@ impl Frog {
     fn clear(&mut self, world: World<'_>) {
         self.body.clear(world);
         self.head.clear(world);
+        self.head_pose = None;
         self.tongue.clear(world);
         self.package.clear(world);
         self.rigging.clear(world);
@@ -225,15 +227,21 @@ impl Frog {
             "create:moddedmc/parts/logistics/frogport/body",
             &transform(origin, yaw, 1.),
         );
-        self.head.show_exterior(
-            world,
-            if port.goggles {
-                "create:moddedmc/parts/logistics/frogport/head_goggles"
-            } else {
-                "create:moddedmc/parts/logistics/frogport/head"
-            },
-            &head_transform(origin, yaw, shape.head),
-        );
+        let head_model = if port.goggles {
+            "create:moddedmc/parts/logistics/frogport/head_goggles"
+        } else {
+            "create:moddedmc/parts/logistics/frogport/head"
+        };
+        let head = head_transform(origin, yaw, shape.head);
+        if self.head_pose.is_some_and(|previous| previous != head) {
+            // The ordinary display update interpolates position, not rotation.
+            // Only restart the transform clock when this hinged pose changes.
+            self.head
+                .show_exterior_interpolated(world, head_model, &head, 1);
+        } else {
+            self.head.show_exterior(world, head_model, &head);
+        }
+        self.head_pose = Some(head);
         if let Some(n) = tongue_variant(shape.tongue_length) {
             // Stock display ABI has uniform scale only. These 1/8-block
             // length models preserve the released width, thickness and hinge.

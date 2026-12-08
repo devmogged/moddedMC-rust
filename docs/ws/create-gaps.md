@@ -485,7 +485,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the lid stays open with two viewers, closes after the last viewer leaves,
   starts closed after restart and does not follow a replaced block. A short
   validity-poll grace period substitutes for an explicit menu-close callback;
-  graphical appearance and audio remain client checks. Engineer's Goggles now have their release recipe, single-stack
+  graphical opening is now covered by the real-client manual fixture. A baseline
+  run on archive `166267324C32286C7011E62B0E959F269D265E25003B7684E5BA4A12F2F63661`
+  observed zero interpolated head rotations; the fix uses transform interpolation
+  for changed exterior head poses without restarting the interpolation clock while
+  idle. The client fixture passed 59/59 against archive SHA-256
+  `2B5F21AF3EDDFF82A04AC9DF8CF5E4F454B2A9ED5E70D9B1D38CEFF1AA467EFC`
+  on shared server SHA-256
+  `CD3038B8795A827A575E6396B0AC5FC0619CF63749AEB906537CDE48839AFBC4`.
+  It measured intermediate rotations on two client ticks, one open and one close
+  sound, skylight 15, tongue appearance/removal and closed state after restart.
+  Report: `cache/fm70r/7b335b7dafff8a97b0eafc1fb8e4f02a/run-000001a2539d6069-5541f4f7ed8c4935af54d510f3044181/report.json`.
+  The earlier candidate run measured three interpolated ticks but failed launcher
+  shutdown; explicit disconnect before stop resolved that failure. The native
+  inventory still uses the generic screen; two-player graphical behavior and
+  the hover overlay remain open. Engineer's Goggles now have their release recipe, single-stack
   limit and head-slot equip behavior. Applying them to a Frogport retains the
   item, plays the gold equip sound and persists the goggles head model.
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
