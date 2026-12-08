@@ -895,9 +895,7 @@ fn build_and_snapshot(
             .all
             .clone();
         pack.jukebox_assets(&roots)?;
-        for fluid in fluids {
-            pack.fluid_models(fluid)?;
-        }
+        pack.fluid_assets(fluids, blocks)?;
         if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
             return Ok(None);
         }
@@ -3403,11 +3401,54 @@ impl Pack {
         self.files.insert(descriptor, bytes);
     }
 
-    fn fluid_models(&mut self, fluid: &FluidAssets<'_>) -> io::Result<()> {
-        let still = self.fluid_texture(fluid.still);
-        let flow = self.fluid_texture(fluid.flow);
+    fn fluid_assets(
+        &mut self,
+        fluids: &[FluidAssets<'_>],
+        blocks: &[BlockAssets],
+    ) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        for fluid in fluids {
+            let still = self.fluid_texture(fluid.still);
+            let flow = self.fluid_texture(fluid.flow);
+            self.fluid_models(fluid.block, &still, &flow)?;
+            let Some(block) = Block::from_name(fluid.block) else {
+                continue;
+            };
+            let mut levels = BTreeMap::new();
+            for state in block.states {
+                let Some(level) = block.properties(state.id).and_then(|properties| {
+                    properties
+                        .to_props()
+                        .iter()
+                        .find(|entry| entry.key_str() == "level")
+                        .and_then(|entry| entry.value_str().parse::<u8>().ok())
+                }) else {
+                    continue;
+                };
+                levels.insert(state.id.vanilla_view().as_u16(), level);
+            }
+            let tint = blocks
+                .iter()
+                .find(|assets| assets.id == fluid.block)
+                .and_then(|assets| assets.model_tints.get(&0))
+                .map_or(0xff_ffff, |tint| tint.rgb);
+            catalog.insert(
+                fluid.block,
+                json!({"still": still, "flow": flow, "rgb": tint, "levels": levels}),
+            );
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/native_fluids.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn fluid_models(&mut self, block: &str, still: &str, flow: &str) -> io::Result<()> {
         for level in 0..16 {
-            // shortcut: flat level surfaces, until the companion can tessellate native fluid corners.
+            // Baked fallback for render paths without terrain neighbors.
             let height = if level < 8 {
                 (8 - level) as f32 * 16.0 / 9.0
             } else {
@@ -3439,7 +3480,7 @@ impl Pack {
                     "faces": faces,
                 }],
             });
-            let id = fluid_model(fluid.block, level);
+            let id = fluid_model(block, level);
             let path = id.trim_start_matches("moddedmc:");
             self.json(&format!("assets/moddedmc/models/{path}.json"), &model)?;
         }

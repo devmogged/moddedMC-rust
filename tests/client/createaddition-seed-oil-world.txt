@@ -25,8 +25,8 @@ expect Found 1 matching item
 client-step 70 wait_ticks {"ticks":70}
 cmd execute if block 1 100 0 createaddition:seed_oil[level=2] if block 2 100 0 createaddition:seed_oil[level=4] if block 3 100 0 createaddition:seed_oil[level=6] if block 4 100 0 minecraft:air
 expect Test passed
-client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215}
-client assert_model {"pos":[1,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/2","expected_rgb":16777215}
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215,"native_surface":{"top_sprite":"createaddition:block/moddedmc/fluid/fluid/seed_oil_still","sloped":false,"side_faces":[],"rgb":16777215}}
+client assert_model {"pos":[1,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/2","expected_rgb":16777215,"native_surface":{"top_sprite":"createaddition:block/moddedmc/fluid/fluid/seed_oil_flow","sloped":true,"side_faces":[],"rgb":16777215}}
 cmd setblock 0 101 -3 minecraft:smooth_stone
 client camera {"pos":[0.5,102,-2.5],"yaw":0,"pitch":42}
 client screenshot {"name":"seed-oil-flow","hide_hud":true}
@@ -38,8 +38,16 @@ client camera {"pos":[0.5,102,-2.5],"yaw":0,"pitch":42}
 client-step 30 wait_ticks {"ticks":30}
 cmd execute if block 0 100 0 createaddition:seed_oil[level=0] if block 3 100 0 createaddition:seed_oil[level=6]
 expect Test passed
-client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215}
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215,"native_surface":{"top_sprite":"createaddition:block/moddedmc/fluid/fluid/seed_oil_still","sloped":false,"side_faces":[],"rgb":16777215}}
 client screenshot {"name":"seed-oil-restarted","hide_hud":true}
+# Three fluids share an enclosed basin. Only same-family faces disappear.
+cmd fill 5 100 0 8 100 3 minecraft:smooth_stone
+cmd setblock 6 100 1 createaddition:seed_oil[level=0]
+cmd setblock 7 100 1 createaddition:bioethanol[level=0]
+cmd setblock 6 100 2 minecraft:water[level=0]
+client-step 15 wait_ticks {"ticks":15}
+client assert_model {"pos":[6,100,1],"native_surface":{"top_sprite":"createaddition:block/moddedmc/fluid/fluid/seed_oil_still","sloped":true,"side_faces":["east","south"],"rgb":16777215}}
+client assert_model {"pos":[7,100,1],"native_surface":{"top_sprite":"createaddition:block/moddedmc/fluid/fluid/bioethanol_still","sloped":true,"side_faces":["west"],"rgb":16777215}}
 cmd item replace entity TestClient hotbar.0 with minecraft:bucket
 client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
