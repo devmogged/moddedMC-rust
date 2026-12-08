@@ -51,13 +51,13 @@ blasting, smoking, and smithing, and writes the groups to
 `logs/polymorph-conflicts.log`. The scan compares ingredient alternatives
 and shaped layouts and lists special recipes separately.
 
-The companion adds a recipe button above the result slot in the supported
-menus. The button opens the same chooser as `/polymorph recipes`, which also
-works from a stock client. The server scopes each choice to the open menu and
-its live catalog and validates the choice again when the dialog is clicked.
-The dialog applies the selected recipe through the same engine path used by
-`/polymorph choose`. The chooser and cooking-restart scenarios exercise the
-dialog protocol, alternate outputs, and machine-local persistence.
+The companion adds a recipe button above the result slot. It opens the choices
+inside the active inventory or machine screen. Escape or a second click on the
+recipe button dismisses the choices. Each tile shows the vanilla result item and
+count when the client can resolve them, with the recipe identity in its tooltip.
+`/polymorph recipes` opens the existing dialog on stock and companion clients.
+The server scopes both choosers to the active menu and live recipes. Selection
+uses the same engine path as `/polymorph choose`.
 
 ## Deterministic regression evidence
 
@@ -128,10 +128,15 @@ are outside the release's handlers.
 
 ## Graphical checks
 
-`tests/client/polymorph-recipe-button.txt` exercises the companion chooser
-in all seven supported menus. It verifies the button position after opening
-the recipe book, Escape without selection, recipe IDs for identical outputs,
-and return to the originating container with unchanged inputs.
+`tests/client/polymorph-recipe-button.txt` passed 186/186 steps on Java 26.3
+across all seven supported menus. It checked the button after opening the recipe
+book, Escape without selection, distinct recipe IDs for identical outputs, and
+exact inputs and output after selecting inside the same container. Two captures
+show the result icons in the open player inventory and crafting table with the
+recipe book visible. The stock `polymorph-chooser.txt` scenario also passed.
+
+The selector appears when there is an input or output to inspect. Matching
+recipe discovery and highlighting the selected recipe by ID remain open.
 
 `polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
 carried into a 3x3 menu and restored after restart. After disabling the
