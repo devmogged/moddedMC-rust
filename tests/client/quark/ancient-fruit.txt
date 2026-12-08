@@ -1,0 +1,23 @@
+seed 12345
+area -4 148 -4 4 157 4
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd fill -3 150 -3 3 154 3 minecraft:air
+cmd fill -3 149 -3 3 149 3 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:ancient_fruit
+client hotbar_select {"slot":0}
+client-step 60 use {"ticks":45}
+client assert_sound {"id":"minecraft:entity.experience_orb.pickup","since_tick":0}
+cmd experience query TestClient levels
+expect TestClient has 1 experience level
+cmd experience query TestClient points
+expect TestClient has 3 experience points
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,16 @@
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/ancient-fruit-no-xp.json quark/ancient-wood.json
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:ancient_fruit 2
+bot hotbar 0
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester quark:ancient_fruit 0
+await-cmd 8 tester has 0 experience points && experience query tester points
+await-cmd 8 tester has 0 experience levels && experience query tester levels
+bot quit
+stop

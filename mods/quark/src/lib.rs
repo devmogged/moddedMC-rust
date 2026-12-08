@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod abacus;
 mod ambient_discs;
+mod ancient_fruit;
 mod ancient_sapling_loot;
 mod anvil_tweaks;
 mod auto_walk;
@@ -429,6 +430,7 @@ impl Mod for Quark {
         wood_logs::require(content)?;
         wooden_posts::require(content)?;
         foliage::require(content)?;
+        ancient_fruit::require()?;
         ancient_sapling_loot::require()?;
         chorus_behavior::require(content)?;
         chorus_generation::require()?;
@@ -508,6 +510,7 @@ impl Mod for Quark {
         slabs_to_blocks::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        ancient_fruit::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
         oddities::totem::register(registry)?;
