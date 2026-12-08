@@ -180,7 +180,9 @@ fn food_components(
     container: Option<(&str, i32)>,
 ) -> Result<Value, RegistrationError> {
     let drink = matches!(profile.name.as_str(), "APPLE_CIDER" | "BONE_BROTH");
-    let consume_seconds = if profile.fast == Some(true) { 0.8 } else { 1.6 };
+    let consume_seconds = profile
+        .consume_seconds
+        .unwrap_or(if profile.fast == Some(true) { 0.8 } else { 1.6 });
     let mut consumable = HashMap::from([
         ("consume_seconds".into(), Value::Float(consume_seconds)),
         (
@@ -208,15 +210,18 @@ fn food_components(
     }
     let mut components =
         HashMap::from([("minecraft:consumable".into(), Value::Compound(consumable))]);
-    if let (Some(nutrition), Some(modifier)) = (profile.nutrition, profile.saturation_modifier) {
+    if let Some(nutrition) = profile.nutrition
+        && let Some(saturation) = profile.saturation.or_else(|| {
+            profile
+                .saturation_modifier
+                .map(|modifier| nutrition as f32 * modifier * 2.0)
+        })
+    {
         components.insert(
             "minecraft:food".into(),
             Value::Compound(HashMap::from([
                 ("nutrition".into(), Value::Int(nutrition)),
-                (
-                    "saturation".into(),
-                    Value::Float(nutrition as f32 * modifier * 2.0),
-                ),
+                ("saturation".into(), Value::Float(saturation)),
                 (
                     "can_always_eat".into(),
                     Value::Byte(i8::from(profile.always_edible == Some(true))),

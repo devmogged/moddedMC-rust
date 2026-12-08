@@ -146,11 +146,21 @@ def generate() -> dict:
     match = re.search(r"public static final FoodProperties\s+KELP_ROLL\s*=\s*(new FoodProperties\(.*?\));", source)
     if not match:
         raise ValueError("explicit KELP_ROLL constructor missing")
+    constructor = re.fullmatch(
+        r"new FoodProperties\((\d+), ([\d.]+)f?, (true|false), ([\d.]+)f, Optional\.empty\(\), List\.of\(\)\)",
+        match.group(1),
+    )
+    if not constructor:
+        raise ValueError("unexpected KELP_ROLL constructor arguments")
+    nutrition, saturation, always_edible, consume_seconds = constructor.groups()
     profiles.append({
         "name": "KELP_ROLL",
         "source": "explicit_constructor",
         "constructor_java": match.group(1),
-        "requires_manual_java_1_21_1_record_semantic_review": True,
+        "nutrition": int(nutrition),
+        "saturation": float(saturation),
+        "always_edible": always_edible == "true",
+        "consume_seconds": float(consume_seconds),
     })
     soup_map = re.findall(
         r"\.put\(Items\.([A-Z_]+),\s*\(new FoodProperties\.Builder\(\)\)"
