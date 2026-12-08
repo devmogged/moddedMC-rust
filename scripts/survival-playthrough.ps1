@@ -5,13 +5,13 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('fresh-spawn', 'spawn-radius', 'natural-crafting', 'nether-advancement', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-victory',
+    [ValidateSet('fresh-spawn', 'spawn-radius', 'natural-crafting', 'nether-advancement', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey')]
     [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
-        'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-victory',
+        'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry', 'nether-advancement',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey'),
@@ -101,6 +101,7 @@ $restartScenarios = @{
     'raid' = 'survival-raid.txt'
     'raid-active-wave' = 'survival-raid-active-wave-restart.txt'
     'raid-victory' = 'survival-raid-victory.txt'
+    'raid-hard-bonus' = 'survival-raid-hard-bonus.txt'
     'bastion-treasure' = 'survival-bastion-treasure.txt'
     'nether-barter' = 'survival-nether-barter.txt'
     'fortress-spawner' = 'survival-fortress-spawner.txt'
@@ -132,7 +133,7 @@ try {
             $steps = foreach ($line in Get-Content -LiteralPath $scenario) {
                 if ($line -match '^mods\s') { continue }
                 $line
-                if (($name -in 'pack-smoke', 'fresh-spawn', 'natural-crafting', 'nether-advancement', 'generated-village', 'journey', 'raid-active-wave', 'raid-victory') -and $packages.Count -and $line -eq 'start') {
+                if (($name -in 'pack-smoke', 'fresh-spawn', 'natural-crafting', 'nether-advancement', 'generated-village', 'journey', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory') -and $packages.Count -and $line -eq 'start') {
                     "await 10 moddedmc: loaded $($packages.Count) mods in"
                 }
             }
