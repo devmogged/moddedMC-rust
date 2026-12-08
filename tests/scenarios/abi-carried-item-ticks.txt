@@ -1,0 +1,23 @@
+# Build tests/fixtures/abi-carried-item-ticks and stage its DLL in target/fixtures.
+mods target/fixtures/abi_carried_item_ticks.dll
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with abi_carried_item_ticks:probe 7
+cmd item replace entity tester armor.head with abi_carried_item_ticks:helmet
+cmd item replace entity tester weapon.offhand with abi_carried_item_ticks:probe 3
+cmd carried_ticks_arm
+expect Carried item ticks check 0 passed=true$
+wait 1
+cmd carried_ticks_check
+expect Carried item ticks check 1 passed=true$
+cmd clear tester
+cmd carried_ticks_arm
+expect Carried item ticks check 0 passed=true$
+wait 0.5
+cmd carried_ticks_empty
+expect Carried item ticks check 2 passed=true$
+bot quit
+reject (?i)panicked|failed to register
+stop
