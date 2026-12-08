@@ -1,0 +1,243 @@
+// Compare perf.ps1 summary.json files for the CI regression gate (#2616).
+//   node scripts/perf-gate.mjs --base b1.json [b2.json ...] --head h1.json [h2.json ...] \
+//     [--max-regression-pct 5] [--summary-out path.md]
+import { appendFileSync, readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+export const DEFAULT_MAX_REGRESSION_PCT = 5;
+
+const METRICS = [
+  { key: 'tick_mean_ms', label: 'Tick mean', unit: 'ms', digits: 2 },
+  { key: 'tick_p99_ms', label: 'Tick p99', unit: 'ms', digits: 2 },
+  { key: 'cpu_seconds', label: 'CPU time', unit: 's', digits: 2 },
+  { key: 'steady_rss_mb', label: 'Steady RSS', unit: 'MB', digits: 1 },
+  { key: 'peak_rss_mb', label: 'Peak RSS', unit: 'MB', digits: 1 },
+  { key: 'wire_kib_per_min', label: 'Wire traffic', unit: 'KiB/min', digits: 1 },
+  { key: 'storage_kib', label: 'World storage', unit: 'KiB', digits: 1 },
+];
+
+export function median(values) {
+  const sorted = values.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function mean(values) {
+  const valid = values.filter(v => Number.isFinite(v));
+  if (valid.length === 0) return null;
+  return valid.reduce((acc, v) => acc + v, 0) / valid.length;
+}
+
+export function extractMetrics(summary, label = 'summary') {
+  const errors = [];
+  if (!summary || typeof summary !== 'object') {
+    return { metrics: null, errors: [`${label}: expected a JSON object`] };
+  }
+
+  const boots = Array.isArray(summary.boots) ? summary.boots : [];
+  if (boots.length === 0 || !Number.isFinite(boots[0]?.seconds) || boots[0].seconds <= 0) {
+    errors.push(`${label}: missing ready boot measurement`);
+  }
+
+  const tickWindows = Array.isArray(summary.tick_windows) ? summary.tick_windows : [];
+  const tickMean = mean(tickWindows.map(w => w?.mean_ms));
+  const tickP99 = median(tickWindows.map(w => w?.p99_ms));
+  if (tickMean === null || tickP99 === null) {
+    errors.push(`${label}: missing tick_windows measurements`);
+  }
+
+  const windows = Array.isArray(summary.windows) ? summary.windows : [];
+  const lastWindow = windows.at(-1);
+  const cpuSeconds = Number.isFinite(lastWindow?.cpu_seconds) ? lastWindow.cpu_seconds : null;
+  const steadyRssMb = Number.isFinite(lastWindow?.steady_rss_bytes) && lastWindow.steady_rss_bytes > 0
+    ? lastWindow.steady_rss_bytes / (1024 * 1024)
+    : null;
+  if (cpuSeconds === null || steadyRssMb === null) {
+    errors.push(`${label}: missing measurement window cpu_seconds or steady_rss_bytes`);
+  }
+
+  const peakRssMb = Number.isFinite(summary.peak_rss_bytes) && summary.peak_rss_bytes > 0
+    ? summary.peak_rss_bytes / (1024 * 1024)
+    : null;
+  if (peakRssMb === null) {
+    errors.push(`${label}: missing peak_rss_bytes`);
+  }
+
+  const traffic = Array.isArray(summary.traffic) ? summary.traffic : [];
+  const wireKibPerMin = traffic.length > 0
+    ? traffic.reduce((sum, entry) => sum + (Number.isFinite(entry?.bytes_per_minute) ? entry.bytes_per_minute : NaN), 0) / 1024
+    : null;
+  if (wireKibPerMin === null || !Number.isFinite(wireKibPerMin) || wireKibPerMin <= 0) {
+    errors.push(`${label}: missing bot traffic bytes_per_minute`);
+  }
+
+  const storageBytes = summary.storage?.bytes;
+  const storageKib = Number.isFinite(storageBytes) && storageBytes > 0 ? storageBytes / 1024 : null;
+  if (storageKib === null) {
+    errors.push(`${label}: missing world storage.bytes`);
+  }
+
+  const expectedMods = Array.isArray(summary.inputs?.mods) ? summary.inputs.mods.length : 0;
+  const loadedCounts = Array.isArray(summary.loaded_mod_counts) ? summary.loaded_mod_counts : [];
+  if (expectedMods > 0 && (loadedCounts.length === 0 || loadedCounts.some(c => c !== expectedMods))) {
+    errors.push(`${label}: staged ${expectedMods} mods but loaded_mod_counts=${JSON.stringify(loadedCounts)}`);
+  }
+
+  if (errors.length > 0) {
+    return { metrics: null, errors };
+  }
+
+  return {
+    metrics: {
+      tick_mean_ms: tickMean,
+      tick_p99_ms: tickP99,
+      cpu_seconds: cpuSeconds,
+      steady_rss_mb: steadyRssMb,
+      peak_rss_mb: peakRssMb,
+      wire_kib_per_min: wireKibPerMin,
+      storage_kib: storageKib,
+      boot_s: boots[0].seconds,
+    },
+    errors: [],
+  };
+}
+
+export function evaluateGate(baseSummaries, headSummaries, options = {}) {
+  const maxRegressionPct = options.maxRegressionPct ?? DEFAULT_MAX_REGRESSION_PCT;
+  const errors = [];
+
+  if (!Array.isArray(baseSummaries) || baseSummaries.length === 0) {
+    errors.push('at least one --base summary is required');
+  }
+  if (!Array.isArray(headSummaries) || headSummaries.length === 0) {
+    errors.push('at least one --head summary is required');
+  }
+  if (errors.length > 0) {
+    return { ok: false, maxRegressionPct, rows: [], regressions: [], errors };
+  }
+
+  const baseExtracted = baseSummaries.map((s, i) => extractMetrics(s, `base[${i}]`));
+  const headExtracted = headSummaries.map((s, i) => extractMetrics(s, `head[${i}]`));
+  for (const item of [...baseExtracted, ...headExtracted]) {
+    errors.push(...item.errors);
+  }
+  if (errors.length > 0) {
+    return { ok: false, maxRegressionPct, rows: [], regressions: [], errors };
+  }
+
+  const rows = [];
+  const regressions = [];
+  for (const spec of METRICS) {
+    const baseVal = median(baseExtracted.map(x => x.metrics[spec.key]));
+    const headVal = median(headExtracted.map(x => x.metrics[spec.key]));
+    const deltaPct = baseVal > 0 ? ((headVal - baseVal) / baseVal) * 100 : 0;
+    const regressed = deltaPct > maxRegressionPct;
+    const row = {
+      key: spec.key,
+      label: spec.label,
+      unit: spec.unit,
+      digits: spec.digits,
+      base: baseVal,
+      head: headVal,
+      deltaPct,
+      status: regressed ? 'FAIL' : 'PASS',
+    };
+    rows.push(row);
+    if (regressed) regressions.push(row);
+  }
+
+  return {
+    ok: regressions.length === 0 && errors.length === 0,
+    maxRegressionPct,
+    rows,
+    regressions,
+    errors,
+  };
+}
+
+export function formatMarkdown(report) {
+  const lines = [
+    `## CI Performance Regression Gate (limit: +${report.maxRegressionPct.toFixed(1)}%)`,
+    '',
+  ];
+  if (report.errors.length > 0) {
+    lines.push('**Scenario validation failed:**', '');
+    for (const err of report.errors) lines.push(`- ${err}`);
+    lines.push('');
+    return `${lines.join('\n')}\n`;
+  }
+  lines.push('| Metric | Base | PR | Delta | Status |');
+  lines.push('| :--- | ---: | ---: | ---: | :---: |');
+  for (const row of report.rows) {
+    const sign = row.deltaPct >= 0 ? '+' : '';
+    lines.push(
+      `| ${row.label} | ${row.base.toFixed(row.digits)} ${row.unit} | ${row.head.toFixed(row.digits)} ${row.unit} | ${sign}${row.deltaPct.toFixed(2)}% | ${row.status} |`,
+    );
+  }
+  lines.push('');
+  if (report.ok) {
+    lines.push('Result: **PASS** (all scenario checks passed; no metric regressed over threshold).');
+  } else {
+    const names = report.regressions.map(r => `${r.label} (+${r.deltaPct.toFixed(2)}%)`).join(', ');
+    lines.push(`Result: **FAIL** — regression over +${report.maxRegressionPct.toFixed(1)}%: ${names}.`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function parseArgs(argv) {
+  const basePaths = [];
+  const headPaths = [];
+  let maxRegressionPct = DEFAULT_MAX_REGRESSION_PCT;
+  let summaryOut = null;
+  let mode = null;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--base') {
+      mode = 'base';
+    } else if (arg === '--head') {
+      mode = 'head';
+    } else if (arg === '--max-regression-pct') {
+      mode = null;
+      maxRegressionPct = Number(argv[++i]);
+      if (!Number.isFinite(maxRegressionPct) || maxRegressionPct <= 0) {
+        throw new Error('--max-regression-pct must be a positive number');
+      }
+    } else if (arg === '--summary-out') {
+      mode = null;
+      summaryOut = argv[++i];
+    } else if (arg.startsWith('--')) {
+      throw new Error(`unknown option: ${arg}`);
+    } else if (mode === 'base') {
+      basePaths.push(arg);
+    } else if (mode === 'head') {
+      headPaths.push(arg);
+    } else {
+      throw new Error(`unexpected positional argument: ${arg}`);
+    }
+  }
+  return { basePaths, headPaths, maxRegressionPct, summaryOut };
+}
+
+function readSummaries(paths) {
+  return paths.map(filePath => JSON.parse(readFileSync(filePath, 'utf8')));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { basePaths, headPaths, maxRegressionPct, summaryOut } = parseArgs(process.argv.slice(2));
+    const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct });
+    const markdown = formatMarkdown(report);
+    process.stdout.write(markdown);
+    if (summaryOut) {
+      appendFileSync(summaryOut, markdown, 'utf8');
+    }
+    if (!report.ok) {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    console.error(`perf-gate error: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
