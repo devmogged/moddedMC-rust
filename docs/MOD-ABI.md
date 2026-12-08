@@ -5312,8 +5312,9 @@ the server can offer the art without storing it in the source repository.
 Require `client_presentation::require()` for the 32-byte table on 64-bit
 hosts. `Presentation::set_fov` sends a finite scale from 0.05 through 4 to
 one player's first-person camera for up to 1200 ticks. Zero ticks clears it.
-`set_mob_overlay` selects a named resource-pack overlay on a registered mob
-and keeps its current pose age. Empty clears the selection. `update_moving_audio`
+`set_mob_overlay` selects a named resource-pack texture overlay and/or baked
+bone attachments on a registered mob and keeps its current pose age. Empty
+clears the selection. `update_moving_audio`
 updates volume, pitch and remaining ticks on an active loop or record started
 with `Effects::start_entity_audio`. `Effects::stop_entity_audio` retires the
 instance. Updates retain its playback ID and the new values are replayed to

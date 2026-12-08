@@ -8,6 +8,14 @@
   "textures": [
     "railways:textures/entity/conductor.png"
   ],
+  "overlay_attachments": {
+    "spy": [
+      {"bone":"head","model":"railways:moddedmc/parts/conductor/spy_goggles","translation":[0.5,-0.125,-0.5],"rotation":[0,0,180]}
+    ],
+    "remote_control": [
+      {"bone":"head","model":"railways:moddedmc/parts/conductor/remote_antenna","translation":[0.1875,-0.21875,0],"rotation":[180,0,-30]}
+    ]
+  },
   "parts": [
     {
       "name": "hat",
