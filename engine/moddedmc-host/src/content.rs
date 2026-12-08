@@ -2924,6 +2924,8 @@ unsafe fn read_shape(
 pub struct StateCache {
     physical: HashMap<String, &'static BlockState>,
     properties: HashMap<String, Arc<BTreeMap<String, String>>>,
+    /// One shared map per distinct property set, so equal sets are the same pointer.
+    distinct_properties: HashSet<Arc<BTreeMap<String, String>>>,
 }
 
 fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
@@ -3149,7 +3151,13 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             let Some(properties) = properties(props) else {
                 return code::INVALID_DEFINITION;
             };
-            let properties = Arc::new(properties);
+            let distinct = &mut staging.state_cache.distinct_properties;
+            let shared = distinct.get(&properties).cloned();
+            let properties = shared.unwrap_or_else(|| {
+                let properties = Arc::new(properties);
+                distinct.insert(Arc::clone(&properties));
+                properties
+            });
             staging
                 .state_cache
                 .properties
@@ -3211,7 +3219,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
     let mut seen = HashSet::with_capacity(registered.len());
     if !registered
         .iter()
-        .all(|state| seen.insert(&state.properties))
+        .all(|state| seen.insert(Arc::as_ptr(&state.properties)))
     {
         return code::INVALID_DEFINITION;
     }
