@@ -537,6 +537,29 @@ pub async fn before_change(app: &Arc<App>, name: &str) -> Result<(), (StatusCode
 /// Takes a snapshot. A running server saves first and doesn't write while the files are read.
 async fn back_up(app: &App, name: &str, scheduled: bool) -> Result<Snapshot, (StatusCode, String)> {
     let _busy = Busy::claim(name)?;
+    back_up_claimed(app, name, scheduled).await
+}
+
+/// Caller holds the server's Busy guard throughout the backup and subsequent change.
+pub async fn before_change_claimed(
+    app: &App,
+    name: &str,
+    busy: &Busy,
+) -> Result<(), (StatusCode, String)> {
+    debug_assert_eq!(busy.0, server_key(name));
+    if app.servers.is_running(name).await {
+        return Err((StatusCode::CONFLICT, format!("stop {name} first")));
+    }
+    let snapshot = back_up_claimed(app, name, false).await?;
+    info!("{name}: backup {} before changing its content", snapshot.id);
+    Ok(())
+}
+
+async fn back_up_claimed(
+    app: &App,
+    name: &str,
+    scheduled: bool,
+) -> Result<Snapshot, (StatusCode, String)> {
     let dir = app
         .servers
         .folder(name)
