@@ -61,18 +61,22 @@ bot expect slot 0 minecraft:air 0
 bot cmd deathhistory owner
 wait 0.5
 reject \[bot\] dialog: .*Death History
+bot quit
 botstart builder
 await 30 \[bot\] joined as builder
 cmd tp builder 1025.5 300 1027.5 180 25
-wait 2
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 2 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
 bot use-entity interaction 1025.5 300 1025.5 main
 await 10 ^\[bot\] did: use-entity interaction
 wait 0.5
 bot expect slot 0 minecraft:air 0
+bot quit
 botstart administrator
 await 30 \[bot\] joined as administrator
 cmd tp administrator 1025.5 300 1027.5 180 25
-wait 2
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 2 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
 bot use-entity interaction 1025.5 300 1025.5 main
 await 10 ^\[bot\] did: use-entity interaction
 wait 0.5
@@ -80,6 +84,7 @@ bot expect slot 0 minecraft:diamond_helmet 1
 bot inventory-close
 botselect owner
 bot quit
+await 10 owner left the game
 botselect administrator
 bot cmd deathhistory a16b7a49-8123-3301-87e4-b304fddd0625
 await 10 \[bot\] dialog: .*Death History
@@ -95,18 +100,14 @@ cmd tick unfreeze
 cmd save-all flush
 await 30 Saved the game
 bot quit
-botselect moderator
-bot quit
-botselect builder
-bot quit
 stop
 start
 expect moddedmc: loaded corpse
 botstart moderator
 await 30 \[bot\] joined as moderator
 cmd tp moderator 1025.5 300 1027.5 180 25
-await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
-wait 2
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 2 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
 bot use-entity interaction 1025.5 300 1025.5 main
 await 10 ^\[bot\] did: use-entity interaction
 wait 0.5
