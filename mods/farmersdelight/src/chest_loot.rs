@@ -15,15 +15,27 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    if !crate::config::get().world.generate_fd_chest_loot {
-        return Ok(());
-    }
     HOST.get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .register_tables(registry, tables)
 }
 
 fn tables(id: &str) -> Vec<LootTableAppend> {
+    let straw = match id {
+        "minecraft:blocks/short_grass" | "minecraft:blocks/tall_grass" => Some("grass"),
+        "minecraft:blocks/wheat" => Some("wheat"),
+        "farmersdelight:blocks/sandy_shrub" => Some("sandy_shrub"),
+        _ => None,
+    };
+    if let Some(straw) = straw {
+        return vec![LootTableAppend {
+            table: format!("farmersdelight:straw/{straw}"),
+            inherit_modifiers: false,
+        }];
+    }
+    if !crate::config::get().world.generate_fd_chest_loot {
+        return Vec::new();
+    }
     let Some(chest) = id.strip_prefix("minecraft:chests/") else {
         return Vec::new();
     };
