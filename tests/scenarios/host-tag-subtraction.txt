@@ -1,0 +1,66 @@
+# #1012: ordered NeoForge tag subtraction reaches block predicates and Quark recipes.
+mods target/mods/quark.mmc
+datapack tests/fixtures/tag-subtraction/low tag-low
+datapack tests/fixtures/tag-subtraction/high tag-high
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd datapack disable "file/tag-high"
+wait 2
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+wait 2
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd setblock 2712 105 2707 minecraft:white_wool
+cmd setblock 2713 105 2707 minecraft:red_wool
+cmd setblock 2714 105 2707 minecraft:emerald_block
+cmd setblock 2715 105 2707 minecraft:blue_wool
+cmd setblock 2712 105 2708 minecraft:oak_log
+cmd setblock 2713 105 2708 minecraft:oak_wood
+await-cmd 10 ^Test passed && execute unless block 2712 105 2707 #minecraft:wool unless block 2713 105 2707 #minecraft:wool if block 2714 105 2707 #minecraft:wool if block 2715 105 2707 #minecraft:wool unless block 2712 105 2708 #minecraft:logs if block 2713 105 2708 #minecraft:logs
+cmd gamemode survival tester
+cmd clear tester
+cmd execute if entity @a[name=tester,advancements={tag_test:material=false}]
+await 5 ^Test passed
+cmd summon minecraft:item 2710.5 105 2705.5 {Item:{id:"minecraft:infested_stone",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 5 Found 1 matching item && clear tester minecraft:infested_stone 0
+cmd execute if entity @a[name=tester,advancements={tag_test:material=false}]
+await 5 ^Test passed
+cmd clear tester
+cmd summon minecraft:item 2710.5 105 2705.5 {Item:{id:"minecraft:prismarine",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={tag_test:material=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:prismarine
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:prismarine 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+cmd datapack enable "file/tag-high" last
+await-cmd 10 ^Test passed && execute unless block 2712 105 2707 #minecraft:wool if block 2713 105 2707 #minecraft:wool unless block 2714 105 2707 #minecraft:wool if block 2715 105 2707 #minecraft:wool
+bot quit
+stop
+reject ERROR

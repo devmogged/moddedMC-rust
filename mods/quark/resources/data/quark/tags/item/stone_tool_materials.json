@@ -2,9 +2,7 @@
   "replace": false,
   "values": [
     "#c:stones",
-    "#c:cobblestones/normal",
-    "#c:cobblestones/mossy",
-    "#c:cobblestones/deepslate",
+    "#c:cobblestones",
     "minecraft:flint",
     "minecraft:sandstone",
     "quark:limestone",
@@ -13,5 +11,8 @@
     "quark:permafrost",
     "minecraft:blackstone",
     "minecraft:calcite"
+  ],
+  "remove": [
+    "#c:cobblestones/infested"
   ]
 }
