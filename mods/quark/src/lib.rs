@@ -29,6 +29,7 @@ mod cut_vine;
 mod double_doors;
 mod ender_watcher;
 mod endermosh;
+mod environmental_rules;
 mod fence_gates;
 mod foliage;
 mod framed_glass;
@@ -401,6 +402,7 @@ impl Mod for Quark {
         items::require_vanilla_overrides()?;
         anvil_tweaks::require()?;
         trowel::require()?;
+        environmental_rules::require()?;
         slabs_to_blocks::require()?;
         villagers_follow_emeralds::require()?;
         moddedmc_api::block_fire::require()?;
@@ -512,6 +514,7 @@ impl Mod for Quark {
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         anvil_tweaks::register(registry)?;
+        environmental_rules::register(registry)?;
         slabs_to_blocks::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
