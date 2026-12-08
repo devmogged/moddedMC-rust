@@ -1,18 +1,19 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, containers,
-    content::{self, Content, WorldExtension},
+    InterfaceUnavailable, Player, Pos, containers,
+    content::{self, Content, World, WorldExtension, loaded_worlds},
     interaction::{Interaction, InteractionExtension, PreUseRay},
 };
 
-use crate::{OPERATIONS, RUNTIME, comparator, inventory, stack::Stack};
+use crate::{OPERATIONS, RUNTIME, Runtime, comparator, inventory, stack::Stack};
 
 const ID: &str = "storagenetwork:picker_remote";
 
 pub fn require(content: Content, interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Survival)?;
     interaction.require_extension(InteractionExtension::PreUseRay)?;
-    containers::require_native_container_inventory_withdraw()?;
+    containers::require_native_container_deliveries()?;
+    loaded_worlds::require()?;
     Ok(())
 }
 
@@ -48,30 +49,45 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return false;
     };
-    if ctx.world.dimension_id() != Some(dimension.as_str())
-        || !crate::is_entry_point(api, ctx.world, root, true)
-    {
-        player.action_bar("Storage network not found");
-        return true;
+    let amount = loaded_worlds::require().ok().and_then(|worlds| {
+        worlds
+            .with_world(&dimension, |source| {
+                request(api, source, root, &player, &item, ctx.sneaking)
+            })
+            .flatten()
+    });
+    player.action_bar(match amount {
+        None => "Storage network not found",
+        Some(0) => "Item not found in Storage Network",
+        Some(_) => "Found item in Storage Network",
+    });
+    true
+}
+
+fn request(
+    api: Runtime,
+    world: World<'_>,
+    root: Pos,
+    player: &Player<'_>,
+    item: &str,
+    sneaking: bool,
+) -> Option<u32> {
+    if !crate::is_entry_point(api, world, root, true) {
+        return None;
     }
-    let Ok(net) = crate::graph(api, ctx.world, root) else {
-        player.action_bar("Storage network not found");
-        return true;
-    };
+    let net = crate::graph(api, world, root).ok()?;
     let mut store = inventory::Live {
         api: api.containers,
         transfers: api.transfers,
         mixed: api.mixed,
-        world: ctx.world,
+        world,
     };
-    let Ok(withdraw) = containers::require_native_container_inventory_withdraw() else {
-        return false;
-    };
+    let withdraw = containers::require_native_container_deliveries().ok()?;
     let entries = inventory::list(&mut store, &net).unwrap_or_default();
     let mut matching = entries.iter().filter(|entry| entry.item.id == item);
     let mut amount = 0;
     if let Some(first) = matching.next() {
-        let limit = if ctx.sneaking {
+        let limit = if sneaking {
             1
         } else {
             api.stacks
@@ -84,22 +100,19 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
             if amount == limit {
                 break;
             }
-            let Some(debit) = inventory::native_debit(ctx.world, entry, limit - amount) else {
+            let Some(debit) = inventory::native_debit(world, entry, limit - amount) else {
                 continue;
             };
             let count = debit.count;
-            if withdraw.to_inventory(ctx.world, &player, debit) {
+            if withdraw.to_inventory(world, player, debit) {
                 amount += u32::from(count);
             }
         }
     }
     if amount > 0 {
-        comparator::mark(ctx.world, root);
-        player.action_bar("Found item in Storage Network");
-    } else {
-        player.action_bar("Item not found in Storage Network");
+        comparator::mark(world, root);
     }
-    true
+    Some(amount)
 }
 
 pub(crate) fn binding(held: &Stack) -> Option<(String, moddedmc_api::Pos)> {

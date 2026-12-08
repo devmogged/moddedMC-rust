@@ -1,4 +1,4 @@
-# Real-client Picker Remote delivery without an open menu.
+# Real-client Picker delivery and Builder placement from the same stock.
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -34,6 +34,23 @@ client assert_result {"pointer":"/slots/37/item","equals":"minecraft:polished_an
 client assert_result {"pointer":"/slots/37/count","equals":64}
 client screenshot {"name":"picker-delivered-stack"}
 client close_screen
+cmd item replace block 2 149 0 container.2 with minecraft:barrel
+cmd setblock -2 149 0 minecraft:barrel[facing=east,open=false]
+cmd setblock -3 149 1 minecraft:stone
+cmd item replace entity TestClient hotbar.0 with storagenetwork:builder_remote
+client look_at {"pos":[0.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 10 use {"ticks":1}
+client camera {"pos":[-3.5,149,-1.75],"yaw":0,"pitch":25}
+client look_at {"pos":[-1.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,149,0]}
+client-step 10 attack {"ticks":1}
+client look_at {"pos":[-2.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,1]}
+client-step 10 use {"ticks":1}
+cmd execute if block -3 149 0 minecraft:barrel[facing=east,open=false] if data block -3 149 0 Items
+expect Test passed
+client screenshot {"name":"builder-placed-barrel"}
 client assert_no_render_errors
 client disconnect
 stop
