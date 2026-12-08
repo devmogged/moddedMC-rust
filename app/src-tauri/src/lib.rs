@@ -10,6 +10,7 @@ mod mods;
 mod packs;
 mod runtime;
 mod store;
+mod transfer;
 
 use tauri::{
     Manager, WindowEvent,
@@ -74,6 +75,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -110,6 +112,8 @@ pub fn run() {
             deploy::build_inspect,
             deploy::deploy,
             deploy::mod_upload,
+            transfer::agent_download,
+            transfer::agent_upload,
             install::install_agent,
             packs::packs_list,
             packs::pack_add,

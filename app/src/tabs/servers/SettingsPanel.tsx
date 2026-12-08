@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ImagePlus, Trash2 } from "lucide-react";
-import { api, type Device, type ServerConfig, type ServerInfo } from "~/api";
+import { ClipboardCopy, CopyPlus, Download, ImagePlus, Trash2 } from "lucide-react";
+import { api, type Device, type RestartPolicy, type ServerConfig, type ServerInfo } from "~/api";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
@@ -26,12 +27,14 @@ export function SettingsPanel({
   lifecycleBusy,
   onPortSaved,
   onDeleted,
+  onDuplicated,
 }: {
   device: Device;
   server: ServerInfo;
   lifecycleBusy: boolean;
   onPortSaved: (port: number) => void;
   onDeleted: () => void;
+  onDuplicated: (name: string) => void;
 }) {
   const port = server.port ?? 25565;
   const [editedPort, setDraftPort] = useState<string | null>(null);
@@ -111,6 +114,16 @@ export function SettingsPanel({
       </Group>
 
       <GeneralSettings device={device} server={server} />
+
+      <Restarts device={device} server={server} />
+
+      <Group title="Manage">
+        <Row label="Duplicate server" hint="A new server with these settings and mods, and a fresh world.">
+          <DuplicateButton device={device} server={server} onDuplicated={onDuplicated} />
+        </Row>
+      </Group>
+
+      <Support device={device} server={server} />
 
       <Group title="Danger zone" danger>
         <Row
@@ -354,6 +367,187 @@ function GeneralSettings({ device, server }: { device: Device; server: ServerInf
         </div>
       )}
     </>
+  );
+}
+
+function Restarts({ device, server }: { device: Device; server: ServerInfo }) {
+  const [policy, setPolicy] = useState<RestartPolicy | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.restartPolicy(device.id, server.name).then(setPolicy, (err) => setError(errorText(err)));
+  }, [device.id, server.name]);
+
+  const save = async (next: RestartPolicy) => {
+    const before = policy;
+    setPolicy(next);
+    try {
+      await api.setRestartPolicy(device.id, server.name, next);
+    } catch (err) {
+      setPolicy(before);
+      toast(errorText(err), "error");
+    }
+  };
+
+  if (error) return null;
+  if (!policy) return null;
+  const restarts = server.restarts ?? 0;
+  return (
+    <Group title="Restarts">
+      <Row
+        label="Restart after a crash"
+        hint={
+          restarts > 0
+            ? `Restarted ${restarts} ${restarts === 1 ? "time" : "times"} after crashing. Stops trying after 3 crashes in 10 minutes.`
+            : "Starts the server again a few seconds after it crashes. Stops trying after 3 crashes in 10 minutes."
+        }
+      >
+        <Switch
+          checked={policy.auto_restart}
+          onCheckedChange={(on) => save({ ...policy, auto_restart: on })}
+        />
+      </Row>
+      <Row
+        label="Daily restart"
+        hint="Restarts the server once a day at this time. Players are disconnected."
+      >
+        <div className="flex items-center gap-2">
+          {policy.daily_restart !== null && (
+            <Input
+              aria-label="Daily restart time"
+              type="time"
+              className="w-32 tabular-nums"
+              defaultValue={policy.daily_restart}
+              onBlur={(e) => {
+                const time = e.target.value;
+                if (/^\d{2}:\d{2}$/.test(time) && time !== policy.daily_restart)
+                  save({ ...policy, daily_restart: time });
+              }}
+            />
+          )}
+          <Switch
+            checked={policy.daily_restart !== null}
+            onCheckedChange={(on) => save({ ...policy, daily_restart: on ? "04:00" : null })}
+          />
+        </div>
+      </Row>
+    </Group>
+  );
+}
+
+function DuplicateButton({
+  device,
+  server,
+  onDuplicated,
+}: {
+  device: Device;
+  server: ServerInfo;
+  onDuplicated: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [port, setPort] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const valid = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name) && port >= 1 && port <= 65535;
+
+  const duplicate = async () => {
+    setBusy(true);
+    try {
+      await api.duplicateServer(device.id, server.name, { name, port });
+      toast(`Made ${name}.`);
+      setOpen(false);
+      onDuplicated(name);
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setName(`${server.name}-copy`.slice(0, 32));
+          setPort((server.port ?? 25565) + 1);
+          setOpen(true);
+        }}
+      >
+        <CopyPlus /> Duplicate
+      </Button>
+      <Dialog open={open} onOpenChange={(o) => !busy && setOpen(o)}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>Duplicate {server.name}</DialogTitle>
+            <DialogDescription>
+              Copies settings and mods. The new server gets a fresh world with a new seed.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-medium text-sm">Name</span>
+              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="font-medium text-sm">Port</span>
+              <Input
+                type="number"
+                min={1}
+                max={65535}
+                className="w-32 tabular-nums"
+                value={port}
+                onChange={(e) => setPort(Number(e.target.value) || 0)}
+              />
+              <span className="text-muted-foreground text-xs">Each server on a PC needs its own.</span>
+            </label>
+          </DialogPanel>
+          <DialogFooter>
+            <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={!valid || busy} onClick={duplicate}>
+              {busy ? "Duplicating..." : "Duplicate"}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+function Support({ device, server }: { device: Device; server: ServerInfo }) {
+  const [busy, setBusy] = useState<"copy" | "save" | null>(null);
+  const run = async (kind: "copy" | "save") => {
+    setBusy(kind);
+    try {
+      if (kind === "copy") {
+        await navigator.clipboard.writeText(await api.supportText(device.id, server.name));
+        toast("Logs copied. Paste them where you're asking for help.");
+      } else if (await api.saveZip(device.id, server.name, "support.zip")) {
+        toast("Support file saved.");
+      }
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Group title="Get help">
+      <Row
+        label="Logs for support"
+        hint="The latest log, crash report, settings and mod list. Never your world or passwords."
+      >
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={!!busy} onClick={() => run("copy")}>
+            <ClipboardCopy /> Copy
+          </Button>
+          <Button variant="outline" disabled={!!busy} onClick={() => run("save")}>
+            <Download /> Save .zip
+          </Button>
+        </div>
+      </Row>
+    </Group>
   );
 }
 

@@ -8,12 +8,15 @@ export interface Settings {
   reduceMotion: boolean;
   /** Check GitHub for a new app version on launch. */
   autoUpdate: boolean;
+  /** Desktop notifications when a server crashes or a backup fails. */
+  notifications: boolean;
 }
 
 const DEFAULTS: Settings = {
   theme: "system",
   reduceMotion: false,
   autoUpdate: true,
+  notifications: true,
 };
 const KEY = "moddedmc.settings";
 

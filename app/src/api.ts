@@ -44,6 +44,8 @@ export interface ServerInfo {
   folder: string | null;
   /** Running an older server program than the one installed; a restart picks up the update. */
   update_pending?: boolean;
+  /** Automatic restarts after crashes since the agent started. */
+  restarts?: number;
 }
 
 export interface Health {
@@ -141,7 +143,33 @@ export type Backup = {
   stored: number;
   scheduled: boolean;
 };
-export type BackupSchedule = { every_minutes: number; keep: number };
+export type BackupSchedule = {
+  every_minutes: number;
+  keep: number;
+  /** RFC 3339 time of the last scheduled backup, and its error if it failed. Read-only. */
+  last_run?: string | null;
+  last_error?: string | null;
+};
+
+/** A player as the server knows them; `uuid` is null until they have joined once. */
+export type Player = { name: string; uuid: string | null; reason?: string | null };
+export type Players = { online: Player[]; ops: Player[]; whitelist: Player[]; banned: Player[] };
+export type PlayerAction = "kick" | "ban" | "pardon" | "op" | "deop" | "whitelist-add" | "whitelist-remove";
+
+/** Agent `/restart-policy`: restart after a crash, and an optional daily restart ("HH:MM", local time). */
+export type RestartPolicy = { auto_restart: boolean; daily_restart: string | null };
+
+/** What a new server starts with; everything but `name` and `exe` is optional. */
+export type NewServer = {
+  name: string;
+  exe: string;
+  port?: number;
+  seed?: string;
+  gamemode?: ServerConfig["gamemode"];
+  difficulty?: ServerConfig["difficulty"];
+  hardcore?: boolean;
+  world_type?: string;
+};
 
 /** Where friends can join a server (agent `/addresses`). */
 export interface Addresses {
@@ -167,6 +195,8 @@ export type ServerConfig = {
   spawn_protection: number;
   /** PNG bytes of the server-list icon. */
   icon: number[] | null;
+  /** The world's seed, when known. Read-only: set once when the server is made. */
+  seed?: string | null;
 };
 
 /** A drop-in mod in a server's `mods/`. */
@@ -184,8 +214,52 @@ export const api = {
 
   deviceInfo: (device: string) => agent<DeviceInfo>(device, "GET", "/v1/device"),
   servers: (device: string) => agent<ServerInfo[]>(device, "GET", "/v1/servers"),
-  createServer: (device: string, server: { name: string; exe: string; port?: number; seed?: string }) =>
-    agent<void>(device, "POST", "/v1/servers", server),
+  createServer: (device: string, server: NewServer) => agent<void>(device, "POST", "/v1/servers", server),
+  /** World types the server can generate, `"default"` first. */
+  worldTypes: (device: string) => agent<string[]>(device, "GET", "/v1/world-types"),
+  duplicateServer: (device: string, server: string, copy: { name: string; port?: number }) =>
+    agent<void>(device, "POST", `/v1/servers/${encodeURIComponent(server)}/duplicate`, copy),
+  players: (device: string, server: string) =>
+    agent<Players>(device, "GET", `/v1/servers/${encodeURIComponent(server)}/players`),
+  playerAction: (device: string, server: string, action: PlayerAction, player: string, reason?: string) =>
+    agent<void>(device, "POST", `/v1/servers/${encodeURIComponent(server)}/players/${action}`, {
+      player,
+      reason,
+    }),
+  restartPolicy: (device: string, server: string) =>
+    agent<RestartPolicy>(device, "GET", `/v1/servers/${encodeURIComponent(server)}/restart-policy`),
+  setRestartPolicy: (device: string, server: string, policy: RestartPolicy) =>
+    agent<RestartPolicy>(device, "PUT", `/v1/servers/${encodeURIComponent(server)}/restart-policy`, policy),
+  /** Logs, crash report, configs and mod list as text, for pasting into a chat. */
+  supportText: (device: string, server: string) =>
+    agent<string>(device, "GET", `/v1/servers/${encodeURIComponent(server)}/support.txt`),
+  /** Asks where to save, then downloads a server's `world.zip` or `support.zip`. False when cancelled. */
+  saveZip: async (device: string, server: string, file: "world.zip" | "support.zip"): Promise<boolean> => {
+    const suggested = `${server}-${file.replace(".zip", "")}.zip`;
+    if (mock) return true;
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const dest = await save({ defaultPath: suggested, filters: [{ name: "Zip", extensions: ["zip"] }] });
+    if (!dest) return false;
+    await call<void>("agent_download", {
+      device,
+      path: `/v1/servers/${encodeURIComponent(server)}/${file}`,
+      dest,
+    });
+    return true;
+  },
+  /** Asks for a world `.zip`, then replaces the server's world with it. False when cancelled. */
+  importWorld: async (device: string, server: string): Promise<boolean> => {
+    if (mock) return true;
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const source = await open({ multiple: false, filters: [{ name: "World", extensions: ["zip"] }] });
+    if (typeof source !== "string") return false;
+    await call<void>("agent_upload", {
+      device,
+      path: `/v1/servers/${encodeURIComponent(server)}/world.zip`,
+      source,
+    });
+    return true;
+  },
   setServerPort: (device: string, server: string, port: number) =>
     agent<void>(device, "PUT", `/v1/servers/${encodeURIComponent(server)}/port`, { port }),
   deleteServer: (device: string, server: string) =>

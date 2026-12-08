@@ -72,6 +72,12 @@ export function SettingsTab() {
           <Row label="Check for updates on launch" hint="New versions come from GitHub Releases.">
             <Switch checked={settings.autoUpdate} onCheckedChange={(on) => setSetting("autoUpdate", on)} />
           </Row>
+          <Row label="Notifications" hint="Tell me when a server crashes or a scheduled backup fails.">
+            <Switch
+              checked={settings.notifications}
+              onCheckedChange={(on) => setSetting("notifications", on)}
+            />
+          </Row>
         </Section>
 
         <UpdatesSection />

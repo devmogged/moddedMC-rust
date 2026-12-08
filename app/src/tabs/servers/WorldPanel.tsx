@@ -1,14 +1,142 @@
-import { useState } from "react";
-import { Globe, Pause, Play, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, Download, Globe, Pause, Play, Sprout, Upload, X } from "lucide-react";
 import { api, type Device, type ServerInfo } from "~/api";
 import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
 import { errorText, formatDuration, usePoll } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
 
-/** Pregenerating chunks ahead of time (the Chunky port), so exploring doesn't lag. */
+/** The world's seed, moving the world in and out as a zip, and pregenerating it. */
 export function WorldPanel({ device, server }: { device: Device; server: ServerInfo }) {
+  return (
+    <div className="flex flex-col gap-4 p-6">
+      <Seed device={device} server={server} />
+      <WorldFile device={device} server={server} />
+      <Pregenerate device={device} server={server} />
+    </div>
+  );
+}
+
+function Seed({ device, server }: { device: Device; server: ServerInfo }) {
+  const [seed, setSeed] = useState<string | null | undefined>(undefined);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api.config(device.id, server.name).then(
+      (c) => setSeed(c.seed ?? null),
+      () => setSeed(null),
+    );
+  }, [device.id, server.name]);
+  if (seed === undefined) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+      <Sprout className="size-4 shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="font-medium text-sm">Seed</span>
+        <span className="text-muted-foreground text-xs">
+          {seed === null
+            ? "Shown here after the server's first start."
+            : "Set when the server was made. Make a new server for a different seed."}
+        </span>
+      </div>
+      {seed !== null && (
+        <button
+          onClick={async () => {
+            await navigator.clipboard.writeText(seed);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          }}
+          className="flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1 text-sm hover:bg-accent"
+          title="Copy the seed"
+        >
+          <span className="truncate font-mono">{seed}</span>
+          {copied ? (
+            <Check className="size-3.5 shrink-0 text-success-foreground" />
+          ) : (
+            <Copy className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function WorldFile({ device, server }: { device: Device; server: ServerInfo }) {
+  const stopped = server.state === "stopped" || server.state === "crashed";
+  const [busy, setBusy] = useState<"export" | "import" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const run = async (kind: "export" | "import") => {
+    setBusy(kind);
+    try {
+      const done =
+        kind === "export"
+          ? await api.saveZip(device.id, server.name, "world.zip")
+          : await api.importWorld(device.id, server.name);
+      if (done)
+        toast(
+          kind === "export"
+            ? "World saved."
+            : "World replaced. The old one is in Backups if you need it back.",
+        );
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setBusy(null);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-center gap-2 font-medium text-sm">
+        <Globe className="size-4" /> World file
+      </div>
+      <p className="mt-1 text-muted-foreground text-xs">
+        {stopped
+          ? "Save the world as a .zip to keep or share, or bring in one, like a singleplayer save."
+          : "Stop the server to save or replace its world."}
+      </p>
+      <div className="mt-4 flex gap-2">
+        <Button size="sm" variant="outline" disabled={!stopped || !!busy} onClick={() => run("export")}>
+          <Download /> {busy === "export" ? "Saving..." : "Save as .zip"}
+        </Button>
+        <Button size="sm" variant="outline" disabled={!stopped || !!busy} onClick={() => setConfirming(true)}>
+          <Upload /> Replace from .zip
+        </Button>
+      </div>
+      <Dialog open={confirming} onOpenChange={(open) => !busy && setConfirming(open)}>
+        <DialogPopup showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Replace {server.name}'s world?</DialogTitle>
+            <DialogDescription>
+              Pick a world .zip. The current world is backed up first, so you can restore it from Backups.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={!!busy} onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button disabled={!!busy} onClick={() => run("import")}>
+              {busy === "import" ? "Replacing..." : "Choose .zip"}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+    </div>
+  );
+}
+
+/** Pregenerating chunks ahead of time (the Chunky port), so exploring doesn't lag. */
+function Pregenerate({ device, server }: { device: Device; server: ServerInfo }) {
   const running = server.state === "running";
   const pregen = usePoll(running ? () => api.pregen(device.id, server.name) : null, 1500, [
     device.id,
@@ -30,10 +158,17 @@ export function WorldPanel({ device, server }: { device: Device; server: ServerI
   };
 
   if (!running)
-    return <p className="p-6 text-muted-foreground text-sm">Start the server to pregenerate its world.</p>;
+    return (
+      <div className="rounded-xl border bg-card p-4">
+        <div className="flex items-center gap-2 font-medium text-sm">
+          <Globe className="size-4" /> Pregenerate the world
+        </div>
+        <p className="mt-1 text-muted-foreground text-xs">Start the server to pregenerate its world.</p>
+      </div>
+    );
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <>
       <div className="rounded-xl border bg-card p-4">
         <div className="flex items-center gap-2 font-medium text-sm">
           <Globe className="size-4" /> Pregenerate the world
@@ -113,6 +248,6 @@ export function WorldPanel({ device, server }: { device: Device; server: ServerI
         )}
       </div>
       {pregen.error && <p className="text-destructive-foreground text-sm">{pregen.error}</p>}
-    </div>
+    </>
   );
 }

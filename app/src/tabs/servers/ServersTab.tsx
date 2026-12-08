@@ -8,6 +8,7 @@ import { usePoll } from "~/lib/hooks";
 import { cn } from "~/lib/utils";
 import { NewServerDialog } from "./NewServerDialog";
 import { ServerView } from "./ServerView";
+import { useServerAlerts } from "./useServerAlerts";
 import { StateDot } from "./StateDot";
 
 export type Selected = { kind: "server"; device: string; server: string };
@@ -71,6 +72,7 @@ export function ServersTab() {
   const all = (devices.value ?? []).flatMap((d) =>
     (servers[d.id]?.list ?? []).map((s) => ({ device: d, server: s })),
   );
+  useServerAlerts(all);
   const current =
     selected?.kind === "server"
       ? all.find((x) => x.device.id === selected.device && x.server.name === selected.server)
@@ -105,6 +107,10 @@ export function ServersTab() {
             device={current.device}
             server={current.server}
             onChanged={refresh}
+            onDuplicated={(name) => {
+              setSelected({ kind: "server", device: current.device.id, server: name });
+              refresh();
+            }}
             onPortSaved={(port) => {
               const { id } = current.device;
               setServers((data) => ({

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Globe, House, Network, Router } from "lucide-react";
-import { api } from "~/api";
+import { api, type ServerConfig } from "~/api";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Switch } from "~/components/ui/switch";
 import { errorText } from "~/lib/hooks";
 import { toast } from "~/lib/toast";
 import { cn } from "~/lib/utils";
@@ -87,6 +89,11 @@ export function NewServerDialog({
   const [name, setName] = useState("");
   const [port, setPort] = useState(25565);
   const [seed, setSeed] = useState("");
+  const [gamemode, setGamemode] = useState<ServerConfig["gamemode"]>("Survival");
+  const [difficulty, setDifficulty] = useState<ServerConfig["difficulty"]>("Normal");
+  const [hardcore, setHardcore] = useState(false);
+  const [worldType, setWorldType] = useState("default");
+  const [worldTypes, setWorldTypes] = useState<string[]>(["default"]);
   const [hosting, setHosting] = useState<Hosting>("playit");
   const [busy, setBusy] = useState(false);
 
@@ -96,7 +103,13 @@ export function NewServerDialog({
       setName("");
       setPort(25565);
       setSeed("");
+      setGamemode("Survival");
+      setDifficulty("Normal");
+      setHardcore(false);
+      setWorldType("default");
       setBusy(false);
+      // An older agent has no world types; then only the default is offered.
+      api.worldTypes("local").then(setWorldTypes, () => setWorldTypes(["default"]));
     }
   }, [open]);
 
@@ -107,7 +120,16 @@ export function NewServerDialog({
     try {
       const exe = await api.runtimeServerExe();
       // New servers go on this PC, running the server files the app installed.
-      await api.createServer("local", { name, exe, port, seed: seed.trim() || undefined });
+      await api.createServer("local", {
+        name,
+        exe,
+        port,
+        seed: seed.trim() || undefined,
+        gamemode,
+        difficulty,
+        hardcore,
+        world_type: worldType === "default" ? undefined : worldType,
+      });
       onCreated("local", name);
       setStep(2);
     } catch (err) {
@@ -161,6 +183,22 @@ export function NewServerDialog({
                   onChange={(e) => setSeed(e.target.value)}
                 />
               </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Pick label="Game mode" value={gamemode} options={GAMEMODES} onChange={setGamemode} />
+                <Pick label="Difficulty" value={difficulty} options={DIFFICULTIES} onChange={setDifficulty} />
+                {worldTypes.length > 1 && (
+                  <Pick
+                    label="World type"
+                    value={worldType}
+                    options={worldTypes}
+                    format={worldTypeLabel}
+                    onChange={setWorldType}
+                  />
+                )}
+                <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                  <Switch checked={hardcore} onCheckedChange={setHardcore} /> Hardcore
+                </label>
+              </div>
             </DialogPanel>
             <DialogFooter>
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -215,6 +253,47 @@ export function NewServerDialog({
         )}
       </DialogPopup>
     </Dialog>
+  );
+}
+
+const GAMEMODES: ServerConfig["gamemode"][] = ["Survival", "Creative", "Adventure", "Spectator"];
+const DIFFICULTIES: ServerConfig["difficulty"][] = ["Peaceful", "Easy", "Normal", "Hard"];
+
+/** "large_biomes" -> "Large biomes". */
+function worldTypeLabel(id: string) {
+  const words = id.replace(/[_-]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function Pick<T extends string>({
+  label,
+  value,
+  options,
+  format = (o) => o,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: T[];
+  format?: (option: T) => string;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-medium text-sm">{label}</span>
+      <Select value={value} onValueChange={(v) => v && onChange(v as T)}>
+        <SelectTrigger aria-label={label}>
+          <SelectValue>{format(value)}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup>
+          {options.map((o) => (
+            <SelectItem key={o} value={o}>
+              {format(o)}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+    </div>
   );
 }
 

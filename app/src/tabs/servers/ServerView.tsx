@@ -10,23 +10,26 @@ import { BackupsPanel } from "./BackupsPanel";
 import { ConsolePanel } from "./ConsolePanel";
 import { ModsPanel } from "./ModsPanel";
 import { OverviewPanel } from "./OverviewPanel";
+import { PlayersPanel } from "./PlayersPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { STATE_LABEL, StateDot } from "./StateDot";
 import { WorldPanel } from "./WorldPanel";
 
-const PANELS = ["Overview", "Console", "Settings", "Mods", "Backups", "World"] as const;
+const PANELS = ["Overview", "Console", "Players", "Settings", "Mods", "Backups", "World"] as const;
 type Panel = (typeof PANELS)[number];
 
 export function ServerView({
   device,
   server,
   onChanged,
+  onDuplicated,
   onPortSaved,
   onDeleted,
 }: {
   device: Device;
   server: ServerInfo;
   onChanged: () => void;
+  onDuplicated: (name: string) => void;
   onPortSaved: (port: number) => void;
   onDeleted: () => void;
 }) {
@@ -139,7 +142,7 @@ export function ServerView({
         </div>
       )}
       <nav className="flex gap-1 border-b px-4">
-        {PANELS.filter((p) => p !== "Settings" || !server.external).map((p) => (
+        {PANELS.filter((p) => (p !== "Settings" && p !== "Players") || !server.external).map((p) => (
           <button
             key={p}
             onClick={() => setPanel(p)}
@@ -157,6 +160,7 @@ export function ServerView({
       <div key={panel} className="min-h-0 flex-1 animate-fade overflow-y-auto">
         {panel === "Overview" && <OverviewPanel device={device} server={server} />}
         {panel === "Console" && <ConsolePanel device={device} server={server} />}
+        {panel === "Players" && !server.external && <PlayersPanel device={device} server={server} />}
         {panel === "Settings" && !server.external && (
           <SettingsPanel
             device={device}
@@ -168,6 +172,7 @@ export function ServerView({
               addresses.refresh();
             }}
             onDeleted={onDeleted}
+            onDuplicated={onDuplicated}
           />
         )}
         {panel === "Mods" && <ModsPanel device={device} server={server} />}
