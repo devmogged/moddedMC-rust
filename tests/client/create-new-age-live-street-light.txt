@@ -1,0 +1,57 @@
+# #2529: existing client receives block light changes without a chunk reload.
+# Source is at the east chunk boundary; the two glass probes straddle it.
+seed 2500
+area 0 145 -6 32 158 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd weather clear
+cmd fill 0 149 -6 32 157 16 minecraft:air
+cmd fill 0 148 -6 32 148 16 minecraft:smooth_stone
+cmd setblock 15 150 8 create_new_age:street_light[light_level=0,mode=inert]
+cmd setblock 14 150 8 minecraft:glass
+cmd setblock 16 150 8 minecraft:glass
+cmd data merge block 15 150 8 {energy:0L,ScrollValue:15}
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 15.5 149 3.5
+client camera {"pos":[15.5,149,3.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/unlit","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[16,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client screenshot {"name":"street-light-before-live-power","hide_hud":true}
+cmd data merge block 15 150 8 {energy:10000L,ScrollValue:15}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if block 15 150 8 create_new_age:street_light[light_level=15,mode=inert]
+expect Test passed
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/lit_15","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":14}
+client assert_model {"pos":[16,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":14}
+client screenshot {"name":"street-light-live-powered","hide_hud":true}
+# Leave one unit of energy so the regular mod tick consumes the last charge.
+cmd data merge block 15 150 8 {energy:1L}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if block 15 150 8 create_new_age:street_light[light_level=0,mode=inert]
+expect Test passed
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/unlit","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[16,150,8],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client screenshot {"name":"street-light-live-depleted","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
