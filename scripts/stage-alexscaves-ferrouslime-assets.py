@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -41,6 +42,8 @@ def model():
         faces.append([p + uv for p, uv in zip(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], strict=True)])
     spike = [[0, 0, 2, 0, 0], [0, 2, 0, 1, 1], [0, -2, 0, 0, 1]]
     textures = [f"alexscaves:textures/entity/ferrouslime{suffix}.png" for suffix in ("", "_eyes", "_gel")]
+    wave = dict(amplitude=[0.12, 0.12, -0.12], phase=[math.pi / 2, 1.4, 0],
+                speed=3000, absolute_y=True)
     return {
         "version": 1, "coordinates": "citadel_model_pixels_radians",
         "texture_size": [32, 32], "textures": textures, "keyframes": {},
@@ -49,10 +52,16 @@ def model():
                  + [part(name, faces=[spike]) for name in spikes],
         "hidden": heads[1:] + spikes,
         "base_parts": heads,
+        # shortcut: 512 extra rendered heads, raise or replace with a bounded
+        # density representation once the extreme-colony visual policy is agreed.
+        "scatter": dict(part="head_1", prefix="head_", first=HEADS + 1, limit=512,
+                        frequency=[0.05, 0.1, 0.035], phase=[0, 2, math.pi / 2]),
         "materials": {
             "eyes": dict(mode="emissive", texture=textures[1], parts=heads),
-            "gel": dict(mode="translucent", texture=textures[2], parts=["gel"], uv_scale_part="gel"),
-            "spikes": dict(mode="translucent", texture=textures[2], parts=spikes, uv_scale_part="spike_1"),
+            "gel": dict(mode="translucent", texture=textures[2], parts=["gel"], uv_scale_part="gel",
+                        vertex_wave=wave),
+            "spikes": dict(mode="translucent", texture=textures[2], parts=spikes, uv_scale_part="spike_1",
+                           vertex_wave=wave),
         },
     }
 

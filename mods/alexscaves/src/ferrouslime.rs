@@ -10,8 +10,8 @@ use moddedmc_api::{
     equipment::SpawnRandom,
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_goal_kind},
     mobs::{
-        self, MobMoveTarget, MobPart, Mobs, MobsExtension, Spawn, SpawnCategory, SpawnCheck,
-        SpawnLocation,
+        self, MobMoveTarget, MobPart, MobScatter, Mobs, MobsExtension, Spawn, SpawnCategory,
+        SpawnCheck, SpawnLocation,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -146,6 +146,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     mobs::require_lifecycle()?;
     mobs::require_loot()?;
     mobs::require_presentation()?.require_parts()?;
+    mobs::require_presentation()?.require_scatter()?;
     let fx = effects::require()?;
     fx.require_mob_sounds()?;
     fx.require_effect_veto()
@@ -313,9 +314,7 @@ fn visual_parts(
     let size = state.size().max(0.2);
     let count = (state.heads as usize).clamp(1, HEAD_PARTS.len());
     state.head_offsets.truncate(count);
-    let seed = uuid
-        .into_iter()
-        .fold(0x9e3779b9_u32, |h, b| h.rotate_left(5) ^ u32::from(b));
+    let seed = colony_seed(uuid);
     while state.head_offsets.len() < count {
         let index = state.head_offsets.len();
         let mut hash = seed ^ (index as u32).wrapping_mul(0x85ebca6b);
@@ -389,6 +388,56 @@ fn visual_parts(
     parts
 }
 
+fn colony_seed(uuid: [u8; 16]) -> u32 {
+    uuid.into_iter()
+        .fold(0x9e3779b9_u32, |h, b| h.rotate_left(5) ^ u32::from(b))
+}
+
+/// Preserve the existing saved head transforms while describing any additional
+/// heads with a single deterministic sample. At this colony size the released
+/// slime's radius is already capped, so overflow offsets never need saved arrays.
+fn visual_scatter(
+    state: &State,
+    uuid: [u8; 16],
+    scale: f32,
+    height: f32,
+    body_yaw: f32,
+) -> Option<MobScatter<'static>> {
+    let first = HEAD_PARTS.len() as u32 + 1;
+    if state.heads < first {
+        return None;
+    }
+    let scale = scale.max(0.0625);
+    let pixels = 16.0 / scale;
+    let center = 24.016 - (0.2 + height * 0.5) * pixels;
+    let (sin, cos) = (180.0 - body_yaw).to_radians().sin_cos();
+    let size = state.size().max(0.2);
+    Some(MobScatter {
+        part: "head_1",
+        first,
+        last: state.heads,
+        previous_last: state.previous_heads,
+        seed: colony_seed(uuid),
+        ticks: state.visual_ticks,
+        progress: f32::from(state.merge_progress.min(MERGE_DURATION)) / f32::from(MERGE_DURATION),
+        spread: size * 0.5,
+        bob: size * 0.1,
+        basis: [
+            -cos * pixels,
+            0.0,
+            sin * pixels,
+            0.0,
+            -pixels,
+            0.0,
+            sin * pixels,
+            0.0,
+            cos * pixels,
+        ],
+        origin: [0.0, center, 0.0],
+        scale: [scale.recip(); 3],
+    })
+}
+
 fn publish_visual(world: World<'_>, mob: Entity<'_>, mobs: Mobs, state: &mut State) {
     let (Ok(presentation), Some(uuid), Some(view), Some(body)) = (
         mobs::require_presentation(),
@@ -404,6 +453,8 @@ fn publish_visual(world: World<'_>, mob: Entity<'_>, mobs: Mobs, state: &mut Sta
     let height = (body.max[1] - body.min[1]) as f32;
     let parts = visual_parts(state, uuid, scale, height, view.body_yaw);
     presentation.set_parts(world, mob, &parts);
+    let scatter = visual_scatter(state, uuid, scale, height, view.body_yaw);
+    presentation.set_scatter(world, mob, scatter.as_ref());
 }
 
 fn advance_merge(mob: Entity<'_>, mobs: Mobs, state: &mut State) {
@@ -788,6 +839,17 @@ mod tests {
         let capped = visual_parts(&mut state, uuid, SIZE_CAP, 2.72, 0.0);
         assert_eq!(capped.len(), abi::MAX_MOB_PART_TRANSFORMS);
         assert_eq!(state.heads, 100);
+        let scatter = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
+        assert_eq!((scatter.first, scatter.last), (56, 100));
+        assert_eq!(scatter.seed, colony_seed(uuid));
+        assert_eq!(state.head_offsets.len(), 55);
+        state.heads = u32::MAX;
+        let huge = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
+        assert_eq!(huge.last, u32::MAX);
+        assert_eq!(huge.basis, scatter.basis);
+        assert_eq!(state.head_offsets.len(), 55);
+        state.heads = 55;
+        assert!(visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).is_none());
         assert!(
             capped
                 .iter()

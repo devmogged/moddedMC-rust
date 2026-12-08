@@ -160,8 +160,14 @@ public final class EntityPresentationProbe {
                                     part.xScale, part.yScale, part.zScale}));
                 }
             }
+            var scattered = (java.util.List<String>) value(submit.model(), "renderedScatterParts");
+            visible.addAll(scattered);
             visible.sort(String::compareTo);
             var pass = Wire.object("parts", visible);
+            pass.addProperty("part_count", visible.size());
+            pass.addProperty("scatter_rendered", scattered.size());
+            pass.addProperty("scatter_declared", (Number) value(submit.model(), "declaredScatterCount"));
+            pass.addProperty("vertex_wave", (Boolean) value(submit.model(), "hasVertexWave"));
             if (!material.isEmpty()) {
                 var definition = value(frame, "definition");
                 var layer = ((Map<?, ?>) value(definition, "materials")).get(material);

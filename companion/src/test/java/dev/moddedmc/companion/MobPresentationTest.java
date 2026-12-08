@@ -7,6 +7,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MobPresentationTest {
+    @Test void validatesAndSamplesCompactScatter() {
+        var packet = VALID.replace("\"age\":20", """
+                "age":20,"scatter":{"part":"head","first":56,"last":4294967295,
+                "previous_last":55,"seed":123,"ticks":1,"progress":0,"spread":2,"bob":0,
+                "basis":[1,0,0,0,1,0,0,0,1],"origin":[1,2,3],"scale":[1,2,3]}
+                """);
+        var state = decode(packet);
+        assertNotNull(state);
+        var sample = new float[6];
+        var scratch = new float[6];
+        var zeros = new float[3];
+        state.sampledScatter(0).sample(100, zeros, zeros, sample, scratch);
+        assertArrayEquals(new float[]{1,2,3,1,2,3}, sample, 0.00001f);
+        var current = decode(packet.replace("\"progress\":0", "\"progress\":1")).scatter();
+        var full = new float[6];
+        current.sample(100, zeros, zeros, full);
+        assertNotEquals(1f, full[0]);
+        new MobPresentation.ScatterFrame(current, state.scatter(), 0.5f)
+                .sample(100, zeros, zeros, sample, scratch);
+        assertEquals((1f + full[0]) / 2, sample[0], 0.00001f);
+        assertNull(decode(packet.replace("\"first\":56", "\"first\":0")));
+        assertNull(decode(packet.replace("4294967295", "4294967296")));
+        assertNull(decode(packet.replace("4294967295", "55")));
+        assertNull(decode(packet.replace("\"spread\":2", "\"spread\":17")));
+        assertNull(decode(packet.replace("\"seed\":123", "\"seed\":1.5")));
+    }
     private static final String VALID = """
             {"version":1,"entity":42,"uuid":"12345678-1234-1234-1234-123456789abc",
              "kind":"alexsmobs:rattlesnake","pose":"rattle","variant":"adult","age":20}

@@ -213,6 +213,11 @@ selected (including outlines/translucency); `invisible`,
 `layers` lists layer submit calls actually made, not a count of emitted
 triangles; a layer may decide to emit no geometry. Custom hidden model parts
 are reported in `hidden_parts`. The probe samples one requested entity only.
+For custom model passes, `model_passes` reports visible part names and
+`part_count`, the declared and actually emitted repeated instance counts
+(`scatter_declared`, `scatter_rendered`), and whether the pass uses
+`vertex_wave`. A vertex-wave flag identifies the active deformation path;
+the resulting appearance still requires a fixed-camera capture and review.
 
 The `pack/entity-presentation-timeline.txt` regression isolates animation
 timing from mob AI. Build `tests/client/fixtures/entity-presentation/Cargo.toml`
