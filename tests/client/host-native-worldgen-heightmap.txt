@@ -13,10 +13,14 @@ world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/
 world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/gold_late.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/gold_late.json
 start
 cmd datapack enable "file/native-worldgen" last
-await 20 Loaded datapack 'native-worldgen'
 restart
+cmd datapack list enabled
+expect file/native-worldgen
 cmd execute in abi_worldgen:vertical run forceload add 16 0 31 15
-await-cmd 60 native worldgen heightmap probe passed && execute in abi_worldgen:vertical unless biome 24 -59 8 abi_worldgen:vertical_marker if biome 24 64 8 abi_worldgen:vertical_marker
+tick 20
+cmd execute in abi_worldgen:vertical unless biome 24 -59 8 abi_worldgen:vertical_marker if biome 24 64 8 abi_worldgen:vertical_marker
+expect native worldgen heightmap probe passed
+expect Test passed
 client join
 client wait_resource_pack
 cmd gamemode spectator TestClient

@@ -272,7 +272,7 @@ impl Mod for Fixture {
                 id: MARKER,
                 display_name: "Generation marker",
                 entity: "",
-                item_model: "minecraft:item/stone",
+                item_model: "minecraft:block/stone",
                 states: &[State {
                     properties: "",
                     physical: "minecraft:stone",
