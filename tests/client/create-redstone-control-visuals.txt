@@ -1,0 +1,58 @@
+# Analog Lever indicator and Desk Bell animation on the real client.
+seed 610
+area -6 96 -6 10 111 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 10 99 9 minecraft:smooth_stone
+cmd fill -6 100 -6 10 111 9 minecraft:air
+cmd setblock 0 100 4 create:analog_lever[face=floor,facing=north]
+cmd setblock 4 100 4 create:desk_bell[facing=up,powered=false,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,2.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,100,4],"model":"create:moddedmc/parts/analog_lever/handle","count":1}
+client assert_item_displays {"pos":[0,100,4],"model":"create:moddedmc/parts/analog_lever/indicator","count":1}
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/analog_lever/indicator","minecraft:custom_model_data":{colors:[2884352]}}}}]
+expect ^Test passed
+client look_at {"pos":[0.5,100.22,4.5]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.lever.click","since_tick":0}
+client assert_particle {"id":"minecraft:dust","since_tick":0}
+client-step 25 wait_ticks {"ticks":25}
+cmd data get block 0 100 4 State
+expect following block data: 1$
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/analog_lever/indicator","minecraft:custom_model_data":{colors:[3539456]}}}}]
+expect ^Test passed
+client screenshot {"name":"analog-lever-indicator","hide_hud":true}
+client camera {"pos":[4.5,100,2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.5,100.45,4.5]}
+client-step 4 use {"ticks":1}
+cmd execute if block 4 100 4 create:desk_bell[powered=true]
+expect ^Test passed
+client assert_sound {"id":"create:desk_bell","since_tick":0}
+client assert_item_displays {"pos":[4,100,4],"model":"create:moddedmc/parts/desk_bell/plunger","count":1}
+client-step 8 assert_item_display_interpolation {"pos":[4,100,4],"models":["create:moddedmc/parts/desk_bell/bell"],"ticks":8}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 4 100 4 create:desk_bell[powered=false]
+expect ^Test passed
+client assert_item_displays {"pos":[4,100,4],"model":"create:moddedmc/parts/desk_bell/plunger","count":0}
+client assert_item_displays {"pos":[4,100,4],"model":"create:moddedmc/parts/desk_bell/bell","count":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,2.5],"yaw":0,"pitch":20}
+client-step 25 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[0,100,4],"model":"create:moddedmc/parts/analog_lever/indicator","count":1}
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/analog_lever/indicator","minecraft:custom_model_data":{colors:[3539456]}}}}]
+expect ^Test passed
+cmd setblock 0 99 4 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,100,4],"model":"create:moddedmc/parts/analog_lever/indicator","count":0}
+client assert_no_render_errors
+stop

@@ -23,6 +23,7 @@ use crate::{
 
 const ID: &str = "create:analog_lever";
 const HANDLE: &str = "create:moddedmc/parts/analog_lever/handle";
+const INDICATOR: &str = "create:moddedmc/parts/analog_lever/indicator";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Mount {
@@ -84,8 +85,19 @@ impl Mount {
         compose(spin(1, yaw.to_radians()), spin(0, pitch.to_radians()))
     }
 
+    fn indicator(self, pos: Pos) -> ItemDisplay {
+        ItemDisplay {
+            position: [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5),
+            rotation: self.display_rotation(),
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        }
+    }
+
     fn handle(self, pos: Pos, value: f32) -> ItemDisplay {
-        let base = self.display_rotation();
+        let mut display = self.indicator(pos);
+        let base = display.rotation;
         let angle = spin(
             0,
             value.clamp(0.0, 15.0) / 15.0 * std::f32::consts::FRAC_PI_2,
@@ -100,17 +112,12 @@ impl Mount {
                 pivot[2] - rotated[2],
             ],
         );
-        ItemDisplay {
-            position: [
-                f64::from(pos.x) + 0.5 + f64::from(translation[0]),
-                f64::from(pos.y) + 0.5 + f64::from(translation[1]),
-                f64::from(pos.z) + 0.5 + f64::from(translation[2]),
-            ],
-            rotation: compose(base, angle),
-            scale: 1.0,
-            context: 0,
-            interpolation: 1,
+        for (coordinate, delta) in display.position.iter_mut().zip(translation) {
+            *coordinate += f64::from(delta);
         }
+        display.rotation = compose(base, angle);
+        display.interpolation = 1;
+        display
     }
 
     fn particles(self, world: World<'_>, pos: Pos, scale: f32) {
@@ -142,6 +149,7 @@ impl Mount {
 #[derive(Default)]
 pub(crate) struct Visual {
     handle: ModelDisplay,
+    indicator: ModelDisplay,
     value: f32,
     last: Option<(Mount, i32)>,
 }
@@ -149,6 +157,7 @@ pub(crate) struct Visual {
 impl Visual {
     fn clear(&mut self, world: World<'_>) {
         self.handle.clear(world);
+        self.indicator.clear(world);
     }
 
     fn tick(&mut self, world: World<'_>, pos: Pos, mount: Mount, strength: i32, time: u64) {
@@ -160,7 +169,24 @@ impl Visual {
         if previous != self.value || self.last != Some((mount, strength)) || time.is_multiple_of(20)
         {
             self.handle
-                .show(world, HANDLE, &mount.handle(pos, self.value));
+                .show_interpolated(world, HANDLE, &mount.handle(pos, self.value), 1);
+            let progress = self.value / 15.0;
+            let red = (44.0 + 161.0 * progress) as i32;
+            let green = (3.0 * (1.0 - progress)) as i32;
+            let rgb = (red << 16) | (green << 8);
+            let item = fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {
+                    "minecraft:item_model": INDICATOR,
+                    "minecraft:custom_model_data": {"colors": [rgb]}
+                }
+            });
+            if let Ok(bytes) = fastnbt::to_bytes(&item) {
+                let key = format!("{INDICATOR}/{rgb}");
+                self.indicator
+                    .show_stack(world, &key, &bytes, &mount.indicator(pos));
+            }
             self.last = Some((mount, strength));
         }
     }
