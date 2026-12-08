@@ -1569,6 +1569,14 @@ pub struct VanillaItemOverridesV1 {
     pub remainder: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
 
+#[repr(C)]
+/// Append-only vanilla item override table with saved default-component staging.
+pub struct VanillaItemOverridesV1Components {
+    pub base: VanillaItemOverridesV1,
+    /// A saved one-count stack supplies the component changes for this item.
+    pub components: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
 #[cfg(target_pointer_width = "64")]
 const _: () = {
     assert!(std::mem::offset_of!(VanillaItemOverridesV1, size) == 0);
@@ -1576,6 +1584,8 @@ const _: () = {
     assert!(std::mem::offset_of!(VanillaItemOverridesV1, fuel) == 16);
     assert!(std::mem::offset_of!(VanillaItemOverridesV1, remainder) == 24);
     assert!(std::mem::size_of::<VanillaItemOverridesV1>() == 32);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1Components, components) == 32);
+    assert!(std::mem::size_of::<VanillaItemOverridesV1Components>() == 40);
 };
 
 #[repr(C)]

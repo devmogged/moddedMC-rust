@@ -1,5 +1,7 @@
 //! Native merchant trade pools and custom item compost chances.
 
+use std::sync::Mutex;
+
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     block::blocks::composter::register_compostability,
@@ -10,7 +12,10 @@ use pumpkin_core::{
 };
 use pumpkin_data::{
     item::Item,
-    item_stack::{VanillaItemOverride, register_vanilla_item_override},
+    item_stack::{
+        ItemComponentPatch, VanillaItemOverride, install_vanilla_component_overrides,
+        register_vanilla_item_override,
+    },
 };
 
 use crate::{content, native::staging};
@@ -19,6 +24,7 @@ use crate::{content, native::staging};
 pub struct Registration {
     compost: Vec<(String, f32)>,
     vanilla_overrides: Vec<(&'static Item, VanillaItemOverride)>,
+    vanilla_components: Vec<(&'static Item, ItemComponentPatch)>,
     trades: Vec<RegisteredWanderingTrade>,
     villager_trades: Vec<RegisteredVillagerTrade>,
 }
@@ -28,12 +34,25 @@ pub static COMPOSTABILITY: abi::CompostabilityV1 = abi::CompostabilityV1 {
     register: stage_compost,
 };
 
-pub static VANILLA_ITEM_OVERRIDES: abi::VanillaItemOverridesV1 = abi::VanillaItemOverridesV1 {
-    size: size_of::<abi::VanillaItemOverridesV1>(),
-    compost: stage_vanilla_compost,
-    fuel: stage_vanilla_fuel,
-    remainder: stage_vanilla_remainder,
-};
+pub static VANILLA_ITEM_OVERRIDES: abi::VanillaItemOverridesV1Components =
+    abi::VanillaItemOverridesV1Components {
+        base: abi::VanillaItemOverridesV1 {
+            size: size_of::<abi::VanillaItemOverridesV1Components>(),
+            compost: stage_vanilla_compost,
+            fuel: stage_vanilla_fuel,
+            remainder: stage_vanilla_remainder,
+        },
+        components: stage_vanilla_components,
+    };
+
+static VANILLA_COMPONENTS: Mutex<Vec<(&'static Item, ItemComponentPatch)>> = Mutex::new(Vec::new());
+
+pub fn install_components() {
+    let components = std::mem::take(&mut *crate::lock(&VANILLA_COMPONENTS));
+    if !install_vanilla_component_overrides(components) {
+        tracing::error!("moddedmc: vanilla item component overrides already installed");
+    }
+}
 
 fn vanilla_item(id: &str) -> Option<&'static Item> {
     if !id.starts_with("minecraft:") {
@@ -41,6 +60,27 @@ fn vanilla_item(id: &str) -> Option<&'static Item> {
     }
     Item::from_registry_key(id)
         .filter(|item| item.id < Item::VANILLA_COUNT && item.id != Item::AIR.id)
+}
+
+unsafe extern "C" fn stage_vanilla_components(reg: Reg, item: Str, saved: Str) -> i32 {
+    if crate::native::SERVER.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registrar and identifier are borrowed for this startup call.
+    let (stage, item) = unsafe { (staging(reg), item.str()) };
+    let Some(item) = vanilla_item(item) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some((components, removals)) = content::read_item_default_patch(saved, item) else {
+        return code::INVALID_DEFINITION;
+    };
+    let patch = components
+        .into_iter()
+        .map(|(id, component)| (id, Some(component)))
+        .chain(removals.into_iter().map(|id| (id, None)))
+        .collect();
+    stage.trade_compost.vanilla_components.push((item, patch));
+    code::OK
 }
 
 fn stage_override(reg: &mut Registration, item: &str, value: VanillaItemOverride) -> i32 {
@@ -205,6 +245,9 @@ pub fn commit(reg: Registration) {
     }
     for (item, chance) in reg.compost {
         register_compostability(item, chance);
+    }
+    if !reg.vanilla_components.is_empty() {
+        crate::lock(&VANILLA_COMPONENTS).extend(reg.vanilla_components);
     }
     register_wandering_trades(reg.trades);
     register_villager_trades(reg.villager_trades);

@@ -1,0 +1,9 @@
+{
+  "overrides": {
+    "enableVanillaSoupExtraEffects": false,
+    "enableRabbitStewBuff": false,
+    "stack_size": {
+      "soupItemList": ["minecraft:beetroot_soup"]
+    }
+  }
+}

@@ -324,6 +324,7 @@ pub fn load_mods() {
             };
             !eager || register_mod(index, module)
         });
+        trade_compost::install_components();
         worldgen_features::install();
         worldgen_configured_features::install();
         worldgen_biomes::install();
