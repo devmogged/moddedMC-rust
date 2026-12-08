@@ -31,7 +31,7 @@ bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
 wait 0.5
-await-cmd 5 Found 6 matching items && clear tester quark:pipe 0
+await-cmd 5 Found 6 matching item\(s\) && clear tester quark:pipe 0
 await-cmd 5 No items were found && clear tester minecraft:copper_ingot 0
 await-cmd 5 No items were found && clear tester minecraft:glass 0
 cmd clear tester

@@ -254,7 +254,7 @@ pub(crate) fn register(
             &Block {
                 id,
                 display_name: if encased { "Encased Pipe" } else { "Pipe" },
-                entity: id,
+                entity: PIPE,
                 item_model: if encased {
                     "quark:item/encased_pipe"
                 } else {

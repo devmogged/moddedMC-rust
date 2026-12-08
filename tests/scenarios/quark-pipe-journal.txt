@@ -23,10 +23,8 @@ await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
 cmd setblock 133 151 132 minecraft:air
 await-crash 60
 expect injected process termination at host_before_transfer_commit
-start-crash host_after_transfer_commit
-cmd forceload add 128 128
-await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
-cmd setblock 133 151 132 minecraft:air
+# The first checkpoint persisted the unlocked hopper. It retries on load.
+recover-crash host_after_transfer_commit
 await-crash 60
 expect injected process termination at host_after_transfer_commit
 recover-crash host_before_transfer_retirement

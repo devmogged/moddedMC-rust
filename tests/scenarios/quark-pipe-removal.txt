@@ -7,21 +7,21 @@ start
 cmd difficulty peaceful
 cmd forceload add 128 128
 await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
-fill 130 149 128 134 149 134 minecraft:stone
-setblock 132 150 132 quark:pipe
-data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0}]}
-setblock 132 150 132 minecraft:stone
+cmd fill 130 149 128 134 149 134 minecraft:stone
+cmd setblock 132 150 132 quark:pipe
+cmd data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0}]}
+cmd setblock 132 150 132 minecraft:stone
 await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7}},x=132.5,y=150.25,z=132.5,distance=..2]
 cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7}},x=132.5,y=150.25,z=132.5,distance=..2,limit=1]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7}},x=132.5,y=150.25,z=132.5,distance=..2]
-setblock 132 150 132 quark:pipe
-data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeVariant:43}}}]}
-setblock 132 150 132 quark:encased_pipe
+cmd setblock 132 150 132 quark:pipe
+cmd data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeVariant:43}}}]}
+cmd setblock 132 150 132 quark:encased_pipe
 await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PipeVariant:43}}}},x=132.5,y=150.25,z=132.5,distance=..2]
 cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PipeVariant:43}}}},x=132.5,y=150.25,z=132.5,distance=..2,limit=1]
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PipeVariant:43}}}},x=132.5,y=150.25,z=132.5,distance=..2]
-setblock 132 150 132 quark:pipe
-data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeBreak:42}}}]}
+cmd setblock 132 150 132 quark:pipe
+cmd data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:7,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeBreak:42}}}]}
 botstart tester
 await 20 \[bot\] joined as tester
 bot physics manual

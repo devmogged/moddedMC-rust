@@ -11,7 +11,7 @@ cmd fill 128 148 128 137 148 137 minecraft:stone
 cmd fill 128 149 128 137 155 137 minecraft:air
 cmd setblock 132 149 132 minecraft:chest
 cmd setblock 132 150 132 quark:pipe
-cmd setblock 132 151 132 minecraft:dropper[facing=down]
+cmd setblock 132 151 132 minecraft:hopper[facing=down]
 cmd setblock 133 149 132 minecraft:stone
 cmd setblock 134 149 132 minecraft:stone
 cmd setblock 133 150 132 minecraft:comparator[facing=west]
@@ -23,11 +23,14 @@ await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 132.5 149 129.5 0 0
 cmd item replace entity tester hotbar.0 with minecraft:glass 2
+cmd setblock 133 151 132 minecraft:redstone_block
+await-cmd 15 ^Test passed$ && execute if block 132 151 132 minecraft:hopper[enabled=false]
 cmd item replace block 132 151 132 container.0 with minecraft:diamond[minecraft:custom_data={PipeConversion:42}]
-cmd setblock 132 152 132 minecraft:redstone_block
+cmd setblock 133 151 132 minecraft:air
 await-cmd 15 following block data: 42$ && data get block 132 150 132 pipeItems[0].components."minecraft:custom_data".PipeConversion
 await-cmd 15 ^Test passed$ && execute if block 134 150 132 minecraft:redstone_wire[power=1]
-bot use 132 150 132 north
+bot use 132 150 132 north main 0.5 0.5 0.3125
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 minecraft:air
 await-cmd 15 ^Test passed$ && execute if block 132 150 132 quark:encased_pipe[up=true,down=true]
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PipeConversion:42}}}},x=132.5,y=150.5,z=132.5,distance=..4]
 await-cmd 15 Found 1 matching item && clear tester minecraft:glass 0

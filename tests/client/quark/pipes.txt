@@ -14,16 +14,15 @@ cmd fill -8 100 -8 8 108 8 minecraft:air
 cmd setblock 0 100 0 minecraft:chest
 cmd setblock 0 101 0 quark:pipe
 cmd setblock 0 102 0 quark:encased_pipe
-cmd setblock 0 103 0 minecraft:dropper[facing=down]
+cmd setblock 0 103 0 minecraft:hopper[facing=down]
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[2.5,101,-2.5],"yaw":45,"pitch":0}
+client camera {"pos":[2.5,100,-2.5],"yaw":33.69,"pitch":-4.5}
 client wait_chunks
 tick 5
 cmd execute if block 0 101 0 quark:pipe[down=true,up=true] if block 0 102 0 quark:encased_pipe[down=true,up=true]
 expect ^Test passed$
 cmd item replace block 0 103 0 container.0 with minecraft:diamond[minecraft:custom_data={PipeClient:71}]
-cmd setblock 1 103 0 minecraft:redstone_block
 tick 20
 cmd data get block 0 102 0 pipeItems[0].components."minecraft:custom_data".PipeClient
 expect following block data: 71$
@@ -33,7 +32,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[2.5,101,-2.5],"yaw":45,"pitch":0}
+client camera {"pos":[2.5,100,-2.5],"yaw":33.69,"pitch":-4.5}
 client wait_chunks
 tick 5
 client assert_item_displays {"pos":[0,102,0],"model":"minecraft:diamond","count":1}
@@ -51,7 +50,7 @@ cmd data merge block 2 101 0 {pipeItems:[{id:"minecraft:diamond",count:3,ticksIn
 cmd setblock 2 101 0 minecraft:stone
 tick 5
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2,limit=1]
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
 expect ^Test passed$
