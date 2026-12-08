@@ -1,0 +1,58 @@
+# Copy enabled.json to config/quark/oddities.json and totem-owner-only.json
+# to config/quark/totem-of-holding.json. PvP, owner-only, all-at-once, binding swap and overflow.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1031 300 1031
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+botstart victim
+await 20 \[bot\] joined as victim
+cmd gamemode survival victim
+cmd tp victim 1031.5 300 1031.5
+botstart slayer
+await 20 \[bot\] joined as slayer
+cmd gamemode survival slayer
+cmd tp slayer 1031.5 300 1034.5 180 0
+cmd item replace entity victim hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemProbe:81}] 7
+cmd item replace entity victim hotbar.1 with minecraft:emerald 2
+cmd item replace entity victim hotbar.2 with minecraft:gold_ingot 3
+cmd item replace entity victim hotbar.3 with minecraft:iron_ingot 4
+cmd item replace entity victim hotbar.4 with minecraft:copper_ingot 5
+cmd item replace entity victim hotbar.5 with minecraft:coal 6
+cmd item replace entity victim hotbar.6 with minecraft:lapis_lazuli 8
+cmd item replace entity victim armor.head with minecraft:diamond_helmet[minecraft:enchantments={"minecraft:binding_curse":1},minecraft:custom_data={TotemProbe:82}]
+cmd item replace entity victim weapon.offhand with minecraft:shield[minecraft:damage=11]
+cmd damage victim 100 minecraft:player_attack by slayer
+await 10 quark: captured Totem of Holding death drops
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
+bot attack interaction 1031.5 301 1031.5
+wait 2
+await-cmd 10 No items were found && clear slayer minecraft:diamond 0
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 unless entity @e[type=minecraft:item,distance=..5]
+botselect victim
+bot respawn
+wait 3
+cmd tp victim 1026.5 300 1026.5
+cmd damage victim 100 minecraft:generic
+bot respawn
+wait 3
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
+cmd give victim minecraft:cobblestone 2304
+cmd item replace entity victim armor.head with minecraft:iron_helmet[minecraft:custom_data={TotemProbe:83}]
+cmd tp victim 1031.5 300 1034.5 180 0
+wait 2
+bot attack interaction 1031.5 301 1031.5
+await-cmd 10 following entity data: 82$ && data get entity victim equipment.head.components."minecraft:custom_data".TotemProbe
+await-cmd 10 following entity data: 11$ && data get entity victim equipment.offhand.components."minecraft:damage"
+await-cmd 10 Found 2304 matching item\(s\) && clear victim minecraft:cobblestone 0
+cmd tp victim 1026.5 300 1026.5
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TotemProbe:81}}}}]
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:iron_helmet",components:{"minecraft:custom_data":{TotemProbe:83}}}}]
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:lapis_lazuli",count:8}}]
+await-cmd 10 Test passed && execute positioned 1031.5 301 1031.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+bot quit
+botselect slayer
+bot quit
+stop
