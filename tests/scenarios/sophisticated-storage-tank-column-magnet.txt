@@ -24,16 +24,20 @@ bot use 1025 101 1025 north
 await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}
 cmd data merge block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:7985}}
 cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:7s,NoGravity:1b}
-await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:8000}} if data block 1025 101 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:125}} unless entity @e[type=minecraft:experience_orb,x=1027.5,y=100.5,z=1025.5,distance=..4]
+await-cmd 12 following block data: 8000$ && data get block 1025 100 1025 tankFluid.amount
+await-cmd 12 following block data: 125$ && data get block 1025 101 1025 tankFluid.amount
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:experience_orb,x=1027.5,y=100.5,z=1025.5,distance=..4]
 bot quit
 stop
 
 start
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 8 ^Test passed$ && execute if data block 1025 101 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:125}} if block 1025 100 1025 sophisticatedstorage:tank[form=bottom]
+await-cmd 8 following block data: 125$ && data get block 1025 101 1025 tankFluid.amount
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom]
 cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:6s,NoGravity:1b,Tags:["PreventRemoteMovement"]}
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement]
 cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:4s,NoGravity:1b}
-await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:8000}} if data block 1025 101 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:205}}
+await-cmd 12 following block data: 8000$ && data get block 1025 100 1025 tankFluid.amount
+await-cmd 12 following block data: 205$ && data get block 1025 101 1025 tankFluid.amount
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop
