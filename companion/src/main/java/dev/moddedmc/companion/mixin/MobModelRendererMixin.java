@@ -114,6 +114,7 @@ abstract class MobModelRendererMixin {
             frame.definition().materials().forEach((name, material) ->
                     collector.submitModel(frame.definition().model(), frame.forMaterial(name), pose,
                             material.renderType(), light, overlay, color, material.uvMapping(frame), 0));
+            MobModels.submitAttachments(frame, pose, collector, light, overlay, outline);
         }
     }
 }

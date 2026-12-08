@@ -284,4 +284,33 @@ class MobModelsTest {
         json.getAsJsonObject("scatter").addProperty("limit", 513);
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
     }
+
+    @Test void attachmentsUseTheAnimatedAncestorPoseAndRejectInvalidDefinitions() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        json.add("overlay_attachments", JsonParser.parseString("""
+                {"job":[{"bone":"head","model":"example:moddedmc/parts/prop",
+                    "translation":[0,0.125,0],"rotation":[0,0,180]}]}
+                """));
+        var definition = MobModels.parse(json);
+        var attachment = definition.overlayAttachments().get("job").getFirst();
+        assertEquals("head", attachment.bone());
+        assertEquals(Identifier.parse("example:moddedmc/parts/prop"), attachment.model());
+        var model = definition.model();
+        var frame = new MobModels.Frame(definition, definition.texture(), null, "bite", 5,
+                0, 0, 0, 0, false, Identifier.parse("example:mob"), "");
+        model.setupAnim(frame);
+        var actual = new com.mojang.blaze3d.vertex.PoseStack();
+        assertTrue(model.applyBonePose(attachment.bone(), actual));
+        // The root is 24 pixels down and the head is 4 pixels above it.
+        assertEquals(20f / 16, actual.last().pose().m31(), .0001f);
+        assertEquals((float)Math.cos(1.25), actual.last().pose().m11(), .0001f);
+        model.root().getChild("root").visible = false;
+        assertFalse(model.applyBonePose(attachment.bone(), new com.mojang.blaze3d.vertex.PoseStack()));
+        var entry = json.getAsJsonObject("overlay_attachments").getAsJsonArray("job").get(0).getAsJsonObject();
+        entry.addProperty("bone", "missing");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        entry.addProperty("bone", "head");
+        entry.addProperty("model", "minecraft:stone");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
 }

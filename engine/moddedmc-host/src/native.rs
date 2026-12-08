@@ -11,7 +11,7 @@
 //! - A bare `.dll`/`.so`/`.dylib`: loaded as is (handy while developing a mod).
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::c_void,
     fs,
     io::Read,
@@ -126,6 +126,7 @@ pub fn load_all(
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
     let cache = dir.join(".cache");
+    let mut package_keys = package_keys(&pending);
     let mut loaded = 0usize;
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
@@ -142,7 +143,10 @@ pub fn load_all(
         let path = &candidate.path;
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let extracted = match ext {
-            "mmc" => extract(path, &cache),
+            "mmc" => package_keys
+                .remove(path)
+                .unwrap_or_else(|| Err("package was not hashed".to_owned()))
+                .and_then(|key| extract(path, &cache, &key)),
             "jar" => convert(path, &cache).map(|lib| (lib, None)),
             e if e == EXT => Ok((path.clone(), None)),
             _ => continue,
@@ -192,14 +196,15 @@ pub fn load_all(
 }
 
 fn hash(bytes: &[u8]) -> String {
+    short_hex(&Sha256::digest(bytes))
+}
+
+fn short_hex(digest: &[u8]) -> String {
     use std::fmt::Write;
-    Sha256::digest(bytes)
-        .iter()
-        .take(8)
-        .fold(String::new(), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        })
+    digest.iter().take(8).fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
 }
 
 fn stem(path: &Path) -> String {
@@ -209,14 +214,51 @@ fn stem(path: &Path) -> String {
 
 /// Extracts this platform's library and the `data/` and `assets/` folders from a `.mmc` file,
 /// once per file content. Returns the library and the folder holding the other two.
-fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    let key = format!("{}-{}", stem(path), hash(&bytes));
+/// Hashing every package is most of a warm start's extraction time, so it runs in parallel.
+fn package_keys(
+    pending: &[crate::load_order::Candidate],
+) -> HashMap<PathBuf, Result<String, String>> {
+    pending
+        .par_iter()
+        .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
+        .map(|candidate| {
+            let key = hash_file(&candidate.path)
+                .map(|digest| package_key(&candidate.path, &digest))
+                .map_err(|e| e.to_string());
+            (candidate.path.clone(), key)
+        })
+        .collect()
+}
+
+fn package_key(path: &Path, digest: &[u8]) -> String {
+    format!("{}-{}", stem(path), short_hex(digest))
+}
+
+/// The same digest as [`hash`] without holding the whole file in memory.
+fn hash_file(path: &Path) -> std::io::Result<sha2::digest::Output<Sha256>> {
+    let mut file = fs::File::open(path)?;
+    let mut digest = Sha256::new();
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            return Ok(digest.finalize());
+        }
+        digest.update(&buffer[..read]);
+    }
+}
+
+fn extract(path: &Path, cache: &Path, key: &str) -> Result<(PathBuf, Option<PathBuf>), String> {
     let out = cache.join(format!("{key}.{EXT}"));
-    let pack = cache.join(&key);
+    let pack = cache.join(key);
     if out.exists() && pack.join(EXTRACTED).exists() {
         return Ok((out, Some(pack)));
     }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    // The file may have changed since it was hashed; name the extraction after what is read now.
+    let key = package_key(path, &Sha256::digest(&bytes));
+    let out = cache.join(format!("{key}.{EXT}"));
+    let pack = cache.join(&key);
     let mut zip =
         zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).map_err(|e| e.to_string())?;
     let mut manifest = String::new();

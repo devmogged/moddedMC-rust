@@ -1,4 +1,12 @@
 {
+  "nixie/body": "moddedmc:block/empty",
+  "nixie/signal_panel": "create:block/track_signal/panel",
+  "nixie/signal_red_x": "moddedmc:block/empty",
+  "nixie/signal_red_y": "moddedmc:block/empty",
+  "nixie/signal_white_x": "moddedmc:block/empty",
+  "nixie/signal_white_y": "moddedmc:block/empty",
+  "nixie/signal_yellow_x": "moddedmc:block/empty",
+  "nixie/signal_yellow_y": "moddedmc:block/empty",
   "backtank/copper_cogs": "create:block/copper_backtank/block_cogs",
   "backtank/netherite_cogs": "create:block/netherite_backtank/block_cogs",
   "doors/andesite_door/fold_left": "create:block/andesite_door/fold_left",
