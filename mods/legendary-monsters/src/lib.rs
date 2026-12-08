@@ -28,6 +28,7 @@ mod haunted_guard;
 mod haunted_knight;
 mod lava_eater;
 mod sand_cannon;
+mod shulker_mimic;
 mod skeletosaurus_egg;
 mod somber_trapdoor;
 mod terrain_attacks;
@@ -264,6 +265,7 @@ impl Mod for LegendaryMonsters {
         endersent::require()?;
         lava_eater::require()?;
         frostbitten_golem::require()?;
+        shulker_mimic::require()?;
         Ok(())
     }
 
