@@ -52,7 +52,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
@@ -1162,6 +1162,34 @@ public final class Testkit implements FabricClientGameTest {
                 "block_light", state.usesBlockLight());
     }
 
+    private JsonObject assertHeldModelAnimation(Wire.Request request) {
+        requireConnected();
+        var id = Identifier.parse(Wire.string(request.args(), "model"));
+        int layers = Wire.integer(request.args(), "layers", 2, 16);
+        int ticks = Wire.integer(request.args(), "ticks", 2, 60);
+        Set<List<Float>> rotations = new HashSet<>();
+        for (int i = 0; i < ticks; i++) {
+            waitTicks(request, 1);
+            var rotation = ctx.computeOnClient(mc -> {
+                var stack = mc.player.getMainHandItem();
+                if (!id.equals(stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL)))
+                    throw fail("ASSERTION", "Expected held model " + id);
+                var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                mc.getItemModelResolver().updateForLiving(state, stack,
+                        net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, mc.player);
+                try {
+                    return RenderProbes.lastItemLayerRotation(state, layers);
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Held item layer transform unavailable");
+                }
+            });
+            if (rotation.isEmpty()) throw fail("ASSERTION", "Expected " + layers + " held item layers");
+            rotations.add(rotation);
+        }
+        if (rotations.size() < 2) throw fail("ASSERTION", "Held item layer did not rotate");
+        return Wire.object("layers", layers, "distinct_rotations", rotations.size());
+    }
+
     private JsonObject assertItemContext(JsonObject args) {
         requireConnected();
         var id = Identifier.parse(Wire.string(args, "item"));
@@ -1732,6 +1760,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_item_context" -> assertItemContext(a);
+            case "assert_held_model_animation" -> assertHeldModelAnimation(r);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
             case "entity_bounds" -> entityBounds(r);

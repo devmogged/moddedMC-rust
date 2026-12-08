@@ -18,6 +18,7 @@ cmd item replace entity TestClient hotbar.1 with minecraft:potato 2
 cmd summon minecraft:cow 8.5 150 23 {Tags:["potato_target"],NoAI:1b,PersistenceRequired:1b}
 client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
 client hotbar_select {"slot":0}
+client-step 8 assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":8}
 client screenshot {"name":"potato-cannon-held"}
 client-step 2 use {"ticks":1}
 tick 3
