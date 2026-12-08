@@ -20,7 +20,7 @@ use pumpkin_world::block::BlockStateCodec;
 use crate::{content, lock, native, stacks};
 
 mod block_use;
-pub use block_use::{UseCart, tick};
+pub use block_use::{UseCart, install, tick};
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";

@@ -1026,6 +1026,12 @@ pub unsafe extern "C" fn update_entity_audio(
     true
 }
 
+pub fn entity_audio_active(world: Uuid, entity: Uuid, key: &str) -> bool {
+    crate::lock(&AUDIO_LOOPS)
+        .get(&(world, entity, key.to_owned()))
+        .is_some_and(|audio| audio.until > now())
+}
+
 pub unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> bool {
     // SAFETY: the world and key are borrowed for this call.
     let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {

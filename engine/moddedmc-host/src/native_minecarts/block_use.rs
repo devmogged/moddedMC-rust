@@ -1,12 +1,16 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ptr,
     sync::{Arc, LazyLock, Mutex, Weak},
 };
 
 use moddedmc_api::{abi, effects::SOUND_RECORDS};
 use pumpkin_core::{
-    entity::{EntityBase, player::Player, vehicle::minecart::AbstractMinecart},
+    entity::{
+        Entity, EntityBase,
+        player::Player,
+        vehicle::minecart::{AbstractMinecart, NativeMinecartHooks, install_native_minecart_hooks},
+    },
     plugin::{
         BoxFuture, Cancellable, EventRwHandler,
         api::events::player::player_interact_entity_event::PlayerInteractEntityEvent,
@@ -17,11 +21,14 @@ use pumpkin_core::{
 use pumpkin_data::{
     Block,
     block_properties::JukeboxLikeProperties,
+    damage::DamageType,
     data_component_impl::JukeboxPlayableImpl,
     entity::EntityType,
     game_event::GameEvent,
+    item::Item,
     item_stack::ItemStack,
     statistic::{CustomStatistic, StatisticCategory},
+    tag::{self, Taggable},
 };
 use pumpkin_inventory::{player::player_inventory::PlayerInventory, screen_handler::ScreenHandler};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
@@ -36,6 +43,7 @@ use crate::{effects, lock};
 const RECORD_KEY: &str = "minecart_record";
 const WORKBENCH_DISTANCE_SQUARED: f64 = 32.0;
 const JUKEBOX_SONG_REGISTRY: &str = "minecraft:jukebox_song";
+const RECORD_ACTIVATION_COOLDOWN: u64 = 100;
 
 struct Workbench {
     player: Weak<Player>,
@@ -44,6 +52,79 @@ struct Workbench {
 
 static WORKBENCHES: LazyLock<Mutex<HashMap<Uuid, Workbench>>> = LazyLock::new(Mutex::default);
 static RECORD_USE: Mutex<()> = Mutex::new(());
+type CartIdentity = (Uuid, i32, Uuid);
+static ACTIVATORS: LazyLock<Mutex<HashSet<CartIdentity>>> = LazyLock::new(Mutex::default);
+static RECORD_COOLDOWNS: LazyLock<Mutex<HashMap<CartIdentity, u64>>> =
+    LazyLock::new(Mutex::default);
+
+pub fn install() {
+    let _ = install_native_minecart_hooks(NativeMinecartHooks {
+        activate,
+        detector_output,
+        drop_items,
+    });
+}
+
+fn block_use_variant(entity: &Entity) -> Option<&'static Block> {
+    let NbtTag::String(id) = entity.get_custom_data(DATA_NAMESPACE, VARIANT_KEY)? else {
+        return None;
+    };
+    lock(&VARIANTS)
+        .get(id.as_ref())
+        .filter(|entry| entry.block_use)
+        .map(|entry| entry.display.to_block())
+}
+
+fn activate(cart: &AbstractMinecart, powered: bool) -> bool {
+    let entity = cart.get_entity();
+    let Some(block) = block_use_variant(entity) else {
+        return false;
+    };
+    if powered && block.id == Block::JUKEBOX.id {
+        lock(&ACTIVATORS).insert((
+            entity.world.load().uuid,
+            entity.entity_id,
+            entity.entity_uuid,
+        ));
+    }
+    true
+}
+
+fn detector_output(cart: &AbstractMinecart) -> Option<u8> {
+    (block_use_variant(cart.get_entity())?.id == Block::JUKEBOX.id).then(|| {
+        saved_disc(cart)
+            .and_then(|stack| {
+                stack
+                    .get_data_component::<JukeboxPlayableImpl>()?
+                    .comparator_output()
+            })
+            .unwrap_or(0)
+    })
+}
+
+fn drop_items(
+    cart: &AbstractMinecart,
+    damage: &DamageType,
+    stack: &mut ItemStack,
+) -> Option<ItemStack> {
+    let NbtTag::String(id) = cart
+        .get_entity()
+        .get_custom_data(DATA_NAMESPACE, VARIANT_KEY)?
+    else {
+        return None;
+    };
+    let jukebox = {
+        let variants = lock(&VARIANTS);
+        let variant = variants.get(id.as_ref())?;
+        variant.block_use && variant.display.to_block().id == Block::JUKEBOX.id
+    };
+    *stack = ItemStack::new(1, Item::from_registry_key(id.as_ref())?);
+    if jukebox && !damage.has_tag(&tag::DamageType::MINECRAFT_IS_EXPLOSION) {
+        saved_disc(cart)
+    } else {
+        None
+    }
+}
 
 pub struct UseCart;
 
@@ -60,17 +141,7 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseCart {
             let Some(cart) = event.target.cast_any().downcast_ref::<AbstractMinecart>() else {
                 return;
             };
-            let Some(NbtTag::String(id)) = cart
-                .get_entity()
-                .get_custom_data(DATA_NAMESPACE, VARIANT_KEY)
-            else {
-                return;
-            };
-            let Some(block) = lock(&VARIANTS)
-                .get(id.as_ref())
-                .filter(|entry| entry.block_use)
-                .map(|entry| entry.display.to_block())
-            else {
+            let Some(block) = block_use_variant(cart.get_entity()) else {
                 return;
             };
             if event.player.is_spectator() {
@@ -122,7 +193,8 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
     }
 }
 
-pub fn tick() {
+pub fn tick(server: &Server, time: u64) {
+    tick_activators(server, time);
     let mut close = Vec::new();
     lock(&WORKBENCHES).retain(|_, bench| {
         let (Some(player), Some(screen)) = (bench.player.upgrade(), bench.screen.upgrade()) else {
@@ -163,14 +235,61 @@ fn has_nearby_workbench(player: &Player) -> bool {
             {
                 return false;
             }
-            let Some(NbtTag::String(id)) = target.get_custom_data(DATA_NAMESPACE, VARIANT_KEY)
-            else {
-                return false;
-            };
-            lock(&VARIANTS).get(id.as_ref()).is_some_and(|entry| {
-                entry.block_use && entry.display.to_block().id == Block::CRAFTING_TABLE.id
-            })
+            block_use_variant(target).is_some_and(|block| block.id == Block::CRAFTING_TABLE.id)
         })
+}
+
+fn tick_activators(server: &Server, time: u64) {
+    let Ok(_record_use) = RECORD_USE.try_lock() else {
+        return;
+    };
+    let activators = std::mem::take(&mut *lock(&ACTIVATORS));
+    if activators.is_empty() {
+        return;
+    }
+    let worlds = server.worlds.load();
+    let mut cooldowns = lock(&RECORD_COOLDOWNS);
+    cooldowns.retain(|_, until| time < *until);
+    for identity @ (world_id, entity_id, uuid) in activators {
+        let Some(world) = worlds.iter().find(|world| world.uuid == world_id) else {
+            continue;
+        };
+        let Some(entity) = world
+            .get_entity_by_id(entity_id)
+            .filter(|cart| cart.get_entity().entity_uuid == uuid)
+        else {
+            continue;
+        };
+        let Some(cart) = entity.cast_any().downcast_ref::<AbstractMinecart>() else {
+            continue;
+        };
+        let std::collections::hash_map::Entry::Vacant(cooldown) = cooldowns.entry(identity) else {
+            continue;
+        };
+        cooldown.insert(time.saturating_add(RECORD_ACTIVATION_COOLDOWN));
+        let Some((sound, duration)) = saved_disc(cart).and_then(|disc| record_sound(server, &disc))
+        else {
+            continue;
+        };
+        let raw = ptr::from_ref::<World>(world).cast();
+        // SAFETY: world and sound are borrowed for the synchronous effects calls.
+        unsafe {
+            if effects::entity_audio_active(world_id, uuid, &sound) {
+                effects::stop_entity_audio(raw, entity_id, abi::Str::from(sound.as_str()));
+            } else {
+                effects::start_entity_audio(
+                    raw,
+                    entity_id,
+                    abi::Str::from(sound.as_str()),
+                    SOUND_RECORDS,
+                    4.0,
+                    1.0,
+                    duration,
+                    false,
+                );
+            }
+        }
+    }
 }
 
 fn saved_disc(cart: &AbstractMinecart) -> Option<ItemStack> {

@@ -1,4 +1,4 @@
-# Insert a record, hear the moving entity sound, and eject the same record after restart.
+# Insert a record, read it with a detector rail, replay it after restart, and recover the cart and disc.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
 botstart tester
@@ -10,7 +10,11 @@ await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2
 cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
 cmd fill 2300 100 2300 2322 106 2322 minecraft:air
 cmd gamemode survival tester
-cmd setblock 2309 100 2317 minecraft:rail[shape=north_south]
+cmd setblock 2309 100 2317 minecraft:detector_rail[shape=north_south]
+cmd setblock 2309 100 2316 minecraft:comparator[facing=south]
+cmd setblock 2309 100 2315 minecraft:redstone_wire
+cmd setblock 2307 99 2317 minecraft:redstone_block
+cmd setblock 2307 100 2317 minecraft:activator_rail[shape=north_south,powered=true]
 cmd item replace entity tester weapon.mainhand with railways:jukeboxcart
 await 8 Replaced a slot on tester
 bot use 2309 100 2317 up
@@ -20,6 +24,7 @@ await 8 Replaced a slot on tester
 bot use-entity minecraft:minecart 2309.5 100 2317.5 main
 await 10 \[bot\].*music_disc.cat
 await-cmd 8 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_record.id
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2315 minecraft:redstone_wire[power=2]
 await-cmd 8 ^No items were found on player tester && clear tester minecraft:music_disc_cat 0
 cmd save-all flush
 await 15 Saved the game
@@ -32,12 +37,25 @@ await 20 \[bot\] joined as tester
 cmd tp tester 2309.5 100 2319.5 180 25
 await 10 \[bot\] teleported to .*2309\.5.*2319\.5
 await-cmd 12 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_record.id
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2315 minecraft:redstone_wire[power=2]
+cmd tp @e[type=minecraft:minecart,limit=1] 2307.5 100.0625 2317.5
+await 10 \[bot\].*music_disc.cat
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2315 minecraft:redstone_wire[power=0]
+cmd tp @e[type=minecraft:minecart,limit=1] 2309.5 100.0625 2317.5
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2315 minecraft:redstone_wire[power=2]
 bot use-entity minecraft:minecart 2309.5 100 2317.5 main
 await-cmd 8 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:item,x=2309,y=100,z=2317,distance=..4,sort=nearest,limit=1] Item.id
 await-cmd 8 ^Test failed && execute if entity @e[type=minecraft:minecart,nbt={data:{moddedmc:{minecart_record:{id:"minecraft:music_disc_cat"}}}}]
 wait 1
 cmd execute as @e[type=minecraft:item,x=2309,y=100,z=2317,distance=..5,sort=nearest,limit=1,nbt={Item:{id:"minecraft:music_disc_cat"}}] at @s run tp tester ~ ~ ~
 await-cmd 8 Found 1 matching item && clear tester minecraft:music_disc_cat 0
+await-cmd 8 ^Test passed$ && execute if block 2309 100 2315 minecraft:redstone_wire[power=0]
+cmd item replace entity tester weapon.mainhand with minecraft:music_disc_cat
+await 8 Replaced a slot on tester
+bot use-entity minecraft:minecart 2309.5 100 2317.5 main
+await-cmd 8 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_record.id
+cmd damage @e[type=minecraft:minecart,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2309.5 100 2317.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"railways:jukeboxcart"}}] if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:music_disc_cat"}}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

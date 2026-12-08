@@ -10,7 +10,11 @@ cmd fill -7 149 -6 7 155 7 minecraft:air
 cmd fill -7 148 -6 7 148 7 minecraft:smooth_stone
 cmd setblock -2 149 0 minecraft:rail[shape=north_south]
 cmd setblock -2 149 -2 minecraft:rail[shape=north_south]
-cmd setblock 2 149 0 minecraft:rail[shape=north_south]
+cmd setblock 2 149 0 minecraft:detector_rail[shape=north_south]
+cmd setblock 2 149 -1 minecraft:comparator[facing=south]
+cmd setblock 2 149 -2 minecraft:redstone_wire
+cmd setblock 2 148 2 minecraft:redstone_block
+cmd setblock 2 149 2 minecraft:activator_rail[shape=north_south,powered=true]
 cmd setblock 0 149 0 railways:locometal_pillar[axis=x]
 cmd setblock -2 149 2 railways:track_phantom[shape=zo]
 cmd setblock 3 149 3 railways:smokestack_long[axis=z,part=single,style=iron_cap_steel]
@@ -67,6 +71,9 @@ cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=
 expect entity data: "minecraft:music_disc_cat"
 cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] DisplayState.Properties.has_record
 expect entity data: "true"
+tick 25
+cmd execute if block 2 149 -2 minecraft:redstone_wire[power=2]
+expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with railways:paint_brush
 cmd item replace entity TestClient weapon.offhand with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:1}]
 client look_at {"pos":[0.5,149.6,0.5]}
@@ -88,6 +95,13 @@ cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=
 expect entity data: "minecraft:music_disc_cat"
 cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] DisplayState.Properties.has_record
 expect entity data: "true"
+cmd execute if block 2 149 -2 minecraft:redstone_wire[power=2]
+expect ^Test passed
+cmd tp @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] 2.5 149.0625 2.5
+client-step 20 wait_ticks {"ticks":15}
+client assert_sound {"id":"minecraft:music_disc.cat"}
+client look_at {"pos":[2.5,149.4,2.5]}
+client screenshot {"name":"jukeboxcart-activator-replay"}
 client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
 cmd item replace entity TestClient weapon.offhand with railways:track_phantom
 client-step 8 wait_ticks {"ticks":5}
