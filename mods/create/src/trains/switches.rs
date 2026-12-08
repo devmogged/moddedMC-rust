@@ -627,6 +627,7 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
             switch_state(content, state).filter(|(id, _, _)| *id == switch.block)
         else {
             removed = true;
+            outputs.push(position);
             return false;
         };
         let should_lock = has_signal(world, position, facing, DOWN);
