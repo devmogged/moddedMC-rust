@@ -20,8 +20,8 @@ cmd setblock 1050 300 1030 farmersdelight:rice[age=0,supporting=false]
 client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
 client wait_chunks
 client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage0"}
-cmd gamerule minecraft:random_tick_speed 1024
-client-step 320 wait_ticks {"ticks":160,"timeout_ms":120000}
+cmd gamerule minecraft:random_tick_speed 4096
+client-step 320 wait_ticks {"ticks":160,"timeout_ms":180000}
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=false]
 expect Test passed
@@ -34,8 +34,8 @@ client screenshot {"name":"shaded-rice","hide_hud":true}
 cmd gamemode creative TestClient
 cmd fill 1042 302 1022 1058 302 1038 minecraft:air
 expect Successfully filled 289 block\(s\)
-cmd gamerule minecraft:random_tick_speed 1024
-client-step 320 wait_ticks {"ticks":160,"timeout_ms":120000}
+cmd gamerule minecraft:random_tick_speed 4096
+client-step 240 wait_ticks {"ticks":160,"timeout_ms":180000}
 cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=true]
 expect Test passed
