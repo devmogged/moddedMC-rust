@@ -1,32 +1,51 @@
-# Place the Ambersol core and both light states, then mine the core with a stone pickaxe.
+# Place an Ambersol core in survival, interrupt and repair its light column, then mine it.
 mods target/mods/alexscaves.mmc
 start
 expect registered content block alexscaves:ambersol_light \(2 states\)
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
 cmd forceload add 1024 1024
 await-cmd 30 Test passed && execute if loaded 1025 180 1025
 cmd fill 1024 179 1024 1031 179 1031 minecraft:stone
 cmd fill 1024 180 1024 1031 185 1031 minecraft:air
-cmd setblock 1025 180 1027 alexscaves:ambersol
-cmd setblock 1030 180 1027 alexscaves:ambersol
-cmd setblock 1030 182 1027 alexscaves:ambersol_light[waterlogged=false]
-cmd setblock 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
-await-cmd 10 Test passed && execute if block 1025 180 1027 alexscaves:ambersol if block 1030 182 1027 alexscaves:ambersol_light[waterlogged=false] if block 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
+cmd setblock 1025 185 1027 minecraft:stone
+cmd setblock 1025 182 1027 minecraft:glass
+cmd setblock 1030 184 1027 alexscaves:ambersol
+cmd setblock 1030 185 1027 minecraft:stone
+await-cmd 10 Test passed && execute if block 1030 180 1027 alexscaves:ambersol_light[waterlogged=false]
 botstart tester
 await 20 \[bot\] joined as tester
 bot physics manual
 cmd tp tester 1025.5 180 1025.5
 await 10 \[bot\] teleported to .*1025\.5
 cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexscaves:ambersol
+bot hotbar 0
+bot use 1025 185 1027 down
+await-cmd 15 Test passed && execute if block 1025 184 1027 alexscaves:ambersol if block 1025 183 1027 alexscaves:ambersol_light[waterlogged=false] if block 1025 182 1027 minecraft:glass if block 1025 180 1027 alexscaves:ambersol_light[waterlogged=false]
+cmd setblock 1025 182 1027 minecraft:air
+await-cmd 15 Test passed && execute if block 1025 182 1027 alexscaves:ambersol_light[waterlogged=false]
+cmd setblock 1025 181 1027 minecraft:stone
+await-cmd 15 Test passed && execute if block 1025 180 1027 minecraft:air if block 1025 183 1027 alexscaves:ambersol_light[waterlogged=false]
+cmd setblock 1025 181 1027 minecraft:air
+await-cmd 15 Test passed && execute if block 1025 181 1027 alexscaves:ambersol_light[waterlogged=false] if block 1025 180 1027 alexscaves:ambersol_light[waterlogged=false]
+# Isolate the wet source so water flow does not obscure removal of the dry column.
+cmd setblock 1030 180 1027 minecraft:stone
+cmd setblock 1029 181 1027 minecraft:glass
+cmd setblock 1031 181 1027 minecraft:glass
+cmd setblock 1030 181 1026 minecraft:glass
+cmd setblock 1030 181 1028 minecraft:glass
+cmd setblock 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
+await-cmd 15 Test passed && execute if block 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
 cmd item replace entity tester hotbar.0 with minecraft:stone_pickaxe
 bot hotbar 0
 wait 3
 bot physics-tick 3
-bot dig start 1025 180 1027 north
+bot dig start 1025 184 1027 north
 wait 5
 bot dig finish
-await-cmd 15 Test passed && execute if block 1025 180 1027 minecraft:air
+await-cmd 15 Test passed && execute if block 1025 184 1027 minecraft:air if block 1025 183 1027 minecraft:air if block 1025 181 1027 minecraft:air if block 1025 180 1027 minecraft:air
 cmd tp tester 1025.5 180 1027.5
 await 10 \[bot\] teleported to .*1027\.5
 await-cmd 15 Found 1 matching item && clear tester alexscaves:ambersol 0
@@ -34,5 +53,6 @@ bot quit
 stop
 
 start
-await-cmd 30 Test passed && execute if block 1025 180 1027 minecraft:air if block 1030 180 1027 alexscaves:ambersol if block 1030 182 1027 alexscaves:ambersol_light[waterlogged=false] if block 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
+await-cmd 30 Test passed && execute if block 1025 180 1027 minecraft:air if block 1030 184 1027 alexscaves:ambersol if block 1030 182 1027 alexscaves:ambersol_light[waterlogged=false] if block 1030 181 1027 alexscaves:ambersol_light[waterlogged=true]
+reject (?i)panicked|could not load biome|skipping placed feature alexscaves:ambersol|failed to register
 stop

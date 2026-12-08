@@ -241,6 +241,7 @@ pub(crate) fn register(
         registry,
         &[
             LEAVES,
+            crate::ambersol::AMBERSOL,
             crate::dinosaur_chops::RAW,
             crate::dinosaur_chops::COOKED,
         ],
@@ -392,7 +393,7 @@ pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     if states().is_some_and(|states| leaf_at(states, state).is_some()) {
         decay_leaves(world, pos, state);
-    } else {
+    } else if !crate::ambersol::random_tick(world, pos, state) {
         crate::dinosaur_chops::random_tick(world, pos, state);
     }
 }

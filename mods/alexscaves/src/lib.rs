@@ -98,6 +98,7 @@ impl Mod for AlexsCaves {
         content::placement::require()?;
         primordial_flora::require(content)?;
         tesla_bulb::require(content)?;
+        ambersol::require(content)?;
         mob_catalog::require()?;
         ferrouslime::require(content)?;
         actor_catalog::require()?;
@@ -295,7 +296,8 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     abyssmarine::update_shape(&update);
     heart::update_shape(&update);
-    neodymium::update(&update)
+    ambersol::update_shape(&update)
+        .or_else(|| neodymium::update(&update))
         .or_else(|| candy_decor::update_shape(&update))
         .or_else(|| cave_clusters::update_shape(&update))
         .or_else(|| cave_vines::update_shape(&update))

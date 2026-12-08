@@ -8,6 +8,7 @@ use serde::Deserialize;
 use crate::neodymium::{FACES, relative, state};
 
 const TESLA_BULB_FEATURE: u64 = 1;
+const AMBERSOL_FEATURE: u64 = 2;
 
 #[derive(Deserialize)]
 struct Config<'a> {
@@ -53,14 +54,21 @@ pub(crate) fn register(
         4,
         TESLA_BULB_FEATURE,
         place_feature,
+    )?;
+    features.register(
+        registry,
+        crate::ambersol::AMBERSOL,
+        5,
+        AMBERSOL_FEATURE,
+        place_feature,
     )
 }
 
 fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
-    if context.tag == TESLA_BULB_FEATURE {
-        crate::worldgen::tesla_bulbs::place(region, context)
-    } else {
-        place(region, context)
+    match context.tag {
+        TESLA_BULB_FEATURE => crate::worldgen::tesla_bulbs::place(region, context),
+        AMBERSOL_FEATURE => crate::ambersol::generate(region, context),
+        _ => place(region, context),
     }
 }
 

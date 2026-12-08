@@ -1,0 +1,41 @@
+# A live client receives light below an Ambersol core and sees it go out on removal.
+seed 12345
+area -6 145 -8 6 176 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd weather clear
+cmd fill -6 149 -8 6 175 8 minecraft:air
+cmd fill -6 147 -8 6 148 8 minecraft:stone
+cmd setblock 1 149 0 minecraft:glass
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-6.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[1,149,0],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+
+cmd setblock 0 174 0 alexscaves:ambersol
+cmd setblock 0 175 0 minecraft:stone
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if block 0 149 0 alexscaves:ambersol_light[waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[0,174,0],"expected":"alexscaves:block/ambersol"}
+# Only the top of this stone is exposed. The invisible light must not cull it.
+client assert_model {"pos":[0,148,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":1}
+client assert_model {"pos":[1,149,0],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":14}
+client screenshot {"name":"ambersol-column-lit","hide_hud":true}
+
+cmd setblock 0 174 0 minecraft:air
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if block 0 149 0 minecraft:air
+expect ^Test passed
+client assert_model {"pos":[1,149,0],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client screenshot {"name":"ambersol-column-removed","hide_hud":true}
+client assert_no_render_errors
+stop
