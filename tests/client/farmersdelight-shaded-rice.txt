@@ -19,7 +19,10 @@ cmd setblock 1051 301 1030 minecraft:redstone_torch
 cmd setblock 1050 300 1030 farmersdelight:rice[age=0,supporting=false]
 client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
 client wait_chunks
-client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage0"}
+client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage0","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":false}
 cmd gamerule minecraft:random_tick_speed 4096
 client-step 320 wait_ticks {"ticks":160,"timeout_ms":180000}
 cmd gamerule minecraft:random_tick_speed 0
@@ -41,8 +44,15 @@ cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=true]
 expect Test passed
 cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
 expect Test passed
-client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_supporting","lighting":true}
-client assert_model {"pos":[1050,301,1030],"expected":"farmersdelight:block/rice_panicles_stage3","lighting":true}
+client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_supporting","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_model {"pos":[1050,301,1030],"expected":"farmersdelight:block/rice_panicles_stage3","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
 cmd gamemode spectator TestClient
 client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
 client screenshot {"name":"uncovered-rice-panicles","hide_hud":true}
