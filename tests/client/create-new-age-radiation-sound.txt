@@ -14,10 +14,12 @@ cmd setblock 0 149 2 create_new_age:reactor_rod[axis=y,lit=false]
 client join
 client wait_resource_pack
 client wait_chunks
+client set_subtitles {"enabled":true}
 cmd tp TestClient 0.5 149 -0.5
 client camera {"pos":[0.5,149,-0.5],"yaw":0,"pitch":25}
 cmd data merge block 0 149 2 {fuel:1000}
 client-step 100 assert_sound {"id":"create_new_age:geiger_counter","since_tick":0,"timeout_ms":60000}
+client assert_subtitle {"text":"Geiger Counter Clicking","since_tick":0}
 cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}]
 expect ^Test passed
 client screenshot {"name":"new-age-radiation-cues","hide_hud":false}
