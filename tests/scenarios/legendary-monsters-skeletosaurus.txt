@@ -1,0 +1,37 @@
+# Use the pinned 2.2.4 encounter templates and -Seed 4267.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd execute in minecraft:the_nether positioned 0 63 0 run locate structure legendary_monsters:skeletosaurus_nest
+await 30 nearest legendary_monsters:skeletosaurus_nest is at \[160, ~, 0\]
+cmd execute in minecraft:the_nether run tp hunter 160.5 115 0.5
+cmd execute in minecraft:the_nether run forceload add 112 -48 208 48
+await-cmd 45 ^Test passed[.] Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"legendary_monsters:skeletosaurus",state:[B;76B,77B,83B,75B,1B]}}}]
+cmd execute in minecraft:the_nether run tag @e[type=minecraft:ravager,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:skeletosaurus"}}}] add nest_guard
+cmd execute in minecraft:the_nether run damage @e[tag=nest_guard,limit=1] 120 minecraft:magic
+await-cmd 5 following entity data: 149[.]59998f$ && execute in minecraft:the_nether run data get entity @e[tag=nest_guard,limit=1] Health
+cmd execute in minecraft:the_nether at @e[tag=nest_guard,limit=1] run fill ~-12 ~-1 ~-12 ~12 ~-1 ~12 minecraft:stone
+cmd execute in minecraft:the_nether at @e[tag=nest_guard,limit=1] run fill ~-12 ~ ~-12 ~12 ~6 ~12 minecraft:air
+cmd attribute hunter minecraft:max_health base set 120
+cmd effect give hunter minecraft:instant_health 1 5
+cmd execute in minecraft:the_nether at @e[tag=nest_guard,limit=1] run tp hunter ~3 ~ ~
+cmd gamemode survival hunter
+await-cmd 15 following entity data: .*legendary_monsters:fear && data get entity hunter active_effects
+await-cmd 15 following entity data: (?:[1-9][0-9]|1[01][0-9])(?:[.][0-9]+)?f$ && data get entity hunter Health
+cmd gamemode creative hunter
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_nether if entity @e[tag=nest_guard,nbt={data:{moddedmc:{mob:"legendary_monsters:skeletosaurus",state:[B;76B,77B,83B,75B,0B]}}}]
+cmd execute in minecraft:the_nether run damage @e[tag=nest_guard,limit=1] 400 minecraft:magic
+await-cmd 8 ^Test passed[.] Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:dinosaur_bone",count:2}}]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
