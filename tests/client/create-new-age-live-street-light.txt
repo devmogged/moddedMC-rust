@@ -24,8 +24,8 @@ cmd tp TestClient 15.5 149 3.5
 client camera {"pos":[15.5,149,3.5],"yaw":0,"pitch":0}
 client-step 40 wait_ticks {"ticks":40}
 client wait_chunks
-# The light probe measures the client light layer independently of carrier model identity.
-client assert_model {"pos":[15,150,8],"lighting":true}
+# Run with the exact Create and New Age release asset jars.
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/unlit","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
 client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
@@ -36,7 +36,7 @@ cmd data merge block 15 150 8 {energy:10000L,ScrollValue:15}
 client-step 60 wait_ticks {"ticks":60}
 cmd execute if block 15 150 8 create_new_age:street_light[light_level=15,mode=inert]
 expect Test passed
-client assert_model {"pos":[15,150,8],"lighting":true}
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/lit_15","lighting":true}
 client assert_result {"pointer":"/block_light","equals":15}
 client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
 client assert_result {"pointer":"/block_light","equals":14}
@@ -48,7 +48,7 @@ cmd data merge block 15 150 8 {energy:1L}
 client-step 60 wait_ticks {"ticks":60}
 cmd execute if block 15 150 8 create_new_age:street_light[light_level=0,mode=inert]
 expect Test passed
-client assert_model {"pos":[15,150,8],"lighting":true}
+client assert_model {"pos":[15,150,8],"expected":"create_new_age:street_light/unlit","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
 client assert_model {"pos":[14,150,8],"expected":"minecraft:block/glass","lighting":true}
 client assert_result {"pointer":"/block_light","equals":0}
