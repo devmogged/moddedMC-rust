@@ -38,6 +38,7 @@ mod magnetic_light;
 mod magnetic_nodes;
 mod mob_catalog;
 mod neodymium;
+mod nuclear_furnace;
 mod nuclear_siren;
 mod ores;
 mod paintings;
@@ -102,6 +103,7 @@ impl Mod for AlexsCaves {
         primordial_flora::require(content)?;
         tesla_bulb::require(content)?;
         ambersol::require(content)?;
+        nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require()?;
         ferrouslime::require(content)?;
@@ -194,6 +196,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        nuclear_furnace::register(content, registry)?;
         nuclear_siren::register(content, registry)?;
         cave_connections::register(content, physics, registry)?;
         cave_hardware::register(content, physics, light, registry)?;
@@ -207,6 +210,9 @@ impl Mod for AlexsCaves {
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
         content.on_tick(registry, tick)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_block(registry, use_block)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_redstone(
@@ -232,8 +238,13 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
+    nuclear_furnace::on_changes(world, events);
     nuclear_siren::on_changes(world, events);
     discovery::tick(world);
+}
+
+fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    nuclear_furnace::use_block(args).unwrap_or_else(|| magnet::use_block(args))
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {
@@ -287,7 +298,8 @@ fn can_replace(placement: content::placement::Context<'_>) -> bool {
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
-    magnetic_light::survive(world, pos, state)
+    nuclear_furnace::survives(world, pos, state)
+        .or_else(|| magnetic_light::survive(world, pos, state))
         .or_else(|| tesla_bulb::survives(world, pos, state))
         .or_else(|| face_decor::survives(world, pos, state))
         .or_else(|| primordial_plants::survives(world, pos, state))
@@ -308,6 +320,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     abyssmarine::update_shape(&update);
     heart::update_shape(&update);
     ambersol::update_shape(&update)
+        .or_else(|| nuclear_furnace::update_shape(&update))
         .or_else(|| neodymium::update(&update))
         .or_else(|| candy_decor::update_shape(&update))
         .or_else(|| cave_clusters::update_shape(&update))

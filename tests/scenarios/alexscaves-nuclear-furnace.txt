@@ -1,0 +1,76 @@
+# Build the frame across a chunk boundary, feed it in survival and finish the cycle after restart.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 Test passed && execute if loaded 1039 105 1026 if loaded 1040 105 1027
+cmd fill 1035 104 1024 1045 104 1033 minecraft:smooth_stone
+cmd fill 1035 105 1024 1045 110 1033 minecraft:air
+cmd fill 1039 105 1026 1040 106 1027 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock 1040 106 1027 minecraft:air
+await-cmd 8 Test passed && execute if block 1039 105 1026 alexscaves:nuclear_furnace_component[active=false]
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
+cmd tp engineer 1040.5 105 1029.5
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+cmd gamemode survival engineer
+cmd item replace entity engineer hotbar.0 with alexscaves:nuclear_furnace_component
+bot hotbar 0
+bot look 180 0
+bot use 1040 105 1027 up
+await-cmd 12 Test passed && execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] if block 1040 106 1027 alexscaves:nuclear_furnace_component[active=true]
+await-cmd 8 Found no elements matching && data get entity engineer Inventory[{Slot:0b}].id
+cmd item replace entity engineer hotbar.0 with minecraft:raw_iron 2
+cmd item replace entity engineer hotbar.1 with alexscaves:uranium_rod
+cmd item replace entity engineer hotbar.2 with alexscaves:metal_barrel
+bot use 1040 105 1027 south
+wait 1
+cmd tick freeze
+bot inventory-click 36 shift-left
+await-cmd 8 following block data: "minecraft:raw_iron"$ && data get block 1039 105 1026 Items[{Slot:0b}].id
+bot inventory-click 37 shift-left
+await-cmd 8 following block data: "alexscaves:uranium_rod"$ && data get block 1039 105 1026 Items[{Slot:1b}].id
+bot inventory-click 38 shift-left
+await-cmd 8 following block data: "alexscaves:metal_barrel"$ && data get block 1039 105 1026 Items[{Slot:2b}].id
+cmd tick step 8
+wait 1
+await-cmd 8 following block data: 100$ && data get block 1039 105 1026 Waste
+bot inventory-close
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1039 105 1026 alexscaves:nuclear_furnace[facing=south] if block 1040 106 1027 alexscaves:nuclear_furnace_component[active=true]
+await-cmd 30 following block data: "minecraft:iron_ingot"$ && data get block 1039 105 1026 Items[{Slot:3b}].id
+await-cmd 30 following block data: 2$ && data get block 1039 105 1026 Items[{Slot:3b}].count
+await-cmd 30 following block data: "alexscaves:waste_drum"$ && data get block 1039 105 1026 Items[{Slot:4b}].id
+await-cmd 8 following block data: 0$ && data get block 1039 105 1026 Waste
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
+cmd tp engineer 1039.5 105 1024.5
+await 15 \[bot\] teleported to .*1039\.5.*1024\.5
+bot look 0 0
+bot use 1039 105 1026 north
+wait 1
+bot expect slot 3 minecraft:iron_ingot 2
+bot inventory-click 3 shift-left
+await-cmd 8 Found 2 matching item && clear engineer minecraft:iron_ingot 0
+await-cmd 8 Found no elements matching && data get block 1039 105 1026 Items[{Slot:3b}].id
+bot inventory-click 4 shift-left
+await-cmd 8 Found 1 matching item && clear engineer alexscaves:waste_drum 0
+await-cmd 8 Found no elements matching && data get block 1039 105 1026 Items[{Slot:4b}].id
+bot inventory-close
+cmd tp engineer 1040.5 105 1029.5
+await 15 \[bot\] teleported to .*1040\.5.*1029\.5
+bot look 180 0
+cmd item replace entity engineer hotbar.0 with minecraft:iron_pickaxe
+bot hotbar 0
+bot dig start 1040 105 1027 south
+wait 6
+bot dig finish
+await-cmd 15 Test passed && execute if block 1039 105 1026 minecraft:air if block 1040 106 1027 minecraft:air
+bot quit
+reject (?i)panicked|failed to register
+stop
