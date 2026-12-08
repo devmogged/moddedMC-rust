@@ -66,6 +66,12 @@ expect Test passed
 cmd clear tester create:andesite_alloy 0
 wait 0.5
 expect No items were found
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:brass_casing=false}]
+cmd setblock 1028 100 1024 minecraft:stripped_oak_log
+cmd item replace entity tester weapon.mainhand with create:brass_ingot
+wait 0.5
+bot use 1028 100 1024 south
+await-cmd 5 ^Test passed && execute if block 1028 100 1024 create:brass_casing if entity @a[name=tester,advancements={create:brass_casing=true}]
 bot quit
 stop
 

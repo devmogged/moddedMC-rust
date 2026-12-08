@@ -41,6 +41,7 @@ wait 0.5
 cmd kinetics 2496 106 2500
 wait 0.5
 expect create:rotation_speed_controller\[axis=x\] at 2496 106 2500 Speed=0
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:speed_controller=false}]
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=2496.5,y=107.5,z=2500.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/rotation_speed_controller/bracket"}}}]
 
 # Using the large gear against the controller places it above and perpendicular to the output.
@@ -78,6 +79,7 @@ expect create:large_cogwheel\[axis=z,waterlogged=false\] at 2496 107 2500 Speed=
 cmd kinetics 2497 106 2500
 wait 0.5
 expect create:shaft\[axis=x,waterlogged=false\] at 2497 106 2500 Speed=16
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:speed_controller=true}]
 
 # Normal clicks adjust by one. Sneaking adjusts by 16.
 bot use 2496 106 2500 north main 0.8 0.6875 0

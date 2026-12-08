@@ -29,6 +29,12 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.creative && !recipe.keep_held_item {
         context.stack.shrink(1);
     }
+    if recipe.result == "create:brass_casing"
+        && let Some(player) = context.player
+        && let Ok(mobs) = moddedmc_api::mobs::require()
+    {
+        mobs.award_advancement(player, "create:brass_casing", "0");
+    }
     UseResult::Success
 }
 

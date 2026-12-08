@@ -25,16 +25,7 @@ pub(crate) fn record_placer(world: World<'_>, pos: Pos, player: Entity<'_>) {
     ) else {
         return;
     };
-    let words = uuid
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .copied()
-        .map(i32::from_be_bytes);
-    data.insert(
-        OWNER.into(),
-        Value::IntArray(IntArray::new(words.collect())),
-    );
+    data.insert(OWNER.into(), Value::IntArray(encode_owner(uuid)));
     write_block_data(world, pos, &data);
 }
 
@@ -42,13 +33,69 @@ pub(crate) fn owner(data: &Tag) -> Option<[u8; 16]> {
     let Value::IntArray(words) = data.get(OWNER)? else {
         return None;
     };
-    let [first, second, third, fourth] = &words[..] else {
+    decode_owner(words)
+}
+
+pub(crate) fn encode_owner(uuid: [u8; 16]) -> IntArray {
+    IntArray::new(
+        uuid.as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(i32::from_be_bytes)
+            .collect(),
+    )
+}
+
+pub(crate) fn decode_owner(words: &[i32]) -> Option<[u8; 16]> {
+    let [first, second, third, fourth] = words else {
         return None;
     };
     let words = [first, second, third, fourth];
     Some(std::array::from_fn(|index| {
         words[index / 4].to_be_bytes()[index % 4]
     }))
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MachineOwner {
+    pub(crate) uuid: [u8; 16],
+    attempted: Vec<&'static str>,
+}
+
+pub(crate) fn uses_machine_owner(kind: crate::kinetics::Kind) -> bool {
+    use crate::kinetics::Kind;
+    matches!(
+        kind,
+        Kind::Arm(_) | Kind::Crafter(_) | Kind::Deployer { .. } | Kind::SpeedController(_)
+    )
+}
+
+impl MachineOwner {
+    pub(crate) fn new(uuid: [u8; 16]) -> Self {
+        Self {
+            uuid,
+            attempted: Vec::new(),
+        }
+    }
+
+    pub(crate) fn award(&mut self, world: World<'_>, advancement: &'static str) {
+        if self.attempted.contains(&advancement) {
+            return;
+        }
+        let (Ok(mobs), Some(entities)) = (mobs::require(), ENTITIES.get()) else {
+            return;
+        };
+        if let Some(id) = mobs.by_uuid(world, &self.uuid)
+            && entities
+                .with_entity(world, id, |player| {
+                    mobs.award_advancement(player, advancement, "0");
+                })
+                .is_some()
+        {
+            self.attempted.push(advancement);
+        }
+    }
 }
 
 /// Award a single-criterion block advancement when its placer is in the world.

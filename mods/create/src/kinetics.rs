@@ -535,6 +535,7 @@ impl Passenger {
 #[derive(Clone, Debug)]
 pub struct Be {
     pub kind: Kind,
+    pub(crate) advancement_owner: Option<Box<crate::advancements::MachineOwner>>,
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
     serial: u64,
     pub speed: f32,
@@ -594,6 +595,7 @@ impl Be {
     pub fn new(kind: Kind) -> Self {
         Self {
             kind,
+            advancement_owner: None,
             addon: None,
             serial: 0,
             speed: 0.0,
@@ -881,6 +883,7 @@ pub struct Kinetics {
     pub(crate) chain_riders: HashMap<i32, crate::logistics_chain::Rider>,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
     pub(crate) placed_arm_points: Vec<(Pos, Vec<crate::arm::Selection>)>,
+    pub(crate) machine_placers: HashMap<Pos, [u8; 16]>,
     pub dropped_bearings: Vec<(Pos, u8, Box<crate::bearing::MechanicalBearing>)>,
     pub dropped_gantries: Vec<crate::gantry::GantryContraption>,
     pub dropped_pulleys: Vec<(Pos, Box<crate::pulley::RopePulley>)>,

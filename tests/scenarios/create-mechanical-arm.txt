@@ -49,11 +49,13 @@ wait 1.5
 cmd data get block 2049 100 2013 HeldItem.Item.count
 wait 0.5
 expect 2049, 100, 2013 has the following block data: 6$
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:mechanical_arm=false}]
 cmd setblock 2050 100 2011 minecraft:air
 wait 10
 cmd data get block 2051 100 2013 HeldItem.Item
 wait 0.5
 expect 2051, 100, 2013 has the following block data: .*count: 6.*minecraft:iron_ingot
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:mechanical_arm=true}]
 
 bot use 2051 100 2013 up
 wait 0.5
