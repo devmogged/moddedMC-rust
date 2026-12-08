@@ -31,11 +31,16 @@ pub enum Step {
 pub struct Feature<'a> {
     pub id: &'a str,
     pub dimensions: &'a [&'a str],
+    /// Optional biome allowlist checked at the anchor Y, or at the top of the
+    /// dimension when `column_biome` is set. Empty matches every biome.
     pub biomes: &'a [&'a str],
     pub tag: u64,
     pub order: i32,
     pub radius: u16,
     pub step: Step,
+    /// Check the biome at the anchor column's top-of-dimension Y instead of the anchor Y.
+    /// For a biome check at a resolved heightmap, leave `biomes` empty and use
+    /// `Region::biome_at` after resolving `Region::motion_blocking_height`.
     pub column_biome: bool,
     pub below_base_surface: bool,
 }
@@ -60,12 +65,14 @@ pub fn require() -> Result<Features, InterfaceUnavailable> {
 }
 
 impl Features {
+    /// Require live motion-blocking height and terrain-generation biome accessors.
     pub fn require_terrain(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: this is the published append-only terrain table.
         unsafe { require_interface::<abi::WorldgenFeaturesV1Terrain>(abi::WORLDGEN_FEATURES, 1) }
             .map(|_| ())
     }
 
+    /// Require frozen ocean-floor height and jigsaw pool-template accessors.
     pub fn require_pool_templates(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: the named v1 extension uses the same table prefix.
         unsafe { require_interface::<abi::WorldgenFeaturesV1Pools>(abi::WORLDGEN_FEATURES, 1) }
@@ -214,7 +221,11 @@ pub struct Region<'a> {
 }
 
 impl Region<'_> {
-    /// The first Y above the frozen ocean-floor worldgen heightmap.
+    /// The first Y above the frozen `OCEAN_FLOOR_WG` heightmap.
+    ///
+    /// Requires `Features::require_pool_templates()`. Returns `None` when the
+    /// column is outside the bounded generation region or its frozen worldgen
+    /// heightmap is unavailable.
     pub fn ocean_floor_height(&self, x: i32, z: i32) -> Option<i32> {
         // SAFETY: the named v1 extension uses the original table prefix.
         let table =
@@ -225,7 +236,10 @@ impl Region<'_> {
         (height != i32::MIN).then_some(height)
     }
 
-    /// Return the exclusive motion-blocking height of an available generation column.
+    /// Return the live exclusive `MOTION_BLOCKING` height for an available generation column.
+    ///
+    /// Requires `Features::require_terrain()`.
+    /// Returns `None` when the column is outside the bounded generation region or unavailable.
     pub fn motion_blocking_height(&self, x: i32, z: i32) -> Option<i32> {
         // SAFETY: the table prefix is checked and the region is borrowed for the call.
         let table = unsafe {
@@ -238,6 +252,9 @@ impl Region<'_> {
     }
 
     /// Return the biome used to generate the block at this position.
+    ///
+    /// Requires `Features::require_terrain()`.
+    /// Returns `None` when the position is outside the bounded generation region or unavailable.
     pub fn biome_at(&self, pos: Pos) -> Option<String> {
         // SAFETY: the table prefix is checked and the region is borrowed for the call.
         let table = unsafe {
@@ -266,6 +283,7 @@ impl Region<'_> {
         unsafe { (self.table.replace)(self.raw, pos, expected, next) }
     }
 
+    /// The first Y above the frozen `WORLD_SURFACE_WG` heightmap.
     pub fn surface_height(&self, x: i32, z: i32) -> Option<i32> {
         // SAFETY: the region is live only for the synchronous callback.
         let height = unsafe { (self.table.surface_height)(self.raw, x, z) };

@@ -1,0 +1,29 @@
+# The fixture's test-only datapack makes a water cap over a solid floor and selects a biome by Y.
+seed 12345
+area 16 -64 0 31 319 15
+world-file ../fixtures/host-native-worldgen/datapack/pack.mcmeta datapacks/native-worldgen/pack.mcmeta
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/target.json datapacks/native-worldgen/data/abi_worldgen/dimension/target.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/control.json datapacks/native-worldgen/data/abi_worldgen/dimension/control.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/wrong_biome.json datapacks/native-worldgen/data/abi_worldgen/dimension/wrong_biome.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/vertical.json datapacks/native-worldgen/data/abi_worldgen/dimension/vertical.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/biome/marker_biome.json datapacks/native-worldgen/data/abi_worldgen/worldgen/biome/marker_biome.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/biome/vertical_marker.json datapacks/native-worldgen/data/abi_worldgen/worldgen/biome/vertical_marker.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/feature/gold.json datapacks/native-worldgen/data/abi_worldgen/worldgen/feature/gold.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/gold_early.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/gold_early.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/gold_late.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/gold_late.json
+start
+cmd datapack enable "file/native-worldgen" last
+await 20 Loaded datapack 'native-worldgen'
+restart
+cmd execute in abi_worldgen:vertical run forceload add 16 0 31 15
+await-cmd 60 native worldgen heightmap probe passed && execute in abi_worldgen:vertical unless biome 24 -59 8 abi_worldgen:vertical_marker if biome 24 64 8 abi_worldgen:vertical_marker
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd execute in abi_worldgen:vertical run tp TestClient 24.5 100 16.5
+client camera {"pos":[24.5,100,16.5],"yaw":180,"pitch":65}
+client wait_chunks
+client screenshot {"name":"native-worldgen-water-column","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

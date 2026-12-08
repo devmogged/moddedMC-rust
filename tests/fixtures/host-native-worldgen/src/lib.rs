@@ -2,13 +2,16 @@
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Block, State},
+    worldgen_biomes::{self, BiomeQuery, ClimateSampler, Selector, SurfaceQuery, SurfaceRule},
     worldgen_features::{self, Feature, Placement, Region, Source, Step},
 };
 use std::sync::OnceLock;
 
 const MARKER: &str = "abi_worldgen:marker";
 const DIMS: &[&str] = &["abi_worldgen:target", "abi_worldgen:wrong_biome"];
+const VERTICAL_DIMS: &[&str] = &["abi_worldgen:vertical"];
 const BIOMES: &[&str] = &["abi_worldgen:marker_biome"];
+const VERTICAL_BIOMES: &[&str] = &["abi_worldgen:vertical_marker"];
 const FIXTURE_FEATURES: [(&str, u64, Step, i32, u16, bool); 7] = [
     (
         "abi_worldgen:second",
@@ -64,6 +67,7 @@ struct States {
     emerald: u32,
     chest: u32,
     marker: u32,
+    water: u32,
 }
 
 fn states() -> &'static States {
@@ -76,12 +80,22 @@ fn states() -> &'static States {
             emerald: api.state("minecraft:emerald_block").unwrap(),
             chest: api.state("minecraft:chest").unwrap(),
             marker: api.state(MARKER).unwrap(),
+            water: api.state("minecraft:water[level=0]").unwrap(),
         }
     })
 }
 
 fn sources(source: Source) -> Vec<Pos> {
-    if source.chunk_x != 0 || source.chunk_z != 0 {
+    if source.chunk_z != 0 {
+        return Vec::new();
+    }
+    if source.tag == 8 {
+        return (source.chunk_x == 1)
+            .then(|| pos(24, -59, 8))
+            .into_iter()
+            .collect();
+    }
+    if source.chunk_x != 0 {
         return Vec::new();
     }
     match source.tag {
@@ -169,7 +183,70 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
             let old = region.read(anchor).unwrap();
             assert!(region.replace(anchor, old, state.marker));
         }
+        8 => {
+            let ocean_floor = region.ocean_floor_height(anchor.x, anchor.z).unwrap();
+            let motion_blocking = region.motion_blocking_height(anchor.x, anchor.z).unwrap();
+            assert!(motion_blocking >= ocean_floor + 2);
+            assert_eq!(
+                region.surface_height(anchor.x, anchor.z),
+                Some(motion_blocking)
+            );
+            assert_eq!(
+                region.read(pos(anchor.x, ocean_floor, anchor.z)),
+                Some(state.water)
+            );
+            assert_eq!(
+                region.read(pos(anchor.x, motion_blocking - 1, anchor.z)),
+                Some(state.water)
+            );
+            let floor_block = region.read(pos(anchor.x, ocean_floor - 1, anchor.z));
+            assert!(floor_block.is_some_and(|block| block != state.air && block != state.water));
+
+            // The source is below the selected biome band; the resolved column is inside it.
+            assert_ne!(region.biome_at(anchor).as_deref(), Some(VERTICAL_BIOMES[0]));
+            assert_eq!(
+                region.biome_at(pos(anchor.x, 64, anchor.z)).as_deref(),
+                Some(VERTICAL_BIOMES[0])
+            );
+            assert_eq!(
+                region
+                    .biome_at(pos(anchor.x, motion_blocking, anchor.z))
+                    .as_deref(),
+                Some(VERTICAL_BIOMES[0])
+            );
+
+            // OCEAN_FLOOR_WG and biome reads obey the same bounded region as block reads.
+            assert_eq!(region.ocean_floor_height(anchor.x + 48, anchor.z), None);
+            assert_eq!(region.motion_blocking_height(anchor.x + 48, anchor.z), None);
+            assert_eq!(
+                region.biome_at(pos(anchor.x + 48, anchor.y, anchor.z)),
+                None
+            );
+            assert!(
+                region
+                    .read(pos(anchor.x + 48, anchor.y, anchor.z))
+                    .is_none()
+            );
+            moddedmc_api::info("native worldgen heightmap probe passed");
+        }
         _ => panic!("excluded feature executed: {}", placement.source.tag),
+    }
+}
+
+fn select_vertical_biome(_sampler: &mut ClimateSampler<'_>, query: BiomeQuery<'_>) -> Option<u32> {
+    ((4..16).contains(&query.quart.x) && query.quart.y >= 0 && query.seed & 1 == 1).then_some(0)
+}
+
+fn replace_vertical_surface(query: SurfaceQuery<'_>) -> Option<u32> {
+    // Put water into the surface before the post-carver heightmaps are frozen.
+    if (23..=25).contains(&query.position.x)
+        && (7..=9).contains(&query.position.z)
+        && query.position.y >= 0
+        && query.stone_depth_above <= 2
+    {
+        Some(states().water)
+    } else {
+        None
     }
 }
 
@@ -181,7 +258,10 @@ impl Mod for Fixture {
             moddedmc_api::error(&format!("native worldgen fixture assertion: {panic}"));
         }));
         content::require()?;
-        worldgen_features::require()?.require_terrain()?;
+        let features = worldgen_features::require()?;
+        features.require_terrain()?;
+        features.require_pool_templates()?;
+        worldgen_biomes::require()?;
         Ok(())
     }
 
@@ -207,6 +287,27 @@ impl Mod for Fixture {
             None,
         )?;
         let api = worldgen_features::require().unwrap();
+        let biomes = worldgen_biomes::require().unwrap();
+        biomes.register_selector(
+            reg,
+            &Selector {
+                id: "abi_worldgen:vertical_band",
+                dimensions: VERTICAL_DIMS,
+                candidates: VERTICAL_BIOMES,
+                tag: 0,
+            },
+            select_vertical_biome,
+        )?;
+        biomes.register_surface(
+            reg,
+            &SurfaceRule {
+                id: "abi_worldgen:water_cap",
+                dimensions: VERTICAL_DIMS,
+                biomes: VERTICAL_BIOMES,
+                tag: 0,
+            },
+            replace_vertical_surface,
+        )?;
         for (id, tag, step, order, radius, below_base_surface) in FIXTURE_FEATURES {
             api.register(
                 reg,
@@ -225,6 +326,23 @@ impl Mod for Fixture {
                 generate,
             )?;
         }
+        api.register(
+            reg,
+            &Feature {
+                id: "abi_worldgen:heightmap_probe",
+                tag: 8,
+                step: Step::VegetalDecoration,
+                order: 0,
+                radius: 0,
+                dimensions: VERTICAL_DIMS,
+                // Check the biome after resolving MOTION_BLOCKING in the callback.
+                biomes: &[],
+                column_biome: false,
+                below_base_surface: false,
+            },
+            sources,
+            generate,
+        )?;
         let mut rejected = Feature {
             id: "abi_worldgen:first",
             tag: 7,
