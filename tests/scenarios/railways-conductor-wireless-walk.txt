@@ -1,0 +1,85 @@
+# Copy a real Linked Controller, move north from a stationary transmitter and
+# a held controller lease, persist the binding, then remove the remote job.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd setblock 2307 100 2319 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+wait 0.5
+bot use 2307 100 2319 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:iron_ingot" && data get block 2307 100 2319 FrequencyFirst.id
+cmd item replace entity tester hotbar.0 with create:linked_controller
+wait 0.5
+bot use 2307 100 2319 north
+wait 0.5
+bot click-label Forward
+wait 0.5
+cmd setblock 2309 100 2316 create:andesite_casing
+cmd item replace entity tester hotbar.1 with railways:blue_conductor_cap
+bot hotbar 1
+wait 0.5
+bot use 2309 100 2316 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 minecraft:air
+await-cmd 8 entity data: "railways:blue_conductor_cap"$ && data get entity @e[type=minecraft:iron_golem,x=2309,y=100,z=2316,distance=..2,limit=1] equipment.head.id
+cmd item replace entity tester hotbar.1 with create:redstone_link
+wait 1
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 No items were found on player tester && clear tester create:redstone_link 0
+bot hotbar 0
+wait 0.5
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 ^Found 1 matching item && clear tester create:linked_controller 0
+cmd setblock 2306 100 2319 minecraft:redstone_block
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2308,y=99,z=2301,dx=3,dy=4,dz=12]
+cmd setblock 2306 100 2319 minecraft:air
+wait 1
+cmd tp @e[type=minecraft:iron_golem,x=2309,y=100,z=2310,distance=..18,limit=1] 2309.5 100 2316.5
+wait 1
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1]
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 0.25
+bot action create:controller_forward pressed
+wait 0.5
+bot action create:controller_forward held
+wait 0.5
+bot action create:controller_forward held
+wait 0.5
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2308,y=99,z=2301,dx=3,dy=4,dz=12]
+bot action create:controller_forward released
+wait 2
+cmd tp @e[type=minecraft:iron_golem,x=2309,y=100,z=2310,distance=..18,limit=1] 2309.5 100 2316.5
+wait 1
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1]
+bot hotbar 1
+wait 0.5
+bot input sneak
+bot interact iron_golem 2309.5 100 2316.5 main
+await-cmd 8 ^Found 1 matching item && clear tester create:redstone_link 0
+bot input none
+cmd setblock 2306 100 2319 minecraft:redstone_block
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:iron_golem,x=2309.5,y=100,z=2316.5,distance=..1]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

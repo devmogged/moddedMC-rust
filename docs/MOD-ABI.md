@@ -3841,6 +3841,19 @@ and sink are valid only during the callback; providers must never retain them.
 
 ### Create signal displays
 
+`create:wireless_inputs` v1 exposes read-only moving-receiver observations.
+Decode a complete `create:linked_controller` stack into an opaque, persistable
+versioned binding blob, then query the six ordered forward, backward, left,
+right, jump and sneak strengths at the actor's current block position. The
+provider uses the same ordered item/dye keys, live transmitters, strict
+256-block spherical range and active controller leases as its own network.
+Each result is 0 through 15; missing providers or invalid input return failure.
+The 24-byte C table is defined in `services::create_wireless_inputs`. The
+wire format is version byte 1 followed by twelve records (little-endian u16
+item ID length, little-endian i32 dye, UTF-8 item ID); zero length is empty.
+The provider scans the network once per six-channel query and never calls the
+consumer while holding its network locks.
+
 `create:signal_displays` v1 registers an add-on's owned signal display block
 and namespaced mode for Create train signals. The display link exposes normal
 and distant target lines and calls the receiver with the borrowed world,
