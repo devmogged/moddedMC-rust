@@ -194,10 +194,13 @@ impl TransportedItemStack {
         self.item = value;
         self.block = None;
         self.upright = None;
-        if let (Some((id, _, _)), Some(&displays), Some(bytes)) =
-            (self.display, DISPLAYS.get(), self.bytes())
-            && !displays.set_item(world, id, &bytes)
+        if let (Some((id, _, _)), Some(&displays)) = (self.display, DISPLAYS.get())
+            && !self
+                .bytes()
+                .is_some_and(|bytes| displays.set_item(world, id, &bytes))
         {
+            // An emptied stack (a funnel taking all of it) can't be shown; drop the entity too.
+            displays.remove(world, id);
             self.display = None;
         }
     }
