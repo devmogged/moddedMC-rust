@@ -9,7 +9,7 @@ use moddedmc_api::{
     content::{SafeLanding, World},
     effects::{EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityView},
-    mob_ai::{Goal, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobDamageRegion, goal_control, goal_phase},
     mobs::{self, MobHealth, MobsExtension},
     tags::Tags,
 };
@@ -38,6 +38,7 @@ const ATTACK_DELAY: u8 = 3;
 const DAMAGE_NERF: f32 = 5.0;
 const HEAD_WIDTH: f64 = 0.7;
 const HEAD_HEIGHT: f64 = 0.7;
+const HEAD_REGION: u32 = 0;
 const SMALL_BULLET: f32 = 0.75;
 const MEDIUM_BULLET: f32 = 1.0;
 const LARGE_BULLET: f32 = 1.5;
@@ -45,6 +46,7 @@ const DEFAULT_COOLDOWNS: [u8; 6] = [80, 30, 60, 60, 40, 100];
 
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static HEALTH: OnceLock<MobHealth> = OnceLock::new();
+static DAMAGE_REGION: OnceLock<MobDamageRegion> = OnceLock::new();
 static STATES: Runtime<State> = Runtime::new();
 
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
@@ -278,6 +280,7 @@ impl State {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = TAGS.set(moddedmc_api::tags::require()?);
+    let _ = DAMAGE_REGION.set(mob_ai::require_damage_region()?);
     let health = mobs::require_health()?;
     health.require_death_animation()?;
     let _ = HEALTH.set(health);
@@ -356,6 +359,10 @@ fn update_phase(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub fn damage_allowed(mob: Entity<'_>, damage: &str) -> bool {
+    // ShulkerMimicPart.hurt calls the superclass without the parent's damage filters.
+    if DAMAGE_REGION.get().and_then(|hit| hit.hit_region()) == Some(HEAD_REGION) {
+        return true;
+    }
     if sleeping(mob)
         || matches!(damage, "minecraft:fall" | "minecraft:in_wall")
         || TAGS

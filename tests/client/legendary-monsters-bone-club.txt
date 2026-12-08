@@ -1,0 +1,16 @@
+seed 4267
+area -10 94 -10 10 125 10
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -8 100 -8 8 100 8 minecraft:smooth_stone
+cmd fill -8 101 -8 8 106 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,0.5],"yaw":0,"pitch":90}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with legendary_monsters:dinosaur_bone_club
+client-step 18 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.dragon_fireball.explode","since_tick":0}
+client assert_particle {"id":"minecraft:block","since_tick":0}
+stop
