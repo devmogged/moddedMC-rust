@@ -104,6 +104,7 @@ impl Mod for SophisticatedStorage {
         controller::require(content)?;
         links::require(interaction)?;
         storage_tool::require()?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         tanks::require()?;
         xp_pump::require()?;
         let _ = API.set(Interfaces {

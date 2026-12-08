@@ -6566,6 +6566,42 @@ enum PlayerCellPlan {
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
 }
 
+/// Commit physical player-slot edits with one validated plain-cell transition.
+pub unsafe fn compare_player_plain_cell(
+    raw: WorldRef,
+    actor: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+    cell: Option<pumpkin_core::block::registry::JournaledPlacementCell>,
+) -> bool {
+    let Some(cell) = cell else {
+        // SAFETY: the caller supplies the borrowed handles and slot descriptors.
+        return unsafe { compare(raw, actor, slots, count, std::ptr::null()) };
+    };
+    if !(1..=41).contains(&count) || slots.is_null() || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the caller supplies the borrowed handles and bounded slot descriptors.
+    let (Some(world), Some(player), Some(edits)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            parse_edits(std::slice::from_raw_parts(slots, count), true),
+        )
+    }) else {
+        return false;
+    };
+    std::ptr::eq(world, player.world().as_ref())
+        && settle_player_cells(
+            world,
+            player,
+            edits,
+            PlayerCellPlan::Placement(vec![cell]),
+            None,
+        )
+}
+
 pub unsafe extern "C" fn compare_player_placement(
     raw: WorldRef,
     player: EntityRef,

@@ -1,10 +1,11 @@
 //! The placed-tank transfers of the three held tank modes.
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    Pos, RegistrationError, Registry,
     content::World,
     entities::Entity,
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    fluid_world,
+    interaction::{BlockUseResult, PreUseRay, UseBlock, UseOnBlock, UseResult},
     player_actions::{self, ACTION_PRESSED},
     player_transactions::{self, SlotEdit},
 };
@@ -15,7 +16,9 @@ use crate::{
     links, storage_io,
 };
 
-use super::{BUCKET, FLUID, Tank, bucket_effects, columns, is_id, is_state, targets, tier};
+use super::{
+    BUCKET, FLUID, Tank, bucket_effects, columns, fluid_effects, is_id, is_state, targets, tier,
+};
 
 const NEXT: &str = "next_mode";
 const PREVIOUS: &str = "previous_mode";
@@ -55,7 +58,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             )?;
         }
     }
-    Ok(())
+    API.get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .interaction
+        .on_pre_use_ray(registry, |ctx| transfer_world(ctx).is_some())
 }
 
 pub(crate) fn cycle(world: World<'_>, entity: Entity<'_>, action: &str) {
@@ -133,22 +139,9 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     {
         return Some(BlockUseResult::Fail);
     }
-    let mut one = held.clone();
-    one.insert("count".into(), Value::Int(1));
-    let mut carried = match links::tool_data(&mut one)?.remove(PORTABLE) {
-        Some(Value::Compound(saved)) => Tank::read(&fastnbt::to_bytes(&saved).ok()?)?,
-        Some(_) => return Some(BlockUseResult::Fail),
-        None => Tank {
-            data: Compound::from([("id".into(), Value::String(id.into()))]),
-            fluid: String::new(),
-            amount: 0,
-            tier,
-        },
-    };
-    if carried.tier.id != tier.id {
+    let Some((one, mut carried)) = carried_stack(&held) else {
         return Some(BlockUseResult::Fail);
-    }
-
+    };
     let snapshot = event.world.entity_snapshot(event.position)?;
     for tank in targets(event.world, event.position, snapshot) {
         let Some((present, amount, _)) = tank.total() else {
@@ -186,6 +179,163 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Success);
     }
     Some(BlockUseResult::Fail)
+}
+
+fn carried_stack(held: &Compound) -> Option<(Compound, Tank)> {
+    let tier = tier(filters::item_id(held)?)?;
+    let mut one = held.clone();
+    one.insert("count".into(), Value::Int(1));
+    let carried = match links::tool_data(&mut one)?.remove(PORTABLE) {
+        Some(Value::Compound(saved)) => Tank::read(&fastnbt::to_bytes(&saved).ok()?)?,
+        Some(_) => return None,
+        None => Tank {
+            data: Compound::from([("id".into(), Value::String(tier.id.into()))]),
+            fluid: String::new(),
+            amount: 0,
+            tier,
+        },
+    };
+    (carried.tier.id == tier.id).then_some((one, carried))
+}
+
+fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
+    if !ctx.may_build {
+        return None;
+    }
+    let held = decode_stack(ctx.stack_nbt)?;
+    let (one, mut carried) = carried_stack(&held)?;
+    let mode = mode(&held);
+    if mode == 0 {
+        return None;
+    }
+    let fluids = fluid_world::require().ok()?;
+    let dispense = mode == 2;
+    let (pos, cell, fluid) = if dispense {
+        let (clicked, face) = ctx.block?;
+        let cell = fluids.inspect(ctx.world, clicked)?;
+        if endpoint(cell.state) || carried.amount < BUCKET {
+            return None;
+        }
+        let pos = if carried.fluid == "minecraft:water"
+            && cell.has_waterlogged_property
+            && !cell.waterlogged
+        {
+            clicked
+        } else {
+            adjacent(clicked, face)?
+        };
+        (pos, fluids.inspect(ctx.world, pos)?, carried.fluid.clone())
+    } else {
+        let shift: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
+        let distance = shift.iter().map(|axis| axis * axis).sum::<f64>().sqrt();
+        if !distance.is_finite() || distance <= 0.0 {
+            return None;
+        }
+        let end = std::array::from_fn(|axis| ctx.eye[axis] + shift[axis] * ctx.reach / distance);
+        let hit = fluid_world::require_contact()
+            .ok()?
+            .source_outline(ctx.world, ctx.eye, end)?;
+        if !hit.hit {
+            return None;
+        }
+        let cell = fluids.inspect(ctx.world, hit.block)?;
+        if !cell.source || endpoint(cell.state) {
+            return None;
+        }
+        let fluid = cell.fluid.clone()?;
+        (hit.block, cell, fluid)
+    };
+    if carried.exchange(&fluid, BUCKET, !dispense) != BUCKET {
+        return None;
+    }
+    let transfer = fluid_world::require_player_transfer().ok()?;
+    let hand = if ctx.main_hand {
+        ctx.player.player_selected_slot()?
+    } else {
+        40
+    };
+    let result = encode(one, carried)?;
+    let Value::Int(count) = held.get("count")? else {
+        return None;
+    };
+    let target = (pos, cell.state);
+    let held_edit = SlotEdit {
+        slot: hand,
+        expected: ctx.stack_nbt,
+        replacement: &result,
+    };
+    let applied = if *count == 1 {
+        transfer.compare(
+            ctx.world,
+            ctx.player,
+            target,
+            &fluid,
+            dispense,
+            &[held_edit],
+        )
+    } else {
+        let remainder = crate::limited::remainder(ctx.stack_nbt, count - 1)?;
+        let empty = (0..36)
+            .find(|slot| *slot != hand && ctx.player.player_inventory_stack(*slot).is_none())?;
+        transfer.compare(
+            ctx.world,
+            ctx.player,
+            target,
+            &fluid,
+            dispense,
+            &[
+                SlotEdit {
+                    replacement: &remainder,
+                    ..held_edit
+                },
+                SlotEdit {
+                    slot: empty,
+                    expected: &[],
+                    replacement: &result,
+                },
+            ],
+        )
+    };
+    if !applied {
+        return None;
+    }
+    if dispense && fluid == "minecraft:water" && fluids.water_evaporates(ctx.world, pos) {
+        let center = [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        ];
+        if let Ok(effects) = moddedmc_api::effects::require() {
+            effects.play_sound(
+                ctx.world,
+                center,
+                "minecraft:block.fire.extinguish",
+                moddedmc_api::abi::SOUND_BLOCKS,
+                0.5,
+                2.6,
+            );
+        }
+    } else {
+        fluid_effects(ctx.world, pos, Some(ctx.player.id()), &fluid, dispense);
+    }
+    Some(())
+}
+
+fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
+    let [x, y, z] = *[
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(face))?;
+    Some(Pos {
+        x: pos.x.checked_add(x)?,
+        y: pos.y.checked_add(y)?,
+        z: pos.z.checked_add(z)?,
+    })
 }
 
 fn encode(mut one: Compound, carried: Tank) -> Option<Vec<u8>> {
