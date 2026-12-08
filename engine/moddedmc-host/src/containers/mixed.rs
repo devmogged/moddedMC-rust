@@ -159,9 +159,28 @@ pub static NATIVE_CONTAINER_WITHDRAW: abi::NativeContainerWithdrawV1 =
         withdraw,
     };
 
+pub static NATIVE_CONTAINER_WITHDRAW_V2: abi::NativeContainerWithdrawV2 =
+    abi::NativeContainerWithdrawV2 {
+        base: abi::NativeContainerWithdrawV1 {
+            size: size_of::<abi::NativeContainerWithdrawV2>(),
+            withdraw,
+        },
+        withdraw_to_inventory,
+    };
+
 pub struct NativeWithdrawal {
     pub debit: abi::NativeContainerDebit,
     pub expected: ItemStack,
+}
+
+fn decode_withdrawal(debit: &abi::NativeContainerDebit) -> Option<NativeWithdrawal> {
+    let expected = read_exact_stack(debit.expected)?;
+    (!expected.is_empty() && (1..=expected.item_count).contains(&debit.count)).then_some(
+        NativeWithdrawal {
+            debit: *debit,
+            expected,
+        },
+    )
 }
 
 unsafe extern "C" fn withdraw(
@@ -181,8 +200,8 @@ unsafe extern "C" fn withdraw(
     ) else {
         return false;
     };
-    let (Some(expected), Some(cursor)) = (
-        read_exact_stack(debit.expected),
+    let (Some(withdrawal), Some(cursor)) = (
+        decode_withdrawal(debit),
         if cursor.len == 0 {
             Some(ItemStack::EMPTY.clone())
         } else {
@@ -191,20 +210,32 @@ unsafe extern "C" fn withdraw(
     ) else {
         return false;
     };
-    if expected.is_empty() || !(1..=expected.item_count).contains(&debit.count) {
-        return false;
-    }
     crate::player_transactions::withdraw_native(
         world,
         player,
-        (kind, inventory),
-        &NativeWithdrawal {
-            debit: *debit,
-            expected,
-        },
-        &cursor,
+        Some(((kind, inventory), &cursor)),
+        &withdrawal,
         into_inventory,
     )
+}
+
+unsafe extern "C" fn withdraw_to_inventory(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+) -> bool {
+    // SAFETY: the caller borrows the world, player and source descriptor for this call.
+    let (Some(world), Some(player), Some(debit)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { debit.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(withdrawal) = decode_withdrawal(debit) else {
+        return false;
+    };
+    crate::player_transactions::withdraw_native(world, player, None, &withdrawal, true)
 }
 
 /// The caller owns the player and entity fences. Keep the source locked and
