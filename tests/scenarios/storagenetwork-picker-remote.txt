@@ -1,0 +1,44 @@
+# Use the Picker Remote without an open menu. Deliver exact stacks and keep the binding across restart.
+mods target/mods/storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 minecraft:polished_andesite
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:polished_andesite[minecraft:custom_data={picked:1b}] 33
+cmd item replace block 1028 100 1025 container.1 with minecraft:polished_andesite[minecraft:custom_data={picked:1b}] 35
+cmd item replace block 1028 100 1025 container.2 with minecraft:polished_andesite[minecraft:custom_data={picked:2b}] 12
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with storagenetwork:picker_remote
+bot hotbar 0
+bot use 1026 100 1025 north
+await 6 Storage remote bound to network root
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:polished_andesite",count:64,components:{"minecraft:custom_data":{picked:1b}}}] if data block 1028 100 1025 Items[{Slot:1b,count:4}] if data block 1028 100 1025 Items[{Slot:2b,count:12}]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{picked:1b}}}] if data block 1028 100 1025 Items[{Slot:1b,count:3}] if data block 1028 100 1025 Items[{Slot:2b,count:12}]
+bot input none
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

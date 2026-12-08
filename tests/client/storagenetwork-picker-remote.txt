@@ -1,0 +1,39 @@
+# Real-client Picker Remote delivery without an open menu.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:stone
+cmd setblock -1 149 0 minecraft:polished_andesite
+cmd setblock 0 149 0 storagenetwork:master
+cmd setblock 1 149 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 149 0 minecraft:barrel
+cmd item replace block 2 149 0 container.0 with minecraft:polished_andesite[minecraft:custom_data={picked:1b}] 34
+cmd item replace block 2 149 0 container.1 with minecraft:polished_andesite[minecraft:custom_data={picked:1b}] 35
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:picker_remote
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 10 use {"ticks":1}
+client look_at {"pos":[-0.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,0]}
+client-step 10 use {"ticks":1}
+cmd data get block 2 149 0 Items[0].count
+expect following block data: 5$
+cmd data get entity TestClient Inventory[{id:"minecraft:polished_andesite"}].components."minecraft:custom_data".picked
+expect following entity data: 1b$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:polished_andesite"}
+client assert_result {"pointer":"/slots/37/count","equals":64}
+client screenshot {"name":"picker-delivered-stack"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
