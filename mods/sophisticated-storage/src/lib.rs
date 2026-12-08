@@ -27,6 +27,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod upgrade_visual;
 mod voiding;
 mod wood;
 mod xp_pump;
@@ -178,6 +179,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
+    upgrade_visual::tick(world, events);
     tanks::tick(world, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
@@ -305,12 +307,15 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
         && let Some(result) = packing::pack(event, storage, &snapshot)
     {
+        upgrade_visual::refresh(event.world, event.position);
         return result;
     }
     if let Some(result) = tiers::apply(event, storage, &snapshot) {
+        upgrade_visual::refresh(event.world, event.position);
         return result;
     }
     if let Some(result) = stack_upgrades::apply(event, storage, &snapshot) {
+        upgrade_visual::refresh(event.world, event.position);
         return result;
     }
     if storage.is_limited()
@@ -493,6 +498,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     }
     if event.commit_external(|| container.commit(world, inventory)) {
         hopper_upgrades::changed(world, container.position);
+        upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {

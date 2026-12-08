@@ -18,6 +18,7 @@ const MEMORY: &str = "lockedSlots";
 const SHOW_LOCK: &str = "showLock";
 const SHOW_COUNTS: &str = "showCounts";
 const SHOW_FILL_LEVELS: &str = "showFillLevels";
+const SHOW_UPGRADES: &str = "showUpgrades";
 
 pub(crate) fn is_locked(data: &Compound) -> bool {
     matches!(data.get(LOCKED), Some(Value::Byte(value)) if *value != 0)
@@ -41,6 +42,10 @@ pub(crate) fn shows_counts(data: &Compound) -> bool {
 
 pub(crate) fn shows_fill_levels(data: &Compound) -> bool {
     matches!(data.get(SHOW_FILL_LEVELS), Some(Value::Byte(value)) if *value != 0)
+}
+
+pub(crate) fn shows_upgrades(data: &Compound) -> bool {
+    matches!(data.get(SHOW_UPGRADES), Some(Value::Byte(value)) if *value != 0)
 }
 
 fn saved_slots(data: &Compound) -> Option<&Compound> {
@@ -95,7 +100,11 @@ pub(crate) fn apply(
 ) -> Option<bool> {
     if !matches!(
         mode,
-        Mode::Lock | Mode::LockDisplay | Mode::CountDisplay | Mode::FillLevelDisplay
+        Mode::Lock
+            | Mode::LockDisplay
+            | Mode::CountDisplay
+            | Mode::FillLevelDisplay
+            | Mode::UpgradesDisplay
     ) {
         return None;
     }
@@ -145,6 +154,13 @@ impl LockTarget {
     }
 
     fn value(&self, mode: Mode, network: bool) -> Option<bool> {
+        if mode == Mode::UpgradesDisplay {
+            let Self::Items(container, inventory) = self else {
+                return None;
+            };
+            return (container.storage.family == crate::blocks::Family::Barrel)
+                .then(|| shows_upgrades(inventory.entity_data()));
+        }
         let (data, limited) = match self {
             Self::Items(container, inventory) => {
                 (inventory.entity_data(), container.storage.is_limited())
@@ -188,6 +204,7 @@ fn flag(data: &mut Compound, mode: Mode, next: bool) -> Option<()> {
         Mode::CountDisplay => SHOW_COUNTS,
         Mode::FillLevelDisplay => SHOW_FILL_LEVELS,
         Mode::LockDisplay => SHOW_LOCK,
+        Mode::UpgradesDisplay => SHOW_UPGRADES,
         _ => return None,
     };
     data.insert(key.into(), Value::Byte(i8::from(next)));
@@ -244,6 +261,9 @@ fn update(
     };
     if success {
         crate::lock_visual::refresh(world, container.position);
+        if mode == Mode::UpgradesDisplay {
+            crate::upgrade_visual::refresh(world, container.position);
+        }
         if let Some((other, _)) = &container.other {
             crate::lock_visual::refresh(world, *other);
         }
