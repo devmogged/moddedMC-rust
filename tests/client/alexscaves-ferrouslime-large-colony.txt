@@ -8,7 +8,7 @@ cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd weather clear
 cmd fill -6 150 -6 6 155 6 minecraft:air
-cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -8 149 -8 8 149 8 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
