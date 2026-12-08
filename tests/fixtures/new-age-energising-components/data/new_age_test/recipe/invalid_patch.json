@@ -1,0 +1,9 @@
+{
+  "type": "create_new_age:energising",
+  "ingredients": [{"item": "minecraft:echo_shard"}],
+  "energy_needed": 1000,
+  "results": [
+    {"id": "minecraft:quartz"},
+    {"id": "minecraft:diamond_sword", "chance": 0.5, "components": {"minecraft:damage": "broken"}}
+  ]
+}

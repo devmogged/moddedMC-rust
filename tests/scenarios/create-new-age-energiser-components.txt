@@ -1,0 +1,51 @@
+# Datapack outputs keep their patch and scaled count. One bad result rejects the entire recipe.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/new-age-energising-components new-age-energising-components
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2672.5 101 2672.5
+await-cmd 30 ^Test passed && execute if loaded 2666 99 2668 if loaded 2682 104 2682
+cmd fill 2666 99 2668 2682 99 2682 minecraft:stone
+cmd fill 2666 100 2668 2682 104 2682 minecraft:air
+cmd setblock 2670 100 2672 create:depot
+cmd setblock 2670 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2669 102 2672 create:creative_motor[facing=east]
+cmd setblock 2673 100 2672 create:depot
+cmd setblock 2673 102 2672 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 2672 102 2672 create:creative_motor[facing=east]
+wait 1
+cmd kinetics 2669 102 2672 128
+cmd kinetics 2672 102 2672 128
+await-cmd 5 new_age_kinetics 2670 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2670 102 2672
+await-cmd 5 new_age_kinetics 2673 102 2672 rpm=-?128(?:\.0)? .*overstressed=false && new_age_state 2673 102 2672
+cmd data merge block 2670 102 2672 {Energy:2001L}
+cmd data merge block 2673 102 2672 {Energy:2001L}
+cmd gamemode survival tester
+cmd summon minecraft:item 2670.5 101.5 2672.5 {Item:{id:"minecraft:amethyst_shard",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 2673.5 101.5 2672.5 {Item:{id:"minecraft:echo_shard",count:2},PickupDelay:32767s}
+await-cmd 10 block data: "minecraft:quartz"$ && data get block 2670 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 173$ && data get block 2670 100 2672 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1b$ && data get block 2670 100 2672 HeldItem.Item.components."minecraft:enchantment_glint_override"
+await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
+await-cmd 5 block data: "minecraft:echo_shard"$ && data get block 2673 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2673 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 2001L$ && data get block 2673 102 2672 Energy
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2672.5 101 2672.5
+await-cmd 10 block data: 173$ && data get block 2670 100 2672 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1b$ && data get block 2670 100 2672 HeldItem.Item.components."minecraft:enchantment_glint_override"
+await-cmd 5 block data: 4$ && data get block 2670 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 1L$ && data get block 2670 102 2672 Energy
+await-cmd 5 block data: "minecraft:echo_shard"$ && data get block 2673 100 2672 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2673 100 2672 HeldItem.Item.count
+await-cmd 5 block data: 2001L$ && data get block 2673 102 2672 Energy
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
