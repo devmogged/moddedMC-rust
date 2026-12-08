@@ -936,6 +936,41 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     if !pot.active() {
         mark_active(world, pos, false);
     }
+    if ticks > 0 {
+        let random = &mut rand::rng();
+        if random.random::<f32>() < 0.2 {
+            host.effects.particles(
+                world,
+                "minecraft:bubble_pop",
+                crate::cooking::particle_position(pos, 0.7, 0.3, random),
+                [0.0; 3],
+                0.0,
+                1,
+            );
+        }
+        if random.random::<f32>() < 0.05 {
+            crate::cooking::steam(host.effects, world, pos, 0.5, random);
+        }
+        if random.random_range(0..10) == 0 {
+            let sound = if pot.slots[MEAL].is_some() {
+                "farmersdelight:block.cooking_pot.boil_soup"
+            } else {
+                "farmersdelight:block.cooking_pot.boil"
+            };
+            host.effects.play_sound(
+                world,
+                [
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y),
+                    f64::from(pos.z) + 0.5,
+                ],
+                sound,
+                effects::SOUND_BLOCKS,
+                0.5,
+                random.random_range(0.9..1.1),
+            );
+        }
+    }
 
     if let Some(leftovers) = cooked {
         let [dx, dz] = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]][facing];

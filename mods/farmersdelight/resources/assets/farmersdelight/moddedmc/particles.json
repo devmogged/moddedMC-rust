@@ -6,5 +6,26 @@
     "fade_in_ticks": 0.5,
     "fade_out_fraction": 0.0625,
     "flat": false
+  },
+  "steam": {
+    "lifetime": 80,
+    "start_size": 0.25,
+    "end_size": 0.25,
+    "fade_in_ticks": 0.5,
+    "fade_out_fraction": 0.3,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 50,
+      "fade_start_progress": 0.43,
+      "fade_end_progress": 0.72,
+      "alpha": 0.6,
+      "growth": 1,
+      "roll_speed": 0,
+      "horizontal_friction": 1,
+      "rise_acceleration": -0.000003,
+      "rise_limit": 0.017,
+      "vertical_boost": 0.001,
+      "random_sprite": true
+    }
   }
 }

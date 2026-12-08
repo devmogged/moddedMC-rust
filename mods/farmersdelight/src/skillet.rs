@@ -427,15 +427,40 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
         if skillet.ingredient().is_none() {
             update(world, pos, facing, None);
         }
-    } else if ticks > 0 && rand::rng().random_range(0..10) == 0 {
-        host.effects.play_sound(
-            world,
-            position(pos),
-            SIZZLE,
-            effects::SOUND_BLOCKS,
-            0.4,
-            1.0,
-        );
+    }
+    if ticks > 0 && wet == 0 && skillet.ingredient().is_some() {
+        let random = &mut rand::rng();
+        if random.random::<f32>() < 0.2 {
+            crate::cooking::steam(host.effects, world, pos, 0.1, random);
+        }
+        let fire = skillet
+            .item
+            .as_ref()
+            .map_or(0, |item| fire_aspect(host, item));
+        if fire > 0 && random.random::<f32>() < fire as f32 * 0.05 {
+            host.effects.particles(
+                world,
+                "minecraft:enchanted_hit",
+                crate::cooking::particle_position(pos, 0.1, 0.2, random),
+                [
+                    random.random_range(-0.5..0.5),
+                    random.random_range(0.2..0.7),
+                    random.random_range(-0.5..0.5),
+                ],
+                1.0,
+                0,
+            );
+        }
+        if random.random_range(0..10) == 0 {
+            host.effects.play_sound(
+                world,
+                position(pos),
+                SIZZLE,
+                effects::SOUND_BLOCKS,
+                0.4,
+                random.random_range(0.9..1.1),
+            );
+        }
     }
     Some(())
 }
