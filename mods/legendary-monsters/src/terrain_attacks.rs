@@ -24,6 +24,8 @@ const COLUMN: u8 = 0;
 const BREATH: u8 = 1;
 const ICE_SPIKE: u8 = 2;
 const SHOCKWAVE: u8 = 3;
+const BOOT_COLUMN: u8 = 4;
+const BOOT_COLUMN_LIFETIME: u8 = 40;
 
 pub const PAYLOAD: &[u8; 5] = b"LMTA\x01";
 
@@ -46,7 +48,7 @@ impl Fire {
 
     fn decode(bytes: &[u8]) -> Option<Self> {
         let (owner, &[attack, age, warmup]) = bytes.get(5..)?.split_last_chunk::<3>()?;
-        (attack <= SHOCKWAVE && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
+        (attack <= BOOT_COLUMN && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
             .then_some(Self {
                 owner: owner.try_into().ok()?,
                 attack,
@@ -100,6 +102,27 @@ pub fn fire_strike(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) {
             );
         }
     }
+}
+
+pub fn boot_column(world: World<'_>, wearer: Entity<'_>) {
+    let (Some(owner), Some(view)) = (MOBS.get().and_then(|mobs| mobs.uuid(wearer)), wearer.view())
+    else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    let Some(ground) = floor_at(world, x as i32, z as i32, y, y) else {
+        return;
+    };
+    spawn(
+        world,
+        [x, ground, z],
+        Fire {
+            owner,
+            attack: BOOT_COLUMN,
+            age: 0,
+            warmup: 0,
+        },
+    );
 }
 
 fn floor_at(world: World<'_>, x: i32, z: i32, min_y: f64, max_y: f64) -> Option<f64> {
@@ -189,6 +212,10 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
         COLUMN => {
             tick_ground_attack(&event, fire);
             fire.age <= COLUMN_LIFETIME + fire.warmup
+        }
+        BOOT_COLUMN => {
+            tick_ground_attack(&event, fire);
+            fire.age <= BOOT_COLUMN_LIFETIME
         }
         ICE_SPIKE => {
             tick_ground_attack(&event, fire);
@@ -328,7 +355,12 @@ fn tick_ground_attack(event: &Event<'_>, fire: Fire) {
                 );
                 victim.add_effect(crate::frostbitten_golem::FREEZE, 60, 0, false, true);
             } else {
-                victim.hurt_by(actor.id(), "minecraft:mob_attack", 10.0);
+                let damage = if fire.attack == BOOT_COLUMN && owner.is_some() {
+                    2.0
+                } else {
+                    10.0
+                };
+                victim.hurt_by(actor.id(), "minecraft:mob_attack", damage);
                 mobs.set_on_fire(victim, 80);
             }
         });

@@ -1,0 +1,16 @@
+seed 4267
+area -10 94 -10 10 125 10
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -8 100 -8 8 100 8 minecraft:smooth_stone
+cmd fill -8 101 -8 8 106 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient armor.feet with legendary_monsters:fiery_boots
+client bind_key {"mapping":"key.legendary_monsters.fiery_boots_ability","key":"key.keyboard.x","expected":"key.keyboard.x"}
+client-step 12 key_press {"mapping":"key.legendary_monsters.fiery_boots_ability","ticks":2}
+client assert_particle {"id":"minecraft:flame","since_tick":0}
+stop
