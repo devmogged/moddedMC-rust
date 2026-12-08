@@ -1,4 +1,4 @@
-# Drive the Polymorph companion button using a real Fabric 26.3 client.
+# Choose recipes without leaving the open inventory or machine screen.
 seed 42
 area -7 98 -7 7 105 7
 properties gamemode=survival
@@ -44,7 +44,7 @@ client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 8 screen_click {"label":"↔","above_slot":0}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
 client screen_key {"key":"escape"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
@@ -53,7 +53,8 @@ client assert_result {"pointer":"/slots/1/count","equals":1}
 client-step 8 screen_click {"label":"↔","above_slot":0}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
+client screenshot {"name":"polymorph-inline-inventory"}
 client-step 8 screen_click {"label":"minecraft:diamond (polymorph_test:01_diamond)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -79,7 +80,8 @@ client screenshot {"name":"polymorph-with-recipe-book"}
 client-step 8 screen_click {"label":"↔","above_slot":0}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client screenshot {"name":"polymorph-inline-with-recipe-book"}
 client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:03_emerald_copy)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -103,7 +105,7 @@ client-step 5 slot_click {"slot":1,"button":0}
 client-step 8 screen_click {"label":"↔","above_slot":45}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
 client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:02_emerald)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -129,7 +131,7 @@ client-step 5 slot_click {"slot":2,"button":0}
 client-step 8 screen_click {"label":"↔","above_slot":3}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
 client-step 8 screen_click {"label":"minecraft:golden_sword (polymorph_test:smithing_2)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -154,7 +156,7 @@ client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
 client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:smelting_2)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -176,7 +178,7 @@ client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
 client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:blasting_2)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -198,7 +200,7 @@ client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:beef"}
 client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:smoking_2)"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen

@@ -1,0 +1,99 @@
+# Bind an Andesite Switch in Survival, lock it from below and preserve its target across restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2449.5 101 2440.5 90 35
+await 10 \[bot\] teleported to .*2449\.5.*2440\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2434 99 2437 if loaded 2452 104 2445
+cmd fill 2434 100 2437 2452 104 2445 minecraft:air
+cmd fill 2434 99 2437 2452 99 2445 minecraft:stone
+cmd fill 2436 100 2440 2451 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=1 && railway 2446 100 2440
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with railways:track_switch_andesite
+await 8 Replaced a slot on tester
+bot hotbar 0
+
+# A switch item without a track selection cannot be placed.
+bot use 2448 99 2441 up
+await-cmd 8 ^Test passed$ && execute if block 2448 100 2441 minecraft:air
+await-cmd 8 Found 1 matching item && clear tester railways:track_switch_andesite 0
+bot use 2446 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2448 99 2441 up
+await-cmd 8 ^Test passed$ && execute if block 2448 100 2441 railways:track_switch_andesite[facing=west,locked=false]
+await-cmd 8 block data: \[I; -2, 0, -1\] && data get block 2448 100 2441 TargetTrack
+await-cmd 8 No items were found && clear tester railways:track_switch_andesite 0
+
+cmd setblock 2448 99 2441 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2448 100 2441 railways:track_switch_andesite[facing=west,locked=true]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 block data: \[I; -2, 0, -1\] && data get block 2448 100 2441 TargetTrack
+await-cmd 8 ^Test passed$ && execute if block 2448 100 2441 railways:track_switch_andesite[locked=true]
+cmd setblock 2448 99 2441 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2448 100 2441 railways:track_switch_andesite[locked=false]
+
+# Join a diverging curve to the straight rail. Westbound trains see a left exit.
+cmd fill 2433 100 2445 2447 104 2450 minecraft:air
+cmd fill 2433 99 2445 2447 99 2450 minecraft:stone
+cmd setblock 2436 100 2448 create:track[shape=zo,turn=false,waterlogged=false]
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with create:track 32
+cmd tp tester 2444.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2438\.5
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2440
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with railways:track_switch_andesite
+cmd tp tester 2446.5 101 2441.5 90 35
+await 8 \[bot\] teleported to .*2446\.5.*2441\.5
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2446 99 2442 up
+await-cmd 8 block data: \[I; -2, 0, -2\] && data get block 2446 100 2442 TargetTrack
+cmd setblock 2446 100 2443 minecraft:comparator[facing=north]
+cmd setblock 2446 100 2444 minecraft:redstone_wire
+bot input sneak
+wait 0.3
+bot use 2446 100 2442 up
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2444 minecraft:redstone_wire[power=1]
+bot use 2446 100 2442 up
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2444 minecraft:redstone_wire[power=0]
+
+# A handcar with no steering input must take the selected diverging route.
+bot input sneak
+wait 0.3
+bot use 2446 100 2442 up
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2444 minecraft:redstone_wire[power=1]
+cmd item replace entity tester hotbar.0 with railways:handcar
+await 8 Replaced a slot on tester with \[Handcar\]
+bot look 90 20
+bot use 2447 100 2440 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.85,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2447.5 101 2443.5 180 25
+await 8 \[bot\] teleported to .*2447\.5.*2443\.5
+bot use-item main
+await 6 Drive with W/S
+bot expect riding minecraft:item_display
+await 6 \[bot\] expect riding ok minecraft:item_display
+bot input forward
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2433,y=100,z=2442,dx=14,dy=3,dz=8,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+bot input none
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

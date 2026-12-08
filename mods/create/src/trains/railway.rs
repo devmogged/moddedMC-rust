@@ -47,6 +47,7 @@ pub(crate) fn register(
     super::buffer::register(saved, registry)?;
     super::station::register(content, registry, saved)?;
     super::signal::register(content, registry, saved)?;
+    super::switches::register(saved, registry)?;
     super::observer::register(content, registry, saved)?;
     super::bogey::register(content, registry)?;
     super::controls::register(content, registry)?;
@@ -62,11 +63,13 @@ fn table() -> Result<(SavedData, Key), String> {
 
 pub(super) fn read(world: &World<'_>) -> Result<RailwayData, String> {
     let (save, key) = table()?;
-    match save.read(world, key) {
-        None => Ok(RailwayData::default()),
+    let mut data = match save.read(world, key) {
+        None => return Ok(RailwayData::default()),
         Some(bytes) => RailwayData::from_nbt(&bytes)
             .map_err(|err| format!("create_tracks contains unsupported or invalid data: {err}")),
-    }
+    }?;
+    super::switches::apply(*world, &mut data);
+    Ok(data)
 }
 
 pub(crate) fn summary(world: &World<'_>) -> Result<String, String> {
@@ -416,7 +419,7 @@ fn write(world: &World<'_>, data: &RailwayData) -> Result<(), String> {
     let (saved, key) = table()?;
     let bytes = data.to_nbt()?;
     if saved.write(world, key, &bytes) {
-        REVISION.fetch_add(1, Ordering::Relaxed);
+        invalidate();
         Ok(())
     } else {
         Err("host refused create_tracks saved-data write".into())
@@ -425,6 +428,10 @@ fn write(world: &World<'_>, data: &RailwayData) -> Result<(), String> {
 
 pub(super) fn revision() -> u64 {
     REVISION.load(Ordering::Relaxed)
+}
+
+pub(super) fn invalidate() {
+    REVISION.fetch_add(1, Ordering::Relaxed);
 }
 
 pub(super) fn new_uuid(

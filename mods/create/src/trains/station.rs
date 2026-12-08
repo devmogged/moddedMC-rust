@@ -433,6 +433,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
         !claimed(world, selection)
             && !signal::claimed(world, selection)
             && !super::observer::claimed(world, content, selection)
+            && !super::switches::claimed(world, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -464,6 +465,7 @@ fn place(
     if occupied(&stations, &selection)
         || signal::claimed(world, &selection)
         || super::observer::claimed(world, content, &selection)
+        || super::switches::claimed(world, &selection)
     {
         return UseResult::Fail;
     }

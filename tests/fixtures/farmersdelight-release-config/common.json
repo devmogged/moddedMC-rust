@@ -1,0 +1,14 @@
+{
+  "crafting": {
+    "enableVanillaCropCrates": false,
+    "cuttingBoardFortuneBonus": 1.0
+  },
+  "overrides": {
+    "enablePumpkinPieSneakToPlace": true
+  },
+  "world": {
+    "generateFDChestLoot": false,
+    "generateVillageCompostHeaps": false,
+    "generateFDCropsOnVillageFarms": false
+  }
+}

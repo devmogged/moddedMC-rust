@@ -32,6 +32,7 @@ const CHOOSE: u64 = 2;
 const CONFLICTS: u64 = 3;
 const RECIPES: u64 = 4;
 const TRANSFER: u64 = 5;
+const INLINE: u64 = 6;
 const ACTION: &str = "polymorph:choose/";
 const VIEW_LIFETIME: Duration = Duration::from_secs(30);
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
@@ -114,7 +115,7 @@ fn fingerprint(choices: &RecipeChoices) -> u64 {
     hash.finish()
 }
 
-fn show_recipes(crafting: Crafting, player: Player<'_>) -> bool {
+fn show_recipes(crafting: Crafting, player: Player<'_>, inline: bool) -> bool {
     let Some(context) = crafting.menu_context(player) else {
         player.send_message("This server cannot open the recipe chooser.");
         return false;
@@ -148,7 +149,12 @@ fn show_recipes(crafting: Crafting, player: Player<'_>) -> bool {
         );
     }
     player.show_menu(&Menu {
-        title: "Polymorph recipe choices".to_owned(),
+        title: if inline {
+            "Polymorph inline recipes"
+        } else {
+            "Polymorph recipe choices"
+        }
+        .to_owned(),
         body: if choices.truncated {
             "Choose from the first 64 matching recipes."
         } else {
@@ -280,6 +286,15 @@ impl Mod for Polymorph {
                     },
                     op_level: 0,
                 },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "inline",
+                        argument: Argument::Literal,
+                        tag: Some(INLINE),
+                    },
+                    op_level: 0,
+                },
             ],
         )
     }
@@ -310,7 +325,7 @@ impl Mod for Polymorph {
             return 0;
         };
         match tag {
-            RECIPES => i32::from(show_recipes(crafting, player)),
+            RECIPES | INLINE => i32::from(show_recipes(crafting, player, tag == INLINE)),
             TRANSFER => {
                 let Some(commands) = COMMANDS.get() else {
                     return 0;

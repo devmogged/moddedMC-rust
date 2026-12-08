@@ -549,6 +549,28 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the tongue appears to extend away from the target conveyor and the active
   package is not clearly visible. These captures do not establish released
   transport visual parity.
+  Current-main visual candidate: `bba75b728c` cancels the Java 26.3 item
+  display renderer's final Y-180 in the left rotation while retaining the
+  block-center entity position. The generated cuboid item model uses
+  `ItemDisplayContext.NONE`; `ItemTransform.NO_TRANSFORM` translates its [0,1]
+  geometry by -0.5 on each axis before rendering, so an extra entity offset is
+  incorrect. The fix keeps the released head hinge fixed and treats generated
+  tongue models as root-centered rather than scaling the head's hinge offset.
+  Unit tests cover four yaws and three pitches. The transport fixture measures
+  the rendered bounds of the head, tongue, package and rigging. Both tongues
+  extend toward the chain relative to their hinge anchors. The moving package
+  and deposit rigging sample exterior light and extract at skylight 15.
+  The revised 26.3 client fixture passed all 160 steps. It observed three
+  interpolated sender head ticks and two receiver head ticks after restarting
+  in each animation. The elevated captures show the lit package with rigging
+  during deposit and without rigging during catch. After restart the head
+  closes and the receiver delivers exactly one 17-diamond package. The sender
+  keeps the Origin-addressed package and three stone. Fresh/restart headless
+  visual, deposit and catch scenarios passed on the same Create archive.
+  Archive SHA-256 `DFAFC45C0FD69D117F5BF380B4DAE2975D757181CEB843017DA4D4B5D0AD7EDA`,
+  server SHA-256 `4ACA6B5F06A79B2579906421817DB629C198A95AB0ED4AF3A67BAE22F6B601F0`.
+  Report: `target/client-runs/9243991de26e2654d7acc3a432c655ce/run-000001a2556f321c-9e68aa9e9de4499b9b140a849431fb98/report.json`
+  (SHA-256 `7D2B3D8EDC16561E8AAC2AA4FA777D54D4C2C12C06AB6F72D4936FF985E961F6`).
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the

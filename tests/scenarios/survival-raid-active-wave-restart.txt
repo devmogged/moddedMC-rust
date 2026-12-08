@@ -1,4 +1,4 @@
-# In a fresh world, recover the first live Easy raid wave after a graceful restart.
+# Finish all three waves of a fresh Easy raid, restarting during wave one.
 datapack tests/fixtures/survival-raid-flat-world raid-flat-world
 start
 cmd difficulty easy
@@ -96,5 +96,23 @@ await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 180 ^\[bot\] chat: .*Raid advanced to wave 2$ && execute unless entity @e[nbt={RaidId:1,Wave:1}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:2}] run tellraw survivor {"text":"Raid advanced to wave 2"}
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 2 Raid omen level: 1 (Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144|Num mobs: 7 Raid health: 168 / 168)$
+cmd execute as @e[nbt={RaidId:1,Wave:2}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 120 ^\[bot\] chat: .*Raid advanced to wave 3$ && execute unless entity @e[nbt={RaidId:1,Wave:2}] if entity @e[type=minecraft:ravager,nbt={RaidId:1,Wave:3}] run tellraw survivor {"text":"Raid advanced to wave 3"}
+await-cmd 15 ^\[bot\] chat: .*Raid reward is pending$ && execute unless entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Raid reward is pending"}
+cmd execute as @e[nbt={RaidId:1,Wave:3}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick sprint 80
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 30 ^\[bot\] chat: .*Survivor won the raid$ && execute unless entity @e[nbt={RaidId:1}] if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Survivor won the raid"}
+cmd save-all flush
+await 30 Saved the game$
+bot quit
+stop
+
+start
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+await-cmd 30 ^\[bot\] chat: .*Raid reward survived restart$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}] run tellraw survivor {"text":"Raid reward survived restart"}
 bot quit
 stop

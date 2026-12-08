@@ -111,7 +111,19 @@ below. Restart the server after changing the file.
     "enableTomatoVineClimbingTaggedRopes": true,
     "defaultTomatoVineRope": "farmersdelight:rope"
   },
-  "overrides": {"enableCuttingBoardDispenserBehavior": true},
+  "crafting": {
+    "enableVanillaCropCrates": true,
+    "cuttingBoardFortuneBonus": 0.1
+  },
+  "overrides": {
+    "enableCuttingBoardDispenserBehavior": true,
+    "enablePumpkinPieSneakToPlace": false
+  },
+  "world": {
+    "generateFDChestLoot": true,
+    "generateVillageCompostHeaps": true,
+    "generateFDCropsOnVillageFarms": true
+  },
   "debug": {"enableTomatoRopePermanence": true}
 }
 ```
@@ -129,6 +141,13 @@ farmer and wandering trader offers; existing saved offers are preserved.
 Rich soil boost chance accepts 0 (disabled) through 1 (every eligible soil
 random tick), with 0.2 as the default. Normal crop growth and mushroom
 colonization are independent of the boost. Out-of-range values are rejected.
+Turning off vanilla crop crate recipes disables packing carrots, potatoes
+and beetroots. Existing crates can still be unpacked. Fortune adds the
+configured probability per level to each cutting-board output roll. It
+accepts 0 through 1. The pumpkin pie switch requires sneaking to place a
+vanilla pumpkin pie. The world switches independently control loot in newly
+opened chests, compost heaps in new villages, and crop replacements in new
+village farms.
 
 ## Source-verified food values (reference only)
 
@@ -144,11 +163,9 @@ py -3 mods/farmersdelight/tools/extract_food_values.py --check
 `src/food_values.rs` exposes a typed, once-parsed lookup with tests covering
 cabbage/tomato/onion, nourishment and Hunger effects, chance/duration, fast
 food, always-edible food and bowl remainders. The manifest retains literal
-Java saturation/chance values. The unusual `KELP_ROLL` direct constructor
-remains explicitly unresolved; missing builder fields are `null`, not guessed
-defaults. These are **Java 1.21.1 reference values**, not ready-made 26.3
-components. The raw crop items use the item-defaults ABI to translate the
-recorded nutrition and saturation modifiers into 26.3 food components.
+Java saturation and chance values. The `KELP_ROLL` record constructor
+specifies absolute saturation and a custom eating duration. The port uses
+item defaults to translate the reference values into 26.3 food components.
 
 ## Remaining behavior
 

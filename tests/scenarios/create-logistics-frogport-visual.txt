@@ -4,7 +4,7 @@ mods target\mods\create.mmc
 start
 cmd difficulty peaceful
 botstart tester
-wait 3
+await 60 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 3094.5 104 3094.5
 wait 3

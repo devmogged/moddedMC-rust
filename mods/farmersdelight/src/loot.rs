@@ -21,6 +21,41 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn tables(id: &str) -> Vec<LootTableAppend> {
+    let straw = match id {
+        "minecraft:blocks/short_grass" | "minecraft:blocks/tall_grass" => Some("grass"),
+        "minecraft:blocks/wheat" => Some("wheat"),
+        "farmersdelight:blocks/sandy_shrub" => Some("sandy_shrub"),
+        _ => None,
+    };
+    if let Some(straw) = straw {
+        return vec![LootTableAppend {
+            table: format!("farmersdelight:straw/{straw}"),
+            inherit_modifiers: false,
+        }];
+    }
+    if let Some(entity) = id.strip_prefix("minecraft:entities/") {
+        let pool = match entity {
+            "chicken" => "feather",
+            "hoglin" => "hoglin",
+            "pig" => "pig",
+            "cow" | "mooshroom" | "horse" | "donkey" | "mule" | "llama" | "trader_llama" => {
+                "leather"
+            }
+            "rabbit" => "rabbit_hide",
+            "shulker" => "shulker_shell",
+            "spider" | "cave_spider" => "string",
+            "pillager" | "evoker" | "vindicator" => "illager",
+            "zombie" | "husk" | "zombie_villager" => "zombie",
+            _ => return Vec::new(),
+        };
+        return vec![LootTableAppend {
+            table: format!("farmersdelight:scavenging/{pool}"),
+            inherit_modifiers: false,
+        }];
+    }
+    if !crate::config::get().world.generate_fd_chest_loot {
+        return Vec::new();
+    }
     let Some(chest) = id.strip_prefix("minecraft:chests/") else {
         return Vec::new();
     };

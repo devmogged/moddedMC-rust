@@ -8,6 +8,7 @@ pub(super) struct ServerConfig {
     pub(super) semaphores: Semaphores,
     pub(super) realism: Realism,
     pub(super) handcar_hunger_multiplier: f32,
+    pub(super) switch_placement_range: u16,
 }
 
 impl Default for ServerConfig {
@@ -16,6 +17,7 @@ impl Default for ServerConfig {
             semaphores: Semaphores::default(),
             realism: Realism::default(),
             handcar_hunger_multiplier: 0.01,
+            switch_placement_range: 64,
         }
     }
 }

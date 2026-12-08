@@ -22,6 +22,7 @@ Alex's Mobs port or reference visual parity.
 | `create/shaft-restart.txt` | Create with 6.0.10 release assets | Same model and moving shaft after server restart/rejoin |
 | `pack/model-probe.txt` | Model probe, good and broken variants separately | Same model assertion succeeds with valid assets and fails with broken assets |
 | `placement-presentation.txt` | `abi_outline` host-filtered outline fixture | Viewer-local ghost fade, direction cue, camera projection, retarget, HUD suppression, clear and stale lease expiry |
+| `host-native-worldgen-heightmap.txt` | `abi_worldgen` fixture | Water surface above its solid ocean floor, biome selection at the resolved height, terrain-ready screenshot and zero render errors |
 
 Build subject mods from the tested checkout and stage their permitted assets
 per their port documentation. Do not stage the entire modpack: unrelated ports
