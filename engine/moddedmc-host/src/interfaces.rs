@@ -165,7 +165,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
-        (abi::NATIVE_BLOCK_RULES, 1) => {
+        (abi::NATIVE_BLOCK_RULES, 1 | 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_block_rules::NATIVE_BLOCK_RULES).cast()
         }
