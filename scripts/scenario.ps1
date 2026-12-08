@@ -5,6 +5,7 @@
 # Scenario lines (blank lines and # comments ignored):
 #   mods <path> [...]        copy mods (.mmc, .jar, .dll) into the run dir's mods/ (before the first start)
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
+#   config-file <path> <dest> copy a fixture under tests/ into config/ before the first start
 #   start                    start the server and wait until it is ready
 #   start-crash <boundary>   start with an opt-in host crash injection point
 #   recover-crash <boundary> start and require a crash during startup recovery
@@ -85,12 +86,42 @@ if ($Vanilla -and (-not $Benchmark -or -not $Fresh -or $ModsDirectory)) {
 if ($Vanilla -and -not $SimulationDistance) { throw '-Vanilla requires -SimulationDistance' }
 
 $root = Split-Path $PSScriptRoot -Parent
+$sep = [IO.Path]::DirectorySeparatorChar
+$script:scenarioPath = if ([IO.Path]::IsPathRooted($Scenario)) {
+    [IO.Path]::GetFullPath($Scenario)
+} else {
+    [IO.Path]::GetFullPath((Join-Path $root $Scenario))
+}
+$script:scenarioDirectory = Split-Path $script:scenarioPath -Parent
+$script:testsRoot = [IO.Path]::GetFullPath((Join-Path $root 'tests')).TrimEnd($sep) + $sep
 $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
-$sep = [IO.Path]::DirectorySeparatorChar
 $runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd($sep) + $sep
 $pathCmp = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 if (-not $RunDir.StartsWith($runRoot, $pathCmp)) { throw "RunDir must be a folder under $runRoot" }
+$script:configRoot = [IO.Path]::GetFullPath((Join-Path $RunDir 'config')).TrimEnd($sep) + $sep
+
+function Resolve-ScenarioFixture([string]$Path) {
+    if ([IO.Path]::IsPathRooted($Path)) { throw "config-file source must be relative to the scenario: $Path" }
+    $candidate = [IO.Path]::GetFullPath((Join-Path $script:scenarioDirectory $Path))
+    if (-not $candidate.StartsWith($script:testsRoot, $pathCmp)) {
+        throw "config-file source must resolve under tests/: $Path"
+    }
+    if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "config-file fixture not found: $Path" }
+    $candidate
+}
+
+function Resolve-ConfigDestination([string]$Path) {
+    if ($Path -notmatch '^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$') {
+        throw "config-file destination must be a relative slash-separated path: $Path"
+    }
+    $candidate = [IO.Path]::GetFullPath((Join-Path $script:configRoot $Path))
+    if (-not $candidate.StartsWith($script:configRoot, $pathCmp)) {
+        throw "config-file destination escapes config/: $Path"
+    }
+    $candidate
+}
+
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
@@ -123,10 +154,17 @@ function Get-ScenarioKey {
     if ($ViewDistance -ne 4 -or $SimulationDistance) { $parts.Add("distance $ViewDistance $SimulationDistance") }
     if ($MaxPlayers) { $parts.Add("max players $MaxPlayers") }
     foreach ($archive in $archives | Sort-Object Name) { $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName)") }
-    $parts.Add("scenario $(& $fileHash $Scenario)")
-    foreach ($line in Get-Content -LiteralPath $Scenario) {
+    $parts.Add("scenario $(& $fileHash $script:scenarioPath)")
+    foreach ($line in Get-Content -LiteralPath $script:scenarioPath) {
         $words = -split $line
-        if ($words.Count -lt 2 -or $words[0] -notin 'mods', 'datapack') { continue }
+        if ($words.Count -lt 2) { continue }
+        if ($words[0] -eq 'config-file') {
+            if ($words.Count -ne 3) { throw 'config-file requires a fixture path and destination' }
+            $fixture = Resolve-ScenarioFixture $words[1]
+            $parts.Add("config-file $($words[2]) $(& $fileHash $fixture)")
+            continue
+        }
+        if ($words[0] -notin 'mods', 'datapack') { continue }
         $paths = if ($words[0] -eq 'mods') { $words[1..($words.Count - 1)] } else { @($words[1]) }
         foreach ($path in $paths) {
             foreach ($f in @(Get-ChildItem -Path (Join-Path $root $path) -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName)) {
@@ -158,6 +196,8 @@ $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
 $script:p = $null
+$script:started = $false
+$script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $failures = 0
 $botExpects = [Collections.Generic.List[string]]::new()
 $benchmarkPath = Join-Path $RunDir 'measurements.jsonl'
@@ -326,7 +366,7 @@ max-players=$vanillaMaxPlayers
     # Preserve an explicit override, but use the fixture seed when omitted.
     $hasSeed = $PSBoundParameters.ContainsKey('Seed')
     if (-not $hasSeed) {
-        foreach ($header in Get-Content $Scenario) {
+        foreach ($header in Get-Content -LiteralPath $script:scenarioPath) {
             if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
                 $Seed = [long]$Matches[1]
                 $hasSeed = $true
@@ -376,7 +416,7 @@ $timers = @{}
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
 try {
-    foreach ($raw in Get-Content $Scenario) {
+    foreach ($raw in Get-Content -LiteralPath $script:scenarioPath) {
         $line = $raw.Trim()
         if (-not $line -or $line.StartsWith('#')) { continue }
         $verb, $arg = $line -split '\s+', 2
@@ -397,11 +437,24 @@ try {
                 if (Test-Path -LiteralPath $destination) { throw "datapack destination already exists: $destination" }
                 Copy-Item -LiteralPath $sourcePath -Destination $destination -Recurse
             }
-            'start' { Start-Server }
+            'config-file' {
+                if ($script:started) { throw 'config-file must appear before the first start' }
+                $source, $destination = $arg -split '\s+', 2
+                if (-not $source -or -not $destination) { throw 'config-file requires a fixture path and destination' }
+                if ($script:configDestinations.Count -ge 16) { throw 'a scenario may stage at most 16 config files' }
+                $sourcePath = Resolve-ScenarioFixture $source
+                $destinationPath = Resolve-ConfigDestination $destination
+                if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
+                if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
+                New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
+                Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+            }
+            'start' { $script:started = $true; Start-Server }
             { $_ -in 'start-crash', 'recover-crash' } {
                 if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement|host_before_transfer_commit|host_after_transfer_commit|host_before_transfer_retirement|host_after_passenger_dismount_source)$') {
                     throw "unknown crash boundary: $arg"
                 }
+                $script:started = $true
                 Start-Server $arg -DuringRecovery:($_ -eq 'recover-crash')
             }
             'cmd' { $script:p.StandardInput.WriteLine($arg) }

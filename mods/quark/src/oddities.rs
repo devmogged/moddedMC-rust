@@ -11,6 +11,7 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, register_solid};
 
+pub(crate) mod pipe_routing;
 pub(crate) mod tiny_potato;
 pub(crate) mod totem;
 

@@ -1,0 +1,29 @@
+# Enable Oddities with pipeSpeed=40. Capture a moving marked ground stack,
+# insert only one item into a full chest and retain the exact six-item remainder.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/pipes-slow.json quark/pipes.json
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 quark:pipe
+cmd setblock 133 150 132 minecraft:chest
+await-cmd 15 ^Test passed$ && execute if block 132 150 132 quark:pipe[west=false,east=true]
+cmd data merge block 133 150 132 {Items:[{Slot:0b,id:"minecraft:diamond",count:63,components:{"minecraft:custom_data":{PipePartial:42}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+await 15 Modified block data
+cmd summon minecraft:item 132.05 150.45 132.5 {Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PipePartial:42}}},Motion:[0.1d,0.0d,0.0d],NoGravity:1b,PickupDelay:100s}
+await-cmd 15 following block data: 7$ && data get block 132 150 132 pipeItems[0].count
+await-cmd 15 following block data: 42$ && data get block 132 150 132 pipeItems[0].components."minecraft:custom_data".PipePartial
+await-cmd 30 following block data: 64$ && data get block 133 150 132 Items[{Slot:0b}].count
+await-cmd 15 following block data: 6$ && data get block 132 150 132 pipeItems[0].count
+await-cmd 15 following block data: 42$ && data get block 132 150 132 pipeItems[0].components."minecraft:custom_data".PipePartial
+cmd item replace block 133 150 132 container.1 with minecraft:air
+await-cmd 60 following block data: 6$ && data get block 133 150 132 Items[{Slot:1b}].count
+await-cmd 15 following block data: 42$ && data get block 133 150 132 Items[{Slot:1b}].components."minecraft:custom_data".PipePartial
+await-cmd 15 following block data: \[\]$ && data get block 132 150 132 pipeItems
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PipePartial:42}}}}]
+reject (?i)panic|panicked|carrier slots exhausted
+stop

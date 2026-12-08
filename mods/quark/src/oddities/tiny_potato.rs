@@ -194,18 +194,17 @@ pub(crate) fn register(
         },
     )?;
     physics.set(reg, ID, 0.25, 0.25, false, "minecraft:white_wool")?;
-    content.on_comparator_output(reg, &[ID], comparator)?;
     content.on_replaced(reg, replaced)?;
     content.on_clone_item(reg, clone_item)?;
     content.on_content_block_loot(reg, drop_item)?;
     let interaction = interaction::require().map_err(invalid)?;
-    interaction.on_use_block(reg, use_block)?;
     interaction.on_block_item_placed(reg, placed)
 }
 
 /// The SDK owns a single input callback per library; dispatch Quark's
 /// existing chute and optional potato through it rather than registering twice.
 pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    use super::pipe_routing::runtime as pipes;
     let mut blocks = Vec::new();
     if crate::chute::active() {
         blocks.push(crate::chute::ID);
@@ -213,6 +212,7 @@ pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), Registra
     if HOST.get().is_some() {
         blocks.push(ID);
     }
+    blocks.extend_from_slice(pipes::active_ids());
     if blocks.is_empty() {
         return Ok(());
     }
@@ -220,14 +220,28 @@ pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), Registra
     input.register(reg, &blocks, |offer| {
         if is_potato(offer.state) {
             receive(offer)
+        } else if pipes::is_pipe(offer.state) {
+            pipes::receive(offer)
         } else {
             crate::chute::receive(offer)
         }
     })?;
     if HOST.get().is_some() {
         input.register_output(reg, ID, 6, take)?;
-        input.register_hopper_transfer(reg, &[ID], transfer_hopper)?;
         input.register_hopper_entity_output(reg, &[ID], plan_entity_output)?;
+    }
+    let mut journaled = pipes::active_ids().to_vec();
+    if HOST.get().is_some() {
+        journaled.push(ID);
+    }
+    if !journaled.is_empty() {
+        input.register_hopper_transfer(reg, &journaled, |transfer| {
+            if pipes::is_pipe(transfer.state) {
+                pipes::transfer_hopper(transfer)
+            } else {
+                transfer_hopper(transfer)
+            }
+        })?;
     }
     Ok(())
 }
@@ -377,7 +391,7 @@ impl Potato {
     }
 }
 
-fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
+pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
     if !is_potato(state) {
         return 0;
     }
@@ -600,7 +614,7 @@ fn drop_item(drop: NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
     Some(vec![Potato::read(drop.block_entity?)?.named_item(stack)?])
 }
 
-fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
+pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
     if !is_potato(event.state) {
         return BlockUseResult::Pass;
     }
@@ -1372,6 +1386,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
+    // The SDK exposes one replacement callback per library. Dispatch pipe
+    // inventory drops through the same hook when both Oddities modules run.
+    super::pipe_routing::runtime::replaced(world, event);
     if !is_potato(event.previous)
         || is_potato(event.state)
         || matches!(event.reason, abi::MOVED_STATE_CHANGED | abi::UNLOADED)

@@ -1,0 +1,59 @@
+# Released pipe shape and item motion with a marked in-flight stack across restart.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../../fixtures/quark-oddities/pipes-slow.json quark/pipes.json
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd setblock 0 100 0 minecraft:chest
+cmd setblock 0 101 0 quark:pipe
+cmd setblock 0 102 0 quark:encased_pipe
+cmd setblock 0 103 0 minecraft:hopper[facing=down]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,100,-2.5],"yaw":33.69,"pitch":-4.5}
+client wait_chunks
+tick 5
+cmd execute if block 0 101 0 quark:pipe[down=true,up=true] if block 0 102 0 quark:encased_pipe[down=true,up=true]
+expect ^Test passed$
+cmd item replace block 0 103 0 container.0 with minecraft:diamond[minecraft:custom_data={PipeClient:71}]
+tick 20
+cmd data get block 0 102 0 pipeItems[0].components."minecraft:custom_data".PipeClient
+expect following block data: 71$
+client assert_item_displays {"pos":[0,102,0],"model":"minecraft:diamond","count":1}
+client screenshot {"name":"encased-pipe-marked-transit","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,100,-2.5],"yaw":33.69,"pitch":-4.5}
+client wait_chunks
+tick 5
+client assert_item_displays {"pos":[0,102,0],"model":"minecraft:diamond","count":1}
+tick 80
+client assert_item_displays {"pos":[0,101,0],"model":"minecraft:diamond","count":1}
+client screenshot {"name":"copper-pipe-marked-transit","hide_hud":true}
+tick 100
+cmd data get block 0 100 0 Items[0].components."minecraft:custom_data".PipeClient
+expect following block data: 71$
+cmd data get block 0 100 0 Items[0].count
+expect following block data: 1$
+client assert_item_displays {"pos":[0,101,0],"model":"minecraft:diamond","count":0}
+cmd setblock 2 101 0 quark:pipe
+cmd data merge block 2 101 0 {pipeItems:[{id:"minecraft:diamond",count:3,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}]}
+cmd setblock 2 101 0 minecraft:stone
+tick 5
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2,limit=1]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

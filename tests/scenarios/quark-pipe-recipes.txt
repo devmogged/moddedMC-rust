@@ -1,0 +1,73 @@
+# Oddities: released pipe recipes, survival input consumption and reverse encasing.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 minecraft:crafting_table
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot 2
+cmd item replace entity tester hotbar.1 with minecraft:glass
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 Found 6 matching item\(s\) && clear tester quark:pipe 0
+await-cmd 5 No items were found && clear tester minecraft:copper_ingot 0
+await-cmd 5 No items were found && clear tester minecraft:glass 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:pipe
+cmd item replace entity tester hotbar.1 with minecraft:glass
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester quark:encased_pipe 0
+await-cmd 5 No items were found && clear tester quark:pipe 0
+await-cmd 5 No items were found && clear tester minecraft:glass 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:encased_pipe
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester quark:pipe 0
+await-cmd 5 No items were found && clear tester quark:encased_pipe 0
+reject (?i)panic|panicked|carrier slots exhausted|\[bot\] error
+bot quit
+stop
