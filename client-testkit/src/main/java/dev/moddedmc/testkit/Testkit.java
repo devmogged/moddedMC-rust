@@ -52,7 +52,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
@@ -205,8 +205,9 @@ public final class Testkit implements FabricClientGameTest {
     }
     private JsonObject assertEvent(Wire.Request r, String kind) {
         requireConnected();
-        String id = Wire.string(r.args(), "id");
-        net.minecraft.resources.Identifier.parse(id);
+        boolean subtitle = kind.equals("subtitle");
+        String id = Wire.string(r.args(), subtitle ? "text" : "id");
+        if (!subtitle) Identifier.parse(id);
         if (kind.equals("particle") && r.args().has("item_stack")) {
             if (!id.equals("minecraft:item")) throw new IllegalArgumentException("item_stack requires minecraft:item");
             var stack = r.args().getAsJsonObject("item_stack");
@@ -1786,6 +1787,12 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
             case "assert_sound" -> assertEvent(r, "sound");
+            case "set_subtitles" -> {
+                boolean enabled = bool(a, "enabled", true);
+                ctx.runOnClient(mc -> mc.options.showSubtitles().set(enabled));
+                yield Wire.object("subtitles", enabled);
+            }
+            case "assert_subtitle" -> assertEvent(r, "subtitle");
             case "moving_audio" -> movingAudio(r);
             case "assert_particle" -> assertEvent(r, "particle");
             case "assert_no_render_errors" -> {
