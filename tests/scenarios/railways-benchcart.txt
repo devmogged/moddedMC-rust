@@ -62,6 +62,8 @@ wait 0.3
 bot inventory-close
 await-cmd 8 Found 1 matching item && clear tester minecraft:oak_button 0
 cmd clear tester minecraft:oak_button
+cmd damage @e[type=minecraft:minecart,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 2309.5 100 2317.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"railways:benchcart"}}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

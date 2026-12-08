@@ -369,6 +369,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
     let _ = pumpkin_core::entity::living::install_death_tick_hook(mob_ai::death_tick);
+    native_minecarts::install();
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
@@ -712,7 +713,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
                 inventory_menu::openers::tick();
-                native_minecarts::tick();
+                native_minecarts::tick(server, event.tick as u64);
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);
