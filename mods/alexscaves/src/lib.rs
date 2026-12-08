@@ -1,6 +1,7 @@
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
+mod aquatic_life;
 mod attached_plants;
 mod bone;
 mod candy_decor;
@@ -44,6 +45,7 @@ mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod sea_pig;
 mod spire;
 mod static_materials;
 mod sweets;
@@ -101,6 +103,7 @@ impl Mod for AlexsCaves {
         ambersol::require(content)?;
         mob_catalog::require()?;
         ferrouslime::require(content)?;
+        sea_pig::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
         dinosaur_chops::require(content)?;
@@ -196,6 +199,8 @@ impl Mod for AlexsCaves {
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
         ferrouslime::register(registry)?;
+        sea_pig::register(registry)?;
+        aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
         content.on_tick(registry, tick)?;

@@ -11,7 +11,7 @@ use moddedmc_api::{
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_goal_kind},
     mobs::{
         self, MobMoveTarget, MobPart, MobScatter, Mobs, MobsExtension, Spawn, SpawnCategory,
-        SpawnCheck, SpawnLocation,
+        SpawnLocation,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -161,7 +161,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         registry,
         ID,
         mobs::carrier_behavior::SLIME,
-        Some(tick),
+        Some(crate::mob_catalog::tick),
         None,
     )?;
     behavior.configure_move_control(registry, ID, move_control)?;
@@ -196,7 +196,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             location: SpawnLocation::OnGround,
             carrier_rules: false,
         },
-        spawn_rule,
+        crate::mob_catalog::spawn_rule,
     )?;
     let fx = effects::require().map_err(missing)?;
     fx.on_effect(registry, ID, |_, _, effect, _, _| effect != MAGNETIZING)?;
@@ -208,10 +208,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         "alexscaves:ferrouslime_death",
         "",
     )
-}
-
-fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    check.kind == ID && world.monster_spawn_dark(check.position) == Some(true)
 }
 
 fn spawned(_world: World<'_>, mob: Entity<'_>, _reason: u32, mut random: SpawnRandom<'_>) {
@@ -237,7 +233,7 @@ fn install_native_goals(mob: Entity<'_>) {
     }
 }
 
-fn tick(world: World<'_>, mob: Entity<'_>) {
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(view)) = (
         mobs::require(),
         mob_ai::require(),
