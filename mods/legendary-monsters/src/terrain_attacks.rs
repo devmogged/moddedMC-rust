@@ -1,9 +1,11 @@
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 use moddedmc_api::{
     Pos,
     content::World,
+    effects::ParticleOption,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityView},
+    interaction::{UseOnBlock, UseResult},
     native_entity::{Event, Phase, Spawn},
 };
 
@@ -26,6 +28,12 @@ const ICE_SPIKE: u8 = 2;
 const SHOCKWAVE: u8 = 3;
 const BOOT_COLUMN: u8 = 4;
 const BOOT_COLUMN_LIFETIME: u8 = 40;
+const CLUB_RING_SPAWNER: u8 = 5;
+const CLUB_SHOCKWAVE: u8 = 6;
+const CLUB_SPAWNER_LIFETIME: u8 = 9;
+const CLUB_COOLDOWN: u32 = 70;
+
+pub const DINOSAUR_BONE_CLUB: &str = "legendary_monsters:dinosaur_bone_club";
 
 pub const PAYLOAD: &[u8; 5] = b"LMTA\x01";
 
@@ -48,7 +56,7 @@ impl Fire {
 
     fn decode(bytes: &[u8]) -> Option<Self> {
         let (owner, &[attack, age, warmup]) = bytes.get(5..)?.split_last_chunk::<3>()?;
-        (attack <= BOOT_COLUMN && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
+        (attack <= CLUB_SHOCKWAVE && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
             .then_some(Self {
                 owner: owner.try_into().ok()?,
                 attack,
@@ -61,7 +69,7 @@ impl Fire {
 fn spawn(world: World<'_>, position: [f64; 3], fire: Fire) {
     let (width, height) = match fire.attack {
         ICE_SPIKE => (SPIKE_WIDTH, SPIKE_HEIGHT),
-        SHOCKWAVE => (1.0, 1.0),
+        SHOCKWAVE | CLUB_RING_SPAWNER | CLUB_SHOCKWAVE => (1.0, 1.0),
         _ => (COLUMN_WIDTH, COLUMN_HEIGHT),
     };
     actors::spawn(
@@ -198,6 +206,136 @@ pub fn shockwave(world: World<'_>, owner: [u8; 16], origin: [f64; 3], [x, z]: [f
     );
 }
 
+pub fn use_club(context: &UseOnBlock<'_>) -> UseResult {
+    let (Some(player), Some(mobs), Some(effects)) = (context.player, MOBS.get(), EFFECTS.get())
+    else {
+        return UseResult::Fail;
+    };
+    let (Some(view), Some(owner)) = (player.view(), mobs.uuid(player)) else {
+        return UseResult::Fail;
+    };
+    if !player.player_item_ready(DINOSAUR_BONE_CLUB, CLUB_COOLDOWN) {
+        return UseResult::Consume;
+    }
+    let world = context.world;
+    effects.play_sound(
+        world,
+        view.position,
+        "minecraft:entity.dragon_fireball.explode",
+        7,
+        2.0,
+        1.0,
+    );
+    effects.camera_impulse(world, player.id(), view.position, 15.0, 0.1, 15);
+    let Pos { x, y, z } = context.position;
+    let min_y = view.position[1].min(f64::from(y) + 1.0);
+    if let Some(ground) = floor_at(world, x, z, min_y, f64::from(y)) {
+        spawn(
+            world,
+            [f64::from(x), ground, f64::from(z)],
+            Fire {
+                owner,
+                attack: CLUB_RING_SPAWNER,
+                age: 0,
+                warmup: 0,
+            },
+        );
+    }
+    UseResult::Success
+}
+
+fn tick_club_ring(world: World<'_>, origin: [f64; 3], fire: Fire) {
+    let (count, radius, angle, steps, delay) = match fire.age {
+        3 => (2, 1.5, 4.0 * PI / 3.0, 1.5, 0),
+        6 => (6, 2.5, 2.0 * PI / 5.0, 6.0, 0),
+        9 => (11, 3.5, PI / 5.0, 11.0, 2),
+        _ => return,
+    };
+    for point in 0..count {
+        let theta = angle + f64::from(point) * TAU / steps;
+        let x = origin[0] + theta.cos() * radius;
+        let z = origin[2] + theta.sin() * radius;
+        let Some(y) = floor_at(world, x as i32, z as i32, origin[1], origin[1] + 1.0) else {
+            continue;
+        };
+        let at = [x, y, z];
+        hit_club_wave(world, at, fire.owner, true);
+        spawn(
+            world,
+            at,
+            Fire {
+                owner: fire.owner,
+                attack: CLUB_SHOCKWAVE,
+                warmup: delay,
+                age: 0,
+            },
+        );
+    }
+}
+
+fn hit_club_wave(world: World<'_>, [x, y, z]: [f64; 3], caster: [u8; 16], emerging: bool) {
+    let (Some(mobs), Some(entities), Some(effects)) = (MOBS.get(), ENTITIES.get(), EFFECTS.get())
+    else {
+        return;
+    };
+    let Some(owner) = mobs.by_uuid(world, &caster) else {
+        return;
+    };
+    entities.with_entity(world, owner, |source| {
+        for id in entities.entities_matching(
+            world,
+            [x - 0.7, y, z - 0.7],
+            [x + 0.7, y + 1.0, z + 0.7],
+            owner,
+            0,
+        ) {
+            entities.with_entity(world, id, |victim| {
+                if living(victim) {
+                    if emerging {
+                        effects.play_sound(
+                            world,
+                            [x, y, z],
+                            "minecraft:block.stone.break",
+                            5,
+                            1.0,
+                            0.5,
+                        );
+                    }
+                    if !mobs.allied(source, victim) && mobs.pet_owner(victim) != Some(caster) {
+                        victim.hurt_by(owner, "minecraft:mob_attack", 7.0);
+                    }
+                }
+            });
+        }
+    });
+}
+
+fn tick_club_wave(world: World<'_>, [x, y, z]: [f64; 3], fire: Fire) {
+    if fire.age == 5 {
+        hit_club_wave(world, [x, y, z], fire.owner, false);
+    }
+    let floor = Pos {
+        x: x.floor() as i32,
+        y: y.floor() as i32 - 1,
+        z: z.floor() as i32,
+    };
+    let mut state = [0];
+    if let Some(effects) = EFFECTS.get()
+        && world.read(&[floor], &mut state)
+    {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            [x, y + 0.5, z],
+            [0.5, 0.0, 0.5],
+            0.25,
+            20,
+            ParticleOption::Block(state[0]),
+            None,
+        );
+    }
+}
+
 pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
     if event.phase != Phase::Tick {
         return false;
@@ -224,6 +362,18 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
         SHOCKWAVE => {
             tick_shockwave(&event, fire);
             fire.age <= SHOCKWAVE_LIFETIME
+        }
+        CLUB_RING_SPAWNER => {
+            if let Some(view) = actor.view() {
+                tick_club_ring(event.world, view.position, fire);
+            }
+            fire.age <= CLUB_SPAWNER_LIFETIME
+        }
+        CLUB_SHOCKWAVE => {
+            if let Some(view) = actor.view() {
+                tick_club_wave(event.world, view.position, fire);
+            }
+            fire.age <= SHOCKWAVE_LIFETIME + fire.warmup
         }
         _ => tick_breath(&event, fire) && fire.age <= BREATH_LIFETIME,
     };

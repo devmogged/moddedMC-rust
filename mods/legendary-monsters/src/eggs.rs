@@ -291,6 +291,9 @@ fn open_column(world: moddedmc_api::content::World<'_>, pos: Pos, height: i32) -
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == crate::terrain_attacks::DINOSAUR_BONE_CLUB {
+        return crate::terrain_attacks::use_club(context);
+    }
     let summoned = crate::companions::summoner(context.item);
     let Some((kind, height)) =
         summoned.or_else(|| egg(context.item).map(|egg| (egg.kind, egg.height)))

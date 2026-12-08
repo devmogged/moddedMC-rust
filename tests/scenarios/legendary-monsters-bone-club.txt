@@ -1,0 +1,30 @@
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1029 299 1029
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
+cmd fill 1024 300 1024 1034 303 1034 minecraft:air
+botstart hunter
+await 20 \[bot\] joined as hunter
+cmd tp hunter 1029.5 300 1027.5 0 0
+cmd gamemode survival hunter
+cmd item replace entity hunter weapon.mainhand with legendary_monsters:dinosaur_bone_club
+await 10 Replaced a slot on hunter with \[Dinosaur Bone Club\]
+cmd summon minecraft:cow 1028.25 300 1027.70 {NoAI:1b,PersistenceRequired:1b,Tags:["club_first"]}
+bot use 1029 299 1029 up
+await-cmd 7 following entity data: 3(?:[.]0)?f$ && data get entity @e[tag=club_first,limit=1] Health
+cmd kill @e[tag=club_first,limit=1]
+cmd summon minecraft:cow 1028.25 300 1027.70 {NoAI:1b,PersistenceRequired:1b,Tags:["club_second"]}
+bot use 1029 299 1029 up
+wait 1
+await-cmd 5 following entity data: 10(?:[.]0)?f$ && data get entity @e[tag=club_second,limit=1] Health
+wait 4
+bot use 1029 299 1029 up
+await-cmd 7 following entity data: 3(?:[.]0)?f$ && data get entity @e[tag=club_second,limit=1] Health
+bot quit
+stop
+start
+await-cmd 7 following entity data: 3(?:[.]0)?f$ && data get entity @e[tag=club_second,limit=1] Health
+stop

@@ -1,0 +1,18 @@
+# A sleeping Mimic rejects body damage and takes an arrow through its head part.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd forceload add 1024 1024
+cmd fill 1024 299 1024 1036 299 1033 minecraft:stone
+cmd fill 1024 300 1024 1036 303 1033 minecraft:air
+cmd summon minecraft:iron_golem 1029.5 300 1029.5 {Tags:["mimic_head_probe"],Rotation:[0f,0f],PersistenceRequired:1b,attributes:[{id:"minecraft:max_health",base:200d}],Health:200f,data:{moddedmc:{mob:"legendary_monsters:shulker_mimic",state:[B;76B,77B,83B,1B,1B]}}}
+await-cmd 10 following entity data: 200(?:[.]0)?f$ && data get entity @e[tag=mimic_head_probe,limit=1] Health
+cmd damage @e[tag=mimic_head_probe,limit=1] 5 minecraft:arrow
+await-cmd 10 following entity data: 200(?:[.]0)?f$ && data get entity @e[tag=mimic_head_probe,limit=1] Health
+cmd summon minecraft:arrow 1030.04 301.35 1026.5 {Motion:[0d,0d,1d],NoGravity:1b,damage:5d}
+await-cmd 10 following entity data: 19[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=mimic_head_probe,limit=1] Health
+stop
+start
+await-cmd 10 following entity data: 19[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=mimic_head_probe,limit=1] Health
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[tag=mimic_head_probe,nbt={data:{moddedmc:{state:[B;76B,77B,83B,1B,1B]}}}]
+stop
