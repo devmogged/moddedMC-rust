@@ -56,5 +56,8 @@ client assert_model {"pos":[16,150,8],"expected":"minecraft:block/glass","lighti
 client assert_result {"pointer":"/block_light","equals":0}
 client screenshot {"name":"street-light-live-depleted","hide_hud":true}
 client assert_no_render_errors
+# Capture performance while the world is still rendered, before the pack is unloaded.
+client frame_stats {"frames":60}
+client jvm_stats
 client disconnect
 stop
