@@ -1465,7 +1465,7 @@ mod tests {
             fire: None,
             experience: None,
             states: vec![StateDefinition {
-                properties: std::collections::BTreeMap::new(),
+                properties: std::sync::Arc::default(),
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
