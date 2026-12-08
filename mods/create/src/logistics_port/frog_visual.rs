@@ -35,8 +35,14 @@ fn translated(origin: [f64; 3], delta: [f32; 3]) -> [f64; 3] {
 }
 
 fn transform(position: [f64; 3], rotation: [f32; 4], scale: f32) -> ItemDisplay {
+    // ItemDisplayRenderer applies a 180-degree Y rotation to the item model.
+    // Cancel it here so the released block-model orientation is preserved.
+    // Its centered JSON origin is also offset by (+0.5,-0.5,+0.5); move the
+    // display entity by the inverse offset so `position` remains the model center.
+    let rotation = compose(rotation, spin(1, std::f32::consts::PI));
+    let offset = rotate_vector(rotation, [-0.5, 0.5, -0.5]);
     ItemDisplay {
-        position,
+        position: translated(position, offset),
         rotation,
         scale,
         context: 0,
@@ -44,11 +50,29 @@ fn transform(position: [f64; 3], rotation: [f32; 4], scale: f32) -> ItemDisplay 
     }
 }
 
-fn head_transform(origin: [f64; 3], yaw: [f32; 4], pitch: f32) -> ItemDisplay {
+fn hinged_transform(origin: [f64; 3], yaw: [f32; 4], pitch: f32) -> ItemDisplay {
     let rot = spin(0, pitch.to_radians());
-    let rotated = rotate_vector(rot, HINGE);
-    let delta = rotate_vector(yaw, std::array::from_fn(|i| HINGE[i] - rotated[i]));
-    transform(translated(origin, delta), compose(yaw, rot), 1.)
+    let rotation = compose(yaw, rot);
+    // The released head model's hinge is offset from its JSON origin. Keep that
+    // point fixed while the head pitches around it.
+    let fixed_hinge = rotate_vector(yaw, HINGE);
+    let rotated_hinge = rotate_vector(rotation, HINGE);
+    let delta = std::array::from_fn(|i| fixed_hinge[i] - rotated_hinge[i]);
+    transform(translated(origin, delta), rotation, 1.)
+}
+
+fn head_transform(origin: [f64; 3], yaw: [f32; 4], pitch: f32) -> ItemDisplay {
+    hinged_transform(origin, yaw, pitch)
+}
+
+fn tongue_transform(origin: [f64; 3], yaw: [f32; 4], pitch: f32, scale: f32) -> ItemDisplay {
+    let rotation = compose(yaw, spin(0, pitch.to_radians()));
+    // Unlike the released head, the generated length variants are recentered
+    // at [8, 8, 8]: their model origin is the tongue root. Place that origin at
+    // the released hinge, then let the uniform display scale grow the tongue
+    // away from the fixed root.
+    let root = translated(origin, rotate_vector(yaw, HINGE));
+    transform(root, rotation, scale)
 }
 
 #[derive(Debug, Default)]
@@ -248,11 +272,7 @@ impl Frog {
             self.tongue.show_exterior(
                 world,
                 &format!("{PREFIX}frogport/tongue_{n}"),
-                &transform(
-                    translated(origin, rotate_vector(yaw, HINGE)),
-                    compose(yaw, spin(0, shape.tongue_pitch.to_radians())),
-                    6.,
-                ),
+                &tongue_transform(origin, yaw, shape.tongue_pitch, 6.),
             );
         } else {
             self.tongue.clear(world);
@@ -423,15 +443,84 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rendered_center(display: ItemDisplay) -> [f64; 3] {
+        translated(
+            display.position,
+            rotate_vector(display.rotation, [0.5, -0.5, 0.5]),
+        )
+    }
+
+    fn rendered_rotation(display: ItemDisplay) -> [f32; 4] {
+        compose(display.rotation, spin(1, std::f32::consts::PI))
+    }
+
+    fn rendered_hinge(display: ItemDisplay, scale: f32) -> [f64; 3] {
+        translated(
+            rendered_center(display),
+            rotate_vector(rendered_rotation(display), HINGE.map(|v| v * scale)),
+        )
+    }
+
+    fn assert_vec3_close(actual: [f64; 3], expected: [f64; 3]) {
+        assert!(
+            actual
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| (a - b).abs() < 1e-5),
+            "actual {actual:?} did not match expected {expected:?}"
+        );
+    }
+
+    fn assert_rotation_close(actual: [f32; 4], expected: [f32; 4]) {
+        for axis in [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]] {
+            let actual = rotate_vector(actual, axis);
+            let expected = rotate_vector(expected, axis);
+            assert!(
+                actual
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| (a - b).abs() < 1e-5),
+                "actual rotation basis {actual:?} did not match expected {expected:?}"
+            );
+        }
+    }
+
     #[test]
-    fn released_head_hinge_and_tongue_lengths() {
+    fn item_display_cancels_renderer_rotation_and_centers_model_for_all_yaws() {
         let origin = [3., 4., 5.];
         for angle in [0., 90., 180., 270.] {
             let yaw = spin(1, angle * std::f32::consts::PI / 180.);
-            let moved = head_transform(origin, yaw, 80.);
-            let pivot = translated(moved.position, rotate_vector(moved.rotation, HINGE));
+            let display = transform(origin, yaw, 1.);
+            assert_vec3_close(rendered_center(display), origin);
+            let actual_forward = rotate_vector(rendered_rotation(display), [0., 0., -1.]);
+            let expected_forward = rotate_vector(yaw, [0., 0., -1.]);
+            assert!(
+                actual_forward
+                    .iter()
+                    .zip(expected_forward)
+                    .all(|(a, b)| (a - b).abs() < 1e-5),
+                "yaw {angle}: actual {actual_forward:?}, expected {expected_forward:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn released_head_hinge_and_recentered_tongue_root_stay_fixed() {
+        let origin = [3., 4., 5.];
+        for angle in [0., 90., 180., 270.] {
+            let yaw = spin(1, angle * std::f32::consts::PI / 180.);
             let fixed = translated(origin, rotate_vector(yaw, HINGE));
-            assert!(pivot.iter().zip(fixed).all(|(a, b)| (a - b).abs() < 1e-6));
+            for pitch in [0_f32, 35., 80.] {
+                let expected_rotation = compose(yaw, spin(0, pitch.to_radians()));
+                let head = head_transform(origin, yaw, pitch);
+                assert_vec3_close(rendered_hinge(head, 1.), fixed);
+                assert_rotation_close(rendered_rotation(head), expected_rotation);
+                let tongue = tongue_transform(origin, yaw, pitch, 6.);
+                assert_vec3_close(rendered_center(tongue), fixed);
+                assert_rotation_close(rendered_rotation(tongue), expected_rotation);
+                assert_eq!(tongue.scale, 6.);
+            }
         }
         assert_eq!(tongue_variant(0.), None);
         assert_eq!(tongue_variant(0.25), Some(2));
