@@ -3,7 +3,7 @@
 //! Create owns transport and checks the saved machine preimage before applying them.
 use std::{panic::catch_unwind, sync::OnceLock};
 
-use crate::{InterfaceUnavailable, Pos, abi, services};
+use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:transport_processing";
 pub const VERSION: u32 = 1;
@@ -58,6 +58,51 @@ pub type Callback = unsafe extern "C" fn(*const Input, abi::Sink) -> Outcome;
 pub struct Table {
     pub size: usize,
     pub declare: unsafe extern "C" fn(abi::Str, Callback) -> bool,
+}
+
+/// Observe a successfully applied machine proposal. The transport will apply its validated
+/// item changes in the same synchronous tick.
+pub type CommitCallback = unsafe extern "C" fn(abi::WorldRef, Pos, u32, abi::Str, abi::Str);
+
+#[repr(C)]
+pub struct CommitTable {
+    pub base: Table,
+    pub on_commit: unsafe extern "C" fn(abi::Str, CommitCallback) -> bool,
+}
+
+pub trait ProcessingCommit {
+    /// React to a successful machine preimage comparison. Callbacks must not reenter Create.
+    fn committed(world: World<'_>, position: Pos, action: u32, before: &[u8], after: &[u8]);
+}
+
+#[derive(Clone, Copy)]
+pub struct TransportCommit(&'static CommitTable);
+
+pub fn require_commit() -> Result<TransportCommit, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required.
+    unsafe { services::require(NAME, VERSION) }.map(TransportCommit)
+}
+
+impl TransportCommit {
+    pub fn on_commit<B: ProcessingCommit>(self, selector: &str) -> bool {
+        unsafe extern "C" fn callback<B: ProcessingCommit>(
+            world: abi::WorldRef,
+            position: Pos,
+            action: u32,
+            before: abi::Str,
+            after: abi::Str,
+        ) {
+            crate::guard("create transport commit", (), || {
+                if let Some(world) = World::borrowed(world) {
+                    // SAFETY: the owner lends both entity snapshots for this callback.
+                    let (before, after) = unsafe { (before.bytes(), after.bytes()) };
+                    B::committed(world, position, action, before, after);
+                }
+            });
+        }
+        // SAFETY: the selector is borrowed and the callback is static.
+        unsafe { (self.0.on_commit)(selector.into(), callback::<B>) }
+    }
 }
 
 /// V2 preserves the V1 layouts and supplies an isolated, synchronous recipe query.

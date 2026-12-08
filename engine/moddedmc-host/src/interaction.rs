@@ -1677,6 +1677,14 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn vaporize_bucket(&self, item: &Item, world: &World, position: BlockPos) -> bool {
+        let Some(callback) = crate::content::fluid_bucket_vaporize(item.registry_key) else {
+            return false;
+        };
+        // SAFETY: the engine lends the world only for this synchronous call.
+        unsafe { callback(ptr::from_ref(world).cast(), crate::native::pos(position)) }
+    }
+
     fn dispenser_target(
         &self,
         state: pumpkin_data::BlockStateId,

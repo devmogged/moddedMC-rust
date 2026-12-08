@@ -81,6 +81,35 @@ struct Recipe {
     fluid: Ingredient,
     cost: i32,
     result: Tag,
+    sound: PrintSound,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PrintSound {
+    pub id: String,
+    pub volume: f32,
+    pub minimum_pitch: f32,
+    pub maximum_pitch: f32,
+}
+
+impl PrintSound {
+    fn parse(sound: Option<&Json>) -> Self {
+        let id = sound
+            .and_then(|sound| sound.as_str().or_else(|| sound.get("sound")?.as_str()))
+            .map_or_else(|| "minecraft:block.enchantment_table.use".into(), canonical);
+        let param = |key, default| {
+            sound
+                .and_then(|sound| sound.get(key))
+                .and_then(Json::as_f64)
+                .map_or(default, |value| value as f32)
+        };
+        Self {
+            id,
+            volume: param("volume", 1.),
+            minimum_pitch: param("minimum_pitch", 0.9),
+            maximum_pitch: param("maximum_pitch", 1.1),
+        }
+    }
 }
 
 fn empty_nbt(value: Option<&Json>) -> bool {
@@ -155,6 +184,7 @@ impl Recipe {
                 ("id".into(), Value::String(result_id)),
                 ("count".into(), Value::Int(count)),
             ]),
+            sound: PrintSound::parse(value.get("sound")),
         })
     }
 
@@ -171,7 +201,11 @@ impl Recipe {
     }
 }
 
-pub fn find(template: &Tag, base: &Tag, fluid: Option<&str>) -> Option<(i32, Tag)> {
+pub(super) fn find(
+    template: &Tag,
+    base: &Tag,
+    fluid: Option<&str>,
+) -> Option<(i32, Tag, PrintSound)> {
     let resources = RESOURCES.get()?;
     let generation = resources.generation();
     if generation == 0 {
@@ -213,7 +247,7 @@ pub fn find(template: &Tag, base: &Tag, fluid: Option<&str>) -> Option<(i32, Tag
             .and_then(|bytes| stacks.info(&bytes))
             .is_some_and(|info| info.count > 0)
     })?;
-    Some((recipe.cost, recipe.result.clone()))
+    Some((recipe.cost, recipe.result.clone(), recipe.sound.clone()))
 }
 
 #[cfg(test)]

@@ -4,9 +4,10 @@ use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, abi,
     content::{self, BlockUpdate, World},
     fluid_world::{self, FluidCell, FluidWorld},
+    services::create_open_pipe_effects::Consume,
 };
 
 use super::{
@@ -199,8 +200,7 @@ fn target_plan(
 
 fn apply(world: World<'_>, face: BlockFace, expected: u32, change: Change) -> bool {
     let position = face.connected_pos();
-    let mut states = [content::UNLOADED_STATE];
-    if !world.read(&[position], &mut states) || states[0] != expected {
+    if !matches_state(world, position, expected) {
         return false;
     }
     let state = match change {
@@ -248,6 +248,11 @@ fn apply(world: World<'_>, face: BlockFace, expected: u32, change: Change) -> bo
     true
 }
 
+fn matches_state(world: World<'_>, pos: moddedmc_api::Pos, expected: u32) -> bool {
+    let mut states = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut states) && states[0] == expected
+}
+
 fn read_buffer(world: World<'_>, face: BlockFace) -> Option<TankInventory> {
     let data = smart_tank::read(world, face.pos)?;
     let mut tank = TankInventory::new(BUCKET, 1).ok()?;
@@ -283,6 +288,7 @@ pub struct OpenEnd {
     before: TankInventory,
     change: Change,
     pulling: bool,
+    effect: Option<Consume>,
 }
 
 impl OpenEnd {
@@ -307,6 +313,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: true,
+                effect: None,
             },
             available,
         ))
@@ -318,7 +325,12 @@ impl OpenEnd {
         cell: &FluidCell,
         fluid: &FluidStack,
     ) -> Option<(Self, TankInventory)> {
-        let change = target_plan(world, face, cell, fluid)?;
+        let effect = super::addon_open_pipe::effect(&fluid.id);
+        let change = if effect.is_some() {
+            Change::Keep
+        } else {
+            target_plan(world, face, cell, fluid)?
+        };
         let before = read_buffer(world, face)?;
         Some((
             Self {
@@ -327,12 +339,16 @@ impl OpenEnd {
                 before: before.clone(),
                 change,
                 pulling: false,
+                effect,
             },
             before,
         ))
     }
 
     pub fn save(&self, world: World<'_>, tank: &TankInventory) -> bool {
+        if let Some(effect) = self.effect {
+            return self.consume(world, tank, effect);
+        }
         let flush = !self.pulling && tank.amount() == BUCKET;
         let stored = if flush {
             let Ok(empty) = TankInventory::new(BUCKET, 1) else {
@@ -354,6 +370,37 @@ impl OpenEnd {
             return true;
         }
         write_buffer(world, self.face, &self.before);
+        false
+    }
+
+    fn consume(&self, world: World<'_>, tank: &TankInventory, effect: Consume) -> bool {
+        let pos = self.face.connected_pos();
+        if !matches_state(world, pos, self.expected) {
+            return false;
+        }
+        // Older transfers may leave part of a bucket in this open end.
+        let had_buffer = self.before.amount() > 0;
+        if had_buffer {
+            let Ok(empty) = TankInventory::new(BUCKET, 1) else {
+                return false;
+            };
+            if !write_buffer(world, self.face, &empty) {
+                return false;
+            }
+        }
+        let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
+        let down = if self.face.side == 0 { 2.0 } else { 1.0 };
+        let area = abi::CollisionBox {
+            min: [x, y - down, z],
+            max: [x + 1., y + 1., z + 1.],
+        };
+        // SAFETY: the add-on registered a process-lifetime effect and the world is borrowed.
+        if unsafe { effect(world.as_raw(), area, tank.amount()) } {
+            return true;
+        }
+        if had_buffer {
+            write_buffer(world, self.face, &self.before);
+        }
         false
     }
 

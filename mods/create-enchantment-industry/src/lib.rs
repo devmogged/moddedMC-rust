@@ -11,6 +11,7 @@ mod drain_processing;
 mod effective_enchantments;
 pub mod enchanting;
 pub mod experience;
+mod experience_fluid;
 pub mod experience_hatch;
 mod experience_lantern;
 mod experience_materials;

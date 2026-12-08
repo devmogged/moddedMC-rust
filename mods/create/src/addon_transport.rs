@@ -18,9 +18,12 @@ use crate::{
     processing_recipes::ProcessingResult,
 };
 
-static TABLE: Table = Table {
-    size: std::mem::size_of::<Table>(),
-    declare,
+static TABLE: CommitTable = CommitTable {
+    base: Table {
+        size: size_of::<CommitTable>(),
+        declare,
+    },
+    on_commit,
 };
 static TABLE_V2: TableV2 = TableV2 {
     size: std::mem::size_of::<TableV2>(),
@@ -43,8 +46,25 @@ impl Processor {
     }
 }
 
-static DECLARED: Mutex<Option<HashMap<String, Processor>>> = Mutex::new(None);
-static STATES: OnceLock<HashMap<u32, Option<Processor>>> = OnceLock::new();
+#[derive(Clone, Copy)]
+struct Handler {
+    processor: Processor,
+    commit: Option<CommitCallback>,
+}
+
+impl Handler {
+    fn same(self, other: Self) -> bool {
+        self.processor.same(other.processor)
+            && match (self.commit, other.commit) {
+                (None, None) => true,
+                (Some(a), Some(b)) => std::ptr::fn_addr_eq(a, b),
+                _ => false,
+            }
+    }
+}
+
+static DECLARED: Mutex<Option<HashMap<String, Handler>>> = Mutex::new(None);
+static STATES: OnceLock<HashMap<u32, Option<Handler>>> = OnceLock::new();
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -82,16 +102,42 @@ fn declare_processor(selector: abi::Str, callback: Processor) -> bool {
             .entry(selector.into())
         {
             Entry::Vacant(entry) => {
-                entry.insert(callback);
+                entry.insert(Handler {
+                    processor: callback,
+                    commit: None,
+                });
                 true
             }
-            Entry::Occupied(entry) => entry.get().same(callback),
+            Entry::Occupied(entry) => entry.get().processor.same(callback),
         }
     }))
     .unwrap_or(false)
 }
 
-fn resolved() -> &'static HashMap<u32, Option<Processor>> {
+unsafe extern "C" fn on_commit(selector: abi::Str, callback: CommitCallback) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if !(1..=1024).contains(&selector.len) {
+            return false;
+        }
+        // SAFETY: the selector is borrowed for this call.
+        let selector = unsafe { selector.str() };
+        let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if STATES.get().is_some() {
+            return false;
+        }
+        let Some(handler) = declared.as_mut().and_then(|map| map.get_mut(selector)) else {
+            return false;
+        };
+        if handler.commit.is_some() {
+            return false;
+        }
+        handler.commit = Some(callback);
+        true
+    }))
+    .unwrap_or(false)
+}
+
+fn resolved() -> &'static HashMap<u32, Option<Handler>> {
     STATES.get_or_init(|| {
         let declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
         let mut states = HashMap::new();
@@ -100,7 +146,7 @@ fn resolved() -> &'static HashMap<u32, Option<Processor>> {
                 if let Some(state) = content.state(selector) {
                     states
                         .entry(state)
-                        .and_modify(|old: &mut Option<Processor>| {
+                        .and_modify(|old: &mut Option<Handler>| {
                             if !old.is_some_and(|previous| previous.same(callback)) {
                                 *old = None;
                             }
@@ -117,7 +163,7 @@ pub(crate) fn enabled() -> bool {
     !resolved().is_empty()
 }
 
-fn at(world: World<'_>, pos: Pos) -> Option<Processor> {
+fn at(world: World<'_>, pos: Pos) -> Option<Handler> {
     if !enabled() {
         return None;
     }
@@ -313,7 +359,7 @@ pub(crate) fn process(
         ctx: (&raw mut out).cast(),
         put: collect,
     };
-    let outcome = match callback {
+    let outcome = match callback.processor {
         Processor::V1(call) => {
             let result = unsafe { call(&raw const input, sink) };
             if result.action == CONVERT_LOCKED {
@@ -334,14 +380,26 @@ pub(crate) fn process(
     let Some(result) = validate(outcome, &out, item) else {
         return Some(ProcessingResult::Pass);
     };
-    if let Some(entity) = out.entity
-        && !world.compare_entity(pos, &snapshot, &entity)
-    {
-        return Some(if item.locked {
-            ProcessingResult::Hold
-        } else {
-            ProcessingResult::Pass
-        });
+    if let Some(entity) = out.entity {
+        if !world.compare_entity(pos, &snapshot, &entity) {
+            return Some(if item.locked {
+                ProcessingResult::Hold
+            } else {
+                ProcessingResult::Pass
+            });
+        }
+        if let Some(commit) = callback.commit {
+            // SAFETY: declaration owns the static callback and the payloads remain live.
+            unsafe {
+                commit(
+                    world.as_raw(),
+                    pos,
+                    outcome.action,
+                    abi::Str::new(&snapshot.nbt),
+                    abi::Str::new(&entity),
+                )
+            };
+        }
     }
     Some(result)
 }

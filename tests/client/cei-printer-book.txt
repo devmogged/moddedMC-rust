@@ -33,6 +33,10 @@ cmd data get block 0 149 0 HeldItem.Item.id
 expect block data: "minecraft:book"
 cmd data get block 0 151 0 Tanks[0].TankContent.Fluid.amount
 expect block data: 124$
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 15 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","124 mB / 4000 mB","Printing Cost: 125 mB"]}
+cmd execute positioned 0.5 151.5 -0.002 if entity @e[type=minecraft:item_display,distance=..0.3,nbt={item:{id:"minecraft:enchanted_book"}}]
+expect Test passed
 client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
 client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/display/printer/0"}
 client screenshot {"name":"cei-printer-insufficient","hide_hud":true}

@@ -9,7 +9,7 @@ use moddedmc_api::{
     content::{self, Block, Content, ShapeBox, State},
     interaction::{self, Interaction, InteractionExtension},
     items::{self, Item, ItemDefaults, Items},
-    mobs::{self, Mobs},
+    mobs::{self, Mobs, MobsExtension},
 };
 
 const ITEMS: [(&str, &str, &str, &str); 2] = [
@@ -31,7 +31,10 @@ static ITEMS_API: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
-static MOBS: OnceLock<Mobs> = OnceLock::new();
+pub(crate) static MOBS: OnceLock<Mobs> = OnceLock::new();
+pub(crate) const SPIRIT_TAKING: &str = "create_enchantment_industry:spirit_taking";
+pub(crate) const SPIRITUAL_RETURN: &str = "create_enchantment_industry:spiritual_return";
+pub(crate) const XP_SHOWER: &str = "create_enchantment_industry:a_shower_experience";
 
 const FOIL_ITEMS: [(&str, &str, &str); 4] = [
     ("experience_cake", "Cake o' Enchanting", "rare"),
@@ -110,6 +113,7 @@ impl Mod for EnchantmentIndustry {
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
         crate::ink::require(content)?;
+        crate::experience_fluid::require(content)?;
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
         crate::experience_hatch::require(content)?;
@@ -122,7 +126,9 @@ impl Mod for EnchantmentIndustry {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
-        let _ = MOBS.set(mobs::require()?);
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::CriterionTriggers)?;
+        let _ = MOBS.set(mobs);
         Ok(())
     }
 
@@ -160,6 +166,7 @@ impl Mod for EnchantmentIndustry {
             registry,
         )?;
         crate::ink::register(registry)?;
+        crate::experience_fluid::register(registry, *defaults)?;
         let nbt = template_defaults()?;
         for (name, display_name) in TEMPLATES {
             defaults.add_item(
@@ -198,6 +205,10 @@ impl Mod for EnchantmentIndustry {
             registry,
         )?;
         crate::lightning_charge::register(registry)?;
+        let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for trigger in [SPIRIT_TAKING, SPIRITUAL_RETURN, XP_SHOWER] {
+            mobs.register_criterion_trigger(registry, trigger)?;
+        }
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

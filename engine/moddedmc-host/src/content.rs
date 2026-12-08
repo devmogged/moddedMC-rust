@@ -5534,6 +5534,7 @@ struct NativeFluid {
     still_texture: String,
     flow_texture: String,
     properties: abi::NativeFluidProperties,
+    vaporize: Option<abi::FluidBucketVaporizeFn>,
 }
 
 #[derive(Debug)]
@@ -5684,6 +5685,7 @@ pub unsafe extern "C" fn register_native_fluid(
         still_texture: still.into(),
         flow_texture: flow.into(),
         properties,
+        vaporize: None,
     });
     // SAFETY: the liquid block was staged without changing the item array.
     let item = &mut unsafe { native::staging(reg) }.content_items[index];
@@ -5696,6 +5698,33 @@ pub unsafe extern "C" fn register_native_fluid(
     ));
     item.fluid_pair = Some(pair);
     code::OK
+}
+
+pub unsafe extern "C" fn set_fluid_bucket_vaporize(
+    reg: Reg,
+    bucket: Str,
+    callback: abi::FluidBucketVaporizeFn,
+) -> i32 {
+    // SAFETY: the registrar and bucket id are borrowed for this staging call.
+    let (staging, bucket) = unsafe { (native::staging(reg), bucket.str()) };
+    let Some(fluid) = staging
+        .content_items
+        .iter_mut()
+        .find(|item| item.id == bucket)
+        .and_then(|item| item.fluid_pair.as_mut())
+        .and_then(|pair| pair.native.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if fluid.vaporize.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    fluid.vaporize = Some(callback);
+    code::OK
+}
+
+pub fn fluid_bucket_vaporize(bucket: &str) -> Option<abi::FluidBucketVaporizeFn> {
+    fluid_identity_by(bucket, true)?.native.as_ref()?.vaporize
 }
 
 unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluidProperties) -> i32 {

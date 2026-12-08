@@ -25,6 +25,7 @@ pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_ladders;
 pub mod create_mounted_energy;
+pub mod create_open_pipe_effects;
 pub mod create_package_unpack;
 pub mod create_polishing;
 pub mod create_recipe_conversion;

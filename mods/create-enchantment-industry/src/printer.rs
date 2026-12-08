@@ -1,13 +1,21 @@
 //! Fabric CEI 2.5.4 printer, with default release fluid ingredients.
 //! Transport owns the input and applies the machine preimage before converting.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State},
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    block_tooltips::{self, BlockTooltips},
+    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
+    effects::{self, Effects, SOUND_BLOCKS},
     interaction::{BlockUseResult, UseBlock},
-    services::create_transport::{self, Offer, Proposal, Transport},
+    services::create_transport::{
+        self, Offer, ProcessingCommit, Proposal, Transport, TransportCommit,
+    },
+    stacks::{self, Displays, ItemDisplay},
 };
 
 use crate::printer_config::{self, Settings, capacity};
@@ -17,6 +25,7 @@ const XP: &str = "create_enchantment_industry:experience";
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const COST: i32 = 10;
 const NAME: &str = "minecraft:custom_name";
+const ITEM_NAME: &str = "minecraft:item_name";
 const ENCHANTMENTS: &str = "minecraft:stored_enchantments";
 const WRITTEN_BOOK: &str = "minecraft:written_book_content";
 const BANNER_PATTERNS: &str = "minecraft:banner_patterns";
@@ -47,10 +56,28 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 static TAGS: OnceLock<moddedmc_api::tags::Tags> = OnceLock::new();
+static TOOLTIPS: OnceLock<BlockTooltips> = OnceLock::new();
+static DISPLAYS: OnceLock<Displays> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static COMMIT: OnceLock<TransportCommit> = OnceLock::new();
+
+#[derive(Default)]
+struct Preview {
+    display: Option<(i32, Vec<u8>)>,
+}
+
+type LoadedPreviews = HashMap<usize, HashMap<Pos, Preview>>;
+static PREVIEWS: LazyLock<Mutex<LoadedPreviews>> = LazyLock::new(Mutex::default);
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
     let _ = TRANSPORT.set(create_transport::require()?);
+    let _ = TOOLTIPS.set(block_tooltips::require()?);
+    let _ = DISPLAYS.set(stacks::require_displays()?);
+    let _ = EFFECTS.set(effects::require()?);
+    if let Ok(commit) = create_transport::require_commit() {
+        let _ = COMMIT.set(commit);
+    }
     if let Ok(tags) = moddedmc_api::tags::require() {
         let _ = TAGS.set(tags);
     }
@@ -121,11 +148,231 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     for face in 0..4 {
-        if !transport.declare_state(&selector(face), process) {
+        let selector = selector(face);
+        if !transport.declare_state(&selector, process)
+            || COMMIT
+                .get()
+                .is_some_and(|commit| !commit.on_commit::<PrinterSounds>(&selector))
+        {
             return Err(RegistrationError::InvalidDefinition);
         }
     }
-    Ok(())
+    TOOLTIPS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register(reg, ID, read_tooltip)
+}
+
+struct PrinterSounds;
+
+impl ProcessingCommit for PrinterSounds {
+    fn committed(world: World<'_>, pos: Pos, action: u32, before: &[u8], after: &[u8]) {
+        let (Some(effects), Ok(before)) = (EFFECTS.get(), fastnbt::from_bytes::<Tag>(before))
+        else {
+            return;
+        };
+        let [x, y, z] = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
+        if action == create_transport::HOLD
+            && !before.contains_key(ACTIVE)
+            && fastnbt::from_bytes::<Tag>(after).is_ok_and(|after| after.contains_key(ACTIVE))
+        {
+            let pitch = 0.9 + 0.2 * world.random_float().unwrap_or(0.5);
+            effects.play_sound(world, [x, y, z], "create:spout", SOUND_BLOCKS, 0.75, pitch);
+        } else if action == create_transport::CONVERT
+            && let Some(active) = compound(before.get(ACTIVE))
+            && let (Some(template), Some(input), Some(fluid)) = (
+                compound(active.get("Template")),
+                compound(active.get("Input")),
+                compound(active.get("Fluid")),
+            )
+            && recipe_template(template, printer_config::get())
+            && let Some(Value::String(fluid)) = fluid.get("id")
+            && let Some((_, _, sound)) = crate::printer_recipes::find(template, input, Some(fluid))
+        {
+            let pitch = (sound.maximum_pitch - sound.minimum_pitch)
+                .mul_add(world.random_float().unwrap_or(0.5), sound.minimum_pitch);
+            effects.play_sound(
+                world,
+                [x, y - 1.0, z],
+                &sound.id,
+                SOUND_BLOCKS,
+                sound.volume,
+                pitch,
+            );
+        }
+    }
+}
+
+fn tooltip(data: &Tag) -> serde_json::Value {
+    use serde_json::json;
+
+    let row = |indent, parts| json!({"indent": indent, "parts": parts});
+    let key = |key, fallback| json!({"key": key, "fallback": fallback});
+    let text = |text: &str| json!({"text": text});
+    let number = |number| json!({"number": number, "color": 16755200});
+    let mb = || key("create.generic.unit.millibuckets", "mB");
+    let settings = printer_config::get();
+    let mut rows = vec![row(
+        0,
+        vec![key(
+            "create.gui.goggles.fluid_container",
+            "Fluid Container Info:",
+        )],
+    )];
+    if let Some(tank) = fluid(data)
+        && let (Some(Value::String(id)), Some(amount)) = (tank.get("id"), amount(tank))
+    {
+        let translation = format!("fluid.{}", id.replace(':', "."));
+        rows.push(row(
+            1,
+            vec![json!({
+                "key": translation,
+                "fallback": if id == XP { "Liquid Experience" } else { id.as_str() },
+            })],
+        ));
+        rows.push(row(
+            1,
+            vec![
+                number(amount),
+                text(" "),
+                mb(),
+                text(" / "),
+                number(settings.capacity),
+                text(" "),
+                mb(),
+            ],
+        ));
+    } else {
+        rows.push(row(
+            1,
+            vec![
+                key("create.gui.goggles.fluid_container.capacity", "Capacity: "),
+                number(settings.capacity),
+                text(" "),
+                mb(),
+            ],
+        ));
+    }
+    if let Some(template) = compound(data.get(TEMPLATE)) {
+        let cost = if settings.enchanted_books && item_is(template, "minecraft:enchanted_book") {
+            book_cost_with(template, settings)
+        } else if settings.custom_names && template_name(template).is_some() {
+            let id = match fluid(data).and_then(|tank| tank.get("id")) {
+                Some(Value::String(id)) => id.as_str(),
+                _ => XP,
+            };
+            template_name(template).and_then(|name| printed_name(name, id).map(|(cost, _)| cost))
+        } else {
+            None
+        };
+        if let Some(cost) = cost {
+            rows.push(row(
+                0,
+                vec![json!({
+                    "key": "create_enchantment_industry.gui.goggles.printing.cost",
+                    "fallback": "Printing Cost: %s",
+                    "args": [format!("{cost} mB")],
+                })],
+            ));
+        }
+    }
+    json!({"lines": rows})
+}
+
+unsafe extern "C" fn read_tooltip(
+    context: *const block_tooltips::Context,
+    sink: abi::Sink,
+) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: context owns the borrowed NBT for this callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        // SAFETY: the host lends the NBT buffer through this synchronous callback.
+        let Ok(data) = fastnbt::from_bytes::<Tag>(unsafe { context.nbt.bytes() }) else {
+            return false;
+        };
+        let Ok(bytes) = serde_json::to_vec(&tooltip(&data)) else {
+            return false;
+        };
+        // SAFETY: the host copies these bytes before returning.
+        unsafe { block_tooltips::emit(sink, &bytes) }
+    }))
+    .unwrap_or(false)
+}
+
+fn preview_pose(pos: Pos, facing: usize) -> ItemDisplay {
+    let [dx, dz] = [[0., -1.], [1., 0.], [0., 1.], [-1., 0.]][facing];
+    let angle = [180_f32, 90., 0., -90.][facing].to_radians() * 0.5;
+    let (sin, cos) = angle.sin_cos();
+    ItemDisplay {
+        position: [
+            f64::from(pos.x) + 0.5 + dx * 0.502,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5 + dz * 0.502,
+        ],
+        rotation: [0., sin, 0., cos],
+        scale: 0.24,
+        context: 8,
+        interpolation: 0,
+    }
+}
+
+impl Preview {
+    fn clear(&mut self, world: World<'_>, displays: Displays) {
+        if let Some((id, _)) = self.display.take() {
+            displays.remove(world, id);
+        }
+    }
+
+    fn render(&mut self, world: World<'_>, pos: Pos, displays: Displays) -> Option<()> {
+        let snapshot = world.entity_snapshot(pos)?;
+        let facing = kind(snapshot.state)?;
+        let mut data = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok()?;
+        let template = data.remove(TEMPLATE)?;
+        let bytes = fastnbt::to_bytes(&template).ok()?;
+        let pose = preview_pose(pos, facing);
+        if let Some((id, previous)) = &mut self.display
+            && displays.update(world, *id, &pose)
+            && (*previous == bytes || displays.set_item(world, *id, &bytes))
+        {
+            *previous = bytes;
+            return Some(());
+        }
+        self.clear(world, displays);
+        self.display = Some((displays.spawn_item(world, &bytes, &pose)?, bytes));
+        Some(())
+    }
+}
+
+pub(crate) fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
+    let Some(&displays) = DISPLAYS.get() else {
+        return;
+    };
+    let mut worlds = PREVIEWS.lock().unwrap_or_else(PoisonError::into_inner);
+    let previews = worlds.entry(world.id()).or_default();
+    for event in events {
+        if matches!(
+            event.reason,
+            content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+        ) && kind(event.state).is_some()
+        {
+            previews.entry(event.position).or_default();
+        } else if event.reason != content::NEIGHBOR_CHANGED
+            && let Some(mut preview) = previews.remove(&event.position)
+        {
+            preview.clear(world, displays);
+        }
+    }
+    if previews.is_empty() || !ticks.is_multiple_of(4) {
+        return;
+    }
+    let viewers = crate::blaze_display::has_viewers(world);
+    for (&pos, preview) in previews {
+        if !viewers || preview.render(world, pos, displays).is_none() {
+            preview.clear(world, displays);
+        }
+    }
 }
 
 fn compound(value: Option<&Value>) -> Option<&Tag> {
@@ -190,28 +437,31 @@ fn book_cost_with(template: &Tag, settings: Settings) -> Option<i32> {
 }
 
 fn template_valid(template: &Tag) -> bool {
-    template_name(template).is_some()
-        || book_cost(template).is_some()
-        || written_book(template).is_some()
-        || copy_template(template)
-        || banner_pattern(template).is_some()
-        || package(template)
-        || item_is(template, "create:schematic")
-        || recipe_template(template)
+    let settings = printer_config::get();
+    (settings.custom_names && template_name(template).is_some())
+        || (settings.enchanted_books && book_cost(template).is_some())
+        || (settings.written_books && written_book(template).is_some())
+        || (settings.create_copies
+            && (copy_template(template) || item_is(template, "create:schematic")))
+        || (settings.banner_patterns && banner_pattern(template).is_some())
+        || ((settings.package_patterns || settings.package_addresses) && package(template))
+        || recipe_template(template, settings)
 }
 
 // Registry fallback is only considered if no built-in provider claimed the
 // template (a provider's explicit error does not fall through).
-fn recipe_template(template: &Tag) -> bool {
+fn recipe_template(template: &Tag, settings: Settings) -> bool {
     count(template) > 0
         && matches!(template.get("id"), Some(Value::String(id)) if id != "minecraft:air")
-        && !package(template)
-        && !copy_item(template)
-        && !item_is(template, "create:schematic")
-        && !banner(template)
-        && !item_is(template, "minecraft:written_book")
-        && !item_is(template, "minecraft:enchanted_book")
-        && template_name(template).is_none()
+        && !(package(template)
+            && (settings.package_patterns
+                || (settings.package_addresses && !package_address(template).is_empty())))
+        && !(settings.create_copies
+            && (copy_item(template) || item_is(template, "create:schematic")))
+        && !(settings.banner_patterns && banner(template))
+        && !(settings.written_books && item_is(template, "minecraft:written_book"))
+        && !(settings.enchanted_books && item_is(template, "minecraft:enchanted_book"))
+        && !(settings.custom_names && template_name(template).is_some())
 }
 
 fn component<'a>(stack: &'a Tag, key: &str) -> Option<&'a Value> {
@@ -487,11 +737,21 @@ fn default_fluid(template: &Tag) -> &str {
 }
 
 fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
+    output_with(template, input, fluid_id, printer_config::get())
+}
+
+fn output_with(
+    template: &Tag,
+    input: &Tag,
+    fluid_id: &str,
+    settings: Settings,
+) -> Option<(i32, Tag)> {
     if count(input) <= 0 || !matches!(input.get("id"), Some(Value::String(_))) {
         return None;
     }
-    if recipe_template(template) {
-        return crate::printer_recipes::find(template, input, Some(fluid_id));
+    if recipe_template(template, settings) {
+        return crate::printer_recipes::find(template, input, Some(fluid_id))
+            .map(|(cost, result, _)| (cost, result));
     }
     // Fabric CopyPrintingBehaviour.SchematicItemCopying overrides createCopy:
     // copyWithCount(1) of the source including every component. Create owns
@@ -514,7 +774,7 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
             return None;
         }
         let address = package_address(template);
-        if !address.is_empty() {
+        if settings.package_addresses && !address.is_empty() {
             set_package_address(components, address)?;
             return Some((10, result));
         }
@@ -535,15 +795,24 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
         }
         return Some((10, result));
     }
-    if let Some(new_name) = template_name(template) {
+    if settings.custom_names
+        && let Some(new_name) = template_name(template)
+    {
         let (cost, new_name) = printed_name(new_name, fluid_id)?;
-        if name(input) == Some(&new_name) {
+        let name_component = if settings.print_as_item_name {
+            ITEM_NAME
+        } else {
+            NAME
+        };
+        if component(input, name_component) == Some(&new_name) {
             return None;
         }
-        components.insert(NAME.into(), new_name);
+        components.insert(name_component.into(), new_name);
         return Some((cost, result));
     }
-    if let Some((cost, content)) = written_book(template) {
+    if settings.written_books
+        && let Some((cost, content)) = written_book_with(template, settings)
+    {
         if !item_is(input, "minecraft:book") || !black_ink(fluid_id) {
             return None;
         }
@@ -551,7 +820,9 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
         result.insert("id".into(), Value::String("minecraft:written_book".into()));
         return Some((cost, result));
     }
-    if let Some(pattern) = banner_pattern(template) {
+    if settings.banner_patterns
+        && let Some(pattern) = banner_pattern(template)
+    {
         if !banner(input) {
             return None;
         }
@@ -574,7 +845,7 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     if fluid_id != XP || !item_is(input, "minecraft:book") {
         return None;
     }
-    let cost = book_cost(template)?;
+    let cost = book_cost_with(template, settings)?;
     let enchantments = compound(template.get("components"))?.get(ENCHANTMENTS)?;
     components.insert(ENCHANTMENTS.into(), enchantments.clone());
     result.insert(
@@ -680,7 +951,7 @@ fn process(offer: Offer<'_>) -> Proposal {
                 Some(Value::String(id)) => id.as_str(),
                 _ => return false,
             },
-            None if recipe_template(template) => {
+            None if recipe_template(template, printer_config::get()) => {
                 return count(&input) > 0
                     && crate::printer_recipes::find(template, &input, None).is_some();
             }
@@ -821,6 +1092,35 @@ mod tests {
         debit(&mut data, compound(active.get("Fluid")).unwrap()).unwrap();
         assert!(fluid(&data).is_none());
         assert!(plan(&data, &input).is_none());
+    }
+
+    #[test]
+    fn printer_can_set_a_non_italic_item_name_without_overwriting_custom_name() {
+        let template = stack(
+            "minecraft:name_tag",
+            Tag::from([(NAME.into(), Value::String("Brand".into()))]),
+        );
+        let input = stack(
+            "minecraft:iron_ingot",
+            Tag::from([(NAME.into(), Value::String("Existing".into()))]),
+        );
+        let settings = Settings {
+            print_as_item_name: true,
+            ..printer_config::get()
+        };
+        let (cost, output) = output_with(&template, &input, XP, settings).unwrap();
+        assert_eq!(cost, 10);
+        assert_eq!(name(&output), name(&input));
+        assert_eq!(
+            component(&output, ITEM_NAME),
+            Some(&Value::String("Brand".into()))
+        );
+        assert!(output_with(&template, &output, XP, settings).is_none());
+        let disabled = Settings {
+            custom_names: false,
+            ..settings
+        };
+        assert!(recipe_template(&template, disabled));
     }
 
     #[test]
