@@ -509,6 +509,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `7A40DE1985373829E19A15DD045A4A1E0B60D9AC1B3BB056494A69F928ED1181`:
   one looping and one travelling package reconstructed after restart at their
   saved positions; delivery and removal cleared their respective displays.
+  Body and rigging now interpolate their rotations over one tick. On source
+  `af9aac6963fe05b260b54c7e020e0bf44b468ce4`, the real-client motion scenario
+  passed 101/101, measuring distinct intermediate quaternions on 19/27 forward
+  ticks and 26/27 reversed ticks for each model. Four inspected captures show
+  the suspended package moving, reversing and returning on the default strand
+  after restart; the exact 11-emerald payload survives. The three headless
+  chain/package-visual/wrench scenarios also passed with the same staged archive.
+  Archive SHA-256 `166267324C32286C7011E62B0E959F269D265E25003B7684E5BA4A12F2F63661`,
+  server SHA-256 `EC5F0858B45AD27D0DCC2C3B827312F3072B04224063CCD8A92DE760089BD0A5`.
+  Report: `cache/m70r/9527f4e888fb7a797235fa4fb68ab343/run-000001a2531432c3-6954a026c6644af1bc79588a64af6da4/report.json`.
+  This verifies interpolated rotation and persistence, not exact release frame
+  curves or the missing wheel/shaft geometry and scrolling UVs.
   The two directed chain strands and endpoint guards now project from the
   released tangent geometry. `create-logistics-chain-spans.txt` passed fresh
   and restart on SHA-256 `B838A8453C3D5C66C1B06AFDB05A6DD05494C4C69091F5004068B539EA896562`:

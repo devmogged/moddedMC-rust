@@ -437,6 +437,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
   The server-side package projection and cleanup are scenario-verified.
+  The [real-client motion fixture](../tests/client/create-logistics-chain-package-motion.txt)
+  passes 101/101: both body and rigging have distinct intermediate rotations
+  on 19/27 forward and 26/27 reversed ticks, retain their skylight and exact
+  payload, and reconstruct after restart. Four captures inspected. Exact
+  release frame curves, wheel/shaft geometry and scrolling UVs remain open.
   Compare both rendered chain strands and endpoint guards, including a sloped
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a

@@ -375,6 +375,7 @@ impl Mod for Create {
         item_input.require_output()?;
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
+        display_model::start()?;
         belt_inventory::start()?;
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
