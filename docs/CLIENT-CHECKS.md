@@ -1191,6 +1191,10 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+- **[auto]** [Machine ambience](../tests/client/createaddition-machine-ambience.txt)
+  passed 28 checks with the pinned audio. The companion played the alternator,
+  accumulator and Tesla loops, including alternator playback after restart.
+
 - **[auto]** [Item defaults](../tests/client/createaddition-item-defaults.txt):
   128/128 steps on both the retained cake-support and fresh `5b9e6cbd6` packages, eight inspected
   screenshots, release stack sizes and item names/textures, including a

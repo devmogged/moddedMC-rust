@@ -2,6 +2,7 @@
 //! Independent native add-on using Create's versioned kinetic service.
 
 mod accumulator;
+mod ambient;
 mod amulet;
 mod barbed_wire;
 mod cake;

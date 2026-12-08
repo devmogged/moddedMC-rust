@@ -222,6 +222,7 @@ struct Machine {
     registered: bool,
     restore_pending: bool,
     servo: crate::servo::Servo,
+    ambient: Option<crate::ambient::Source>,
 }
 
 impl Machine {
@@ -246,6 +247,7 @@ impl Machine {
             dirty: true,
             registered: false,
             restore_pending: false,
+            ambient: None,
             servo: crate::servo::Servo {
                 rpm: kind.clamp_rpm(32),
                 ..Default::default()
@@ -461,6 +463,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = STATIONARY.set(stationary_energy::require_extraction()?);
     let _ = BEARINGS.set(moddedmc_api::services::create_bearings::require()?);
     let _ = COMMANDS.set(commands::require()?);
+    crate::ambient::init();
     crate::rolling_runtime::require(api)?;
     crate::wire_runtime::require(api)?;
     crate::accumulator::require(api)?;
@@ -1437,6 +1440,12 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     if machine.motor_tick() {
                         machine.update_kinetics(world, pos, *kinetics);
                     }
+                    crate::ambient::update(
+                        world,
+                        pos,
+                        &mut machine.ambient,
+                        machine.active.then_some(crate::ambient::DYNAMO),
+                    );
                 }
                 Kind::Pump {
                     facing,
@@ -1463,11 +1472,21 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     if machine.pump_tick(signal) {
                         machine.update_kinetics(world, pos, *kinetics);
                     }
+                    crate::ambient::update(
+                        world,
+                        pos,
+                        &mut machine.ambient,
+                        machine.active.then_some(crate::ambient::DYNAMO),
+                    );
                 }
                 Kind::Alternator { .. } => {
-                    if let Some(reading) = kinetics.read(world, pos) {
+                    let source = kinetics.read(world, pos).and_then(|reading| {
                         machine.produce(reading.rpm);
-                    }
+                        (reading.rpm != 0.).then_some(crate::ambient::Source::Dynamo(
+                            (reading.rpm.abs() / 256. + 0.5).clamp(0.5, 1.5),
+                        ))
+                    });
+                    crate::ambient::update(world, pos, &mut machine.ambient, source);
                     for face in 0..6 {
                         machines.output(pos, face, &mut deferred);
                     }

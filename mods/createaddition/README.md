@@ -29,8 +29,9 @@ Machine settings are read once at startup from
 names for motor, servo, pump, alternator and rolling mill energy, speed,
 stress and duration, Tesla transfer/charging/discharge, capacitor capacity and
 rate, amulet effects/rate, diamond-grit sandpaper durability and barbed-wire
-damage. The audio switch controls server-emitted Tesla/amulet sounds; original
-client-only machine ambience is not implemented. Invalid individual values
+damage. The audio switch controls Tesla and amulet cues and grouped machine
+ambience on the companion. Supply the pinned Additions JAR through
+`MODDEDMC_ASSET_JARS` for the release audio. Invalid individual values
 fall back to release defaults. Restart after editing. Wire, accumulator,
 portable interface and liquid burner settings are also active; the
 optional docking compatibility configuration requires its corresponding
