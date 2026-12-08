@@ -1387,3 +1387,46 @@ scenario passed 27/27 steps, including client prediction correction.
 | Denied client report | `FB88692E900FBC84FD3AB4D01564067FB0F8A6905CF758319EF07635D15A1531` |
 
 Other Oddities modules and compatibility remain tracked in #2092.
+
+## Totem of Holding
+
+The release's optional module uses the same Oddities opt-in. Its native
+settings are in `config/quark/totem-of-holding.json`: `enabled` (true),
+`darkSoulsMode` (true), `enableOnPK` (false), `destroyLostItems` (false),
+`allowAnyoneToCollect` (true), and `dropAllItemsOnHit` (false).
+The death archive owns exact saved stack images. A journaled publication
+projects the archive's stable UUID as a selectable native actor; a later
+player punch transfers the first three to six stacks (or all by setting).
+The equipment and inventory transaction preserves components, with owed
+overflow retained until its durable ground publication. Empty eligible
+deaths supersede the prior actor without claiming a nonexistent drop batch.
+
+The exact integrated build (`757d83e86e`, engine `247b913c9`) passed
+`quark-totem-of-holding.txt`, `quark-totem-settings.txt`, and
+`quark-totem-journal.txt`. These cover death capture without vanilla drops,
+one actor across restart, a real attack packet, exact marked stack and
+equipment recovery, empty-death supersession, PvP opt-out/opt-in, owner-only
+access, full-inventory overflow and cursed helmet replacement. The journal
+scenario interrupts before and after commit and twice before retirement;
+recovery leaves exactly seven marked diamonds in the player's inventory,
+no totem and no ground item.
+
+| Totem survival artifact | SHA-256 |
+| --- | --- |
+| Server | `EA80B923F5D2D711DBD2FBD0E06D718D6430EE505EE937B714AA0EF282AE7D66` |
+| Quark MMC | `E5EB4EE96880FC54416722187D555EDCB400B13781B560F4F05B4487FEE35729` |
+| Default scenario | `91F7C9EBD2C75B70EDA3EF500F02D52C9F4C305790E9B83CB38DD845152C3842` |
+| Settings scenario | `FC6A73F937E1D1044159F48AFC74806AD345C29AEDF7FC46819BC1990D7B2024` |
+| Journal scenario | `3CD671DE51C7A3CB1839E17C1D5D109D5C2E94D28D938AACF0FA5C2D135D5E64` |
+
+The isolated Java 26.3 `quark/totem-of-holding.txt` scenario passed 55/55
+steps on the same artifacts. Inspected captures show the release sprite,
+portal particles, the targeted owner name (absent off target), recovery
+particles and restored equipment while the actor rises. The harness
+observed three damage-indicator and three enchanted-hit particles, exact
+helmet and shield damage, and removal of both actor and display. No render
+errors were reported. Report SHA-256:
+`6DFE2FB5BC2A4C42D98C0CE657E43DB3D573C939CC3C87ED253836C63B50DA5B`.
+
+External Curios accessory recovery remains tracked in #2092; the pack has
+no native Curios inventory provider yet.

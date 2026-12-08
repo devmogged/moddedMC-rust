@@ -1,0 +1,63 @@
+# Real 26.3: the exact released body, crosshair label, hit particles and equipment restoration.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:keep_inventory false
+cmd gamerule minecraft:immediate_respawn false
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+cmd setworldspawn 0 100 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 100 0.5
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemProbe:71}] 3
+cmd item replace entity TestClient armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={TotemProbe:72}]
+cmd item replace entity TestClient weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={TotemProbe:73}]
+cmd kill TestClient
+client-step 80 wait_ticks {"ticks":60}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.DeathScreen"}
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 0.5 100 -2.5
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+tick 25
+client assert_item_displays {"pos":[0,101,0],"model":"quark:moddedmc/parts/totem_of_holding","count":1}
+client look_at {"pos":[0.5,101.5,0.5]}
+client assert_world_text {"text":"TestClient","visible":true}
+client screenshot {"name":"totem-holding-targeted"}
+client look_at {"pos":[2.5,101.5,0.5]}
+client assert_world_text {"text":"TestClient","visible":false}
+client screenshot {"name":"totem-holding-off-target"}
+client look_at {"pos":[0.5,101.5,0.5]}
+client-step 5 attack {"ticks":1}
+client assert_particle {"id":"minecraft:enchanted_hit","since_tick":0}
+client assert_particle {"id":"minecraft:damage_indicator","since_tick":0}
+cmd clear TestClient minecraft:diamond[minecraft:custom_data={TotemProbe:71}] 0
+expect Found 3 matching item
+cmd data get entity TestClient equipment.head.components."minecraft:damage"
+expect following entity data: 37$
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect following entity data: 11$
+client screenshot {"name":"totem-holding-dying"}
+tick 50
+cmd execute positioned 0.5 101 0.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+expect ^Test passed$
+client assert_item_displays {"pos":[0,101,0],"model":"quark:moddedmc/parts/totem_of_holding","count":0}
+client assert_no_render_errors
+client disconnect
+stop

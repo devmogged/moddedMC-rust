@@ -12,6 +12,7 @@ use moddedmc_api::{
 use crate::{BlockSpec, register_solid};
 
 pub(crate) mod tiny_potato;
+pub(crate) mod totem;
 
 const HIDE: &str = "quark:ravager_hide";
 const BONDED: &str = "quark:bonded_ravager_hide";
