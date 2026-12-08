@@ -1,0 +1,28 @@
+# Copy tests/fixtures/create-worldgen-disabled/common.toml to a new
+# RunDir/config/create/common.toml before running without -Fresh.
+# Use the same fixed seed and sample volumes as create-zinc-ore.txt.
+mods target/mods/create.mmc
+start
+expect registered content block create:zinc_ore
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1040.5 110 1040.5
+await-cmd 30 ^Test passed && execute if loaded 1024 -48 1024 if loaded 1055 31 1055
+cmd fill 1024 0 1024 1055 31 1055 minecraft:air replace create:zinc_ore
+await 10 No blocks were filled
+cmd fill 1024 -48 1024 1055 -17 1055 minecraft:air replace create:deepslate_zinc_ore
+await 10 No blocks were filled
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1296.5 110 1040.5
+await-cmd 30 ^Test passed && execute if loaded 1280 -48 1024 if loaded 1311 31 1055
+cmd fill 1280 0 1024 1311 31 1055 minecraft:air replace create:zinc_ore
+await 10 No blocks were filled
+cmd fill 1280 -48 1024 1311 -17 1055 minecraft:air replace create:deepslate_zinc_ore
+await 10 No blocks were filled
+reject (?i)panicked|trapped|failed to register|Skipping.*zinc|\[bot\] error
+bot quit
+stop

@@ -10403,6 +10403,13 @@ pub struct WorldgenConfiguredFeaturesV1 {
     pub next_float: unsafe extern "C" fn(*mut std::ffi::c_void) -> f32,
 }
 
+/// Append-only registration of fixed placement filters used by datapack placed features.
+#[repr(C)]
+pub struct WorldgenConfiguredFeaturesV1PlacementFilters {
+    pub base: WorldgenConfiguredFeaturesV1,
+    pub register_placement_filter: unsafe extern "C" fn(Reg, Str, bool) -> i32,
+}
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 

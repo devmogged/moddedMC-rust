@@ -12,6 +12,13 @@ Use an andesite or brass casing on a shaft to cover it while keeping its axis an
 
 Add-on blocks in `create:wrench_pickup` may also opt into `create:wrench_pickup_requires_unlit`. Sneak-wrenching those blocks returns Pass unless their live state explicitly has `lit=false`, before computing drops or invoking the existing `create:wrench_pickup` v1 preparation hook. A false preparation result still fails the interaction, preserving transactional vetoes. New Age uses this rule for reactor rods.
 
+## Ore generation
+
+Set `disableWorldGen = true` under `[worldgen]` in `config/create/common.toml`
+to stop new zinc ore from generating. Restart the server to apply the setting.
+It also controls features that declare the `create:config_filter` placement
+modifier. Existing chunks and placed ores keep their blocks.
+
 ## Stock 26.3 play test
 
 1. Join a scratch server in Creative and accept the resource pack. Get the items with `/give @s create:creative_motor`, `/give @s create:shaft`, `/give @s create:large_cogwheel` and `/give @s create:cogwheel 2`. Check that all four icons use their Create models.

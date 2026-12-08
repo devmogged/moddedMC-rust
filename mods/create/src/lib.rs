@@ -176,6 +176,7 @@ mod threshold_switch;
 mod train_trapdoor;
 mod trains;
 mod water_wheel;
+mod worldgen;
 mod wrench_rotate;
 mod wrenchable;
 mod zinc;
@@ -274,6 +275,7 @@ impl Mod for Create {
         let content = content::require()?;
         goggles::start()?;
         addon_kinetics::require()?;
+        worldgen::require()?;
         addon_bearings::require()?;
         addon_heat::require()?;
         addon_fan::require()?;
@@ -389,6 +391,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
+        worldgen::register(registry)?;
         signal_displays::publish(registry)?;
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
