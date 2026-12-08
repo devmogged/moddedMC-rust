@@ -35,6 +35,10 @@ pub(crate) static MOBS: OnceLock<Mobs> = OnceLock::new();
 pub(crate) const SPIRIT_TAKING: &str = "create_enchantment_industry:spirit_taking";
 pub(crate) const SPIRITUAL_RETURN: &str = "create_enchantment_industry:spiritual_return";
 pub(crate) const XP_SHOWER: &str = "create_enchantment_industry:a_shower_experience";
+pub(crate) const GRIND_TO_POLISH: &str = "create_enchantment_industry:grind_to_polish";
+pub(crate) const GONE_WITH_THE_FOIL: &str = "create_enchantment_industry:gone_with_the_foil";
+pub(crate) const GRINDSTONE_XP: &str =
+    "create_enchantment_industry:mechanical_grindstone_experience";
 
 const FOIL_ITEMS: [(&str, &str, &str); 4] = [
     ("experience_cake", "Cake o' Enchanting", "rare"),
@@ -129,6 +133,7 @@ impl Mod for EnchantmentIndustry {
         let _ = INTERACTION.set(interaction);
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
+        mobs.require_extension(MobsExtension::CustomStatistics)?;
         let _ = MOBS.set(mobs);
         Ok(())
     }
@@ -215,9 +220,17 @@ impl Mod for EnchantmentIndustry {
         )?;
         crate::lightning_charge::register(registry)?;
         let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        for trigger in [SPIRIT_TAKING, SPIRITUAL_RETURN, XP_SHOWER] {
+        for trigger in [
+            SPIRIT_TAKING,
+            SPIRITUAL_RETURN,
+            XP_SHOWER,
+            GRIND_TO_POLISH,
+            GONE_WITH_THE_FOIL,
+            GRINDSTONE_XP,
+        ] {
             mobs.register_criterion_trigger(registry, trigger)?;
         }
+        mobs.register_custom_stat(registry, GRINDSTONE_XP)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

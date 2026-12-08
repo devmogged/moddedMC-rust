@@ -79,6 +79,9 @@ pub fn polish(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     }
     player.player_item_ready(&id, 10);
+    if let Some(mobs) = crate::content::MOBS.get() {
+        mobs.fire_criterion_trigger(player, crate::content::GRIND_TO_POLISH, "{}");
+    }
     if let Some(effects) = EFFECTS.get() {
         let center = [ctx.position.x, ctx.position.y, ctx.position.z].map(|v| f64::from(v) + 0.5);
         effects.play_sound(

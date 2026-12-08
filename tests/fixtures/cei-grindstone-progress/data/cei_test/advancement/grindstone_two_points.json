@@ -1,0 +1,12 @@
+{
+  "criteria": {
+    "two_points": {
+      "trigger": "create_enchantment_industry:mechanical_grindstone_experience",
+      "conditions": {
+        "type": "minecraft:custom",
+        "bounds": { "min": 2 },
+        "value": "create_enchantment_industry:mechanical_grindstone_experience"
+      }
+    }
+  }
+}

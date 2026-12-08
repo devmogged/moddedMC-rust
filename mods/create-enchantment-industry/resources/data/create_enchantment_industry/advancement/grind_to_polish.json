@@ -1,0 +1,33 @@
+{
+  "parent": "create_enchantment_industry:gone_with_the_foil",
+  "criteria": {
+    "0": {
+      "trigger": "create_enchantment_industry:grind_to_polish"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create_enchantment_industry.grind_to_polish.desc",
+      "fallback": "Sandpaper? I've got a better one"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "nbt": "{Damage:0}",
+      "id": "create:sand_paper"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancement.create_enchantment_industry.grind_to_polish",
+      "fallback": "Grind to Polish"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
