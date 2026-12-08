@@ -16,10 +16,20 @@ expect Test passed
 tick 1
 cmd execute if block 1 151 1 minecraft:observer[powered=true] if block 2 151 1 minecraft:piston[extended=true] if block 3 151 1 minecraft:moving_piston if block 4 151 1 minecraft:moving_piston
 expect Test passed
-tick 2
+cmd data get block 3 151 1 progress
+expect following block data: 0(?:\.0)?f$
+tick 1
+cmd data get block 3 151 1 progress
+expect following block data: 0\.5f$
+tick 1
 cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:moving_piston if block 4 151 1 minecraft:stone
 expect Test passed
-tick 6
+cmd data get block 2 151 1 progress
+expect following block data: 0(?:\.0)?f$
+tick 1
+cmd data get block 2 151 1 progress
+expect following block data: 0\.5f$
+tick 5
 cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:piston[extended=false] if block 3 151 1 minecraft:air if block 4 151 1 minecraft:stone
 expect Test passed
 stop
