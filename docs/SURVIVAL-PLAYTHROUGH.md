@@ -43,6 +43,8 @@ The extended three-wave scenario passed with the 32-package candidate on engine 
 
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
+The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 block states at all five checkpoints after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). Moving-piston block-entity snapshots still differ in their serialized fields and one retraction progress value.
+
 Nether fixtures check portal travel, Piglin bartering, rod and pearl loot, and Eye of Ender crafting. The bot retains a rod from a generated fortress spawner and a smithing template from a generated bastion treasure chest across restarts. Another fixture throws an Eye, inserts Eyes into the twelve naturally generated stronghold frames, enters the End and checks that the portal and player dimension persist. The End fixtures also compare dragon part damage against Java and check arena movement at simulation distance 3, restart during dragon death, XP, the exit portal, the egg, gateway travel, and Elytra pickup from a generated End ship with Shulkers. The client hits one crystal, restarts the server and reconnects to the same dragon with the crystal still gone.
 
 The `shulker-combat` differential checks that a Shulker acquires a nearby Survival player and hits them with a bullet that damages them and applies Levitation.

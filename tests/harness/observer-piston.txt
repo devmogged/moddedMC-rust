@@ -1,0 +1,25 @@
+# Compare the block states as an observer pulses a piston.
+seed 12345
+area 0 150 0 5 152 2
+start
+cmd fill 0 150 0 5 150 2 minecraft:stone
+cmd setblock 2 151 1 minecraft:piston[facing=east]
+cmd setblock 1 151 1 minecraft:observer[facing=west]
+tick 8
+cmd setblock 3 151 1 minecraft:stone
+cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:piston[extended=false] if block 3 151 1 minecraft:stone if block 4 151 1 minecraft:air
+expect Test passed
+cmd setblock 0 151 1 minecraft:stone
+tick 1
+cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:piston[extended=false] if block 3 151 1 minecraft:stone
+expect Test passed
+tick 1
+cmd execute if block 1 151 1 minecraft:observer[powered=true] if block 2 151 1 minecraft:piston[extended=true] if block 3 151 1 minecraft:moving_piston if block 4 151 1 minecraft:moving_piston
+expect Test passed
+tick 2
+cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:moving_piston if block 4 151 1 minecraft:stone
+expect Test passed
+tick 6
+cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:piston[extended=false] if block 3 151 1 minecraft:air if block 4 151 1 minecraft:stone
+expect Test passed
+stop
