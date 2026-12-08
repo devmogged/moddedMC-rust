@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Download, Globe, Pause, Play, Sprout, Upload, X } from "lucide-react";
+import { Check, Copy, Download, FileArchive, Globe, Pause, Play, Sprout, Upload, X } from "lucide-react";
 import { api, type Device, type ServerInfo } from "~/api";
 import { Button } from "~/components/ui/button";
 import {
@@ -98,7 +98,7 @@ function WorldFile({ device, server }: { device: Device; server: ServerInfo }) {
   return (
     <div className="rounded-xl border bg-card p-4">
       <div className="flex items-center gap-2 font-medium text-sm">
-        <Globe className="size-4" /> World file
+        <FileArchive className="size-4" /> World file
       </div>
       <p className="mt-1 text-muted-foreground text-xs">
         {stopped

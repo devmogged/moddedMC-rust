@@ -117,6 +117,7 @@ function sampleServers(device: string): ServerInfo[] {
 }
 
 const serverLists = new Map<string, ServerInfo[]>();
+const restartPolicies = new Map<string, { auto_restart: boolean; daily_restart: string | null }>();
 const config = new Map<string, ServerConfig>();
 function servers(device: string) {
   let list = serverLists.get(device);
@@ -194,6 +195,40 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
           agent_version: "0.1.0",
           tailscale_name: device === "pi" ? "pi.tail1234.ts.net" : null,
         };
+      if (path === "/v1/world-types") return ["default"];
+      const extra = path.match(
+        /^\/v1\/servers\/([^/]+)\/(players|restart-policy|support\.txt|duplicate)(?:\/(.+))?$/,
+      );
+      if (extra) {
+        const name = decodeURIComponent(extra[1]);
+        if (extra[2] === "players") {
+          if (method === "POST") return null;
+          const running = servers(device).find((s) => s.name === name)?.state === "running";
+          return {
+            online: running
+              ? [
+                  { name: "sting", uuid: null },
+                  { name: "noel", uuid: null },
+                  { name: "Alex_42", uuid: null },
+                ]
+              : [],
+            ops: [{ name: "sting", uuid: null }],
+            whitelist: [
+              { name: "sting", uuid: null },
+              { name: "noel", uuid: null },
+            ],
+            banned: [{ name: "griefer9", uuid: null, reason: "Burned the village" }],
+          };
+        }
+        if (extra[2] === "restart-policy") {
+          if (method === "PUT") restartPolicies.set(device + "/" + name, body as never);
+          return restartPolicies.get(device + "/" + name) ?? { auto_restart: true, daily_restart: "04:00" };
+        }
+        if (extra[2] === "support.txt") return log.join("\n");
+        const copy = body as { name: string; port?: number };
+        servers(device).push({ ...servers(device).find((s) => s.name === name)!, ...copy, state: "stopped" });
+        return null;
+      }
       if (path === "/v1/servers") {
         if (method === "GET") return servers(device).map((server) => ({ ...server }));
         const { name, port } = body as { name: string; port: number };
@@ -221,7 +256,7 @@ export async function mockInvoke(command: string, args: Record<string, any> = {}
         const server = servers(device).find((server) => server.name === name && !server.external);
         if (!server) throw "Server not found.";
         if (settings[2] === "config") {
-          if (method === "GET") return config.get(key) ?? DEFAULT_CONFIG;
+          if (method === "GET") return config.get(key) ?? { ...DEFAULT_CONFIG, seed: "-4172144997902289642" };
           config.set(key, body as ServerConfig);
         } else {
           if (server.state !== "stopped" && server.state !== "crashed") throw "Stop the server first.";
