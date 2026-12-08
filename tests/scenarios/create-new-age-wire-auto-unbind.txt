@@ -39,8 +39,9 @@ cmd save-all flush
 stop
 start
 botstart tester
-wait 3
-await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 30 \[bot\] joined as tester
+await-cmd 5 following entity data: \[B; 92b, 10b, 0b, 0b, 100b, 0b, 0b, 0b, 90b, 10b, 0b, 0b\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 ^Test passed && execute if loaded 2652 100 2650
 cmd setblock 2652 100 2650 minecraft:air
 await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
