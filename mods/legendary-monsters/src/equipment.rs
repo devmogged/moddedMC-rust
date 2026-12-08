@@ -5,9 +5,10 @@ use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::{ContentEvent, World},
-    entities::{ENTITY_LIVING, Entity},
+    entities::{ENTITY_BLOCKING, ENTITY_LIVING, Entity},
     equipment::Equipment,
     items::{Item, ItemDefaults},
+    player_actions::{self, ACTION_PRESSED, PlayerActions},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -26,22 +27,30 @@ const MOSSY_CHESTPLATE: &str = "legendary_monsters:mossy_chestplate";
 const WITHERED_RIBCAGE: &str = "legendary_monsters:withered_ribcage";
 const FROSTBITTEN_SHIELD: &str = "legendary_monsters:frostbitten_shield";
 const SHULKER_SHIELD: &str = "legendary_monsters:shulker_shield";
+const SPIKY_SHIELD: &str = "legendary_monsters:spiky_shield";
+const FIERY_BOOTS: &str = "legendary_monsters:fiery_boots";
+const BOOTS_ACTION: &str = "legendary_monsters:fiery_boots_ability";
+const TRAIL_TICKS: u64 = 300;
+const TRAIL_CADENCE: i32 = 5;
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
+static BOOT_TRAILS: crate::arena::Runtime<u64> = crate::arena::Runtime::new();
 
 pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let equipment = moddedmc_api::equipment::require()?;
     equipment.require_blocking_use_duration()?;
     equipment.require_blocking_hurt()?;
     let _ = EQUIPMENT.set(equipment);
+    let _ = ACTIONS.set(player_actions::require()?);
     Ok(())
 }
 
 fn shield_hurt(
-    _: World<'_>,
+    world: World<'_>,
     item: &str,
     defender: Entity<'_>,
     attacker: Option<Entity<'_>>,
-    _: bool,
+    direct: bool,
     _: &str,
     _: f32,
 ) -> i32 {
@@ -63,6 +72,21 @@ fn shield_hurt(
         {
             attacker.add_effect("minecraft:levitation", 40, 1, false, false);
         }
+        SPIKY_SHIELD if direct => {
+            // Java evaluates nextInt() * 100 with signed 32-bit wrapping.
+            let retaliates = world
+                .random_int(65_536)
+                .zip(world.random_int(65_536))
+                .is_some_and(|(high, low)| ((high << 16) | low).wrapping_mul(100) > 50);
+            if retaliates && let Some(damage) = attacker.attribute_value("minecraft:attack_damage")
+            {
+                attacker.hurt_by(
+                    defender.id(),
+                    "minecraft:thorns",
+                    damage as f32 * 0.25 + 5.0,
+                );
+            }
+        }
         _ => {}
     }
     0
@@ -81,7 +105,7 @@ fn protective_damage(item: &str, armor: [&str; 4], damage_type: &str, amount: f3
 }
 
 fn worn_hurt(
-    _: World<'_>,
+    world: World<'_>,
     item: &str,
     player: Entity<'_>,
     armor: [&str; 4],
@@ -92,6 +116,17 @@ fn worn_hurt(
     // ShulkerHelmetItem also clears levitation in its pre-damage event.
     if item == SHULKER_HELMET && armor[0] == item {
         player.remove_effect("minecraft:levitation");
+    }
+    if item == WITHERED_RIBCAGE
+        && armor[1] == item
+        && player.flags() & ENTITY_BLOCKING == 0
+        && let Some((attacker, _)) = super::MOB_AI.get().and_then(|ai| ai.damage_source())
+        && let Some(entities) = super::ENTITIES.get()
+        && world.random_double().is_some_and(|roll| roll < 0.4)
+    {
+        entities.with_entity(world, attacker, |attacker| {
+            attacker.add_effect("minecraft:wither", 40, 2, false, true);
+        });
     }
     protective_damage(item, armor, damage_type, amount)
 }
@@ -120,6 +155,14 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
         entities.with_entity(world, id, |player| {
             let head = player.player_inventory_item(39);
             let chest = player.player_inventory_item(38);
+            let feet = player.player_inventory_item(36);
+            if feet.as_deref() == Some(FIERY_BOOTS)
+                && player.age().is_some_and(|age| age % TRAIL_CADENCE == 0)
+                && BOOT_TRAILS.with(player, |until| moddedmc_api::tick_count() < *until)
+                    == Some(true)
+            {
+                super::terrain_attacks::boot_column(world, player);
+            }
             for effect in passive_effects(head.as_deref(), chest.as_deref())
                 .into_iter()
                 .flatten()
@@ -130,9 +173,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             // AnnihilatorArmorItem.inventoryTick: weakness takes priority
             // over slowness when both are present.
-            if player.player_inventory_item(36).as_deref()
-                != Some("legendary_monsters:annihilator_boots")
-            {
+            if feet.as_deref() != Some("legendary_monsters:annihilator_boots") {
                 return;
             }
             if effects.has_effect(player, "minecraft:weakness") == Some(true) {
@@ -141,6 +182,17 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 player.remove_effect("minecraft:slowness");
             }
         });
+    }
+}
+
+fn boot_action(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
+    if player.player_inventory_item(36).as_deref() == Some(FIERY_BOOTS)
+        && player.player_item_ready(FIERY_BOOTS, 500)
+    {
+        BOOT_TRAILS.with(player, |until| {
+            *until = moddedmc_api::tick_count().saturating_add(TRAIL_TICKS);
+        });
+        super::terrain_attacks::boot_column(world, player);
     }
 }
 
@@ -971,10 +1023,21 @@ pub fn register(
     let equipment = EQUIPMENT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    for shield in [FROSTBITTEN_SHIELD, SHULKER_SHIELD] {
+    for shield in [FROSTBITTEN_SHIELD, SHULKER_SHIELD, SPIKY_SHIELD] {
         equipment.blocking_use_duration(registry, shield, 72_000)?;
         equipment.on_blocking_hurt(registry, shield, shield_hurt)?;
     }
+    ACTIONS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            BOOTS_ACTION,
+            "key.legendary_monsters.fiery_boots_ability",
+            "key.keyboard.x",
+            ACTION_PRESSED,
+            boot_action,
+        )?;
     let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
     let somber_config = WeaponMultipliers::load("somber_key.txt")?;
     let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;
@@ -1136,6 +1199,7 @@ pub fn register(
     equipment.on_worn_hurt(registry, ATMOSPHERIC_BOOTS, worn_hurt)?;
     equipment.on_worn_hurt(registry, BLASTPROOF_HELMET, worn_hurt)?;
     equipment.on_worn_hurt(registry, SHULKER_HELMET, worn_hurt)?;
+    equipment.on_worn_hurt(registry, WITHERED_RIBCAGE, worn_hurt)?;
     register_item(
         defaults,
         registry,

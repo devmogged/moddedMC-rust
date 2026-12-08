@@ -1,0 +1,31 @@
+mods target/mods/legendary-monsters.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1024 299 1024
+cmd fill 1022 299 1022 1030 299 1030 minecraft:stone
+botstart hunter
+await 20 \[bot\] joined as hunter
+cmd tp hunter 1024.5 300 1024.5 0 0
+cmd gamemode survival hunter
+cmd summon minecraft:cow 1024.75 300 1024.75 {NoAI:1b,PersistenceRequired:1b,Tags:["boot_probe"]}
+bot action legendary_monsters:fiery_boots_ability pressed
+await 5 \[bot\] did: action legendary_monsters:fiery_boots_ability pressed
+await-cmd 5 following entity data: 10(?:[.]0)?f$ && data get entity @e[tag=boot_probe,limit=1] Health
+cmd item replace entity hunter armor.feet with legendary_monsters:fiery_boots
+await 5 Replaced a slot on hunter with \[Fiery Boots\]
+bot action legendary_monsters:fiery_boots_ability released
+bot action legendary_monsters:fiery_boots_ability pressed
+await-cmd 8 following entity data: [1-9][0-9]s$ && data get entity @e[tag=boot_probe,limit=1] Fire
+cmd tp hunter 1026.5 300 1026.5 0 0
+cmd summon minecraft:cow 1026.75 300 1026.75 {NoAI:1b,PersistenceRequired:1b,Tags:["trail_probe"]}
+await-cmd 8 following entity data: [1-9][0-9]s$ && data get entity @e[tag=trail_probe,limit=1] Fire
+bot quit
+stop
+start
+botstart hunter
+await 20 \[bot\] joined as hunter
+await-cmd 5 following entity data: "legendary_monsters:fiery_boots" && data get entity hunter Inventory[{Slot:100b}].id
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
