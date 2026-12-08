@@ -139,6 +139,25 @@ pub fn count(item: &Value) -> i32 {
     }
 }
 
+/// Create's inventory comparator measures slot fullness, including empty slots.
+pub(crate) fn inventory_comparator_output(
+    slots: usize,
+    items: impl IntoIterator<Item = Value>,
+) -> u8 {
+    let Some(stacks) = STACKS.get().filter(|_| slots != 0) else {
+        return 0;
+    };
+    let fill: f32 = items
+        .into_iter()
+        .filter_map(|item| {
+            let info = stacks.info(&fastnbt::to_bytes(&item).ok()?)?;
+            let limit = info.max_count.min(64);
+            (limit != 0).then(|| count(&item) as f32 / limit as f32)
+        })
+        .sum();
+    ((fill / slots as f32 * 14.0).floor() as i32 + i32::from(fill > 0.0)).clamp(0, 15) as u8
+}
+
 pub fn with_count(item: &Value, count: i32) -> Value {
     let mut item = item.clone();
     if let Value::Compound(map) = &mut item {

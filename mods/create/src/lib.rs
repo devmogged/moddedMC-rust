@@ -630,14 +630,27 @@ impl Mod for Create {
             logistics_stock::REQUESTER,
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
+            depot::ID,
+            basin::ID,
+            item_vault::ID,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
+        .chain(toolbox::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
-            match states().and_then(|ids| ids.kind(state)) {
-                Some(Kind::Backtank) => backtank::comparator_output(world, pos, state),
-                Some(Kind::Gauge(_)) => kinetic_gauge::comparator_output(world, pos),
+            let Some(states) = states() else { return 0 };
+            match states.by_id.get(&state).map(|known| known.block) {
+                Some(backtank::COPPER | backtank::NETHERITE) => {
+                    backtank::comparator_output(world, pos, state)
+                }
+                Some(kinetic_gauge::SPEED | kinetic_gauge::STRESS) => {
+                    kinetic_gauge::comparator_output(world, pos)
+                }
+                Some(depot::ID) => depot::comparator_output(world, pos),
+                Some(basin::ID) => basin::comparator_output(world, pos),
+                Some(item_vault::ID) => item_vault::comparator_output(world, pos, states),
+                _ if toolbox::is_toolbox(state) => toolbox::comparator_output(world, pos),
                 _ => logistics_stock::logistics_comparator(world, pos, state),
             }
         })?;

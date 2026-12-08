@@ -193,6 +193,9 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos) {
         .or_insert_with(|| unique_id(world, pos, before.incarnation));
     let installed =
         fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes));
+    if installed {
+        world.update_comparator_output(pos);
+    }
     if !installed
         && let Some(destination) = CONTENT.get().and_then(|c| {
             c.state(
@@ -639,7 +642,9 @@ pub(crate) fn menu_changed(mut event: ManagedChange<'_>) {
     let Ok(bytes) = fastnbt::to_bytes(&tag) else {
         return;
     };
-    event.commit_external(|| world.compare_entity(pos, &before, &bytes));
+    if event.commit_external(|| world.compare_entity(pos, &before, &bytes)) {
+        world.update_comparator_output(pos);
+    }
 }
 
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
@@ -844,6 +849,12 @@ pub(crate) fn visible_items(world: World<'_>, pos: Pos) -> Option<Vec<Stack>> {
     Some(Inventory::load(&tag)?.items.into_iter().flatten().collect())
 }
 
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
+    visible_items(world, pos).map_or(0, |items| {
+        crate::belt_inventory::inventory_comparator_output(SLOTS, items)
+    })
+}
+
 fn mutate(
     world: moddedmc_api::content::World<'_>,
     pos: moddedmc_api::Pos,
@@ -860,9 +871,13 @@ fn mutate(
     let Ok(bytes) = fastnbt::to_bytes(tag) else {
         return false;
     };
-    menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
+    let committed = menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
         world.compare_entity(pos, before, &bytes)
-    })
+    });
+    if committed {
+        world.update_comparator_output(pos);
+    }
+    committed
 }
 
 type OwnedEdit = (u32, Vec<u8>, Vec<u8>);
@@ -896,7 +911,7 @@ fn commit_slots(
     let Ok(bytes) = fastnbt::to_bytes(tag) else {
         return false;
     };
-    menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
+    let committed = menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
         transactions.compare(
             world,
             player,
@@ -907,7 +922,11 @@ fn commit_slots(
                 replacement: &bytes,
             }),
         )
-    })
+    });
+    if committed {
+        world.update_comparator_output(pos);
+    }
+    committed
 }
 
 fn stack_bytes(item: &Stack, amount: i32) -> Option<Vec<u8>> {
@@ -1215,22 +1234,26 @@ pub(crate) fn tick(world: World<'_>) {
                 let Some(slots) = inventory.menu_bytes() else {
                     return true;
                 };
-                menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
-                    transactions.compare(
-                        world,
-                        player,
-                        &[SlotEdit {
-                            slot: binding.hotbar,
-                            expected: &held,
-                            replacement: &after,
-                        }],
-                        Some(BlockEntityEdit {
-                            position: pos,
-                            expected: &before,
-                            replacement: &bytes,
-                        }),
-                    )
-                });
+                let committed =
+                    menus.mutate(world, kind, before.incarnation, &ACCESS, &slots, || {
+                        transactions.compare(
+                            world,
+                            player,
+                            &[SlotEdit {
+                                slot: binding.hotbar,
+                                expected: &held,
+                                replacement: &after,
+                            }],
+                            Some(BlockEntityEdit {
+                                position: pos,
+                                expected: &before,
+                                replacement: &bytes,
+                            }),
+                        )
+                    });
+                if committed {
+                    world.update_comparator_output(pos);
+                }
                 true
             });
         });
