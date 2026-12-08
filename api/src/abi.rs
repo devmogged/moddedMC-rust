@@ -9721,6 +9721,7 @@ pub const PLAYER_BLOCK_PLACEMENTS: &str = "moddedmc:player_block_placements";
 
 pub type PlayerBlockPlacedObserver = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool);
 
+/// Observe committed player block placements after the held stack is settled.
 #[repr(C)]
 pub struct PlayerBlockPlacementsV1 {
     pub size: usize,
