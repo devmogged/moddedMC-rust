@@ -44,6 +44,7 @@ use pumpkin_core::{
         entities::{
             BlockEntity,
             content::{self as engine, Change, ContentBlockEntity},
+            sign::SignEntityRef,
         },
         registry::{BlockActionResult, install_content_behaviour, install_native_upper_placement},
     },
@@ -73,6 +74,7 @@ use pumpkin_data::{
         DataComponentImpl, EquipmentSlot, IdOr, ItemModelImpl, MaxDamageImpl, MaxStackSizeImpl,
     },
     dimension::Dimension,
+    dye_color::DyeColor,
     entity::EntityType,
     fluid::Fluid,
     item::Item,
@@ -136,6 +138,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_multipart_model,
     trigger_bred_entities,
     set_collision_envelope,
+    set_sign_text_color,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2282,6 +2285,7 @@ pub struct Registration {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     sign_wall: Option<String>,
+    sign_text_colors: [Option<DyeColor>; 2],
     item_input: Option<abi::ItemInputFn>,
     hopper_transfer: Option<abi::HopperTransferFn>,
     hopper_entity_output: Option<abi::HopperEntityOutputFn>,
@@ -2447,6 +2451,7 @@ struct RuntimeBlock {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     sign_wall: Option<String>,
+    sign_text_colors: [Option<DyeColor>; 2],
     random_tick: Option<abi::ContentRandomTick>,
     active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     scheduled_tick: Option<ScheduledBlockCallbacks>,
@@ -2487,6 +2492,7 @@ impl RuntimeBlock {
             placement: block.placement,
             native_placement: block.native_placement,
             sign_wall: block.sign_wall.take(),
+            sign_text_colors: block.sign_text_colors,
             random_tick: block.random_tick,
             active_entity_tick_end: block.active_entity_tick_end,
             scheduled_tick: block.scheduled_tick,
@@ -3239,6 +3245,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         native_placement: None,
         sign_wall: None,
+        sign_text_colors: [None; 2],
         falling: false,
         falling_landing: None,
         mining_experience: None,
@@ -4415,6 +4422,29 @@ unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
         return code::DUPLICATE_ID;
     }
     sign_block.sign_wall = Some(wall.to_owned());
+    code::OK
+}
+
+unsafe extern "C" fn set_sign_text_color(reg: Reg, id: Str, front: bool, dye: Str) -> i32 {
+    // SAFETY: staging and both names are borrowed for this registration call.
+    let (staging, id, dye) = unsafe { (native::staging(reg), id.str(), dye.str()) };
+    let Some(dye) = DyeColor::by_name(dye) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !matches!(
+        block.entity.as_str(),
+        "minecraft:sign" | "minecraft:hanging_sign"
+    ) {
+        return code::INVALID_DEFINITION;
+    }
+    let color = &mut block.sign_text_colors[usize::from(front)];
+    if color.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *color = Some(dye);
     code::OK
 }
 
@@ -8055,6 +8085,23 @@ fn is_sign(block: &Block) -> bool {
     )
 }
 
+fn initialize_sign_text(world: &World, position: &BlockPos, colors: [Option<DyeColor>; 2]) {
+    if colors == [None; 2] {
+        return;
+    }
+    let Some(entity) = world.get_block_entity(position) else {
+        return;
+    };
+    let Some(sign) = SignEntityRef::from_block_entity(&*entity) else {
+        return;
+    };
+    for (front, color) in [false, true].into_iter().zip(colors) {
+        if let Some(color) = color {
+            sign.get_text(front).set_color(color);
+        }
+    }
+}
+
 impl BlockBehaviour for Behaviour {
     fn on_synced_block_event(&self, args: OnSyncedBlockEventArgs<'_>) -> bool {
         native_chest_behaviour(args.block).is_some_and(|chest| chest.on_synced_block_event(args))
@@ -8719,6 +8766,9 @@ impl BlockBehaviour for Behaviour {
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
         if is_sign(args.block) {
+            if let Some(block) = runtime_block(args.block.id) {
+                initialize_sign_text(args.world, args.position, block.sign_text_colors);
+            }
             SignBlock.player_placed(args);
             return;
         }
@@ -14103,6 +14153,7 @@ mod tests {
             allows_sneak_use: false,
             native_placement: None,
             sign_wall: None,
+            sign_text_colors: [None; 2],
             copper_stage: None,
             copper_ids: None,
             model_tints: std::collections::BTreeMap::new(),
@@ -14461,6 +14512,7 @@ mod tests {
             placement: None,
             native_placement: None,
             sign_wall: None,
+            sign_text_colors: [None; 2],
             item_input: None,
             hopper_transfer: None,
             hopper_entity_output: None,

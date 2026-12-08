@@ -18,6 +18,7 @@ cmd clear TestClient minecraft:bread 0
 expect Found 2 matching item
 cmd effect give TestClient farmersdelight:nourishment 60 0 false
 client-step 25 wait_ticks {"ticks":25}
+client screenshot {"name":"nourishment-hunger-overlay","hide_hud":false}
 client open_screen {"screen":"inventory"}
 client screenshot {"name":"nourishment-inventory","hide_hud":false}
 client close_screen
@@ -29,5 +30,15 @@ client-step 25 wait_ticks {"ticks":25}
 client-step 40 use {"ticks":36}
 cmd clear TestClient minecraft:bread 0
 expect Found 1 matching item
+cmd gamerule minecraft:natural_health_regeneration false
+cmd damage TestClient 6 minecraft:generic
+cmd effect give TestClient minecraft:hunger 60 255 true
+client-step 85 wait_ticks {"ticks":85}
+cmd data get entity TestClient foodSaturationLevel
+expect TestClient has the following entity data: 0f$
+cmd effect clear TestClient minecraft:hunger
+cmd effect give TestClient farmersdelight:comfort 30 0 false
+client-step 25 wait_ticks {"ticks":25}
+client screenshot {"name":"comfort-health-overlay","hide_hud":false}
 client assert_no_render_errors
 stop

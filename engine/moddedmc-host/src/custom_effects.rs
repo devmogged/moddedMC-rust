@@ -313,9 +313,19 @@ fn send_projection(player: &Player) {
             })
         })
         .collect();
-    let bytes = serde_json::json!({"version": PROJECTION_VERSION, "effects": entries})
-        .to_string()
-        .into_bytes();
+    let natural_regeneration = player
+        .world()
+        .level_info
+        .load()
+        .game_rules
+        .natural_health_regeneration;
+    let bytes = serde_json::json!({
+        "version": PROJECTION_VERSION,
+        "effects": entries,
+        "naturalRegeneration": natural_regeneration,
+    })
+    .to_string()
+    .into_bytes();
     player.try_send_client_packet(&CCustomPayload::new(PROJECTION_CHANNEL, &bytes));
 }
 

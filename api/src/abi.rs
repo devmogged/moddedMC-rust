@@ -1149,7 +1149,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_multipart_model), 232);
         assert_eq!(offset_of!(ContentV1, trigger_bred_entities), 240);
         assert_eq!(offset_of!(ContentV1, set_collision_envelope), 248);
-        assert_eq!(size_of::<ContentV1>(), 256);
+        assert_eq!(offset_of!(ContentV1, set_sign_text_color), 256);
+        assert_eq!(size_of::<ContentV1>(), 264);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -2286,6 +2287,9 @@ pub struct ContentV1 {
     /// Enlarge the movement search for one exact state's contextual collision callback.
     pub set_collision_envelope:
         unsafe extern "C" fn(reg: Reg, state: Str, envelope: *const CollisionBox) -> i32,
+    /// Set one side's text color on newly placed native signs.
+    pub set_sign_text_color:
+        unsafe extern "C" fn(reg: Reg, sign: Str, front: bool, dye: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

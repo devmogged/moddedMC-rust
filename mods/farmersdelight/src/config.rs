@@ -24,6 +24,7 @@ pub(crate) struct Settings {
     #[serde(rename = "enableWanderingTraderFDTrades")]
     pub enable_wandering_trader_fd_trades: bool,
     pub enable_rope_reeling: bool,
+    pub canvas_sign_dark_background_list: Vec<String>,
 }
 
 impl Default for Settings {
@@ -32,6 +33,11 @@ impl Default for Settings {
             enable_farmer_fd_trades: true,
             enable_wandering_trader_fd_trades: true,
             enable_rope_reeling: true,
+            canvas_sign_dark_background_list: [
+                "gray", "purple", "blue", "brown", "green", "red", "black",
+            ]
+            .map(str::to_owned)
+            .into(),
         }
     }
 }
