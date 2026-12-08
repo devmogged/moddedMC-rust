@@ -349,8 +349,8 @@ allowed_permissions = ["fs.read.data", "fs.write.data"]
     $java = [regex]::new('(?ms)(^\[networking\.java\][ \t\r]*$.*?^address\s*=\s*")[^"]*(")')
     if (-not $java.IsMatch($text)) { throw "$config has no [networking.java] address" }
     if ($Compression) {
-        $compression = [regex]::new('(?m)(^\[networking\.java\.compression\][ \t]*\r?\n[^\[]*?^enabled[ \t]*=[ \t]*)false\b')
-        $text = $compression.Replace($text, '${1}true', 1)
+        $compressionPattern = [regex]::new('(?m)(^\[networking\.java\.compression\][ \t]*\r?\n[^\[]*?^enabled[ \t]*=[ \t]*)false\b')
+        $text = $compressionPattern.Replace($text, '${1}true', 1)
     }
     [IO.File]::WriteAllText($config, $java.Replace($text, "`${1}127.0.0.1:$Port`${2}", 1))
 }
