@@ -135,29 +135,6 @@ impl State {
 
 /// Wait for an observed inventory state, without predicting a server response.
 /// Live servers may be several ticks behind the bot's command stream.
-pub async fn await_inventory(state: &Mutex<State>, args: &str) -> Result<String, String> {
-    use std::time::Duration;
-    use tokio::time::Instant;
-
-    let (seconds, assertion) = args
-        .split_once(' ')
-        .ok_or("inventory-within requires seconds and an inventory assertion")?;
-    let seconds = seconds
-        .parse::<u64>()
-        .ok()
-        .filter(|seconds| (1..=120).contains(seconds))
-        .ok_or("inventory-within requires 1 to 120 seconds")?;
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    loop {
-        let observed = state.lock().await.check_inventory(assertion);
-        match observed {
-            Ok(result) => return Ok(result),
-            Err(error) if Instant::now() >= deadline => return Err(error),
-            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
-        }
-    }
-}
-
 pub async fn perform(
     state: &Mutex<State>,
     player: &Mutex<Player>,
