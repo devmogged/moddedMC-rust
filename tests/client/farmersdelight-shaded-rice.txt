@@ -28,8 +28,10 @@ expect Test passed
 cmd execute if block 1050 301 1030 minecraft:air
 expect Test passed
 client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage3","lighting":true}
+cmd gamemode spectator TestClient
 client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
 client screenshot {"name":"shaded-rice","hide_hud":true}
+cmd gamemode creative TestClient
 cmd fill 1042 302 1022 1058 302 1038 minecraft:air
 expect Successfully filled 289 block\(s\)
 cmd gamerule minecraft:random_tick_speed 1024
@@ -41,6 +43,7 @@ cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
 expect Test passed
 client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_supporting","lighting":true}
 client assert_model {"pos":[1050,301,1030],"expected":"farmersdelight:block/rice_panicles_stage3","lighting":true}
+cmd gamemode spectator TestClient
 client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
 client screenshot {"name":"uncovered-rice-panicles","hide_hud":true}
 client assert_no_render_errors
