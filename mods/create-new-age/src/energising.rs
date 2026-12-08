@@ -567,21 +567,8 @@ fn recipe_proposal(
     stack: Tag,
     recipe: &crate::energising_recipes::Recipe,
 ) -> Proposal {
-    // All six released standalone recipes use plain output stacks.
-    // Fail closed on a custom component format that we cannot decode.
-    if recipe.results.iter().any(|r| r.get("components").is_some()) {
-        return Proposal::Pass;
-    }
     paid_recipe(held, tier, tag, stack, &recipe.id, recipe.energy, |count| {
-        recipe
-            .roll_stack(count, rand::random::<f32>)?
-            .into_iter()
-            .map(|result| {
-                let id = result.get("id")?.as_str()?;
-                let count = i32::try_from(result.get("count")?.as_i64()?).ok()?;
-                fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).ok()
-            })
-            .collect()
+        recipe.roll_stack(count, rand::random::<f32>)
     })
 }
 
@@ -933,11 +920,17 @@ mod tests {
     }
     #[test]
     fn standalone_conversion_reserves_for_exact_stack_and_consumes_whole_count() {
-        let recipe = crate::energising_recipes::Recipe {
-            id: "iron".into(),
-            energy: 1000,
-            results: vec![serde_json::json!({"id":"create_new_age:overcharged_iron"})],
-        };
+        let mut book = crate::energising_recipes::Book::default();
+        book.add(
+            "iron".into(),
+            include_bytes!(
+                "../resources/data/create_new_age/recipe/energising/overcharged_iron.json"
+            ),
+            |_| vec!["minecraft:iron_ingot".into()],
+            |_| true,
+        )
+        .unwrap();
+        let recipe = book.matching("minecraft:iron_ingot").unwrap();
         let input = Tag::from([
             ("id".into(), Value::String("minecraft:iron_ingot".into())),
             ("count".into(), Value::Int(2)),
@@ -949,7 +942,7 @@ mod tests {
         ]);
         let Proposal::Hold {
             entity: Some(bytes),
-        } = recipe_proposal(false, 0, tag, input.clone(), &recipe)
+        } = recipe_proposal(false, 0, tag, input.clone(), recipe)
         else {
             panic!("arrival must hold")
         };
@@ -958,7 +951,7 @@ mod tests {
         assert_eq!(long(&tag, "charged"), 0);
         let Proposal::Hold {
             entity: Some(bytes),
-        } = recipe_proposal(true, 0, tag, input.clone(), &recipe)
+        } = recipe_proposal(true, 0, tag, input.clone(), recipe)
         else {
             panic!("unpaid input must hold")
         };
@@ -971,7 +964,7 @@ mod tests {
             entity,
             consumed,
             outputs,
-        } = recipe_proposal(true, 0, tag, input, &recipe)
+        } = recipe_proposal(true, 0, tag, input, recipe)
         else {
             panic!("paid input must convert")
         };
