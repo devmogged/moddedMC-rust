@@ -3,8 +3,10 @@
 //! Restricted assets stay in the user's local original JAR, never in this library.
 
 use std::sync::OnceLock;
+mod actors;
 mod ancient_guardian;
 mod annihilation_bottle;
+mod arena;
 mod blocks;
 mod chorus_blade;
 mod companions;
@@ -21,11 +23,14 @@ mod flameborn_warrior;
 mod flavor;
 mod fractured;
 mod fractured_apostle;
+mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
+mod lava_eater;
 mod sand_cannon;
 mod skeletosaurus_egg;
 mod somber_trapdoor;
+mod terrain_attacks;
 mod traps;
 mod wandering_eye;
 mod warped_fungussus;
@@ -250,12 +255,15 @@ impl Mod for LegendaryMonsters {
         effects.require_custom_effects()?;
         effects.require_game_events()?;
         let _ = EFFECTS.set(effects);
+        actors::require()?;
         dune_bomb::require()?;
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
         ancient_guardian::require()?;
         endersent::require()?;
+        lava_eater::require()?;
+        frostbitten_golem::require()?;
         Ok(())
     }
 
@@ -338,7 +346,7 @@ impl Mod for LegendaryMonsters {
         interaction.on_player_will_destroy(registry, somber_trapdoor::destroy)?;
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
         interaction.on_item_use_control(registry, sand_cannon::use_control)?;
-        dune_bomb::register(registry)?;
+        actors::register(registry)?;
         entity_catalog::register(registry)?;
         encounters::register(registry)?;
         companions::register(registry)?;

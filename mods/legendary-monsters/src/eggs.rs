@@ -25,7 +25,7 @@ struct Egg {
     epic: bool,
 }
 
-const EGGS: [Egg; 16] = [
+const EGGS: [Egg; 18] = [
     Egg {
         id: "chorusling_spawn_egg",
         label: "Chorusling Spawn Egg",
@@ -40,6 +40,22 @@ const EGGS: [Egg; 16] = [
         carrier: "minecraft:enderman_spawn_egg",
         kind: crate::endersent::ID,
         height: 6,
+        epic: false,
+    },
+    Egg {
+        id: "lava_eater_spawn_egg",
+        label: "Lava Eater Spawn Egg",
+        carrier: "minecraft:iron_golem_spawn_egg",
+        kind: crate::lava_eater::ID,
+        height: 2,
+        epic: false,
+    },
+    Egg {
+        id: "frostbitten_golem_spawn_egg",
+        label: "Frostbitten Golem Spawn Egg",
+        carrier: "minecraft:iron_golem_spawn_egg",
+        kind: crate::frostbitten_golem::ID,
+        height: 3,
         epic: false,
     },
     Egg {
@@ -157,7 +173,7 @@ const EGGS: [Egg; 16] = [
 ];
 
 // Released eggs whose mob registrations are still pending.
-const PENDING: [(&str, &str); 16] = [
+const PENDING: [(&str, &str); 14] = [
     ("ancient_guardian_spawn_egg", "Ancient Guardian Spawn Egg"),
     (
         "annihilation_pursuer_spawn_egg",
@@ -169,12 +185,10 @@ const PENDING: [(&str, &str); 16] = [
         "Cumulonimbus, The Cloud Golem Spawn Egg",
     ),
     ("flame_drifter_spawn_egg", "Flame Drifter Spawn Egg"),
-    ("frostbitten_golem_spawn_egg", "Frostbitten Golem Spawn Egg"),
     (
         "hovering_hurricane_spawn_egg",
         "Hovering Hurricane Spawn Egg",
     ),
-    ("lava_eater_spawn_egg", "Lava Eater Spawn Egg"),
     (
         "overgrown_colossus_spawn_egg",
         "Overgrown Colossus Spawn Egg",
@@ -355,6 +369,8 @@ mod tests {
         for (id, kind) in [
             ("chorusling_spawn_egg", wilds::CHORUSLING),
             ("endersent_spawn_egg", crate::endersent::ID),
+            ("lava_eater_spawn_egg", crate::lava_eater::ID),
+            ("frostbitten_golem_spawn_egg", crate::frostbitten_golem::ID),
             ("ambusher_spawn_egg", encounters::AMBUSHER),
             ("spike_bug_spawn_egg", encounters::SPIKY_BUG),
             ("bomber_spawn_egg", wilds::BOMBER),
