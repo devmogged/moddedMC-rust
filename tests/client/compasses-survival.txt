@@ -90,7 +90,15 @@ client look_at {"yaw":180,"pitch":-12}
 client-step 5 use
 client read_screen
 client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client read_screen {"button_label":"minecraft:abandoned_camp_bamboo_jungle"}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
 client screenshot {"name":"explorer-compass-menu"}
+client scroll {"amount":-24,"screen_offset":[0,0]}
+client read_screen {"button_label":"minecraft:abandoned_camp_wooded_badlands"}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"explorer-compass-menu-scrolled"}
 client close_screen
 client assert_no_render_errors
 stop

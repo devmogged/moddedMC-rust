@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-144 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+145 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -202,6 +202,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
@@ -1346,6 +1347,13 @@ The liquid block can use the existing block-fire registration interface.
 ## Paired player slots (`moddedmc:player_pair_slots` v1)
 
 `compare(world, first, first_edit, second, second_edit)` compares and replaces one main-inventory or offhand slot for each of two distinct players in the same world. Each edit supplies the exact saved stack before and after the change. Both replacements share one journal decision. The SDK entry point is `player_transactions::require_player_pair_slots`.
+
+## Menu layout (`moddedmc:menu_layout` v1)
+
+`show` sends the same vanilla multi-action dialog as `Player::show_menu` with an
+explicit column count and button width in pixels. Existing callbacks keep their
+action IDs. The SDK's `Player::show_menu_with_layout` uses the default layout
+when the host lacks the interface.
 
 ## Player item transactions during block use
 

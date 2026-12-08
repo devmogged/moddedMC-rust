@@ -180,6 +180,7 @@ impl Catalog {
 const MAX_JOBS: usize = 32;
 const MENU_TTL: u64 = 1200;
 const PAGE: usize = 18;
+const EXPLORER_ROW_WIDTH: u16 = 280;
 const FILTER: u64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -710,7 +711,7 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         body.push_str(&format!(" Filter: {}.", selection.filter));
     }
     body.push_str(" Close the dialog and use /compasses filter <text> to search; /compasses filter clears the filter.");
-    player.show_menu(&Menu {
+    let menu = Menu {
         title: if selection.item == NATURE {
             "Nature's Compass"
         } else {
@@ -719,7 +720,12 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         .into(),
         body,
         buttons,
-    });
+    };
+    if selection.item == EXPLORER {
+        player.show_menu_with_layout(&menu, 1, EXPLORER_ROW_WIDTH);
+    } else {
+        player.show_menu(&menu);
+    }
 }
 
 fn open_group_menu(player: &Player<'_>, selection: &Selection, page: usize) {
@@ -771,11 +777,15 @@ fn open_group_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         body.push(' ');
         body.push_str(&wear);
     }
-    player.show_menu(&Menu {
-        title: "Explorer's Compass: Groups".into(),
-        body,
-        buttons,
-    });
+    player.show_menu_with_layout(
+        &Menu {
+            title: "Explorer's Compass: Groups".into(),
+            body,
+            buttons,
+        },
+        1,
+        EXPLORER_ROW_WIDTH,
+    );
 }
 
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
