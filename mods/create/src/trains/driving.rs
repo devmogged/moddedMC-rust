@@ -18,7 +18,7 @@ use moddedmc_api::{
 
 use super::{
     carriage::{CarriageDisplays, Train},
-    fuel,
+    couplers, fuel,
     graph::{TrackEdge, TrackGraph},
     observer::ObserverRuntime,
     railway,
@@ -69,6 +69,7 @@ pub(crate) struct TrainRuntime {
     network: Option<(u64, RailwayData)>,
     observers: ObserverRuntime,
     dock_cargo_pending: HashSet<i32>,
+    coupler_signals: HashMap<[i32; 3], u8>,
     pub(super) pending_station_removals: HashSet<Pos>,
     pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
     switch_requests: switches::SwitchRequests,
@@ -248,10 +249,68 @@ impl TrainRuntime {
         }
     }
 
+    pub(crate) fn coupler_changes(&mut self, world: World<'_>, time: u64) -> Vec<Pos> {
+        if time.is_multiple_of(6)
+            && let Some(&content) = crate::CONTENT.get()
+        {
+            return couplers::poll(world, content, &mut self.coupler_signals);
+        }
+        Vec::new()
+    }
+
     pub(super) fn has_driver(&self, world: World<'_>, id: i32) -> bool {
         self.drivers
             .get(&id)
             .is_some_and(|driver| driver.keys(world).is_some())
+    }
+
+    pub(super) fn coupler_split(&mut self, world: World<'_>, front: i32, back: i32, split: usize) {
+        if let Some(displays) = self
+            .shown
+            .get_mut(&front)
+            .filter(|parts| split < parts.len())
+        {
+            let rear = displays.split_off(split);
+            self.shown.insert(back, rear);
+        }
+        if self
+            .drivers
+            .get(&front)
+            .is_some_and(|driver| driver.carriage >= split)
+            && let Some(mut driver) = self.drivers.remove(&front)
+        {
+            driver.carriage -= split;
+            self.drivers.insert(back, driver);
+        }
+        self.schedules.remove(&front);
+        self.refresh(world);
+    }
+
+    pub(super) fn coupler_join(&mut self, world: World<'_>, front: i32, back: i32, split: usize) {
+        if let Some(mut rear) = self.shown.remove(&back) {
+            if let Some(parts) = self
+                .shown
+                .get_mut(&front)
+                .filter(|parts| parts.len() == split)
+            {
+                parts.append(&mut rear);
+            } else {
+                for mut display in rear {
+                    display.clear(world);
+                }
+            }
+        }
+        if let Some(mut driver) = self.drivers.remove(&back) {
+            if let std::collections::hash_map::Entry::Vacant(entry) = self.drivers.entry(front) {
+                driver.carriage += split;
+                entry.insert(driver);
+            } else {
+                driver.stop_driving(world);
+            }
+        }
+        self.schedules.remove(&front);
+        self.schedules.remove(&back);
+        self.refresh(world);
     }
 
     pub(super) fn board_at_rail(

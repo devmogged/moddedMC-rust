@@ -9,6 +9,7 @@ pub(super) struct ServerConfig {
     pub(super) realism: Realism,
     pub(super) handcar_hunger_multiplier: f32,
     pub(super) switch_placement_range: u16,
+    pub(super) strict_coupler: bool,
 }
 
 impl Default for ServerConfig {
@@ -18,6 +19,7 @@ impl Default for ServerConfig {
             realism: Realism::default(),
             handcar_hunger_multiplier: 0.01,
             switch_placement_range: 64,
+            strict_coupler: false,
         }
     }
 }

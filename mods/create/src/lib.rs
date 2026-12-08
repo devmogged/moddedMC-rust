@@ -2444,7 +2444,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
-    let surprises = with_world(world, |kinetics| {
+    let (surprises, coupler_changes) = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
@@ -2869,10 +2869,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let surprises = clocks.tick(world, kinetics, time);
         kinetics.cuckoo_clocks = clocks;
         flush(world, kinetics);
-        surprises
+        (
+            surprises,
+            kinetics.train_runtime.coupler_changes(world, time),
+        )
     });
     for pos in surprises {
         cuckoo_clock::detonate(world, states, pos);
+    }
+    for pos in coupler_changes {
+        world.update_comparator_output(pos);
     }
     goggles::tick(world, time);
 }

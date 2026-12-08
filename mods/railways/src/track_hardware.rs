@@ -1,11 +1,18 @@
+use std::panic::catch_unwind;
+
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, abi,
     block_physics::BlockPhysics,
+    block_tooltips::{self, Context},
     content::{self, Block, BlockMaterial, CollisionBox, Content, Placement, State},
     interaction::{BlockUseResult, UseBlock},
-    services::create_tracks::{SwitchAction, Tracks},
+    services::{
+        self,
+        create_tracks::{SwitchAction, Tracks},
+    },
 };
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 const COUPLER: &str = "railways:track_coupler";
 const ANDESITE_SWITCH: &str = "railways:track_switch_andesite";
@@ -20,6 +27,7 @@ pub(super) fn register(
     physics: BlockPhysics,
     tracks: Tracks,
 ) -> Result<(), RegistrationError> {
+    let tooltips = block_tooltips::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (id, label, palette) in [
         (COUPLER, "Train Coupler", "podzol"),
         (ANDESITE_SWITCH, "Andesite Track Switch", "podzol"),
@@ -97,6 +105,7 @@ pub(super) fn register(
             },
         )?;
         physics.set(registry, id, 3.0, 6.0, true, NETHERITE)?;
+        tooltips.register(registry, id, inspect)?;
     }
     let range = super::server_config::CONFIG
         .switch_placement_range
@@ -110,11 +119,108 @@ pub(super) fn register(
     if tracks.enable_automatic_switch(BRASS_SWITCH) != Some(true) {
         return Err(RegistrationError::InvalidDefinition);
     }
-    content.on_comparator_output(registry, &switches, |world, position, _| {
-        super::TRACKS
-            .get()
-            .map_or(0, |tracks| tracks.switch_output(world, position))
+    if tracks.declare_coupler(COUPLER, super::server_config::CONFIG.strict_coupler) != Some(true) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    content.on_comparator_output(
+        registry,
+        &[ANDESITE_SWITCH, BRASS_SWITCH, COUPLER],
+        |world, position, state| {
+            let Some(tracks) = super::TRACKS.get() else {
+                return 0;
+            };
+            if content::require()
+                .ok()
+                .and_then(|content| content.describe_state(state))
+                .is_some_and(|selector| selector.split('[').next() == Some(COUPLER))
+            {
+                tracks.coupler_output(world, position)
+            } else {
+                tracks.switch_output(world, position)
+            }
+        },
+    )
+}
+
+unsafe extern "C" fn inspect(context: *const Context, sink: abi::Sink) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the host borrows this context and sink for the current callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        // SAFETY: the world reference is valid for the host's inspection callback.
+        let rows = unsafe {
+            services::with_borrowed_world(context.world, |world| {
+                let tracks = *super::TRACKS.get()?;
+                let state = content::require().ok()?.describe_state(context.state)?;
+                let (id, props) = state.strip_suffix(']')?.split_once('[')?;
+                if id == COUPLER {
+                    let mode = props
+                        .split(',')
+                        .find_map(|prop| prop.strip_prefix("mode="))?;
+                    let (status, names) = tracks.inspect_coupler(world, context.position)?;
+                    let [first, second] =
+                        names.map(|name| if name.is_empty() { "None".into() } else { name });
+                    let mode = match mode {
+                        "coupling" => "Coupling",
+                        "decoupling" => "Decoupling",
+                        _ => "Both",
+                    };
+                    let action = match status.output & 12 {
+                        8 => "Couple",
+                        4 => "Decouple",
+                        _ => "None",
+                    };
+                    let mut rows = vec![
+                        tooltip("Train Coupler", 0xffffff),
+                        tooltip("Allowed mode", 0xffff55),
+                        tooltip(mode, 0xffff55),
+                        tooltip(&format!("Train 1: {first}"), 0xffaa00),
+                        tooltip(&format!("Train 2: {second}"), 0xffaa00),
+                        tooltip(&format!("Action: {action}"), 0x55ff55),
+                    ];
+                    let error = if !status.valid_targets {
+                        Some("Invalid track targets")
+                    } else if status.mode_blocked {
+                        Some("Operation mode does not permit this action")
+                    } else if status.output & 3 != 3 {
+                        Some("Missing train")
+                    } else if status.output == 3 {
+                        Some("Carriages are misaligned or facing the wrong way")
+                    } else {
+                        None
+                    };
+                    if let Some(error) = error {
+                        rows.push(tooltip(error, 0xaa0000));
+                    }
+                    Some(rows)
+                } else {
+                    let route = match tracks.switch_output(world, context.position) {
+                        1 => "Left",
+                        2 => "Right",
+                        _ => "Straight",
+                    };
+                    Some(vec![
+                        tooltip("Track Switch", 0xffffff),
+                        tooltip("Selected route", 0xffff55),
+                        tooltip(route, 0xffff55),
+                    ])
+                }
+            })
+        }
+        .flatten();
+        let Some(rows) = rows else { return false };
+        let Ok(json) = serde_json::to_vec(&json!({"lines": rows})) else {
+            return false;
+        };
+        // SAFETY: the host supplies a live sink that immediately copies the JSON.
+        unsafe { block_tooltips::emit(sink, &json) }
     })
+    .unwrap_or(false)
+}
+
+fn tooltip(text: &str, color: u32) -> Value {
+    json!({"parts": [{"text": text, "color": color}]})
 }
 
 fn switch_shape(manual: bool, turns: usize) -> Vec<CollisionBox> {

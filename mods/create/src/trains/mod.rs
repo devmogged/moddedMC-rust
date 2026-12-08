@@ -4,6 +4,7 @@ pub(super) mod bogey;
 mod buffer;
 mod carriage;
 pub(super) mod controls;
+mod couplers;
 mod crossing;
 mod curve;
 mod curve_target;

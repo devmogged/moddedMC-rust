@@ -48,6 +48,7 @@ pub(crate) fn register(
     super::station::register(content, registry, saved)?;
     super::signal::register(content, registry, saved)?;
     super::switches::register(saved, registry)?;
+    super::couplers::register(saved, registry)?;
     super::observer::register(content, registry, saved)?;
     super::bogey::register(content, registry)?;
     super::controls::register(content, registry)?;
