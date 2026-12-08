@@ -1,6 +1,8 @@
 # Optional Oddities pipes, release recipe, native hopper, gravity priority,
 # component-exact transport, redstone input gate and restart in mid-transit.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/pipes-slow.json quark/pipes.json
 start
 cmd difficulty peaceful
 cmd forceload add 128 128

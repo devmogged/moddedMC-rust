@@ -1386,6 +1386,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
+    // The SDK exposes one replacement callback per library. Dispatch pipe
+    // inventory drops through the same hook when both Oddities modules run.
+    super::pipe_routing::runtime::replaced(world, event);
     if !is_potato(event.previous)
         || is_potato(event.state)
         || matches!(event.reason, abi::MOVED_STATE_CHANGED | abi::UNLOADED)

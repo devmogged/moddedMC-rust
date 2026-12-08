@@ -1,0 +1,47 @@
+# Oddities enabled. A marked item must survive both journal commit cuts and
+# repeated recovery during the native hopper-to-pipe transfer.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 148 128 137 148 137 minecraft:stone
+cmd fill 128 149 128 137 155 137 minecraft:air
+cmd setblock 132 149 132 minecraft:chest
+cmd setblock 132 150 132 quark:pipe
+cmd setblock 132 151 132 minecraft:hopper[facing=down]
+cmd setblock 133 151 132 minecraft:redstone_block
+await-cmd 15 ^Test passed$ && execute if block 132 151 132 minecraft:hopper[enabled=false]
+cmd item replace block 132 151 132 container.0 with minecraft:diamond[minecraft:custom_data={PipeCrash:42}]
+cmd save-all flush
+await 30 Saved the game
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd setblock 133 151 132 minecraft:air
+await-crash 60
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd setblock 133 151 132 minecraft:air
+await-crash 60
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 60 following block data: 42$ && data get block 132 149 132 Items[0].components."minecraft:custom_data".PipeCrash
+await-cmd 10 following block data: 1$ && data get block 132 149 132 Items[0].count
+await-cmd 10 ^Found no elements matching Items\[1\]$ && data get block 132 149 132 Items[1]
+await-cmd 10 following block data: \[\]$ && data get block 132 150 132 pipeItems
+await-cmd 10 following block data: \[\]$ && data get block 132 151 132 Items
+reject (?i)panic|panicked|carrier slots exhausted
+stop

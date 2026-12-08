@@ -1,0 +1,34 @@
+# Oddities enabled with maxPipeItems=1. A pipe containing two in-flight
+# stacks overloads and publishes its block plus both exact stacks once.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/pipes-overload.json quark/pipes.json
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd fill 128 150 128 137 155 137 minecraft:air
+cmd setblock 132 150 132 quark:pipe
+data merge block 132 150 132 {pipeItems:[{id:"minecraft:diamond",count:1,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:11L,timeInWorld:0,components:{"minecraft:custom_data":{PipeOverload:11}}},{id:"minecraft:emerald",count:1,ticksInPipe:0,incomingFace:4,outgoingFace:4,backloggedFace:-1,rngSeed:22L,timeInWorld:0,components:{"minecraft:custom_data":{PipeOverload:22}}}]}
+await-cmd 15 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PipeOverload:11}}}}]
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PipeOverload:22}}}}]
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:pipe",count:1}}]
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 15 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PipeOverload:11}}}}]
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PipeOverload:22}}}}]
+await-cmd 15 ^Test passed$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:pipe",count:1}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PipeOverload:11}}}},limit=1]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PipeOverload:11}}}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PipeOverload:22}}}},limit=1]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PipeOverload:22}}}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"quark:pipe",count:1}},limit=1]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:pipe",count:1}}]
+reject (?i)panic|panicked|carrier slots exhausted
+stop

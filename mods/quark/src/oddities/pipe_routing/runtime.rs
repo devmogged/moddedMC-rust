@@ -25,6 +25,7 @@ use moddedmc_api::{
     stacks::{self, Displays, GroundEntities, ItemStacks, StacksExtension},
 };
 use std::{
+    cell::Cell,
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock},
 };
@@ -67,6 +68,11 @@ struct Host {
     effects: Effects,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
+type PendingDrop = (&'static str, Pos, Vec<Vec<u8>>);
+static PENDING_DROPS: LazyLock<Mutex<Vec<PendingDrop>>> = LazyLock::new(Mutex::default);
+thread_local! {
+    static PIPE_REPLACEMENT_HANDLED: Cell<bool> = const { Cell::new(false) };
+}
 #[derive(Default)]
 struct Visual {
     items: Vec<(i32, Vec<u8>)>,
@@ -103,6 +109,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::ContentEntityTransaction,
         WorldExtension::Dimension,
         WorldExtension::GameTime,
+        WorldExtension::Random,
         WorldExtension::FluidId,
         WorldExtension::CollisionShape,
         WorldExtension::NeighborSignal,
@@ -115,6 +122,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_state_shapes()?;
     content.require_glass_render()?;
     content.require_dynamic_comparator_output()?;
+    content.require_replaced()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
@@ -320,6 +328,11 @@ pub(crate) fn register(
     }
     if let Some(host) = HOST.get() {
         host.breaks.on_player_break(reg, player_break)?;
+        // Tiny Potato owns the library-wide replacement hook when enabled.
+        // Pipes still need it when Tiny Potato is disabled.
+        if !super::super::tiny_potato::active() {
+            content.on_replaced(reg, replaced)?;
+        }
     }
     if active_ids().is_empty() {
         for kind in ["block", "item"] {
@@ -483,24 +496,29 @@ pub(crate) fn use_block(event: &mut UseBlock<'_>) -> BlockUseResult {
             stack.insert("count".into(), Value::Int((event.stack.count() - 1) as i32));
             fastnbt::to_bytes(&stack).ok()?
         };
-        Some(host.conversion.replace(
-            event.world,
-            player,
-            &[SlotEdit {
-                slot: hand,
-                expected: &before,
-                replacement: &after,
-            }],
-            &[block_output::CellEdit {
-                position: event.position,
-                state: snapshot.state,
-                incarnation: snapshot.incarnation,
-                expected: Some(&snapshot.nbt),
-                replacement_state: target,
-                replacement: Some(&snapshot.nbt),
-            }],
-            None,
-        ))
+        Some(PIPE_REPLACEMENT_HANDLED.with(|handled| {
+            let previous = handled.replace(true);
+            let committed = host.conversion.replace(
+                event.world,
+                player,
+                &[SlotEdit {
+                    slot: hand,
+                    expected: &before,
+                    replacement: &after,
+                }],
+                &[block_output::CellEdit {
+                    position: event.position,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state: target,
+                    replacement: Some(&snapshot.nbt),
+                }],
+                None,
+            );
+            handled.set(previous);
+            committed
+        }))
     })();
     if result == Some(true) {
         host.effects.play_sound(
@@ -527,10 +545,10 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
         .map_or(0, |p| p.comparator())
 }
 
-fn add_item(pipe: &mut PipeState, bytes: &[u8], face: Face, time: i64) -> bool {
+fn add_item(pipe: &mut PipeState, bytes: &[u8], face: Face, seed: i64, time: i64) -> bool {
     let Some(item) = fastnbt::from_bytes(bytes)
         .ok()
-        .and_then(|stack| Transit::new(stack, face, rand::random(), time))
+        .and_then(|stack| Transit::new(stack, face, seed, time))
     else {
         return false;
     };
@@ -580,7 +598,14 @@ pub(crate) fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
     let Some(time) = transfer.world.game_time() else {
         return false;
     };
-    if !add_item(&mut pipe, transfer.item, face, time) {
+    let Some(seed) = transfer
+        .world
+        .random_double()
+        .map(|value| (value * 9_007_199_254_740_992.0) as i64)
+    else {
+        return false;
+    };
+    if !add_item(&mut pipe, transfer.item, face, seed, time) {
         return false;
     }
     let Some(bytes) = pipe.bytes() else {
@@ -647,13 +672,19 @@ fn capture_opening(host: &Host, world: World<'_>, pos: Pos, face: Face, time: i6
             let Some(info) = host.stacks.info(&stack) else {
                 return;
             };
+            let Some(seed) = world
+                .random_double()
+                .map(|value| (value * 9_007_199_254_740_992.0) as i64)
+            else {
+                return;
+            };
             let Some(snapshot) = world.entity_snapshot(pos).filter(|s| is_pipe(s.state)) else {
                 return;
             };
             let Some(mut pipe) = PipeState::read(&snapshot.nbt) else {
                 return;
             };
-            if !add_item(&mut pipe, &stack, face, time) {
+            if !add_item(&mut pipe, &stack, face, seed, time) {
                 return;
             }
             let Some(replacement) = pipe.bytes() else {
@@ -890,6 +921,7 @@ fn break_pipe(
     snapshot: &EntitySnapshot,
     pipe: &PipeState,
     drop_block: bool,
+    overload: bool,
 ) -> bool {
     let Some(id) = block_id(snapshot.state) else {
         return false;
@@ -907,7 +939,7 @@ fn break_pipe(
         let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})) else {
             return false;
         };
-        stacks.push(stack);
+        stacks.insert(0, stack);
     }
     let Some(content) = CONTENT.get() else {
         return false;
@@ -922,18 +954,50 @@ fn break_pipe(
     }) else {
         return false;
     };
-    host.breaks.break_drops(
-        world,
-        block_output::CellEdit {
-            position: pos,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            expected: Some(&snapshot.nbt),
-            replacement_state,
-            replacement: None,
-        },
-        &stacks.iter().map(Vec::as_slice).collect::<Vec<_>>(),
-    )
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let committed_count = stacks.len().min(abi::MAX_BLOCK_BREAK_DROPS);
+    let drops = stacks[..committed_count]
+        .iter()
+        .map(Vec::as_slice)
+        .collect::<Vec<_>>();
+    let committed = PIPE_REPLACEMENT_HANDLED.with(|handled| {
+        let previous = handled.replace(true);
+        let committed = host.breaks.break_drops(
+            world,
+            block_output::CellEdit {
+                position: pos,
+                state: snapshot.state,
+                incarnation: snapshot.incarnation,
+                expected: Some(&snapshot.nbt),
+                replacement_state,
+                replacement: None,
+            },
+            &drops,
+        );
+        handled.set(previous);
+        committed
+    });
+    if committed && committed_count < stacks.len() {
+        PENDING_DROPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((dimension, pos, stacks[committed_count..].to_vec()));
+    }
+    if committed && overload {
+        host.effects.particles_with_options(
+            world,
+            "minecraft:block",
+            center(pos),
+            [0.5; 3],
+            0.15,
+            64,
+            ParticleOption::Block(snapshot.state),
+            None,
+        );
+    }
+    committed
 }
 
 fn player_break(event: block_output::PlayerBreak<'_>) -> block_output::BreakDecision {
@@ -964,10 +1028,85 @@ fn player_break(event: block_output::PlayerBreak<'_>) -> block_output::BreakDeci
         &snapshot,
         &pipe,
         event.drop_block,
+        false,
     ) {
         BreakDecision::Committed
     } else {
         BreakDecision::Denied
+    }
+}
+
+/// Quark's BasePipeBlock drops every in-flight stack when the block is
+/// replaced. The old block entity is still readable in this callback.
+pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
+    // Explicit break, overload and encasing transactions already move the
+    // exact contents. Do not queue a second copy for those replacements.
+    if PIPE_REPLACEMENT_HANDLED.with(Cell::get) {
+        return;
+    }
+    if !is_pipe(event.previous) || matches!(event.reason, abi::MOVED_STATE_CHANGED | abi::UNLOADED)
+    {
+        return;
+    }
+    let Some((dimension, bytes)) = world.dimension_id().zip(world.block_entity(event.position))
+    else {
+        return;
+    };
+    let Some(pipe) = PipeState::read(&bytes) else {
+        return;
+    };
+    let Ok(stacks) = pipe
+        .items
+        .into_iter()
+        .map(|item| fastnbt::to_bytes(&item.stack))
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return;
+    };
+    if !stacks.is_empty() {
+        PENDING_DROPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((dimension, event.position, stacks));
+    }
+}
+
+fn publish_replaced_drops(host: &Host, world: World<'_>, dimension: &'static str) {
+    let pending = {
+        let mut queued = PENDING_DROPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut pending = Vec::new();
+        let mut retained = Vec::with_capacity(queued.len());
+        for entry in queued.drain(..) {
+            if entry.0 == dimension {
+                pending.push(entry);
+            } else {
+                retained.push(entry);
+            }
+        }
+        *queued = retained;
+        pending
+    };
+    for (_, pos, stacks) in pending {
+        let mut position = center(pos);
+        position[1] -= 0.25;
+        let mut retry = Vec::new();
+        for stack in stacks {
+            if host
+                .stacks
+                .spawn(world, position, [0.0, 0.1, 0.0], &stack)
+                .is_none()
+            {
+                retry.push(stack);
+            }
+        }
+        if !retry.is_empty() {
+            PENDING_DROPS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((dimension, pos, retry));
+        }
     }
 }
 
@@ -1181,7 +1320,7 @@ fn tick_one(host: &Host, world: World<'_>, pos: Pos, time: i64, visual: &mut Vis
     let snapshot = world.entity_snapshot(pos)?;
     let pipe = PipeState::read(&snapshot.nbt)?;
     if pipe.overloaded(host.settings.max_items) {
-        break_pipe(host, world, pos, &snapshot, &pipe, true);
+        break_pipe(host, world, pos, &snapshot, &pipe, true, true);
     } else {
         for index in (0..pipe.items.len()).rev() {
             settle_item(host, world, pos, index, time);
@@ -1204,6 +1343,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(time) = world.game_time() else {
         return;
     };
+    publish_replaced_drops(host, world, dimension);
     let mut loaded = LOADED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

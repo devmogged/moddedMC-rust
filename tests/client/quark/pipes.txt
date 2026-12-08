@@ -46,6 +46,15 @@ expect following block data: 71$
 cmd data get block 0 100 0 Items[0].count
 expect following block data: 1$
 client assert_item_displays {"pos":[0,101,0],"model":"minecraft:diamond","count":0}
+cmd setblock 2 101 0 quark:pipe
+cmd data merge block 2 101 0 {pipeItems:[{id:"minecraft:diamond",count:3,ticksInPipe:0,incomingFace:2,outgoingFace:2,backloggedFace:-1,rngSeed:0L,timeInWorld:0,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}]}
+cmd setblock 2 101 0 minecraft:stone
+tick 5
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
+expect ^Test passed$
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2,limit=1]
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PipeClientRemoval:71}}}},x=2.5,y=101.25,z=0.5,distance=..2]
+expect ^Test passed$
 client assert_no_render_errors
 client disconnect
 stop
