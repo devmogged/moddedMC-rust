@@ -1,0 +1,163 @@
+name: Perf Gate
+
+# Run a fast (< 10 min) A/B performance regression gate on engine and host PRs.
+# Fails when any scenario check fails or any gated metric regresses by more than 5%.
+# Pushes to main that touch engine/host refresh the cached baseline binaries so PR runs
+# only compile the PR changes and benchmark base vs PR back-to-back on the same runner.
+on:
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'api/**'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/perf-gate.yml'
+      - 'scripts/perf-gate.mjs'
+      - 'scripts/perf.ps1'
+      - 'scripts/scenario.ps1'
+      - 'tests/bench/ci-perf-gate.txt'
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - 'api/**'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cache-baseline:
+    name: Cache Main Baseline
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: engine
+          key: perf-gate-pack
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: cache/mc-${{ env.MC_VERSION }}/server.jar
+          key: mojang-server-${{ env.MC_VERSION }}
+      - name: Fetch Minecraft server jar
+        shell: bash
+        run: |
+          jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
+          if [[ ! -f "$jar" ]]; then
+            mkdir -p "$(dirname "$jar")"
+            manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+            version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+            metadata=$(curl -fsSL --retry 3 "$version_url")
+            server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
+            server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+            curl -fsSL --retry 3 "$server_url" -o "$jar"
+            printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
+          fi
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build main baseline binaries
+        working-directory: engine
+        run: |
+          cargo build --profile pack -p pack-dev -p moddedmc-bot
+          mkdir -p "$RUNNER_TEMP/perf-gate-base"
+          cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-base/pack-dev"
+          cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-base/moddedmc-bot"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/perf-gate-base/commit.txt"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/perf-gate-base
+          key: perf-gate-base-ubuntu-24.04-${{ github.sha }}
+
+  perf-gate:
+    name: Perf Regression Gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: engine
+          key: perf-gate-pack
+          save-if: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: base-cache
+        with:
+          path: ${{ runner.temp }}/perf-gate-base
+          key: perf-gate-base-ubuntu-24.04-${{ github.event.pull_request.base.sha }}
+          restore-keys: |
+            perf-gate-base-ubuntu-24.04-
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: cache/mc-${{ env.MC_VERSION }}/server.jar
+          key: mojang-server-${{ env.MC_VERSION }}
+      - name: Fetch Minecraft server jar
+        shell: bash
+        run: |
+          jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
+          if [[ ! -f "$jar" ]]; then
+            mkdir -p "$(dirname "$jar")"
+            manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+            version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+            metadata=$(curl -fsSL --retry 3 "$version_url")
+            server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
+            server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+            curl -fsSL --retry 3 "$server_url" -o "$jar"
+            printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
+          fi
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Build PR server and bot
+        working-directory: engine
+        run: |
+          cargo build --profile pack -p pack-dev -p moddedmc-bot
+          mkdir -p "$RUNNER_TEMP/perf-gate-head"
+          cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-head/pack-dev"
+          cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-head/moddedmc-bot"
+      - name: Run interleaved A/B benchmark and check regressions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $baseDir = Join-Path $env:RUNNER_TEMP 'perf-gate-base'
+          $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
+          $headServer = Join-Path $headDir 'pack-dev'
+          $headBot = Join-Path $headDir 'moddedmc-bot'
+          $baseServer = Join-Path $baseDir 'pack-dev'
+          $baseBot = Join-Path $baseDir 'moddedmc-bot'
+          $headCommit = (git rev-parse --short HEAD).Trim()
+
+          if (-not (Test-Path -LiteralPath $baseServer)) {
+            Write-Host 'No cached main baseline yet; running scenario checks on PR head only.'
+            $summary = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26161
+            node scripts/perf-gate.mjs --base $summary --head $summary --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            exit 0
+          }
+
+          $baseCommit = (Get-Content -LiteralPath (Join-Path $baseDir 'commit.txt') -ErrorAction SilentlyContinue | Select-Object -First 1)
+          if (-not $baseCommit) { $baseCommit = 'main' }
+
+          # Interleave base and PR on the same VM to cancel runner-to-runner variance.
+          $base1 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $baseServer -ServerCommit $baseCommit -BotExe $baseBot -Companion -Port 26161
+          $head1 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26163
+          $base2 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $baseServer -ServerCommit $baseCommit -BotExe $baseBot -Companion -Port 26165
+          $head2 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26167
+
+          node scripts/perf-gate.mjs --base $base1 $base2 --head $head1 $head2 --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

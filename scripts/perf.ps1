@@ -140,11 +140,26 @@ $engine = if ($vanilla) { 'vanilla' } else { $ServerName }
 $run = "run/perf/$engine-$(Get-Date -Format 'yyyyMMdd-HHmmss-fff')"
 $directory = Join-Path $root $run
 New-Item -ItemType Directory -Path $directory | Out-Null
+function Get-CpuName {
+    if ($IsLinux -and (Test-Path -LiteralPath '/proc/cpuinfo')) {
+        foreach ($line in Get-Content -LiteralPath '/proc/cpuinfo' -ErrorAction SilentlyContinue) {
+            if ($line -match '^model name\s*:\s*(.+)$') { return $Matches[1].Trim() }
+        }
+        return 'Linux CPU'
+    }
+    if ($IsMacOS) {
+        $name = (& sysctl -n machdep.cpu.brand_string 2>$null)
+        if ($name) { return $name.Trim() }
+        return 'macOS CPU'
+    }
+    return (Get-CimInstance Win32_Processor).Name
+}
+
 $manifest = [ordered]@{
     engine = $engine; scenario = Get-Artifact $Scenario; exe = $exe; seed = $Seed
     view_distance = $ViewDistance; simulation_distance = $SimulationDistance; max_players = $MaxPlayers; port = $Port
     compression_threshold = $(if ($Uncompressed) { -1 } else { 256 })
-    harness_commit = (git -C $root rev-parse HEAD); cpu = (Get-CimInstance Win32_Processor).Name
+    harness_commit = (git -C $root rev-parse HEAD); cpu = (Get-CpuName)
     logical_processors = [Environment]::ProcessorCount; os = [Environment]::OSVersion.VersionString
     started_utc = [DateTime]::UtcNow.ToString('o')
 }

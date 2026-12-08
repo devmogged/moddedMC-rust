@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { evaluateGate, formatMarkdown, median } from './perf-gate.mjs';
+
+function makeSummary(overrides = {}) {
+  const base = {
+    inputs: { mods: [] },
+    boots: [{ event: 'ready', seconds: 1.5 }],
+    loaded_mod_counts: [],
+    peak_rss_bytes: 200 * 1024 * 1024,
+    windows: [
+      {
+        window: 1,
+        seconds: 25,
+        cpu_seconds: 10.0,
+        steady_rss_bytes: 180 * 1024 * 1024,
+      },
+    ],
+    tick_windows: [
+      { window: 1, ticks: 100, mean_ms: 10.0, p50_ms: 9.5, p95_ms: 12.0, p99_ms: 15.0, max_ms: 18.0 },
+      { window: 1, ticks: 100, mean_ms: 10.0, p50_ms: 9.5, p95_ms: 12.0, p99_ms: 15.0, max_ms: 18.0 },
+    ],
+    traffic: [{ name: 'observer', bytes_per_minute: 500 * 1024 }],
+    storage: { bytes: 2048 * 1024 },
+  };
+  return { ...base, ...overrides };
+}
+
+test('median handles odd and even collections', () => {
+  assert.equal(median([30, 10, 20]), 20);
+  assert.equal(median([40, 10, 30, 20]), 25);
+  assert.equal(median([]), null);
+});
+
+test('passes when every metric stays within +5% threshold', () => {
+  const base = [makeSummary(), makeSummary()];
+  const head = [
+    makeSummary({
+      peak_rss_bytes: Math.round(200 * 1024 * 1024 * 1.049),
+      windows: [{ window: 1, seconds: 25, cpu_seconds: 10.49, steady_rss_bytes: Math.round(180 * 1024 * 1024 * 1.049) }],
+      tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.49, p99_ms: 15.74 }],
+      traffic: [{ name: 'observer', bytes_per_minute: 500 * 1024 * 1.049 }],
+      storage: { bytes: Math.round(2048 * 1024 * 1.049) },
+    }),
+  ];
+  const report = evaluateGate(base, head);
+  assert.equal(report.ok, true);
+  assert.equal(report.regressions.length, 0);
+  assert.match(formatMarkdown(report), /Result: \*\*PASS\*\*/);
+});
+
+test('fails when any single metric regresses over +5%', () => {
+  const cases = [
+    ['tick_mean_ms', { tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.51, p99_ms: 15.0 }] }],
+    ['tick_p99_ms', { tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.0, p99_ms: 15.76 }] }],
+    ['cpu_seconds', { windows: [{ window: 1, seconds: 25, cpu_seconds: 10.51, steady_rss_bytes: 180 * 1024 * 1024 }] }],
+    ['steady_rss_mb', { windows: [{ window: 1, seconds: 25, cpu_seconds: 10.0, steady_rss_bytes: Math.round(180 * 1024 * 1024 * 1.051) }] }],
+    ['peak_rss_mb', { peak_rss_bytes: Math.round(200 * 1024 * 1024 * 1.051) }],
+    ['wire_kib_per_min', { traffic: [{ name: 'observer', bytes_per_minute: 500 * 1024 * 1.051 }] }],
+    ['storage_kib', { storage: { bytes: Math.round(2048 * 1024 * 1.051) } }],
+  ];
+  for (const [metricKey, override] of cases) {
+    const report = evaluateGate([makeSummary()], [makeSummary(override)]);
+    assert.equal(report.ok, false, `expected failure for ${metricKey}`);
+    assert.deepEqual(report.regressions.map(r => r.key), [metricKey]);
+  }
+});
+
+test('median across repeated runs ignores one transient outlier', () => {
+  const base = [makeSummary(), makeSummary(), makeSummary()];
+  const head = [
+    makeSummary(),
+    makeSummary({ tick_windows: [{ window: 1, ticks: 100, mean_ms: 25.0, p99_ms: 40.0 }] }),
+    makeSummary({ tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.2, p99_ms: 15.1 }] }),
+  ];
+  const report = evaluateGate(base, head);
+  assert.equal(report.ok, true);
+});
+
+test('fails when required scenario measurements are missing', () => {
+  const missingTraffic = evaluateGate([makeSummary()], [makeSummary({ traffic: [] })]);
+  assert.equal(missingTraffic.ok, false);
+  assert.match(missingTraffic.errors[0], /missing bot traffic/);
+
+  const missingBoot = evaluateGate([makeSummary({ boots: [] })], [makeSummary()]);
+  assert.equal(missingBoot.ok, false);
+  assert.match(missingBoot.errors[0], /missing ready boot/);
+});
+
+test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-gate-test-'));
+  try {
+    const baseFile = join(dir, 'base.json');
+    const passFile = join(dir, 'pass.json');
+    const failFile = join(dir, 'fail.json');
+    const summaryOut = join(dir, 'summary.md');
+    writeFileSync(baseFile, JSON.stringify(makeSummary()));
+    writeFileSync(passFile, JSON.stringify(makeSummary({ peak_rss_bytes: 195 * 1024 * 1024 })));
+    writeFileSync(failFile, JSON.stringify(makeSummary({ peak_rss_bytes: 220 * 1024 * 1024 })));
+
+    execFileSync(process.execPath, [
+      'scripts/perf-gate.mjs',
+      '--base', baseFile,
+      '--head', passFile,
+      '--summary-out', summaryOut,
+    ], { encoding: 'utf8' });
+    assert.match(readFileSync(summaryOut, 'utf8'), /Result: \*\*PASS\*\*/);
+
+    assert.throws(() => {
+      execFileSync(process.execPath, [
+        'scripts/perf-gate.mjs',
+        '--base', baseFile,
+        '--head', failFile,
+      ], { encoding: 'utf8', stdio: 'pipe' });
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
