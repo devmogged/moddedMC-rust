@@ -193,13 +193,13 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
     }
 }
 
-struct JavaRandom(u64);
+pub(crate) struct JavaRandom(u64);
 
 impl JavaRandom {
     const MULTIPLIER: u64 = 0x5deece66d;
     const MASK: u64 = (1 << 48) - 1;
 
-    fn new(seed: i64) -> Self {
+    pub(crate) fn new(seed: i64) -> Self {
         Self((seed as u64 ^ Self::MULTIPLIER) & Self::MASK)
     }
 
@@ -208,7 +208,7 @@ impl JavaRandom {
         (self.0 >> (48 - bits)) as u32
     }
 
-    fn next_int(&mut self, bound: i32) -> i32 {
+    pub(crate) fn next_int(&mut self, bound: i32) -> i32 {
         if bound & (bound - 1) == 0 {
             return ((i64::from(bound) * i64::from(self.next(31))) >> 31) as i32;
         }
@@ -221,7 +221,7 @@ impl JavaRandom {
         }
     }
 
-    fn next_long(&mut self) -> i64 {
+    pub(crate) fn next_long(&mut self) -> i64 {
         let high = i64::from(self.next(32) as i32) << 32;
         high.wrapping_add(i64::from(self.next(32) as i32))
     }

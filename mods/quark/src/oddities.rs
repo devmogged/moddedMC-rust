@@ -13,6 +13,9 @@ use crate::{BlockSpec, register_solid};
 
 pub(crate) mod tiny_potato;
 pub(crate) mod totem;
+// The routing rules are exercised separately until durable pipe transfers are wired.
+#[cfg(test)]
+mod pipe_routing;
 
 const HIDE: &str = "quark:ravager_hide";
 const BONDED: &str = "quark:bonded_ravager_hide";
