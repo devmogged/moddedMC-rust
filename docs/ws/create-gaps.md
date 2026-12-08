@@ -549,6 +549,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the tongue appears to extend away from the target conveyor and the active
   package is not clearly visible. These captures do not establish released
   transport visual parity.
+  Current-main visual candidate: `c3e683afed` applies the Java 26.3 fixed
+  item-display transform (including its final Y-180) and model-origin offset,
+  keeps the released head hinge fixed, and treats the generated tongue models
+  as root-centered rather than scaling the head's hinge offset. Unit tests
+  cover four yaws and three pitches; the transport fixture follow-up
+  `39bfab328a` also asserts extracted bounds for head, tongue, package and
+  rigging, and captures low-angle package views during deposit and catch.
+  `cargo fmt -p create -- --check` and `git diff --check` pass. Exact-commit
+  crate tests have not passed yet: the first gated attempt found two test-helper
+  typing errors, now fixed; the next attempt was refused because all three
+  machine-wide build slots were occupied. No fresh package, scenario or client
+  visual result is claimed for these commits; the prior 131/131 result above
+  remains evidence for the earlier archive only.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
