@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap, hash_map::Entry},
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, OnceLock, RwLock},
 };
 
@@ -8,11 +9,12 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World},
     interaction::{UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
-    services::create_tracks::SwitchAction,
+    services::{self, create_tracks::SwitchAction, create_value_settings as settings},
 };
 use serde::{Deserialize, Serialize};
 
 use super::{
+    carriage::Train,
     graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
     railway, runtime,
@@ -28,7 +30,7 @@ const SOUTH: u8 = 3;
 const WEST: u8 = 4;
 const EAST: u8 = 5;
 
-static BLOCKS: LazyLock<RwLock<HashMap<String, u16>>> =
+static BLOCKS: LazyLock<RwLock<HashMap<String, (u16, bool)>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
 
@@ -42,7 +44,31 @@ pub(super) fn declare(id: &str, range: u16) -> bool {
     let Entry::Vacant(entry) = blocks.entry(id.to_owned()) else {
         return false;
     };
-    entry.insert(range);
+    entry.insert((range, false));
+    true
+}
+
+pub(super) fn enable_automatic(id: &str) -> bool {
+    let Ok(mut blocks) = BLOCKS.write() else {
+        return false;
+    };
+    let Some((_, automatic)) = blocks.get_mut(id) else {
+        return false;
+    };
+    if *automatic
+        || crate::value_settings::add_provider(
+            id,
+            "ScrollValue",
+            "Switch mode (0 Manual, 1 Auto)",
+            true,
+            read_mode,
+            write_mode,
+        )
+        .is_err()
+    {
+        return false;
+    }
+    *automatic = true;
     true
 }
 
@@ -55,10 +81,10 @@ pub(super) fn register(
         .map_err(|_| RegistrationError::DuplicateId)
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[repr(u8)]
-enum Exit {
+pub(super) enum Exit {
     #[default]
     Normal,
     ReverseLeft,
@@ -83,6 +109,8 @@ impl Exit {
 }
 
 type Exits = [Option<TrackNodeLocation>; 3];
+pub(super) type AutomaticRequest = ([i32; 3], Exit);
+pub(super) type SwitchRequests = HashMap<[i32; 3], Exit>;
 
 fn classify_exits(graph: &TrackGraph, approach: &TrackEdge, offset: f64) -> Exits {
     if (offset - (approach.length() - 0.5)).abs() > 0.5 {
@@ -133,6 +161,10 @@ struct Switch {
     selected: Exit,
     #[serde(rename = "PreviousPowerState")]
     previous_power: u8,
+    #[serde(default)]
+    auto_mode: bool,
+    #[serde(default)]
+    locked: bool,
 }
 
 impl Switch {
@@ -243,7 +275,9 @@ pub(super) fn apply(world: World<'_>, network: &mut RailwayData) {
             if index != selected
                 && let Some(exit) = exit
             {
-                saved.graph.disable_switch_leg(&junction, exit);
+                let request = (switch.auto_mode && !switch.locked)
+                    .then_some((switch.position, Exit::ALL[index]));
+                saved.graph.disable_switch_leg(&junction, exit, request);
             }
         }
     }
@@ -266,7 +300,7 @@ fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
 }
 
 pub(super) fn use_item(context: &mut UseOnBlock<'_>, content: Content) -> Option<UseResult> {
-    let range = *BLOCKS.read().ok()?.get(context.item)?;
+    let &(range, _) = BLOCKS.read().ok()?.get(context.item)?;
     Some(
         match targeting::use_target(context, content, |world, target| {
             available(world, content, target)
@@ -320,6 +354,8 @@ fn place(
         axis: [axis.x as i8, axis.y as i8, axis.z as i8],
         selected: Exit::Normal,
         previous_power: 0,
+        auto_mode: false,
+        locked,
     });
     targeting::place_block(context, &target, placement, state, || {
         write(world, &data, true)
@@ -399,6 +435,158 @@ pub(super) fn output(world: World<'_>, position: Pos) -> Option<u8> {
     Some(switch.current(&switch.exits(&railway::read(&world).ok()?)?) as u8)
 }
 
+fn mode_reading(world: World<'_>, ctx: &settings::Context) -> Option<settings::Reading> {
+    let snapshot = world.entity_snapshot(ctx.position)?;
+    if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
+        return None;
+    }
+    let (id, facing, _) = switch_state(*crate::CONTENT.get()?, ctx.state)?;
+    if !BLOCKS.read().ok()?.get(&id)?.1 {
+        return None;
+    }
+    if ctx.purpose == settings::EDIT {
+        let mut offset = [0.75_f32, 4.5 / 16.0, 0.25];
+        for _ in 0..facing {
+            [offset[0], offset[2]] = [offset[2], 1.0 - offset[0]];
+        }
+        let distance = offset
+            .into_iter()
+            .zip(ctx.hit)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f32>();
+        const HIT_RADIUS: f32 = 0.5 / 3.0;
+        if distance >= HIT_RADIUS.powi(2) {
+            return None;
+        }
+    }
+    let mut data = read(world)?;
+    let switch = locate_switch(&mut data, world, ctx.position)?;
+    if switch.block != id {
+        return None;
+    }
+    Some(settings::Reading {
+        row: 0,
+        value: i32::from(switch.auto_mode),
+        min: 0,
+        max: 1,
+        step: 1,
+        rows: 1,
+    })
+}
+
+unsafe extern "C" fn read_mode(ctx: *const settings::Context, out: *mut settings::Reading) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the setting service lends both pointers for this call.
+        let Some((ctx, out)) = (unsafe { ctx.as_ref() }).zip(unsafe { out.as_mut() }) else {
+            return false;
+        };
+        // SAFETY: the setting context borrows the world during the call.
+        let Some(reading) =
+            (unsafe { services::with_borrowed_world(ctx.world, |world| mode_reading(world, ctx)) })
+                .flatten()
+        else {
+            return false;
+        };
+        *out = reading;
+        true
+    }))
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn write_mode(
+    ctx: *const settings::Context,
+    expected: *const settings::Reading,
+    row: i32,
+    value: i32,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the setting service lends both pointers for this call.
+        let Some((ctx, expected)) = (unsafe { ctx.as_ref() }).zip(unsafe { expected.as_ref() })
+        else {
+            return false;
+        };
+        if row != 0 || !(0..=1).contains(&value) {
+            return false;
+        }
+        // SAFETY: the setting context borrows the world during the call.
+        unsafe {
+            services::with_borrowed_world(ctx.world, |world| {
+                crate::with_world(world, |_| {
+                    if mode_reading(world, ctx) != Some(*expected) {
+                        return false;
+                    }
+                    let Some(mut data) = read(world) else {
+                        return false;
+                    };
+                    let Some(switch) = locate_switch(&mut data, world, ctx.position) else {
+                        return false;
+                    };
+                    switch.auto_mode = value == 1;
+                    write(world, &data, expected.value != value)
+                })
+            })
+        }
+        .unwrap_or(false)
+    }))
+    .unwrap_or(false)
+}
+
+pub(super) fn request_from_train(
+    requests: &mut SwitchRequests,
+    network: &RailwayData,
+    train: &Train,
+) {
+    let Some(graph) = train
+        .graph(network)
+        .filter(|graph| graph.has_automatic_switches)
+    else {
+        return;
+    };
+    for wheel in train
+        .carriages
+        .iter()
+        .flat_map(|carriage| carriage.wheels.iter().flatten())
+    {
+        if let Some((position, exit)) = wheel.edge(graph).and_then(|edge| edge.switch_request) {
+            requests.insert(position, exit);
+        }
+    }
+}
+
+pub(super) fn acknowledge(world: World<'_>, requests: &mut SwitchRequests) {
+    if requests.is_empty() {
+        return;
+    }
+    let (Some(dimension), Some(mut data), Ok(network)) =
+        (world.dimension_id(), read(world), railway::read(&world))
+    else {
+        return;
+    };
+    let mut changed = Vec::new();
+    for switch in &mut data.entries {
+        if switch.target.dimension != dimension || !switch.auto_mode || switch.locked {
+            continue;
+        }
+        let Some(&exit) = requests.get(&switch.position) else {
+            continue;
+        };
+        if exit != switch.selected
+            && switch
+                .exits(&network)
+                .is_some_and(|exits| exits[exit as usize].is_some())
+        {
+            switch.selected = exit;
+            changed.push(pos(switch.position));
+        }
+    }
+    if changed.is_empty() || write(world, &data, true) {
+        requests.clear();
+        for position in changed {
+            world.update_comparator_output(position);
+        }
+    }
+}
+
 pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent]) {
     let positions: BTreeSet<_> = events
         .iter()
@@ -425,6 +613,7 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
     let mut outputs = Vec::new();
     let mut removed = false;
     let mut power_changed = false;
+    let mut lock_changed = false;
     data.entries.retain_mut(|switch| {
         if switch.target.dimension != dimension || !positions.contains(&switch.position) {
             return true;
@@ -440,6 +629,8 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
             return false;
         };
         let should_lock = has_signal(world, position, facing, DOWN);
+        lock_changed |= switch.locked != should_lock;
+        switch.locked = should_lock;
         if locked != should_lock
             && let Some(next) = content.state(&format!(
                 "{id}[facing={},locked={should_lock}]",
@@ -474,7 +665,7 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
         power_changed |= switch.previous_power != previous_power;
         true
     });
-    let route_changed = removed || !outputs.is_empty();
+    let route_changed = removed || lock_changed || !outputs.is_empty();
     if (route_changed || power_changed) && write(world, &data, route_changed) {
         for position in outputs {
             world.update_comparator_output(position);
@@ -524,8 +715,19 @@ mod tests {
         );
         assert_eq!(classify_exits(&graph, approach, 6.5), [None, None, None]);
 
-        graph.disable_switch_leg(&junction, &left);
-        graph.disable_switch_leg(&junction, &right);
+        graph.disable_switch_leg(&junction, &left, None);
+        let request = ([2, 8, 3], Exit::ReverseRight);
+        graph.disable_switch_leg(&junction, &right, Some(request));
+        let approach = graph.edge(&origin, &junction).unwrap();
+        assert!(
+            next_edges(&graph, approach, true).any(|edge| edge.switch_request == Some(request))
+        );
+        assert_eq!(
+            graph.edge(&right, &junction).unwrap().switch_request,
+            Some(request)
+        );
+
+        graph.disable_switch_leg(&junction, &right, None);
         let approach = graph.edge(&origin, &junction).unwrap();
         assert_eq!(
             next_edges(&graph, approach, true)

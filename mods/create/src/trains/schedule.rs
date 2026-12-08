@@ -558,7 +558,7 @@ impl Route {
             .iter()
             .position(|(from, to)| current.from == *from && current.to == *to)?;
         let (from, to) = self.path.get(self.index + index + 1)?;
-        graph.edge(from, to).filter(|edge| !edge.switch_disabled)
+        graph.edge(from, to).filter(|edge| edge.train_can_enter())
     }
 
     fn remaining(&self, graph: &TrackGraph, wheel: &TravellingPoint) -> Option<f64> {

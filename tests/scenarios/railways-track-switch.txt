@@ -94,6 +94,42 @@ await 6 \[bot\] expect riding ok minecraft:item_display
 bot input forward
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2433,y=100,z=2442,dx=14,dy=3,dz=8,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 bot input none
+
+# Replace it with a Brass Switch. Paste AUTO through the same setting used by the wrench.
+wait 2
+bot input sneak
+wait 0.5
+bot input none
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+cmd setblock 2446 100 2442 minecraft:air
+cmd tp tester 2446.5 101 2441.5 90 35
+await 8 \[bot\] teleported to .*2446\.5.*2441\.5
+cmd item replace entity tester hotbar.0 with railways:track_switch_brass
+await 8 Replaced a slot on tester with \[Brass Track Switch\]
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2446 99 2442 up
+await-cmd 8 block data: \[I; -2, 0, -2\] && data get block 2446 100 2442 TargetTrack
+cmd item replace entity tester hotbar.0 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[],copied_values:{ScrollValue:{Row:0,Value:1}}}}]
+await 8 Replaced a slot on tester with \[Clipboard\]
+bot dig start 2446 100 2442 up
+await 8 Pasted settings from clipboard
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2444 minecraft:redstone_wire[power=0]
+
+# The new train requests the inactive left leg by steering and the switch acknowledges it.
+cmd item replace entity tester hotbar.0 with railways:handcar
+await 8 Replaced a slot on tester with \[Handcar\]
+bot look 90 20
+bot use 2447 100 2440 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.85,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2447.5 101 2443.5 180 25
+await 8 \[bot\] teleported to .*2447\.5.*2443\.5
+bot use-item main
+await 6 Drive with W/S
+bot input forward left
+await-cmd 12 ^Test passed$ && execute if block 2446 100 2444 minecraft:redstone_wire[power=1]
+bot input none
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

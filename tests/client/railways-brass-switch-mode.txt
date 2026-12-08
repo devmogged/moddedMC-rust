@@ -1,0 +1,57 @@
+# Set a bound Brass Switch to automatic with the wrench, then read it after restart.
+seed 20261126
+area -8 148 -5 12 157 7
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 151 -5 12 157 7 minecraft:air
+cmd fill -8 150 -5 12 150 7 minecraft:smooth_stone
+cmd fill -5 151 0 9 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 30
+cmd railway 5 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[5.5,151,1.25],"yaw":180,"pitch":35}
+cmd item replace entity TestClient hotbar.0 with railways:track_switch_brass
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,151.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
+client-step 8 use {"ticks":1}
+cmd execute if block 5 151 2 railways:track_switch_brass[facing=south,locked=false]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client look_at {"pos":[5.75,151.3125,2.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,2]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Switch mode (0 Manual, 1 Auto)"}
+client screen_move {"dx":180,"dy":0}
+client screenshot {"name":"brass-switch-auto-selection"}
+client-step 8 use {"phase":"release"}
+client read_screen {"expected_class":null}
+cmd item replace entity TestClient hotbar.0 with create:clipboard
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.ScrollValue.Value
+expect following entity data: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:clipboard
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.75,151.3125,2.25]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,2]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.ScrollValue.Value
+expect following entity data: 1$
+client assert_no_render_errors
+stop

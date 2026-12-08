@@ -4508,6 +4508,11 @@ The track provider saves the target and controls access to its junction legs.
 `switch_output` reports 0 for straight, 1 for left or 2 for right for use by
 the registered block's comparator callback.
 
+`enable_automatic_switch(block)` adds wrench-controlled manual and automatic
+modes to a declared switch. An unlocked automatic switch exposes inactive exits
+to train routing and acknowledges requests from traversing wheels on its update
+interval. The selected mode persists with the target and exit.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
 gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with

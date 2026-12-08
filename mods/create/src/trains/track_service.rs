@@ -37,7 +37,19 @@ static TABLE: Table = Table {
     declare_switch,
     cycle_switch,
     switch_output,
+    enable_automatic_switch,
 };
+
+unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
+    catch_unwind(|| {
+        if block.ptr.is_null() || !(3..=256).contains(&block.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the block ID for this call.
+        super::switches::enable_automatic(unsafe { block.str() })
+    })
+    .unwrap_or(false)
+}
 
 unsafe extern "C" fn declare_switch(block: abi::Str, range: u16) -> bool {
     catch_unwind(|| {

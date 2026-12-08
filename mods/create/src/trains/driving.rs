@@ -25,7 +25,7 @@ use super::{
     save::RailwayData,
     schedule::ScheduleRunner,
     signal::SignalPlan,
-    station,
+    station, switches,
     targeting::{Selection, directed_edge, state_at},
     travelling_point::{TravellingPoint, select_edge},
 };
@@ -37,6 +37,7 @@ pub(super) const TOP_SPEED: f64 = 28.0 / 20.0;
 pub(super) const TURN_SPEED: f64 = 14.0 / 20.0;
 const MANUAL_TOP_SPEED: f64 = TOP_SPEED * 0.75;
 const ARRIVAL_EPSILON: f64 = 1.0e-6;
+const SWITCH_UPDATE_INTERVAL: u64 = 10;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
 static INPUT: OnceLock<Mobs> = OnceLock::new();
 
@@ -70,6 +71,7 @@ pub(crate) struct TrainRuntime {
     dock_cargo_pending: HashSet<i32>,
     pub(super) pending_station_removals: HashSet<Pos>,
     pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
+    switch_requests: switches::SwitchRequests,
 }
 
 struct Driver {
@@ -330,6 +332,9 @@ impl TrainRuntime {
         if !self.flush_dock_cargo(world) {
             return false;
         }
+        if time.is_multiple_of(SWITCH_UPDATE_INTERVAL) {
+            switches::acknowledge(world, &mut self.switch_requests);
+        }
         let reload = self.trains.is_none();
         if reload {
             let (Some(dimension), Some(data)) = (world.dimension_id(), station::read(world)) else {
@@ -404,6 +409,12 @@ impl TrainRuntime {
         }
         if driving {
             let mut stations = None;
+            let automatic_switches = self.network.as_ref().is_some_and(|(_, network)| {
+                network
+                    .graphs
+                    .iter()
+                    .any(|saved| saved.graph.has_automatic_switches)
+            });
             let mut signals = self
                 .network
                 .as_ref()
@@ -431,6 +442,9 @@ impl TrainRuntime {
                     )
                 {
                     occupancy_changed |= signals.update_train(train);
+                    if automatic_switches {
+                        switches::request_from_train(&mut self.switch_requests, network, train);
+                    }
                     moved.push(*id);
                     dirty.push(*id);
                 } else if train.fuel_ticks != fuel_before {
@@ -486,6 +500,9 @@ impl TrainRuntime {
                     if travelled {
                         moved.push(train.id);
                         occupancy_changed |= signals.update_train(train);
+                        if automatic_switches {
+                            switches::request_from_train(&mut self.switch_requests, network, train);
+                        }
                     }
                 }
             }
