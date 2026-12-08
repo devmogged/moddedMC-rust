@@ -528,7 +528,27 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   captures show the textured base and decorated head; the equipped item is
   retained in the head slot but worn geometry still needs parity work.
   Report: `cache/70-frogport-integrated-v3/24ffeede08e3f30129ae2933b780589a/run-000001a244bff8ac-4aa075852c194f5a8f8795bd3a209a14/report.json`.
+  The follow-up on the interpolated-head candidate (`bffbc0f754`) passed
+  74/74, including an explicit client disconnect before shutdown. Archive
+  SHA-256 `2B5F21AF3EDDFF82A04AC9DF8CF5E4F454B2A9ED5E70D9B1D38CEFF1AA467EFC`,
+  server SHA-256 `D3D172F07430FB1FE6808051390D6EABCD240F173B1EDD4C3735A97906440C0D`.
+  Report: `cache/g70n/60a25984d5fd4b26aee9291e5c6d3fcf/run-000001a253f075a4-ae3b5df62d0440e39db2ac4b42144500/report.json`
+  (SHA-256 `051C9184525302A8B51CF790356920479E0B3826ABCA71B5617A9209712D3B9A`).
+  The decorated model remains textured after restart and disappears on break;
+  the worn item still floats above the head in the inventory preview.
   Shared hover overlay and actual worn model are separate checks.
+  The new real-client `create-logistics-frogport-transport.txt` fixture passed
+  131/131 on the same archive and server hashes as the 74-step goggles rerun.
+  It links conveyors and places ports using real input, verifies deposit/catch
+  sounds, catch particles, deposit package/rigging display identities, restarts
+  during both animations, and delivers exactly one 17-diamond Depot package
+  while retaining stone and the Origin-addressed gold package at the source.
+  Report: `cache/t70n/9243991de26e2654d7acc3a432c655ce/run-000001a253f57eb0-7eedb9ad18a84423b1f64b83e43a1adc/report.json`
+  (SHA-256 `D2B17371DA951C6744F4CC2C71C5DB8C6BC50D0675D288712C8AC59AC38F3BD6`).
+  The four inspected captures show lit idle/open heads and tongues; however,
+  the tongue appears to extend away from the target conveyor and the active
+  package is not clearly visible. These captures do not establish released
+  transport visual parity.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
