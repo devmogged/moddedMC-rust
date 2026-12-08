@@ -159,6 +159,18 @@ The soup settings independently control Nourishment from vanilla soups, the
 rabbit stew nutrition and effect buff, and stacking to 16 for the supplied
 vanilla item IDs. The rabbit stew buff supplies its own Nourishment.
 
+## Status effect overlays
+
+The Java companion draws the release's Nourishment hunger icons and Comfort
+heart sheen. To disable either, add its setting to
+`config/farmersdelight-client.properties` in the client's game directory and
+restart the client.
+
+```properties
+enableNourishmentHungerOverlay=false
+enableComfortHealthOverlay=false
+```
+
 ## Source-verified food values (reference only)
 
 `food_values.json` records **74** FoodProperties constants and three vanilla

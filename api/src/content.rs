@@ -1387,6 +1387,34 @@ impl Content {
         })
     }
 
+    pub fn require_sign_text_color(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_text_color))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_sign_text_color",
+                version: 1,
+            })
+    }
+
+    /// Set one side's initial text color on a registered standing, wall or hanging sign.
+    pub fn set_sign_text_color(
+        self,
+        reg: &mut Registry<'_>,
+        sign: &str,
+        front: bool,
+        dye: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_text_color))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field exists and the registrar and strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_sign_text_color).read())(reg.reg, s(sign), front, s(dye))
+        })
+    }
+
     pub fn add_block(
         self,
         reg: &mut Registry<'_>,

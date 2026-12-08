@@ -87,6 +87,12 @@ Farmer's Delight MMC `E99B721863FA31648DE10B7894326BF2F936F9E883D07D65CA988E2FAD
 `cache/client-runs/w8-current-main-nether-salad-dec05-v1/842e688ee5e0f09958b1959b7ce94e6a/run-000001a247b67da5-195fa0eca452428f9b652e2d92ab3c66/report.json`,
 SHA-256 `19D53FCACD1739D51A8FF7100E8D52864C1FA99D9D4CE786D95EED6C80F2F4DC`.
 
+## Farmer's Delight canvas signs and food effects
+
+- **[auto]** The [canvas signs client scenario](../tests/client/farmersdelight-canvas-signs.txt) passed 43/43 on Java 26.3. It opens both native sign editors, types on both signs, and checks front text colors, the hanging sign's back color and render diagnostics. The Survival scenarios cover all four mounts, a custom dark-background list, waxing and restart.
+- **[review]** Run the [food effect client scenario](../tests/client/farmersdelight-nourishment.txt). It passed 39/39 and captured both HUD states. Check the gilded Nourishment hunger icons, their healing tint when natural regeneration is active, and Comfort's moving sheen at zero saturation while injured. Restart the client with each setting disabled separately and verify the corresponding overlay disappears. The captures ran against the preceding host build, so the synchronized game-rule field and both disabled settings still need a visual pass.
+- **[review]** Open a Cooking Pot and compare the released recipe book's toggle, recipe selection, ingredient slots and result tooltip. The port's cooking and serving scenarios cover menu contents and persistence. The release recipe book and the food effect tooltips remain open on [#18](https://github.com/devmogged/moddedMC-rust/issues/18).
+
 ## Saints Dragons carrier hitboxes
 
 - **[auto]** Run [the carrier geometry scenario](../tests/client/pack/saints-dragons-carrier-bounds.txt) with the Saints Dragons package and companion. It observes the adult and juvenile Atroxiia widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks, plus the ordinary Ravager control. Both dragon centers should pick their carrier, and only the adult should be picked at the offset. The juvenile must pick at that offset after growth and after leaving and returning to tracking range. The [vanilla control](../tests/client/pack/entity-bounds-vanilla.txt) also checks block face, ray distance, misses and restoration of the debug state.

@@ -22,6 +22,7 @@ import net.minecraft.network.chat.Component;
 /** Renders server-registered status effects without assigning them vanilla registry IDs. */
 public final class CustomEffects {
     private static final Map<Identifier, Projection> ACTIVE = new HashMap<>();
+    private static boolean naturalRegeneration = true;
 
     private CustomEffects() {}
 
@@ -58,9 +59,11 @@ public final class CustomEffects {
                                 && value.get("allowsFullHungerFood").getAsBoolean(),
                         duration < 0 ? Long.MAX_VALUE : now + duration));
             }
+            boolean regeneration = !root.has("naturalRegeneration") || root.get("naturalRegeneration").getAsBoolean();
             synchronized (ACTIVE) {
                 ACTIVE.clear();
                 ACTIVE.putAll(next);
+                naturalRegeneration = regeneration;
             }
         } catch (RuntimeException ignored) {}
     }
@@ -85,8 +88,22 @@ public final class CustomEffects {
         }
     }
 
+    public static boolean isActive(Identifier id, long now) {
+        synchronized (ACTIVE) {
+            var effect = ACTIVE.get(id);
+            return effect != null && effect.expiresAt() > now;
+        }
+    }
+
+    public static boolean naturalRegeneration() {
+        synchronized (ACTIVE) { return naturalRegeneration; }
+    }
+
     static void clear() {
-        synchronized (ACTIVE) { ACTIVE.clear(); }
+        synchronized (ACTIVE) {
+            ACTIVE.clear();
+            naturalRegeneration = true;
+        }
     }
 
     public static void drawHud(GuiGraphicsExtractor graphics) {

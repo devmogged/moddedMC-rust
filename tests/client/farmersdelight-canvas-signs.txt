@@ -23,6 +23,8 @@ client close_screen
 client-step 8 wait_ticks {"ticks":8}
 cmd data get block 0 100 0 front_text.messages[0]
 expect Red canvas
+cmd data get block 0 100 0 front_text.color
+expect ^0, 100, 0 has the following block data: "white"$
 cmd item replace entity TestClient hotbar.0 with farmersdelight:blue_hanging_canvas_sign
 client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[2.5,103.01,0.5]}
@@ -34,6 +36,10 @@ client close_screen
 client-step 8 wait_ticks {"ticks":8}
 cmd data get block 2 102 0 front_text.messages[0]
 expect Blue sign
+cmd data get block 2 102 0 front_text.color
+expect ^2, 102, 0 has the following block data: "white"$
+cmd data get block 2 102 0 back_text.color
+expect ^2, 102, 0 has the following block data: "white"$
 client camera {"pos":[0.5,100,-5.5],"yaw":0,"pitch":0}
 client look_at {"pos":[0.5,101.4,0.5]}
 client wait_chunks
