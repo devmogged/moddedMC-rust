@@ -1,0 +1,36 @@
+# Verify the particle emitted by the actual candle animation.
+seed 12345
+area -8 145 -8 8 156 8
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:smooth_stone
+cmd fill -3 149 -3 3 149 0 minecraft:soul_soil
+cmd fill -3 150 -3 3 150 0 minecraft:candle[candles=4,lit=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":12}
+client wait_chunks
+client-step 130 wait_ticks {"ticks":100,"timeout_ms":15000}
+client assert_particle {"id":"minecraft:soul_fire_flame"}
+cmd fill -3 148 -3 3 148 0 minecraft:soul_sand
+cmd fill -3 149 -3 3 149 0 minecraft:bookshelf
+client-step 130 wait_ticks {"ticks":100,"timeout_ms":15000}
+client assert_particle {"id":"minecraft:soul_fire_flame"}
+cmd fill -3 148 -3 3 148 0 minecraft:smooth_stone
+client-step 130 wait_ticks {"ticks":100,"timeout_ms":15000}
+client assert_particle {"id":"minecraft:small_flame"}
+cmd fill -3 148 -3 3 148 0 minecraft:soul_sand
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":12}
+client wait_chunks
+client-step 130 wait_ticks {"ticks":100,"timeout_ms":15000}
+client assert_particle {"id":"minecraft:soul_fire_flame"}
+client assert_no_render_errors
+client disconnect
+stop

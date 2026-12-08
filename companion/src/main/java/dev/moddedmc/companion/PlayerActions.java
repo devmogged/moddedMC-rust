@@ -366,6 +366,10 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
+            if (action.id.equals(SoulCandles.ACTION)) {
+                SoulCandles.enabled = true;
+                continue;
+            }
             if (action.key.startsWith(ATTACK_CLICK)) {
                 var binding = AttackClick.parse(action.key, action.targeted, action.phases);
                 if (binding != null) attackClicks.putIfAbsent(binding.model, action);
@@ -427,6 +431,7 @@ public final class PlayerActions {
         persist();
         AutoWalk.clear(client);
         BackKey.bind(null);
+        SoulCandles.enabled = false;
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
