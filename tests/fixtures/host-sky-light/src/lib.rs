@@ -1,5 +1,6 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    commands::{self, Argument, Node},
     content::{self, WorldExtension},
 };
 
@@ -23,15 +24,64 @@ struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        commands::require()?;
         content::require()?.require_extension(WorldExtension::SkyLight)
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         reg.add_command("abi_sky_day", "Verify separate sky and block light", 0)?;
-        reg.add_command("abi_sky_night", "Verify sky darkening at night", 1)
+        reg.add_command("abi_sky_night", "Verify sky darkening at night", 1)?;
+        let nodes = [
+            ("x", -30_000_000, 30_000_000),
+            ("y", -2048, 2047),
+            ("z", -30_000_000, 30_000_000),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (name, min, max))| Node {
+            parent: i.checked_sub(1).map(|n| n as u32),
+            name,
+            argument: Argument::Integer { min, max },
+            tag: (i == 2).then_some(2),
+        })
+        .collect::<Vec<_>>();
+        commands::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add(
+                reg,
+                "abi_light_sample",
+                "Sample sky and raw brightness at a loaded position",
+                2,
+                &nodes,
+            )
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 2 {
+            let Some(world) = content::require()
+                .ok()
+                .and_then(|api| api.command_world(&command))
+            else {
+                return 0;
+            };
+            let Ok(commands) = commands::require() else {
+                return 0;
+            };
+            let (Some(x), Some(y), Some(z)) = (
+                commands.integer(&command, "x"),
+                commands.integer(&command, "y"),
+                commands.integer(&command, "z"),
+            ) else {
+                return 0;
+            };
+            let pos = Pos { x, y, z };
+            let sky = world.sky_light(pos);
+            let raw = world.raw_brightness(pos, 0);
+            moddedmc_api::info(&format!(
+                "abi light sample {x} {y} {z} sky={sky:?} raw={raw:?}"
+            ));
+            return i32::from(raw.is_some());
+        }
         let result = content::require()
             .ok()
             .and_then(|api| api.command_world(&command))

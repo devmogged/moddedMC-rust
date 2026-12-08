@@ -855,7 +855,8 @@ pub struct Kinetics {
     pub(crate) pending_tunnel_casings: Vec<Pos>,
     pub crushers: HashMap<Pos, crate::crusher::Controller>,
     pub recipes: Option<std::sync::Arc<crate::processing_recipes::RecipeBook>>,
-    pub(crate) bes: HashMap<Pos, Be>,
+    /// Every subsystem scans this each tick, so it uses a fast hasher.
+    pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
     networks: HashMap<i64, Network>,

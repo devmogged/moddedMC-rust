@@ -25,6 +25,18 @@ Measured on Windows 11, Intel Core i7-12700H (14C/20T), seed `20261126`, view an
 | `tests/bench/lag-pistons.txt` | 19.99 TPS, 15.1 / 30.3 / 37.7 / 43.6 ms, 301.1 MB, 11,240.2 KB/min | ~2x (2x: p99 med 49.8 ms; 5x: 73.6 ms) | 19.99 TPS, 4.7 / 11.2 / 15.4 / 40.4 ms, 1,016.5 MB, 1,040.5 KB/min | ~5x (5x: p99 med 32.3 ms; 10x: 55.1 ms) | 500x |
 | `tests/bench/lag-villagers.txt` | 19.99 TPS, 9.3 / 18.4 / 28.8 / 37.1 ms (3-run med), 324.4 MB, 892.1 KB/min | ~2x (2x: p99 med 36.7 ms; 5x: 58.9 ms) | 20.01 TPS, 10.1 / 16.8 / 25.3 / 37.7 ms (3-run med), 1,101.9 MB, 567.5 KB/min | ~2x (2x: p99 med 37.8 ms; 5x: 75.3 ms) | 200x |
 
+### Current lag-machine results (`mmc-engine` `#126` + `#128`, `b67b2ffd2`)
+
+Same hardware, seed `20261126`, VD/SD 10, 60-second steady window, `pack` profile, no mods (`RUST_LOG=info`).
+
+| Scenario | Current 1x moddedMC (TPS / mean / p95 / p99 med / max, RSS, wire) | Scaled capacity (`#126` / `#128`) | Change vs `#2508` 1x baseline |
+| --- | --- | --- | --- |
+| `tests/bench/lag-redstone-clocks.txt` | 20.00 TPS, 6.04 / 8.90 / 10.06 / 11.05 ms, 313.9 MB, 2,732.4 KB/min | **100x**: 20.01 TPS, 32.22 ms mean, 49.68 ms p99 med | Mean -65.3%, p99 -72.4%, limit 1x -> 100x |
+| `tests/bench/lag-pistons.txt` | 20.00 TPS, 6.43 / 10.33 / 11.47 / 12.52 ms, 311.6 MB, 2,637.4 KB/min | **50x**: 20.00 TPS, 26.99 ms mean, 36.80 ms p99 med; **100x**: 19.99 TPS, 38.16 ms mean | Mean -57.4%, p99 -69.6%, wire -76.5%, limit 2x -> 50x+ |
+| `tests/bench/lag-item-flood.txt` | 20.00 TPS, 15.37 / 21.23 / 23.69 / 24.65 ms, 345.3 MB, 8,479.1 KB/min | Scaled 12x sweep next (`#2511`) | Mean -66.7%, p99 -76.5%, max -98.0% (1,234.1 -> 24.65 ms) |
+| `tests/bench/lag-mob-farm.txt` | 20.01 TPS, 8.29 / 11.83 / 13.41 / 15.01 ms, 316.2 MB, 1,186.3 KB/min | Scaled sweep next (`#2511`) | Mean -69.9%, p99 -66.6%, max -76.8% |
+| `tests/bench/lag-villagers.txt` | 20.01 TPS, 5.53 / 10.05 / 13.06 / 21.96 ms, 332.2 MB, 1,289.2 KB/min | Scaled sweep next (`#2511`) | Mean -40.5%, p99 -54.7%, max -40.8% |
+
 Measurements so far use default gameplay behavior. Preset comparisons are pending.
 
 The network target applies during play after the initial connection and resource-pack download. Compare settled play, exploration and active factory traffic in bytes per player per minute. Track one-second p95 and peak rates alongside those averages.

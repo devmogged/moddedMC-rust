@@ -6,7 +6,8 @@ use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
 use pumpkin_data::BlockId;
 use pumpkin_data::tag::{
-    RegistryKey, get_item_tag_definition, get_latest_map, get_tag_references, get_tag_values,
+    RegistryKey, get_block_tag_definition, get_item_tag_definition, get_latest_map,
+    get_tag_references, get_tag_values,
 };
 
 use crate::native::SERVER;
@@ -62,8 +63,13 @@ fn collect(
         }
     };
     if !loaded.as_ref().is_some_and(|entry| entry.replace) {
-        if key == Some(RegistryKey::Item) {
-            for value in get_item_tag_definition(tag) {
+        if matches!(key, Some(RegistryKey::Item | RegistryKey::Block)) {
+            let definitions = if key == Some(RegistryKey::Item) {
+                get_item_tag_definition(tag)
+            } else {
+                get_block_tag_definition(tag)
+            };
+            for value in definitions {
                 add(value, &mut members);
             }
         } else if let Some(values) = generated {

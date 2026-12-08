@@ -35,8 +35,8 @@ param(
     [switch]$Keep,
     [int]$Port = 25565,
     [long]$Seed,
-    [string]$Exe = 'engine\target\pack\pack-dev.exe',
-    [string]$BotExe = 'engine\target\pack\moddedmc-bot.exe',
+    [string]$Exe = $(if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { 'engine\target\pack\pack-dev.exe' } else { 'engine/target/pack/pack-dev' }),
+    [string]$BotExe = $(if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { 'engine\target\pack\moddedmc-bot.exe' } else { 'engine/target/pack/moddedmc-bot' }),
     [string]$ExeArgs = '',  # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
     [switch]$Compression,  # use Java packet compression with a current moddedmc-bot
     [ValidateRange(3, 32)] [int]$ViewDistance = 4,
@@ -86,23 +86,25 @@ if ($Vanilla -and (-not $Benchmark -or -not $Fresh -or $ModsDirectory)) {
 if ($Vanilla -and -not $SimulationDistance) { throw '-Vanilla requires -SimulationDistance' }
 
 $root = Split-Path $PSScriptRoot -Parent
+$sep = [IO.Path]::DirectorySeparatorChar
 $script:scenarioPath = if ([IO.Path]::IsPathRooted($Scenario)) {
     [IO.Path]::GetFullPath($Scenario)
 } else {
     [IO.Path]::GetFullPath((Join-Path $root $Scenario))
 }
 $script:scenarioDirectory = Split-Path $script:scenarioPath -Parent
-$script:testsRoot = [IO.Path]::GetFullPath((Join-Path $root 'tests')).TrimEnd('\') + '\'
+$script:testsRoot = [IO.Path]::GetFullPath((Join-Path $root 'tests')).TrimEnd($sep) + $sep
 $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
-$runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd('\') + '\'
-if (-not $RunDir.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "RunDir must be a folder under $runRoot" }
-$script:configRoot = [IO.Path]::GetFullPath((Join-Path $RunDir 'config')).TrimEnd('\') + '\'
+$runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd($sep) + $sep
+$pathCmp = if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+if (-not $RunDir.StartsWith($runRoot, $pathCmp)) { throw "RunDir must be a folder under $runRoot" }
+$script:configRoot = [IO.Path]::GetFullPath((Join-Path $RunDir 'config')).TrimEnd($sep) + $sep
 
 function Resolve-ScenarioFixture([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { throw "config-file source must be relative to the scenario: $Path" }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:scenarioDirectory $Path))
-    if (-not $candidate.StartsWith($script:testsRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    if (-not $candidate.StartsWith($script:testsRoot, $pathCmp)) {
         throw "config-file source must resolve under tests/: $Path"
     }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "config-file fixture not found: $Path" }
@@ -114,7 +116,7 @@ function Resolve-ConfigDestination([string]$Path) {
         throw "config-file destination must be a relative slash-separated path: $Path"
     }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:configRoot $Path))
-    if (-not $candidate.StartsWith($script:configRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    if (-not $candidate.StartsWith($script:configRoot, $pathCmp)) {
         throw "config-file destination escapes config/: $Path"
     }
     $candidate
@@ -199,6 +201,20 @@ $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringC
 $failures = 0
 $botExpects = [Collections.Generic.List[string]]::new()
 $benchmarkPath = Join-Path $RunDir 'measurements.jsonl'
+
+function Get-PeakRssBytes([Diagnostics.Process]$Process) {
+    $peak = $Process.PeakWorkingSet64
+    if ($peak -gt 0) { return $peak }
+    if ($IsLinux) {
+        $status = "/proc/$($Process.Id)/status"
+        if (Test-Path -LiteralPath $status) {
+            foreach ($line in Get-Content -LiteralPath $status -ErrorAction SilentlyContinue) {
+                if ($line -match '^VmHWM:\s+(\d+)\s+kB') { return [long]$Matches[1] * 1024 }
+            }
+        }
+    }
+    return $Process.WorkingSet64
+}
 
 function Write-Measurement($record) {
     if ($Benchmark) {
@@ -497,7 +513,7 @@ try {
                             if ($entry.Value.HasExited) { throw "bot $($entry.Key) exited during measure" }
                         }
                         $elapsed = $window.Elapsed.TotalSeconds
-                        Write-Measurement @{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = $script:p.PeakWorkingSet64; private_bytes = $script:p.PrivateMemorySize64 }
+                        Write-Measurement @{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = (Get-PeakRssBytes $script:p); private_bytes = $script:p.PrivateMemorySize64 }
                         if ($Vanilla -and $elapsed -ge $nextTickQuery) {
                             $script:p.StandardInput.WriteLine('tick query')
                             $nextTickQuery += 5
@@ -594,7 +610,7 @@ try {
             }
             'stop' {
                 $script:p.Refresh()
-                Write-Measurement @{ event = 'stop'; peak_rss_bytes = $script:p.PeakWorkingSet64 }
+                Write-Measurement @{ event = 'stop'; peak_rss_bytes = (Get-PeakRssBytes $script:p) }
                 $script:p.StandardInput.WriteLine('stop')
                 if (-not $script:p.WaitForExit(60000)) { $script:p.Kill(); Write-Host '  FAIL: did not stop' -ForegroundColor Red; $failures++ }
                 elseif ($script:p.ExitCode -ne 0) { Write-Host "  FAIL: server exited with $($script:p.ExitCode)" -ForegroundColor Red; $failures++ }

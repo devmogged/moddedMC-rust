@@ -156,46 +156,17 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
 
 /// `BeltBlock.updateEntityAfterFallOn` for players. Create's client runs it when its player
 /// lands on a belt. A stock client stands on the carrier block's full cube instead and the
-/// server never moves players, so look for players resting on each moving chain.
+/// server never moves players, so look for players resting on a moving chain. Players are few,
+/// while a belt's area also holds every carried item's display.
 fn players_on_belts(
     world: World<'_>,
     kinetics: &mut Kinetics,
     states: &StateIds,
     entities: Entities,
 ) {
-    let mut found = Vec::new();
-    for controller in kinetics.belt_controllers() {
-        if kinetics
-            .get(controller)
-            .is_none_or(|be| be.get_speed() == 0.0)
-        {
-            continue;
-        }
-        let chain = kinetics.belt_chain(controller);
-        let (Some(first), Some(last)) = (chain.first(), chain.last()) else {
-            continue;
-        };
-        let min = [
-            first.x.min(last.x),
-            first.y.min(last.y),
-            first.z.min(last.z),
-        ];
-        let max = [
-            first.x.max(last.x),
-            first.y.max(last.y),
-            first.z.max(last.z),
-        ];
-        found.extend(entities.entities_in(
-            world,
-            min.map(f64::from),
-            [max[0] + 1, max[1] + 2, max[2] + 1].map(f64::from),
-            // No entity has this id, so nothing is left out.
-            i32::MIN,
-        ));
-    }
-    found.sort_unstable();
-    found.dedup();
-    for id in found {
+    let mut players = entities.players(world);
+    players.sort_unstable();
+    for id in players {
         entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else { return };
             if view.kind & ENTITY_PLAYER == 0 || !view.on_ground {
@@ -212,12 +183,27 @@ fn players_on_belts(
             }
             for (pos, state) in [(standing, state[0]), (below, state[1])] {
                 if let Some(Kind::Belt(belt)) = states.kind(state) {
-                    entity_inside(kinetics, pos, state, belt, entity);
+                    if moving_chain(kinetics, pos) {
+                        entity_inside(kinetics, pos, state, belt, entity);
+                    }
                     return;
                 }
             }
         });
     }
+}
+
+/// Whether the segment at `pos` belongs to a chain whose controller turns.
+fn moving_chain(kinetics: &Kinetics, pos: Pos) -> bool {
+    kinetics
+        .get(pos)
+        .and_then(|segment| segment.controller)
+        .and_then(|controller| {
+            kinetics
+                .get(controller)
+                .filter(|be| be.controller == Some(controller))
+        })
+        .is_some_and(|be| matches!(be.kind, Kind::Belt(_)) && be.get_speed() != 0.0)
 }
 
 fn scale([x, y, z]: [f64; 3], factor: f64) -> [f64; 3] {

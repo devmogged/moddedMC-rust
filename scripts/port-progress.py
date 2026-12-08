@@ -65,7 +65,7 @@ PORTS = [
 JARS = Path("cache/port-jars")
 # Ports whose code is private (asset licenses); measured from these branches by --private.
 PRIVATE = {"Waystones": ("waystones", "private/sol/wcc-waystones-private"),
-           "L_Ender's Cataclysm": ("cataclysm", "private/ws/cataclysm-private")}
+           "L_Ender's Cataclysm": ("cataclysm", "private/main")}
 PRIVATE_FILE = Path("docs/private-coverage.json")
 
 # The pinned releases retain translations that do not name their own registry entries.
@@ -326,7 +326,7 @@ def measure():
 
 
 COLORS = {"done": "#2f9e44", "doing": "#e8890c", "todo": "#868e96"}
-ROW, NAME_W, BAR_W, W = 26, 230, 440, 980
+ROW, NAME_W, BAR_W, W = 26, 230, 440, 1060
 
 
 def pct(p):
@@ -339,7 +339,8 @@ def svg(ports):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
            "<style>text{fill:#1f2328}.dim{fill:#59636e}.track{fill:#eaeef2}"
            "@media (prefers-color-scheme: dark){text{fill:#e6edf3}.dim{fill:#9198a1}.track{fill:#262c36}}</style>",
-           f'<text x="0" y="20" font-size="15" font-weight="600">Blocks, items and mobs of the original mod that the port has</text>']
+           f'<text x="0" y="20" font-size="15" font-weight="600">Blocks, items and mobs of the original mod that the port has</text>'
+           f'<text class="dim" x="{W}" y="20" font-size="12" text-anchor="end">updated {datetime.datetime.now(datetime.UTC):%Y-%m-%d %H:%M} UTC</text>']
     for i, p in enumerate(ports):
         name, st, done, total = p["name"], p["state"], p.get("done"), p.get("total")
         unit = " recipes" if set(p.get("kinds", {})) == {"recipe"} else ""
@@ -352,6 +353,9 @@ def svg(ports):
             note = f"nothing to count · {label}"
         else:
             note = f"{f:.0%} · {done:,} of {total:,}{unit} · {label}"
+        tests = sum(p.get("scenarios", {}).values())
+        if tests:
+            note += f" · {tests:,} test{'s' * (tests != 1)}"
         out.append(f'<text x="{NAME_W - 10}" y="{y + 15}" font-size="13" text-anchor="end">{escape(name)}</text>'
                    f'<rect class="track" x="{NAME_W}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
                    + (f'<rect x="{NAME_W}" y="{y + 4}" width="{BAR_W * f:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if f else "")

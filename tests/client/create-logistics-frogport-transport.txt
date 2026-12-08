@@ -1,0 +1,138 @@
+# Two real-client linked Frogports, exact outbound and caught payload, and restart.
+# Live windows stop on the actual sound event, using the harness-owned tick controls.
+seed 1795489417605656088
+area -5 145 -5 11 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 11 149 8 minecraft:smooth_stone
+cmd fill -5 150 -5 11 155 8 minecraft:air
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+cmd setblock 0 150 0 create:chain_conveyor
+cmd setblock 6 150 0 create:chain_conveyor
+tick 20
+cmd kinetics 0 149 0 64
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 8
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[6.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[6.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 6 matching item
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=64
+# Select and place the receiving port through ordinary survival input.
+cmd item replace entity TestClient hotbar.0 with create:package_frogport
+client look_at {"pos":[6.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[6.5,150,3.5],"yaw":180,"pitch":45}
+client look_at {"pos":[6.5,150,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 6 150 2 Target
+expect block data:.*create:chain_conveyor
+cmd setblock 6 149 2 minecraft:chest
+cmd data merge block 6 150 2 {AddressFilter:"Depot"}
+# Repeat for the sender.
+cmd item replace entity TestClient hotbar.0 with create:package_frogport
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[0.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":45}
+client look_at {"pos":[0.5,150,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 150 2 Target
+expect block data:.*create:chain_conveyor
+cmd setblock 0 149 2 minecraft:chest
+cmd data merge block 0 150 2 {AddressFilter:"Origin"}
+cmd kinetics 0 149 0 0
+tick 20
+cmd item replace block 0 149 2 container.0 with minecraft:stone 3
+cmd item replace block 0 149 2 container.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Origin",package_contents:[{slot:0,item:{id:"minecraft:gold_ingot",count:7}}]}}]
+cmd item replace block 0 149 2 container.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+tick 30
+cmd data get block 0 149 2 Items
+expect block data:.*minecraft:stone.*Origin.*minecraft:gold_ingot.*Depot.*minecraft:diamond
+client camera {"pos":[3.5,150,5.5],"yaw":140,"pitch":15}
+client look_at {"pos":[0.5,150.5,2.5]}
+client wait_chunks
+client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
+client screenshot {"name":"frogport-deposit-idle","hide_hud":true}
+live 60000
+cmd kinetics 0 149 0 64
+client assert_sound {"id":"create:frogport_deposit","since_tick":0,"timeout_ms":30000}
+freeze
+cmd data get block 0 150 2 Deposit
+expect block data: 1b
+cmd data get block 0 150 2 AnimatedPackage
+expect block data:.*Depot.*count: 17.*minecraft:diamond
+tick 2
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=2.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=2.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/rigging/12x12"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
+client screenshot {"name":"frogport-deposit-active","hide_hud":true}
+cmd data get block 0 150 2 AnimatedPackage
+expect block data:.*Depot.*count: 17.*minecraft:diamond
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[4.5,150,5.5],"yaw":220,"pitch":15}
+client look_at {"pos":[6.5,150.5,2.5]}
+client wait_chunks
+live 60000
+client assert_sound {"id":"create:frogport_catch","since_tick":0,"timeout_ms":55000}
+freeze
+cmd data get block 6 150 2 AnimatedPackage
+expect block data:.*Depot.*count: 17.*minecraft:diamond
+cmd data get block 6 150 2 Inventory.Items
+expect block data: \[\]
+client assert_particle {"id":"minecraft:block","since_tick":0}
+client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
+client screenshot {"name":"frogport-catch-active","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[4.5,150,5.5],"yaw":220,"pitch":15}
+client look_at {"pos":[6.5,150.5,2.5]}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block 6 149 2 Items
+expect block data: \[\{.*Depot.*count: 17.*minecraft:diamond.*\}\]$
+cmd data get block 0 149 2 Items
+expect block data:.*minecraft:stone.*Origin.*count: 7.*minecraft:gold_ingot.*\]$
+cmd data get block 6 150 2 AnimatedPackage
+expect Found no elements matching AnimatedPackage
+cmd execute unless entity @e[type=minecraft:item_display,x=6.5,y=150.5,z=2.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12"}}}]
+expect ^Test passed$
+client screenshot {"name":"frogport-delivered-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

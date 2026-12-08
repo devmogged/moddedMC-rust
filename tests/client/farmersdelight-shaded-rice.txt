@@ -1,0 +1,50 @@
+# Grow rice naturally under an opaque roof, then let daylight reach the upper crop.
+seed 1795016550555834739
+area 1042 299 1022 1058 303 1038
+properties gamemode=creative
+properties simulation-distance=3
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+client join
+client wait_resource_pack
+cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
+expect Successfully filled 289 block\(s\)
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+expect Successfully filled 289 block\(s\)
+cmd setblock 1051 300 1030 minecraft:stone
+cmd setblock 1051 301 1030 minecraft:redstone_torch
+cmd setblock 1050 300 1030 farmersdelight:rice[age=0,supporting=false]
+client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage0"}
+cmd gamerule minecraft:random_tick_speed 4096
+client-step 320 wait_ticks {"ticks":160,"timeout_ms":180000}
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=false]
+expect Test passed
+cmd execute if block 1050 301 1030 minecraft:air
+expect Test passed
+client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_stage3","lighting":true}
+cmd gamemode spectator TestClient
+client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
+client screenshot {"name":"shaded-rice","hide_hud":true}
+cmd gamemode creative TestClient
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+expect Successfully filled 289 block\(s\)
+cmd gamerule minecraft:random_tick_speed 4096
+client-step 240 wait_ticks {"ticks":160,"timeout_ms":180000}
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 1050 300 1030 farmersdelight:rice[age=3,supporting=true]
+expect Test passed
+cmd execute if block 1050 301 1030 farmersdelight:rice_panicles[age=3]
+expect Test passed
+client assert_model {"pos":[1050,300,1030],"expected":"farmersdelight:block/rice_supporting","lighting":true}
+client assert_model {"pos":[1050,301,1030],"expected":"farmersdelight:block/rice_panicles_stage3","lighting":true}
+cmd gamemode spectator TestClient
+client camera {"pos":[1050.5,300,1027.5],"yaw":0,"pitch":15}
+client screenshot {"name":"uncovered-rice-panicles","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -149,7 +149,8 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 ## Quark utility recipes (issue #2092)
 
-- **[review]** Better stone tools: compare all five recipes and recipe-book unlock on join. Craft with mixed release materials (including flint, sandstone, calcite, limestone, jasper, shale and permafrost); infested cobblestone and dirt must fail without losing inputs. Fresh bot scenario verified all five tools, seven alternative materials, both rejected controls, vanilla cobblestone and restart. Real-client recipe-book presentation and full tag extension semantics (#1012) remain pending.
+- **[review]** Better stone tools: compare all five recipes and recipe-book unlock on join. Craft with mixed release materials (including flint, sandstone, calcite, limestone, jasper, shale and permafrost); infested cobblestone and dirt must fail without losing inputs. Fresh bot scenario verified all five tools, seven alternative materials, both rejected controls, vanilla cobblestone and restart. Real-client recipe-book presentation remains pending.
+- **[auto]** [Tag subtraction](../tests/client/host-tag-subtraction.txt) (#1012): Java 26.3 run `000001a253e795d4-bf270b27616d4eb19a8b0d339ca88236` passed all 133 steps, including five recipe unlocks, nested item/block log subtraction, ordered wool membership before and after reconnect, block predicates, advancement rejection/award, successful prismarine shovel crafting and rejected infested cobblestone with input conservation, strict render diagnostics and clean shutdown. Both screenshots from this run were inspected: the prismarine grid displays a stone shovel, the infested grid displays no output. Supply the exact `assets/quark/models/tiny_potato/{base,default,angry,halloween}.json` and `assets/quark/textures/block/tiny_potato/{default,angry,halloween}.png` from the SHA-1-verified Quark 4.1-489 JAR locally through `pack-mod.ps1 -AssetPack` to avoid asset warnings. Tested source `687e548806` (includes #2590 host compatibility), engine `ebb817fa9`; server SHA-256 `A815BF7BEB7FCE60B391BD51A53DC5834F05FFADB179459F8C9B0DEE8F85A8EF`, Quark MMC `AA8DF27385960AA166F33CD01F7DA4B88A796B6F66C662F29CD4016173EB159F`, report `C644F375EAE04EC2265C5A8120C3AFB4EFB0DC97EF591EE30D5D8274A3A70761`. Headless scenario passed on the same artifacts. Reports under `cache/tag-subtraction-1012/client-runs/` and `run/tag-subtraction-1012-integrated/`.
 
 - **[auto]** The [survival recipe scenario](../tests/scenarios/quark-utility-recipes.txt) verified five recipe unlocks, bent bread, log sticks, a coral fan dye, a dispenser upgrade and a chest boat. It also verified furnace outputs and cooking progress across restart. The Quark MMC SHA-256 was `E81809E23FF9D0EA37F0428D5F3E5A8961E33812E681778FCADD2DD0BC31DA1A` on engine tree `b60582fa37cb`. All 28 advancement files matched the Quark 4.1-489 jar byte for byte.
 
@@ -374,6 +375,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   [real-client fixture](../tests/client/create-logistics-postbox-manual.txt)
   verifies ordinary shift-click, stone rejection, exact package recovery,
   and one barrel sound per transition. Multiple-viewer client checks remain.
+  The [populated-inventory pickup regression](../tests/client/create-logistics-postbox-pickup.txt)
+  passed 90/90 real-client steps: pickup and return through the cursor,
+  rejection of ordinary stone, and exact package and stone recovery after
+  restart with player persistence enabled (#1455). The generic inventory
+  screen remains a fallback for the released Postbox UI.
   On the Postbox, observe the flag raise and wiggle when a package is inserted,
   lower when emptied, and recover from restart without duplicate displays.
   Listen for the assemble/disassemble sounds and check that loaded train mail
@@ -420,7 +426,14 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   approach anticipation, catch/deposit sounds and particle effects against
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
-  client check is pending. Apply Engineer's Goggles to a Frogport, observe
+  [transport fixture](../tests/client/create-logistics-frogport-transport.txt)
+  passed 131/131 on the interpolated-head candidate: real placement and linking,
+  deposit/catch sounds, catch particles, active display identities, two restarts,
+  exact delivery and retained source contents. The four inspected screenshots
+  show head opening and tongue extension during transport, but the tongue
+  appears to extend away from the target conveyor and the package is not
+  clearly visible in the captures. Frame-accurate visual parity remains open.
+  Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
   decoration, retained item, head-slot equip and display cleanup. The strict
@@ -428,7 +441,9 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   passed 73/73 against the integrated overflow-body fix: base, body and head
   variants receive skylight 15 before and after restart and are removed on
   break. Five screenshots confirm the textured base and decorated head;
-  the worn goggles geometry remains visibly offset. Open the
+  a follow-up on the interpolated-head candidate passed 74/74 with explicit
+  disconnect and clean shutdown. The worn goggles geometry remains visibly
+  offset. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
@@ -992,8 +1007,9 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - [ ] **[review]** Test each energiser tier on a depot and moving belt at positive, zero and negative speed. Feed a two-item iron or gold stack with insufficient then sufficient FE; expect starvation hold, exact conversion/FE debit, one completion sound and six glow particles, release head/shaft animation, no duplicate displays. Restart while held, then finish; expect the same reserved energy/input and cleanup. Compare all six standalone recipes, four sequenced assemblies and optional chargeable items; expect correct outputs and persistence.
 - [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound.
 - [x] **[auto]** `tests/client/create-new-age-reactor-wrench-pickup.txt` (#309): PASS 88/88, real 26.3 client run `run-000001a251ad9340-ff28a8e71fe441dab852ab595b5f16da` with the Create 6.0.10 and New Age 1.2.0 release asset jars. Active rod remains intact and accepts ordinary offhand placement, inactive survival pickup yields one rod, inactive creative pickup yields no extra rod, and adventure cannot pick it up. Inspected textured rod and recovered item, adjacent dirt and removal screenshots; exact artifacts recorded on #309.
-- [x] **[auto]** `tests/client/create-luminous-machine-placement.txt` (#2500): PASS 85/85, real 26.3 client run `run-000001a2522397ae-549e1ff96e624a79adeac3d7816c95a0` with both exact release asset jars. Heater, street light and both lit burner variants retained their cells during survival placement; four adjacent dirt blocks consumed exactly four items. Initial emission probes passed (heater/regular/soul adjacent glass 3/11/8; street light 15), models matched, no render errors. Inspected eight screenshots showing the textured machines, orange/cyan flames and dirt placement. Pre-existing live lighting updates (#2529) remain separate.
+- [x] **[auto]** `tests/client/create-luminous-machine-placement.txt` (#2500): PASS 85/85, real 26.3 client run `run-000001a2522397ae-549e1ff96e624a79adeac3d7816c95a0` with both exact release asset jars. Heater, street light and both lit burner variants retained their cells during survival placement; four adjacent dirt blocks consumed exactly four items. Initial emission probes passed (heater/regular/soul adjacent glass 3/11/8; street light 15), models matched, no render errors. Inspected eight screenshots showing the textured machines, orange/cyan flames and dirt placement. Live lighting updates are covered separately below (#2529).
 - [x] **[auto]** `tests/client/create-lit-burner-outline.txt` (#2532): PASS 79/79, real 26.3 client run `run-000001a252f7523c-0a2529b8e7444d118585e6ddf2ebc096` on production commit `43bfa6e385` and scenario `457a74adf1` (Windows preview 47944916306, server SHA256 `1B70F4DFFD5AD98024894BCD26A6B9F500E543BBD909577587304148ED640FA4`). Both Create 6.0.10 lit burner variants hit the inset upper cage at 2.5625 blocks, miss outside the inset, stop survival movement at the exact inset and allow the side path. The vanilla detector retains its low outline; restart/reconnect preserves both picks, with no render errors. Inspected the orange and cyan flame screenshots; complete artifact hashes and report are on #2532.
+- [x] **[auto]** `tests/client/create-new-age-live-street-light.txt` (#2529): PASS 54/54, real 26.3 client run `run-000001a253ef89bc-be89af9e8365419cbc18e29129b1b396` with exact Create 6.0.10 and New Age 1.2.0 asset jars, Windows preview 47977144691 (production `a70514fb5d`, merged engine `2307c397c`, server SHA256 `64C4AA815DCCCEC9A03D58D1E863FC8053C806F63A277AB1501B3D25F9F79419`). At x=15 the street light changed unlit → lit_15 → unlit with client block light 0 → 15 → 0. Glass at x=14 and x=16 each read 0 → 14 → 0 in the same connection; all sky-light probes remained 15. Inspected all three screenshots: the textured lamp lights the neighboring glass and floor and the scene darkens again on depletion. No render errors; in-world frame/JVM metrics, disconnect and clean stop passed. The same integrated binary passed `tests/client/create-new-age-initial-display-light.txt` 71/71 (run `run-000001a253e933f4-d4a7cf5688b74817b2287c96fb585cae`), including roof closure/reopening and restart. All four display captures inspected. Exact reports and package hashes are recorded on #2529; earlier candidate passed 52/52, and the final binary's initial teardown-only failure is tracked separately in #2599. This verifies live light delivery, separate from the broader owner checklist above.
 
 ### Heat and nuclear
 - [ ] **[review]** Place pipes (plain, encased, reactor-encased), heater, Stirling and pumps in all supported orientations, including each of six pump arms and combinations of neighbors. Expect exact center/arm/casing meshes for all 384 pump states, correct normal/sneak facing, no visual/collision divergence, pipe heating/cooling and aligned pump transfer; opposed pumps reject transfer. Wrench same-axis and other-axis, expect release no-op/rotation and saved heat. Cross chunk borders and restart.

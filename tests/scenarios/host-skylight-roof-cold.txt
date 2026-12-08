@@ -1,0 +1,34 @@
+# Place the roof as soon as its chunks are loaded, while surrounding terrain generates.
+# Build tests/fixtures/host-sky-light/Cargo.toml in dev; copy DLL to target/fixtures/.
+mods target\fixtures\host_sky_light_fixture.dll
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1042 1022 1058 1038
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1031.5 300 1030.5
+await-cmd 90 ^Test passed$ && execute if loaded 1042 302 1022 if loaded 1058 302 1022 if loaded 1042 302 1038 if loaded 1058 302 1038
+cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
+await 60 ^Successfully filled 289 block\(s\)$
+await-cmd 30 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\) && execute in minecraft:overworld run abi_light_sample 1050 301 1030
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(6\) raw=Some\(6\)
+# Loading the larger propagation neighborhood must not restore invalid light under the roof.
+cmd forceload add 1008 992 1103 1071
+await-cmd 90 ^Test passed$ && execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(6\) raw=Some\(6\)
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\)
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\(6\) raw=Some\(6\)
+bot quit
+stop

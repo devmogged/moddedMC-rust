@@ -2,7 +2,7 @@
  "Waystones": {
   "branch": "private/sol/wcc-waystones-private",
   "commit": "01f92219cc",
-  "measured": "2026-12-06",
+  "measured": "2026-12-08",
   "done": 50,
   "total": 50,
   "kinds": {
@@ -18,10 +18,10 @@
   "missing": []
  },
  "L_Ender's Cataclysm": {
-  "branch": "private/ws/cataclysm-private",
-  "commit": "1956af8fd8",
-  "measured": "2026-12-06",
-  "done": 332,
+  "branch": "private/main",
+  "commit": "1365d2cf2d",
+  "measured": "2026-12-08",
+  "done": 370,
   "total": 384,
   "kinds": {
    "block": [
@@ -29,11 +29,11 @@
     132
    ],
    "entity": [
-    52,
+    89,
     97
    ],
    "item": [
-    149,
+    150,
     155
    ]
   },
@@ -44,95 +44,11 @@
    ],
    [
     "entity",
-    "abyss_blast"
-   ],
-   [
-    "entity",
-    "abyss_blast_portal"
-   ],
-   [
-    "entity",
-    "abyss_mine"
-   ],
-   [
-    "entity",
-    "abyss_orb"
-   ],
-   [
-    "entity",
-    "abyss_portal"
-   ],
-   [
-    "entity",
-    "amethyst_cluster_projectile"
-   ],
-   [
-    "entity",
     "ancient_ancient_remnant"
    ],
    [
     "entity",
-    "ancient_desert_stele"
-   ],
-   [
-    "entity",
-    "ashen_breath"
-   ],
-   [
-    "entity",
-    "axe_blade"
-   ],
-   [
-    "entity",
-    "bolt_strike"
-   ],
-   [
-    "entity",
-    "cm_falling_block"
-   ],
-   [
-    "entity",
-    "death_laser_beam"
-   ],
-   [
-    "entity",
-    "dimensional_rift"
-   ],
-   [
-    "entity",
-    "flame_strike"
-   ],
-   [
-    "entity",
-    "ignis_abyss_fireball"
-   ],
-   [
-    "entity",
-    "laser_beam"
-   ],
-   [
-    "entity",
-    "lightning_area_effect"
-   ],
-   [
-    "entity",
-    "lightning_spear"
-   ],
-   [
-    "entity",
-    "lightning_storm"
-   ],
-   [
-    "entity",
-    "mini_abyss_blast"
-   ],
-   [
-    "entity",
     "nameless_sorcerer"
-   ],
-   [
-    "entity",
-    "octo_ink"
    ],
    [
     "entity",
@@ -144,19 +60,7 @@
    ],
    [
     "entity",
-    "phantom_arrow"
-   ],
-   [
-    "entity",
-    "phantom_halberd"
-   ],
-   [
-    "entity",
     "porta_abyss_blast"
-   ],
-   [
-    "entity",
-    "portal_abyss_blast"
    ],
    [
     "entity",
@@ -164,59 +68,7 @@
    ],
    [
     "entity",
-    "sandstorm"
-   ],
-   [
-    "entity",
-    "sandstorm_projectile"
-   ],
-   [
-    "entity",
-    "scylla_ceraunus"
-   ],
-   [
-    "entity",
-    "storm_serpent"
-   ],
-   [
-    "entity",
     "the_leviathan_immune"
-   ],
-   [
-    "entity",
-    "tidal_hook"
-   ],
-   [
-    "entity",
-    "tidal_tentacle"
-   ],
-   [
-    "entity",
-    "void_howitzer"
-   ],
-   [
-    "entity",
-    "void_vortex"
-   ],
-   [
-    "entity",
-    "water_spear"
-   ],
-   [
-    "entity",
-    "wither_homing_missile"
-   ],
-   [
-    "entity",
-    "wither_howitzer"
-   ],
-   [
-    "entity",
-    "wither_missile"
-   ],
-   [
-    "entity",
-    "wither_smoke_effect"
    ],
    [
     "entity",
@@ -233,10 +85,6 @@
    [
     "item",
     "onyx_spawn_egg"
-   ],
-   [
-    "item",
-    "phantom_arrow"
    ],
    [
     "item",

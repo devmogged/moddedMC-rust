@@ -3,7 +3,8 @@ name: CI
 # Check the root workspace and the engine workspace on standard public-repository runners.
 # The engine downloads Mojang's server jar into the ignored cache at build time.
 # The root job runs the same gate as scripts/check.ps1.
-# Skip workspaces unaffected by a PR; always check main and merge queue commits.
+# Skip workspaces a change does not touch. PRs diff against their base; pushes to main diff against
+# the last commit a main push run passed on. Merge queue commits and anything undiffable check both.
 on:
   pull_request:
   push:
@@ -24,29 +25,55 @@ jobs:
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       root: ${{ steps.detect.outputs.root }}
       engine: ${{ steps.detect.outputs.engine }}
     steps:
+      # Not the previous push: a newer push replaces a queued run, and its changes must still be
+      # checked. Failed and cancelled runs never count as passing.
+      - name: Find the last passing push
+        id: last_pass
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty') || sha=""
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       # The PR merge commit's first parent is the base for this exact run.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         id: checkout
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || steps.last_pass.outputs.sha != ''
         continue-on-error: true
         with:
           persist-credentials: false
           fetch-depth: 2
           sparse-checkout: |
             .github/scripts
+      - name: Fetch the last passing push
+        id: fetch_base
+        if: steps.last_pass.outputs.sha != '' && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        env:
+          BASE: ${{ steps.last_pass.outputs.sha }}
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin "$BASE"
       - name: Detect affected workspaces
         id: detect
         env:
           CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BASE: ${{ steps.fetch_base.outcome == 'success' && steps.last_pass.outputs.sha || '' }}
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$CHECKOUT_OUTCOME" == success ]] &&
             gates=$(node .github/scripts/ci-changes.mjs "$PR_HEAD"); then
+            printf '%s\n' "$gates" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push && -n "$PUSH_BASE" ]] &&
+            gates=$(node .github/scripts/ci-changes.mjs --base "$PUSH_BASE"); then
             printf '%s\n' "$gates" >> "$GITHUB_OUTPUT"
           else
             printf 'root=true\nengine=true\n' >> "$GITHUB_OUTPUT"
@@ -66,7 +93,8 @@ jobs:
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       # rustup installs the pinned toolchain from rust-toolchain.toml on first use.
       # PRs check changed crates and their dependents (base is the merge commit's first parent);
-      # main and the merge queue check everything. check.ps1 falls back to all crates on shared files.
+      # main and the merge queue check every crate when this job runs. check.ps1 falls back to all
+      # crates on shared files.
       - run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             pwsh -NoProfile -File scripts/check.ps1 -Changed -Base HEAD^1

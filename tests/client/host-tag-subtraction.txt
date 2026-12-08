@@ -1,0 +1,158 @@
+# #1012: live ordered NeoForge subtraction, exact release Quark tag and crafting.
+# Use a Quark package with the locally staged release Tiny Potato models/textures
+# (the global render check must not be run against an asset-less archive).
+seed 12345
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/tag-subtraction/low/pack.mcmeta datapacks/tag-low/pack.mcmeta
+world-file ../fixtures/tag-subtraction/low/data/c/tags/item/cobblestones.json datapacks/tag-low/data/c/tags/item/cobblestones.json
+world-file ../fixtures/tag-subtraction/low/data/c/tags/item/cobblestones/infested.json datapacks/tag-low/data/c/tags/item/cobblestones/infested.json
+world-file ../fixtures/tag-subtraction/low/data/tag_test/tags/item/blocked.json datapacks/tag-low/data/tag_test/tags/item/blocked.json
+world-file ../fixtures/tag-subtraction/low/data/tag_test/tags/block/blocked.json datapacks/tag-low/data/tag_test/tags/block/blocked.json
+world-file ../fixtures/tag-subtraction/low/data/minecraft/tags/item/wool.json datapacks/tag-low/data/minecraft/tags/item/wool.json
+world-file ../fixtures/tag-subtraction/low/data/minecraft/tags/block/wool.json datapacks/tag-low/data/minecraft/tags/block/wool.json
+world-file ../fixtures/tag-subtraction/low/data/minecraft/tags/block/oak_logs.json datapacks/tag-low/data/minecraft/tags/block/oak_logs.json
+world-file ../fixtures/tag-subtraction/low/data/minecraft/tags/item/oak_logs.json datapacks/tag-low/data/minecraft/tags/item/oak_logs.json
+world-file ../fixtures/tag-subtraction/low/data/tag_test/advancement/material.json datapacks/tag-low/data/tag_test/advancement/material.json
+world-file ../fixtures/tag-subtraction/high/pack.mcmeta datapacks/tag-high/pack.mcmeta
+world-file ../fixtures/tag-subtraction/high/data/minecraft/tags/item/wool.json datapacks/tag-high/data/minecraft/tags/item/wool.json
+world-file ../fixtures/tag-subtraction/high/data/minecraft/tags/block/wool.json datapacks/tag-high/data/minecraft/tags/block/wool.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+cmd datapack disable "file/tag-high"
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,advancements={quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/axe=true,quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/hoe=true,quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/pickaxe=true,quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/shovel=true,quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/sword=true}]
+expect ^Test passed
+client read_tag {"registry":"block","tag":"minecraft:logs","entry":"minecraft:oak_log"}
+client assert_result {"pointer":"/contains","equals":false}
+client read_tag {"registry":"block","tag":"minecraft:logs","entry":"minecraft:oak_wood"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"minecraft:logs","entry":"minecraft:oak_log"}
+client assert_result {"pointer":"/contains","equals":false}
+client read_tag {"registry":"item","tag":"minecraft:logs","entry":"minecraft:oak_wood"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"minecraft:wool"}
+client assert_result {"pointer":"/members","equals":["minecraft:black_wool","minecraft:blue_wool","minecraft:brown_wool","minecraft:cyan_wool","minecraft:emerald_block","minecraft:gray_wool","minecraft:green_wool","minecraft:light_blue_wool","minecraft:light_gray_wool","minecraft:lime_wool","minecraft:magenta_wool","minecraft:orange_wool","minecraft:pink_wool","minecraft:purple_wool","minecraft:yellow_wool"]}
+client read_tag {"registry":"block","tag":"minecraft:wool"}
+client assert_result {"pointer":"/members","equals":["minecraft:black_wool","minecraft:blue_wool","minecraft:brown_wool","minecraft:cyan_wool","minecraft:emerald_block","minecraft:gray_wool","minecraft:green_wool","minecraft:light_blue_wool","minecraft:light_gray_wool","minecraft:lime_wool","minecraft:magenta_wool","minecraft:orange_wool","minecraft:pink_wool","minecraft:purple_wool","minecraft:yellow_wool"]}
+client read_tag {"registry":"item","tag":"c:cobblestones","entry":"minecraft:infested_stone"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"c:cobblestones","entry":"minecraft:prismarine"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:prismarine"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:infested_cobblestone"}
+client assert_result {"pointer":"/contains","equals":false}
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:infested_stone"}
+client assert_result {"pointer":"/contains","equals":false}
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:dirt"}
+client assert_result {"pointer":"/contains","equals":false}
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:cobblestone"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"minecraft:stone_tool_materials","entry":"minecraft:cobblestone"}
+client assert_result {"pointer":"/contains","equals":true}
+client read_tag {"registry":"item","tag":"minecraft:stone_tool_materials","entry":"minecraft:prismarine"}
+client assert_result {"pointer":"/contains","equals":false}
+cmd setblock 2 149 0 minecraft:white_wool
+cmd setblock 3 149 0 minecraft:red_wool
+cmd setblock 4 149 0 minecraft:emerald_block
+cmd setblock 5 149 0 minecraft:blue_wool
+cmd execute unless block 2 149 0 #minecraft:wool unless block 3 149 0 #minecraft:wool if block 4 149 0 #minecraft:wool if block 5 149 0 #minecraft:wool
+expect ^Test passed
+cmd setblock 2 149 1 minecraft:oak_log
+cmd setblock 3 149 1 minecraft:oak_wood
+cmd execute unless block 2 149 1 #minecraft:logs if block 3 149 1 #minecraft:logs
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={tag_test:material=false}]
+expect ^Test passed
+cmd summon minecraft:item 0.5 149 -2.5 {Item:{id:"minecraft:infested_stone",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd clear TestClient minecraft:infested_stone 0
+expect Found 1 matching item
+cmd execute if entity @a[name=TestClient,advancements={tag_test:material=false}]
+expect ^Test passed
+cmd clear TestClient
+cmd summon minecraft:item 0.5 149 -2.5 {Item:{id:"minecraft:prismarine",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
+client-step 25 wait_ticks {"ticks":25}
+cmd clear TestClient minecraft:prismarine 0
+expect Found 1 matching item
+cmd execute if entity @a[name=TestClient,advancements={tag_test:material=true}]
+expect ^Test passed
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:prismarine
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 9 slot_click {"slot":37,"button":0}
+client-step 9 slot_click {"slot":1,"button":0}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":7,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_shovel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"quark-direct-parent-cobblestone-recipe"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd clear TestClient minecraft:stone_shovel 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:prismarine 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+client close_screen
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:infested_cobblestone
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 12 use {"ticks":1}
+client-step 9 slot_click {"slot":37,"button":0}
+client-step 9 slot_click {"slot":1,"button":0}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":7,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client screenshot {"name":"quark-subtracted-infested-cobblestone-rejected"}
+client-step 12 close_screen
+cmd clear TestClient minecraft:infested_cobblestone 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:stick 0
+expect Found 2 matching item
+client disconnect
+cmd datapack enable "file/tag-high" last
+tick 20
+client reconnect
+client wait_resource_pack
+# The player is already at the saved position. Advance the server/client handshake
+# after reconnect; tag membership checks do not require a camera teleport.
+client-step 20 wait_ticks {"ticks":20}
+client read_tag {"registry":"item","tag":"minecraft:wool"}
+client assert_result {"pointer":"/members","equals":["minecraft:black_wool","minecraft:blue_wool","minecraft:brown_wool","minecraft:cyan_wool","minecraft:gray_wool","minecraft:green_wool","minecraft:light_blue_wool","minecraft:light_gray_wool","minecraft:lime_wool","minecraft:magenta_wool","minecraft:orange_wool","minecraft:pink_wool","minecraft:purple_wool","minecraft:red_wool","minecraft:yellow_wool"]}
+client read_tag {"registry":"block","tag":"minecraft:wool"}
+client assert_result {"pointer":"/members","equals":["minecraft:black_wool","minecraft:blue_wool","minecraft:brown_wool","minecraft:cyan_wool","minecraft:gray_wool","minecraft:green_wool","minecraft:light_blue_wool","minecraft:light_gray_wool","minecraft:lime_wool","minecraft:magenta_wool","minecraft:orange_wool","minecraft:pink_wool","minecraft:purple_wool","minecraft:red_wool","minecraft:yellow_wool"]}
+cmd execute unless block 2 149 0 #minecraft:wool if block 3 149 0 #minecraft:wool unless block 4 149 0 #minecraft:wool if block 5 149 0 #minecraft:wool
+expect ^Test passed
+client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:prismarine"}
+client assert_result {"pointer":"/contains","equals":true}
+client assert_no_render_errors
+# Let the server close the play connection and flush its disconnect packet before
+# the client unloads resources. Then allow the launcher to shut down cleanly.
+cmd kick TestClient
+client-step 20 wait_ticks {"ticks":20}
+client disconnect
+client wait_ticks {"ticks":120}
+stop

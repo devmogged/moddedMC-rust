@@ -1,5 +1,6 @@
 # Survival planting and scheduler-driven growth on the stock 26.3 server.
-mods target\mods\farmersdelight.mmc
+# Build tests/fixtures/host-sky-light/Cargo.toml in dev and copy its DLL to target/fixtures.
+mods target\mods\farmersdelight.mmc target\fixtures\host_sky_light_fixture.dll
 start
 expect registered content block farmersdelight:onions
 cmd forceload add 1024 1024 1058 1038
@@ -61,8 +62,11 @@ wait 0.5
 expect Test passed
 cmd tp tester 1031.5 300 1030.5 0 60
 wait 4
+await-cmd 60 ^Test passed$ && execute if loaded 1042 302 1022 if loaded 1058 302 1022 if loaded 1042 302 1038 if loaded 1058 302 1038
 cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
+await 60 ^Successfully filled 289 block\(s\)$
 cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
 cmd setblock 1051 300 1030 minecraft:stone
 cmd setblock 1051 301 1030 minecraft:redstone_torch
 cmd setblock 1050 300 1030 farmersdelight:rice
@@ -70,6 +74,9 @@ wait 2
 cmd execute if block 1050 300 1030 farmersdelight:rice[age=0,supporting=false]
 wait 1
 expect Test passed
+# The lower rice grows at raw light 6+, but its panicle needs 8+. Wait for that
+# actual server-side input before enabling accelerated random ticks.
+await-cmd 60 abi light sample 1050 301 1030 sky=Some\(\d+\) raw=Some\([67]\) && execute in minecraft:overworld run abi_light_sample 1050 301 1030
 cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 320
 await 240 commands\.tick\.sprint\.report
@@ -117,6 +124,8 @@ cmd execute if entity @e[type=minecraft:item,x=1031,y=300,z=1025,distance=..2,nb
 wait 0.5
 expect Test passed
 cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+await-cmd 60 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\) && execute in minecraft:overworld run abi_light_sample 1050 301 1030
 cmd gamerule minecraft:random_tick_speed 4096
 cmd tick sprint 240
 await 240 commands\.tick\.sprint\.report
