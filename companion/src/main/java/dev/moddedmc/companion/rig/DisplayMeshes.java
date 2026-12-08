@@ -197,12 +197,12 @@ public final class DisplayMeshes {
         var layers = definitions.get(id);
         if (layers == null) return null;
         return new Frame(id, display.blockPosition(), display.getUUID(), layers, light,
-                display.tickCount + (double) delta);
+                display.tickCount + (double) delta, DisplayGlyphs.read(state.itemStack()));
     }
 
     /** The immutable data used by the actual custom-geometry submission. */
     public record Frame(Identifier model, BlockPos pos, UUID entity, List<Layer> layers,
-                        int light, double age) implements RigFrame {
+                        int light, double age, List<DisplayGlyphs.Glyph> glyphs) implements RigFrame {
         private int packedLight(Layer layer) { return layer.fullBright() ? 0xF000F0 : light; }
         private float offsetU(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetU(age); }
         private float offsetV(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetV(age); }
@@ -241,6 +241,7 @@ public final class DisplayMeshes {
                         });
                 if (rotation != null) pose.popPose();
             }
+            DisplayGlyphs.submit(glyphs, pose, collector, age);
         }
     }
 }

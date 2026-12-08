@@ -1,0 +1,168 @@
+# Direct signal and chained Nixie relay, released lamp meshes and transient restoration.
+seed 20261207
+area -6 145 -5 12 160 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 151 -5 12 160 12 minecraft:air
+cmd fill -6 150 -5 12 150 12 minecraft:smooth_stone
+cmd fill -4 151 1 7 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd setblock 4 151 3 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 7 151 5 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_signal
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Green Powered=false
+cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:custom_name="AB"]
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.25,151.7,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,3]}
+client-step 8 use {"ticks":1}
+cmd data get block 4 151 3 RawCustomText
+expect following block data: .*AB
+cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:custom_name="CD"]
+client camera {"pos":[7.5,151,6.5],"yaw":180,"pitch":35}
+client look_at {"pos":[7.25,151.7,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,5]}
+client-step 8 use {"ticks":1}
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+client assert_world_text {"text":"C","visible":true}
+client assert_world_text {"text":"D","visible":true}
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.25,151.7,3.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":30}
+client look_at {"pos":[0.5,151.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 152 2 create:display_link[facing=up]
+expect Test passed
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,152.5,2.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client-step 8 screen_click {"label":"Train Signal"}
+cmd data get block 0 152 2 Source.Id
+expect following block data: "railways:track_signal_source"$
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client hotbar_select {"slot":0}
+client camera {"pos":[7.5,151,6.5],"yaw":180,"pitch":35}
+client look_at {"pos":[7.25,151.7,5.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.25,151.7,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,3]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 3 create:display_link[facing=up]
+expect Test passed
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,152.5,3.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client-step 8 screen_click {"label":"Nixie Tube"}
+cmd data get block 4 152 3 Source.Id
+expect following block data: "create:nixie_tube"$
+cmd gamemode spectator TestClient
+client camera {"pos":[5.5,152.3,9.5],"yaw":180,"pitch":19}
+client-step 125 wait_ticks {"ticks":120}
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/body","count":1,"layers":[{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":12,"blend":"cutout"},{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":10,"blend":"translucent"}]}
+client assert_item_displays {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_panel","count":1}
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_white_y","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/body","count":1,"layers":[{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":12,"blend":"cutout"},{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":10,"blend":"translucent"}]}
+client assert_item_displays {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_panel","count":1}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_white_y","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+cmd data get block 4 151 3 RawCustomText
+expect following block data: .*AB
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+client screenshot {"name":"nixie-chain-clear","hide_hud":true}
+client assert_world_text {"text":"A","visible":false}
+client assert_world_text {"text":"C","visible":false}
+cmd setblock 0 151 3 minecraft:redstone_block
+client-step 125 wait_ticks {"ticks":120}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Red Powered=true
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_red_x","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_red_x","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+client screenshot {"name":"nixie-chain-blocked","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[5.5,152.3,9.5],"yaw":180,"pitch":19}
+client-step 125 wait_ticks {"ticks":120}
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_red_x","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_red_x","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"additive"}]}
+cmd data get block 4 151 3 RawCustomText
+expect following block data: .*AB
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+client screenshot {"name":"nixie-chain-restarted","hide_hud":true}
+cmd setblock 4 152 3 minecraft:air
+client-step 115 wait_ticks {"ticks":110}
+client assert_item_displays {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_panel","count":0}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_red_x","count":0}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/body","count":1,"layers":[{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":12,"blend":"cutout"},{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":10,"blend":"translucent"}]}
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+cmd setblock 0 152 2 minecraft:air
+client-step 50 wait_ticks {"ticks":45}
+client assert_item_displays {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_panel","count":0}
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/signal_red_x","count":0}
+client assert_display_mesh {"pos":[4,151,3],"model":"create:moddedmc/parts/nixie/body","count":1,"layers":[{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":12,"blend":"cutout"},{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":10,"blend":"translucent"}]}
+cmd data get block 4 151 3 RawCustomText
+expect following block data: .*AB
+client screenshot {"name":"nixie-chain-expired","hide_hud":true}
+client assert_world_text {"text":"A","visible":true}
+client assert_world_text {"text":"B","visible":true}
+client assert_world_text {"text":"C","visible":true}
+client assert_world_text {"text":"D","visible":true}
+# An exact Nixie enum, unlike lowercase ordinary text, starts a relay.
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:custom_name="YELLOW"]
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.25,151.7,3.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 4 151 3 RawCustomText
+expect following block data: .*YELLOW
+cmd setblock 4 152 3 create:display_link[facing=up,powered=false]
+cmd data merge block 4 152 3 {TargetOffset:[I;3,-1,2],TargetLine:0,Source:{Id:"create:nixie_tube",Mode:0}}
+cmd gamemode spectator TestClient
+client camera {"pos":[5.5,152.3,9.5],"yaw":180,"pitch":19}
+client-step 115 wait_ticks {"ticks":110}
+client assert_item_displays {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_panel","count":1}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_yellow_y","count":1,"layers":[{"texture":"create:textures/block/signal_glow.png","quads":6,"full_bright":true,"blend":"translucent"},{"texture":"create:textures/block/signal_glow_2.png","quads":6,"full_bright":true,"blend":"additive"},{"texture":"create:textures/block/signal_glow_2.png","quads":6,"full_bright":true,"blend":"additive"}]}
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+client screenshot {"name":"nixie-yellow-relay","hide_hud":true}
+cmd setblock 4 152 3 minecraft:air
+client-step 115 wait_ticks {"ticks":110}
+client assert_item_displays {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/signal_panel","count":0}
+client assert_display_mesh {"pos":[7,151,5],"model":"create:moddedmc/parts/nixie/body","count":1,"layers":[{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":12,"blend":"cutout"},{"texture":"create:textures/block/nixie_tube.png","full_bright":false,"quads":10,"blend":"translucent"}]}
+cmd data get block 7 151 5 RawCustomText
+expect following block data: .*CD
+client assert_no_render_errors
+stop

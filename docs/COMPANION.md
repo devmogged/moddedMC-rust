@@ -703,6 +703,16 @@ packets and restart when the display is recreated. Each layer can animate separa
 Mods can select different mesh descriptors by changing the item model. Viewer-local
 tracking, smoothed state transitions and particles are not yet part of this contract.
 
+Mesh item stacks may also carry `moddedmc:display_glyphs` in their custom data:
+a list of up to 16 local luminous text elements. Each compound contains literal
+`text` (up to eight code points), `x`, `y`, `z` (local block coordinates, ±4),
+`scale` (positive, at most 0.5 blocks per font pixel), `height` (baseline offset
+in font pixels, ±16), optional `roll` (degrees, ±360), and `bright` and `dark`
+24-bit RGB colors. The front and rear electrodes render at full brightness with
+a small deterministic flicker and a recessed shadow. Invalid lists are ignored;
+the mesh still renders. These are world-space glyphs, not camera-facing labels
+or dynamic text components.
+
 For release assets supplied as a textured quad OBJ, a `display_parts.json`
 entry may instead be an object with `obj` (a fully qualified `models/*.obj`
 asset ID) and `textures` (OBJ `usemtl` names mapped to full PNG resource IDs).

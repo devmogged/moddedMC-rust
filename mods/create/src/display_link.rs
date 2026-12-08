@@ -451,11 +451,18 @@ fn literal_component(
 }
 
 fn signal_text_aspect(raw: &str) -> moddedmc_api::services::create_tracks::SignalAspect {
+    exact_signal_text_aspect(raw)
+        .unwrap_or(moddedmc_api::services::create_tracks::SignalAspect::Invalid)
+}
+
+fn exact_signal_text_aspect(
+    raw: &str,
+) -> Option<moddedmc_api::services::create_tracks::SignalAspect> {
     let mut text = String::new();
     if let Ok(value) = serde_json::from_str(raw) {
         literal_component(&value, &mut text, &mut 8, 0);
     }
-    crate::signal_displays::parse(&text)
+    crate::signal_displays::parse_exact(&text)
 }
 
 fn set_sign_line(fields: &mut Compound, line: usize, raw: &str) -> bool {
@@ -1373,6 +1380,16 @@ fn source_text(
         let raw = serde_json::json!({"translate": format!("{namespace}.display_source.signal.{}", name.to_ascii_lowercase())}).to_string();
         return prepend_label(raw, label(source));
     }
+    if id == "create:nixie_tube"
+        && let Some(aspect) = kinetics.nixies.overridden(pos)
+    {
+        let name = crate::signal_displays::name(aspect);
+        if signal_target || states.nixies.contains_key(&read(world, dest)) {
+            return serde_json::to_string(name).ok();
+        }
+        let raw = serde_json::json!({"translate": format!("railways.display_source.signal.{}",name.to_ascii_lowercase())}).to_string();
+        return prepend_label(raw, label(source));
+    }
     let mode = match source.get("Mode") {
         Some(Value::Int(mode)) => *mode,
         _ => 0,
@@ -2085,7 +2102,7 @@ impl Active {
         &mut self,
         world: World<'_>,
         states: &StateIds,
-        kinetics: &crate::kinetics::Kinetics,
+        kinetics: &mut crate::kinetics::Kinetics,
         time: u64,
     ) {
         let content = match CONTENT.get() {
@@ -2100,6 +2117,22 @@ impl Active {
             }
             *next = time.saturating_add(REFRESH);
             due.push(pos);
+        }
+        // On load, refresh direct train signals before Nixie relays. Otherwise a
+        // relay can temporarily copy the restored ordinary text before the
+        // signal source has reinstated its transient override.
+        if due.len() > 1 && crate::signal_displays::enabled() {
+            due.sort_by_cached_key(|&pos| {
+                !states
+                    .display_links
+                    .get(&read(world, pos))
+                    .is_some_and(|link| {
+                        crate::trains::signal::has_state(
+                            content,
+                            read(world, shift(pos, link.facing ^ 1)),
+                        )
+                    })
+            });
         }
         // Build the reservation index only when a multiline source actually refreshes.
         let mut reservations: Option<HashMap<Pos, Vec<(Pos, i32)>>> = None;
@@ -2205,6 +2238,32 @@ impl Active {
                 _ => 0,
             };
             let signal_target = crate::signal_displays::target(world, dest);
+            if states.nixies.contains_key(&read(world, dest)) && crate::signal_displays::enabled() {
+                let signal = if direct_signal {
+                    Some((
+                        Some(source_pos),
+                        kinetics.signal_updates.aspect_at(source_pos),
+                    ))
+                } else if id == "create:nixie_tube"
+                    && states.nixies.contains_key(&read(world, source_pos))
+                {
+                    kinetics
+                        .nixies
+                        .overridden(source_pos)
+                        .or_else(|| {
+                            crate::nixie_tube::source_text(world, source_pos)
+                                .as_deref()
+                                .and_then(exact_signal_text_aspect)
+                        })
+                        .map(|aspect| (None, aspect))
+                } else {
+                    None
+                };
+                if let Some((source, aspect)) = signal {
+                    kinetics.nixies.refresh(dest, source, aspect, time);
+                    continue;
+                }
+            }
             if let Some(receiver) = signal_target
                 && direct_signal
             {
@@ -2310,6 +2369,7 @@ impl Active {
                     states,
                     dest,
                     rows.first().map_or(empty, String::as_str),
+                    &mut kinetics.nixies,
                 );
                 crate::display_board::display_list_from_link(
                     world,
@@ -2406,7 +2466,7 @@ impl Active {
                 );
                 continue;
             }
-            crate::nixie_tube::display_from_link(world, states, dest, &text);
+            crate::nixie_tube::display_from_link(world, states, dest, &text, &mut kinetics.nixies);
             if crate::display_board::target_width(world, states, dest).is_some() {
                 let board_label = if allows_label(&id, false)
                     || external.is_some_and(|provider| {

@@ -1,11 +1,13 @@
 //! Create 6.0.10 Nixie Tubes: attached states, analogue input and row text.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock},
+    services::create_tracks::SignalAspect,
+    stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 
@@ -143,6 +145,37 @@ impl Nixie {
             ..self
         } == other
     }
+
+    fn support(self, pos: Pos) -> Pos {
+        shift(
+            pos,
+            match self.face {
+                0 => 0,
+                3 => 1,
+                _ => self.facing ^ 1,
+            },
+        )
+    }
+
+    // NixieTubeRenderer uses Y then Z rotation around the block centre.
+    fn signal_rotation(self) -> [f32; 4] {
+        let yaw = match self.facing {
+            2 => 180.0,
+            3 => 0.0,
+            4 => 90.0,
+            _ => 270.0,
+        } - 90.0
+            + if self.face == 2 { 180.0 } else { 0.0 };
+        let roll: f32 = match self.face {
+            1 => -90.0,
+            2 => 90.0,
+            3 => 180.0,
+            _ => 0.0,
+        };
+        let (sy, cy) = (yaw * std::f32::consts::PI / 360.0).sin_cos();
+        let (sz, cz) = (roll * std::f32::consts::PI / 360.0).sin_cos();
+        [sy * sz, sy * cz, cy * sz, cy * cz]
+    }
 }
 
 pub(crate) fn register(
@@ -176,8 +209,8 @@ pub(crate) fn register(
                 State {
                     properties,
                     physical,
-                    model: "",
-                    rotating_model: "create:block/nixie_tube/block",
+                    model: "moddedmc:block/empty",
+                    rotating_model: "",
                     x: 0,
                     y: 0,
                     orientation: crate::directed_detector::orientation(x, y),
@@ -276,7 +309,6 @@ impl Data {
         self.clear();
         self.redstone_strength = Some(strength.clamp(0, 15));
     }
-    #[cfg(test)]
     fn digits(&self) -> String {
         if let Some(text) = &self.custom_text {
             let text = serde_json::from_str::<serde_json::Value>(text)
@@ -309,7 +341,6 @@ pub(crate) fn name_component(item: &Value) -> Option<String> {
     .filter(|text| text.len() <= 8192)
 }
 
-#[cfg(test)]
 fn literal_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
@@ -371,7 +402,13 @@ pub(crate) fn target_width(world: World<'_>, states: &StateIds, pos: Pos) -> Opt
     Some(row(world, states, pos, nixie).len() * 2)
 }
 
-pub(crate) fn display_from_link(world: World<'_>, states: &StateIds, pos: Pos, text: &str) {
+pub(crate) fn display_from_link(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    text: &str,
+    active: &mut Active,
+) {
     let Some(&nixie) = states.nixies.get(&read(world, pos)) else {
         return;
     };
@@ -381,7 +418,9 @@ pub(crate) fn display_from_link(world: World<'_>, states: &StateIds, pos: Pos, t
         };
         if data.raw_custom_text.as_deref() != Some(text) {
             data.set_text(text, index as i32);
-            data.save(world, pos);
+            if data.save(world, pos) {
+                active.pending.insert(pos);
+            }
         }
     }
 }
@@ -401,21 +440,271 @@ fn power(world: World<'_>, pos: Pos, nixie: Nixie) -> i32 {
 #[derive(Default)]
 pub(crate) struct Active {
     pending: HashSet<Pos>,
+    overrides: HashMap<Pos, SignalOverride>,
+    local: HashSet<Pos>,
+    visuals: HashMap<Pos, SignalVisual>,
+    bodies: HashMap<Pos, BodyVisual>,
+}
+
+// Create DyeHelper's released front and rear electrode colours, in dye order.
+const ELECTRODES: [[i32; 2]; 16] = [
+    [0xEDEAE5, 0xBBB6B0],
+    [0xEE9246, 0xD94927],
+    [0xF062B0, 0xC04488],
+    [0x69CED2, 0x508AA5],
+    [0xE6D756, 0xE9AC29],
+    [0xA3DF55, 0x4FB16F],
+    [0xD5A8CB, 0xB86B95],
+    [0x5D666F, 0x313538],
+    [0x95969B, 0x707070],
+    [0x3EABB4, 0x3C7872],
+    [0x9F54AE, 0x63366C],
+    [0x5391E1, 0x504B90],
+    [0xAC855C, 0x68533E],
+    [0x208A46, 0x1D6045],
+    [0xB13937, 0x632737],
+    [0x45403B, 0x21201F],
+];
+
+#[derive(Default)]
+struct BodyVisual {
+    shown: Option<(Nixie, String)>,
+    display: crate::display_model::ModelDisplay,
+}
+
+impl BodyVisual {
+    fn show(&mut self, world: World<'_>, pos: Pos, nixie: Nixie, digits: &str) {
+        if self
+            .shown
+            .as_ref()
+            .is_some_and(|(n, s)| *n == nixie && s == digits)
+        {
+            return;
+        }
+        let [bright, dark] = ELECTRODES[nixie.color];
+        let ceiling = nixie.face == 3;
+        let glyphs: Vec<Value> = digits
+            .chars()
+            .take(2)
+            .enumerate()
+            .filter_map(|(i, c)| {
+                if c.is_whitespace() || c.is_control() {
+                    return None;
+                }
+                let x = if (i == 0) ^ ceiling {
+                    -0.25f32
+                } else {
+                    0.25f32
+                };
+                Some(
+                    fastnbt::nbt!({"text":c.to_string(),"x":x,"y":0.0f32,"z":0.0f32,
+                "scale":0.05f32,"height":if ceiling {5.0f32} else {3.0f32},
+                "roll":if ceiling {180.0f32} else {0.0f32},"bright":bright,"dark":dark}),
+                )
+            })
+            .collect();
+        let model = "create:moddedmc/parts/nixie/body";
+        let stack = fastnbt::nbt!({"id":"minecraft:paper","count":1i32,"components":{
+            "minecraft:item_model": model,
+            "minecraft:custom_data": {"moddedmc:display_light_exterior":1i8,"moddedmc:display_glyphs":Value::List(glyphs)}
+        }});
+        if let Ok(stack) = fastnbt::to_bytes(&stack) {
+            // The cache key includes the glyph content, not only the body model.
+            self.display.show_stack(
+                world,
+                &format!("{model}:{}:{}:{digits}", nixie.color, nixie.face),
+                &stack,
+                &ItemDisplay {
+                    position: [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+                    rotation: nixie.signal_rotation(),
+                    scale: 1.0,
+                    context: 0,
+                    interpolation: 0,
+                },
+            );
+            if self.display.entity_id().is_some() {
+                self.shown = Some((nixie, digits.to_owned()));
+            }
+        }
+    }
+    fn clear(&mut self, world: World<'_>) {
+        self.display.clear(world);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SignalOverride {
+    source: Option<Pos>,
+    aspect: SignalAspect,
+    expires: u64,
+}
+
+impl SignalOverride {
+    fn new(source: Option<Pos>, aspect: SignalAspect, time: u64) -> Self {
+        Self {
+            source,
+            aspect,
+            expires: time.saturating_add(if source.is_some() { 43 } else { 103 }),
+        }
+    }
+    fn live(self, time: u64) -> bool {
+        time < self.expires
+    }
+}
+
+#[derive(Default)]
+struct SignalVisual {
+    shown: Option<(Nixie, Option<&'static str>)>,
+    panel: crate::display_model::ModelDisplay,
+    lamp: crate::display_model::ModelDisplay,
+}
+
+fn lamp(aspect: SignalAspect, time: u64) -> Option<&'static str> {
+    match aspect {
+        SignalAspect::Red => Some("red"),
+        SignalAspect::Green => Some("white"),
+        SignalAspect::Yellow => Some("yellow"),
+        SignalAspect::Invalid if time % 40 < 3 => Some("red"),
+        SignalAspect::Invalid => None,
+    }
+}
+
+impl SignalVisual {
+    fn show(&mut self, world: World<'_>, pos: Pos, nixie: Nixie, aspect: SignalAspect, time: u64) {
+        let lamp = lamp(aspect, time);
+        if self.shown == Some((nixie, lamp)) {
+            return;
+        }
+        let origin = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+        let rotation = nixie.signal_rotation();
+        let base = ItemDisplay {
+            position: origin,
+            rotation,
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        };
+        self.panel
+            .show(world, "create:moddedmc/parts/nixie/signal_panel", &base);
+        if let Some(color) = lamp {
+            let first = color == "red";
+            let invert = matches!(nixie.face, 2 | 3);
+            let x = if first == invert { 0.25 } else { -0.25 };
+            let offset = crate::steam_engine::rotate_vector(rotation, [x, -0.5 / 16.0, 0.0]);
+            let horizontal = matches!(nixie.face, 1 | 2);
+            let axis = if first ^ horizontal { "x" } else { "y" };
+            self.lamp.show(
+                world,
+                &format!("create:moddedmc/parts/nixie/signal_{color}_{axis}"),
+                &ItemDisplay {
+                    position: std::array::from_fn(|i| origin[i] + f64::from(offset[i])),
+                    ..base
+                },
+            );
+        } else {
+            self.lamp.clear(world);
+        }
+        self.shown = (self.panel.entity_id().is_some()
+            && (lamp.is_none() || self.lamp.entity_id().is_some()))
+        .then_some((nixie, lamp));
+    }
+    fn clear(&mut self, world: World<'_>) {
+        self.panel.clear(world);
+        self.lamp.clear(world);
+    }
 }
 
 impl Active {
-    pub(crate) fn event(&mut self, states: &StateIds, event: &ContentEvent) {
-        if event.reason == content::UNLOADED {
+    pub(crate) fn event(&mut self, world: World<'_>, states: &StateIds, event: &ContentEvent) {
+        if !states.nixies.contains_key(&event.state) && !states.nixies.contains_key(&event.previous)
+        {
+            return;
+        }
+        if event.reason == content::UNLOADED || !states.nixies.contains_key(&event.state) {
             self.pending.remove(&event.position);
+            self.overrides.remove(&event.position);
+            self.local.remove(&event.position);
+            if let Some(mut visual) = self.visuals.remove(&event.position) {
+                visual.clear(world);
+            }
+            if let Some(mut body) = self.bodies.remove(&event.position) {
+                body.clear(world);
+            }
         } else if states.nixies.contains_key(&event.state) {
             self.pending.insert(event.position);
         }
     }
-    pub(crate) fn tick(&mut self, world: World<'_>, states: &StateIds) {
+    pub(crate) fn refresh(
+        &mut self,
+        pos: Pos,
+        source: Option<Pos>,
+        aspect: SignalAspect,
+        time: u64,
+    ) {
+        self.overrides
+            .insert(pos, SignalOverride::new(source, aspect, time));
+        self.pending.insert(pos);
+    }
+    pub(crate) fn overridden(&self, pos: Pos) -> Option<SignalAspect> {
+        self.overrides.get(&pos).map(|signal| signal.aspect)
+    }
+    pub(crate) fn tick(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        signals: &crate::trains::signal::SignalUpdates,
+        time: u64,
+    ) {
+        let Some(content) = CONTENT.get().copied() else {
+            return;
+        };
+        // Only existing signal receivers need ticking. Ordinary text and analogue
+        // tubes remain event-driven rather than scanning every registered tube.
+        self.pending.extend(self.overrides.keys().copied());
+        self.pending.extend(self.local.iter().copied());
         for pos in self.pending.drain() {
             let Some(&n) = states.nixies.get(&read(world, pos)) else {
+                self.overrides.remove(&pos);
+                self.local.remove(&pos);
+                if let Some(mut visual) = self.visuals.remove(&pos) {
+                    visual.clear(world);
+                }
+                if let Some(mut body) = self.bodies.remove(&pos) {
+                    body.clear(world);
+                }
                 continue;
             };
+            let mut aspect = None;
+            if let Some(signal) = self.overrides.get_mut(&pos) {
+                if signal.live(time) {
+                    if let Some(source) = signal.source
+                        && crate::trains::signal::has_state(content, read(world, source))
+                    {
+                        signal.aspect = signals.aspect_at(source);
+                    }
+                    aspect = Some(signal.aspect);
+                } else {
+                    self.overrides.remove(&pos);
+                }
+            }
+            let support = n.support(pos);
+            if aspect.is_none() && crate::trains::signal::has_state(content, read(world, support)) {
+                self.local.insert(pos);
+                aspect = Some(signals.aspect_at(support));
+            } else {
+                self.local.remove(&pos);
+            }
+            if let Some(aspect) = aspect {
+                self.bodies.entry(pos).or_default().show(world, pos, n, "");
+                self.visuals
+                    .entry(pos)
+                    .or_default()
+                    .show(world, pos, n, aspect, time);
+                continue;
+            }
+            if let Some(mut visual) = self.visuals.remove(&pos) {
+                visual.clear(world);
+            }
             let Some(mut data) = Data::load(world, pos) else {
                 continue;
             };
@@ -426,6 +715,10 @@ impl Active {
                     data.save(world, pos);
                 }
             }
+            self.bodies
+                .entry(pos)
+                .or_default()
+                .show(world, pos, n, &data.digits());
         }
     }
 }
@@ -434,6 +727,7 @@ pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     states: &StateIds,
     nixie: Nixie,
+    active: &mut Active,
 ) -> BlockUseResult {
     if context.sneaking || !context.player.is_some_and(|p| p.may_build()) {
         return BlockUseResult::Pass;
@@ -457,6 +751,7 @@ pub(crate) fn use_block(
         }
         data.power(power(world, pos, nixie));
         return if data.save(world, pos) {
+            active.pending.insert(pos);
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
@@ -497,7 +792,10 @@ pub(crate) fn use_block(
                 continue;
             };
             data.set_text(text, index as i32);
-            success |= data.save(world, pos);
+            if data.save(world, pos) {
+                active.pending.insert(pos);
+                success = true;
+            }
         }
     }
     if success {
@@ -510,6 +808,20 @@ pub(crate) fn use_block(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn signal_lifetimes_and_invalid_flash_are_exact() {
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        let direct = SignalOverride::new(Some(pos), SignalAspect::Green, 100);
+        assert!(direct.live(142));
+        assert!(!direct.live(143));
+        let relay = SignalOverride::new(None, SignalAspect::Yellow, 100);
+        assert!(relay.live(202));
+        assert!(!relay.live(203));
+        assert_eq!(lamp(SignalAspect::Invalid, 42), Some("red"));
+        assert_eq!(lamp(SignalAspect::Invalid, 43), None);
+        assert_eq!(lamp(SignalAspect::Green, 43), Some("white"));
+        assert_eq!(lamp(SignalAspect::Yellow, 43), Some("yellow"));
+    }
     #[test]
     fn release_states_shape_and_row_matching() {
         let states: Vec<_> = (0..16).flat_map(Nixie::all).collect();
