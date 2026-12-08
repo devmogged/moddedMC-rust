@@ -13,10 +13,10 @@ Build the fixture through the worktree's build gate, then stage the raw DLL for
 the server scenario and package the same library for the real client:
 
 ```powershell
-& ..\build.ps1 -Command cargo -Rest @('build', '--locked', '--manifest-path', 'tests/fixtures/host-native-worldgen/Cargo.toml', '-p', 'host-native-worldgen-fixture')
+& ..\build.ps1 -Command cargo -Rest @('build', '--locked', '--config', "profile.pack.inherits='dev'", '--profile', 'pack', '--manifest-path', 'tests/fixtures/host-native-worldgen/Cargo.toml', '-p', 'host-native-worldgen-fixture')
 New-Item -ItemType Directory -Force target\fixtures | Out-Null
 $target = Join-Path 'N:\mmc-target' (Split-Path (Get-Location) -Leaf)
-Copy-Item (Join-Path $target 'debug\host_native_worldgen_fixture.dll') target\fixtures\
+Copy-Item (Join-Path $target 'pack\host_native_worldgen_fixture.dll') target\fixtures\
 & tests/fixtures/host-native-worldgen/pack.ps1 -Library target/fixtures/host_native_worldgen_fixture.dll -OutDir target/fixtures/host-native-worldgen-mods
 ```
 
