@@ -17,9 +17,12 @@ def cube(uv, origin, size):
     return dict(uv=uv, origin=origin, size=size, inflate=0, mirror=False)
 
 
-def part(name, cubes=(), faces=()):
-    return dict(name=name, pivot=[0, 0, 0], rotation=[0, 0, 0],
-                cubes=list(cubes), faces=list(faces))
+def part(name, cubes=(), faces=(), face_normal=None):
+    result = dict(name=name, pivot=[0, 0, 0], rotation=[0, 0, 0],
+                  cubes=list(cubes), faces=list(faces))
+    if face_normal is not None:
+        result["face_normal"] = face_normal
+    return result
 
 
 def model():
@@ -37,10 +40,12 @@ def model():
     a, b, c, d = [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]
     e, f, g, h = [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]
     faces = []
-    for corners in [(d, c, b, a), (e, f, g, h), (a, e, h, d),
-                    (f, b, c, g), (a, b, f, e), (h, g, c, d)]:
-        faces.append([p + uv for p, uv in zip(corners, [[0, 0], [1, 0], [1, 1], [0, 1]], strict=True)])
-    spike = [[0, 0, 2, 0, 0], [0, 2, 0, 1, 1], [0, -2, 0, 0, 1]]
+    # Release renderCubeFace emits this order and a downward lighting normal,
+    # including on the sides. Model Y/Z are inverted relative to source space.
+    for corners in [(d, c, b, a), (e, f, g, h), (c, g, f, b),
+                    (h, d, a, e), (g, h, d, c), (a, b, f, e)]:
+        faces.append([p + uv for p, uv in zip(corners, [[0, 1], [1, 1], [1, 0], [0, 0]], strict=True)])
+    spike = [[0, 0, -2, 0, 0], [0, -2, 0, 1, 1], [0, 2, 0, 0, 1]]
     textures = [f"alexscaves:textures/entity/ferrouslime{suffix}.png" for suffix in ("", "_eyes", "_gel")]
     wave = dict(amplitude=[0.12, 0.12, -0.12], phase=[math.pi / 2, 1.4, 0],
                 speed=3000, absolute_y=True)
@@ -48,8 +53,8 @@ def model():
         "version": 1, "coordinates": "citadel_model_pixels_radians",
         "texture_size": [32, 32], "textures": textures, "keyframes": {},
         "parts": [part(name, head_cubes) for name in heads]
-                 + [part("gel", faces=faces)]
-                 + [part(name, faces=[spike]) for name in spikes],
+                 + [part("gel", faces=faces, face_normal=[0, 1, 0])]
+                 + [part(name, faces=[spike], face_normal=[0, 1, 0]) for name in spikes],
         "hidden": heads[1:] + spikes,
         "base_parts": heads,
         # shortcut: 512 extra rendered heads, raise or replace with a bounded

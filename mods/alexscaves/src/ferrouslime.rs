@@ -371,21 +371,45 @@ fn visual_parts(
         for (index, &name) in SPIKE_PARTS.iter().enumerate() {
             let angle = index as f32 * std::f32::consts::FRAC_PI_4;
             let wobble = (20.0 * (index as f32 * 2.3 + ticks * 0.4).sin()).to_radians();
-            let local_yaw = yaw - angle;
+            let (rotation, forward) = spike_pose(-body_yaw.to_radians() - angle, wobble);
             parts.push(MobPart {
                 translation: [
-                    local_yaw.sin() * radius * pixels,
-                    center,
-                    local_yaw.cos() * radius * pixels,
+                    forward[0] * radius * pixels,
+                    center + forward[1] * radius * pixels,
+                    forward[2] * radius * pixels,
                 ],
-                rotation: [wobble, local_yaw, wobble],
+                rotation,
                 scale: [1.0, radius * pixels * 0.5, length * pixels * 0.5],
-                uv_scale: [length, radius],
+                uv_scale: [radius, length],
                 ..MobPart::new(name)
             });
         }
     }
     parts
+}
+
+/// The source rotates Y, then X, then Z, and translates the triangle's
+/// base along its already-rotated forward axis. Convert that matrix to
+/// the native model's ZYX Euler convention after the source-to-model
+/// Y/Z inversion. The authored triangle points along negative model Z.
+fn spike_pose(yaw: f32, wobble: f32) -> ([f32; 3], [f32; 3]) {
+    let (sy, cy) = yaw.sin_cos();
+    let (sw, cw) = wobble.sin_cos();
+    let m00 = cy * cw - sy * sw * sw;
+    let m01 = cy * sw + sy * sw * cw;
+    let m10 = -cw * sw;
+    let m11 = cw * cw;
+    let m20 = -sy * cw - cy * sw * sw;
+    let m21 = -sy * sw + cy * sw * cw;
+    let m22 = cy * cw;
+    let horizontal = m00.hypot(m10);
+    let pitch = (-m20).atan2(horizontal);
+    let rotation = if horizontal > 1e-6 {
+        [m21.atan2(m22), pitch, m10.atan2(m00)]
+    } else {
+        [0.0, pitch, (-m01).atan2(m11)]
+    };
+    (rotation, [-sy * cw, sw, -cy * cw])
 }
 
 fn colony_seed(uuid: [u8; 16]) -> u32 {
@@ -806,6 +830,36 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spike_pose_matches_source_rotation_and_rotated_base() {
+        fn x([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [x, c * y - s * z, s * y + c * z]
+        }
+        fn y([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [c * x + s * z, y, -s * x + c * z]
+        }
+        fn z([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
+            let (s, c) = angle.sin_cos();
+            [c * x - s * y, s * x + c * y, z]
+        }
+        for yaw in [-2.4, -std::f32::consts::FRAC_PI_2, 0.0, 1.2] {
+            for wobble in [-0.32, 0.0, 0.28] {
+                let ([rx, ry, rz], forward) = spike_pose(yaw, wobble);
+                for vertex in [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] {
+                    let expected = y(x(z(vertex, -wobble), wobble), yaw);
+                    let actual = z(y(x(vertex, rx), ry), rz);
+                    assert!(
+                        distance_squared(actual.map(f64::from), expected.map(f64::from)) < 1e-10
+                    );
+                }
+                let expected = y(x([0.0, 0.0, -1.0], wobble), yaw);
+                assert!(distance_squared(forward.map(f64::from), expected.map(f64::from)) < 1e-10);
+            }
+        }
+    }
 
     #[test]
     fn colony_visuals_follow_merge_attack_and_saved_offsets() {

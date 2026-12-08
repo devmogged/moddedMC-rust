@@ -498,6 +498,9 @@ inherits parent transforms. Hidden parts hide their descendants in every pass.
 Parts may additionally contain `faces`: a list of triangles or quads, each
 with three or four `[x, y, z, u, v]` vertices in model pixels and normalized
 texture coordinates. The 2,048 primitive limit counts both faces and cubes.
+An optional nonzero three-axis `face_normal` on a part replaces the calculated
+lighting normal of its explicit faces with a normalized model-space vector.
+The vertices must still form a nondegenerate face; cubes retain their own normals.
 An optional material `uv_scale_part` names the part whose dynamic UV scale
 multiplies that pass's texture coordinates.
 Translucent materials may specify `vertex_wave` with three-axis `amplitude`

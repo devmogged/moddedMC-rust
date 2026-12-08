@@ -194,6 +194,14 @@ class MobModelsTest {
             count.incrementAndGet();
         });
         assertEquals(2, count.get());
+        head.add("face_normal", JsonParser.parseString("[0,2,0]"));
+        var shaded = MobModels.parse(json).model().root().getChild("root").getChild("head");
+        shaded.visit(new com.mojang.blaze3d.vertex.PoseStack(), (pose, name, index, cube) -> {
+            assertEquals(new org.joml.Vector3f(0, 1, 0), cube.polygons[0].normal());
+        });
+        head.add("face_normal", JsonParser.parseString("[0,0,0]"));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        head.remove("face_normal");
         head.add("faces", JsonParser.parseString("[[[0,0,0,0,0],[1,1,1,1,0],[2,2,2,1,1]]]"));
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
     }

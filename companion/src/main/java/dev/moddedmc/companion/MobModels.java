@@ -98,7 +98,8 @@ public final class MobModels {
     private enum Operation { ROTATE, MOVE, SCALE }
     private record Transform(String part, Operation operation, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
-    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces) {}
+    private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes, JsonArray faces,
+                        Vector3f faceNormal) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
@@ -272,9 +273,17 @@ public final class MobModels {
             var parent = part.has("parent") ? name(part.get("parent").getAsString()) : null;
             var boxes = part.getAsJsonArray("cubes");
             var faces = part.has("faces") ? part.getAsJsonArray("faces") : new JsonArray();
+            Vector3f faceNormal = null;
+            if (part.has("face_normal")) {
+                var normal = vector(part.getAsJsonArray("face_normal"), 3);
+                faceNormal = new Vector3f(normal[0], normal[1], normal[2]);
+                if (faceNormal.lengthSquared() < 1e-10f || faces.isEmpty())
+                    throw new IllegalArgumentException("invalid face normal");
+                faceNormal.normalize();
+            }
             cubes += boxes.size() + faces.size();
             if (cubes > 2048 || parts.put(id, new Part(parent, vector(part.getAsJsonArray("pivot"), 3),
-                    vector(part.getAsJsonArray("rotation"), 3), boxes, faces)) != null)
+                    vector(part.getAsJsonArray("rotation"), 3), boxes, faces, faceNormal)) != null)
                 throw new IllegalArgumentException("duplicate part or cube limit");
         }
         var children = new HashMap<String, List<String>>();
@@ -308,7 +317,7 @@ public final class MobModels {
                 }
                 var geometry = new ArrayList<ModelPart.Cube>();
                 for (var box : builder.getCubes()) geometry.add(box.bake((int) dimensions[0], (int) dimensions[1]));
-                for (var face : part.faces()) geometry.add(bakeFace(face.getAsJsonArray()));
+                for (var face : part.faces()) geometry.add(bakeFace(face.getAsJsonArray(), part.faceNormal()));
                 var bakedChildren = new LinkedHashMap<String, ModelPart>();
                 for (String child : descendants) bakedChildren.put(child, models.get(child));
                 var p = part.pivot();
@@ -478,7 +487,7 @@ public final class MobModels {
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
-    private static ModelPart.Cube bakeFace(JsonArray face) {
+    private static ModelPart.Cube bakeFace(JsonArray face, Vector3f faceNormal) {
         if (face.size() != 3 && face.size() != 4) throw new IllegalArgumentException("face vertex count");
         var vertices = new ModelPart.Vertex[4];
         var min = new Vector3f(Float.POSITIVE_INFINITY);
@@ -497,7 +506,8 @@ public final class MobModels {
         var normal = new Vector3f(b.x() - a.x(), b.y() - a.y(), b.z() - a.z())
                 .cross(c.x() - a.x(), c.y() - a.y(), c.z() - a.z());
         if (normal.lengthSquared() < 1e-10f) throw new IllegalArgumentException("degenerate face");
-        normal.normalize();
+        if (faceNormal == null) normal.normalize();
+        else normal.set(faceNormal);
         var cube = new ModelPart.Cube(0, 0, min.x, min.y, min.z,
                 max.x - min.x, max.y - min.y, max.z - min.z, 0, 0, 0,
                 false, 1, 1, Set.of(Direction.NORTH));
