@@ -2116,6 +2116,33 @@ fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
+pub static WORLD_EXPLOSION: abi::WorldExplosionV1 = abi::WorldExplosionV1 {
+    size: size_of::<abi::WorldExplosionV1>(),
+    explode_keep: world_explosion_keep,
+};
+
+unsafe extern "C" fn world_explosion_keep(raw: WorldRef, position: abi::Vec3, power: f32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(position),
+    ) else {
+        return false;
+    };
+    explode_keep(&world, position, power)
+}
+
+fn explode_keep(world: &Arc<World>, position: Vector3<f64>, power: f32) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+
+    let cell = BlockPos::floored_v(position);
+    if !valid_explosion_power(power) || !world.is_in_build_limit(cell) || !world.is_loaded(&cell) {
+        return false;
+    }
+    world.explode(position, power, ExplosionInteraction::None);
+    true
+}
+
 unsafe extern "C" fn mob_explosion(
     raw: WorldRef,
     position: abi::Vec3,
@@ -2922,6 +2949,55 @@ mod tests {
         for valid in [0.01, 2.5, 3.5, 64.0] {
             assert!(valid_explosion_power(valid));
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn source_free_world_explosion_damages_entities_and_preserves_blocks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, entity::r#type::from_type};
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_util::math::vector2::Vector2;
+        use pumpkin_world::chunk::ChunkData;
+
+        let root = std::env::temp_dir().join(format!("mmc-world-explosion-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let glass = Block::GLASS.default_state.id;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(6, 64, 8, glass);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let pig = from_type(
+            &EntityType::PIG,
+            Vector3::new(9.5, 64.0, 8.5),
+            &world,
+            Uuid::new_v4(),
+        );
+        let living = pig.get_living_entity().ok_or("Expected a living pig")?;
+        assert!(world.spawn_entity(pig.clone()));
+        let before = living.health.load();
+        let center = Vector3::new(8.5, 64.5, 8.5);
+        assert!(!explode_keep(&world, center, f32::NAN));
+        assert!(!explode_keep(&world, Vector3::new(160.5, 64.5, 8.5), 3.0));
+        assert_eq!(living.health.load(), before);
+        assert!(explode_keep(&world, center, 3.0));
+        assert!(living.health.load() < before);
+        assert_eq!(world.get_block_state(&BlockPos::new(6, 64, 8)).id, glass);
+        server.shutdown().await;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[test]
