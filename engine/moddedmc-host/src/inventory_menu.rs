@@ -1118,7 +1118,7 @@ mod registration_tests {
             disabled_pack_resources: Vec::new(),
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
-            configured_features: crate::worldgen_configured_features::Types::new(),
+            configured_features: crate::worldgen_configured_features::Registrations::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
