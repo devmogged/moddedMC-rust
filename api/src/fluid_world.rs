@@ -20,6 +20,53 @@ pub fn require_provider_plans() -> Result<FluidProviderPlans, InterfaceUnavailab
     unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 2) }.map(FluidProviderPlans)
 }
 
+#[derive(Clone, Copy)]
+pub struct PlayerFluidTransfer(&'static abi::MixedFluidTransferV3);
+
+pub fn require_player_transfer() -> Result<PlayerFluidTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v3 table.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 3) }.map(PlayerFluidTransfer)
+}
+
+impl PlayerFluidTransfer {
+    /// Commit one bucket of world fluid and the supplied exact player slot changes.
+    /// The mod accounts for its carried fluid in the replacement stack images.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        target: (Pos, u32),
+        fluid: &str,
+        insert: bool,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+    ) -> bool {
+        let edit = abi::PlayerFluidCell {
+            position: target.0,
+            state: target.1,
+            fluid: fluid.into(),
+            insert,
+        };
+        let slots = slots
+            .iter()
+            .map(|slot| abi::PlayerSlotEdit {
+                slot: slot.slot,
+                expected: abi::Str::new(slot.expected),
+                replacement: abi::Str::new(slot.replacement),
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: the handles, descriptors and stack bytes are borrowed for the call.
+        unsafe {
+            (self.0.compare_player)(
+                world.raw(),
+                player.raw(),
+                &raw const edit,
+                slots.as_ptr(),
+                slots.len(),
+            )
+        }
+    }
+}
+
 impl FluidProviderPlans {
     /// Plan only. Compare this replacement with the provider preimage during settlement.
     pub fn plan(

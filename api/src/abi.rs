@@ -6000,6 +6000,36 @@ pub struct MixedFluidTransferV2 {
     pub plan: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit, Sink) -> bool,
 }
 
+/// A complete preimage for a loaded plain world-fluid cell.
+#[repr(C)]
+pub struct PlayerFluidCell {
+    pub position: Pos,
+    pub state: u32,
+    pub fluid: Str,
+    pub insert: bool,
+}
+
+/// Adds one bucket-size world-fluid exchange with exact player slot edits.
+#[repr(C)]
+pub struct MixedFluidTransferV3 {
+    pub base: MixedFluidTransferV2,
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerFluidCell,
+        *const PlayerSlotEdit,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV3, compare_player)
+            == size_of::<MixedFluidTransferV2>()
+    );
+};
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_item_transaction_layout() {

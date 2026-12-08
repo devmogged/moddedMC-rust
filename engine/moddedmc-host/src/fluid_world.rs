@@ -43,6 +43,108 @@ pub static FLUID_PROVIDER_PLANS: abi::MixedFluidTransferV2 = abi::MixedFluidTran
     plan: plan_provider_exchange,
 };
 
+pub static PLAYER_FLUID_TRANSFER: abi::MixedFluidTransferV3 = abi::MixedFluidTransferV3 {
+    base: abi::MixedFluidTransferV2 {
+        base: abi::MixedFluidTransferV1 {
+            size: size_of::<abi::MixedFluidTransferV3>(),
+            compare: compare_mixed,
+        },
+        plan: plan_provider_exchange,
+    },
+    compare_player,
+};
+
+unsafe extern "C" fn compare_player(
+    raw: WorldRef,
+    actor: abi::EntityRef,
+    edit: *const abi::PlayerFluidCell,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+) -> bool {
+    use pumpkin_core::block::registry::{JournaledPlacementCell, player_block_allowed};
+    use pumpkin_core::entity::EntityBase;
+    // SAFETY: the ABI supplies borrowed world, entity, and fluid edit handles.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if edit.fluid.len == 0 || edit.fluid.len > 1024 || edit.fluid.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the resource ID until this function returns.
+    let id = unsafe { edit.fluid.str() };
+    let Some(fluid) = registered_fluid(id) else {
+        return false;
+    };
+    let pos = block_pos(edit.position);
+    let Some(before) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if before.as_u32() != edit.state
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !crate::lock(&world.worldborder).contains_block(edit.position.x, edit.position.z)
+        || world.is_in_spawn_protection(player, &pos)
+        || !player_block_allowed(world, player, pos, before, edit.insert)
+    {
+        return false;
+    }
+    let Some(after) = player_fluid_state(before, fluid, id, edit.insert) else {
+        return false;
+    };
+    let evaporates =
+        edit.insert && fluid.matches_type(&Fluid::WATER) && world.dimension.water_evaporates;
+    let cell = (!evaporates).then_some(JournaledPlacementCell {
+        position: pos,
+        before,
+        after,
+        entity: None,
+    });
+    // SAFETY: the caller lends the slot array until return, and the cell is validated above.
+    if !unsafe {
+        crate::player_transactions::compare_player_plain_cell(raw, actor, slots, count, cell)
+    } {
+        return false;
+    }
+    if edit.insert && !evaporates && !Fluid::fluid_state_of(after).1.is_empty {
+        let flowing = fluid.to_flowing();
+        let delay = flowing.flow_in(world.dimension.fast_lava).tick_delay;
+        world.schedule_fluid_tick(flowing, pos, delay, TickPriority::Normal);
+    }
+    true
+}
+
+fn player_fluid_state(
+    before: BlockStateId,
+    fluid: &Fluid,
+    id: &str,
+    insert: bool,
+) -> Option<BlockStateId> {
+    let state = before.to_state();
+    if state.has_block_entity() {
+        return None;
+    }
+    if fluid.matches_type(&Fluid::WATER)
+        && state.is_waterlogged() != insert
+        && let Some(after) = before.to_block().set_waterlogged(before, insert)
+    {
+        return (before != after).then_some(after);
+    }
+    if insert && (state.is_air() || state.is_liquid()) {
+        let (existing, contents) = Fluid::fluid_state_of(before);
+        if contents.is_empty || !contents.is_source && fluid.matches_type(existing) {
+            return Some(fluid.default_state().block_state_id);
+        }
+        return None;
+    }
+    exact_world_transfer(before, id, BUCKET, insert)
+}
+
 unsafe extern "C" fn plan_provider_exchange(
     raw: WorldRef,
     edit: *const abi::FluidProviderEdit,

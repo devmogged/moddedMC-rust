@@ -121,6 +121,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;
     fluid_world::require_registration()?;
     fluid_world::require_registry()?;
+    fluid_world::require_contact()?;
+    fluid_world::require_player_transfer()?;
     multi_entity_cas::require_player()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
@@ -779,10 +781,19 @@ fn upgrade_tier(
 }
 
 fn bucket_effects(event: &UseBlock<'_>, fluid: &str, insert: bool) {
+    fluid_effects(
+        event.world,
+        event.position,
+        event.player.map(|player| player.id()),
+        fluid,
+        insert,
+    );
+}
+
+fn fluid_effects(world: World<'_>, pos: Pos, actor: Option<i32>, fluid: &str, insert: bool) {
     let Ok(effects) = effects::require() else {
         return;
     };
-    let pos = event.position;
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -796,19 +807,14 @@ fn bucket_effects(event: &UseBlock<'_>, fluid: &str, insert: bool) {
         _ => None,
     };
     if let Some(sound) = sound {
-        effects.play_sound(event.world, center, sound, abi::SOUND_BLOCKS, 1.0, 1.0);
+        effects.play_sound(world, center, sound, abi::SOUND_BLOCKS, 1.0, 1.0);
     }
     let game_event = if insert {
         "minecraft:fluid_place"
     } else {
         "minecraft:fluid_pickup"
     };
-    effects.emit_game_event(
-        event.world,
-        game_event,
-        center,
-        event.player.map(|player| player.id()),
-    );
+    effects.emit_game_event(world, game_event, center, actor);
 }
 
 fn exchange_stacked_hand(
