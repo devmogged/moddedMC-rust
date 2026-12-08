@@ -1614,6 +1614,11 @@ impl ShapeKey {
         self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
     }
 
+    fn is_full_cube(&self) -> bool {
+        let full = FULL_CARRIER_BOX.map(f64::to_bits);
+        self.outline.as_slice() == [full] && self.collision.as_slice() == [full]
+    }
+
     fn catalog_entry(&self) -> Option<Value> {
         let boxes = |bits: &[[u64; 6]]| {
             bits.iter()
@@ -1622,13 +1627,14 @@ impl ShapeKey {
         };
         let outline = boxes(&self.outline);
         let collision = boxes(&self.collision);
-        // The fallback matches when both shapes are full cubes.
-        (outline.iter().chain(&collision).all(|b| {
-            b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
-                && (0..3).all(|i| b[i] < b[i + 3])
-        }) && (outline.as_slice() != [FULL_CARRIER_BOX]
-            || collision.as_slice() != [FULL_CARRIER_BOX]))
-        .then(|| json!({ "outline": outline, "collision": collision }))
+        outline
+            .iter()
+            .chain(&collision)
+            .all(|b| {
+                b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                    && (0..3).all(|i| b[i] < b[i + 3])
+            })
+            .then(|| json!({ "outline": outline, "collision": collision }))
     }
 }
 
@@ -3867,8 +3873,8 @@ impl Pack {
         Ok(())
     }
 
-    /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
-    /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
+    /// Export logical shapes for carriers whose stock geometry can differ from native geometry.
+    /// Full-cube carrier fallbacks also suppress incorrect render occlusion.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let pool: HashSet<_> = crate::content::full_cube_carriers()
             .map(|(carrier, _)| carrier)
@@ -3895,7 +3901,10 @@ impl Pack {
                 let door = crate::content_doors::CARRIERS
                     .iter()
                     .any(|(door, _)| *door == entry.carrier.to_block());
-                if !full_cube && !door && !assets.multipart {
+                // Comparator output uses daylight detectors as wire carriers. Their stock
+                // six-sixteenths height is not the native block's selection or collision shape.
+                let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
+                if !full_cube && !door && !assets.multipart && !comparator_carrier {
                     continue;
                 }
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
@@ -3905,7 +3914,7 @@ impl Pack {
                 if full_cube {
                     shapes.record_full_cube(entry);
                 }
-                if !shape_key.read(state) {
+                if !shape_key.read(state) || (!comparator_carrier && shape_key.is_full_cube()) {
                     continue;
                 }
                 let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
@@ -5015,7 +5024,13 @@ mod stock_carrier_model_tests {
             Some(serde_json::json!({"outline": [], "collision": []}))
         );
         assert!(key.read(Block::STONE.default_state));
-        assert_eq!(key.catalog_entry(), None);
+        assert!(key.is_full_cube());
+        assert_eq!(
+            key.catalog_entry(),
+            Some(
+                serde_json::json!({"outline": [FULL_CARRIER_BOX], "collision": [FULL_CARRIER_BOX]})
+            )
+        );
         assert!(key.read(Block::TORCH.default_state));
         assert_eq!(key.catalog_entry(), Some(torch));
     }
