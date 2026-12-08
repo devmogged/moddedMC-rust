@@ -1,22 +1,22 @@
 //! Chorusent goals, defense and teleport attacks from Legendary Monsters 2.2.4.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
-};
+use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{BLOCK_STEP_SOUND, UNLOADED_STATE},
     content::World,
-    entities::{ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_LIVING, ENTITY_PLAYER, Entity},
-    mob_ai::{Goal, GoalControl, goal_control, goal_phase, native_target_predicate},
+    entities::{ENTITY_BLOCKING, ENTITY_PLAYER, Entity},
+    mob_ai::{Goal, goal_control, goal_phase},
     tags::Tags,
 };
 
 use crate::{
-    CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, ancient_guardian::combat, haunted_guard, wilds,
+    CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS,
+    ancient_guardian::combat,
+    arena::{self, Runtime, TargetState, distance_squared},
+    haunted_guard, wilds,
 };
 
 pub const ID: &str = "legendary_monsters:endersent";
@@ -27,16 +27,13 @@ const WAKE: u64 = 0x4c4d_9101;
 const SLEEP: u64 = 0x4c4d_9102;
 const ATTACK: u64 = 0x4c4d_9103;
 const CHASE: u64 = 0x4c4d_9104;
-const FOLLOW: f64 = 30.0;
 const WAKE_DISTANCE: f64 = 15.0;
 const WAKE_TICKS: u8 = 20;
 const ATTACK_TICKS: u8 = 45;
 const DEATH_TICKS: u8 = 60;
 const EXPERIENCE_REWARD: u32 = 40;
 const ATTACK_FLAGS: u32 = goal_control::MOVE | goal_control::LOOK | goal_control::JUMP;
-const CACHE_TICKS: u64 = 20 * 60 * 5;
 
-static RULES: OnceLock<GoalControl> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -60,37 +57,13 @@ struct State {
     teleport: u8,
     destination: Option<[f64; 3]>,
     repath: u64,
-    retaliation_tick: Option<i32>,
-    target_priority: u8,
-    unseen: u8,
+    targeting: TargetState,
 }
 
-#[derive(Default)]
-struct Cache {
-    mobs: HashMap<([u8; 16], i32), (u64, State)>,
-    cleanup: u64,
-}
-
-static STATES: Mutex<Option<Cache>> = Mutex::new(None);
-
-fn with_state<T>(mob: Entity<'_>, action: impl FnOnce(&mut State) -> T) -> Option<T> {
-    let key = (MOBS.get()?.uuid(mob)?, mob.id());
-    let tick = moddedmc_api::tick_count();
-    let mut states = STATES.lock().unwrap_or_else(PoisonError::into_inner);
-    let cache = states.get_or_insert_default();
-    if tick >= cache.cleanup {
-        cache
-            .mobs
-            .retain(|_, (last, _)| tick.saturating_sub(*last) <= CACHE_TICKS);
-        cache.cleanup = tick.saturating_add(CACHE_TICKS);
-    }
-    let (last, state) = cache.mobs.entry(key).or_default();
-    *last = tick;
-    Some(action(state))
-}
+static STATES: Runtime<State> = Runtime::new();
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = RULES.set(moddedmc_api::mob_ai::require_goal_control()?);
+    arena::require()?;
     let _ = TAGS.set(moddedmc_api::tags::require()?);
     moddedmc_api::mobs::require_policies()?;
     moddedmc_api::mobs::require_health()?.require_death_animation()?;
@@ -169,7 +142,7 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
     ) {
         return false;
     }
-    let hidden = with_state(mob, |state| {
+    let hidden = STATES.with(mob, |state| {
         state.attack == Attack::Teleport && (21..=26).contains(&state.frame)
     }) == Some(true);
     let bypass = TAGS.get().is_some_and(|tags| {
@@ -179,122 +152,18 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str) -> bool {
 }
 
 fn priority(entity: Entity<'_>, kind: Option<&str>) -> Option<u8> {
-    if entity.view()?.kind & ENTITY_PLAYER != 0 {
-        return Some(2);
-    }
-    match (kind, crate::vanilla_type_path(entity.type_id())) {
-        (
-            Some(
-                "legendary_monsters:wandering_eye"
+    if matches!(
+        kind,
+        Some(
+            "legendary_monsters:wandering_eye"
                 | "legendary_monsters:flame_drifter"
                 | "legendary_monsters:flameborn_guard"
-                | "legendary_monsters:flameborn_warrior",
-            ),
-            _,
-        ) => Some(1),
-        (None, "iron_golem") => Some(3),
-        (None, "snow_golem") => Some(4),
-        _ => None,
-    }
-}
-
-fn distance_squared(from: [f64; 3], to: [f64; 3]) -> f64 {
-    from.into_iter()
-        .zip(to)
-        .map(|(from, to)| (to - from).powi(2))
-        .sum()
-}
-
-fn select_target(world: World<'_>, mob: Entity<'_>) {
-    let (Some(ai), Some(entities), Some(rules), Some(mobs), Some(own)) = (
-        MOB_AI.get(),
-        ENTITIES.get(),
-        RULES.get(),
-        MOBS.get(),
-        mob.view(),
-    ) else {
-        return;
-    };
-    if let Some((id, stamp)) = ai.last_hurt_by(mob)
-        && rules.target_predicates(mob, id) & native_target_predicate::CAN_ATTACK != 0
-        && with_state(mob, |state| state.retaliation_tick != Some(stamp)) == Some(true)
-        && ai.set_target(world, mob, Some(id))
-    {
-        with_state(mob, |state| {
-            state.retaliation_tick = Some(stamp);
-            state.target_priority = 1;
-            state.unseen = 0;
-        });
-        return;
-    }
-    let current = haunted_guard::target(world, mob).is_some_and(|(id, at)| {
-        let flags = rules.target_predicates(mob, id);
-        if flags & native_target_predicate::CAN_ATTACK == 0
-            || distance_squared(own.position, at) > FOLLOW * FOLLOW
-        {
-            return false;
-        }
-        with_state(mob, |state| {
-            if flags & native_target_predicate::LINE_OF_SIGHT != 0 {
-                state.unseen = 0;
-            } else {
-                state.unseen = state.unseen.saturating_add(1);
-            }
-            state.unseen <= 60
-        }) == Some(true)
-    });
-    let rank = if current {
-        with_state(mob, |state| state.target_priority).unwrap_or(u8::MAX)
+                | "legendary_monsters:flameborn_warrior"
+        )
+    ) {
+        Some(1)
     } else {
-        if ai.target(mob).is_some() {
-            ai.set_target(world, mob, None);
-        }
-        u8::MAX
-    };
-    let searches = [1, 2, 3, 4].map(|level| level < rank && world.random_int(10) == Some(0));
-    if !searches.iter().any(|&search| search) {
-        return;
-    }
-    let min = own.position.map(|axis| axis - FOLLOW);
-    let max = own.position.map(|axis| axis + FOLLOW);
-    let mut closest = None;
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
-        let candidate = entities
-            .with_entity(world, id, |actor| {
-                let rank = priority(actor, mobs.kind(actor))?;
-                let at = actor.view()?.position;
-                let range = distance_squared(own.position, at);
-                let required =
-                    native_target_predicate::CAN_ATTACK | native_target_predicate::LINE_OF_SIGHT;
-                (searches[usize::from(rank - 1)]
-                    && (rank == 2 || (at[1] - own.position[1]).abs() <= 4.0)
-                    && range < FOLLOW * FOLLOW
-                    && rules.target_predicates(mob, id) & required == required)
-                    .then_some((rank, range, id))
-            })
-            .flatten();
-        if let Some(candidate) = candidate
-            && closest.is_none_or(|previous| candidate < previous)
-        {
-            closest = Some(candidate);
-        }
-    }
-    if let Some((rank, _, id)) = closest
-        && ai.set_target(world, mob, Some(id))
-    {
-        with_state(mob, |state| {
-            state.target_priority = rank;
-            state.unseen = 0;
-        });
-    }
-}
-
-fn hold(mob: Entity<'_>) {
-    if let Some(ai) = MOB_AI.get() {
-        ai.stop(mob);
-    }
-    if let Some(view) = mob.view() {
-        combat::motion(mob, [0.0, view.motion[1], 0.0]);
+        arena::player_and_golem_priority(entity, kind)
     }
 }
 
@@ -308,17 +177,17 @@ fn wake(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     })
                 })
         }
-        goal_phase::CONTINUE => with_state(mob, |state| state.wake < WAKE_TICKS) == Some(true),
+        goal_phase::CONTINUE => STATES.with(mob, |state| state.wake < WAKE_TICKS) == Some(true),
         goal_phase::START => {
             if let Some(mobs) = MOBS.get() {
                 mobs.set_state(mob, AWAKE);
             }
-            with_state(mob, |state| state.wake = 0);
-            hold(mob);
+            STATES.with(mob, |state| state.wake = 0);
+            arena::hold(mob);
             false
         }
         goal_phase::TICK => {
-            with_state(mob, |state| state.wake = state.wake.saturating_add(1));
+            STATES.with(mob, |state| state.wake = state.wake.saturating_add(1));
             false
         }
         _ => false,
@@ -348,7 +217,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let (Some(own), Some((_, at)), Some((heavy, light, teleport))) = (
                 mob.view(),
                 haunted_guard::target(world, mob),
-                with_state(mob, |state| (state.heavy, state.light, state.teleport)),
+                STATES.with(mob, |state| (state.heavy, state.light, state.teleport)),
             ) else {
                 return false;
             };
@@ -359,16 +228,16 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 light,
                 teleport,
             );
-            with_state(mob, |state| state.pending = next);
+            STATES.with(mob, |state| state.pending = next);
             next != Attack::Idle
         }
         goal_phase::CONTINUE => {
-            with_state(mob, |state| {
+            STATES.with(mob, |state| {
                 state.attack != Attack::Idle && state.frame < ATTACK_TICKS
             }) == Some(true)
         }
         goal_phase::START => {
-            with_state(mob, |state| {
+            STATES.with(mob, |state| {
                 state.attack = state.pending;
                 state.frame = 0;
                 state.destination = None;
@@ -380,7 +249,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
-            with_state(mob, |state| {
+            STATES.with(mob, |state| {
                 match state.attack {
                     Attack::Heavy => state.heavy = 60,
                     Attack::Light => state.light = 60,
@@ -399,7 +268,7 @@ fn attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 fn attack_frame(world: World<'_>, mob: Entity<'_>) {
     let (Some(own), Some((attack, frame, destination))) = (
         mob.view(),
-        with_state(mob, |state| {
+        STATES.with(mob, |state| {
             let frame = state.frame;
             state.frame = frame.saturating_add(1);
             (state.attack, frame, state.destination)
@@ -426,7 +295,7 @@ fn attack_frame(world: World<'_>, mob: Entity<'_>) {
             2.0,
         ),
         (Attack::Teleport, 7) => {
-            with_state(mob, |state| {
+            STATES.with(mob, |state| {
                 state.destination = current.map(|(_, at)| at.map(|axis| f64::from(axis as f32)))
             });
         }
@@ -444,110 +313,40 @@ fn attack_frame(world: World<'_>, mob: Entity<'_>) {
                     1.0,
                 );
             }
-            let Some(view) = mob.view() else { return };
             let (radius, arc, damage) = match attack {
                 Attack::Teleport => (5.0, 140.0, 12.0),
                 Attack::Swipe => (7.0, 120.0, 15.0),
                 _ => (7.0, 120.0, 12.0),
             };
-            sweep(
-                world,
-                mob,
-                view.position,
-                view.body_yaw,
-                radius,
-                arc,
-                damage,
-            );
+            sweep(world, mob, radius, arc, damage);
         }
         (Attack::Heavy | Attack::Light | Attack::Swipe, 29) => dodge(world, mob),
         _ => {}
     }
 }
 
-fn sweep(
-    world: World<'_>,
-    mob: Entity<'_>,
-    from: [f64; 3],
-    yaw: f32,
-    radius: f64,
-    arc: f64,
-    damage: f32,
-) {
-    let (Some(entities), Some(mobs), Some(ai), Some(own)) =
-        (ENTITIES.get(), MOBS.get(), MOB_AI.get(), mob.body())
-    else {
+fn sweep(world: World<'_>, mob: Entity<'_>, radius: f64, arc: f64, damage: f32) {
+    let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
         return;
     };
-    let extent = [radius, 4.0, radius];
-    let min = std::array::from_fn(|i| own.min[i] - extent[i]);
-    let max = std::array::from_fn(|i| own.max[i] + extent[i]);
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
-        entities.with_entity(world, id, |actor| {
-            let (Some(view), Some(body)) = (actor.view(), actor.body()) else {
-                return;
-            };
-            if view.kind & ENTITY_LIVING == 0
-                || actor.flags() & ENTITY_ALIVE == 0
-                || matches!(mobs.kind(actor), Some(ID | wilds::CHORUSLING))
-                || mobs.allied(mob, actor)
-            {
-                return;
-            }
-            let [x, y, z] = std::array::from_fn(|i| view.position[i] - from[i]);
-            let flat = x.hypot(z);
-            let width = body.max[0] - body.min[0];
-            let relative = (z.atan2(x).to_degrees() - 90.0).rem_euclid(360.0)
-                - f64::from(yaw).rem_euclid(360.0);
-            let angle = arc * 0.5;
-            if y > 4.0
-                || flat.hypot(y) > radius + width * 0.5
-                || !((flat <= radius && relative.abs() <= angle) || relative.abs() >= 360.0 - angle)
-            {
-                return;
-            }
-            if actor.flags() & ENTITY_BLOCKING == 0 && world.random_int(2) == Some(0) {
-                actor.add_effect(wilds::CHORUS_INFECTION, 40, 2, false, true);
-            }
-            ai.attack(world, mob, id, damage);
-            combat::motion(actor, [0.0, 0.25, 0.0]);
-            if view.kind & ENTITY_PLAYER != 0 && actor.flags() & ENTITY_BLOCKING != 0 {
-                combat::disable_shield(actor, 40);
-            }
-        });
-    }
+    arena::sweep(world, mob, radius, 4.0, arc, |actor, view, _| {
+        if matches!(mobs.kind(actor), Some(ID | wilds::CHORUSLING)) {
+            return;
+        }
+        if actor.flags() & ENTITY_BLOCKING == 0 && world.random_int(2) == Some(0) {
+            actor.add_effect(wilds::CHORUS_INFECTION, 40, 2, false, true);
+        }
+        ai.attack(world, mob, actor.id(), damage);
+        combat::motion(actor, [0.0, 0.25, 0.0]);
+        if view.kind & ENTITY_PLAYER != 0 && actor.flags() & ENTITY_BLOCKING != 0 {
+            combat::disable_shield(actor, 40);
+        }
+    });
 }
 
 fn play(world: World<'_>, at: [f64; 3], sound: &str, volume: f32) {
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(world, at, sound, 5, volume, 1.0);
-    }
-}
-
-fn chase(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
-    let Some(ai) = MOB_AI.get() else { return false };
-    match phase {
-        goal_phase::CAN_START => !sleeping(mob) && haunted_guard::target(world, mob).is_some(),
-        goal_phase::CONTINUE => haunted_guard::target(world, mob).is_some() && ai.navigating(mob),
-        goal_phase::START => ai.set_aggressive(mob, true),
-        goal_phase::STOP => {
-            ai.stop(mob);
-            ai.set_aggressive(mob, false);
-            false
-        }
-        goal_phase::TICK => {
-            if let Some((_, at)) = haunted_guard::target(world, mob) {
-                ai.look_at(mob, at);
-                let tick = moddedmc_api::tick_count();
-                if with_state(mob, |state| tick >= state.repath) == Some(true) {
-                    ai.walk_to(mob, at, 3.0);
-                    let delay = 4 + world.random_int(7).unwrap_or_default() as u64;
-                    with_state(mob, |state| state.repath = tick.saturating_add(delay));
-                }
-            }
-            false
-        }
-        _ => false,
     }
 }
 
@@ -558,25 +357,37 @@ pub const fn owns_goal(key: u64) -> bool {
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         TARGET => {
-            if phase == goal_phase::TICK {
-                with_state(mob, |state| {
+            if phase == goal_phase::TICK
+                && let Some(targeting) = STATES.with(mob, |state| {
                     state.heavy = state.heavy.saturating_sub(1);
                     state.light = state.light.saturating_sub(1);
                     state.teleport = state.teleport.saturating_sub(1);
-                });
-                select_target(world, mob);
+                    state.targeting
+                })
+            {
+                let targeting = arena::select_target(world, mob, targeting, 1, priority);
+                STATES.with(mob, |state| state.targeting = targeting);
             }
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         WAKE => wake(phase, world, mob),
         SLEEP => {
             if matches!(phase, goal_phase::START | goal_phase::TICK) {
-                hold(mob);
+                arena::hold(mob);
             }
             sleeping(mob) && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         ATTACK => attack(phase, world, mob),
-        CHASE => chase(phase, world, mob),
+        CHASE => arena::chase(
+            phase,
+            world,
+            mob,
+            sleeping(mob),
+            || STATES.with(mob, |state| state.repath).unwrap_or(u64::MAX),
+            |repath| {
+                STATES.with(mob, |state| state.repath = repath);
+            },
+        ),
         _ => false,
     }
 }

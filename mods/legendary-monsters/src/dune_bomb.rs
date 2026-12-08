@@ -1,27 +1,20 @@
 //! Persistent BombEntity flight from Legendary Monsters 2.2.4.
 
-use std::{
-    hash::{BuildHasher, Hasher, RandomState},
-    sync::OnceLock,
-};
-
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable,
     content::{World, WorldExtension},
     effects::ParticleOption,
     entities::{ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity},
     mobs::{EffectProjectileContact, MobsExtension},
-    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
+    native_entity::{Event, Phase, Spawn},
 };
 
-use crate::{CONTENT, EFFECTS, ENTITIES, MOBS};
+use crate::{CONTENT, EFFECTS, ENTITIES, MOBS, actors};
 
 const GRAVITY: f64 = 0.03_f32 as f64;
 const DIRECT_DAMAGE: f32 = 8.0;
 const DISPERSION: f64 = 0.0172275;
-const PAYLOAD: [u8; 5] = *b"LMBM\x01";
-static ACTORS: OnceLock<Actors> = OnceLock::new();
-static KIND: OnceLock<ActorKind> = OnceLock::new();
+pub const PAYLOAD: &[u8; 5] = b"LMBM\x01";
 
 #[derive(Clone, Copy)]
 struct Bomb {
@@ -33,7 +26,7 @@ struct Bomb {
 impl Bomb {
     fn encode(self) -> [u8; 46] {
         let mut data = [0; 46];
-        data[..5].copy_from_slice(&PAYLOAD);
+        data[..5].copy_from_slice(PAYLOAD);
         data[5..21].copy_from_slice(&self.owner);
         for (chunk, velocity) in data[21..45]
             .as_chunks_mut::<8>()
@@ -48,7 +41,7 @@ impl Bomb {
     }
 
     fn decode(data: &[u8]) -> Option<Self> {
-        if data.len() != 46 || data[..5] != PAYLOAD || data[45] > 1 {
+        if data.len() != 46 || !data.starts_with(PAYLOAD) || data[45] > 1 {
             return None;
         }
         let velocity = std::array::from_fn(|axis| {
@@ -67,7 +60,6 @@ impl Bomb {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = ACTORS.set(native_entity::require()?);
     let mobs = moddedmc_api::mobs::require()?;
     mobs.require_extension(MobsExtension::ControlledProjectiles)?;
     mobs.require_extension(MobsExtension::EffectProjectileContact)?;
@@ -85,22 +77,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let actors = ACTORS.get().ok_or(RegistrationError::InvalidDefinition)?;
-    let _ = KIND.set(actors.register(registry, tick)?);
-    Ok(())
-}
-
-fn uuid() -> [u8; 16] {
-    let mut bytes = [0; 16];
-    for chunk in bytes.as_chunks_mut::<8>().0 {
-        chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
-    }
-    bytes[6] = (bytes[6] & 15) | 64;
-    bytes[8] = (bytes[8] & 63) | 128;
-    bytes
-}
-
 pub fn shoot(
     world: World<'_>,
     owner: Entity<'_>,
@@ -109,11 +85,7 @@ pub fn shoot(
     speed: f64,
     uncertainty: f64,
 ) -> bool {
-    let (Some(actors), Some(kind), Some(owner_uuid)) = (
-        ACTORS.get(),
-        KIND.get(),
-        MOBS.get().and_then(|mobs| mobs.uuid(owner)),
-    ) else {
+    let Some(owner_uuid) = MOBS.get().and_then(|mobs| mobs.uuid(owner)) else {
         return false;
     };
     let Some([width, height]) = crate::entity_catalog::dimensions("legendary_monsters:bomb") else {
@@ -133,11 +105,10 @@ pub fn shoot(
         velocity,
         left_owner: false,
     };
-    actors.spawn(
-        &world,
-        *kind,
+    actors::spawn(
+        world,
         &Spawn {
-            uuid: uuid(),
+            uuid: actors::uuid(),
             position,
             width,
             height,
@@ -147,20 +118,20 @@ pub fn shoot(
     )
 }
 
-fn tick(event: Event<'_>) -> bool {
+pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
     if event.phase != Phase::Tick {
         return false;
     }
     let actor = event.actor.entity;
-    if !step(&event) {
+    if !step(&event, data) {
         actor.discard();
     }
     false
 }
 
-fn step(event: &Event<'_>) -> bool {
+fn step(event: &Event<'_>, data: &[u8]) -> bool {
     let (Some(mut bomb), Some(mobs), Some(entities), Some(effects)) = (
-        event.actor.data().as_deref().and_then(Bomb::decode),
+        Bomb::decode(data),
         MOBS.get(),
         ENTITIES.get(),
         EFFECTS.get(),

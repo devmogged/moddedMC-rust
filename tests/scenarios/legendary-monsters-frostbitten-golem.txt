@@ -1,0 +1,42 @@
+# Use the pinned 2.2.4 encounter templates and -Seed 4267.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd execute positioned 0 63 0 run locate structure legendary_monsters:frostbitten_temple
+await 30 nearest legendary_monsters:frostbitten_temple is at \[-464, ~, 3664\]
+cmd tp hunter -463.5 165 3664.5
+cmd forceload add -512 3616 -416 3712
+await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem",state:[B;76B,77B,70B,1B]}}}]
+cmd tag @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}] add frost_encounter
+cmd damage @e[tag=frost_encounter,limit=1] 120 minecraft:magic
+await-cmd 5 following entity data: 219[.]69998f$ && data get entity @e[tag=frost_encounter,limit=1] Health
+cmd execute at @e[tag=frost_encounter,limit=1] run fill ~-14 ~-1 ~-14 ~14 ~-1 ~14 minecraft:stone
+cmd execute at @e[tag=frost_encounter,limit=1] run fill ~-14 ~ ~-14 ~14 ~6 ~14 minecraft:air
+cmd attribute hunter minecraft:max_health base set 80
+cmd effect give hunter minecraft:instant_health 1 4
+cmd execute at @e[tag=frost_encounter,limit=1] run tp hunter ~3 ~ ~
+cmd gamemode survival hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[tag=frost_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,70B,0B]}}}]
+await-cmd 15 following entity data: [1-7][0-9](?:[.][0-9]+)?f$ && data get entity hunter Health
+cmd gamemode creative hunter
+cmd damage @e[tag=frost_encounter,limit=1] 120 minecraft:magic
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=frost_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,70B,2B]}}}]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:primal_ice_shard"}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:primal_ice_shard"}}]
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[tag=frost_encounter,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem",state:[B;76B,77B,70B,2B]}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:primal_ice_shard"}}]
+cmd damage @e[tag=frost_encounter,limit=1] 60 minecraft:magic
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=frost_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,70B,6B]}}}]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:primal_ice_shard"}}]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

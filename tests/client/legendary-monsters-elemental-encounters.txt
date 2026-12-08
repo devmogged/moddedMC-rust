@@ -1,0 +1,41 @@
+seed 4267
+area -16 94 -16 16 130 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -12 100 -12 12 100 12 minecraft:smooth_stone
+cmd fill -12 101 -12 12 108 12 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:lava_eater_spawn_egg
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+probe data get entity @e[type=minecraft:iron_golem,limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:lava_eater"
+cmd attribute @e[type=minecraft:iron_golem,limit=1] minecraft:movement_speed base set 0
+client camera {"pos":[0.5,101,-8.5],"yaw":0,"pitch":0}
+cmd attribute TestClient minecraft:max_health base set 80
+cmd effect give TestClient minecraft:instant_health 1 4
+cmd gamemode survival TestClient
+client-step 150 wait_ticks {"ticks":145,"timeout_ms":25000}
+client assert_sound {"id":"minecraft:block.rooted_dirt.break","since_tick":0}
+probe data get entity TestClient Health
+expect following entity data: [1-7][0-9](?:[.][0-9]+)?f$
+cmd gamemode creative TestClient
+cmd kill @e[type=minecraft:iron_golem]
+client camera {"pos":[8.5,101,-3.5],"yaw":0,"pitch":28}
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:frostbitten_golem_spawn_egg
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+probe data get entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}},limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:frostbitten_golem"
+cmd attribute @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}},limit=1] minecraft:movement_speed base set 0
+client camera {"pos":[8.5,101,-8.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+client-step 150 wait_ticks {"ticks":145,"timeout_ms":25000}
+client assert_sound {"id":"legendary_monsters:ice_spike_emerge","since_tick":0}
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+stop
