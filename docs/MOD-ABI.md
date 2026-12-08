@@ -4556,7 +4556,9 @@ interval. The selected mode persists with the target and exit.
 `declare_coupler(block, strict)` registers an add-on two-target coupler. Its
 block exposes `mode` and `powered` properties, and the track provider supplies
 the wrench spacing setting. `coupler_output` reports the two occupied-target
-bits plus the split or join operation bit.
+bits plus the split or join operation bit. `inspect_coupler` also reports
+target validity and mode restrictions, and emits each occupied target's train
+name for the viewer's goggles.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the

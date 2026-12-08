@@ -62,6 +62,17 @@ pub struct Table {
     pub enable_automatic_switch: unsafe extern "C" fn(abi::Str) -> bool,
     pub declare_coupler: unsafe extern "C" fn(abi::Str, bool) -> bool,
     pub coupler_output: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    /// Emits the train name at each occupied target to sink key 0 or 1.
+    pub inspect_coupler:
+        unsafe extern "C" fn(abi::WorldRef, crate::Pos, abi::Sink) -> CouplerStatus,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct CouplerStatus {
+    pub output: u8,
+    pub valid_targets: bool,
+    pub mode_blocked: bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -165,6 +176,31 @@ impl Tracks {
         };
         // SAFETY: the checked member borrows the world for this call.
         unsafe { ((&raw const (*table).coupler_output).read())(world.raw(), position) }
+    }
+
+    pub fn inspect_coupler(
+        self,
+        world: World<'_>,
+        position: crate::Pos,
+    ) -> Option<(CouplerStatus, [String; 2])> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, name: abi::Str) {
+            if key < 2 && !name.ptr.is_null() && name.len <= 256 {
+                // SAFETY: this synchronous sink owns the array and borrows the name.
+                let names = unsafe { &mut *ctx.cast::<[String; 2]>() };
+                names[key as usize] = unsafe { name.str() }.into();
+            }
+        }
+
+        let table = self.0.upto(std::mem::offset_of!(Table, inspect_coupler))?;
+        let mut names = [String::new(), String::new()];
+        let sink = abi::Sink {
+            ctx: (&raw mut names).cast(),
+            put: collect,
+        };
+        // SAFETY: the world and sink are valid for the duration of this call.
+        let status =
+            unsafe { ((&raw const (*table).inspect_coupler).read())(world.raw(), position, sink) };
+        Some((status, names))
     }
 
     /// Register a straight-track targeting block with facing and locked states.

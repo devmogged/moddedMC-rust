@@ -249,6 +249,15 @@ impl TrainRuntime {
         }
     }
 
+    pub(crate) fn coupler_changes(&mut self, world: World<'_>, time: u64) -> Vec<Pos> {
+        if time.is_multiple_of(6)
+            && let Some(&content) = crate::CONTENT.get()
+        {
+            return couplers::poll(world, content, &mut self.coupler_signals);
+        }
+        Vec::new()
+    }
+
     pub(super) fn has_driver(&self, world: World<'_>, id: i32) -> bool {
         self.drivers
             .get(&id)
@@ -384,9 +393,6 @@ impl TrainRuntime {
         }
         if time.is_multiple_of(SWITCH_UPDATE_INTERVAL) {
             switches::acknowledge(world, &mut self.switch_requests);
-        }
-        if time.is_multiple_of(6) {
-            couplers::poll(world, content, &mut self.coupler_signals);
         }
         let reload = self.trains.is_none();
         if reload {

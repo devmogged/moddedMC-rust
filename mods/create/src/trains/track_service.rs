@@ -5,8 +5,8 @@ use moddedmc_api::{
     services::{
         self,
         create_tracks::{
-            FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, SwitchAction, Table,
-            TrainDispatch, VERSION,
+            CouplerStatus, FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, SwitchAction,
+            Table, TrainDispatch, VERSION,
         },
     },
 };
@@ -40,6 +40,7 @@ static TABLE: Table = Table {
     enable_automatic_switch,
     declare_coupler,
     coupler_output,
+    inspect_coupler,
 };
 
 unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
@@ -79,6 +80,28 @@ unsafe extern "C" fn coupler_output(world: abi::WorldRef, position: moddedmc_api
         .unwrap_or(0)
     })
     .unwrap_or(0)
+}
+
+unsafe extern "C" fn inspect_coupler(
+    world: abi::WorldRef,
+    position: moddedmc_api::Pos,
+    sink: abi::Sink,
+) -> CouplerStatus {
+    catch_unwind(|| {
+        let &content = crate::CONTENT.get()?;
+        // SAFETY: both the world and result sink are borrowed for this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                super::couplers::inspect(world, content, position, |index, name| {
+                    (sink.put)(sink.ctx, index, name.into());
+                })
+            })
+        }
+        .flatten()
+    })
+    .ok()
+    .flatten()
+    .unwrap_or_default()
 }
 
 unsafe extern "C" fn declare_switch(block: abi::Str, range: u16) -> bool {

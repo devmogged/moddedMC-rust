@@ -10,7 +10,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World},
     interaction::{UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
-    services::{self, create_value_settings as settings},
+    services::{self, create_tracks::CouplerStatus, create_value_settings as settings},
 };
 use serde::{Deserialize, Serialize};
 
@@ -295,21 +295,33 @@ fn operation(
     })
 }
 
+struct OperationInfo {
+    output: u8,
+    operation: Option<Operation>,
+    trains: [Option<usize>; 2],
+    mode_blocked: bool,
+}
+
 fn operation_info(
     data: &Stations,
     graph: &TrackGraph,
     points: &[TrackPoint<'_>; 2],
     mode: &str,
-) -> (u8, Option<Operation>) {
+) -> OperationInfo {
     let [first, second] = points.each_ref().map(|point| aligned(data, graph, point));
-    let signal = u8::from(!first.is_empty()) | (u8::from(!second.is_empty()) << 1);
+    let mut info = OperationInfo {
+        output: u8::from(!first.is_empty()) | (u8::from(!second.is_empty()) << 1),
+        operation: None,
+        trains: [first.first(), second.first()].map(|entry| entry.map(|entry| entry.train)),
+        mode_blocked: false,
+    };
     let mut found = None;
     for (leading, trailing) in [(&first, &second), (&second, &first)] {
         for &lead in leading.iter().filter(|alignment| alignment.leading) {
             for &tail in trailing.iter().filter(|alignment| !alignment.leading) {
                 if let Some(op) = operation(data, graph, lead, tail) {
                     if found.is_some() {
-                        return (signal, None);
+                        return info;
                     }
                     found = Some(op);
                 }
@@ -325,10 +337,11 @@ fn operation_info(
         None => (0, false),
     };
     if allowed {
-        (signal | operation_bits, found)
-    } else {
-        (signal, None)
+        info.output |= operation_bits;
+        info.operation = found;
     }
+    info.mode_blocked = found.is_some() && !allowed;
+    info
 }
 
 fn state_of(content: Content, state: u32) -> Option<(String, bool)> {
@@ -347,27 +360,55 @@ fn state_of(content: Content, state: u32) -> Option<(String, bool)> {
 }
 
 pub(super) fn output(world: World<'_>, content: Content, position: Pos) -> Option<u8> {
+    inspect(world, content, position, |_, _| {}).map(|status| status.output)
+}
+
+pub(super) fn inspect(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    mut train_at: impl FnMut(u64, &str),
+) -> Option<CouplerStatus> {
     let couplers = read(world)?;
     let entry = &couplers.entries[find(world, &couplers, position)?];
     let (mode, _) = state_of(content, state_at(world, position)?)?;
     let network = railway::read(&world).ok()?;
     let (graph, points) = points(world, content, &network, entry)?;
-    Some(operation_info(&station::read(world)?, graph, &points, &mode).0)
+    let stations = station::read(world)?;
+    let info = operation_info(&stations, graph, &points, &mode);
+    for (index, train) in info.trains.into_iter().enumerate() {
+        if let Some(train) = train {
+            train_at(
+                index as u64,
+                &super::train_names::display_name(&stations.trains[train].name),
+            );
+        }
+    }
+    Some(CouplerStatus {
+        output: info.output,
+        valid_targets: true,
+        mode_blocked: info.mode_blocked,
+    })
 }
 
-pub(super) fn poll(world: World<'_>, content: Content, outputs: &mut HashMap<[i32; 3], u8>) {
+pub(super) fn poll(
+    world: World<'_>,
+    content: Content,
+    outputs: &mut HashMap<[i32; 3], u8>,
+) -> Vec<Pos> {
+    let mut changed = Vec::new();
     if SPEC.get().is_none() {
-        return;
+        return changed;
     }
     let (Some(dimension), Some(couplers)) = (world.dimension_id(), read(world)) else {
-        return;
+        return changed;
     };
     if couplers.entries.is_empty() {
         outputs.clear();
-        return;
+        return changed;
     }
     let (Ok(network), Some(stations)) = (railway::read(&world), station::read(world)) else {
-        return;
+        return changed;
     };
     let mut next = HashMap::new();
     for entry in couplers
@@ -381,14 +422,15 @@ pub(super) fn poll(world: World<'_>, content: Content, outputs: &mut HashMap<[i3
             continue;
         };
         let strength = points(world, content, &network, entry).map_or(0, |(graph, points)| {
-            operation_info(&stations, graph, &points, &mode).0
+            operation_info(&stations, graph, &points, &mode).output
         });
         if outputs.get(&entry.position).copied().unwrap_or(0) != strength {
-            world.update_comparator_output(position);
+            changed.push(position);
         }
         next.insert(entry.position, strength);
     }
     *outputs = next;
+    changed
 }
 
 fn wrench_reading(world: World<'_>, ctx: &settings::Context) -> Option<settings::Reading> {
@@ -648,7 +690,7 @@ pub(super) fn observe(
                 let network = railway::read(&world).ok()?;
                 let (graph, points) = points(world, content, &network, &data.entries[index])?;
                 let stations = station::read(world)?;
-                let operation = operation_info(&stations, graph, &points, &mode).1?;
+                let operation = operation_info(&stations, graph, &points, &mode).operation?;
                 apply(world, position, stations, operation)
             })();
             if let Some(update) = update {
