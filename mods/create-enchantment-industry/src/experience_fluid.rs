@@ -3,11 +3,10 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry, abi, block_light,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
-    effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, Entities},
-    fluid_world::{self, NativeFluidDefinition, NativeFluidProperties, VaporizeBucket},
+    fluid_world::{self, NativeFluidDefinitionV2, NativeFluidPlacementFn, NativeFluidPropertiesV2},
     interaction::{self, PlayerExperienceAward},
     items::{Item, ItemDefaults},
     services::create_open_pipe_effects::{self, OpenPipeEffect},
@@ -15,17 +14,12 @@ use moddedmc_api::{
 
 const EXPERIENCE: &str = "create_enchantment_industry:experience";
 const BUCKET: &str = "create_enchantment_industry:experience_bucket";
-const BUCKET_EXPERIENCE: u32 = 1_000;
-static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static XP_AWARD: OnceLock<PlayerExperienceAward> = OnceLock::new();
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    fluid_world::require_native()?;
-    fluid_world::require_bucket_vaporize()?;
-    block_light::require()?;
+    fluid_world::require_placement()?;
     content.require_extension(WorldExtension::Random)?;
-    let _ = EFFECTS.set(effects::require()?);
     let _ = ENTITIES.set(entities::require()?);
     let _ = XP_AWARD.set(interaction::require_player_experience_award()?);
     if let Ok(effects) = create_open_pipe_effects::require()
@@ -61,32 +55,31 @@ pub(crate) fn register(
         },
         &stack,
     )?;
-    let fluids = fluid_world::require_native().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let fluids =
+        fluid_world::require_placement().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let vaporize = crate::fluid_config::get().experience_vaporize_on_placement;
     fluids.register(
         registry,
-        NativeFluidDefinition {
+        NativeFluidDefinitionV2 {
             source: EXPERIENCE,
             flowing: "create_enchantment_industry:flowing_experience",
             block: EXPERIENCE,
             bucket: BUCKET,
             still_texture: "create_enchantment_industry:fluid/experience_still",
             flow_texture: "create_enchantment_industry:fluid/experience_flow",
-            properties: NativeFluidProperties::default(),
+            properties: NativeFluidPropertiesV2 {
+                light_level: 15,
+                fall_distance_modifier: 0.0,
+                can_push_entity: false,
+                can_swim: false,
+                can_drown: false,
+                experience_vaporize_on_placement: vaporize,
+                ..Default::default()
+            },
+            placement: vaporize.then_some(vaporize_experience as NativeFluidPlacementFn),
         },
-    )?;
-    let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for level in 0..16 {
-        light.set_emission(registry, &format!("{EXPERIENCE}[level={level}]"), 15)?;
-    }
-    if crate::fluid_config::get().experience_vaporize_on_placement {
-        fluid_world::require_bucket_vaporize()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .register::<ExperienceBucket>(registry, BUCKET)?;
-    }
-    Ok(())
+    )
 }
-
-struct ExperienceBucket;
 
 struct ExperienceShower;
 
@@ -131,29 +124,25 @@ impl OpenPipeEffect for ExperienceShower {
     }
 }
 
-impl VaporizeBucket for ExperienceBucket {
-    fn vaporize(world: World<'_>, pos: Pos) -> bool {
-        let center = [
-            f64::from(pos.x) + 0.5,
-            f64::from(pos.y) + 0.5,
-            f64::from(pos.z) + 0.5,
-        ];
-        let Some(mobs) = crate::content::MOBS.get() else {
-            return false;
-        };
-        if mobs.award_experience(world, center, BUCKET_EXPERIENCE) != Some(true) {
-            return false;
-        }
-        if let Some(effects) = EFFECTS.get() {
-            effects.play_sound(
-                world,
-                center,
-                "minecraft:entity.player.levelup",
-                SOUND_BLOCKS,
-                0.5,
-                1.0,
-            );
-        }
-        true
-    }
+unsafe extern "C" fn vaporize_experience(
+    _pos: Pos,
+    _fluid: abi::Str,
+    amount: u32,
+    _source: u8,
+    _player: abi::PlayerRef,
+    out: *mut abi::NativeFluidPlacementPlan,
+) -> bool {
+    // SAFETY: the host lends an exclusive plan during the placement callback.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = abi::NativeFluidPlacementPlan {
+        action: abi::NATIVE_FLUID_PLACE_HANDLED,
+        accepted: amount,
+        experience: amount,
+        sound: "minecraft:entity.player.levelup".into(),
+        volume: 0.5,
+        pitch: 1.0,
+    };
+    true
 }

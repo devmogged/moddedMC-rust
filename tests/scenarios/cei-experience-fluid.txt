@@ -37,6 +37,10 @@ await 15 \[bot\] joined as tester
 await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
 await-cmd 5 tester has 26 experience levels && experience query tester levels
 await-cmd 5 tester has 3 experience points && experience query tester points
+cmd fill 6 150 2 8 152 4 minecraft:stone hollow
+cmd fill 7 150 3 7 152 3 create_enchantment_industry:experience[level=0]
+cmd summon minecraft:pig 7.5 166 3.5
+await-cmd 10 Test passed && execute positioned 7.5 150 3.5 if entity @e[type=minecraft:pig,distance=..1,nbt={Health:10.0f}]
 reject (?i)panicked|trapped|failed to register|registration failed|\[bot\] error
 bot quit
 stop
