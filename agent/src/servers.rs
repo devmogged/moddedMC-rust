@@ -6,7 +6,10 @@ use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -19,6 +22,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::{
@@ -29,7 +33,11 @@ use tokio::{
 };
 use tracing::{info, warn};
 
-use crate::{App, backups::Busy};
+use crate::{
+    App,
+    backups::Busy,
+    restart_policy::{self, LocalMinute, RestartPolicy},
+};
 
 /// Log lines a console client gets when it connects.
 const BACKLOG_LINES: usize = 500;
@@ -68,6 +76,19 @@ pub struct ServerFile {
     pub pack: Option<String>,
     #[serde(default)]
     pub port: Option<u16>,
+    #[serde(default)]
+    pub auto_restart: bool,
+    #[serde(default)]
+    pub daily_restart: Option<String>,
+}
+
+impl ServerFile {
+    fn restart_policy(&self) -> RestartPolicy {
+        RestartPolicy {
+            auto_restart: self.auto_restart,
+            daily_restart: self.daily_restart.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +146,11 @@ struct Managed {
     lines: broadcast::Sender<String>,
     exit_code: Option<i32>,
     start_error: Option<String>,
+    crashes: VecDeque<Instant>,
+    retry_at: Option<Instant>,
+    last_daily: Option<u32>,
+    pending_daily: Option<(u32, u16)>,
+    restarts: u32,
 }
 
 impl Managed {
@@ -137,6 +163,11 @@ impl Managed {
             lines: broadcast::channel(1024).0,
             exit_code: None,
             start_error: None,
+            crashes: VecDeque::new(),
+            retry_at: None,
+            last_daily: None,
+            pending_daily: None,
+            restarts: 0,
         }
     }
 
@@ -150,6 +181,44 @@ impl Managed {
         // No receivers is fine: nobody is watching the console.
         let _ = self.lines.send(line);
     }
+
+    fn restart_action(
+        &mut self,
+        file: &ServerFile,
+        now: Instant,
+        local: Option<LocalMinute>,
+    ) -> Option<RestartAction> {
+        if !file.auto_restart {
+            self.retry_at = None;
+        }
+        if self.state != ServerState::Running {
+            self.pending_daily = None;
+            return (self.state == ServerState::Crashed
+                && self.retry_at.is_some_and(|at| now >= at))
+            .then_some(RestartAction::Crash);
+        }
+        let local = local?;
+        let minute = file
+            .daily_restart
+            .as_deref()
+            .and_then(restart_policy::parse_time);
+        let due = minute.map(|minute| (local.date, minute));
+        if self.last_daily == Some(local.date) || self.pending_daily != due {
+            self.pending_daily = None;
+        }
+        if self.last_daily != Some(local.date) && minute == Some(local.minute) {
+            // Remember the due restart even if a backup still holds Busy.
+            self.pending_daily = due;
+        }
+        self.pending_daily
+            .map(|(date, _)| RestartAction::Daily(date))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum RestartAction {
+    Crash,
+    Daily(u32),
 }
 
 pub struct Servers {
@@ -157,6 +226,7 @@ pub struct Servers {
     find_in: Vec<PathBuf>,
     managed: Mutex<HashMap<String, Arc<Mutex<Managed>>>>,
     java_ports: Arc<Mutex<HashMap<u16, String>>>,
+    shutting_down: AtomicBool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -173,6 +243,8 @@ pub struct ServerInfo {
     /// A newer server executable is installed and will be used on restart.
     #[serde(default)]
     update_pending: bool,
+    #[serde(default)]
+    restarts: u32,
     /// Running on this machine, but not started by the agent: shown, not controlled.
     external: bool,
     /// The external server's program (`java`, `pack-buja`).
@@ -430,6 +502,7 @@ impl Servers {
             find_in,
             managed: Mutex::new(HashMap::new()),
             java_ports: Arc::default(),
+            shutting_down: AtomicBool::new(false),
         }
     }
 
@@ -505,6 +578,29 @@ impl Servers {
         write_server_file(&dir, &file).await.map_err(internal)?;
         guard.start_error = None;
         Ok(())
+    }
+
+    async fn set_restart_policy(
+        &self,
+        name: &str,
+        policy: RestartPolicy,
+    ) -> Result<RestartPolicy, ServerError> {
+        let _busy = Busy::claim(name)?;
+        let managed = self.entry(name).await;
+        let mut guard = managed.lock().await;
+        let dir = self.root.join(name);
+        let mut file = read_server_file(&dir).await.ok_or_else(|| missing(name))?;
+        let daily_changed = file.daily_restart != policy.daily_restart;
+        file.auto_restart = policy.auto_restart;
+        file.daily_restart.clone_from(&policy.daily_restart);
+        write_server_file(&dir, &file).await.map_err(internal)?;
+        if !policy.auto_restart {
+            guard.retry_at = None;
+        }
+        if daily_changed {
+            guard.pending_daily = None;
+        }
+        Ok(policy)
     }
 
     async fn delete(&self, name: &str) -> Result<(), ServerError> {
@@ -722,6 +818,7 @@ impl Servers {
                 start_error: managed.start_error.clone(),
                 health,
                 update_pending,
+                restarts: managed.restarts,
                 external: false,
                 program: None,
                 folder: None,
@@ -762,6 +859,7 @@ impl Servers {
                 start_error: None,
                 health: None,
                 update_pending: false,
+                restarts: 0,
                 external: true,
                 program: Some(found.program),
                 folder: found.dir.map(|d| d.display().to_string()),
@@ -779,6 +877,7 @@ impl Servers {
                 start_error: None,
                 health: None,
                 update_pending: false,
+                restarts: 0,
                 external: true,
                 program: found.program,
                 folder: Some(found.dir.display().to_string()),
@@ -789,16 +888,25 @@ impl Servers {
 
     async fn start(&self, name: &str) -> Result<Option<u16>, ServerError> {
         let _busy = Busy::claim(name)?;
-        self.start_locked(name).await
+        self.start_locked(name, false).await
     }
 
-    async fn start_locked(&self, name: &str) -> Result<Option<u16>, ServerError> {
+    async fn start_locked(&self, name: &str, automatic: bool) -> Result<Option<u16>, ServerError> {
+        if automatic && self.shutting_down.load(Ordering::Acquire) {
+            return Err((StatusCode::CONFLICT, "agent is shutting down".into()));
+        }
         let dir = self.root.join(name);
         let managed = self.entry(name).await;
         let mut guard = managed.lock().await;
         let file = read_server_file(&dir).await.ok_or_else(|| missing(name))?;
         if guard.running.is_some() {
             return Err((StatusCode::CONFLICT, format!("{name} is already running")));
+        }
+        guard.retry_at = None;
+        guard.pending_daily = None;
+        if !automatic {
+            // A manual start is an explicit new attempt after a crash loop.
+            guard.crashes.clear();
         }
         guard.start_error = None;
         let address = crate::pumpkin_config::prepare_java(&dir, file.port)
@@ -857,6 +965,9 @@ impl Servers {
         guard.state = ServerState::Starting;
         guard.exit_code = None;
         guard.run_lines = 0;
+        if automatic {
+            guard.restarts = guard.restarts.saturating_add(1);
+        }
         guard.running = Some(Running {
             pid,
             program,
@@ -938,6 +1049,22 @@ impl Servers {
             };
             managed.running = None;
             managed.exit_code = if blocked { None } else { code };
+            if managed.state == ServerState::Crashed {
+                let now = Instant::now();
+                let retry = restart_policy::record_crash(&mut managed.crashes, now);
+                if read_server_file(&dir)
+                    .await
+                    .is_some_and(|file| file.auto_restart)
+                {
+                    if retry {
+                        managed.retry_at = Some(now + restart_policy::RETRY_DELAY);
+                    } else {
+                        managed.push_line(
+                            "[agent] auto-restart stopped after 3 crashes in 10 minutes".into(),
+                        );
+                    }
+                }
+            }
             managed.push_line(format!("[agent] {name} exited with {code:?}"));
             info!("{name} exited with {code:?}");
             exit_tx.send_replace(Some(Ok(())));
@@ -958,8 +1085,13 @@ impl Servers {
         let managed = self.entry(name).await;
         let (pid, kill, exit) = {
             let mut guard = managed.lock().await;
+            let pending = guard.retry_at.take().is_some();
+            guard.pending_daily = None;
             let Some(running) = guard.running.as_mut() else {
-                return Ok(false);
+                if pending {
+                    guard.state = ServerState::Stopped;
+                }
+                return Ok(pending);
             };
             if running.stdin.write_all(b"stop\n").await.is_err() {
                 warn!("{name}: console closed; waiting for exit");
@@ -973,6 +1105,7 @@ impl Servers {
     }
 
     pub async fn stop_all(&self) {
+        self.shutting_down.store(true, Ordering::Release);
         let names: Vec<String> = self.managed.lock().await.keys().cloned().collect();
         for name in names {
             // Shutdown must not skip a server just because a backup is in progress.
@@ -988,8 +1121,85 @@ impl Servers {
 
     async fn restart(&self, name: &str) -> Result<Option<u16>, ServerError> {
         let _busy = Busy::claim(name)?;
+        self.restart_locked(name, false).await
+    }
+
+    async fn restart_locked(
+        &self,
+        name: &str,
+        automatic: bool,
+    ) -> Result<Option<u16>, ServerError> {
         self.stop_locked(name).await?;
-        self.start_locked(name).await
+        self.start_locked(name, automatic).await
+    }
+
+    async fn claim_restart(
+        &self,
+        name: &str,
+        managed: &Mutex<Managed>,
+        local: Option<LocalMinute>,
+    ) -> Option<(Busy, RestartAction)> {
+        let dir = self.root.join(name);
+        {
+            let mut guard = managed.try_lock().ok()?;
+            if guard.state != ServerState::Running && guard.retry_at.is_none() {
+                return None;
+            }
+            let file = read_server_file(&dir).await?;
+            guard.restart_action(&file, Instant::now(), local)?;
+        }
+        // Recheck after claiming Busy: a stop, policy change or deletion could have won.
+        let busy = Busy::claim(name).ok()?;
+        if self.shutting_down.load(Ordering::Acquire) {
+            return None;
+        }
+        let action = {
+            let mut guard = managed.lock().await;
+            let file = read_server_file(&dir).await?;
+            let action = guard.restart_action(&file, Instant::now(), local)?;
+            match action {
+                RestartAction::Crash => guard.retry_at = None,
+                RestartAction::Daily(date) => {
+                    guard.last_daily = Some(date);
+                    guard.pending_daily = None;
+                }
+            }
+            action
+        };
+        Some((busy, action))
+    }
+
+    async fn perform_restart(
+        &self,
+        name: &str,
+        managed: &Mutex<Managed>,
+        _busy: Busy,
+        action: RestartAction,
+    ) {
+        if self.shutting_down.load(Ordering::Acquire) {
+            return;
+        }
+        let result = match action {
+            RestartAction::Crash => self.start_locked(name, true).await,
+            RestartAction::Daily(_) => self.restart_locked(name, true).await,
+        };
+        match result {
+            Ok(port) => {
+                info!("{name}: automatic restart");
+                if let Some(port) = port {
+                    tokio::spawn(crate::playit::ensure_for(port));
+                }
+            }
+            Err((_, message)) => {
+                warn!("{name}: automatic restart failed: {message}");
+                let mut guard = managed.lock().await;
+                if matches!(action, RestartAction::Crash) {
+                    guard.state = ServerState::Crashed;
+                    guard.start_error = Some(message.clone());
+                }
+                guard.push_line(format!("[agent] automatic restart failed: {message}"));
+            }
+        }
     }
 
     /// Points a stopped server at a build and replaces its drop-in mods with the build's.
@@ -1019,6 +1229,36 @@ impl Servers {
         drop(guard);
         info!("{name} now runs {}", build.display());
         Ok(())
+    }
+}
+
+/// A single supervisor for processes started by this agent.
+pub async fn run_restart_policies(app: Arc<App>) {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Keep one supervisor task while allowing an unrelated server to restart during a slow stop.
+    let mut pending = FuturesUnordered::new();
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {
+                if app.servers.shutting_down.load(Ordering::Acquire) {
+                    // Let claimed operations release Busy before shutdown stops those servers.
+                    while pending.next().await.is_some() {}
+                    return;
+                }
+                let local = restart_policy::local_minute();
+                let entries = app.servers.managed.lock().await.clone();
+                for (name, managed) in entries {
+                    if let Some((busy, action)) = app.servers.claim_restart(&name, &managed, local).await {
+                        let app = app.clone();
+                        pending.push(async move {
+                            app.servers.perform_restart(&name, &managed, busy, action).await;
+                        });
+                    }
+                }
+            }
+            _ = pending.next(), if !pending.is_empty() => {}
+        }
     }
 }
 
@@ -1131,6 +1371,17 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
     if let Err(message) = body.settings.validate() {
         return error(StatusCode::BAD_REQUEST, message);
     }
+    if body
+        .file
+        .daily_restart
+        .as_deref()
+        .is_some_and(|time| restart_policy::parse_time(time).is_none())
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "daily_restart must be HH:MM (24-hour local time)".into(),
+        );
+    }
     let _busy = match Busy::claim(&body.name) {
         Ok(busy) => busy,
         Err((status, message)) => return error(status, message),
@@ -1192,6 +1443,43 @@ pub async fn set_port(
     }
     match app.servers.set_port(&name, body.port).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err((status, message)) => error(status, message),
+    }
+}
+
+pub async fn get_restart_policy(
+    State(app): State<Arc<App>>,
+    UrlPath(name): UrlPath<String>,
+) -> Response {
+    if let Some(response) = bad_name(&name) {
+        return response;
+    }
+    match read_server_file(&app.servers.root.join(&name)).await {
+        Some(file) => Json(file.restart_policy()).into_response(),
+        None => error(StatusCode::NOT_FOUND, format!("no server named {name}")),
+    }
+}
+
+pub async fn put_restart_policy(
+    State(app): State<Arc<App>>,
+    UrlPath(name): UrlPath<String>,
+    Json(policy): Json<RestartPolicy>,
+) -> Response {
+    if let Some(response) = bad_name(&name) {
+        return response;
+    }
+    if policy
+        .daily_restart
+        .as_deref()
+        .is_some_and(|time| restart_policy::parse_time(time).is_none())
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "daily_restart must be HH:MM (24-hour local time)".into(),
+        );
+    }
+    match app.servers.set_restart_policy(&name, policy).await {
+        Ok(policy) => Json(policy).into_response(),
         Err((status, message)) => error(status, message),
     }
 }
@@ -1389,6 +1677,131 @@ async fn console_session(mut socket: WebSocket, managed: Arc<Mutex<Managed>>) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn restart_policy_defaults_and_daily_gate() {
+        let mut file: ServerFile = serde_json::from_str(r#"{"exe":"server"}"#).unwrap();
+        assert!(!file.auto_restart);
+        assert!(file.daily_restart.is_none());
+        file.daily_restart = Some("02:30".into());
+        let now = Instant::now();
+        let local = LocalMinute {
+            date: 20261208,
+            minute: 150,
+        };
+        let mut managed = Managed::new();
+        assert!(managed.restart_action(&file, now, Some(local)).is_none());
+        managed.state = ServerState::Running;
+        assert!(matches!(
+            managed.restart_action(&file, now, Some(local)),
+            Some(RestartAction::Daily(20261208))
+        ));
+        assert!(matches!(
+            managed.restart_action(
+                &file,
+                now,
+                Some(LocalMinute {
+                    minute: 151,
+                    ..local
+                })
+            ),
+            Some(RestartAction::Daily(20261208))
+        ));
+        file.daily_restart = Some("02:32".into());
+        assert!(
+            managed
+                .restart_action(
+                    &file,
+                    now,
+                    Some(LocalMinute {
+                        minute: 151,
+                        ..local
+                    })
+                )
+                .is_none()
+        );
+        file.daily_restart = Some("02:30".into());
+        managed.last_daily = Some(local.date);
+        assert!(managed.restart_action(&file, now, Some(local)).is_none());
+        assert!(matches!(
+            managed.restart_action(
+                &file,
+                now,
+                Some(LocalMinute {
+                    date: 20261209,
+                    ..local
+                })
+            ),
+            Some(RestartAction::Daily(20261209))
+        ));
+    }
+
+    #[tokio::test]
+    async fn crash_supervisor_retries_and_manual_stop_cancels_pending_retry() {
+        let root = std::env::temp_dir().join(format!("agent-restart-{}", std::process::id()));
+        let name = "restart-policy-test";
+        let dir = root.join(name);
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        // A short-lived test process with no Java listener, not a real server.
+        #[cfg(windows)]
+        let (exe, args) = (
+            std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()),
+            vec!["/C".into(), "exit".into(), "/B".into(), "7".into()],
+        );
+        #[cfg(unix)]
+        let (exe, args) = ("/bin/sh".to_string(), vec!["-c".into(), "exit 7".into()]);
+        let file = ServerFile {
+            exe: exe.into(),
+            args,
+            pack: None,
+            port: None,
+            auto_restart: true,
+            daily_restart: None,
+        };
+        write_server_file(&dir, &file).await.unwrap();
+        tokio::fs::write(
+            dir.join("pumpkin.toml"),
+            "[networking.java]\nenabled = false\n",
+        )
+        .await
+        .unwrap();
+        let servers = Servers::new(root.clone(), Vec::new());
+        servers.start(name).await.unwrap();
+        let managed = servers.entry(name).await;
+        async fn crashed(managed: &Mutex<Managed>) {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                loop {
+                    if managed.lock().await.state == ServerState::Crashed {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        crashed(&managed).await;
+        {
+            let guard = managed.lock().await;
+            assert!(guard.retry_at.unwrap() > Instant::now());
+            assert_eq!(guard.restarts, 0);
+        }
+        // Advance the retry deadline without sleeping five seconds in the unit test.
+        managed.lock().await.retry_at = Some(Instant::now());
+        let (busy, action) = servers.claim_restart(name, &managed, None).await.unwrap();
+        servers.perform_restart(name, &managed, busy, action).await;
+        crashed(&managed).await;
+        assert_eq!(managed.lock().await.restarts, 1);
+        servers.stop(name).await.unwrap();
+        assert!(servers.claim_restart(name, &managed, None).await.is_none());
+        {
+            let guard = managed.lock().await;
+            assert!(guard.state == ServerState::Stopped);
+            assert!(guard.retry_at.is_none());
+            assert_eq!(guard.restarts, 1);
+        }
+        tokio::fs::remove_dir_all(root).await.unwrap();
+    }
+
     #[tokio::test]
     async fn program_update_pending_after_rename_swap() {
         use std::fs;
@@ -1423,6 +1836,7 @@ mod tests {
         let info: ServerInfo =
             serde_json::from_str(r#"{"name":"test","state":"running","external":false}"#).unwrap();
         assert!(!info.update_pending);
+        assert_eq!(info.restarts, 0);
     }
 
     #[tokio::test]
@@ -1468,6 +1882,8 @@ mod tests {
             args: Vec::new(),
             pack: Some("new pack".into()),
             port: None,
+            auto_restart: false,
+            daily_restart: None,
         };
 
         // A source path that cannot be enumerated must not be treated as an empty pack.
@@ -1568,6 +1984,8 @@ mod tests {
             args: Vec::new(),
             pack: None,
             port: Some(port),
+            auto_restart: false,
+            daily_restart: None,
         };
         write_server_file(&dir, &file).await.unwrap();
         let servers = Servers::new(root.clone(), Vec::new());

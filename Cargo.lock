@@ -1003,6 +1003,8 @@ dependencies = [
  "fastcdc",
  "fastnbt",
  "flate2",
+ "futures-util",
+ "libc",
  "md5",
  "reqwest",
  "serde",
@@ -1013,6 +1015,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
  "zip",
  "zstd",
 ]

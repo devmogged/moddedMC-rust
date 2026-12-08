@@ -485,7 +485,7 @@ mod tests {
                 .as_nanos()
         ));
         tokio::fs::create_dir_all(&dir).await.unwrap();
-        crate::pumpkin_config::defaults(&dir, None, None)
+        crate::pumpkin_config::defaults(&dir, None, None, &Default::default())
             .await
             .unwrap();
         let body = Moderation {
