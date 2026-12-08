@@ -1,0 +1,150 @@
+# Use the actual locator dialogs and verify server-authorized landing on the 26.3 client.
+seed 42
+area -38 146 -8 8 159 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../scenarios/compasses-fixtures/pending-teleport/config/naturescompass.json compasses/naturescompass.json
+config-file ../scenarios/compasses-fixtures/pending-teleport/config/explorerscompass.json compasses/explorerscompass.json
+start
+cmd difficulty peaceful
+cmd fill -38 150 -8 8 158 14 minecraft:air
+cmd fill -38 149 -8 8 149 14 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[-30.5,150,6.5],"yaw":180,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with naturescompass:naturescompass
+client hotbar_select {"slot":0}
+client-step 8 use
+client read_screen {"button_label":"minecraft:birch_forest"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"minecraft:birch_forest"}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-287,\s*-?[0-9]+,\s*6\]
+# A found item does not confer operator rights, even in creative.
+cmd gamemode creative TestClient
+client-step 8 use
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/title","equals":"Nature's Compass"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+cmd gamemode survival TestClient
+# Load the actual target and remove all support. There must be no fallback Y.
+cmd forceload add -287 6
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd execute if loaded -287 63 6
+expect ^Test passed$
+cmd fill -287 -64 6 -287 319 6 minecraft:air
+expect Successfully filled
+cmd op TestClient
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter __no_matching_target__"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"authorized-locator-menu"}
+client-step 20 screen_click {"label":"Teleport"}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 20 wait_ticks {"ticks":20}
+client assert_chat {"text":"No safe landing was found"}
+client wait_position {"pos":[-30.5,150,6.5],"tolerance":0.2}
+client screenshot {"name":"unsafe-landing-refused"}
+# Two heights are equally far from sea level. The higher standing height wins.
+cmd setblock -287 60 6 minecraft:smooth_stone
+cmd setblock -287 64 6 minecraft:smooth_stone
+cmd setblock -287 120 6 minecraft:smooth_stone
+# Revoke permission after opening the actual button.
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter __no_matching_target__"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+cmd deop TestClient
+client-step 20 screen_click {"label":"Teleport"}
+client assert_result {"pointer":"/handled","equals":true}
+client assert_chat {"text":"Compass teleport is unavailable for this player or target"}
+client wait_position {"pos":[-30.5,150,6.5],"tolerance":0.2}
+# The found stack and its authorized action survive a server restart.
+cmd op TestClient
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-287,\s*-?[0-9]+,\s*6\]
+client hotbar_select {"slot":0}
+client look_at {"yaw":180,"pitch":-12}
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter __no_matching_target__"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 30 screen_click {"label":"Teleport"}
+client assert_result {"pointer":"/handled","equals":true}
+client wait_position {"pos":[-286.5,65,6.5],"tolerance":0.2,"timeout_ms":30000}
+client wait_chunks
+client look_at {"yaw":0,"pitch":70}
+client screenshot {"name":"nature-safe-landing"}
+# A fresh stack with the same item ID cannot use the old item's target.
+client camera {"pos":[-30.5,150,6.5],"yaw":180,"pitch":-12}
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter __no_matching_target__"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+cmd item replace entity TestClient hotbar.0 with naturescompass:naturescompass
+client-step 20 screen_click {"label":"Teleport"}
+client assert_result {"pointer":"/handled","equals":true}
+client assert_chat {"text":"Hold the same compass in the target dimension"}
+client wait_position {"pos":[-30.5,150,6.5],"tolerance":0.2}
+# The other item uses the same guarded host landing query.
+client camera {"pos":[0.5,150,0.5],"yaw":180,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with explorerscompass:explorerscompass
+client hotbar_select {"slot":1}
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter minecraft:desert_pyramid"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"minecraft:desert_pyramid"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 10 screen_click {"label":"minecraft:desert_pyramid"}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 240 wait_ticks {"ticks":240,"timeout_ms":45000}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-1376,\s*-?[0-9]+,\s*-1760\]
+cmd forceload add -1376 -1760
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd execute if loaded -1376 63 -1760
+expect ^Test passed$
+cmd fill -1376 -64 -1760 -1376 319 -1760 minecraft:air
+expect Successfully filled
+cmd setblock -1376 62 -1760 minecraft:smooth_stone
+client-step 8 use
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter __no_matching_target__"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Teleport"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 30 screen_click {"label":"Teleport"}
+client assert_result {"pointer":"/handled","equals":true}
+client wait_position {"pos":[-1375.5,63,-1759.5],"tolerance":0.2,"timeout_ms":30000}
+client wait_chunks
+client look_at {"yaw":0,"pitch":70}
+client screenshot {"name":"explorer-safe-landing"}
+client assert_no_render_errors
+stop
