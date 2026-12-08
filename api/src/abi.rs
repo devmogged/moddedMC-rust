@@ -1090,14 +1090,6 @@ mod layout {
             size_of::<ItemStacksV1Match>(),
             offset_of!(ItemStacksV1Match, spawn_with_flags) + size_of::<usize>()
         );
-        assert_eq!(
-            offset_of!(MobLootV1, set_immediate_death_drop_flags),
-            offset_of!(MobLootV1, on_kill) + size_of::<usize>()
-        );
-        assert_eq!(
-            size_of::<MobLootV1>(),
-            offset_of!(MobLootV1, set_immediate_death_drop_flags) + size_of::<usize>()
-        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -8259,7 +8251,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, defer_death_drops), 40);
         assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
         assert_eq!(offset_of!(MobLootV1, on_kill), 56);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 64);
+        assert_eq!(offset_of!(MobLootV1, set_immediate_death_drop_flags), 64);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 72);
     }
 
     #[test]

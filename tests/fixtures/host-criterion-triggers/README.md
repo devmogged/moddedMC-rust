@@ -10,9 +10,10 @@ inclusive min/max bounds from that event.
 Build the standalone fixture through the assigned worktree's build gate:
 
 ~~~powershell
-& ..\build.ps1 -Command cargo -Rest @('build', '--profile', 'pack', '--manifest-path', 'tests/fixtures/host-criterion-triggers/Cargo.toml')
+& ..\build.ps1 -Command cargo -Rest @('build', '--locked', '--profile', 'pack', '--manifest-path', 'tests/fixtures/host-criterion-triggers/Cargo.toml', '-p', 'host-criterion-triggers-fixture')
 New-Item -ItemType Directory -Force target\fixtures | Out-Null
-Copy-Item "$env:CARGO_TARGET_DIR\pack\host_criterion_triggers_fixture.dll" target\fixtures\
+$target = Join-Path 'N:\mmc-target' (Split-Path (Get-Location) -Leaf)
+Copy-Item (Join-Path $target 'pack\host_criterion_triggers_fixture.dll') target\fixtures\
 & tests/fixtures/host-criterion-triggers/pack.ps1 -Library target/fixtures/host_criterion_triggers_fixture.dll -OutDir target/fixtures/host-criterion-triggers/mods
 ~~~
 
