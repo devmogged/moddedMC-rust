@@ -1,0 +1,35 @@
+# Vanilla soups stack to sixteen and retain their bowl remainders and release effects.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd give tester minecraft:rabbit_stew 17
+await-cmd 8 has the following entity data: 16$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+cmd effect give tester minecraft:hunger 5 255 true
+wait 5.5
+await-cmd 8 has the following entity data: 0$ && data get entity tester foodLevel
+bot use-item main
+await-cmd 8 has the following entity data: 14$ && data get entity tester foodLevel
+await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects
+await-cmd 8 has the following entity data: 15$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 Found 1 matching item && clear tester minecraft:bowl 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 has the following entity data: 15$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects
+await-cmd 8 Found 1 matching item && clear tester minecraft:bowl 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

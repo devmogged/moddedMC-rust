@@ -29,6 +29,7 @@ mod rotten_tomato;
 mod safety_net;
 mod skillet;
 mod soil;
+mod soup;
 mod stove;
 mod tatami;
 mod trades;
@@ -316,6 +317,7 @@ impl Mod for FarmersDelight {
         tatami::start()?;
         drinks::start()?;
         nourishment::start()?;
+        soup::start()?;
         baking::start()?;
         trades::start()?;
         rotten_tomato::start()?;
@@ -435,6 +437,7 @@ impl Mod for FarmersDelight {
         knives::register(defaults, registry)?;
         drinks::register(defaults, registry)?;
         nourishment::register(registry)?;
+        soup::register(registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
         board::publish(registry)?;

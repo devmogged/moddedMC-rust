@@ -115,14 +115,54 @@ impl Compostability {
 }
 
 #[derive(Clone, Copy)]
-pub struct VanillaItemOverrides(&'static abi::VanillaItemOverridesV1);
+pub struct VanillaItemOverrides(InterfacePrefix<abi::VanillaItemOverridesV1Components>);
 
 pub fn require_vanilla_overrides() -> Result<VanillaItemOverrides, InterfaceUnavailable> {
     // SAFETY: this is the published table type for vanilla_item_overrides v1.
-    unsafe { require_interface(abi::VANILLA_ITEM_OVERRIDES, 1) }.map(VanillaItemOverrides)
+    unsafe {
+        InterfacePrefix::require(
+            abi::VANILLA_ITEM_OVERRIDES,
+            1,
+            std::mem::size_of::<abi::VanillaItemOverridesV1>(),
+        )
+    }
+    .map(VanillaItemOverrides)
 }
 
 impl VanillaItemOverrides {
+    pub fn require_components(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::VanillaItemOverridesV1Components,
+                components
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:vanilla_item_overrides.components",
+                version: 1,
+            })
+    }
+
+    /// Override the components changed by a saved one-count stack of the same vanilla item.
+    pub fn components(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        patch: &[u8],
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::VanillaItemOverridesV1Components,
+                components
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended operation is size checked. Arguments are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).components).read())(reg.reg, s(item), abi::Str::new(patch))
+        })
+    }
+
     /// Set an exact server-side compost probability for a vanilla item.
     pub fn compost(
         self,
@@ -131,7 +171,9 @@ impl VanillaItemOverrides {
         chance: f32,
     ) -> Result<(), RegistrationError> {
         // SAFETY: the registrar and item ID are borrowed for the call.
-        RegistrationError::from_code(unsafe { (self.0.compost)(reg.reg, s(item), chance) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).base.compost).read())(reg.reg, s(item), chance)
+        })
     }
 
     /// Set normal furnace burn ticks; zero disables fuel use.
@@ -142,7 +184,9 @@ impl VanillaItemOverrides {
         ticks: u16,
     ) -> Result<(), RegistrationError> {
         // SAFETY: the registrar and item ID are borrowed for the call.
-        RegistrationError::from_code(unsafe { (self.0.fuel)(reg.reg, s(item), ticks) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).base.fuel).read())(reg.reg, s(item), ticks)
+        })
     }
 
     /// Set a vanilla item's remainder, or explicitly suppress it with None.
@@ -154,7 +198,11 @@ impl VanillaItemOverrides {
     ) -> Result<(), RegistrationError> {
         // SAFETY: the registrar and item IDs are borrowed for the call.
         RegistrationError::from_code(unsafe {
-            (self.0.remainder)(reg.reg, s(item), s(remainder.unwrap_or_default()))
+            ((&raw const (*self.0.ptr).base.remainder).read())(
+                reg.reg,
+                s(item),
+                s(remainder.unwrap_or_default()),
+            )
         })
     }
 }

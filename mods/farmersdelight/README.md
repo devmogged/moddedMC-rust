@@ -117,7 +117,13 @@ below. Restart the server after changing the file.
   },
   "overrides": {
     "enableCuttingBoardDispenserBehavior": true,
-    "enablePumpkinPieSneakToPlace": false
+    "enablePumpkinPieSneakToPlace": false,
+    "enableVanillaSoupExtraEffects": true,
+    "enableRabbitStewBuff": true,
+    "stack_size": {
+      "enableStackableSoupItems": true,
+      "soupItemList": ["minecraft:mushroom_stew", "minecraft:beetroot_soup", "minecraft:rabbit_stew"]
+    }
   },
   "world": {
     "generateFDChestLoot": true,
@@ -148,6 +154,10 @@ accepts 0 through 1. The pumpkin pie switch requires sneaking to place a
 vanilla pumpkin pie. The world switches independently control loot in newly
 opened chests, compost heaps in new villages, and crop replacements in new
 village farms.
+
+The soup settings independently control Nourishment from vanilla soups, the
+rabbit stew nutrition and effect buff, and stacking to 16 for the supplied
+vanilla item IDs. The rabbit stew buff supplies its own Nourishment.
 
 ## Source-verified food values (reference only)
 

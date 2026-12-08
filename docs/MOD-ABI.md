@@ -1573,6 +1573,17 @@ The pre-world `moddedmc:vanilla_item_overrides` v1 table has size (byte 0),
 `compost(Reg, Str, f32) -> i32` (8), `fuel(Reg, Str, u16) -> i32` (16),
 and `remainder(Reg, Str, Str) -> i32` (24). Require it in startup with
 `items::require_vanilla_overrides()`. During registration, pass a canonical
+`minecraft:` identifier.
+
+`components(Reg, Str, Str) -> i32` is appended at byte 32. Require it with
+`VanillaItemOverrides::require_components` in startup. The final argument is
+one saved stack of the same vanilla item with explicit component overrides or
+removals. The server applies them as defaults and sends the corresponding Java
+wire changes. Explicit stack components take precedence and the registered
+defaults stay out of the saved stack patch. Later registrations win per
+component.
+
+For the original overrides, pass a canonical
 `minecraft:` item ID other than air. Compost probabilities must be finite and
 within [0, 1]; fuel is normal furnace ticks (zero disables fuel, blast furnaces
 and smokers use half the duration). Remainder accepts a vanilla item ID or an

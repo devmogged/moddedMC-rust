@@ -5995,7 +5995,7 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
 
 type DefaultComponents = Vec<(DataComponent, Box<dyn DataComponentImpl>)>;
 
-fn read_item_default_patch(
+pub fn read_item_default_patch(
     defaults: Str,
     carrier: &Item,
 ) -> Option<(DefaultComponents, Vec<DataComponent>)> {

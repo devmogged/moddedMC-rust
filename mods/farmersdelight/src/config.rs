@@ -75,6 +75,10 @@ impl Default for Crafting {
 pub(crate) struct Overrides {
     pub enable_cutting_board_dispenser_behavior: bool,
     pub enable_pumpkin_pie_sneak_to_place: bool,
+    pub enable_vanilla_soup_extra_effects: bool,
+    pub enable_rabbit_stew_buff: bool,
+    #[serde(rename = "stack_size")]
+    pub stack_size: StackSize,
 }
 
 impl Default for Overrides {
@@ -82,6 +86,31 @@ impl Default for Overrides {
         Self {
             enable_cutting_board_dispenser_behavior: true,
             enable_pumpkin_pie_sneak_to_place: false,
+            enable_vanilla_soup_extra_effects: true,
+            enable_rabbit_stew_buff: true,
+            stack_size: StackSize::default(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct StackSize {
+    pub enable_stackable_soup_items: bool,
+    pub soup_item_list: Vec<String>,
+}
+
+impl Default for StackSize {
+    fn default() -> Self {
+        Self {
+            enable_stackable_soup_items: true,
+            soup_item_list: [
+                "minecraft:mushroom_stew",
+                "minecraft:beetroot_soup",
+                "minecraft:rabbit_stew",
+            ]
+            .map(str::to_owned)
+            .into(),
         }
     }
 }
