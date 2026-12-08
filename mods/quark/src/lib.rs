@@ -437,6 +437,7 @@ impl Mod for Quark {
         oddities::require()?;
         oddities::tiny_potato::require(content)?;
         oddities::totem::require(content)?;
+        oddities::pipe_routing::runtime::require(content)?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -490,6 +491,29 @@ impl Mod for Quark {
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
         oddities::totem::register(registry)?;
+        oddities::pipe_routing::runtime::register(content, physics, registry)?;
+        let mut comparator_blocks = oddities::pipe_routing::runtime::active_ids().to_vec();
+        if oddities::tiny_potato::active() {
+            comparator_blocks.push(oddities::tiny_potato::ID);
+        }
+        if !comparator_blocks.is_empty() {
+            content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+                if oddities::pipe_routing::runtime::is_pipe(state) {
+                    oddities::pipe_routing::runtime::comparator(world, pos, state)
+                } else {
+                    oddities::tiny_potato::comparator(world, pos, state)
+                }
+            })?;
+            moddedmc_api::interaction::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .on_use_block(registry, |event| {
+                    if oddities::pipe_routing::runtime::is_pipe(event.state) {
+                        oddities::pipe_routing::runtime::use_block(event)
+                    } else {
+                        oddities::tiny_potato::use_block(event)
+                    }
+                })?;
+        }
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -537,6 +561,7 @@ impl Mod for Quark {
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
             oddities::totem::tick(world, tick);
+            oddities::pipe_routing::runtime::tick(world, events);
         };
         if oddities::tiny_potato::active() {
             content.on_tick_with_external_nbt(registry, tick)?;
@@ -792,6 +817,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| redstone_randomizer::place(&placement))
         .or_else(|| variant_furnaces::place(&placement))
         .or_else(|| oddities::tiny_potato::place(&placement))
+        .or_else(|| oddities::pipe_routing::runtime::place(&placement))
     {
         return Some(state);
     }

@@ -226,6 +226,10 @@ impl JavaRandom {
         high.wrapping_add(i64::from(self.next(32) as i32))
     }
 
+    pub(crate) fn next_float(&mut self) -> f32 {
+        self.next(24) as f32 / (1u32 << 24) as f32
+    }
+
     fn next_double(&mut self) -> f64 {
         let bits = (u64::from(self.next(26)) << 27) | u64::from(self.next(27));
         bits as f64 / (1u64 << 53) as f64

@@ -5,6 +5,8 @@ use crate::chorus_generation::JavaRandom;
 use fastnbt::Value;
 use std::collections::HashMap;
 
+pub(crate) mod runtime;
+
 type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +41,17 @@ impl Face {
 
     fn from_ordinal(ordinal: i32) -> Option<Self> {
         Self::ALL.get(usize::try_from(ordinal).ok()?).copied()
+    }
+
+    fn step(self) -> [i32; 3] {
+        match self {
+            Self::Down => [0, -1, 0],
+            Self::Up => [0, 1, 0],
+            Self::North => [0, 0, -1],
+            Self::South => [0, 0, 1],
+            Self::West => [-1, 0, 0],
+            Self::East => [1, 0, 0],
+        }
     }
 }
 
@@ -377,6 +390,7 @@ fn excludes_incoming_and_backlog_then_returns_backlog_or_ejects() {
     );
 }
 
+#[cfg(test)]
 fn marked_stack(count: i32) -> Compound {
     fastnbt::from_bytes(
         &fastnbt::to_bytes(&fastnbt::nbt!({
