@@ -93,6 +93,17 @@ pub fn is_basin(states: &StateIds, id: u32) -> bool {
     states.by_id.get(&id).is_some_and(|entry| entry.block == ID)
 }
 
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
+    Basin::load(world, pos).map_or(0, |basin| {
+        crate::belt_inventory::inventory_comparator_output(
+            BASIN_SLOTS,
+            (0..BASIN_SLOTS)
+                .filter_map(|slot| basin.inventories[0].slot(slot))
+                .map(BasinStack::nbt),
+        )
+    })
+}
+
 fn basin_at(world: World<'_>, pos: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state)
@@ -193,7 +204,11 @@ impl Basin {
         let [input, output] = &self.inventories;
         self.data.insert("InputItems".to_owned(), input.save());
         self.data.insert("OutputItems".to_owned(), output.save());
-        fastnbt::to_bytes(&self.data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
+        if !fastnbt::to_bytes(&self.data).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+            return false;
+        }
+        world.update_comparator_output(pos);
+        true
     }
 
     pub fn consume(&mut self, matches: impl Fn(&str) -> bool) -> bool {

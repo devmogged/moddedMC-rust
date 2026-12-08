@@ -168,6 +168,11 @@ impl Group {
     fn members(self) -> impl Iterator<Item = Pos> {
         (0..self.volume()).filter_map(move |index| self.member(index))
     }
+    fn update_comparators(self, world: World<'_>) {
+        for pos in self.members() {
+            world.update_comparator_output(pos);
+        }
+    }
     /// SameSizeCombinedInvWrapper orders members by longitudinal slice, then
     /// xOffset, then zOffset, including the axis-specific coordinate swap.
     fn member(self, index: usize) -> Option<Pos> {
@@ -465,6 +470,12 @@ pub(crate) fn visible_inventory(
     Some((group.volume() * SLOTS, items))
 }
 
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos, states: &StateIds) -> u8 {
+    visible_inventory(world, pos, states).map_or(0, |(slots, items)| {
+        crate::belt_inventory::inventory_comparator_output(slots, items)
+    })
+}
+
 fn collect_component(
     world: World<'_>,
     states: &StateIds,
@@ -543,6 +554,9 @@ fn reconcile(world: World<'_>, states: &StateIds, positions: &HashSet<Pos>, x_ax
         {
             return false;
         }
+    }
+    for &pos in positions {
+        world.update_comparator_output(pos);
     }
     true
 }
@@ -639,10 +653,13 @@ pub(crate) fn receive(offer: Offer<'_>) -> u32 {
                 return 1;
             }
             inventory.save(&mut tag);
-            return u32::from(
-                fastnbt::to_bytes(&tag)
-                    .is_ok_and(|bytes| offer.world.compare_entity(pos, &snapshot, &bytes)),
-            );
+            if !fastnbt::to_bytes(&tag)
+                .is_ok_and(|bytes| offer.world.compare_entity(pos, &snapshot, &bytes))
+            {
+                return 0;
+            }
+            group.update_comparators(offer.world);
+            return 1;
         }
     }
     0
@@ -668,6 +685,7 @@ pub(crate) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
         if !take.world.compare_entity(pos, &snapshot, &replacement) {
             return None;
         }
+        group.update_comparators(take.world);
     }
     Some(bytes)
 }

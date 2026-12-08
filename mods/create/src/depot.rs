@@ -66,6 +66,7 @@ pub struct DepotBehaviour {
     held_item: Option<TransportedItemStack>,
     processing_output_buffer: BTreeMap<u8, TransportedItemStack>,
     dirty: bool,
+    saved_signal: u8,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -154,11 +155,13 @@ impl DepotBehaviour {
                     .filter(|slot| *slot < OUTPUT_SLOTS)?;
                 (count(&item) > 0).then(|| (slot, TransportedItemStack::new(item)))
             });
-        Some(Self {
+        let mut depot = Self {
             held_item: saved.held_item.filter(|item| !item.is_empty()),
             processing_output_buffer: outputs.collect(),
-            dirty: false,
-        })
+            ..Self::default()
+        };
+        depot.saved_signal = depot.get_analog_output_signal();
+        Some(depot)
     }
 
     fn save(&self) -> Result<Vec<u8>, fastnbt::error::Error> {
@@ -204,11 +207,6 @@ impl DepotBehaviour {
         )
     }
 
-    // TODO(abi): analog output
-    #[allow(
-        dead_code,
-        reason = "the content ABI cannot advertise analog output yet"
-    )]
     fn get_analog_output_signal(&self) -> u8 {
         let held_count = self.held_item.as_ref().map_or(0, |held| count(&held.item));
         let output_count: i32 = self
@@ -773,9 +771,18 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             && world.set_entity(pos, &bytes)
         {
             depot.dirty = false;
+            let signal = depot.get_analog_output_signal();
+            if signal != depot.saved_signal {
+                depot.saved_signal = signal;
+                world.update_comparator_output(pos);
+            }
         }
     }
     kinetics.depots = depots;
+}
+
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos) -> u8 {
+    DepotBehaviour::load(world, pos).saved_signal
 }
 
 impl DepotBehaviour {

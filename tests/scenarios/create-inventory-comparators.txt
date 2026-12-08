@@ -1,0 +1,90 @@
+# Depot, Basin, Item Vault and Toolbox comparator signals survive restart and clear after extraction.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 3005.5 103 3001.5
+await-cmd 20 ^Test passed && execute if loaded 2998 99 2999 if loaded 3013 104 3006
+cmd fill 2998 98 2999 3013 104 3006 minecraft:air
+cmd fill 2998 99 2999 3013 99 3006 minecraft:stone
+
+cmd setblock 3000 100 3002 create:depot
+cmd setblock 3003 100 3002 create:basin
+cmd fill 3006 100 3002 3008 100 3002 create:item_vault[axis=x]
+cmd setblock 3011 100 3002 create:brown_toolbox
+cmd setblock 3000 100 3003 minecraft:comparator[facing=north]
+cmd setblock 3003 100 3003 minecraft:comparator[facing=north]
+cmd setblock 3008 100 3003 minecraft:comparator[facing=north]
+cmd setblock 3011 100 3003 minecraft:comparator[facing=north]
+cmd setblock 3000 100 3004 minecraft:redstone_wire
+cmd setblock 3003 100 3004 minecraft:redstone_wire
+cmd setblock 3008 100 3004 minecraft:redstone_wire
+cmd setblock 3011 100 3004 minecraft:redstone_wire
+await-cmd 10 ^Test passed && execute if block 3000 100 3003 minecraft:comparator[powered=false] if block 3003 100 3003 minecraft:comparator[powered=false] if block 3008 100 3003 minecraft:comparator[powered=false] if block 3011 100 3003 minecraft:comparator[powered=false]
+
+cmd gamemode survival tester
+cmd tp tester 3000.5 100 3000.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 32
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3002 up
+await-cmd 10 ^Test passed && execute if block 3000 100 3004 minecraft:redstone_wire[power=8]
+
+cmd summon minecraft:item 3003.5 101.6 3002.5 {Item:{id:"minecraft:copper_ingot",count:64},PickupDelay:32767s}
+cmd summon minecraft:item 3003.5 101.6 3002.5 {Item:{id:"minecraft:gold_ingot",count:64},PickupDelay:32767s}
+await-cmd 10 ^Test passed && execute if block 3003 100 3004 minecraft:redstone_wire[power=4]
+
+# Insert at one end of the vault. Only the opposite end has a comparator.
+cmd setblock 3006 101 3002 minecraft:hopper[facing=down]
+cmd setblock 3005 99 3002 minecraft:redstone_block
+cmd setblock 3006 99 3002 minecraft:hopper[facing=down]
+cmd setblock 3006 98 3002 minecraft:chest
+cmd item replace block 3006 101 3002 container.0 with minecraft:shears
+await-cmd 10 ^Test passed && execute if block 3008 100 3004 minecraft:redstone_wire[power=1]
+
+cmd tp tester 3011.5 100 3000.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+bot hotbar 1
+wait 0.5
+bot use 3011 100 3002 north main 0.5 0.25 0.5
+wait 0.5
+bot inventory-click 63 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+await-cmd 10 ^Test passed && execute if block 3011 100 3004 minecraft:redstone_wire[power=1]
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 3000 100 3004 minecraft:redstone_wire[power=8] if block 3003 100 3004 minecraft:redstone_wire[power=4] if block 3008 100 3004 minecraft:redstone_wire[power=1] if block 3011 100 3004 minecraft:redstone_wire[power=1]
+
+bot use 3011 100 3002 north main 0.5 0.25 0.5
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 63 left
+wait 0.5
+bot inventory-close
+await-cmd 10 ^Test passed && execute if block 3011 100 3003 minecraft:comparator[powered=false]
+
+cmd tp tester 3000.5 100 3000.5
+bot hotbar 1
+wait 0.5
+bot use 3000 100 3002 up
+await-cmd 10 ^Test passed && execute if block 3000 100 3003 minecraft:comparator[powered=false]
+
+cmd tp tester 3003.5 100 3000.5
+bot hotbar 2
+wait 0.5
+bot use 3003 100 3002 north
+await-cmd 10 ^Test passed && execute if block 3003 100 3003 minecraft:comparator[powered=false]
+
+cmd setblock 3005 99 3002 minecraft:air
+await-cmd 10 ^Test passed && execute if block 3008 100 3003 minecraft:comparator[powered=false]
+await-cmd 10 block data: "minecraft:shears" && data get block 3006 98 3002 Items[0].id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
