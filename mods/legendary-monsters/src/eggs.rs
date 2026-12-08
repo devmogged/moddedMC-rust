@@ -25,13 +25,21 @@ struct Egg {
     epic: bool,
 }
 
-const EGGS: [Egg; 15] = [
+const EGGS: [Egg; 16] = [
     Egg {
         id: "chorusling_spawn_egg",
         label: "Chorusling Spawn Egg",
         carrier: "minecraft:wither_skeleton_spawn_egg",
         kind: wilds::CHORUSLING,
         height: 3,
+        epic: false,
+    },
+    Egg {
+        id: "endersent_spawn_egg",
+        label: "Chorusent Spawn Egg",
+        carrier: "minecraft:enderman_spawn_egg",
+        kind: crate::endersent::ID,
+        height: 6,
         epic: false,
     },
     Egg {
@@ -149,7 +157,7 @@ const EGGS: [Egg; 15] = [
 ];
 
 // Released eggs whose mob registrations are still pending.
-const PENDING: [(&str, &str); 17] = [
+const PENDING: [(&str, &str); 16] = [
     ("ancient_guardian_spawn_egg", "Ancient Guardian Spawn Egg"),
     (
         "annihilation_pursuer_spawn_egg",
@@ -160,7 +168,6 @@ const PENDING: [(&str, &str); 17] = [
         "cloud_golem_spawn_egg",
         "Cumulonimbus, The Cloud Golem Spawn Egg",
     ),
-    ("endersent_spawn_egg", "Chorusent Spawn Egg"),
     ("flame_drifter_spawn_egg", "Flame Drifter Spawn Egg"),
     ("frostbitten_golem_spawn_egg", "Frostbitten Golem Spawn Egg"),
     (
@@ -344,9 +351,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn original_thirteen_eggs_resolve_to_correct_native_species() {
+    fn encounter_eggs_resolve_to_correct_native_species() {
         for (id, kind) in [
             ("chorusling_spawn_egg", wilds::CHORUSLING),
+            ("endersent_spawn_egg", crate::endersent::ID),
             ("ambusher_spawn_egg", encounters::AMBUSHER),
             ("spike_bug_spawn_egg", encounters::SPIKY_BUG),
             ("bomber_spawn_egg", wilds::BOMBER),

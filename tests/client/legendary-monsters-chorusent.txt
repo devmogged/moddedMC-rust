@@ -1,0 +1,26 @@
+# Pack the locally supplied original 2.2.4 sounds.
+seed 4267
+area -24 94 -24 24 130 24
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -12 100 -12 12 100 12 minecraft:smooth_stone
+cmd fill -12 101 -12 12 108 12 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:endersent_spawn_egg
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+probe data get entity @e[type=minecraft:enderman,limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:endersent"
+cmd attribute TestClient minecraft:max_health base set 80
+cmd effect give TestClient minecraft:instant_health 1 4
+cmd gamemode survival TestClient
+client-step 150 wait_ticks {"ticks":145,"timeout_ms":25000}
+client assert_sound {"id":"legendary_monsters:endersent_attack","since_tick":0}
+probe data get entity TestClient Health
+expect following entity data: [1-7][0-9](?:[.][0-9]+)?f$
+stop

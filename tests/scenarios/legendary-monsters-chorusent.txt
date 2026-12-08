@@ -1,0 +1,54 @@
+# Package the pinned 2.2.4 encounter templates and run with -Seed 4267.
+# Find the generated Ancient Tower Remains and exercise its saved encounter.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd execute in minecraft:the_end positioned 1000 70 1000 run locate structure legendary_monsters:ancient_tower_remains
+await 30 nearest legendary_monsters:ancient_tower_remains is at \[-752, ~, 1104\]
+cmd execute in minecraft:the_end run tp hunter -751.5 135 1104.5
+cmd execute in minecraft:the_end run forceload add -800 1056 -704 1152
+await-cmd 45 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:enderman,nbt={data:{moddedmc:{mob:"legendary_monsters:endersent",state:[B;76B,77B,69B,1B]}}}]
+cmd execute in minecraft:the_end run tag @e[type=minecraft:enderman,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:endersent"}}}] add chorusent_encounter
+cmd execute in minecraft:the_end run damage @e[tag=chorusent_encounter,limit=1] 100 minecraft:magic
+# The original NBT records 199.29996 health, below the species' 200 maximum.
+await-cmd 5 following entity data: 199[.]29996f$ && execute in minecraft:the_end run data get entity @e[tag=chorusent_encounter,limit=1] Health
+cmd execute in minecraft:the_end run effect give @e[tag=chorusent_encounter,limit=1] minecraft:glowing 30
+await 5 Unable to apply this effect
+cmd execute in minecraft:the_end at @e[tag=chorusent_encounter,limit=1] run fill ~-14 ~-1 ~-14 ~14 ~-1 ~14 minecraft:stone
+cmd execute in minecraft:the_end at @e[tag=chorusent_encounter,limit=1] run fill ~-14 ~ ~-14 ~14 ~7 ~14 minecraft:air
+cmd attribute hunter minecraft:max_health base set 80
+cmd effect give hunter minecraft:instant_health 1 4
+cmd execute in minecraft:the_end at @e[tag=chorusent_encounter,limit=1] run tp hunter ~3 ~ ~
+cmd gamemode survival hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=chorusent_encounter,nbt={data:{moddedmc:{state:[B;76B,77B,69B,0B]}}}]
+await-cmd 15 following entity data: [1-7][0-9](?:[.][0-9]+)?f$ && data get entity hunter Health
+cmd gamemode creative hunter
+cmd execute in minecraft:the_end run damage @e[tag=chorusent_encounter,limit=1] 100 minecraft:fall
+await-cmd 5 following entity data: 199[.]29996f$ && execute in minecraft:the_end run data get entity @e[tag=chorusent_encounter,limit=1] Health
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 15 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[tag=chorusent_encounter,nbt={data:{moddedmc:{mob:"legendary_monsters:endersent",state:[B;76B,77B,69B,0B]}}}]
+cmd execute in minecraft:the_end run damage @e[tag=chorusent_encounter,limit=1] 30 minecraft:magic
+await-cmd 5 following entity data: 169[.]29996f$ && execute in minecraft:the_end run data get entity @e[tag=chorusent_encounter,limit=1] Health
+cmd execute in minecraft:the_end run damage @e[tag=chorusent_encounter,limit=1] 1000 minecraft:generic_kill by hunter
+await-cmd 10 ^Test passed[.] Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:chorus_crystal"}}]
+cmd execute in minecraft:the_end run fill -758 150 1098 -746 150 1110 minecraft:stone
+cmd execute in minecraft:the_end run fill -758 151 1098 -746 158 1110 minecraft:air
+cmd execute in minecraft:the_end run tp hunter -751.5 151 1101.5
+cmd item replace entity hunter hotbar.0 with legendary_monsters:endersent_spawn_egg 2
+cmd gamemode survival hunter
+await-cmd 5 ^Found 2 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:endersent_spawn_egg 0
+bot hotbar 0
+bot use -752 150 1104 up
+await-cmd 5 ^Test passed[.] Count: 1$ && execute in minecraft:the_end positioned -751.5 151 1104.5 if entity @e[type=minecraft:enderman,distance=..2,tag=!chorusent_encounter,nbt={data:{moddedmc:{mob:"legendary_monsters:endersent"}}}]
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:endersent_spawn_egg 0
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

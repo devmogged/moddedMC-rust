@@ -18,9 +18,9 @@ use moddedmc_api::{
 };
 
 use crate::{
-    COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, flameborn_guard,
-    flameborn_warrior, fractured, fractured_apostle, haunted_guard, haunted_knight, wandering_eye,
-    warped_fungussus, wilds,
+    COMMANDS, CONTENT, ENTITIES, MOB_AI, MOBS, ancient_guardian, dune_sentinel, endersent,
+    flameborn_guard, flameborn_warrior, fractured, fractured_apostle, haunted_guard,
+    haunted_knight, wandering_eye, warped_fungussus, wilds,
 };
 
 pub const SPIKY_BUG: &str = "legendary_monsters:spiky_bug";
@@ -608,6 +608,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if flameborn_warrior::owns_goal(key) => flameborn_warrior::goal(phase, key, world, mob),
         _ if fractured_apostle::owns_goal(key) => fractured_apostle::goal(phase, key, world, mob),
         _ if ancient_guardian::owns_goal(key) => ancient_guardian::goal(phase, key, world, mob),
+        _ if endersent::owns_goal(key) => endersent::goal(phase, key, world, mob),
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
@@ -620,6 +621,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
     match MOBS.get().and_then(|m| m.kind(mob)) {
         Some(ancient_guardian::ID) => ancient_guardian::spawned_from_structure(mob, nbt),
+        Some(endersent::ID) => endersent::spawned_from_structure(mob, nbt),
         Some(haunted_guard::ID) => haunted_guard::spawned_from_structure(mob, nbt),
         Some(haunted_knight::ID) => haunted_knight::spawned_from_structure(mob, nbt),
         _ => {
@@ -627,6 +629,9 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                 match fields.get("id") {
                     Some(fastnbt::Value::String(id)) if id == ancient_guardian::ID => {
                         ancient_guardian::spawned_from_structure(mob, nbt)
+                    }
+                    Some(fastnbt::Value::String(id)) if id == endersent::ID => {
+                        endersent::spawned_from_structure(mob, nbt)
                     }
                     Some(fastnbt::Value::String(id)) if id == haunted_knight::ID => {
                         haunted_knight::spawned_from_structure(mob, nbt)
@@ -638,6 +643,14 @@ pub(crate) fn structure_init(mob: Entity<'_>, nbt: &[u8]) {
                 }
             }
         }
+    }
+}
+
+pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: u8) -> bool {
+    match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some(ancient_guardian::ID) => !ancient_guardian::sleeping(mob),
+        Some(endersent::ID) => !endersent::sleeping(mob),
+        _ => true,
     }
 }
 
@@ -660,6 +673,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
         Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
+        Some(endersent::ID) => endersent::damage_allowed(world, mob, damage),
         Some(dune_sentinel::ID) => dune_sentinel::damage_allowed(damage),
         Some(haunted_guard::ID) => haunted_guard::damage_allowed(damage),
         Some(haunted_knight::ID) => haunted_knight::damage_allowed(world, mob),
@@ -745,6 +759,8 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.on_goal(goal)?;
     ancient_guardian::register(registry)?;
     ai.on_hurt(registry, ancient_guardian::ID, hurt)?;
+    endersent::register(registry)?;
+    ai.on_hurt(registry, endersent::ID, hurt)?;
     wilds::register(registry)?;
     wandering_eye::register(registry)?;
     warped_fungussus::register(registry)?;

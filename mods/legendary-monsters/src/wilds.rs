@@ -46,7 +46,7 @@ const CHORUS_ATTACK_SOUND: &str = "legendary_monsters:chorusling_attack";
 const CHORUS_STATE_MAGIC_V2: &[u8; 5] = b"LMWC\x02";
 // ModEffects.CHORUSINFECTION and ChoruslingAttackGoal.performAttack in the
 // pinned 2.2.4 bytecode: level zero for 60 ticks on an unblocked victim.
-const CHORUS_INFECTION: &str = "legendary_monsters:chorus_infection";
+pub(crate) const CHORUS_INFECTION: &str = "legendary_monsters:chorus_infection";
 const CHORUS_INFECTION_TICKS: i32 = 60;
 
 pub(crate) fn register_effects(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
