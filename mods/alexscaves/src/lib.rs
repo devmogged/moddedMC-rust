@@ -210,7 +210,7 @@ impl Mod for AlexsCaves {
         let features = *CONFIGURED_FEATURES
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
-        magnetic_nodes::register(features, registry)?;
+        worldgen::register_features(features, registry)?;
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
         let structures = *STRUCTURES
             .get()

@@ -1,14 +1,14 @@
 //! MagneticNodeFeature placement from the 2.0.2 release.
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    worldgen_configured_features::{ConfiguredFeatures, Context, Region},
+    Pos,
+    worldgen_configured_features::{Context, Region},
 };
 use serde::Deserialize;
 
-use crate::neodymium::{FACES, relative, state};
-
-const TESLA_BULB_FEATURE: u64 = 1;
-const AMBERSOL_FEATURE: u64 = 2;
+use crate::{
+    neodymium::{FACES, relative, state},
+    worldgen::roll,
+};
 
 #[derive(Deserialize)]
 struct Config<'a> {
@@ -41,38 +41,7 @@ impl SimpleProvider<'_> {
     }
 }
 
-pub(crate) fn register(
-    features: ConfiguredFeatures,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    // Outer pillars can be two blocks from the anchor, and side nodes one more.
-    // Along the growth axis a pillar can extend five blocks plus its terminal node.
-    features.register(registry, "alexscaves:magnetic_node", 8, 0, place_feature)?;
-    features.register(
-        registry,
-        crate::tesla_bulb::ID,
-        4,
-        TESLA_BULB_FEATURE,
-        place_feature,
-    )?;
-    features.register(
-        registry,
-        crate::ambersol::AMBERSOL,
-        5,
-        AMBERSOL_FEATURE,
-        place_feature,
-    )
-}
-
-fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
-    match context.tag {
-        TESLA_BULB_FEATURE => crate::worldgen::tesla_bulbs::place(region, context),
-        AMBERSOL_FEATURE => crate::ambersol::generate(region, context),
-        _ => place(region, context),
-    }
-}
-
-fn place(region: &mut Region<'_>, context: Context<'_>) -> bool {
+pub(crate) fn place(region: &mut Region<'_>, context: Context<'_>) -> bool {
     let Ok(config) = serde_json::from_str::<Config<'_>>(context.config) else {
         return false;
     };
@@ -133,10 +102,6 @@ fn place(region: &mut Region<'_>, context: Context<'_>) -> bool {
         i += 1;
     }
     true
-}
-
-fn roll(region: &mut Region<'_>, bound: i32) -> i32 {
-    region.next_int(bound).unwrap_or_default()
 }
 
 fn draw_pillar(
