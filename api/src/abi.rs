@@ -7899,6 +7899,8 @@ pub struct MobLootV1 {
     /// Apply glowing and/or finite extended lifetime to this mob's immediate native death drops.
     /// Only callable from the initial death callback; does not defer items or experience.
     pub set_immediate_death_drop_flags: unsafe extern "C" fn(EntityRef, u8) -> bool,
+    /// Consume a mob's main-hand stack and drop a barter table with that mob as THIS_ENTITY.
+    pub finish_barter: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.
@@ -8480,7 +8482,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
         assert_eq!(offset_of!(MobLootV1, on_kill), 56);
         assert_eq!(offset_of!(MobLootV1, set_immediate_death_drop_flags), 64);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 72);
+        assert_eq!(offset_of!(MobLootV1, finish_barter), 72);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 80);
     }
 
     #[test]

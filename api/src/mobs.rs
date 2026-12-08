@@ -613,6 +613,29 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_barter(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, finish_barter))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.finish_barter",
+                version: 1,
+            })
+    }
+
+    /// Roll a barter table at the mob, consume its held stack and spawn the results.
+    /// Call only after the mob has accepted payment and its processing time has elapsed.
+    pub fn finish_barter(self, mob: Entity<'_>, table: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, finish_barter))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob and table id are borrowed.
+        unsafe { ((&raw const (*api).finish_barter).read())(mob.raw(), s(table)) }
+    }
+
     /// Attach a native kill callback to a registered logical mob type.
     pub fn on_kill<M: MobKill>(
         self,

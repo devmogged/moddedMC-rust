@@ -1621,7 +1621,55 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     prepare_delayed_items,
     on_kill: crate::mob_ai::on_kill,
     set_immediate_death_drop_flags,
+    finish_barter,
 };
+
+unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {
+    use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
+    use pumpkin_data::data_component_impl::EquipmentSlot;
+    use pumpkin_data::item_stack::ItemStack;
+
+    if table.len == 0 || table.len > 256 {
+        return false;
+    }
+    // SAFETY: the synchronous mob tick supplies the mob handle and the table id.
+    let (Some(base), Ok(table)) = (
+        unsafe { entity(raw) },
+        std::str::from_utf8(unsafe { table.bytes() }),
+    ) else {
+        return false;
+    };
+    let (Some(living), Some(_)) = (base.get_living_entity(), base.get_mob()) else {
+        return false;
+    };
+    if living.held_item(base).is_empty() {
+        return false;
+    }
+    let entity = base.get_entity();
+    let world = entity.world.load();
+    let drops = world.get_loot_table(table).map_or_else(Vec::new, |table| {
+        let params = LootContextParameters {
+            world: Some(&world),
+            this_entity: Some(base),
+            ..Default::default()
+        };
+        generate_loot_from_handle(&table, pumpkin_util::random::get_seed() as i64, &params)
+    });
+    let mutation = entity.checkpoint_mutation();
+    crate::equipment::apply_living_equipment(
+        living,
+        &EquipmentSlot::MAIN_HAND,
+        ItemStack::EMPTY.clone(),
+        false,
+    );
+    drop(mutation);
+    for stack in drops {
+        if !stack.is_empty() {
+            entity.spawn_at_location(stack);
+        }
+    }
+    true
+}
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
     // SAFETY: the entity and table id are borrowed for this callback.
