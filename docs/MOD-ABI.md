@@ -183,6 +183,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
+| [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
@@ -1639,6 +1640,25 @@ rules.
 namespace. An empty ID exempts operations with an empty right slot. The
 rule checks the right stack before an input is consumed and preserves the
 native experience and inventory transaction.
+
+### Hotbar placement (`moddedmc:hotbar_placement`)
+
+Require v1 through `hotbar_placement::require()`. The 24-byte table has the
+size at byte 0, `is_block_item(Str) -> bool` at byte 8 and
+`place(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool` at byte 16.
+The edit contains the physical source slot at byte 0 followed by its saved
+stack at byte 8, the active hand preimage at byte 24, and its replacement
+at byte 40. All saved stacks use Java named-root NBT. An empty replacement
+clears the active hand.
+
+Call `place` during the item's admitted block-use callback. The native
+planner uses the active hit and actor. It validates block placement,
+collision, spawn protection and plugin events. It supports plain vanilla
+blocks and the audited native placement behaviors, including stairs, slabs,
+logs, doors, barrels and shulker boxes. The host commits the full cell plan
+and both exact slot preimages together. Survival consumes one source item.
+Creative keeps the source. A failed comparison leaves both slots and the
+destination unchanged.
 
 ### Native block rules (`moddedmc:native_block_rules`)
 
