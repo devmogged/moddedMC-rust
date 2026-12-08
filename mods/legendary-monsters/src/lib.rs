@@ -27,6 +27,7 @@ mod frostbitten_golem;
 mod haunted_guard;
 mod haunted_knight;
 mod lava_eater;
+mod mossy_golem;
 mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus_egg;
@@ -265,6 +266,7 @@ impl Mod for LegendaryMonsters {
         endersent::require()?;
         lava_eater::require()?;
         frostbitten_golem::require()?;
+        mossy_golem::require()?;
         shulker_mimic::require()?;
         Ok(())
     }

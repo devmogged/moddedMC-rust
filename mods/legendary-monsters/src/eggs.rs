@@ -25,7 +25,7 @@ struct Egg {
     epic: bool,
 }
 
-const EGGS: [Egg; 19] = [
+const EGGS: [Egg; 20] = [
     Egg {
         id: "chorusling_spawn_egg",
         label: "Chorusling Spawn Egg",
@@ -63,6 +63,14 @@ const EGGS: [Egg; 19] = [
         label: "Shulker Mimic Spawn Egg",
         carrier: "minecraft:iron_golem_spawn_egg",
         kind: crate::shulker_mimic::ID,
+        height: 3,
+        epic: false,
+    },
+    Egg {
+        id: "ancient_guardian_spawn_egg",
+        label: "Ancient Guardian Spawn Egg",
+        carrier: "minecraft:iron_golem_spawn_egg",
+        kind: crate::ancient_guardian::ID,
         height: 3,
         epic: false,
     },
@@ -181,8 +189,7 @@ const EGGS: [Egg; 19] = [
 ];
 
 // Released eggs whose mob registrations are still pending.
-const PENDING: [(&str, &str); 13] = [
-    ("ancient_guardian_spawn_egg", "Ancient Guardian Spawn Egg"),
+const PENDING: [(&str, &str); 12] = [
     (
         "annihilation_pursuer_spawn_egg",
         "Annihilation Pursuer Spawn Egg",
@@ -379,6 +386,7 @@ mod tests {
             ("lava_eater_spawn_egg", crate::lava_eater::ID),
             ("frostbitten_golem_spawn_egg", crate::frostbitten_golem::ID),
             ("shulker_mimic_spawn_egg", crate::shulker_mimic::ID),
+            ("ancient_guardian_spawn_egg", crate::ancient_guardian::ID),
             ("ambusher_spawn_egg", encounters::AMBUSHER),
             ("spike_bug_spawn_egg", encounters::SPIKY_BUG),
             ("bomber_spawn_egg", wilds::BOMBER),
@@ -397,7 +405,7 @@ mod tests {
                 Some(kind)
             );
         }
-        assert!(egg("legendary_monsters:ancient_guardian_spawn_egg").is_none());
+        assert!(egg("legendary_monsters:the_obliterator_spawn_egg").is_none());
         assert!(egg("minecraft:creeper_spawn_egg").is_none());
         assert!(egg("legendary_monsters:spiky_bug_spawn_egg").is_none());
     }

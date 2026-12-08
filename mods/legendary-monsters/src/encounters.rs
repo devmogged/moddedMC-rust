@@ -613,6 +613,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if lava_eater::owns_goal(key) => lava_eater::goal(phase, key, world, mob),
         _ if frostbitten_golem::owns_goal(key) => frostbitten_golem::goal(phase, key, world, mob),
         _ if shulker_mimic::owns_goal(key) => shulker_mimic::goal(phase, key, world, mob),
+        _ if crate::mossy_golem::owns_goal(key) => crate::mossy_golem::goal(phase, key, world, mob),
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
@@ -673,7 +674,7 @@ pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: 
     }
 }
 
-fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
+pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     // The SDK registers one callback trampoline for the entire mod. Dispatch
     // by persisted mob identity; registering a second Rust function for
     // Ambusher previously silently reused Spiky Bug's fall-only immunity.
@@ -696,6 +697,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
         Some(lava_eater::ID) => lava_eater::damage_allowed(world, mob, damage),
         Some(frostbitten_golem::ID) => frostbitten_golem::damage_allowed(world, mob, damage),
         Some(shulker_mimic::ID) => shulker_mimic::damage_allowed(mob, damage),
+        Some(crate::companions::MOSSY_GOLEM) => crate::mossy_golem::damage_allowed(world, damage),
         Some(dune_sentinel::ID) => dune_sentinel::damage_allowed(damage),
         Some(haunted_guard::ID) => haunted_guard::damage_allowed(damage),
         Some(haunted_knight::ID) => haunted_knight::damage_allowed(world, mob),
