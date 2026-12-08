@@ -24,6 +24,14 @@ pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement)
 #[derive(Clone, Copy)]
 pub struct MultiCellPlayerRemoval(&'static abi::MultiEntityCasV2Removal);
 
+#[derive(Clone, Copy)]
+pub struct PlayerCellOutput(&'static abi::MultiEntityCasV3);
+
+pub fn require_player_output() -> Result<PlayerCellOutput, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v3 table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 3) }.map(PlayerCellOutput)
+}
+
 pub fn require_player() -> Result<MultiEntityPlayerCas, InterfaceUnavailable> {
     // SAFETY: this is the complete published v2 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiEntityPlayerCas)
@@ -109,6 +117,68 @@ impl MultiCellPlayerReplacement {
     }
 }
 
+impl PlayerCellOutput {
+    /// Journal loaded cells, exact player slots and item drops at the player's position.
+    /// The caller supplies complete preimages and accounts for the output items.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        drops: &[&[u8]],
+    ) -> bool {
+        let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+        if !(1..=41).contains(&slots.len())
+            || !(1..=limit).contains(&cells.len())
+            || !(1..=limit).contains(&drops.len())
+        {
+            return false;
+        }
+        let slots = encode_slots(slots);
+        let cells = encode_cells(cells);
+        let drops = drops
+            .iter()
+            .map(|item| abi::Str::new(item))
+            .collect::<Vec<_>>();
+        let edit = abi::PlayerCellOutput {
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            drops: drops.as_ptr(),
+            drop_count: drops.len(),
+        };
+        // SAFETY: the handles, descriptors and stack bytes are borrowed for this call.
+        unsafe { (self.0.compare_player_output)(world.raw(), player.raw(), &raw const edit) }
+    }
+}
+
+fn encode_slots(slots: &[crate::player_transactions::SlotEdit<'_>]) -> Vec<abi::PlayerSlotEdit> {
+    slots
+        .iter()
+        .map(|slot| abi::PlayerSlotEdit {
+            slot: slot.slot,
+            expected: abi::Str::new(slot.expected),
+            replacement: abi::Str::new(slot.replacement),
+        })
+        .collect()
+}
+
+fn encode_cells(cells: &[crate::block_output::CellEdit<'_>]) -> Vec<abi::OutputCellEdit> {
+    cells
+        .iter()
+        .map(|cell| abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        })
+        .collect()
+}
+
 fn compare_player_states(
     compare: abi::PlayerCellStateCompare,
     world: World<'_>,
@@ -122,25 +192,8 @@ fn compare_player_states(
     {
         return false;
     }
-    let slots = slots
-        .iter()
-        .map(|slot| abi::PlayerSlotEdit {
-            slot: slot.slot,
-            expected: abi::Str::new(slot.expected),
-            replacement: abi::Str::new(slot.replacement),
-        })
-        .collect::<Vec<_>>();
-    let cells = cells
-        .iter()
-        .map(|cell| abi::OutputCellEdit {
-            position: cell.position,
-            state: cell.state,
-            incarnation: cell.incarnation,
-            expected: abi::Str::new(cell.expected.unwrap_or_default()),
-            replacement_state: cell.replacement_state,
-            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
-        })
-        .collect::<Vec<_>>();
+    let slots = encode_slots(slots);
+    let cells = encode_cells(cells);
     let archive = archive.map(|archive| abi::OutputArchiveEdit {
         key: archive.key.0,
         expected_present: archive.expected.is_some(),

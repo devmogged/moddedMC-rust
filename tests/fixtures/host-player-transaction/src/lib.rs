@@ -1,10 +1,14 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, commands,
-    content::{self, Block, EntitySnapshot, State, World, WorldExtension},
+    Command, InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
+    block_output::CellEdit,
+    commands,
+    containers::{self, NO_FACE, NativeSlotDebit},
+    content::{self, Block, EntitySnapshot, State, World, WorldExtension, loaded_worlds},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
+    multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
 };
 use std::collections::HashMap;
@@ -15,6 +19,13 @@ const POS: Pos = Pos {
     x: 3004,
     y: 300,
     z: 3004,
+};
+const SOURCE: Pos = Pos { x: 3003, ..POS };
+const DESTINATION: Pos = Pos { x: 3005, ..POS };
+const REMOTE: Pos = Pos {
+    x: 516,
+    y: 111,
+    z: 516,
 };
 
 struct Fixture;
@@ -29,6 +40,9 @@ impl Mod for Fixture {
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         items::require()?;
         player_transactions::require()?;
+        multi_entity_cas::require_player_output()?;
+        containers::require_native_container_deliveries()?;
+        loaded_worlds::require()?;
         Ok(())
     }
 
@@ -82,7 +96,10 @@ impl Mod for Fixture {
         })?;
         interaction.on_use_on_block(reg, |args| disjoint_use(args, "post"))?;
         reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)?;
-        reg.add_command("abi_player_pair_run", "Test paired player slots", 3)
+        reg.add_command("abi_player_pair_run", "Test paired player slots", 3)?;
+        reg.add_command("abi_player_output_run", "Test durable cell output", 4)?;
+        reg.add_command("abi_native_place_run", "Test native container placement", 5)?;
+        reg.add_command("abi_native_remote_run", "Test remote container delivery", 6)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -90,12 +107,15 @@ impl Mod for Fixture {
             .player
             .as_ref()
             .and_then(|p| {
-                p.with_entity_context(|world, player| {
-                    if tag == 3 {
-                        run_pair(&command, world, player)
-                    } else {
-                        run(tag, world, player)
-                    }
+                p.with_entity_context(|world, player| match tag {
+                    3 => run_pair(&command, world, player),
+                    4 => run_output(world, player),
+                    5 => run_native_place(world, p),
+                    6 => loaded_worlds::require()
+                        .ok()?
+                        .with_world("minecraft:the_nether", |source| run_remote(source, p))
+                        .flatten(),
+                    _ => run(tag, world, player),
                 })
             })
             .flatten()
@@ -103,6 +123,110 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("abi player tx tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn run_output(world: World<'_>, player: Entity<'_>) -> Option<bool> {
+    let output = multi_entity_cas::require_player_output().ok()?;
+    let content = content::require().ok()?;
+    let air = content.state("minecraft:air")?;
+    let stone = content.state("minecraft:stone")?;
+    let glass = content.state("minecraft:glass")?;
+    let original = world.entity_snapshot(POS)?;
+    let mut ledger = read(&original.nbt)?;
+    let stack_bytes = player.player_inventory_stack(0)?;
+    let stack = read(&stack_bytes)?;
+    if !exact_diamond(&stack, 7, 31) {
+        return Some(false);
+    }
+    ledger.insert("Paid".into(), Value::Compound(with_count(&stack, 1)));
+    let saved = encode(&ledger)?;
+    let remainder = encode(&with_count(&stack, 4))?;
+    let drop = encode(&with_count(&stack, 2))?;
+    let slots = [SlotEdit {
+        slot: 0,
+        expected: &stack_bytes,
+        replacement: &remainder,
+    }];
+    let mut cells = [
+        CellEdit {
+            position: POS,
+            state: original.state,
+            incarnation: original.incarnation,
+            expected: Some(&original.nbt),
+            replacement_state: original.state,
+            replacement: Some(&saved),
+        },
+        CellEdit {
+            position: DESTINATION,
+            state: stone,
+            incarnation: 0,
+            expected: None,
+            replacement_state: glass,
+            replacement: None,
+        },
+    ];
+    if output.compare(world, player, &slots, &cells, &[&drop])
+        || world.entity_snapshot(POS)?.nbt != original.nbt
+        || player.player_inventory_stack(0)? != stack_bytes
+    {
+        return Some(false);
+    }
+    moddedmc_api::info("abi player output: stale cell left both sources intact");
+    cells[1].state = air;
+    Some(output.compare(world, player, &slots, &cells, &[&drop]))
+}
+
+fn run_native_place(world: World<'_>, player: &Player<'_>) -> Option<bool> {
+    let content = content::require().ok()?;
+    let air = content.state("minecraft:air")?;
+    let barrel = content.state("minecraft:barrel[facing=north,open=false]")?;
+    let containers = containers::require().ok()?;
+    let deliveries = containers::require_native_container_deliveries().ok()?;
+    let expected = containers.at(world, SOURCE, NO_FACE)?.stack(0)?;
+    let mut source = [0];
+    if !world.read(&[SOURCE], &mut source) {
+        return Some(false);
+    }
+    Some(deliveries.place(
+        world,
+        player,
+        NativeSlotDebit {
+            position: SOURCE,
+            state: source[0],
+            slot: 0,
+            face: NO_FACE,
+            count: 1,
+            expected: &expected,
+        },
+        (DESTINATION, air, barrel),
+    ))
+}
+
+fn run_remote(world: World<'_>, player: &Player<'_>) -> Option<bool> {
+    let expected = containers::require()
+        .ok()?
+        .at(world, REMOTE, NO_FACE)?
+        .stack(0)?;
+    let mut source = [0];
+    if !world.read(&[REMOTE], &mut source) {
+        return Some(false);
+    }
+    Some(
+        containers::require_native_container_deliveries()
+            .ok()?
+            .to_inventory(
+                world,
+                player,
+                NativeSlotDebit {
+                    position: REMOTE,
+                    state: source[0],
+                    slot: 0,
+                    face: NO_FACE,
+                    count: 2,
+                    expected: &expected,
+                },
+            ),
+    )
 }
 
 fn run_pair(command: &Command<'_>, world: World<'_>, first: Entity<'_>) -> Option<bool> {

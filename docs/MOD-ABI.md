@@ -219,11 +219,11 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers`, `spawn_pool_weight`, `native_angry`, `update_native_pet`, `remember_attacker`, `set_rider_offset`, `leash_holder`, `ordered_to_sit`, `controlling_passenger` |
-| `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
+| `moddedmc:multi_entity_cas` | v1, v2, v3 | `compare_player_output` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
 | [moddedmc:native_block_rules](#native-block-rules-moddedmcnative_block_rules) | v1 | `support`, `sponge_limits` |
-| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3 | `withdraw_to_cell` |
+| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
@@ -752,6 +752,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:multi_entity_cas` v2 appended | `place_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct loaded cells together with an optional persisted archive. Each cell must have a vanilla replaceable preimage without a block entity and a registered custom replacement state with its complete entity image when required. The caller chooses the placement and validates its gameplay conditions before submitting the exact plan. Rejects stale slots or cells. Require `multi_entity_cas::require_player_placement()` and use `MultiCellPlayerPlacement::place`. |
 | | `replace_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct existing custom blocks together with an optional persisted archive. Each cell compares its original state and, when present, live incarnation and complete NBT. Use incarnation zero and empty NBT for an entityless source. State changes publish only after the single durable decision. Require `multi_entity_cas::require_player_replacement()` and use `MultiCellPlayerReplacement::replace`. |
 | | `remove_player(world, player, slots, slot_count, cells, count, null)` | Journal exact player slots and the removal of 1-8 loaded registered custom blocks. Compares the original state, incarnation and complete saved entity NBT (zero incarnation and no NBT for an entityless source). The destination must be air, or source water for a waterlogged source; no destination entity or archive is admitted. Checks native build permission, spawn protection, world border, block permission hooks and protected cells. Produces no native drops; the caller accounts for inventory credits. Require `multi_entity_cas::require_player_removal()` and use `MultiCellPlayerRemoval::remove`. |
+| `moddedmc:multi_entity_cas` v3 | `compare_player_output(world, player, output)` | Commit exact physical player slots, loaded cell changes and new item drops in one durable decision. Use `multi_entity_cas::require_player_output()` and `PlayerCellOutput::compare`. Pass 1–41 distinct slots, 1–8 distinct cells and 1–8 complete item stack NBT images. Cell preimages include state and, for entities, incarnation and full NBT. The host checks build and block permissions, spawn protection, world border and protected cells. Drops are published at the player after recovery-safe settlement. The caller accounts for resources and every cell's gameplay and placement rules. False means no commit. |
 | | `compare_replace_content_entity_archive(world, cell, archive)` | Byte 512. Durable no-drop replacement/removal of a loaded custom block entity and its block state together with a registered saved-data archive. Requires an exact state, incarnation, complete saved NBT and persisted archive preimage; both images must change. The destination must differ from the source and support either complete custom entity NBT at the same coordinates or no entity with empty replacement NBT. Rejects stale or unavailable participants and nested external checkpoints. A committed pending decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityReplacementArchiveTransaction`; use `World::compare_replace_entity_archive`. |
 | | `write_entity_archive(world, pos, nbt, archive)` | Byte 520. Durably replace raw custom block entity NBT (64 KiB limit, keeping its registered id and position) and a registered saved-data archive in one journal decision. Requires a loaded live custom entity and a durable archive preimage; both images must change. Use during a serial world tick, since the raw write does not compare an earlier cell read. False means no decision committed; a committed failure requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveWrite`; SDK `World::set_entity_archive`. Legacy `write_entity` stays live-only. |
 | | `has_named_structure_piece_at(world, pos, structure)` | Byte 528. Query actual generated piece bounds for a single registered vanilla or datapack structure ID. Returns 1 inside, 0 outside, -1 for unknown structure, invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::NamedStructurePieces`; SDK returns `Option<bool>`. |
@@ -2387,6 +2388,16 @@ same journal decision that places a matching block state in a reachable,
 loaded air or liquid cell. Both states must be free of block entities. The
 host checks the player's build permission, reach, spawn protection and world
 border before preparing the transaction.
+
+Version 4 appends `withdraw_to_remote_inventory` and
+`place_from_container` through `containers::require_native_container_deliveries()`.
+`to_inventory` accepts a loaded source dimension in the same save as the
+player. It journals the exact sided debit with inventory credit and publishes
+any overflow in the player's dimension. `place` uses the version 3 placement
+checks and can initialize a default native block entity in the same decision
+as the debit. This path supports the engine's replayable barrel and shulker
+box records. The caller chooses the final state and handles placement effects
+such as sound.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 
@@ -5570,6 +5581,16 @@ same journal decision that places a matching block state in a reachable,
 loaded air or liquid cell. Both states must be free of block entities. The
 host checks the player's build permission, reach, spawn protection and world
 border before preparing the transaction.
+
+Version 4 appends `withdraw_to_remote_inventory` and
+`place_from_container` through `containers::require_native_container_deliveries()`.
+`to_inventory` accepts a loaded source dimension in the same save as the
+player. It journals the exact sided debit with inventory credit and publishes
+any overflow in the player's dimension. `place` uses the version 3 placement
+checks and can initialize a default native block entity in the same decision
+as the debit. This path supports the engine's replayable barrel and shulker
+box records. The caller chooses the final state and handles placement effects
+such as sound.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 

@@ -172,16 +172,24 @@ pub static NATIVE_CONTAINER_WITHDRAW_V2: abi::NativeContainerWithdrawV2 =
     };
 
 pub static NATIVE_CONTAINER_WITHDRAW_V3: abi::NativeContainerWithdrawV3 =
+    native_withdraw_v3(size_of::<abi::NativeContainerWithdrawV3>());
+
+pub static NATIVE_CONTAINER_WITHDRAW_V4: abi::NativeContainerWithdrawV4 =
+    abi::NativeContainerWithdrawV4 {
+        base: native_withdraw_v3(size_of::<abi::NativeContainerWithdrawV4>()),
+        withdraw_to_remote_inventory,
+        place_from_container,
+    };
+
+const fn native_withdraw_v3(size: usize) -> abi::NativeContainerWithdrawV3 {
     abi::NativeContainerWithdrawV3 {
         base: abi::NativeContainerWithdrawV2 {
-            base: abi::NativeContainerWithdrawV1 {
-                size: size_of::<abi::NativeContainerWithdrawV3>(),
-                withdraw,
-            },
+            base: abi::NativeContainerWithdrawV1 { size, withdraw },
             withdraw_to_inventory,
         },
         withdraw_to_cell,
-    };
+    }
+}
 
 pub struct NativeWithdrawal {
     pub debit: abi::NativeContainerDebit,
@@ -225,7 +233,7 @@ unsafe extern "C" fn withdraw(
     ) else {
         return false;
     };
-    crate::player_transactions::withdraw_native(
+    crate::player_transactions::withdraw_native::<false>(
         world,
         player,
         Some(((kind, inventory), &cursor)),
@@ -235,6 +243,24 @@ unsafe extern "C" fn withdraw(
 }
 
 unsafe extern "C" fn withdraw_to_inventory(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+) -> bool {
+    // SAFETY: the caller lends the handles and debit until the synchronous call returns.
+    unsafe { withdraw_inventory::<false>(raw, player, debit) }
+}
+
+unsafe extern "C" fn withdraw_to_remote_inventory(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+) -> bool {
+    // SAFETY: the caller lends the handles and debit until the synchronous call returns.
+    unsafe { withdraw_inventory::<true>(raw, player, debit) }
+}
+
+unsafe fn withdraw_inventory<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     debit: *const abi::NativeContainerDebit,
@@ -250,10 +276,34 @@ unsafe extern "C" fn withdraw_to_inventory(
     let Some(withdrawal) = decode_withdrawal(debit) else {
         return false;
     };
-    crate::player_transactions::withdraw_native(world, player, None, &withdrawal, true)
+    crate::player_transactions::withdraw_native::<REMOTE>(world, player, None, &withdrawal, true)
 }
 
 unsafe extern "C" fn withdraw_to_cell(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+    position: Pos,
+    before: u32,
+    after: u32,
+) -> bool {
+    // SAFETY: the caller lends the handles and debit until the synchronous call returns.
+    unsafe { withdraw_cell::<false>(raw, player, debit, position, before, after) }
+}
+
+unsafe extern "C" fn place_from_container(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+    position: Pos,
+    before: u32,
+    after: u32,
+) -> bool {
+    // SAFETY: the caller lends the handles and debit until the synchronous call returns.
+    unsafe { withdraw_cell::<true>(raw, player, debit, position, before, after) }
+}
+
+unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     debit: *const abi::NativeContainerDebit,
@@ -281,7 +331,8 @@ unsafe extern "C" fn withdraw_to_cell(
     if debit.count != 1
         || !(previous.is_air() || previous.is_liquid())
         || previous.has_block_entity()
-        || after.to_state().has_block_entity()
+        || (DEFAULT_ENTITY && !after.is_vanilla())
+        || (!DEFAULT_ENTITY && after.to_state().has_block_entity())
         || after.to_block().item_id != withdrawal.expected.item.id
         || !std::ptr::eq(world, player.world().as_ref())
         || !player.may_build()
@@ -295,13 +346,23 @@ unsafe extern "C" fn withdraw_to_cell(
     {
         return false;
     }
-    let mut moved = withdrawal.expected.clone();
-    moved.item_count = 1;
+    let entity = if after.to_state().has_block_entity() {
+        let Some(entity) =
+            pumpkin_core::block::entities::create_block_entity_for_state(after, position)
+        else {
+            return false;
+        };
+        let mut saved = NbtCompound::new();
+        entity.write_internal(&mut saved);
+        Some(saved)
+    } else {
+        None
+    };
     let placement = JournaledPlacementCell {
         position,
         before,
         after,
-        entity: None,
+        entity,
     };
     settle_native::<false>(
         world,
@@ -310,7 +371,7 @@ unsafe extern "C" fn withdraw_to_cell(
         debit.face,
         debit.slot,
         &withdrawal.expected,
-        NativeDelta::Extract(&moved),
+        NativeDelta::Extract(&withdrawal.expected.copy_with_count(1)),
         MixedDestination::Placement(&placement),
     )
 }

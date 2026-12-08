@@ -1,0 +1,64 @@
+# Build the host-player-transaction fixture and copy the DLL to target/fixtures.
+mods target/fixtures/host_player_transaction_fixture.dll
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3004 3004
+cmd execute in minecraft:the_nether run forceload add 516 516
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if loaded 516 111 516
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd setblock 3003 300 3004 minecraft:barrel
+cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd item replace block 3003 300 3004 container.0 with minecraft:barrel 2
+cmd execute in minecraft:the_nether run setblock 516 111 516 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 516 111 516 container.0 with minecraft:emerald[minecraft:custom_data={Marker:32}] 3
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5
+await 15 \[bot\] teleported to
+wait 2
+bot cmd abi_native_place_run
+await 15 abi player tx tag=5 passed=true
+await-cmd 10 block data: 1$ && data get block 3003 300 3004 Items[0].count
+await-cmd 10 block data: "minecraft:barrel"$ && data get block 3005 300 3004 id
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+await-cmd 10 Found 2304 matching item && clear tester minecraft:cobblestone 0
+bot cmd abi_native_remote_run
+await 15 abi player tx tag=6 passed=true
+await-cmd 10 block data: 1$ && execute in minecraft:the_nether run data get block 516 111 516 Items[0].count
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3003,y=300,z=3003,distance=..8,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{Marker:32}}}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+cmd setblock 3005 300 3004 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:31}] 7
+stop
+start-crash host_after_transfer_commit
+cmd forceload add 3004 3004
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 3005 300 3004
+wait 2
+bot cmd abi_player_output_run
+await-crash 30
+expect abi player output: stale cell left both sources intact
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 3004 3004
+cmd execute in minecraft:the_nether run forceload add 516 516
+await-cmd 30 ^Test passed$ && execute if block 3005 300 3004 minecraft:glass
+await-cmd 10 block data: 1$ && data get block 3004 300 3004 Paid.count
+await-cmd 10 block data: 31$ && data get block 3004 300 3004 Paid.components."minecraft:custom_data".Marker
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3003,y=300,z=3003,distance=..8,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:31}}}}]
+await-cmd 10 block data: 1$ && execute in minecraft:the_nether run data get block 516 111 516 Items[0].count
+stop
+start
+cmd forceload add 3004 3004
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3003,y=300,z=3003,distance=..8,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Marker:31}}}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 tester has the following entity data: 4$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 tester has the following entity data: 31$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+stop
