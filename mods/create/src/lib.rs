@@ -2487,7 +2487,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 item_hatch::event(world, states, &mut kinetics.hatches, event);
             }
             kinetics.creative_crates.event(world, states, event);
-            kinetics.nixies.event(states, event);
+            kinetics.nixies.event(world, states, event);
             kinetics.display_links.event(states, event);
             kinetics.display_boards.event(states, event);
             kinetics.clipboards.event(states, event);
@@ -2840,7 +2840,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         placard::tick(world, states, &mut kinetics.placards);
         item_hatch::tick(world, states, &mut kinetics.hatches);
         kinetics.creative_crates.tick(world, states, time);
-        kinetics.nixies.tick(world, states);
+        kinetics
+            .nixies
+            .tick(world, states, &kinetics.signal_updates, time);
         display_board::tick(world, states, kinetics, time);
         let mut display_links = std::mem::take(&mut kinetics.display_links);
         display_links.tick(world, states, kinetics, time);
@@ -3369,7 +3371,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             return creative_crate::use_block(context);
         }
         if let Some(&nixie) = states.nixies.get(&context.state) {
-            return nixie_tube::use_block(context, states, nixie);
+            return with_world(context.world, |kinetics| {
+                nixie_tube::use_block(context, states, nixie, &mut kinetics.nixies)
+            });
         }
         if let Some(&state) = states.observers.get(&context.state) {
             return with_world(context.world, |kinetics| {
