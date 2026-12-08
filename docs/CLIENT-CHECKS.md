@@ -993,6 +993,10 @@ the current port still uses the documented server-menu fallback in
 
 ## Create: New Age 1.2.0 - owner client acceptance (#68)
 
+- **[auto]** [Clipboard copy and paste](../tests/client/create-new-age-clipboard-paste.txt)
+  passed 98 checks on the 26.3 companion. It checks signed motor speed,
+  extension step conversion, street-light settings, and persistence after restart.
+
 All checks below are **pending owner real-client verification**. Native runtime and restart evidence is in [create-addons.md](ws/create-addons.md); a bot receiving packets does not prove rendering or audible playback. Compare against the exact NeoForge 1.2.0 release with Create 6.0.10. Report failures to [#68](https://github.com/devmogged/moddedMC-rust/issues/68), linking the follow-up issue when known.
 
 ### Setup, content and survival
@@ -1289,6 +1293,8 @@ passes 122/122 steps: both actual spool tip selections, horizontal power
 rejection, top/bottom power, exact 5000 FE transfer, and model/link/energy
 persistence. Three frames inspected; the same darkness, floating endpoints,
 oversized outline and floor gaps remain, so visual parity is still open.
+The support-face update (#2733) also passed all 122 wall-mounted checks once
+the fixture aimed at the actual connector shapes.
 
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,

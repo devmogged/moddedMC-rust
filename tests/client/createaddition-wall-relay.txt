@@ -49,7 +49,7 @@ client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".x
 expect following entity data: 0$
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[2.5,100.5,1.5]}
+client look_at {"pos":[2.84375,100.5,1.5]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 2 100 1
 expect nodes=1 healthy=true
@@ -62,7 +62,7 @@ client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".x
 expect following entity data: 0$
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[-1.5,100.5,1.5]}
+client look_at {"pos":[-1.84375,100.5,1.5]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire -2 100 1
 expect nodes=1 healthy=true
@@ -73,7 +73,7 @@ expect energy=5000 .*rpm=0
 cmd item replace entity TestClient hotbar.2 with create:wrench
 client hotbar_select {"slot":2}
 client-step 20 wait_ticks {"ticks":20}
-client look_at {"pos":[-1.5,100.5,1.5]}
+client look_at {"pos":[-1.84375,100.5,1.5]}
 client-step 8 use {"ticks":1}
 cmd execute if block -2 100 1 createaddition:connector[mode=pull]
 expect Test passed
