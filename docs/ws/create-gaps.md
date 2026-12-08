@@ -198,8 +198,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the loaded actor/display reappear after restart, and exact package contents
   return once to the selected slot. The actor is not yet a full living package:
   dropped item conversion, damage, stacking collision,
-  per-hand pickup, transport centering and real-client
-  visual parity remain. The actor/player transaction is not crash-atomic.
+  transport centering and full visual parity remain.
+  Clicked-hand pickup uses the host's exact hand/entity transaction and
+  opt-in empty-hand client prediction. On `dea649b50d`, 438 Create tests,
+  strict Clippy, fresh/restart package-entity and package-throw scenarios,
+  and the real-client physical-package fixture (107/107) passed. Both
+  occupied hands preserve the actor and inventory; an empty main or offhand
+  receives the exact addressed box once, with pickup sound. Vanilla
+  Interaction behavior is unchanged. Three inspected captures show the
+  placed box, the recovered offhand box and retained main-hand sticks after
+  reconnect. Archive `E468D86340AB138378B9DC342AF1A47D3C568AABAD85737DF1BE1C667BB02F29`,
+  server `EF8DD68198371DA7BF3FCBB03146CB0141B8E62A9C41861C8F6D85CB1FDF3560`;
+  the staged archive hash matched in all three runs. Report:
+  `cache/p70r/afdc06d5c70356166068214a13df3f1d/run-000001a252fcc248-bb839d5926e0424d867e079c771fba65/report.json`.
+  Headless logs: `run/p70-current-create-logistics-package-{entity,throw}/scenario.log`.
+  Forced-crash acceptance for the Create consumer remains untested.
   Charged throwing uses the release's charge curve, 0.1 cutoff and initial
   position/motion; survival consumes one package only after successful spawn.
   `create-logistics-package-throw.txt` passed with SHA-256
