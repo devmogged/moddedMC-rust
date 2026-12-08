@@ -59,6 +59,7 @@ pub struct Table {
     pub declare_switch: unsafe extern "C" fn(abi::Str, u16) -> bool,
     pub cycle_switch: unsafe extern "C" fn(abi::WorldRef, crate::Pos, u8) -> bool,
     pub switch_output: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    pub enable_automatic_switch: unsafe extern "C" fn(abi::Str) -> bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -139,6 +140,15 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    /// Enable wrench-selectable automatic routing on a declared switch block.
+    pub fn enable_automatic_switch(self, block: &str) -> Option<bool> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(Table, enable_automatic_switch))?;
+        // SAFETY: the checked member borrows the block identifier.
+        Some(unsafe { ((&raw const (*table).enable_automatic_switch).read())(block.into()) })
+    }
+
     /// Register a straight-track targeting block with facing and locked states.
     pub fn declare_switch(self, block: &str, placement_range: u16) -> Option<bool> {
         let table = self.0.upto(std::mem::offset_of!(Table, declare_switch))?;
