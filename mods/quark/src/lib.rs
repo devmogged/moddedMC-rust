@@ -436,6 +436,7 @@ impl Mod for Quark {
         mob_catalogue::require()?;
         oddities::require()?;
         oddities::tiny_potato::require(content)?;
+        oddities::totem::require(content)?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -488,6 +489,7 @@ impl Mod for Quark {
         catalog_items::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
+        oddities::totem::register(registry)?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -534,6 +536,7 @@ impl Mod for Quark {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
+            oddities::totem::tick(world, tick);
         };
         if oddities::tiny_potato::active() {
             content.on_tick_with_external_nbt(registry, tick)?;

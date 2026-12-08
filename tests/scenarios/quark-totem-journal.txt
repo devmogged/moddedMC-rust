@@ -1,0 +1,58 @@
+# Enable Oddities via config/quark/oddities.json {"enabled":true}.
+# A punch transfers a marked stack exactly once despite journal interruption.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1028 300 1031
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 300 1031.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemJournal:42}] 7
+cmd damage tester 100 minecraft:generic
+await 10 quark: captured Totem of Holding death drops
+await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 if entity @e[type=minecraft:interaction,distance=..0.2]
+bot respawn
+wait 3
+cmd tp tester 1028.5 300 1033.5 180 0
+bot quit
+cmd save-all flush
+await 60 Saved the game
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1028.5 300 1033.5 180 0
+wait 3
+bot attack interaction 1028.5 301 1031.5
+await-crash 30
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1028.5 300 1033.5 180 0
+wait 3
+bot attack interaction 1028.5 301 1031.5
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 1024 1024
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1028.5 300 1033.5 180 0
+await-cmd 10 Found 7 matching item\(s\) && clear tester minecraft:diamond[minecraft:custom_data={TotemJournal:42}] 0
+await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 unless entity @e[type=minecraft:interaction,distance=..0.2]
+await-cmd 10 Test passed && execute positioned 1028.5 301 1031.5 unless entity @e[type=minecraft:item,distance=..5]
+bot quit
+stop
