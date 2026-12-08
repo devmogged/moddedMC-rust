@@ -1,0 +1,58 @@
+# A real player sees both registered structures even when neither can be located.
+seed 42
+area -38 146 0 -22 159 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/pack.mcmeta datapacks/catalog-only/pack.mcmeta
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/worldgen/structure/unplaced.json datapacks/catalog-only/data/aaa_compass_test/worldgen/structure/unplaced.json
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/worldgen/structure/never_eligible.json datapacks/catalog-only/data/aaa_compass_test/worldgen/structure/never_eligible.json
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/tags/worldgen/biome/empty.json datapacks/catalog-only/data/aaa_compass_test/tags/worldgen/biome/empty.json
+config-file ../scenarios/compasses-fixtures/pending-xp/config/explorerscompass.json compasses/explorerscompass.json
+start
+cmd datapack enable "file/catalog-only" last
+restart
+cmd difficulty peaceful
+cmd fill -38 150 0 -22 158 14 minecraft:air
+cmd fill -38 149 0 -22 149 14 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[-30.5,150,6.5],"yaw":180,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with explorerscompass:explorerscompass
+cmd experience set TestClient 7 levels
+client hotbar_select {"slot":0}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+# Observe the actual received buttons and metadata, independently of their row.
+client screenshot {"name":"global-catalog"}
+client read_screen {"button_label":"aaa_compass_test:never_eligible"}
+client assert_result {"pointer":"/button/tooltip","equals":"No generating dimensions. Target is not available in this dimension."}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 8 screen_click {"label":"aaa_compass_test:never_eligible"}
+client assert_result {"pointer":"/handled","equals":true}
+client assert_chat {"text":"Target is not available in this dimension"}
+cmd experience query TestClient levels
+expect TestClient has 7 experience levels
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker"
+expect Found no elements matching
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client read_screen {"button_label":"aaa_compass_test:unplaced"}
+client assert_result {"pointer":"/button/tooltip","equals":"Generates in: minecraft:overworld. Target is not available in this dimension."}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 8 screen_click {"label":"aaa_compass_test:unplaced"}
+client assert_result {"pointer":"/handled","equals":true}
+client assert_chat {"text":"Target is not available in this dimension"}
+cmd experience query TestClient levels
+expect TestClient has 7 experience levels
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker"
+expect Found no elements matching
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":36,"include_experience":true}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":false}
+client close_screen
+client assert_no_render_errors
+stop
