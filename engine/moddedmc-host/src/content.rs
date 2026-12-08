@@ -6704,24 +6704,36 @@ fn assign_block_display_carriers(
     let mut spare =
         crate::content_stairs::corner_aliases().filter(|(carrier, _)| !placed.contains(carrier));
     let mut by_model = HashMap::new();
+    let mut reveal_catalogs = HashMap::new();
     for (_, block) in blocks {
+        let reveal = if let Some((namespace, path)) = block.id.split_once(':') {
+            reveal_catalogs
+                .entry(namespace.to_owned())
+                .or_insert_with(|| content_pack::held_item_visibility(namespace))
+                .get(path)
+        } else {
+            None
+        };
         let registered = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in registered.states.iter().zip(&mut block.states) {
             let visual = &mut definition.visual;
-            if !visual.bounded && visual.overflow_body.is_empty() {
+            if !visual.bounded && visual.overflow_body.is_empty() && reveal.is_none() {
                 continue;
             }
             let look = (
-                if visual.overflow_body.is_empty() {
-                    visual.rotating_model.clone()
-                } else {
+                if !visual.overflow_body.is_empty() {
                     visual.overflow_body.clone()
+                } else if reveal.is_some() && visual.rotating_model.is_empty() {
+                    visual.model.clone()
+                } else {
+                    visual.rotating_model.clone()
                 },
                 visual.x,
                 visual.y,
                 visual.uvlock,
+                reveal.cloned(),
             );
             if let Some((carrier, replacement)) =
                 *by_model.entry(look).or_insert_with(|| spare.next())

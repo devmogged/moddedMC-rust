@@ -9,6 +9,7 @@ cmd time set noon
 cmd fill -7 149 -6 7 155 7 minecraft:air
 cmd fill -7 148 -6 7 148 7 minecraft:smooth_stone
 cmd setblock -2 149 0 minecraft:rail[shape=north_south]
+cmd setblock -3 149 0 minecraft:rail[shape=north_south]
 cmd setblock 2 149 0 minecraft:rail[shape=north_south]
 cmd setblock 0 149 0 railways:locometal_pillar[axis=x]
 cmd setblock -2 149 2 railways:track_phantom[shape=zo]
@@ -33,12 +34,22 @@ client camera {"pos":[0.5,149,-0.8],"yaw":0,"pitch":24}
 client look_at {"pos":[-1.5,149.08,0.5]}
 client-step 8 use {"ticks":1}
 client-step 8 wait_ticks {"ticks":5}
+cmd item replace entity TestClient hotbar.0 with railways:benchcart
+client look_at {"pos":[-2.5,149.08,0.5]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":5}
 client look_at {"pos":[-1.5,149.35,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Crafting"}
-client close_screen
+cmd kill @e[type=minecraft:minecart,x=-1.5,y=149,z=0.5,distance=..0.7,limit=1]
+client-step 8 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd kill @e[type=minecraft:minecart,x=-2.5,y=149,z=0.5,distance=..0.7,limit=1]
+client-step 8 wait_ticks {"ticks":5}
+client read_screen {"expected_class":null}
 cmd item replace entity TestClient hotbar.0 with railways:jukeboxcart
 client look_at {"pos":[2.5,149.08,0.5]}
 client-step 8 use {"ticks":1}

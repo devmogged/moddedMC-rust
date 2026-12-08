@@ -35,6 +35,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod dimension_destinations;
+mod display_visibility;
 mod effects;
 mod enchantments;
 mod energy_world;
@@ -702,6 +703,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             effects::tick_display(event.tick as u64);
             remote_view::tick();
             custom_effects::project(server, event.tick as u64);
+            display_visibility::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
@@ -1480,11 +1482,12 @@ struct JoinHandler;
 impl EventRwHandler<PlayerJoinEvent> for JoinHandler {
     fn handle<'a>(
         &'a self,
-        _server: &'a Arc<Server>,
+        server: &'a Arc<Server>,
         event: &'a mut PlayerJoinEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             interfaces::player_join(&event.player);
+            display_visibility::join(server, &event.player);
         })
     }
 }

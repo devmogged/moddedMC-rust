@@ -1,0 +1,50 @@
+# Curved Phantom Track geometry is visible only to a viewer holding its reveal item.
+seed 20261126
+area -12 146 -8 12 157 12
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -12 149 -8 12 155 12 minecraft:air
+cmd fill -12 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 4 149 0 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
+cmd setblock -4 149 8 railways:track_phantom[shape=zo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom 64
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,150,-1.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.08,0.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[-3.5,150,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-3.5,149.08,8.5]}
+client-step 8 use {"ticks":1}
+client-step 30 wait_ticks {"ticks":25}
+cmd railway -4 149 8
+expect Curves=1$
+cmd execute if entity @e[type=minecraft:block_display,x=-4,y=149,z=8,distance=..12]
+expect Test passed
+client camera {"pos":[0.5,154,-2.5],"yaw":0,"pitch":40}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"phantom-curve-revealed","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 8 wait_ticks {"ticks":5}
+client screenshot {"name":"phantom-curve-hidden","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+cmd railway -4 149 8
+expect Curves=1$
+client camera {"pos":[0.5,154,-2.5],"yaw":0,"pitch":40}
+client screenshot {"name":"phantom-curve-restart-hidden","hide_hud":true}
+cmd item replace entity TestClient weapon.offhand with railways:track_phantom
+client-step 8 wait_ticks {"ticks":5}
+client screenshot {"name":"phantom-curve-restart-revealed","hide_hud":true}
+client assert_no_render_errors
+stop

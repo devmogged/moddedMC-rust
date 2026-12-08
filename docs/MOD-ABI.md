@@ -2699,9 +2699,11 @@ event to restore an identity for actors created before the mod registered it.
 ### Held-item visibility for static blocks
 
 An `.mmc` can declare `assets/<namespace>/moddedmc/held_item_visibility.json`.
-Map block paths in that namespace to arrays of item IDs. The host renders those
-states with static displays. The companion submits their geometry while the
-viewer holds a listed item in either hand.
+Map block paths in that namespace to arrays of item IDs or `#namespace:tag` item
+tag selectors. The host renders those states with static displays. The companion
+submits their geometry while the viewer holds a matching logical item in either
+hand. Tag membership comes from the server's active datapacks, including nested
+tags and replacements, and updates after a datapack reload.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

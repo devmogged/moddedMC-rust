@@ -38,6 +38,11 @@ abstract class DisplayRendererMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Display;Lnet/minecraft/client/renderer/entity/state/DisplayEntityRenderState;F)V",
             at = @At("TAIL"))
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
+        if (entity instanceof Display.BlockDisplay block) {
+            var blockState = block.blockRenderState();
+            ((RigFrame.Holder) state).moddedmc$rigFrame(blockState != null && Companion.hidesDisplay(blockState.blockState())
+                    ? DisplayVisibility.HIDDEN : null);
+        }
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
             if (itemState != null) {

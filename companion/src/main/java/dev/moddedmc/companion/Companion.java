@@ -107,6 +107,7 @@ public final class Companion implements ClientModInitializer {
         DragonDebug.register();
         PlayerAfterimages.register();
         CustomEffects.register();
+        DisplayVisibility.register();
         PrivateMeshes.register();
         PlacementPresentations.register();
         BlockTooltips.register();
@@ -144,6 +145,7 @@ public final class Companion implements ClientModInitializer {
         negotiated = false;
         capabilities = 0;
         CustomEffects.clear();
+        DisplayVisibility.clear();
         MeasurementTools.clear();
     }
 
@@ -365,6 +367,11 @@ public final class Companion implements ClientModInitializer {
     public static boolean hidesDisplay(ItemStack stack) {
         var current = session;
         return current != null && current.displayVisibility.hidden(stack);
+    }
+
+    public static boolean hidesDisplay(BlockState state) {
+        var current = session;
+        return current != null && current.displayVisibility.hidden(state);
     }
 
     public static boolean animateFurnace(BlockState state, net.minecraft.world.level.Level level,

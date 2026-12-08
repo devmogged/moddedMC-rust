@@ -675,6 +675,22 @@ pub fn hex(bytes: &[u8]) -> String {
     result
 }
 
+pub fn held_item_visibility(namespace: &str) -> BTreeMap<String, Vec<String>> {
+    let path = format!("assets/{namespace}/moddedmc/held_item_visibility.json");
+    let mut rules = shipped_asset(&path)
+        .and_then(|asset| read_shipped_asset(&asset))
+        .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes).ok())
+        .unwrap_or_default();
+    rules.retain(|_, items| {
+        !items.is_empty()
+            && items.iter().all(|item| {
+                let id = item.strip_prefix('#').unwrap_or(item);
+                !id.is_empty() && valid_model(id)
+            })
+    });
+    rules
+}
+
 #[allow(clippy::too_many_lines)]
 fn build_pack(
     mut pack: Pack,
@@ -696,6 +712,7 @@ fn build_pack(
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
+    let mut block_display_visibility = BTreeMap::new();
     let mut reveal_catalogs = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
@@ -707,17 +724,8 @@ fn build_pack(
         };
         let reveal = reveal_catalogs
             .entry(namespace)
-            .or_insert_with(|| {
-                let path = format!("assets/{namespace}/moddedmc/held_item_visibility.json");
-                shipped_asset(&path)
-                    .and_then(|asset| read_shipped_asset(&asset))
-                    .and_then(|bytes| {
-                        serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes).ok()
-                    })
-                    .unwrap_or_default()
-            })
-            .get(path)
-            .filter(|items| !items.is_empty() && items.iter().all(|item| valid_model(item)));
+            .or_insert_with(|| held_item_visibility(namespace))
+            .get(path);
         if block.has_item {
             let item_path = format!("assets/{namespace}/items/{path}.json");
             if !pack.standalone_item_definition(namespace, path, &item_path)? {
@@ -845,13 +853,15 @@ fn build_pack(
                     } else {
                         &assets.overflow_body
                     });
-                    let carrier_display_model = if reveal.is_some()
-                        || pack.half_size_models.contains(carrier_display_model)
-                    {
-                        EMPTY_MODEL
-                    } else {
-                        carrier_display_model
-                    };
+                    let carrier_display_model =
+                        if pack.half_size_models.contains(carrier_display_model) {
+                            EMPTY_MODEL
+                        } else {
+                            carrier_display_model
+                        };
+                    if let Some(items) = reveal {
+                        block_display_visibility.insert(carrier.as_u16(), items.clone());
+                    }
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
@@ -918,9 +928,16 @@ fn build_pack(
     pack.model_tint_catalog(blocks, item_tints)?;
     pack.chest_material_catalog(blocks)?;
     if !display_visibility.is_empty() {
+        crate::display_visibility::register_tags(display_visibility.values().flatten());
         pack.json(
             "assets/moddedmc/moddedmc/display_visibility.json",
             &json!(display_visibility),
+        )?;
+    }
+    if !block_display_visibility.is_empty() {
+        pack.json(
+            "assets/moddedmc/moddedmc/block_display_visibility.json",
+            &json!(block_display_visibility),
         )?;
     }
     pack.furnace_animation_catalog(blocks)?;

@@ -1,0 +1,47 @@
+# The reveal tag can be replaced by a world datapack and can include nested tags.
+seed 20261126
+area -7 146 -6 7 157 7
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/railways-phantom-tags/pack.mcmeta datapacks/phantom-tags/pack.mcmeta
+world-file ../fixtures/railways-phantom-tags/reveal.json datapacks/phantom-tags/data/railways/tags/item/phantom_track_revealing.json
+world-file ../fixtures/railways-phantom-tags/nested.json datapacks/phantom-tags/data/railways/tags/item/client_reveal_test.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -6 7 155 7 minecraft:air
+cmd fill -7 148 -6 7 148 7 minecraft:smooth_stone
+cmd setblock -2 149 2 railways:track_phantom[shape=zo]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:stick
+cmd item replace entity TestClient hotbar.0 with minecraft:paper
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient weapon.offhand with minecraft:stick
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client assert_no_render_errors
+stop
