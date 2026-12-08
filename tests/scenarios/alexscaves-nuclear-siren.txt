@@ -1,0 +1,24 @@
+# Seed 12345. Generate and power a Nuclear Siren and verify comparator output after restart.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+cmd forceload add 2448 2304
+await-cmd 60 Test passed && execute if block 2451 0 2311 alexscaves:cinder_block if block 2451 1 2311 alexscaves:cinder_block_wall if block 2451 2 2311 minecraft:dark_oak_fence if block 2451 3 2311 minecraft:dark_oak_fence if block 2451 4 2311 alexscaves:nuclear_siren[powered=false]
+await-cmd 30 Test passed && execute if loaded 1026 105 1026
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd fill 1024 105 1024 1030 108 1030 minecraft:air
+cmd setblock 1026 105 1026 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 1026 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1026 105 1028 minecraft:redstone_wire
+await-cmd 8 Test passed && execute if block 1026 105 1028 minecraft:redstone_wire[power=0]
+cmd setblock 1025 105 1026 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1026 105 1026 alexscaves:nuclear_siren[powered=true,waterlogged=false] if block 1026 105 1028 minecraft:redstone_wire[power=15]
+stop
+
+start
+await-cmd 35 Test passed && execute if block 2451 4 2311 alexscaves:nuclear_siren[powered=false] if block 1026 105 1026 alexscaves:nuclear_siren[powered=true,waterlogged=false] if block 1026 105 1028 minecraft:redstone_wire[power=15]
+cmd setblock 1025 105 1026 minecraft:air
+await-cmd 10 Test passed && execute if block 1026 105 1026 alexscaves:nuclear_siren[powered=false,waterlogged=false] if block 1026 105 1028 minecraft:redstone_wire[power=0]
+reject (?i)panicked
+stop

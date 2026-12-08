@@ -158,7 +158,8 @@
       "minecraft:patch_sugar_cane"
     ],
     [
-      "minecraft:freeze_top_layer"
+      "minecraft:freeze_top_layer",
+      "alexscaves:nuclear_siren"
     ]
   ],
   "has_precipitation": true,

@@ -84,6 +84,7 @@ const TESLA_BULB_FEATURE: u64 = 1;
 const AMBERSOL_FEATURE: u64 = 2;
 const CYCAD_FEATURE: u64 = 3;
 const AMBER_MONOLITH_FEATURE: u64 = 4;
+const NUCLEAR_SIREN_FEATURE: u64 = 5;
 const SURFACE_BLOCKS: [&str; 8] = [
     "alexscaves:galena",
     "alexscaves:energized_galena_azure",
@@ -105,6 +106,7 @@ pub(crate) fn register_features(
         (crate::ambersol::AMBERSOL, 5, AMBERSOL_FEATURE),
         ("alexscaves:cycad", 0, CYCAD_FEATURE),
         ("alexscaves:amber_monolith", 3, AMBER_MONOLITH_FEATURE),
+        (crate::nuclear_siren::ID, 0, NUCLEAR_SIREN_FEATURE),
     ] {
         features.register(registry, id, radius, tag, place_feature)?;
     }
@@ -118,6 +120,7 @@ fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
         AMBERSOL_FEATURE => crate::ambersol::generate(region, context),
         CYCAD_FEATURE => primordial_features::cycad(region, context),
         AMBER_MONOLITH_FEATURE => primordial_features::amber_monolith(region, context),
+        NUCLEAR_SIREN_FEATURE => crate::nuclear_siren::generate(region, context),
         _ => false,
     }
 }
@@ -136,7 +139,7 @@ fn has_tag(tags: Tags, region: &Region<'_>, pos: Pos, tag: &str) -> bool {
         .is_some_and(|id| tags.contains("block", tag, &id))
 }
 
-fn block_id(state: u32) -> Option<String> {
+pub(crate) fn block_id(state: u32) -> Option<String> {
     let mut description = crate::CONTENT.get()?.describe_state(state)?;
     if let Some(index) = description.find('[') {
         description.truncate(index);
