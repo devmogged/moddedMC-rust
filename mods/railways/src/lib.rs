@@ -29,6 +29,7 @@ mod hinged_doors;
 mod ladders;
 mod materials;
 mod paint_fluid;
+mod paint_projectile;
 mod painting;
 mod palettes;
 mod radiator;
@@ -139,6 +140,7 @@ impl Mod for Railways {
             interaction,
         )?;
         paint_fluid::publish(registry)?;
+        paint_projectile::publish(registry)?;
         carts::register(registry)?;
         handcar::register(*tracks)?;
         conductor::register(registry, interaction)?;

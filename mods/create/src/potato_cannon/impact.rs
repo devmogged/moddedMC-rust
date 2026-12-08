@@ -9,6 +9,7 @@ use moddedmc_api::{
     entities::Entity,
     mobs::Mobs,
     native_entity::Event,
+    services::create_potato_cannon,
 };
 
 use crate::{CONTENT, EFFECTS, ENTITIES, STACKS, entities::ENTITY_ALIVE, offset, states};
@@ -16,7 +17,7 @@ use crate::{CONTENT, EFFECTS, ENTITIES, STACKS, entities::ENTITY_ALIVE, offset, 
 use super::{
     MONSTERS,
     projectile::{Flight, other_projectile},
-    projectile_type::{BlockHit, Effect, EntityHit, ProjectileType},
+    projectile_type::{BlockHit, BuiltInBlockHit, Effect, EntityHit, ProjectileType},
 };
 
 const DAMAGE_TYPE: &str = "create:potato_cannon";
@@ -73,10 +74,17 @@ pub(super) fn block_contact(
     block_face: Option<(Pos, u8)>,
 ) {
     pop(event, &shot.item, position);
-    if !block_face.is_some_and(|(pos, face)| {
-        ty.on_block_hit
-            .as_ref()
-            .is_some_and(|action| place_on_contact(mobs, event, action, pos, face, position))
+    if !block_face.is_some_and(|(pos, face)| match ty.on_block_hit.as_ref() {
+        Some(BlockHit::BuiltIn(action)) => {
+            place_on_contact(mobs, event, action, pos, face, position)
+        }
+        Some(BlockHit::AddOn { id }) => {
+            create_potato_cannon::for_action(id).is_some_and(|action| {
+                fastnbt::to_bytes(&shot.item)
+                    .is_ok_and(|item| action.hit(event.world, pos, face, &item))
+            })
+        }
+        None => false,
     }) {
         recovery(event, shot, ty, position);
     }
@@ -85,7 +93,7 @@ pub(super) fn block_contact(
 fn place_on_contact(
     mobs: Mobs,
     event: &Event<'_>,
-    action: &BlockHit,
+    action: &BuiltInBlockHit,
     pos: Pos,
     face: u8,
     hit: [f64; 3],
@@ -94,7 +102,7 @@ fn place_on_contact(
         return false;
     };
     let upward = normal[1] == 1;
-    let is_crop = matches!(action, BlockHit::PlantCrop { .. });
+    let is_crop = matches!(action, BuiltInBlockHit::PlantCrop { .. });
     if is_crop && !upward {
         return false;
     }
@@ -107,7 +115,9 @@ fn place_on_contact(
         return false;
     }
     let block = match action {
-        BlockHit::PlantCrop { block } | BlockHit::PlaceBlockOnGround { block } => block,
+        BuiltInBlockHit::PlantCrop { block } | BuiltInBlockHit::PlaceBlockOnGround { block } => {
+            block
+        }
     };
     let Some(state) = CONTENT.get().and_then(|content| content.state(block)) else {
         return false;

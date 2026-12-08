@@ -1,0 +1,44 @@
+# Paint a Locometal surface, debit eight levels, and persist the surface and pitcher.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 19
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+cmd fill 7 150 12 9 152 12 railways:locometal_pillar[axis=x]
+cmd setblock 9 152 12 railways:red_locometal_pillar[axis=z]
+cmd setblock 8 151 13 railways:locometal_pillar[axis=z]
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 -3
+await 10 \[bot\] teleported to .*8\.5.*4\.5
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner weapon.offhand with railways:blue_paint_pitcher
+await 8 Replaced a slot on Gunner with \[Blue Paint Pitcher\]
+wait 0.5
+bot use-item main
+await-cmd 8 entity data: 24$ && data get entity Gunner Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel
+await-cmd 8 ^Test passed && execute if block 8 151 12 railways:blue_locometal_pillar[axis=x] if block 7 150 12 railways:blue_locometal_pillar[axis=x]
+await-cmd 8 ^Test passed && execute if block 9 152 12 railways:red_locometal_pillar[axis=z] if block 8 151 13 railways:locometal_pillar[axis=z]
+wait 1
+cmd item replace entity Gunner weapon.offhand with railways:sandy_paint_pitcher[minecraft:custom_data={FillLevel:1}]
+await 8 Replaced a slot on Gunner
+wait 0.5
+bot use-item main
+await-cmd 8 entity data: "railways:empty_paint_pitcher"$ && data get entity Gunner Inventory[{Slot:-106b}].id
+await-cmd 8 ^Test passed && execute if block 8 151 12 railways:locometal_pillar[axis=x] if block 7 150 12 railways:blue_locometal_pillar[axis=x]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+await-cmd 8 ^Test passed && execute if block 8 151 12 railways:locometal_pillar[axis=x] if block 7 150 12 railways:blue_locometal_pillar[axis=x]
+await-cmd 8 entity data: "railways:empty_paint_pitcher"$ && data get entity Gunner Inventory[{Slot:-106b}].id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

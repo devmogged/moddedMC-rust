@@ -24,6 +24,44 @@ use material::Material;
 pub(super) const ID: &str = "railways:copycat_headstock";
 const MATERIAL: &str = "Material";
 const CONSUMED: &str = "ConsumedItem";
+
+pub(super) fn paint_material(world: World<'_>, content: Content, position: Pos) -> Option<u32> {
+    let data = fastnbt::from_bytes::<Compound>(&world.entity_snapshot(position)?.nbt).ok()?;
+    Material::read(data.get(MATERIAL)?)?.state(content)
+}
+
+pub(super) fn repaint_material(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    previous: u32,
+    next: u32,
+) -> bool {
+    let applied = (|| {
+        let snapshot = world.entity_snapshot(position)?;
+        if !is_headstock(content, snapshot.state) {
+            return None;
+        }
+        let mut data = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        if Material::read(data.get(MATERIAL)?)?.state(content)? != previous {
+            return None;
+        }
+        let material = Material::from_state(content, next)?;
+        if let Some(Value::Compound(stack)) = data.get_mut(CONSUMED) {
+            stack.insert("id".into(), Value::String(material.name.clone()));
+        }
+        data.insert(MATERIAL.into(), material.save());
+        let replacement = fastnbt::to_bytes(&data).ok()?;
+        world
+            .compare_entity(position, &snapshot, &replacement)
+            .then_some(())
+    })()
+    .is_some();
+    if applied {
+        refresh(world, content, position);
+    }
+    applied
+}
 const COLOR: &str = "Color";
 type Compound = HashMap<String, Value>;
 type Displays = HashMap<(usize, Pos), (Option<i32>, Option<i32>)>;

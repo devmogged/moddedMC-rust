@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use moddedmc_api::resources::Resources;
+use moddedmc_api::{resources::Resources, services::create_potato_cannon};
 
 use crate::{RESOURCES, TAGS};
 
@@ -65,6 +65,9 @@ fn load(resources: Resources) -> Option<Registry> {
                 let name = path.strip_prefix(&prefix)?.strip_suffix(".json")?;
                 let content = resources.read(&id)?;
                 let projectile = serde_json::from_slice::<ProjectileType>(&content).ok()?;
+                if let Some(id) = projectile.add_on_action() {
+                    create_potato_cannon::for_action(id)?;
+                }
                 Some((format!("{namespace}:{name}"), Arc::new(projectile)))
             })
             .collect(),

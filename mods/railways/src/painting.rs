@@ -4,7 +4,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     block_output::CellEdit,
-    content::{self, Content, World, WorldExtension},
+    content::{self, BlockUpdate, Content, World, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas,
@@ -15,7 +15,7 @@ use moddedmc_api::{
 const BRUSH: &str = "railways:paint_brush";
 const OFFHAND_SLOT: u32 = 40;
 
-type Stack = HashMap<String, Value>;
+pub(super) type Stack = HashMap<String, Value>;
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -55,31 +55,10 @@ pub(super) fn use_brush(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         context.state,
         color,
     )?];
-    let selector = content.describe_state(context.state)?;
-    if let Some((id, half)) = door_half(&selector) {
-        let (delta, opposite) = if half == "lower" {
-            (1, "upper")
-        } else {
-            (-1, "lower")
-        };
-        let other = Pos {
-            y: context.position.y.checked_add(delta)?,
-            ..context.position
-        };
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[other], &mut state)
-            || content
-                .describe_state(state[0])
-                .as_deref()
-                .and_then(door_half)
-                != Some((id, opposite))
-        {
-            return Some(BlockUseResult::Fail);
-        }
-        let Some(other) = paint_cell(world, content, other, state[0], color) else {
-            return Some(BlockUseResult::Fail);
-        };
-        plan.push(other);
+    match other_door_half(world, content, context.position, context.state, color) {
+        Ok(Some(other)) => plan.push(other),
+        Ok(None) => {}
+        Err(()) => return Some(BlockUseResult::Fail),
     }
     let cells = plan.iter().map(Repaint::edit).collect::<Vec<_>>();
     let (brush_after, paint_after) = if context.creative {
@@ -111,7 +90,7 @@ pub(super) fn use_brush(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     })
 }
 
-fn item(stack: &Stack) -> Option<&str> {
+pub(super) fn item(stack: &Stack) -> Option<&str> {
     if let Value::String(id) = stack.get("id")? {
         Some(id)
     } else {
@@ -120,27 +99,49 @@ fn item(stack: &Stack) -> Option<&str> {
 }
 
 fn consume_paint(pitcher: &mut Stack) -> Option<()> {
+    if unbreakable(pitcher) {
+        return Some(());
+    }
+    set_levels(pitcher, levels(pitcher)? - 1)
+}
+
+pub(super) fn unbreakable(pitcher: &Stack) -> bool {
+    matches!(pitcher.get("components"), Some(Value::Compound(values)) if values.contains_key("minecraft:unbreakable"))
+}
+
+pub(super) fn levels(pitcher: &Stack) -> Option<i32> {
+    let max = super::release_items::MAX_LEVELS;
+    let data = match pitcher.get("components") {
+        Some(Value::Compound(components)) => components.get("minecraft:custom_data"),
+        None => None,
+        _ => return None,
+    };
+    match data {
+        Some(Value::Compound(data)) => match data.get("FillLevel") {
+            Some(Value::Int(level)) if *level > 0 => Some((*level).min(max)),
+            None => Some(max),
+            _ => None,
+        },
+        None => Some(max),
+        _ => None,
+    }
+}
+
+pub(super) fn set_levels(pitcher: &mut Stack, level: i32) -> Option<()> {
     let components = pitcher
         .entry("components".to_owned())
         .or_insert_with(|| Value::Compound(HashMap::new()));
     let Value::Compound(components) = components else {
         return None;
     };
-    if components.contains_key("minecraft:unbreakable") {
-        return Some(());
-    }
     let data = components
         .entry("minecraft:custom_data".to_owned())
         .or_insert_with(|| Value::Compound(HashMap::new()));
     let Value::Compound(data) = data else {
         return None;
     };
-    let level = match data.get("FillLevel") {
-        Some(Value::Int(level)) => *level,
-        _ => super::release_items::MAX_LEVELS,
-    };
-    if level > 1 {
-        data.insert("FillLevel".to_owned(), Value::Int(level - 1));
+    if level > 0 {
+        data.insert("FillLevel".to_owned(), Value::Int(level));
     } else {
         data.remove("FillLevel");
         components.remove("minecraft:max_stack_size");
@@ -177,6 +178,48 @@ impl Repaint {
             replacement: self.entity.as_ref().map(|(_, after)| after.as_slice()),
         }
     }
+
+    fn apply(&self, world: World<'_>) -> bool {
+        if let Some((before, after)) = &self.entity {
+            return world.compare_replace_entity(self.position, before, self.after, Some(after));
+        }
+        world.compare_transition(
+            BlockUpdate {
+                position: self.position,
+                state: self.after,
+                flags: content::UPDATE_CLIENTS | content::UPDATE_KNOWN_SHAPE,
+            },
+            self.before,
+            None,
+        )
+    }
+
+    fn undo(&self, world: World<'_>) -> bool {
+        if let Some((before, _)) = &self.entity {
+            return world.entity_snapshot(self.position).is_some_and(|after| {
+                after.state == self.after
+                    && world.compare_replace_entity(
+                        self.position,
+                        &after,
+                        self.before,
+                        Some(&before.nbt),
+                    )
+            });
+        }
+        world.compare_transition(
+            BlockUpdate {
+                position: self.position,
+                state: self.before,
+                flags: content::UPDATE_CLIENTS | content::UPDATE_KNOWN_SHAPE,
+            },
+            self.after,
+            None,
+        )
+    }
+}
+
+fn can_paint(id: &str) -> bool {
+    tags::require().is_ok_and(|tags| !tags.contains("block", "railways:painting_blacklist", id))
 }
 
 fn paint_cell(
@@ -187,29 +230,11 @@ fn paint_cell(
     color: &str,
 ) -> Option<Repaint> {
     let selector = content.describe_state(before)?;
-    let (id, properties) = selector
-        .split_once('[')
-        .map_or((selector.as_str(), ""), |(id, _)| {
-            (id, &selector[id.len()..])
-        });
-    if tags::require()
-        .ok()?
-        .contains("block", "railways:painting_blacklist", id)
-    {
+    let (id, _) = selector.split_once('[').unwrap_or((&selector, ""));
+    if !can_paint(id) {
         return None;
     }
-    let path = id.strip_prefix("railways:")?;
-    let style = super::palettes::COLORS
-        .iter()
-        .filter(|&&(key, _, _)| key != "netherite")
-        .filter_map(|&(key, _, _)| path.strip_prefix(key)?.strip_prefix('_'))
-        .min_by_key(|suffix| suffix.len())
-        .unwrap_or(path);
-    if !style.contains("locometal") {
-        return None;
-    }
-    let replacement = format!("railways:{color}_{style}");
-    let after = content.state(&format!("{replacement}{properties}"))?;
+    let (_, after) = repainted_state(content, &selector, color)?;
     if before == after {
         return None;
     }
@@ -217,7 +242,9 @@ fn paint_cell(
         Some(snapshot) => {
             let mut nbt = fastnbt::from_bytes::<Stack>(&snapshot.nbt).ok()?;
             if item(&nbt)? == id {
-                nbt.insert("id".to_owned(), Value::String(replacement));
+                let replacement = content.describe_state(after)?;
+                let id = replacement.split('[').next()?;
+                nbt.insert("id".to_owned(), Value::String(id.to_owned()));
             }
             Some((snapshot, fastnbt::to_bytes(&nbt).ok()?))
         }
@@ -229,6 +256,146 @@ fn paint_cell(
         after,
         entity,
     })
+}
+
+fn palette_style(id: &str) -> Option<(&'static str, &str)> {
+    let path = id.strip_prefix("railways:")?;
+    if !path.contains("locometal") {
+        return None;
+    }
+    Some(
+        super::palettes::COLORS
+            .iter()
+            .filter(|&&(key, _, _)| key != "netherite")
+            .filter_map(|&(color, _, _)| {
+                Some((color, path.strip_prefix(color)?.strip_prefix('_')?))
+            })
+            .min_by_key(|(_, suffix)| suffix.len())
+            .unwrap_or(("netherite", path)),
+    )
+}
+
+fn repainted_state(content: Content, selector: &str, color: &str) -> Option<(&'static str, u32)> {
+    let id = selector.split('[').next()?;
+    let (before, style) = palette_style(id)?;
+    let prefix = if color == "netherite" {
+        String::new()
+    } else {
+        format!("{color}_")
+    };
+    let after = content.state(&format!(
+        "railways:{prefix}{style}{}",
+        &selector[id.len()..]
+    ))?;
+    Some((before, after))
+}
+
+fn other_door_half(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    state: u32,
+    color: &str,
+) -> Result<Option<Repaint>, ()> {
+    let selector = content.describe_state(state).ok_or(())?;
+    let Some((id, half)) = door_half(&selector) else {
+        return Ok(None);
+    };
+    let (delta, opposite) = if half == "lower" {
+        (1, "upper")
+    } else {
+        (-1, "lower")
+    };
+    let other = Pos {
+        y: position.y.checked_add(delta).ok_or(())?,
+        ..position
+    };
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[other], &mut state)
+        || content
+            .describe_state(state[0])
+            .as_deref()
+            .and_then(door_half)
+            != Some((id, opposite))
+    {
+        return Err(());
+    }
+    paint_cell(world, content, other, state[0], color)
+        .map(Some)
+        .ok_or(())
+}
+
+fn projectile_target(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+) -> Option<(u32, String, Option<u32>)> {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[position], &mut state) {
+        return None;
+    }
+    let selector = content.describe_state(state[0])?;
+    let id = selector.split('[').next()?;
+    if !can_paint(id) {
+        return None;
+    }
+    let material = if id == super::copycat::ID {
+        Some(super::copycat::paint_material(world, content, position)?)
+    } else {
+        None
+    };
+    Some((state[0], selector, material))
+}
+
+pub(super) fn projectile_color(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+) -> Option<&'static str> {
+    let (_, selector, material) = projectile_target(world, content, position)?;
+    let selector = match material {
+        Some(material) => content.describe_state(material)?,
+        None => selector,
+    };
+    palette_style(selector.split('[').next()?).map(|(color, _)| color)
+}
+
+pub(super) fn projectile_repaint(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    color: &str,
+) -> bool {
+    let Some((before, _, copycat)) = projectile_target(world, content, position) else {
+        return false;
+    };
+    if let Some(material) = copycat {
+        return content
+            .describe_state(material)
+            .and_then(|selector| repainted_state(content, &selector, color))
+            .is_some_and(|(_, next)| {
+                next != material
+                    && super::copycat::repaint_material(world, content, position, material, next)
+            });
+    }
+    let Some(cell) = paint_cell(world, content, position, before, color) else {
+        return false;
+    };
+    let Ok(other) = other_door_half(world, content, position, before, color) else {
+        return false;
+    };
+    if !cell.apply(world) {
+        return false;
+    }
+    if let Some(other) = other {
+        if !other.apply(world) {
+            cell.undo(world);
+            return false;
+        }
+        world.update_neighbors(other.position);
+    }
+    world.update_neighbors(position);
+    true
 }
 
 fn door_half(selector: &str) -> Option<(&str, &str)> {

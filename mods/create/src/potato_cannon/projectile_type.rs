@@ -90,8 +90,18 @@ pub(super) struct Effect {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "type")]
+#[serde(untagged)]
 pub(super) enum BlockHit {
+    BuiltIn(BuiltInBlockHit),
+    AddOn {
+        #[serde(rename = "type")]
+        id: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type")]
+pub(super) enum BuiltInBlockHit {
     #[serde(rename = "create:plant_crop")]
     PlantCrop { block: String },
     #[serde(rename = "create:place_block_on_ground")]
@@ -125,6 +135,15 @@ pub(super) struct ProjectileType {
     pub pre_entity_hit: Option<EntityHit>,
     pub on_entity_hit: Option<EntityHit>,
     pub on_block_hit: Option<BlockHit>,
+}
+
+impl ProjectileType {
+    pub(super) fn add_on_action(&self) -> Option<&str> {
+        match self.on_block_hit.as_ref()? {
+            BlockHit::AddOn { id } => Some(id),
+            BlockHit::BuiltIn(_) => None,
+        }
+    }
 }
 
 #[derive(Deserialize)]
