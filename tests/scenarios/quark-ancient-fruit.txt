@@ -1,0 +1,35 @@
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:ancient_fruit 2
+bot hotbar 0
+bot use-item main
+wait 0.35
+bot release-item
+wait 1.8
+await-cmd 8 Found 2 matching item && clear tester quark:ancient_fruit 0
+await-cmd 8 tester has 0 experience points && experience query tester points
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester quark:ancient_fruit 0
+await-cmd 8 tester has 1 experience level && experience query tester levels
+await-cmd 8 tester has 3 experience points && experience query tester points
+await-cmd 8 ^Test passed$ && execute unless entity @a[name=tester,advancements={quark:content/ancient_apple_overlevel=true}]
+cmd experience set tester 100 levels
+cmd experience set tester 0 points
+bot use-item main
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={quark:content/ancient_apple_overlevel=true}]
+await-cmd 8 tester has 110 experience points && experience query tester points
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={quark:content/ancient_apple_overlevel=true}]
+await-cmd 8 tester has 110 experience points && experience query tester points
+bot quit
+stop
