@@ -24,6 +24,7 @@ use crate::{
     directed_detector::orientation,
     filtering,
     processing_recipes::item_id,
+    steam_engine::{compose, spin},
 };
 
 pub(crate) const ID: &str = "create:redstone_link";
@@ -149,7 +150,8 @@ pub(crate) fn register(
                 rotating_model: model,
                 x: 0,
                 y: 0,
-                orientation: orientation(x, y),
+                // Undo the Java item display's final Y half-turn before the blockstate rotation.
+                orientation: compose(orientation(x, y), spin(1, std::f32::consts::PI)),
                 shape: std::slice::from_ref(&SHAPES[usize::from(state.facing)]),
             }
         })
