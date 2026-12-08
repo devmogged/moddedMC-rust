@@ -149,7 +149,10 @@ expect ^Test passed
 client read_tag {"registry":"item","tag":"quark:stone_tool_materials","entry":"minecraft:prismarine"}
 client assert_result {"pointer":"/contains","equals":true}
 client assert_no_render_errors
-# Disconnect and let client ticks drain the pack unload before launcher shutdown.
+# Let the server close the play connection and flush its disconnect packet before
+# the client unloads resources. Then allow the launcher to shut down cleanly.
+cmd kick TestClient
+client-step 20 wait_ticks {"ticks":20}
 client disconnect
 client wait_ticks {"ticks":120}
 stop
