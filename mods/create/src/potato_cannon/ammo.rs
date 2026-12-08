@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use fastnbt::Value;
-use moddedmc_api::entities::Entity;
+use moddedmc_api::{entities::Entity, services::create_potato_cannon};
 
 use crate::{
     belt_inventory::{count, with_count},
@@ -35,10 +35,18 @@ pub(super) fn select(player: Entity<'_>, main_slot: u32) -> Option<Ammo> {
                 return None;
             }
             let (type_id, projectile_type) = projectile_types::for_item(item_id(&stack)?)?;
-            let replacement = if count > 1 {
-                fastnbt::to_bytes(&with_count(&stack, count - 1)).ok()?
+            let (replacement, item) = if let Some(action) = projectile_type.add_on_action() {
+                let [replacement, projectile] =
+                    create_potato_cannon::for_action(action)?.prepare(&original)?;
+                let item = fastnbt::from_bytes::<Value>(&projectile).ok()?;
+                (replacement, item)
             } else {
-                Vec::new()
+                let replacement = if count > 1 {
+                    fastnbt::to_bytes(&with_count(&stack, count - 1)).ok()?
+                } else {
+                    Vec::new()
+                };
+                (replacement, with_count(&stack, 1))
             };
             Some(Ammo {
                 slot,
@@ -46,7 +54,7 @@ pub(super) fn select(player: Entity<'_>, main_slot: u32) -> Option<Ammo> {
                 projectile_type,
                 original,
                 replacement,
-                item: with_count(&stack, 1),
+                item,
             })
         })
 }

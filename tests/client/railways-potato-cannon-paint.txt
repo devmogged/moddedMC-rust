@@ -1,0 +1,30 @@
+# Fire a Paint Pitcher in Survival and check impact feedback and the painted surface.
+seed 20261126
+area 1 147 1 16 157 32
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+cmd fill 7 150 12 9 152 12 railways:locometal_pillar[axis=x]
+cmd setblock 9 152 12 railways:red_locometal_pillar[axis=z]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:potato_cannon
+cmd item replace entity TestClient weapon.offhand with railways:blue_paint_pitcher
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
+client hotbar_select {"slot":0}
+client-step 2 use {"ticks":1}
+tick 15
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel
+expect data: 24$
+cmd execute if block 8 151 12 railways:blue_locometal_pillar[axis=x] if block 7 150 12 railways:blue_locometal_pillar[axis=x] if block 9 152 12 railways:red_locometal_pillar[axis=z]
+expect ^Test passed
+client assert_sound {"id":"create:fwoomp","since_tick":0}
+client assert_sound {"id":"create:potato_hit","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0}
+client assert_no_render_errors
+stop
