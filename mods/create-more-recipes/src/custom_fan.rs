@@ -8,6 +8,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, abi,
     container_loot::{self, ContainerLoot},
+    fluid_world::{self, FluidRegistration},
     resources::{self, Resources},
     services::create_fan,
     stacks::{self, ItemStacks},
@@ -17,6 +18,7 @@ use serde_json::Value as Json;
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static BLOCK_ITEMS: OnceLock<ContainerLoot> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static FLUIDS: OnceLock<FluidRegistration> = OnceLock::new();
 static BOOK: Mutex<Option<(u64, Book)>> = Mutex::new(None);
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
@@ -27,6 +29,9 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
     let _ = BLOCK_ITEMS.set(container_loot::require()?);
     let _ = STACKS.set(stacks::require()?);
+    if let Ok(fluids) = fluid_world::require_registration() {
+        let _ = FLUIDS.set(fluids);
+    }
     crate::CONTENT
         .get()
         .ok_or(InterfaceUnavailable {
@@ -61,10 +66,14 @@ fn canonical(id: &str) -> String {
 }
 
 fn still_fluid(id: &str) -> String {
-    match id {
+    let id = canonical(id);
+    match id.as_str() {
         "minecraft:flowing_water" => "minecraft:water".into(),
         "minecraft:flowing_lava" => "minecraft:lava".into(),
-        _ => canonical(id),
+        _ => FLUIDS
+            .get()
+            .and_then(|fluids| fluids.by_fluid(&id))
+            .map_or(id, |fluid| fluid.source),
     }
 }
 

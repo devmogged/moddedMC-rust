@@ -1,0 +1,32 @@
+# A recipe naming a registered flowing fluid matches the corresponding source block.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc target/mods/create-enchantment-industry.mmc
+datapack tests/fixtures/cmr-custom-fan cmr-custom-fan
+start
+cmd datapack enable "file/cmr-custom-fan" last
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2174.5 100 2172.5 0 0
+await-cmd 30 Test passed && execute if loaded 2167 99 2168 if loaded 2184 104 2188
+cmd fill 2167 99 2168 2184 99 2188 minecraft:stone
+cmd fill 2167 100 2168 2184 104 2188 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2170 101 2172 create:creative_motor[facing=east]
+cmd setblock 2171 101 2172 create:encased_fan[facing=east]
+cmd setblock 2172 101 2172 create_enchantment_industry:ink[level=0]
+cmd setblock 2174 100 2172 create:depot
+cmd item replace entity tester hotbar.0 with minecraft:clay_ball
+wait 0.5
+bot use 2174 100 2172
+await-cmd 20 block data: "minecraft:brick" && data get block 2174 100 2172 HeldItem.Item.id
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 15 Test passed && execute if loaded 2174 100 2172
+await-cmd 15 block data: "minecraft:brick" && data get block 2174 100 2172 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2172 HeldItem.Item.count
+reject (?i)panicked|trapped|registration failed|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,8 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {"item": "minecraft:clay_ball"},
+    {"type": "neoforge:single", "fluid": "create_enchantment_industry:flowing_ink", "amount": 1}
+  ],
+  "results": [{"id": "minecraft:brick"}]
+}
