@@ -15,6 +15,7 @@ mod experience_fluid;
 pub mod experience_hatch;
 mod experience_lantern;
 mod experience_materials;
+mod fluid_config;
 pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
@@ -25,7 +26,6 @@ mod legacy_enchantments;
 mod lightning_charge;
 mod modern_registry;
 mod printer;
-mod printer_config;
 mod printer_recipes;
 mod processing_config;
 

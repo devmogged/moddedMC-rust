@@ -18,7 +18,7 @@ use moddedmc_api::{
     stacks::{self, Displays, ItemDisplay},
 };
 
-use crate::printer_config::{self, Settings, capacity};
+use crate::fluid_config::{self as printer_config, Settings, capacity};
 
 const ID: &str = "create_enchantment_industry:printer";
 const XP: &str = "create_enchantment_industry:experience";

@@ -20,8 +20,7 @@ use moddedmc_api::{
 const ID: &str = "create_enchantment_industry:experience_lantern";
 const XP: &str = "create_enchantment_industry:experience";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
-const CAPACITY: u32 = 1000;
-const RATE: u32 = 50;
+use crate::fluid_config;
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
@@ -164,7 +163,9 @@ fn amount(data: &Tag) -> Option<u32> {
     let Value::Int(n) = fluid.get("amount")? else {
         return None;
     };
-    u32::try_from(*n).ok().filter(|n| *n <= CAPACITY)
+    u32::try_from(*n)
+        .ok()
+        .filter(|n| *n <= fluid_config::get().lantern.capacity)
 }
 
 fn set_amount(data: &mut Tag, amount: u32) {
@@ -190,7 +191,7 @@ fn set_amount(data: &mut Tag, amount: u32) {
 }
 
 fn light(amount: u32) -> u32 {
-    amount * 15 / CAPACITY
+    (u64::from(amount) * 15 / u64::from(fluid_config::get().lantern.capacity)) as u32
 }
 
 fn load(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tag, u32)> {
@@ -231,6 +232,7 @@ fn drain(
     mobs: Mobs,
     effects: Effects,
 ) {
+    let config = fluid_config::get().lantern;
     let (min, max) = bounds(pos, 0.5);
     let ids = entities.entities_matching(world, min, max, 0, 0);
     for &id in &ids {
@@ -249,7 +251,9 @@ fn drain(
             let Some((old, mut data, stored)) = load(world, pos) else {
                 return;
             };
-            let moved = (balance as u32).min(RATE).min(CAPACITY - stored);
+            let moved = (balance as u32)
+                .min(config.drain_rate)
+                .min(config.capacity - stored);
             if moved == 0 {
                 return;
             }
@@ -272,19 +276,20 @@ fn drain_orbs(
     mobs: Mobs,
     ids: &[i32],
 ) {
+    let capacity = fluid_config::get().lantern.capacity;
     for &id in ids {
         let refund = entities.with_entity(world, id, |entity| {
             // The native snapshot is also the type predicate; Pumpkin's
             // resource name for a vanilla entity may omit the namespace.
             let expected = effects.experience_orb_snapshot(entity)?;
             let (old, mut data, stored) = load(world, pos)?;
-            if stored == CAPACITY {
+            if stored == capacity {
                 return None;
             }
             let position = entity.view()?.position;
             // Native orbs can represent multiple units. Debit their exact total,
             // preserving the unaccepted remainder even when a unit is split.
-            let moved = expected.total.min(u64::from(CAPACITY - stored)) as u32;
+            let moved = expected.total.min(u64::from(capacity - stored)) as u32;
             if moved == 0 || !effects.debit_experience_orb(entity, expected, u64::from(moved)) {
                 return None;
             }
@@ -316,13 +321,14 @@ fn attraction(center: [f64; 3], position: [f64; 3], motion: [f64; 3]) -> Option<
     if squared < 1e-8 || !squared.is_finite() {
         return None;
     }
+    let force = fluid_config::get().lantern.force;
     Some(std::array::from_fn(|i| {
-        motion[i] + delta[i] * 0.075 / squared
+        motion[i] + delta[i] * force / squared
     }))
 }
 
 fn pull(world: World<'_>, pos: Pos, entities: Entities) {
-    let (min, max) = bounds(pos, 10.5);
+    let (min, max) = bounds(pos, f64::from(fluid_config::get().lantern.radius) + 0.5);
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -372,6 +378,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     let due = world.game_time().is_some_and(|t| t % 10 == 0);
+    let config = fluid_config::get().lantern;
     loaded.retain(|&pos| {
         let Some((old, data, stored)) = load(world, pos) else {
             return world
@@ -381,10 +388,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
             commit(world, pos, &old, &data, stored);
         }
-        if due && stored < CAPACITY {
+        if due && stored < config.capacity {
             drain(world, pos, entities, xp, mobs, effects);
         }
-        pull(world, pos, entities);
+        if config.pull {
+            pull(world, pos, entities);
+        }
         true
     });
 }
