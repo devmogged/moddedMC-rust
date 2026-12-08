@@ -3,6 +3,7 @@
 //! The stock Minecraft chest menu exposes a paged read-only catalogue with item request actions.
 
 mod blocks;
+mod builder;
 mod cable;
 mod chunkload;
 mod collector;
@@ -159,6 +160,7 @@ impl Mod for StorageNetwork {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
+        interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
@@ -296,9 +298,12 @@ impl Mod for StorageNetwork {
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
         early.interaction.on_use_item(registry, use_remote)?;
+        early.interaction.on_pre_use_ray(registry, |ctx| {
+            picker::use_remote(ctx) || builder::use_remote(ctx)
+        })?;
         early
             .interaction
-            .on_pre_use_ray(registry, picker::use_remote)?;
+            .on_block_attack_start(registry, builder::select)?;
         early.collector.register(registry)?;
         let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;

@@ -22,6 +22,7 @@ mod mixed_export;
 mod mixed_fluid;
 mod mixed_import;
 mod monitor;
+mod monitor_visual;
 mod network;
 mod player_storage;
 mod portable_grid;
@@ -250,6 +251,8 @@ struct Session {
     /// A Crafting Grid view's matrix and slots as last shown.
     matrix: Option<matrix::Matrix>,
     manager: Option<manager::Page>,
+    manager_search: String,
+    manager_player: Option<i32>,
     shown: Vec<Option<Vec<u8>>>,
 }
 
@@ -1265,19 +1268,30 @@ fn network_amount(
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: Opened) -> bool {
-    show_view(player, world, site, page, opened, None, false)
+    show_view(player, world, site, page, opened, ViewMode::Overview)
 }
 
-/// `show`, or with `request` the autocrafting request screen over the same site.
+enum ViewMode<'a> {
+    Overview,
+    Request(Stack, u64),
+    Deposit,
+    ManagerSearch(&'a str),
+}
+
 fn show_view(
     player: &Player<'_>,
     world: World<'_>,
     site: Pos,
     page: usize,
     opened: Opened,
-    request: Option<(Stack, u64)>,
-    deposit: bool,
+    view: ViewMode<'_>,
 ) -> bool {
+    let (request, deposit, manager_search) = match view {
+        ViewMode::Overview => (None, false, ""),
+        ViewMode::Request(stack, amount) => (Some((stack, amount)), false, ""),
+        ViewMode::Deposit => (None, true, ""),
+        ViewMode::ManagerSearch(query) => (None, false, query),
+    };
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
@@ -1994,9 +2008,15 @@ fn show_view(
             )
         }
         Role::AutocrafterManager => {
-            let Some(projection) =
-                manager::render(api, world, site, player, page, &mut slots, &mut controls)
-            else {
+            let Some(projection) = manager::render(
+                api,
+                world,
+                site,
+                player,
+                (page, manager_search),
+                &mut slots,
+                &mut controls,
+            ) else {
                 return false;
             };
             page = projection.number;
@@ -2546,7 +2566,12 @@ fn show_view(
     let is_matrix = shown_matrix.is_some();
     let is_monitor = role == Role::Monitor;
     let is_manager = role == Role::AutocrafterManager;
-    let manager_target = shown_manager.is_some();
+    let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
+    let manager_player = if is_manager {
+        player.with_entity_context(|_, entity| entity.id())
+    } else {
+        None
+    };
     let session = Session {
         owner: player.name().into(),
         owner_uuid: security_manager::player_uuid(player),
@@ -2572,6 +2597,8 @@ fn show_view(
         },
         matrix: shown_matrix,
         manager: shown_manager,
+        manager_search: manager_search.into(),
+        manager_player,
     };
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -2585,8 +2612,8 @@ fn show_view(
     let opened = if is_matrix || is_monitor || is_manager {
         let access = if is_matrix {
             matrix_menu::access()
-        } else if is_manager {
-            manager::access(manager_target)
+        } else if let Some(access) = manager_access.as_ref() {
+            access.clone()
         } else {
             monitor::access().to_vec()
         };
@@ -2625,6 +2652,16 @@ fn show_view(
             sessions.remove(&id);
         }
         return false;
+    }
+    if let Some(access) = manager_access {
+        manager::present(
+            player,
+            api.matrix_kind,
+            id,
+            manager_search,
+            &access,
+            &controls,
+        );
     }
     // Source ghost slots copy a held stack on click; the stock menu only fires on an empty cursor.
     let ghost_slots = controls
@@ -3894,8 +3931,7 @@ fn action(ctx: Action<'_>) {
                 session.site,
                 session.page,
                 session.opened,
-                None,
-                true,
+                ViewMode::Deposit,
             );
             return;
         }
@@ -3918,8 +3954,7 @@ fn action(ctx: Action<'_>) {
             session.site,
             session.page,
             session.opened,
-            None,
-            true,
+            ViewMode::Deposit,
         );
         return;
     }
@@ -3934,8 +3969,7 @@ fn action(ctx: Action<'_>) {
             session.site,
             session.page,
             session.opened,
-            None,
-            true,
+            ViewMode::Deposit,
         );
         return;
     }
@@ -3968,8 +4002,7 @@ fn action(ctx: Action<'_>) {
                 session.site,
                 session.page,
                 session.opened,
-                Some((resource.clone(), amount)),
-                false,
+                ViewMode::Request(resource.clone(), amount),
             );
         }
         return;
@@ -4382,8 +4415,7 @@ fn action(ctx: Action<'_>) {
                     session.site,
                     session.page,
                     session.opened,
-                    Some((record.sample.clone(), 1)),
-                    false,
+                    ViewMode::Request(record.sample.clone(), 1),
                 );
                 return;
             }
@@ -4679,8 +4711,7 @@ fn action(ctx: Action<'_>) {
                                 session.site,
                                 0,
                                 session.opened,
-                                Some((resource, 1)),
-                                false,
+                                ViewMode::Request(resource, 1),
                             );
                             return;
                         }
@@ -5950,6 +5981,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
     portable_grid::tick(api, world, now, events);
+    monitor_visual::tick(api, world, now, events);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = index.entry(dim.to_string()).or_default();

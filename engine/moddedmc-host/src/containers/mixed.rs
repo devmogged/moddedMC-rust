@@ -7,7 +7,10 @@ use crate::{
     content::{block_pos, world},
     menu_checkpoint::transfer::{
         Edit, ReplayError, Storage, Target, Transfer,
-        block::{ContentEntitySettlement, decode_participant, wait, with_mixed_content},
+        block::{
+            ContentEntitySettlement, MixedDestination, decode_participant, wait,
+            with_mixed_content, with_mixed_destination,
+        },
         entity::{self as records, LiveEntityStorage},
     },
     saved_data::{self, TransferOutcome},
@@ -15,7 +18,7 @@ use crate::{
 };
 use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{
-    block::{HopperTransferArgs, entities::BlockEntity},
+    block::{HopperTransferArgs, entities::BlockEntity, registry::JournaledPlacementCell},
     entity::EntityBase,
     world::World,
 };
@@ -168,6 +171,18 @@ pub static NATIVE_CONTAINER_WITHDRAW_V2: abi::NativeContainerWithdrawV2 =
         withdraw_to_inventory,
     };
 
+pub static NATIVE_CONTAINER_WITHDRAW_V3: abi::NativeContainerWithdrawV3 =
+    abi::NativeContainerWithdrawV3 {
+        base: abi::NativeContainerWithdrawV2 {
+            base: abi::NativeContainerWithdrawV1 {
+                size: size_of::<abi::NativeContainerWithdrawV3>(),
+                withdraw,
+            },
+            withdraw_to_inventory,
+        },
+        withdraw_to_cell,
+    };
+
 pub struct NativeWithdrawal {
     pub debit: abi::NativeContainerDebit,
     pub expected: ItemStack,
@@ -236,6 +251,68 @@ unsafe extern "C" fn withdraw_to_inventory(
         return false;
     };
     crate::player_transactions::withdraw_native(world, player, None, &withdrawal, true)
+}
+
+unsafe extern "C" fn withdraw_to_cell(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+    position: Pos,
+    before: u32,
+    after: u32,
+) -> bool {
+    // SAFETY: the caller borrows the world, player and source descriptor for this call.
+    let (Some(world), Some(player), Some(debit)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { debit.as_ref() },
+    ) else {
+        return false;
+    };
+    let (Some(withdrawal), Some(before), Some(after)) = (
+        decode_withdrawal(debit),
+        BlockStateId::from_runtime_id(before),
+        BlockStateId::from_runtime_id(after),
+    ) else {
+        return false;
+    };
+    let position = block_pos(position);
+    let previous = before.to_state();
+    if debit.count != 1
+        || !(previous.is_air() || previous.is_liquid())
+        || previous.has_block_entity()
+        || after.to_state().has_block_entity()
+        || after.to_block().item_id != withdrawal.expected.item.id
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+        || !player.can_interact_with_block_at(&position, 1.0)
+        || world.is_in_spawn_protection(player, &position)
+        || !crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        || !pumpkin_core::block::registry::player_block_allowed(
+            world, player, position, after, true,
+        )
+    {
+        return false;
+    }
+    let mut moved = withdrawal.expected.clone();
+    moved.item_count = 1;
+    let placement = JournaledPlacementCell {
+        position,
+        before,
+        after,
+        entity: None,
+    };
+    settle_native::<false>(
+        world,
+        block_pos(debit.position),
+        debit.state,
+        debit.face,
+        debit.slot,
+        &withdrawal.expected,
+        NativeDelta::Extract(&moved),
+        MixedDestination::Placement(&placement),
+    )
 }
 
 /// The caller owns the player and entity fences. Keep the source locked and
@@ -541,7 +618,7 @@ unsafe extern "C" fn compare<const TICKING: bool>(
         } else {
             NativeDelta::Extract(&moved)
         },
-        &content,
+        MixedDestination::Entities(&content),
     )
 }
 
@@ -570,7 +647,7 @@ pub fn replace_dispenser_slot(
         slot,
         expected,
         NativeDelta::Replace(replacement),
-        &[content],
+        MixedDestination::Entities(&[content]),
     )
 }
 
@@ -583,7 +660,7 @@ fn settle_native<const TICKING: bool>(
     slot: u32,
     expected: &ItemStack,
     delta: NativeDelta<'_>,
-    content: &[ContentEntitySettlement],
+    destination: MixedDestination<'_>,
 ) -> bool {
     let Some((native, index, handler, physical)) =
         resolve(world, position, expected_state, face, slot, TICKING)
@@ -605,10 +682,10 @@ fn settle_native<const TICKING: bool>(
         None
     };
     let path = saved_data::world_save_path(world);
-    let applied = with_mixed_content(
+    let applied = with_mixed_destination(
         world,
         &positions,
-        content,
+        destination,
         |server, dimension, _, checkpoints, edits, other| {
             if !native.iter().all(|cell| cell.still_live(world)) {
                 return false;

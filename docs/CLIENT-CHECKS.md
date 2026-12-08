@@ -1939,3 +1939,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** In a Java 26.3 client with the private 3.33 port, place a Koboleton beside an ordinary skeleton under open noon sky. Expect the vanilla skeleton to ignite while the Koboleton remains unlit. Put ordinary fire at the Koboleton's feet and expect its flame overlay to appear. Capture both states from the same camera angle.
 - The isolated client scenario passed 27 checks. Inspected frames show the original Koboleton rig without flames at noon and its flame overlay after fire contact.
+
+### Refined Storage Monitor item readout (#46)
+
+- **[review]** Set a north-facing Storage Monitor to diamonds with 1,264 in connected storage. Check that the diamond and count face outward, the count changes to 1,372 when stock changes, and both disappear when disconnected. Capture the readout before and after the stock change. The server scenario verified the two display entities, live text, restart, and disconnect. The combined client run reached the Monitor after passing the Manager and Builder checks. Its display probe used the owning cell before the display anchor moved there, so the corrected client readout remains unverified.

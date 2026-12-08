@@ -102,7 +102,7 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
     true
 }
 
-fn binding(held: &Stack) -> Option<(String, moddedmc_api::Pos)> {
+pub(crate) fn binding(held: &Stack) -> Option<(String, moddedmc_api::Pos)> {
     let Value::Compound(components) = held.key.get("components")? else {
         return None;
     };

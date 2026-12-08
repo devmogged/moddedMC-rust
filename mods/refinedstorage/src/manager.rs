@@ -4,25 +4,77 @@ use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
     content::{EntitySnapshot, World},
-    inventory_menu::{Access, Action, Control, ManagedChange},
+    inventory_menu::{Access, Action, Control, ManagedChange, MenuKind},
     multi_entity_cas::Participant,
+    native_screen::{self, Layout, Slot, State},
 };
 
 use crate::{
-    MENU_SLOTS, OPERATIONS, Opened, Runtime, SESSIONS, Session, Stack, autocrafter_name,
+    MENU_SLOTS, OPERATIONS, Opened, RUNTIME, Runtime, SESSION_TTL, SESSIONS, Session, Stack,
+    ViewMode, autocrafter_name,
     autocrafting::{self, Autocrafter, Installed, MAX_PATTERNS},
     blocks, decorated, graph, indicator, loaded_node,
     network::{self, Role},
     pattern_layout, release_catalog, security_manager,
     settings::{self, Compound},
-    show,
+    show_view,
     storage_policy::Redstone,
+    task,
 };
 
 const REDSTONE: u64 = 9400;
 const VIEW: u64 = 9401;
 const PREVIOUS: u64 = 9402;
 const NEXT: u64 = 9403;
+const SEARCH_MODE: u64 = 9404;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(i8)]
+pub(crate) enum SearchMode {
+    #[default]
+    All,
+    PatternInputs,
+    PatternOutputs,
+    AutocrafterNames,
+}
+
+impl SearchMode {
+    pub(crate) fn decode(value: Option<&Value>) -> Option<Self> {
+        match value {
+            None | Some(Value::Byte(0)) => Some(Self::All),
+            Some(Value::Byte(1)) => Some(Self::PatternInputs),
+            Some(Value::Byte(2)) => Some(Self::PatternOutputs),
+            Some(Value::Byte(3)) => Some(Self::AutocrafterNames),
+            _ => None,
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            Self::All => Self::PatternInputs,
+            Self::PatternInputs => Self::PatternOutputs,
+            Self::PatternOutputs => Self::AutocrafterNames,
+            Self::AutocrafterNames => Self::All,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "Search All",
+            Self::PatternInputs => "Search Pattern Inputs",
+            Self::PatternOutputs => "Search Pattern Outputs",
+            Self::AutocrafterNames => "Search Autocrafter Names",
+        }
+    }
+
+    fn matches_resource(self, query: &str, layout: &task::Layout<autocrafting::Item>) -> bool {
+        let named = |item: &autocrafting::Item| item.0.sort_name().to_lowercase().contains(query);
+        (matches!(self, Self::All | Self::PatternInputs)
+            && layout.ingredients.iter().flat_map(|i| &i.inputs).any(named))
+            || (matches!(self, Self::All | Self::PatternOutputs)
+                && layout.outputs.iter().any(|(item, _)| named(item)))
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Settings {
@@ -94,6 +146,7 @@ pub(crate) struct Page {
     site: Pos,
     incarnation: u64,
     slots: [Option<Installed>; MAX_PATTERNS],
+    visible: [bool; MAX_PATTERNS],
 }
 
 fn pattern_slots(state: &Autocrafter) -> [Option<Installed>; MAX_PATTERNS] {
@@ -144,12 +197,16 @@ pub(crate) fn render(
     world: World<'_>,
     site: Pos,
     player: &Player<'_>,
-    page: usize,
+    selection: (usize, &str),
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<Projection> {
     let config = settings::load::<Settings>(world, site)?;
-    let view = crate::grid_preferences::get(world, player).manager_view;
+    let preferences = crate::grid_preferences::get(world, player);
+    let view = preferences.manager_view;
+    let search = preferences.manager_search;
+    let (page, query) = selection;
+    let query = query.trim().to_lowercase();
     button(
         slots,
         controls,
@@ -165,6 +222,14 @@ pub(crate) fn render(
         VIEW,
         "minecraft:comparator",
         view.name(),
+    );
+    button(
+        slots,
+        controls,
+        50,
+        SEARCH_MODE,
+        "minecraft:spyglass",
+        search.label(),
     );
     let inactive = |title: &str| Projection {
         number: 0,
@@ -189,7 +254,19 @@ pub(crate) fn render(
         if view.includes(&state) {
             let (root, chain) = network::chain_status(|at| loaded_node(api, world, at), position);
             let name = autocrafter_name(api, world, root, chain);
-            crafters.push((name, position, before.incarnation));
+            let all = query.is_empty()
+                || (matches!(search, SearchMode::All | SearchMode::AutocrafterNames)
+                    && name.to_lowercase().contains(&query));
+            let mut visible = [all; MAX_PATTERNS];
+            if !all && search != SearchMode::AutocrafterNames {
+                for (&index, pattern) in state.pattern_slots.iter().zip(&state.patterns) {
+                    visible[usize::from(index)] = pattern_layout(api, world, pattern)
+                        .is_some_and(|layout| search.matches_resource(&query, &layout));
+                }
+            }
+            if visible.contains(&true) {
+                crafters.push((name, position, before.incarnation, visible));
+            }
         }
     }
     crafters.sort_by(|a, b| {
@@ -199,12 +276,23 @@ pub(crate) fn render(
     if crafters.is_empty() {
         return Some(inactive("No matching Autocrafters"));
     }
-    let page = page.min(crafters.len() - 1);
-    let (name, position, incarnation) = &crafters[page];
-    let state = autocrafting::load(world, *position)?;
-    let pattern_slots = pattern_slots(&state);
-    for (slot, pattern) in slots.iter_mut().zip(&pattern_slots) {
-        *slot = pattern.as_ref().and_then(Installed::item_stack);
+    let total = crafters.len();
+    let page = page.min(total - 1);
+    let (name, site, incarnation, visible) = crafters.swap_remove(page);
+    let saved = world.entity_snapshot(site)?;
+    if saved.incarnation != incarnation {
+        return None;
+    }
+    let target = Page {
+        site,
+        incarnation,
+        visible,
+        slots: pattern_slots(&autocrafting::from_nbt(&saved.nbt)?),
+    };
+    for (index, slot) in slots.iter_mut().take(MAX_PATTERNS).enumerate() {
+        if target.visible[index] {
+            *slot = target.slots[index].as_ref().and_then(Installed::item_stack);
+        }
     }
     if page > 0 {
         button(
@@ -216,7 +304,7 @@ pub(crate) fn render(
             "Previous Autocrafter",
         );
     }
-    if page + 1 < crafters.len() {
+    if page + 1 < total {
         button(
             slots,
             controls,
@@ -228,16 +316,8 @@ pub(crate) fn render(
     }
     Some(Projection {
         number: page,
-        title: format!(
-            "Autocrafter Manager - {name} ({}/{})",
-            page + 1,
-            crafters.len()
-        ),
-        target: Some(Page {
-            site: *position,
-            incarnation: *incarnation,
-            slots: pattern_slots,
-        }),
+        title: format!("Autocrafter Manager - {name} ({}/{total})", page + 1),
+        target: Some(target),
     })
 }
 
@@ -251,6 +331,12 @@ pub(crate) fn select(session: &Session, ctx: &Action<'_>) {
             });
             0
         }
+        SEARCH_MODE => {
+            crate::grid_preferences::update(ctx.world, &ctx.player, |prefs| {
+                prefs.manager_search = prefs.manager_search.next();
+            });
+            0
+        }
         REDSTONE => {
             settings::update::<Settings>(ctx.world, session.site, |settings| {
                 settings.redstone = settings.redstone.next();
@@ -260,16 +346,117 @@ pub(crate) fn select(session: &Session, ctx: &Action<'_>) {
         }
         _ => return,
     };
-    show(&ctx.player, ctx.world, session.site, page, Opened::AtBlock);
+    show_view(
+        &ctx.player,
+        ctx.world,
+        session.site,
+        page,
+        Opened::AtBlock,
+        ViewMode::ManagerSearch(&session.manager_search),
+    );
 }
 
-pub(crate) fn access(target: bool) -> Vec<Access> {
+pub(crate) fn access(target: Option<&Page>) -> Vec<Access> {
     (0..MENU_SLOTS)
-        .map(|slot| Access {
-            take: target && slot < MAX_PATTERNS,
-            insert: target && slot < MAX_PATTERNS,
+        .map(|slot| {
+            let visible = target
+                .and_then(|p| p.visible.get(slot))
+                .copied()
+                .unwrap_or(false);
+            Access {
+                take: visible,
+                insert: visible,
+            }
         })
         .collect()
+}
+
+pub(crate) fn present(
+    player: &Player<'_>,
+    kind: MenuKind,
+    id: u64,
+    query: &str,
+    access: &[Access],
+    controls: &[Control],
+) {
+    let Ok(screens) = native_screen::require() else {
+        return;
+    };
+    let mut slots = Vec::new();
+    let columns = 9;
+    for (index, rule) in (0u8..).zip(access).take(MAX_PATTERNS) {
+        if rule.take {
+            slots.push(Slot {
+                index,
+                role: native_screen::Role::Storage,
+                x: 8 + 18 * u16::from(index),
+                y: 40,
+            });
+        }
+    }
+    slots.extend(controls.iter().map(|control| Slot {
+        index: control.slot,
+        role: native_screen::Role::Control,
+        x: 8 + 18 * u16::from(control.slot % columns),
+        y: 66,
+    }));
+    if let Some(view) = screens.show_view(
+        player,
+        kind,
+        id,
+        Layout {
+            width: 176,
+            height: 174,
+            inventory: [8, 91, 149],
+            slots: &slots,
+        },
+        State::default(),
+    ) {
+        native_screen::text_input(player, view, query, submit_search);
+    }
+}
+
+fn submit_search(world: World<'_>, context: &[u8], query: &str) {
+    let Ok(context) = context.try_into() else {
+        return;
+    };
+    let id = u64::from_le_bytes(context);
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    let Some(session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
+        return;
+    };
+    let Some(player_id) = session.manager_player else {
+        return;
+    };
+    let Ok(_guard) = OPERATIONS.try_lock() else {
+        return;
+    };
+    if session.role != Role::AutocrafterManager
+        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
+        || world.dimension_id() != Some(session.dimension.as_str())
+        || manager_snapshot(api, world, &session).is_none()
+    {
+        return;
+    }
+    api.entities.with_entity(world, player_id, |entity| {
+        let Some(player) = entity.as_player() else {
+            return;
+        };
+        if player.name() == session.owner
+            && security_manager::player_uuid(&player) == session.owner_uuid
+        {
+            show_view(
+                &player,
+                world,
+                session.site,
+                0,
+                Opened::AtBlock,
+                ViewMode::ManagerSearch(query),
+            );
+        }
+    });
 }
 
 fn read_pattern(bytes: &[u8]) -> Option<Installed> {
@@ -344,8 +531,12 @@ pub(crate) fn changed(
     ) {
         return None;
     }
-    let mut proposed = std::array::from_fn(|_| None);
+    let mut proposed = page.slots.clone();
     for (index, new) in event.change.slots().take(MAX_PATTERNS).enumerate() {
+        if !page.visible[index] {
+            continue;
+        }
+        proposed[index] = None;
         if let Some(bytes) = new {
             let pattern = read_pattern(bytes)?;
             if !equal_slot(Some(&pattern), page.slots[index].as_ref()) {

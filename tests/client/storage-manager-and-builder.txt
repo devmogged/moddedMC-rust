@@ -1,0 +1,120 @@
+# Filter Manager patterns, copy a block with the Builder Remote, and check a Storage Monitor.
+seed 46
+area -8 145 -8 8 157 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:pattern_grid
+cmd setblock 0 150 1 refinedstorage:autocrafter[facing=south]
+cmd setblock -1 150 0 refinedstorage:autocrafter_manager[active=false,direction=east]
+cmd setblock 0 150 -1 refinedstorage:4k_storage_block
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"4k",items:[{item:{id:"minecraft:diamond",count:1},amount:1264L}]}}
+cmd setblock 0 150 -2 refinedstorage:storage_monitor[facing=north]
+cmd data merge block 0 150 -2 {refinedstorage_storage_monitor:{filter:{id:"minecraft:diamond",count:1}}}
+cmd setblock 4 150 4 storagenetwork:master
+cmd setblock 5 150 4 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 6 150 4 minecraft:barrel
+cmd data merge block 6 150 4 {Items:[{Slot:0b,id:"minecraft:oak_log",count:1}]}
+cmd setblock 2 150 2 minecraft:oak_log[axis=x]
+cmd setblock 3 150 5 minecraft:stone
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.5]}
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":82,"button":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":82,"button":0}
+client close_screen
+cmd item replace entity TestClient hotbar.5 with refinedstorage:pattern
+client hotbar_select {"slot":5}
+client-step 10 use {"ticks":1}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:birch_log
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":82,"button":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":82,"button":0}
+client close_screen
+cmd item replace entity TestClient hotbar.6 with refinedstorage:pattern
+client hotbar_select {"slot":6}
+client-step 10 use {"ticks":1}
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":86,"button":0}
+client-step 10 slot_click {"slot":3,"button":0}
+client-step 10 slot_click {"slot":87,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+cmd execute if data block 0 150 1 {refinedstorage_autocrafting:{patternSlots:[B;3b,4b]}}
+expect Test passed
+client screen_click {"dx":-45,"dy":-65}
+client type_text {"text":" OAK PLANKS "}
+client-step 10 screen_click {"dx":58,"dy":-65}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client-step 10 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client screenshot {"name":"manager-pattern-output-search"}
+client-step 10 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 150 1 {refinedstorage_autocrafting:{patternSlots:[B;4b]}}
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+client look_at {"pos":[-0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with storagenetwork:builder_remote
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":20}
+client look_at {"pos":[4.5,150.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 10 use {"ticks":1}
+client look_at {"pos":[2.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,2]}
+client-step 10 attack {"ticks":1}
+cmd execute if block 2 150 2 minecraft:oak_log[axis=x]
+expect Test passed
+client look_at {"pos":[3.5,150.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 4 minecraft:oak_log[axis=x]
+expect Test passed
+cmd data get block 6 150 4 Items
+expect following block data: \[\]
+client screenshot {"name":"builder-remote-copied-log"}
+client camera {"pos":[0.5,150,-4.75],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,150,-2],"model":"minecraft:diamond","count":1}
+client assert_world_text {"text":"1,264","visible":true}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"4k",items:[{item:{id:"minecraft:diamond",count:1},amount:1372L}]}}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_text {"text":"1,372","visible":true}
+client screenshot {"name":"storage-monitor-item-amount"}
+cmd setblock 0 150 -1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_text {"text":"1,372","visible":false}
+client assert_item_displays {"pos":[0,150,-2],"model":"minecraft:diamond","count":0}
+client assert_no_render_errors
+client disconnect
+stop

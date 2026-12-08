@@ -25,6 +25,7 @@ pub struct Preferences {
     pub sort: Sort,
     pub direction: Direction,
     pub(crate) manager_view: crate::manager::View,
+    pub(crate) manager_search: crate::manager::SearchMode,
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -61,6 +62,7 @@ impl Preferences {
         };
         Some(Self {
             manager_view: crate::manager::View::decode(fields.get("manager_view"))?,
+            manager_search: crate::manager::SearchMode::decode(fields.get("manager_search"))?,
             view: match fields.get("view")? {
                 Value::Byte(0) => ViewType::All,
                 Value::Byte(1) => ViewType::Autocraftable,
@@ -85,6 +87,10 @@ impl Preferences {
     fn encode(self) -> Value {
         Value::Compound(Compound::from([
             ("manager_view".into(), Value::Byte(self.manager_view as i8)),
+            (
+                "manager_search".into(),
+                Value::Byte(self.manager_search as i8),
+            ),
             (
                 "view".into(),
                 Value::Byte(match self.view {
@@ -167,6 +173,7 @@ mod tests {
             sort: Sort::Name,
             direction: Direction::Descending,
             manager_view: crate::manager::View::All,
+            manager_search: crate::manager::SearchMode::PatternOutputs,
         };
         let b = Preferences {
             view: ViewType::NonAutocraftable,
