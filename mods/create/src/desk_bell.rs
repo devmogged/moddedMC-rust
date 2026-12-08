@@ -1,16 +1,19 @@
 //! Create 6.0.10's directional, waterloggable Desk Bell.
-use std::collections::HashMap;
+use std::{collections::HashMap, f32::consts::TAU};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, RedstoneQuery, UseBlock},
+    stacks::ItemDisplay,
 };
 
 use crate::{
     CONTENT, DIRECTIONS, EFFECTS, StateIds,
     belt_tunnel::{read, shift},
+    display_model::ModelDisplay,
+    steam_engine::{compose, rotate_vector, spin},
 };
 
 pub(crate) const ID: &str = "create:desk_bell";
@@ -180,9 +183,80 @@ impl Pulse {
     }
 }
 
+struct Ringing {
+    pulse: Pulse,
+    phase: f32,
+    plunger: ModelDisplay,
+    head: ModelDisplay,
+}
+
+impl Ringing {
+    fn new(world: World<'_>, pulse: Pulse) -> Self {
+        Self {
+            pulse,
+            phase: world.random_float().unwrap_or_default() * TAU,
+            plunger: ModelDisplay::default(),
+            head: ModelDisplay::default(),
+        }
+    }
+
+    fn clear(&mut self, world: World<'_>) {
+        self.plunger.clear(world);
+        self.head.clear(world);
+    }
+
+    fn show(&mut self, world: World<'_>, pos: Pos, bell: Bell) {
+        let (pitch, yaw) = bell.rotations();
+        let mount = crate::directed_detector::orientation(pitch, yaw);
+        let progress = f32::from(self.pulse.remaining) / f32::from(PULSE);
+        let press = 1.0 - 4.0 * ((progress - 0.5).max(0.0) - 0.5).powi(2);
+        let amplitude = progress.powf(1.25) * 8.0_f32.to_radians();
+        let (sine, cosine) = (progress * 2.0 * TAU + self.phase).sin_cos();
+        let wobble = compose(spin(0, amplitude * sine), spin(2, amplitude * cosine));
+        let center = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+        let displacement = rotate_vector(mount, [0.0, -press * 0.75 / 16.0, 0.0]);
+        let mut plunger_pos = center;
+        for (coordinate, delta) in plunger_pos.iter_mut().zip(displacement) {
+            *coordinate += f64::from(delta);
+        }
+        self.plunger.show_interpolated(
+            world,
+            "create:moddedmc/parts/desk_bell/plunger",
+            &ItemDisplay {
+                position: plunger_pos,
+                rotation: mount,
+                scale: 1.0,
+                context: 0,
+                interpolation: 1,
+            },
+            1,
+        );
+        self.head.show_interpolated(
+            world,
+            "create:moddedmc/parts/desk_bell/bell",
+            &ItemDisplay {
+                position: center,
+                rotation: compose(mount, wobble),
+                scale: 0.995,
+                context: 0,
+                interpolation: 1,
+            },
+            1,
+        );
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Active {
-    pulses: HashMap<Pos, Pulse>,
+    pulses: HashMap<Pos, Ringing>,
+}
+
+impl Active {
+    fn remove(&mut self, world: World<'_>, pos: Pos) {
+        if let Some(mut ringing) = self.pulses.remove(&pos) {
+            ringing.clear(world);
+        }
+    }
 }
 
 fn notify(world: World<'_>, pos: Pos, bell: Bell) {
@@ -220,7 +294,7 @@ pub(crate) fn event(
 ) {
     let pos = event.position;
     if event.reason == content::UNLOADED {
-        active.pulses.remove(&pos);
+        active.remove(world, pos);
         return;
     }
     if let Some(bell) = states.desk_bells.get(&read(world, pos)) {
@@ -228,12 +302,12 @@ pub(crate) fn event(
             active
                 .pulses
                 .entry(pos)
-                .or_insert_with(|| Pulse::load(world, pos));
+                .or_insert_with(|| Ringing::new(world, Pulse::load(world, pos)));
         } else {
-            active.pulses.remove(&pos);
+            active.remove(world, pos);
         }
     } else {
-        active.pulses.remove(&pos);
+        active.remove(world, pos);
         if let Some(&old) = states.desk_bells.get(&event.previous)
             && old.powered
         {
@@ -243,25 +317,27 @@ pub(crate) fn event(
 }
 
 pub(crate) fn tick(world: World<'_>, states: &StateIds, active: &mut Active) {
-    active.pulses.retain(|&pos, pulse| {
-        let Some(&bell) = states.desk_bells.get(&read(world, pos)) else {
+    active.pulses.retain(|&pos, ringing| {
+        let Some(&bell) = states
+            .desk_bells
+            .get(&read(world, pos))
+            .filter(|bell| bell.powered)
+        else {
+            ringing.clear(world);
             return false;
         };
-        if !bell.powered {
-            return false;
-        }
-        let before = *pulse;
-        if pulse.step() {
+        let before = ringing.pulse;
+        if ringing.pulse.step() {
             if set_power(world, pos, bell, false) {
-                pulse.save(world, pos);
+                ringing.pulse.save(world, pos);
+                ringing.clear(world);
                 return false;
             }
-            *pulse = before;
-            return true;
+            ringing.pulse = before;
+        } else if !ringing.pulse.save(world, pos) {
+            ringing.pulse = before;
         }
-        if !pulse.save(world, pos) {
-            *pulse = before;
-        }
+        ringing.show(world, pos, bell);
         true
     });
 }
@@ -276,7 +352,12 @@ pub(crate) fn use_block(context: &UseBlock<'_>, bell: Bell, active: &mut Active)
     if !pulse.save(world, pos) || !set_power(world, pos, bell, true) {
         return BlockUseResult::Fail;
     }
-    active.pulses.insert(pos, pulse);
+    let ringing = active
+        .pulses
+        .entry(pos)
+        .or_insert_with(|| Ringing::new(world, pulse));
+    ringing.pulse = pulse;
+    ringing.show(world, pos, bell);
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,

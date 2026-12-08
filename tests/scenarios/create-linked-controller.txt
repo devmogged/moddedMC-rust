@@ -43,10 +43,8 @@ cmd execute if block 3000 100 3008 create:redstone_link[powered=false]
 wait 0.25
 expect Test passed
 bot action create:controller_forward pressed
-wait 2
-cmd execute if block 3000 100 3008 create:redstone_link[powered=false]
-wait 0.25
-expect Test passed
+await-cmd 1 ^Test passed$ && execute if block 3000 100 3008 create:redstone_link[powered=true]
+await-cmd 6 ^Test passed$ && execute if block 3000 100 3008 create:redstone_link[powered=false]
 
 # Configure a nonempty frequency and bind it to Forward using the link's menu.
 cmd item replace entity tester hotbar.1 with minecraft:iron_ingot
