@@ -198,7 +198,10 @@ pub(super) fn register(
                     display_name: block.name,
                     entity: if matches!(
                         block.id,
-                        super::copycat::ID | super::fuel::TANK | super::fuel::PORT
+                        super::copycat::ID
+                            | super::vent::ID
+                            | super::fuel::TANK
+                            | super::fuel::PORT
                     ) || block.kind == Kind::Bogey
                     {
                         block.id

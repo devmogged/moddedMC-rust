@@ -1,0 +1,44 @@
+# Camouflage a vent, travel its corner in a disguise, then recover the material after restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2304 99 2310 if loaded 2316 104 2323
+cmd fill 2304 99 2310 2316 99 2323 minecraft:stone
+cmd fill 2304 100 2310 2316 104 2323 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2309 100 2317 railways:conductor_vent
+cmd setblock 2309 100 2316 railways:conductor_vent
+cmd setblock 2310 100 2316 railways:conductor_vent
+cmd item replace entity tester hotbar.0 with minecraft:polished_andesite
+await 8 Replaced a slot on tester with \[Polished Andesite\]
+bot use 2309 100 2317 south
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+await-cmd 8 No items were found && clear tester minecraft:polished_andesite 0
+cmd item replace entity tester armor.head with railways:blue_conductor_cap[minecraft:custom_name={text:"sus"}]
+await 8 Replaced a slot on tester
+wait 0.5
+bot use 2309 100 2317 south
+await 10 \[bot\] teleported to .*2311\.5.*2316\.5
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 block data: "minecraft:polished_andesite"$ && data get block 2309 100 2317 Material.Name
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+cmd item replace entity tester armor.head with minecraft:air
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester with \[Wrench\]
+bot use 2309 100 2317 south
+await-cmd 8 Found 1 matching item && clear tester minecraft:polished_andesite 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

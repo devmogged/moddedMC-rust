@@ -1,0 +1,96 @@
+# A three-way track switch reads its rotated inputs and retains its selected exit.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2444.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2438\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2433 99 2430 if loaded 2452 104 2450
+cmd fill 2433 100 2430 2452 104 2450 minecraft:air
+cmd fill 2433 99 2430 2452 99 2450 minecraft:stone
+cmd fill 2436 100 2440 2451 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2436 100 2448 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2436 100 2432 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=3 && railway 2444 100 2440
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with create:track 32
+await 8 Replaced a slot on tester with \[Train Track\]
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 10 Create railway: Graphs=2 .* Curves=1$ && railway 2444 100 2440
+cmd tp tester 2444.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2438\.5
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2434.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2434\.5
+bot use 2436 100 2432 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=2$ && railway 2444 100 2440
+
+cmd gamemode survival tester
+cmd tp tester 2447.5 101 2442.5 90 35
+await 8 \[bot\] teleported to .*2447\.5.*2442\.5
+cmd item replace entity tester hotbar.0 with railways:track_switch_andesite
+await 8 Replaced a slot on tester
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2446 99 2442 up
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[facing=west,locked=false]
+cmd setblock 2446 100 2443 minecraft:stone
+cmd setblock 2446 98 2443 minecraft:stone
+cmd setblock 2446 100 2444 minecraft:comparator[facing=north]
+cmd setblock 2446 100 2445 minecraft:redstone_wire
+
+# Relative south selects left. Relative north selects right.
+cmd setblock 2445 100 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd setblock 2445 100 2442 minecraft:air
+cmd setblock 2447 100 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=2]
+cmd setblock 2447 100 2442 minecraft:air
+
+# Relative west selects straight. Power above cycles straight, right, left.
+cmd setblock 2446 100 2441 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+cmd setblock 2446 100 2441 minecraft:air
+cmd setblock 2446 101 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=2]
+cmd setblock 2446 101 2442 minecraft:air
+wait 0.5
+cmd setblock 2446 101 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd setblock 2446 101 2442 minecraft:air
+
+# A torch powers the solid block that carries the relative east input.
+cmd setblock 2446 99 2443 minecraft:redstone_torch
+wait 0.5
+cmd setblock 2446 99 2443 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+cmd setblock 2445 100 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd setblock 2445 100 2442 minecraft:air
+cmd setblock 2446 99 2442 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=true]
+bot use 2446 100 2442 up
+wait 0.5
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=true] if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd setblock 2446 99 2442 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=false]
+cmd setblock 2446 100 2442 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

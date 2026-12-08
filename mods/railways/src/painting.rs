@@ -339,7 +339,7 @@ fn projectile_target(
     if !can_paint(id) {
         return None;
     }
-    let material = if id == super::copycat::ID {
+    let material = if matches!(id, super::copycat::ID | super::vent::ID) {
         Some(super::copycat::paint_material(world, content, position)?)
     } else {
         None

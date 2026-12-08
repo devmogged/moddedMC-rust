@@ -1,0 +1,32 @@
+# Camouflage a vent and travel around its corner in a conductor disguise.
+seed 20261126
+area -12 147 -8 17 157 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -11 149 -7 16 155 7 minecraft:air
+cmd fill -11 148 -7 16 148 7 minecraft:smooth_stone
+cmd fill -10 149 1 16 149 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock -7 149 4 railways:conductor_vent
+cmd setblock -7 149 3 railways:conductor_vent
+cmd setblock -6 149 3 railways:conductor_vent
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[-6.5,149,6.5],"yaw":180,"pitch":35}
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_andesite
+client hotbar_select {"slot":0}
+client look_at {"pos":[-6.5,149.5,4.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-7,149,4]}
+client-step 8 use {"ticks":1}
+cmd data get block -7 149 4 Material.Name
+expect block data: "minecraft:polished_andesite"$
+cmd item replace entity TestClient armor.head with railways:blue_conductor_cap[minecraft:custom_name={text:"sus"}]
+client-step 15 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,x=-4.5,y=149,z=3.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop
