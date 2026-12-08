@@ -2641,7 +2641,9 @@ impl Mobs {
     }
 
     /// Fire a registered criterion with a JSON object payload (use "{}" for
-    /// an event without arguments). True means the event was accepted.
+    /// an event without arguments). For custom-stat conditions, include the
+    /// current nonnegative total as count; the host evaluates inclusive bounds.
+    /// True means the event was accepted.
     pub fn fire_criterion_trigger(self, player: Entity<'_>, id: &str, payload: &str) -> bool {
         let Some(api) = self
             .0
@@ -2683,7 +2685,9 @@ impl Mobs {
         (value >= 0).then_some(value)
     }
 
-    /// Increment a registered custom statistic and return the new value.
+    /// Increment a registered custom statistic by a positive amount and return
+    /// the new total. Positive overflow saturates at `i32::MAX`; non-positive
+    /// amounts, unknown IDs and non-player entities return `None`.
     pub fn increment_custom_stat(self, player: Entity<'_>, id: &str, amount: i32) -> Option<i32> {
         let api = self
             .0
@@ -2693,6 +2697,22 @@ impl Mobs {
             ((&raw const (*api).increment_custom_stat).read())(player.raw(), s(id), amount)
         };
         (value >= 0).then_some(value)
+    }
+
+    /// Fire a custom-stat criterion using the player's current committed total.
+    /// Requires CustomStatistics and CriterionTriggers; true means accepted.
+    pub fn fire_custom_stat_criterion(
+        self,
+        player: Entity<'_>,
+        trigger_id: &str,
+        stat_id: &str,
+    ) -> bool {
+        let Some(count) = self.custom_stat(player, stat_id) else {
+            return false;
+        };
+        let payload =
+            format!(r#"{{"type":"minecraft:custom","value":"{stat_id}","count":{count}}}"#);
+        self.fire_criterion_trigger(player, trigger_id, &payload)
     }
 
     /// Inspect the lethal hit within the mob's registered death callback.

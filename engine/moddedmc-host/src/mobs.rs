@@ -273,7 +273,7 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
         unsafe { entity(raw) }.and_then(EntityBase::get_player),
         unsafe { id.str() },
     );
-    let Some(player) = player.filter(|_| amount >= 0 && custom_stat_registered(id)) else {
+    let Some(player) = player.filter(|_| amount > 0 && custom_stat_registered(id)) else {
         return -1;
     };
     player
@@ -281,6 +281,7 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .increment_named_custom(id, amount)
+        .unwrap_or(-1)
 }
 
 const NAMED_STATISTICS_CHANNEL: &str = "moddedmc:named_statistics";

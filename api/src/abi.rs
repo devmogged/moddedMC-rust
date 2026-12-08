@@ -7431,7 +7431,8 @@ pub struct MobsV1 {
     pub register_custom_stat: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Read a registered player statistic; -1 for unavailable.
     pub custom_stat: unsafe extern "C" fn(EntityRef, Str) -> i32,
-    /// Increment a registered player statistic and return its new value, or -1.
+    /// Increment a registered player statistic by a positive amount and return
+    /// its new total, saturating at i32::MAX; return -1 for invalid inputs.
     pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
     /// Observe a completed advancement before its native rewards are granted.
     pub on_advancement_completed: unsafe extern "C" fn(Reg, AdvancementCompletedFn) -> i32,

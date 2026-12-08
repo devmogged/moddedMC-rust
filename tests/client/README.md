@@ -34,6 +34,11 @@ The Toolbox scenario merged in #1969 after a 52/52 real-client PASS, including
 the inspected five-ingot compartment screenshot. The released radial UI and
 restart coverage are separate checks.
 
+The host custom-statistics scenario uses the synthetic criterion fixture to
+cross the exact advancement threshold, restart the server, verify the saved
+player counters and inspect the General Statistics screen. It needs no
+third-party assets.
+
 The remaining first-slice Alex's Mobs drafts are
 preserved in [the pending scenario branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-first-scenarios-pending-1038/tests/client).
 They must be validated independently before delivery. #207 tracks the full

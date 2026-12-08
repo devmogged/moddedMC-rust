@@ -1,4 +1,5 @@
 # Build tests/fixtures/host-criterion-triggers/Cargo.toml in dev; copy DLL to target/fixtures/.
+# Pumpkin defaults player_data.save_player_data to true; stop/start verifies the player-data path.
 mods target\fixtures\host_criterion_triggers_fixture.dll
 datapack tests/fixtures/host-criterion-triggers/datapack criterion-fixture
 start
@@ -14,6 +15,29 @@ bot cmd abi_criteria_mismatch
 await abi criteria command 0 passed=true
 cmd execute if entity @a[name=tester,advancements={abi_criteria:simple=true,abi_criteria:lethal=false,abi_criteria:other=false}]
 await Test passed
+bot cmd abi_criteria_stat_seed
+await abi criteria command 3 passed=true
+cmd execute unless entity @a[name=tester,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
+botstart tester2
+await 15 \[bot\] joined as tester2
+botselect tester2
+bot cmd abi_criteria_stat_isolate
+await abi criteria command 6 passed=true
+cmd execute unless entity @a[name=tester2,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
+botselect tester
+bot cmd abi_criteria_stat_cross
+await abi criteria command 4 passed=true
+cmd execute if entity @a[name=tester,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
+cmd execute unless entity @a[name=tester2,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
+botselect tester2
+bot cmd abi_criteria_stat_isolate_check
+await abi criteria command 7 passed=true
+bot quit
+botselect tester
 bot cmd abi_criteria_kill
 await abi criteria lethal passed=true
 await abi criteria command 1 passed=true
@@ -22,6 +46,23 @@ await Test passed
 bot cmd abi_criteria_environment
 await abi criteria environment passed=true
 await abi criteria command 2 passed=true
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_criteria_stat_persist
+await abi criteria command 5 passed=true
+cmd execute if entity @a[name=tester,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
+bot quit
+botstart tester2
+await 15 \[bot\] joined as tester2
+bot cmd abi_criteria_stat_other_persist
+await abi criteria command 8 passed=true
+cmd execute unless entity @a[name=tester2,advancements={abi_criteria:stat_threshold=true}]
+await Test passed
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
