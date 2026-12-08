@@ -56,6 +56,7 @@ pub mod mob_ai;
 pub mod mob_replacement;
 pub mod mobs;
 pub mod multi_entity_cas;
+pub mod native_block_rules;
 pub mod native_entity;
 pub mod native_minecarts;
 pub mod native_screen;

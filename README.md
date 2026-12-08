@@ -46,7 +46,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-146 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+147 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -148,6 +148,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](docs/MOD-ABI.md#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](docs/MOD-ABI.md#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
+| [moddedmc:native_block_rules](docs/MOD-ABI.md#native-block-rules-moddedmcnative_block_rules) | v1 | `support`, `sponge_limits` |
 | [moddedmc:native_container_withdraw](docs/MOD-ABI.md#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3 | `withdraw_to_cell` |
 | [moddedmc:native_entities](docs/MOD-ABI.md#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](docs/MOD-ABI.md#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |

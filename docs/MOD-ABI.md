@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-146 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+147 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -222,6 +222,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
+| [moddedmc:native_block_rules](#native-block-rules-moddedmcnative_block_rules) | v1 | `support`, `sponge_limits` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3 | `withdraw_to_cell` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
@@ -1638,6 +1639,24 @@ rules.
 namespace. An empty ID exempts operations with an empty right slot. The
 rule checks the right stack before an input is consumed and preserves the
 native experience and inventory transaction.
+
+### Native block rules (`moddedmc:native_block_rules`)
+
+Require v1 through `native_block_rules::require()`. The 24-byte table
+contains its size at byte 0, `support(Reg, u8, Str, bool) -> i32` at byte
+8, and `sponge_limits(Reg, u8, u16) -> i32` at byte 16. Rules are staged
+before world initialization with the owning package's registration.
+
+The support selector is 0 for concrete-powder hardening and 1 for floor
+coral fan neighbor moisture. The block ID names the cell directly below the
+subject. The result replaces the native check for that support block.
+Unmatched checks use the vanilla result. Wall fans and the fan's own
+waterlogging retain their normal handling.
+
+Sponge limits set the positive maximum search distance and number of water
+cells absorbed per operation. The native sponge still controls neighbor
+search, water removal, sounds and plugin events. The last successful
+registration wins for each support rule and for the sponge limits.
 
 The pre-world interface `moddedmc:wandering_trades` v1 starts with its byte
 size and exposes `register(Reg, *const WanderingTradeDefinition) -> i32`.

@@ -1064,6 +1064,10 @@ mod registration_tests {
     unsafe extern "C" fn managed_action(_: *const abi::InventoryMenuAction) {}
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the fixture initializes the full registration transaction"
+    )]
     fn legacy_and_managed_menus_have_distinct_registrations() {
         let registry = crate::Registry::default();
         let mut staging = crate::Staging {
@@ -1133,6 +1137,7 @@ mod registration_tests {
             brewing: crate::brewing::Registration::default(),
             trade_compost: crate::trade_compost::Registration::default(),
             anvil: crate::anvil::Registration::default(),
+            native_block_rules: crate::native_block_rules::Registration::default(),
             enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();
