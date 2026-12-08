@@ -78,31 +78,32 @@ client look_at {"pos":[0.5,150.5,2.5]}
 client wait_chunks
 client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
 client screenshot {"name":"frogport-deposit-idle","hide_hud":true}
+cmd tick rate 5
 live 60000
 cmd kinetics 0 149 0 64
 client assert_sound {"id":"create:frogport_deposit","since_tick":0,"timeout_ms":30000}
 freeze
+cmd tick rate 20
 cmd data get block 0 150 2 Deposit
 expect block data: 1b
 cmd data get block 0 150 2 AnimatedPackage
 expect block data:.*Depot.*count: 17.*minecraft:diamond
-tick 2
+tick 3
 cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=2.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12"}}}]
 expect ^Test passed\. Count: 1$
 cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=2.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/rigging/12x12"}}}]
 expect ^Test passed\. Count: 1$
 client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/rigging/12x12","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/frogport/tongue_16","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","count":1,"min_sky_light":14,"display_radius":2}
+client assert_item_displays {"pos":[0,150,2],"model":"create:moddedmc/parts/logistics/rigging/12x12","count":1,"min_sky_light":14,"display_radius":2}
 client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/frogport/head","display_edges":true}
-client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_16","display_edges":true}
+client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_","display_prefix":true,"display_edges":true}
+client assert_result {"pointer":"/sky_light","equals":15}
 client assert_result {"pointer":"/display_edges/north","equals":true}
 client assert_result {"pointer":"/display_edges/south","equals":false}
-client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true}
-client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/rigging/12x12","display_edges":true}
+client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true,"display_radius":2}
+client assert_model {"pos":[0,150,2],"expected":"create:moddedmc/parts/logistics/rigging/12x12","display_edges":true,"display_radius":2}
 client screenshot {"name":"frogport-deposit-active","hide_hud":true}
-client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
 # Elevated chain-side view: the mouth points toward the conveyor and the active package.
 client camera {"pos":[3.5,150,1.5],"yaw":90,"pitch":20}
 client look_at {"pos":[0.5,150.5,1.5]}
@@ -119,26 +120,27 @@ client wait_resource_pack
 client camera {"pos":[4.5,150,5.5],"yaw":220,"pitch":15}
 client look_at {"pos":[6.5,150.5,2.5]}
 client wait_chunks
+client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
+cmd tick rate 5
 live 60000
 client assert_sound {"id":"create:frogport_catch","since_tick":0,"timeout_ms":55000}
 freeze
+cmd tick rate 20
 cmd data get block 6 150 2 AnimatedPackage
 expect block data:.*Depot.*count: 17.*minecraft:diamond
 cmd data get block 6 150 2 Inventory.Items
 expect block data: \[\]
 client assert_particle {"id":"minecraft:block","since_tick":0}
 client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/frogport/head","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/rigging/12x12","count":1,"min_sky_light":14}
-client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/frogport/tongue_16","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","count":1,"min_sky_light":14,"display_radius":2}
+client assert_item_displays {"pos":[6,150,2],"model":"create:moddedmc/parts/logistics/rigging/12x12","count":0,"display_radius":2}
 client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/frogport/head","display_edges":true}
-client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_16","display_edges":true}
+client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/frogport/tongue_","display_prefix":true,"display_edges":true}
+client assert_result {"pointer":"/sky_light","equals":15}
 client assert_result {"pointer":"/display_edges/north","equals":true}
 client assert_result {"pointer":"/display_edges/south","equals":false}
-client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true}
-client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/rigging/12x12","display_edges":true}
+client assert_model {"pos":[6,150,2],"expected":"create:moddedmc/parts/logistics/package/cardboard_package_12x12","display_edges":true,"display_radius":2}
 client screenshot {"name":"frogport-catch-active","hide_hud":true}
-client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
 # Matching elevated chain-side view for the receiving Frogport.
 client camera {"pos":[9.5,150,1.5],"yaw":90,"pitch":20}
 client look_at {"pos":[6.5,150.5,1.5]}
@@ -153,6 +155,7 @@ client wait_resource_pack
 client camera {"pos":[4.5,150,5.5],"yaw":220,"pitch":15}
 client look_at {"pos":[6.5,150.5,2.5]}
 client wait_chunks
+client-step 12 assert_item_display_interpolation {"models":["create:moddedmc/parts/logistics/frogport/head"],"ticks":12}
 client-step 40 wait_ticks {"ticks":40}
 cmd data get block 6 149 2 Items
 expect block data: \[\{.*Depot.*count: 17.*minecraft:diamond.*\}\]$

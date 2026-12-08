@@ -292,9 +292,9 @@ impl Frog {
                 shape.box_scale,
             );
             self.package
-                .show(world, &format!("{PREFIX}package/{style}"), &display);
+                .show_exterior(world, &format!("{PREFIX}package/{style}"), &display);
             if port.deposit {
-                self.rigging.show(
+                self.rigging.show_exterior(
                     world,
                     &format!("{PREFIX}rigging/{}", rigging(style)),
                     &display,

@@ -50,10 +50,15 @@ final class RenderProbes {
         return textures;
     }
 
-    static Set<String> displayGlints(Minecraft mc, BlockPos pos, String model) throws ReflectiveOperationException {
+    private static boolean matchesDisplayPosition(Entity entity, BlockPos pos, int radius) {
+        return radius == 0 ? entity.blockPosition().equals(pos)
+            : entity.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= radius * radius;
+    }
+
+    static Set<String> displayGlints(Minecraft mc, BlockPos pos, int radius, String model) throws ReflectiveOperationException {
         var textures = new TreeSet<String>();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
             var item = display.itemRenderState();
             if (item == null || !model.equals(String.valueOf(item.itemStack().get(DataComponents.ITEM_MODEL)))) continue;
             if (mc.getEntityRenderDispatcher().extractEntity(entity, 1f) instanceof ItemDisplayEntityRenderState state)
@@ -96,15 +101,17 @@ final class RenderProbes {
             "renderer", identity, "carrier_renderer", carrier, "texture", texture, "missing", false);
     }
 
-    static JsonObject displayModel(Minecraft mc, BlockPos pos, String expected, boolean edges) {
+    static JsonObject displayModel(Minecraft mc, BlockPos pos, int radius, String expected, boolean prefix, boolean edges) {
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
             var item = display.itemRenderState();
             if (item == null) continue;
             var custom = item.itemStack().get(DataComponents.CUSTOM_DATA);
             if (custom != null && custom.copyTag().getCompound("moddedmc:fluid_box").isPresent()) continue;
             var id = item.itemStack().get(DataComponents.ITEM_MODEL);
-            if (id == null || !id.toString().equals(expected)) continue;
+            if (id == null) continue;
+            String model = id.toString();
+            if (prefix ? !model.startsWith(expected) : !model.equals(expected)) continue;
             if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) return null;
             var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
             if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty() || hiddenDisplay(state)) return null;
@@ -113,7 +120,7 @@ final class RenderProbes {
                 return null;
             var result = Wire.object("model", id.toString(), "models", List.of(id.toString()),
                 "entity", entity.getUUID().toString(), "particle_sprite", material.sprite().contents().name().toString(),
-                "missing", false);
+                "missing", false, "sky_light", LightCoordsUtil.sky(state.lightCoords));
             if (edges && state.renderState != null && state.renderState.billboardConstraints() == Display.BillboardConstraints.FIXED) {
                 // Same transform order as Java's fixed item-display renderer,
                 // applied to the extracted baked item extents in block space.
@@ -138,10 +145,10 @@ final class RenderProbes {
     }
 
     /** Count real extracted item models, excluding the fluid geometry carrier. */
-    static List<Integer> displayLights(Minecraft mc, BlockPos pos, String expected) {
+    static List<Integer> displayLights(Minecraft mc, BlockPos pos, int radius, String expected) {
         List<Integer> lights = new ArrayList<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
             var item = display.itemRenderState();
             if (item == null) continue;
             var custom = item.itemStack().get(DataComponents.CUSTOM_DATA);
