@@ -613,7 +613,7 @@ impl Servers {
     }
 
     /// Subscribes to the log, then writes the command, so the answer can't be missed.
-    async fn command_inner(
+    pub(crate) async fn command_inner(
         &self,
         name: &str,
         line: &str,
@@ -634,6 +634,32 @@ impl Servers {
             .await
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
         Ok(lines)
+    }
+
+    /// Choose console or disk while holding the same lifecycle lock used for start/stop.
+    pub(crate) async fn player_action(
+        &self,
+        name: &str,
+        action: crate::players::Action,
+        body: &crate::players::Moderation,
+    ) -> Result<(), ServerError> {
+        let _busy = Busy::claim(name)?;
+        let managed = self.entry(name).await;
+        let mut guard = managed.lock().await;
+        let dir = self.root.join(name);
+        read_server_file(&dir).await.ok_or_else(|| missing(name))?;
+        if let Some(running) = guard.running.as_mut() {
+            running
+                .stdin
+                .write_all(format!("{}\n", action.command(body)).as_bytes())
+                .await
+                .map_err(internal)?;
+            return Ok(());
+        }
+        if action == crate::players::Action::Kick {
+            return Err((StatusCode::CONFLICT, format!("{name} isn't running")));
+        }
+        crate::players::edit(&dir, action, body).await
     }
 
     /// The managed entry for a server folder that exists, so unknown names make no entries.

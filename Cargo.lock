@@ -1001,6 +1001,7 @@ version = "0.2.0"
 dependencies = [
  "axum",
  "fastcdc",
+ "md5",
  "reqwest",
  "serde",
  "serde_json",
