@@ -1,0 +1,31 @@
+# Run with the same fixed seed as create-new-age-ore-worldgen.txt.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+config-file ../fixtures/create-worldgen-disabled/common.toml create/common.toml
+start
+expect registered content block create_new_age:magnetite_block
+expect registered content block create_new_age:thorium_ore
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1040.5 140 1040.5
+await-cmd 30 ^Test passed && execute if loaded 1024 0 1024 if loaded 1055 63 1055
+cmd fill 1024 0 1024 1055 31 1055 minecraft:air replace create_new_age:magnetite_block
+await 10 ^No blocks were filled$
+cmd fill 1024 32 1024 1055 63 1055 minecraft:air replace create_new_age:thorium_ore
+await 10 ^No blocks were filled$
+reject ^Successfully filled [1-9]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1296.5 140 1040.5
+await-cmd 30 ^Test passed && execute if loaded 1280 0 1024 if loaded 1311 63 1055
+cmd fill 1280 0 1024 1311 31 1055 minecraft:air replace create_new_age:magnetite_block
+await 10 ^No blocks were filled$
+cmd fill 1280 32 1024 1311 63 1055 minecraft:air replace create_new_age:thorium_ore
+await 10 ^No blocks were filled$
+reject ^Successfully filled [1-9]
+reject (?i)panicked|trapped|failed to register|Skipping.*(thorium_ore|magnetite_block)|\[bot\] error
+bot quit
+stop
