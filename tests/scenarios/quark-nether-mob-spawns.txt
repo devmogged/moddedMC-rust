@@ -1,0 +1,36 @@
+# These are natural spawns on a controlled Soul Sand Valley floor.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/wraith-spawn.json quark/wraiths.json
+config-file ../fixtures/quark-world/foxhound-spawn.json quark/foxhounds.json
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd execute in minecraft:the_nether run forceload add 1000 1000 1095 1095
+await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 1000 180 1000 if loaded 1095 180 1095
+cmd execute in minecraft:the_nether run fill 1000 179 1000 1095 179 1095 minecraft:soul_soil
+cmd execute in minecraft:the_nether run fillbiome 1000 176 1000 1095 187 1095 minecraft:soul_sand_valley
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 180 4 true
+cmd execute in minecraft:the_nether run tp tester 1025.5 180 1025.5
+wait 2
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 120 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:zombie,x=1048,y=180,z=1048,distance=..60,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1]
+await-cmd 120 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:wolf,x=1048,y=180,z=1048,distance=..60,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1]
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run tag @e[type=minecraft:zombie,x=1048,y=180,z=1048,distance=..60,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] add saved_wraith
+cmd execute in minecraft:the_nether run tag @e[type=minecraft:wolf,x=1048,y=180,z=1048,distance=..60,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1] add saved_foxhound
+cmd execute in minecraft:the_nether run data merge entity @e[tag=saved_wraith,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute in minecraft:the_nether run data merge entity @e[tag=saved_foxhound,limit=1] {NoAI:1b,PersistenceRequired:1b}
+bot quit
+stop
+
+start
+await-cmd 45 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[tag=saved_foxhound,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1]
+await-cmd 15 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[tag=saved_wraith,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1]
+cmd execute in minecraft:the_nether at @e[tag=saved_wraith,limit=1] run damage @e[tag=saved_wraith,limit=1] 100 minecraft:magic
+await-cmd 15 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item,nbt={Item:{id:"quark:soul_bead",count:1}},limit=1]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
