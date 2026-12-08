@@ -1,0 +1,11 @@
+# -Seed 42
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/no-more-lava-pockets-disabled.json quark/no-more-lava-pockets.json
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run forceload add 0 0 15 31
+await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 0 50 0 if loaded 0 50 16
+cmd execute in minecraft:the_nether run clone 0 48 0 15 106 15 0 150 16 filtered minecraft:lava
+await 10 Successfully cloned [1-9][0-9]* block\(s\)
+stop

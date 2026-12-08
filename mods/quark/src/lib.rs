@@ -485,6 +485,17 @@ impl Mod for Quark {
         wood_logs::register(content, physics, registry)?;
         foliage::register(content, physics, registry)?;
         ancient_sapling_loot::register(registry)?;
+        // These are the 26.3 lava springs that do not require a block below.
+        if !module_enabled("no-more-lava-pockets.json") {
+            let resources = moddedmc_api::resources::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            for name in ["spring_nether_closed", "spring_nether_open"] {
+                resources.disable_pack_resource(
+                    registry,
+                    &format!("minecraft:worldgen/feature/{name}.json"),
+                )?;
+            }
+        }
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
