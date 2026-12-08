@@ -135,7 +135,7 @@ final class RenderProbes {
                 if (bounds.isDefined()) {
                     var b = bounds.build();
                     result.add("display_edges", Wire.object("north", b.minZ <= 0.01, "east", b.maxX >= 0.99,
-                        "south", b.maxZ >= 0.99, "west", b.minX <= 0.01));
+                        "south", b.maxZ >= 0.99, "west", b.minX <= 0.01, "up", b.maxY >= 0.99, "down", b.minY <= 0.01));
                     result.add("display_bounds", Wire.GSON.toJsonTree(List.of(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)));
                     double offsetX = (b.minX + b.maxX) / 2 - (entity.getX() - pos.getX());
                     double offsetZ = (b.minZ + b.maxZ) / 2 - (entity.getZ() - pos.getZ());
