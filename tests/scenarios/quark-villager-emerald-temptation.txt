@@ -1,0 +1,35 @@
+# Supply quark.mmc with -ModsDirectory. Follow an emerald block in either hand across restart.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 6000
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 151 10.5 180 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 7
+cmd fill 0 150 0 4 150 13 minecraft:stone
+cmd fill 0 151 0 4 155 13 minecraft:air
+cmd fill 0 151 0 0 152 13 minecraft:stone
+cmd fill 4 151 0 4 152 13 minecraft:stone
+cmd fill 1 151 0 3 152 0 minecraft:stone
+cmd fill 1 151 13 3 152 13 minecraft:stone
+cmd tp tester 2.5 151 10.5 180 0
+cmd item replace entity tester weapon.mainhand with minecraft:emerald_block
+cmd summon minecraft:villager 2.5 151 3.5 {Tags:["quark_emerald_test"],PersistenceRequired:1b}
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=quark_emerald_test,x=2.5,y=151,z=10.5,distance=..3]
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2.5 151 3.5 0 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 7
+cmd tp @e[type=minecraft:villager,tag=quark_emerald_test,limit=1] 2.5 151 10.5
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=quark_emerald_test,x=2.5,y=151,z=10.5,distance=..1]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd item replace entity tester weapon.offhand with minecraft:emerald_block
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=quark_emerald_test,x=2.5,y=151,z=3.5,distance=..3]
+bot quit
+stop

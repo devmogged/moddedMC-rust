@@ -1,0 +1,70 @@
+# Supply quark.mmc with -ModsDirectory and stage config.json as config/quark/slabs-to-blocks.json.
+datapack tests/fixtures/quark-slabs-to-blocks/datapack slab-test
+start
+cmd datapack disable "file/slab-test"
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_slab 2
+bot expect inventory-within 5 slot 36 minecraft:oak_slab 2
+bot inventory-click 36 left
+bot expect inventory-within 5 cursor minecraft:oak_slab 2
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:oak_slab 1
+bot inventory-click 4 right
+bot expect inventory-within 5 slot 0 minecraft:oak_planks 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 4 minecraft:air 0
+bot expect inventory-within 5 item minecraft:oak_planks
+await 10 \[bot\] did: expect inventory-within 5 item minecraft:oak_planks
+
+# The override changes the derived material on a live datapack reload.
+cmd datapack enable "file/slab-test" last
+await 30 Loaded datapack 'slab-test'
+await 10 Enabling data pack
+cmd item replace entity tester hotbar.0 with minecraft:oak_slab 2
+bot expect inventory-within 5 slot 36 minecraft:oak_slab 2
+bot inventory-click 36 left
+bot expect inventory-within 5 cursor minecraft:oak_slab 2
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:oak_slab 1
+bot inventory-click 2 right
+bot expect inventory-within 5 slot 0 minecraft:cobblestone 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 item minecraft:cobblestone
+await 10 \[bot\] did: expect inventory-within 5 item minecraft:cobblestone
+
+# An ordinary recipe wins over the conversion.
+cmd item replace entity tester hotbar.0 with minecraft:spruce_slab 2
+bot expect inventory-within 5 slot 36 minecraft:spruce_slab 2
+bot inventory-click 36 left
+bot expect inventory-within 5 cursor minecraft:spruce_slab 2
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:spruce_slab 1
+bot inventory-click 3 right
+bot expect inventory-within 5 slot 0 minecraft:torch 4
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 item minecraft:torch
+await 10 \[bot\] did: expect inventory-within 5 item minecraft:torch
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 Found 4 matching item && clear tester minecraft:torch 0
+cmd item replace entity tester hotbar.0 with minecraft:birch_slab 2
+bot expect inventory-within 5 slot 36 minecraft:birch_slab 2
+bot inventory-click 36 left
+bot expect inventory-within 5 cursor minecraft:birch_slab 2
+bot inventory-click 1 right
+bot expect inventory-within 5 slot 1 minecraft:birch_slab 1
+bot inventory-click 2 right
+bot expect inventory-within 5 slot 2 minecraft:birch_slab 1
+wait 0.25
+bot expect slot 0 minecraft:air 0
+await 10 \[bot\] did: expect slot 0 minecraft:air 0
+bot quit
+stop

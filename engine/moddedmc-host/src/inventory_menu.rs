@@ -1136,8 +1136,7 @@ mod registration_tests {
             enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();
-        let mut legacy_id = 0;
-        let mut managed_id = 0;
+        let (mut legacy_id, mut managed_id) = (0, 0);
         // SAFETY: reg points to the live staging record and outputs are writable.
         unsafe {
             assert_eq!(stage_action(reg, legacy_action), code::INVALID_DEFINITION);

@@ -1,7 +1,8 @@
 //! Read-only snapshots of the active fixed-input recipe catalog.
 
-use moddedmc_api::abi::{Sink, Str};
+use moddedmc_api::abi::{RECIPE_CATALOG_OUTPUT_KEY, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
+use pumpkin_data::item::Item;
 use pumpkin_data::recipes::{
     CRAFTING_RECIPE_IDS, CookingRecipeType, RECIPES_COOKING, RECIPES_CRAFTING,
 };
@@ -50,6 +51,17 @@ impl RecipeCatalog<'_> {
                 (0, 0)
             };
             self.emit(id, 0, shape, &layout.ingredients);
+            let output = Item::from_registry_key(layout.output).map(Item::identifier);
+            if let Some(output) = output {
+                // SAFETY: the output ID is borrowed for this synchronous sink call.
+                unsafe {
+                    (self.out.put)(
+                        self.out.ctx,
+                        RECIPE_CATALOG_OUTPUT_KEY,
+                        Str::from(output.as_ref()),
+                    );
+                }
+            }
         } else {
             self.emit(id, 0, (0, 0), &[]);
         }
