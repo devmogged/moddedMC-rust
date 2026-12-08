@@ -142,6 +142,19 @@ pub struct NativeSlotDebit<'a> {
     pub expected: &'a [u8],
 }
 
+impl NativeSlotDebit<'_> {
+    fn raw(&self) -> abi::NativeContainerDebit {
+        abi::NativeContainerDebit {
+            position: self.position,
+            state: self.state,
+            slot: self.slot,
+            face: self.face,
+            count: self.count,
+            expected: abi::Str::new(self.expected),
+        }
+    }
+}
+
 impl NativeContainerWithdraw {
     /// Commit a sided source debit with cursor credit or player inventory and overflow.
     /// Pass the complete clicked cursor image, including empty bytes for an empty cursor.
@@ -154,14 +167,7 @@ impl NativeContainerWithdraw {
         expected_cursor: &[u8],
         into_inventory: bool,
     ) -> bool {
-        let debit = abi::NativeContainerDebit {
-            position: debit.position,
-            state: debit.state,
-            slot: debit.slot,
-            face: debit.face,
-            count: debit.count,
-            expected: abi::Str::new(debit.expected),
-        };
+        let debit = debit.raw();
         // SAFETY: the world, player, debit and stack bytes are borrowed for the call.
         unsafe {
             (self.0.withdraw)(
@@ -196,14 +202,7 @@ impl NativeContainerInventoryWithdraw {
         player: &crate::Player<'_>,
         debit: NativeSlotDebit<'_>,
     ) -> bool {
-        let debit = abi::NativeContainerDebit {
-            position: debit.position,
-            state: debit.state,
-            slot: debit.slot,
-            face: debit.face,
-            count: debit.count,
-            expected: abi::Str::new(debit.expected),
-        };
+        let debit = debit.raw();
         // SAFETY: the world, player, descriptor and stack bytes are borrowed for this call.
         unsafe { (self.0.withdraw_to_inventory)(world.raw(), player.raw, &raw const debit) }
     }
@@ -228,17 +227,56 @@ impl NativeContainerCellWithdraw {
         debit: NativeSlotDebit<'_>,
         destination: (Pos, u32, u32),
     ) -> bool {
-        let debit = abi::NativeContainerDebit {
-            position: debit.position,
-            state: debit.state,
-            slot: debit.slot,
-            face: debit.face,
-            count: debit.count,
-            expected: abi::Str::new(debit.expected),
-        };
+        let debit = debit.raw();
         // SAFETY: the world, player, descriptor and stack bytes are borrowed for the call.
         unsafe {
             (self.0.withdraw_to_cell)(
+                world.raw(),
+                player.raw,
+                &raw const debit,
+                destination.0,
+                destination.1,
+                destination.2,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeContainerDeliveries(&'static abi::NativeContainerWithdrawV4);
+
+pub fn require_native_container_deliveries()
+-> Result<NativeContainerDeliveries, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v4 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 4) }
+        .map(NativeContainerDeliveries)
+}
+
+impl NativeContainerDeliveries {
+    /// Deliver an exact native slot debit to a player, including across loaded dimensions of the same save.
+    pub fn to_inventory(
+        self,
+        source: World<'_>,
+        player: &crate::Player<'_>,
+        debit: NativeSlotDebit<'_>,
+    ) -> bool {
+        let debit = debit.raw();
+        // SAFETY: the source world, player, and debit preimage are borrowed during the call.
+        unsafe { (self.0.withdraw_to_remote_inventory)(source.raw(), player.raw, &raw const debit) }
+    }
+
+    /// Place a matching native block and initialize its default block entity when replayable.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        debit: NativeSlotDebit<'_>,
+        destination: (Pos, u32, u32),
+    ) -> bool {
+        let debit = debit.raw();
+        // SAFETY: the world, player, and debit preimage are borrowed during the call.
+        unsafe {
+            (self.0.place_from_container)(
                 world.raw(),
                 player.raw,
                 &raw const debit,

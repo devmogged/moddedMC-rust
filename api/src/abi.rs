@@ -6351,6 +6351,22 @@ pub struct NativeContainerWithdrawV3 {
     ) -> bool,
 }
 
+/// Adds cross-dimension delivery and exact native placement with replayable block entities.
+#[repr(C)]
+pub struct NativeContainerWithdrawV4 {
+    pub base: NativeContainerWithdrawV3,
+    pub withdraw_to_remote_inventory:
+        unsafe extern "C" fn(WorldRef, PlayerRef, *const NativeContainerDebit) -> bool,
+    pub place_from_container: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        *const NativeContainerDebit,
+        Pos,
+        u32,
+        u32,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(NativeContainerWithdrawV2, base) == 0);
     assert!(
@@ -6361,6 +6377,15 @@ const _: () = {
     assert!(
         std::mem::offset_of!(NativeContainerWithdrawV3, withdraw_to_cell)
             == size_of::<NativeContainerWithdrawV2>()
+    );
+    assert!(std::mem::offset_of!(NativeContainerWithdrawV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeContainerWithdrawV4, withdraw_to_remote_inventory)
+            == size_of::<NativeContainerWithdrawV3>()
+    );
+    assert!(
+        std::mem::offset_of!(NativeContainerWithdrawV4, place_from_container)
+            == size_of::<NativeContainerWithdrawV3>() + size_of::<usize>()
     );
 };
 
@@ -6534,6 +6559,34 @@ pub struct MultiEntityCasV2Removal {
     pub base: MultiEntityCasV2Replacement,
     pub remove_player: PlayerCellStateCompare,
 }
+
+/// Exact cell and player edits with newly published item drops.
+#[repr(C)]
+pub struct PlayerCellOutput {
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub cells: *const OutputCellEdit,
+    pub cell_count: usize,
+    pub drops: *const Str,
+    pub drop_count: usize,
+}
+
+/// Adds exact player and cell edits with durable item output to the v2 table.
+#[repr(C)]
+pub struct MultiEntityCasV3 {
+    pub base: MultiEntityCasV2Removal,
+    pub compare_player_output:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV3, compare_player_output)
+            == size_of::<MultiEntityCasV2Removal>()
+    );
+    assert!(size_of::<PlayerCellOutput>() == 6 * size_of::<usize>());
+};
 
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {

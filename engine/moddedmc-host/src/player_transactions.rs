@@ -2630,7 +2630,7 @@ impl<S: Storage + ?Sized> Storage for PublicationStorage<'_, S> {
     }
 }
 
-fn commit_with_publications(
+pub fn commit_with_publications(
     path: &std::path::Path,
     transfer: &Transfer,
     world: &World,
@@ -4343,24 +4343,19 @@ unsafe extern "C" fn give_block_or_drop(
 }
 
 /// Journal one exact native slot debit with player inventory or menu delivery.
-pub fn withdraw_native(
+pub fn withdraw_native<const REMOTE: bool>(
     world: &World,
     player: &Player,
     menu: Option<((u64, u64), &ItemStack)>,
     withdrawal: &crate::containers::NativeWithdrawal,
     into_inventory: bool,
 ) -> bool {
-    if !std::ptr::eq(world, player.world().as_ref())
-        || player.get_entity().is_removed()
-        || crate::interaction::has_staged_hand_use(player)
-        || saved_data::external_checkpoint().is_some()
-        || (menu.is_none() && !into_inventory)
-    {
-        return false;
-    }
-    let Some(server) = world.server.upgrade() else {
+    let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
+    if menu.is_none() && !into_inventory {
+        return false;
+    }
     let view = menu.and_then(|(menu, cursor)| {
         crate::inventory_menu::withdrawal_view(player, menu).map(|view| (view, cursor))
     });
@@ -4371,7 +4366,7 @@ pub fn withdraw_native(
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
             if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
-                || !std::ptr::eq(world, player.world().as_ref())
+                || !std::ptr::eq(destination.as_ref(), player.world().as_ref())
                 || player.get_entity().is_removed()
             {
                 return None;
@@ -4383,6 +4378,11 @@ pub fn withdraw_native(
                 return None;
             }
             let gate = world.try_entity_checkpoint()?;
+            let _destination_gate = if remote {
+                Some(destination.try_entity_checkpoint()?)
+            } else {
+                None
+            };
             let credit = withdrawal.expected.copy_with_count(withdrawal.debit.count);
             let id = player.gameprofile.id;
             let mut image = Image::from_nbt(id, &save.nbt)?;
@@ -4392,7 +4392,7 @@ pub fn withdraw_native(
                 return None;
             }
             let (slots, publications, cursor) = if into_inventory {
-                let (slots, publications) = plan_give(world, player, &image, &credit, true)?;
+                let (slots, publications) = plan_give(&destination, player, &image, &credit, true)?;
                 (slots, publications, image.cursor.clone())
             } else {
                 (
@@ -4451,6 +4451,33 @@ pub fn withdraw_native(
             Some(slots)
         });
     sync_give(player, result)
+}
+
+fn withdrawal_worlds<const REMOTE: bool>(
+    source: &World,
+    player: &Player,
+) -> Option<(
+    std::sync::Arc<pumpkin_core::server::Server>,
+    std::sync::Arc<World>,
+    bool,
+)> {
+    if player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return None;
+    }
+    let server = source.server.upgrade()?;
+    let destination = player.world();
+    let remote = !std::ptr::eq(source, destination.as_ref());
+    if remote
+        && (!REMOTE
+            || source.level.level_folder.root_folder != destination.level.level_folder.root_folder
+            || !std::sync::Arc::ptr_eq(&server, &destination.server.upgrade()?))
+    {
+        return None;
+    }
+    Some((server, destination, remote))
 }
 
 fn native_cursor_credit(cursor: &ItemStack, credit: &ItemStack) -> Option<ItemStack> {
@@ -6679,6 +6706,69 @@ enum PlayerCellPlan {
     Existing(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
     Placement(Vec<pumpkin_core::block::registry::JournaledPlacementCell>),
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
+    Output(
+        Vec<menu_checkpoint::transfer::block::CellSettlement>,
+        Vec<TransferEdit>,
+    ),
+}
+
+pub unsafe extern "C" fn compare_player_output(
+    raw: WorldRef,
+    actor: EntityRef,
+    output: *const abi::PlayerCellOutput,
+) -> bool {
+    // SAFETY: these handles and the descriptor are borrowed for the call.
+    let (Some(world), Some(player), Some(output)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            output.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+    if !(1..=41).contains(&output.slot_count)
+        || !(1..=limit).contains(&output.cell_count)
+        || !(1..=limit).contains(&output.drop_count)
+        || output.slots.is_null()
+        || output.cells.is_null()
+        || output.drops.is_null()
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the caller lends the bounded arrays during the call.
+    let (slots, cells, drops) = unsafe {
+        (
+            std::slice::from_raw_parts(output.slots, output.slot_count),
+            std::slice::from_raw_parts(output.cells, output.cell_count),
+            std::slice::from_raw_parts(output.drops, output.drop_count),
+        )
+    };
+    let (Some(edits), Some(cells), Some(drops)) = (
+        parse_edits(slots, true),
+        cells
+            .iter()
+            .map(|cell| menu_checkpoint::transfer::block::decode_output_cell(world, player, cell))
+            .collect::<Option<Vec<_>>>(),
+        drops
+            .iter()
+            .map(|&drop| parse_stack(drop).and_then(|stack| player_drop(world, player, stack)))
+            .collect::<Option<Vec<_>>>(),
+    ) else {
+        return false;
+    };
+    settle_player_cells(
+        world,
+        player,
+        edits,
+        PlayerCellPlan::Output(cells, drops),
+        None,
+    )
 }
 
 /// Commit physical player-slot edits with one validated plain-cell transition.
@@ -6966,7 +7056,15 @@ fn settle_player_cells(
                     world, &cells, archive, player, checkpoint, publish,
                 ),
                 PlayerCellPlan::Replacement(cells) => settle_replacements_with_player(
-                    world, &cells, archive, player, checkpoint, publish,
+                    world,
+                    &cells,
+                    archive.into_iter().collect(),
+                    player,
+                    checkpoint,
+                    publish,
+                ),
+                PlayerCellPlan::Output(cells, drops) => settle_replacements_with_player(
+                    world, &cells, drops, player, checkpoint, publish,
                 ),
             }
             .ok()

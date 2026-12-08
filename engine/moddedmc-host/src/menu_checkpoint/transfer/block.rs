@@ -288,21 +288,31 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV
     compare_archive: compare_entities_archive,
 };
 
-pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Removal = abi::MultiEntityCasV2Removal {
-    base: abi::MultiEntityCasV2Replacement {
-        base: abi::MultiEntityCasV2Placement {
-            base: abi::MultiEntityCasV2 {
-                size: size_of::<abi::MultiEntityCasV2Removal>(),
-                compare: compare_entities,
-                compare_archive: compare_entities_archive,
-                compare_player: crate::player_transactions::compare_multi_cells,
-            },
-            place_player: crate::player_transactions::compare_player_placement,
-        },
-        replace_player: crate::player_transactions::compare_player_replacement,
-    },
-    remove_player: crate::player_transactions::compare_player_removal,
+pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Removal =
+    multi_entity_cas_v2(size_of::<abi::MultiEntityCasV2Removal>());
+
+pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
+    base: multi_entity_cas_v2(size_of::<abi::MultiEntityCasV3>()),
+    compare_player_output: crate::player_transactions::compare_player_output,
 };
+
+const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
+    abi::MultiEntityCasV2Removal {
+        base: abi::MultiEntityCasV2Replacement {
+            base: abi::MultiEntityCasV2Placement {
+                base: abi::MultiEntityCasV2 {
+                    size,
+                    compare: compare_entities,
+                    compare_archive: compare_entities_archive,
+                    compare_player: crate::player_transactions::compare_multi_cells,
+                },
+                place_player: crate::player_transactions::compare_player_placement,
+            },
+            replace_player: crate::player_transactions::compare_player_replacement,
+        },
+        remove_player: crate::player_transactions::compare_player_removal,
+    }
+}
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
@@ -458,6 +468,38 @@ pub fn decode_replacement(edit: &abi::OutputCellEdit) -> Option<CellSettlement> 
     if before == after || before.is_vanilla() || after.is_vanilla() {
         return None;
     }
+    decode_cell(edit, before, after)
+}
+
+pub fn decode_output_cell(
+    world: &World,
+    player: &Player,
+    edit: &abi::OutputCellEdit,
+) -> Option<CellSettlement> {
+    use pumpkin_core::block::registry::player_block_allowed;
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    let cell = decode_cell(edit, before, after)?;
+    if pumpkin_core::world::is_protected_cell(before)
+        || pumpkin_core::world::is_protected_cell(after)
+        || world.is_in_spawn_protection(player, &cell.position)
+        || !crate::lock(&world.worldborder).contains_block(edit.position.x, edit.position.z)
+        || (before == after && cell.expected.entity == cell.replacement.entity)
+        || (!before.to_state().is_air()
+            && !player_block_allowed(world, player, cell.position, before, false))
+        || (!after.to_state().is_air()
+            && !player_block_allowed(world, player, cell.position, after, true))
+    {
+        return None;
+    }
+    Some(cell)
+}
+
+fn decode_cell(
+    edit: &abi::OutputCellEdit,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Option<CellSettlement> {
     let original = crate::block_output::optional_entity(edit.expected)?;
     if (edit.incarnation == 0) != original.is_none() {
         return None;
@@ -513,13 +555,12 @@ pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
 pub fn settle_replacements_with_player(
     world: &World,
     cells: &[CellSettlement],
-    archive: Option<Edit>,
+    mut edits: Vec<Edit>,
     player: &Player,
     checkpoint: crate::saved_data::ExternalCheckpoint,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    let mut edits = archive.into_iter().collect::<Vec<_>>();
     for (index, cell) in cells.iter().enumerate() {
         if cells[..index]
             .iter()
@@ -1136,6 +1177,18 @@ fn settle_cells(
                 .any(|edit| matches!(edit.target, Target::Archive(_)))
             {
                 saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+            } else if transfer
+                .edits
+                .iter()
+                .any(|edit| matches!(edit.target, Target::Publication(_)))
+            {
+                crate::player_transactions::commit_with_publications(
+                    &path,
+                    &transfer,
+                    world,
+                    &server,
+                    &mut storage,
+                )
             } else {
                 saved_data::commit_transfer(&path, &transfer, &mut storage)
             };

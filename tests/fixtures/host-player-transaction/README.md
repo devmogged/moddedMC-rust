@@ -18,3 +18,9 @@ Use the worker's matching `moddedmc-harness.exe client` and `pack-dev.exe` with
 the scenario and `--subject-mods target/fixtures/host-player-transaction/mods`.
 Run on the worker's reserved isolated server port. The fixture is not a
 production mod.
+
+The headless scenario `tests/scenarios/host-storage-platform-deliveries.txt`
+uses the same fixture DLL copied to `target/fixtures/`. It checks that a
+native debit can initialize a barrel, that remote overflow reaches the
+player's dimension, and that a committed cell, inventory and drop transaction
+recovers once after an interrupted commit.
