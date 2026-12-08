@@ -6,8 +6,10 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{Pos, content::World};
 
 use super::{
+    cei_lantern,
     network::FluidHandler,
     pipe_connection::FluidStack,
+    smart_tank,
     tank::TankInventory,
     tank_connectivity::singles,
     tank_runtime::{
@@ -82,17 +84,38 @@ pub(super) fn find_fluid(
     port: FluidPort,
     accepts: impl Fn(&FluidStack) -> bool,
 ) -> Option<FluidStack> {
-    tanks(blocks).find_map(|block| {
-        let tag = block.nbt.as_ref()?;
-        if tag.contains_key("Controller") {
-            return None;
-        }
-        let tank = from_tag(tag)?;
-        if !port.accepts(tank.family()) {
-            return None;
-        }
+    blocks.block_list.iter().find_map(|block| {
+        let tank = mounted_inventory(blocks, block, port)?;
         tank.fluid().filter(|fluid| accepts(fluid)).cloned()
     })
+}
+
+pub(super) fn mounted_inventory(
+    blocks: &Blocks,
+    block: &StructureBlockInfo,
+    port: FluidPort,
+) -> Option<TankInventory> {
+    let name = blocks.palette.get(block.palette_index())?.name.as_str();
+    let tag = block.nbt.as_ref()?;
+    if !port.accepts(name) || tag.contains_key("Controller") {
+        return None;
+    }
+    if name == cei_lantern::ID {
+        cei_lantern::from_tag(tag)
+    } else if is_tank_id(name) {
+        from_tag(tag)
+    } else {
+        None
+    }
+}
+
+pub(super) fn store_inventory(tag: &mut Tag, tank: &TankInventory) {
+    if tank.family() == cei_lantern::ID {
+        // Only a valid segment or an empty tag can produce this inventory.
+        smart_tank::store(tag, tank);
+    } else {
+        tag.extend(tank.write_controller_nbt());
+    }
 }
 
 /// Follow the mounted wrapper's first-fluid drain order within one carriage.

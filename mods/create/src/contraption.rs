@@ -186,6 +186,7 @@ impl BlockMovementChecks {
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
             || tank_runtime::is_tank_id(&entry.name)
+            || entry.name == crate::fluids::cei_lantern::ID
             || entry.name == crate::contraption_controls::ID
             || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
@@ -1077,7 +1078,9 @@ impl Blocks {
                     anchor,
                     &entry.name,
                 )?);
-            } else if crate::addon_contraption::registered(&entry.name) {
+            } else if crate::addon_contraption::registered(&entry.name)
+                || entry.name == crate::fluids::cei_lantern::ID
+            {
                 block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
             } else if entry.has_storage()
                 || matches!(
@@ -1476,7 +1479,9 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
-                    crate::depot::ID => world.set_entity(update.position, &saved),
+                    crate::depot::ID | crate::fluids::cei_lantern::ID => {
+                        world.set_entity(update.position, &saved)
+                    }
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
                     crate::contraption_controls::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
