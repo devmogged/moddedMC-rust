@@ -2,11 +2,11 @@
 //! transaction rather than an insert followed by a separately saved debit.
 use super::{Connection, Face, PipeState, Progress, Transit, connections};
 use crate::{CONTENT, IDENTITY, chorus_generation::JavaRandom};
-use fastnbt::Value;
+use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{self, CollisionBox, ItemDisplay, ShapeBox},
-    block_output::{self, BlockOutputs, PositionedBlockOutput},
+    block_output::{self, ArchiveDrops, ArchiveEdit, BlockOutputs, PositionedBlockOutput},
     block_physics::BlockPhysics,
     containers::{
         self, ContainerItemPlans, Containers, GroundBlockEntityInsert, MixedItemTransfer,
@@ -21,7 +21,7 @@ use moddedmc_api::{
     item_input::{HopperTransfer, Offer},
     multi_entity_cas::{self, MultiCellPlayerReplacement, MultiEntityCas, Participant},
     player_transactions::{BlockEntityEdit, SlotEdit},
-    resources,
+    resources, saved_data,
     stacks::{self, Displays, GroundEntities, ItemStacks, StacksExtension},
 };
 use std::{
@@ -36,10 +36,6 @@ const NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const EMPTY: ShapeBox = ShapeBox {
     min: [5, 5, 5],
     max: [11, 11, 11],
-};
-const FULL: ShapeBox = ShapeBox {
-    min: [0; 3],
-    max: [16; 3],
 };
 
 struct Settings {
@@ -60,6 +56,8 @@ struct Host {
     conversion: MultiCellPlayerReplacement,
     output: PositionedBlockOutput,
     breaks: BlockOutputs,
+    saved: saved_data::SavedData,
+    archive_drops: ArchiveDrops,
     ground: GroundEntities,
     capture: GroundBlockEntityInsert,
     entities: Entities,
@@ -68,6 +66,9 @@ struct Host {
     effects: Effects,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
+static OVERFLOW_KEY: OnceLock<saved_data::Key> = OnceLock::new();
+type OverflowBatch = HashMap<String, Value>;
+type OverflowArchive = HashMap<String, Vec<OverflowBatch>>;
 type PendingDrop = (&'static str, Pos, Vec<Vec<u8>>);
 static PENDING_DROPS: LazyLock<Mutex<Vec<PendingDrop>>> = LazyLock::new(Mutex::default);
 thread_local! {
@@ -143,6 +144,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         conversion: multi_entity_cas::require_player_replacement()?,
         output: block_output::require_positioned()?,
         breaks,
+        saved: saved_data::require()?,
+        archive_drops: block_output::require_archive_drops()?,
         ground: stacks::require_ground_entities()?,
         capture: containers::require_ground_block_entity_insert()?,
         entities,
@@ -161,10 +164,7 @@ pub(crate) fn active_ids() -> &'static [&'static str] {
     }
 }
 
-fn shape(mask: u8, encased: bool) -> Vec<ShapeBox> {
-    if encased {
-        return vec![FULL];
-    }
+fn shape(mask: u8) -> Vec<ShapeBox> {
     let mut result = vec![EMPTY];
     for face in Face::ALL {
         if mask & (1 << face as u8) == 0 {
@@ -221,7 +221,7 @@ pub(crate) fn register(
                     (
                         properties(mask, (!encased).then_some(wet != 0)),
                         wet != 0,
-                        shape(mask, encased),
+                        if encased { Vec::new() } else { shape(mask) },
                     )
                 })
             })
@@ -293,21 +293,23 @@ pub(crate) fn register(
                 "minecraft:copper_block"
             },
         )?;
-        for (properties, _, boxes) in &variants {
-            let collision: Vec<_> = boxes
-                .iter()
-                .map(|b| CollisionBox {
-                    min: b.min.map(|v| f64::from(v) / 16.0),
-                    max: b.max.map(|v| f64::from(v) / 16.0),
-                })
-                .collect();
-            content.set_state_shapes(
-                reg,
-                &format!("{id}[{properties}]"),
-                &collision,
-                &collision,
-                None,
-            )?;
+        if !encased {
+            for (properties, _, boxes) in &variants {
+                let collision: Vec<_> = boxes
+                    .iter()
+                    .map(|b| CollisionBox {
+                        min: b.min.map(|v| f64::from(v) / 16.0),
+                        max: b.max.map(|v| f64::from(v) / 16.0),
+                    })
+                    .collect();
+                content.set_state_shapes(
+                    reg,
+                    &format!("{id}[{properties}]"),
+                    &collision,
+                    &collision,
+                    None,
+                )?;
+            }
         }
     }
     for (recipe, active) in [
@@ -327,6 +329,10 @@ pub(crate) fn register(
         }
     }
     if let Some(host) = HOST.get() {
+        let key = host.saved.register(reg, "pipe_overflow")?;
+        OVERFLOW_KEY
+            .set(key)
+            .map_err(|_| RegistrationError::DuplicateId)?;
         host.breaks.on_player_break(reg, player_break)?;
         // Tiny Potato owns the library-wide replacement hook when enabled.
         // Pipes still need it when Tiny Potato is disabled.
@@ -962,29 +968,25 @@ fn break_pipe(
         .iter()
         .map(Vec::as_slice)
         .collect::<Vec<_>>();
+    let overflow = &stacks[committed_count..];
+    let cell = block_output::CellEdit {
+        position: pos,
+        state: snapshot.state,
+        incarnation: snapshot.incarnation,
+        expected: Some(&snapshot.nbt),
+        replacement_state,
+        replacement: None,
+    };
     let committed = PIPE_REPLACEMENT_HANDLED.with(|handled| {
         let previous = handled.replace(true);
-        let committed = host.breaks.break_drops(
-            world,
-            block_output::CellEdit {
-                position: pos,
-                state: snapshot.state,
-                incarnation: snapshot.incarnation,
-                expected: Some(&snapshot.nbt),
-                replacement_state,
-                replacement: None,
-            },
-            &drops,
-        );
+        let committed = if overflow.is_empty() {
+            host.breaks.break_drops(world, cell, &drops)
+        } else {
+            store_overflow(host, world, cell, &drops, dimension, overflow).is_some()
+        };
         handled.set(previous);
         committed
     });
-    if committed && committed_count < stacks.len() {
-        PENDING_DROPS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push((dimension, pos, stacks[committed_count..].to_vec()));
-    }
     if committed && overload {
         host.effects.particles_with_options(
             world,
@@ -998,6 +1000,122 @@ fn break_pipe(
         );
     }
     committed
+}
+
+fn read_overflow(
+    host: &Host,
+    world: World<'_>,
+    key: saved_data::Key,
+) -> Option<(Option<Vec<u8>>, OverflowArchive)> {
+    let expected = host.saved.read(&world, key);
+    let archive = match expected.as_deref() {
+        Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
+        None => OverflowArchive::new(),
+    };
+    Some((expected, archive))
+}
+
+fn store_overflow(
+    host: &Host,
+    world: World<'_>,
+    cell: block_output::CellEdit<'_>,
+    drops: &[&[u8]],
+    dimension: &str,
+    overflow: &[Vec<u8>],
+) -> Option<()> {
+    let key = *OVERFLOW_KEY.get()?;
+    let (expected, mut archive) = read_overflow(host, world, key)?;
+    let pos = cell.position;
+    archive
+        .entry(dimension.to_owned())
+        .or_default()
+        .push(HashMap::from([
+            (
+                "position".into(),
+                Value::IntArray(IntArray::new(vec![pos.x, pos.y, pos.z])),
+            ),
+            (
+                "items".into(),
+                Value::List(
+                    overflow
+                        .iter()
+                        .map(|stack| {
+                            Value::ByteArray(ByteArray::new(
+                                stack.iter().map(|&byte| byte as i8).collect(),
+                            ))
+                        })
+                        .collect(),
+                ),
+            ),
+        ]));
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    host.breaks
+        .break_drops_archive(
+            world,
+            cell,
+            drops,
+            ArchiveEdit {
+                key,
+                expected: expected.as_deref(),
+                replacement: &replacement,
+            },
+        )
+        .then_some(())
+}
+
+fn publish_overflow(host: &Host, world: World<'_>, dimension: &str) -> Option<()> {
+    let key = *OVERFLOW_KEY.get()?;
+    let (expected, mut archive) = read_overflow(host, world, key)?;
+    let batches = archive.get_mut(dimension)?;
+    let (index, pos) = batches.iter().enumerate().find_map(|(index, batch)| {
+        let Value::IntArray(position) = batch.get("position")? else {
+            return None;
+        };
+        let &[x, y, z] = &position[..] else {
+            return None;
+        };
+        let pos = Pos { x, y, z };
+        state_at(world, pos).map(|_| (index, pos))
+    })?;
+    let batch = &mut batches[index];
+    let Value::List(items) = batch.get_mut("items")? else {
+        return None;
+    };
+    let count = items.len().min(abi::MAX_BLOCK_BREAK_DROPS);
+    let stacks: Vec<_> = items
+        .drain(..count)
+        .map(|value| match value {
+            Value::ByteArray(stack) => Some(
+                stack
+                    .into_inner()
+                    .into_iter()
+                    .map(|byte| byte as u8)
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    if items.is_empty() {
+        batches.remove(index);
+    }
+    if batches.is_empty() {
+        archive.remove(dimension);
+    }
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    let drops: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
+    host.archive_drops
+        .spawn(
+            world,
+            center(pos),
+            &drops,
+            ArchiveEdit {
+                key,
+                expected: expected.as_deref(),
+                replacement: &replacement,
+            },
+            None,
+        )
+        .then_some(())
 }
 
 fn player_break(event: block_output::PlayerBreak<'_>) -> block_output::BreakDecision {
@@ -1343,6 +1461,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(time) = world.game_time() else {
         return;
     };
+    let _ = publish_overflow(host, world, dimension);
     publish_replaced_drops(host, world, dimension);
     let mut loaded = LOADED
         .lock()
