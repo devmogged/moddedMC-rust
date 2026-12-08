@@ -4,11 +4,28 @@ use std::collections::BTreeMap;
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    entities::{self, EntitiesExtension},
+    content::World,
+    entities::{self, EntitiesExtension, Entity},
     items::{self, Item},
-    mobs::{self, Mob},
+    mobs::{self, Mob, SpawnCheck},
 };
 use serde::Deserialize;
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
+        Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
+        Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        _ => {}
+    }
+}
+
+pub(crate) fn spawn_rule(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
+    if spawn.kind == crate::ferrouslime::ID {
+        world.monster_spawn_dark(spawn.position) == Some(true)
+    } else {
+        crate::aquatic_life::spawn_rule(world, spawn)
+    }
+}
 
 #[derive(Deserialize)]
 struct Species {

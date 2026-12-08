@@ -1,0 +1,29 @@
+# Seed 12345. Exercise the native Lanternfish spawn pool in the natural Abyssal Chasm biome.
+# The water chamber supplies a predictable habitat while deep terrain generation is incomplete.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+cmd forceload add 3392 2368 3455 2447
+await-cmd 90 Test passed && execute if biome 3424 -32 2400 alexscaves:abyssal_chasm if loaded 3392 -36 2368 if loaded 3455 -36 2431
+cmd fill 3392 -48 2368 3455 -48 2431 minecraft:stone
+cmd fill 3392 -47 2368 3423 -34 2431 minecraft:water
+cmd fill 3424 -47 2368 3455 -34 2431 minecraft:water
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+botstart diver
+await 25 \[bot\] joined as diver
+cmd gamemode survival diver
+cmd tp diver 3424.5 -35 2443.5
+await 20 \[bot\] teleported to .*3424\.5.*2443\.5
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 150 Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}}]
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}},limit=1] {PersistenceRequired:1b,Tags:["natural_lanternfish"]}
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop
+
+start
+await-cmd 90 Test passed && execute if entity @e[tag=natural_lanternfish,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}}]
+reject (?i)panicked
+stop

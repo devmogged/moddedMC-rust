@@ -1,0 +1,61 @@
+# Feed a Sea Pig in survival, test the busy hand, then restart before digestion finishes.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1031 199 1031 minecraft:stone
+cmd fill 1024 200 1024 1031 204 1031 minecraft:air
+cmd fill 1024 200 1024 1030 200 1030 minecraft:stone
+cmd fill 1025 200 1025 1029 200 1029 minecraft:water
+cmd setblock 1025 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1025 200 1028 container.0 with alexscaves:spawn_egg_sea_pig
+cmd setblock 1025 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sea_pig"}}}]
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sea_pig"}}},limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["digesting"]}
+await-cmd 10 Test passed && execute if entity @e[tag=digesting,type=minecraft:cod]
+botstart diver
+await 20 \[bot\] joined as diver
+cmd tp diver 1025.5 200 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with alexscaves:muck 3
+bot hotbar 0
+cmd tick freeze
+bot use-entity cod 1025.5 200 1027.5 main
+await-cmd 8 following entity data: "alexscaves:muck"$ && data get entity @e[tag=digesting,limit=1] equipment.mainhand.id
+await-cmd 8 following entity data: 1$ && data get entity @e[tag=digesting,limit=1] equipment.mainhand.count
+await-cmd 8 following entity data: 2$ && data get entity diver Inventory[{Slot:0b}].count
+bot use-entity cod 1025.5 200 1027.5 main
+await-cmd 8 following entity data: 2$ && data get entity diver Inventory[{Slot:0b}].count
+cmd tick step 19
+wait 2
+await-cmd 8 following entity data: "alexscaves:muck"$ && data get entity @e[tag=digesting,limit=1] equipment.mainhand.id
+await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
+bot quit
+stop
+
+start
+await-cmd 25 following entity data: "alexscaves:(muck|pearl|marine_snow)"$ && data get entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4,limit=1] Item.id
+await-cmd 8 Found no elements matching equipment && data get entity @e[tag=digesting,limit=1] equipment.mainhand
+await-cmd 8 Test passed.*Count: 1 && execute if entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
+botstart diver
+await 20 \[bot\] joined as diver
+cmd clear diver
+cmd tp diver 1025.5 200 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd execute at diver run tp @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4,limit=1] ~ ~ ~
+await-cmd 15 following entity data: "alexscaves:(muck|pearl|marine_snow)"$ && data get entity diver Inventory[{Slot:0b}].id
+bot quit
+stop
+
+start
+botstart diver
+await 20 \[bot\] joined as diver
+await-cmd 15 following entity data: "alexscaves:(muck|pearl|marine_snow)"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 8 Found no elements matching equipment && data get entity @e[tag=digesting,limit=1] equipment.mainhand
+await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
+bot quit
+reject (?i)panicked|skipping.*sea_pig_digestion
+stop

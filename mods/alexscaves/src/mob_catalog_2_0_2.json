@@ -398,7 +398,7 @@
   },
   {
     "id": "alexscaves:sea_pig",
-    "carrier": "minecraft:pufferfish",
+    "carrier": "minecraft:cod",
     "dimensions": [
       0.5,
       0.65,
