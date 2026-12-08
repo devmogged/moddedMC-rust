@@ -53,6 +53,13 @@ pub struct RecipeDefinition {
     pub ingredients: Vec<Option<Vec<String>>>,
 }
 
+#[derive(Debug)]
+pub struct RecipeCatalogEntry {
+    pub recipe: RecipeDefinition,
+    /// The fixed crafting output item, when exposed by the host.
+    pub output: Option<String>,
+}
+
 /// Ingredient alternatives and effective remainder for an original grid cell.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct PlacementCell {
@@ -416,7 +423,7 @@ unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value:
 
 unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
     // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
-    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeDefinition>>(), value.bytes()) };
+    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeCatalogEntry>>(), value.bytes()) };
     if key == 0 {
         let [kind, width, height, cells, id @ ..] = value else {
             return;
@@ -432,15 +439,22 @@ unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, va
         let Ok(id) = std::str::from_utf8(id) else {
             return;
         };
-        recipes.push(RecipeDefinition {
-            id: id.to_owned(),
-            kind,
-            shape: (*width != 0 && *height != 0).then_some((*width, *height)),
-            ingredients: vec![Some(Vec::new()); usize::from(*cells)],
+        recipes.push(RecipeCatalogEntry {
+            recipe: RecipeDefinition {
+                id: id.to_owned(),
+                kind,
+                shape: (*width != 0 && *height != 0).then_some((*width, *height)),
+                ingredients: vec![Some(Vec::new()); usize::from(*cells)],
+            },
+            output: None,
         });
+    } else if key == abi::RECIPE_CATALOG_OUTPUT_KEY {
+        if let (Some(recipe), Ok(id)) = (recipes.last_mut(), std::str::from_utf8(value)) {
+            recipe.output = Some(id.to_owned());
+        }
     } else if let Some(cell) = recipes
         .last_mut()
-        .and_then(|recipe| recipe.ingredients.get_mut((key - 1) as usize))
+        .and_then(|entry| entry.recipe.ingredients.get_mut((key - 1) as usize))
     {
         if value.is_empty() {
             *cell = None;
@@ -719,6 +733,35 @@ impl Crafting {
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_native_serializer_exact).read() };
         register_matchers(registry, serializers, on_match, register)
+    }
+
+    fn fallback_serializer(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_fallback_serializer))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_fallback_serializer",
+                version: 1,
+            })
+    }
+
+    /// Require fallback serializers and fixed crafting outputs in the recipe catalog.
+    pub fn require_fallback_serializer(self) -> Result<(), InterfaceUnavailable> {
+        self.fallback_serializer().map(|_| ())
+    }
+
+    /// Register a serializer whose result is available only if no regular recipe matches.
+    pub fn register_fallback_serializer(
+        self,
+        registry: &mut Registry<'_>,
+        serializer: &str,
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .fallback_serializer()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is covered by the table size check.
+        let register = unsafe { (&raw const (*table).register_fallback_serializer).read() };
+        register_matchers(registry, &[(serializer, None)], on_match, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
@@ -1077,8 +1120,14 @@ impl Crafting {
 
     /// Collect one coherent snapshot of the active fixed-input recipe catalog.
     pub fn recipe_catalog(self) -> Option<Vec<RecipeDefinition>> {
+        self.recipe_catalog_with_outputs()
+            .map(|entries| entries.into_iter().map(|entry| entry.recipe).collect())
+    }
+
+    /// Collect the catalog and any fixed crafting outputs recognized by the host.
+    pub fn recipe_catalog_with_outputs(self) -> Option<Vec<RecipeCatalogEntry>> {
         let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
-        let mut recipes = Vec::<RecipeDefinition>::new();
+        let mut recipes = Vec::<RecipeCatalogEntry>::new();
         let out = abi::Sink {
             ctx: (&raw mut recipes).cast(),
             put: collect_definition,

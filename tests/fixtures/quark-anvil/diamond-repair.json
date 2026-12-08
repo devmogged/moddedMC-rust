@@ -1,0 +1,8 @@
+{
+  "repairItemChanges": [
+    "netherite_pickaxe=emerald,minecraft:amethyst_shard,quark:unknown",
+    "netherite_helmet=diamond",
+    "diamond_pickaxe=quark:unknown"
+  ],
+  "unrepairableItems": ["netherite_helmet"]
+}

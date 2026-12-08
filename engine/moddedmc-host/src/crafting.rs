@@ -4,6 +4,7 @@ mod catalog;
 mod selection;
 
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     sync::{LazyLock, PoisonError, RwLock},
 };
@@ -22,7 +23,7 @@ use pumpkin_inventory::crafting::{
     crafting_inventory::CraftingInventory,
     crafting_screen_handler::{
         RecipeResult, crafting_recipe_identity, for_each_matching_crafting_recipe,
-        match_crafting_recipe_with,
+        match_crafting_recipe, match_crafting_recipe_with,
     },
     recipe_provider::{GenericRecipe, IngredientRef},
     recipes::RecipeInputInventory,
@@ -1511,13 +1512,21 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     register_native_serializer_exact,
     menu_context,
     select_recipe_id,
+    register_fallback_serializer,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NativeRecipeMode {
+    Regular,
+    ExactRemainders,
+    Fallback,
+}
 
 pub struct NativeRegistration {
     serializer: String,
     anchor: String,
     callback: abi::CraftingMatchFn,
-    exact_remainders: bool,
+    mode: NativeRecipeMode,
 }
 
 static NATIVE_SERIALIZERS: LazyLock<RwLock<HashMap<String, NativeRegistration>>> =
@@ -1530,7 +1539,7 @@ unsafe extern "C" fn register_native_serializer(
     callback: abi::CraftingMatchFn,
 ) -> i32 {
     // SAFETY: the registration and both strings are borrowed for the call.
-    unsafe { stage_native_serializer(reg, serializer, anchor, callback, false) }
+    unsafe { stage_native_serializer(reg, serializer, anchor, callback, NativeRecipeMode::Regular) }
 }
 
 unsafe extern "C" fn register_native_serializer_exact(
@@ -1540,7 +1549,33 @@ unsafe extern "C" fn register_native_serializer_exact(
     callback: abi::CraftingMatchFn,
 ) -> i32 {
     // SAFETY: the registration and both strings are borrowed for the call.
-    unsafe { stage_native_serializer(reg, serializer, anchor, callback, true) }
+    unsafe {
+        stage_native_serializer(
+            reg,
+            serializer,
+            anchor,
+            callback,
+            NativeRecipeMode::ExactRemainders,
+        )
+    }
+}
+
+unsafe extern "C" fn register_fallback_serializer(
+    reg: abi::Reg,
+    serializer: Str,
+    anchor: Str,
+    callback: abi::CraftingMatchFn,
+) -> i32 {
+    // SAFETY: the registration and both strings are borrowed for the call.
+    unsafe {
+        stage_native_serializer(
+            reg,
+            serializer,
+            anchor,
+            callback,
+            NativeRecipeMode::Fallback,
+        )
+    }
 }
 
 unsafe fn stage_native_serializer(
@@ -1548,7 +1583,7 @@ unsafe fn stage_native_serializer(
     serializer: Str,
     anchor: Str,
     callback: abi::CraftingMatchFn,
-    exact_remainders: bool,
+    mode: NativeRecipeMode,
 ) -> i32 {
     if serializer.len > 256 || anchor.len > 256 {
         return abi::code::INVALID_DEFINITION;
@@ -1592,7 +1627,7 @@ unsafe fn stage_native_serializer(
         serializer: serializer.into(),
         anchor: anchor.into(),
         callback,
-        exact_remainders,
+        mode,
     });
     abi::code::OK
 }
@@ -1632,7 +1667,7 @@ fn match_native(
     {
         return None;
     }
-    let (anchor, callback, exact_remainders) = {
+    let (anchor, callback, mode) = {
         let serializers = NATIVE_SERIALIZERS
             .read()
             .unwrap_or_else(PoisonError::into_inner);
@@ -1642,8 +1677,11 @@ fn match_native(
         } else {
             Some(Item::from_registry_key(&entry.anchor)?)
         };
-        (anchor, entry.callback, entry.exact_remainders)
+        (anchor, entry.callback, entry.mode)
     };
+    if mode == NativeRecipeMode::Fallback && CHECKING_REGULAR_RECIPES.get() {
+        return None;
+    }
     let grid: Vec<_> = (0..inventory.size())
         .map(|slot| inventory.get_stack(slot))
         .collect();
@@ -1669,7 +1707,23 @@ fn match_native(
         )
     }
     .then_some(())?;
-    decode_finished(out, grid.len(), exact_remainders)
+    let result = decode_finished(out, grid.len(), mode == NativeRecipeMode::ExactRemainders)?;
+    if mode == NativeRecipeMode::Fallback {
+        let server = crate::native::SERVER.get()?;
+        if CHECKING_REGULAR_RECIPES.with(|checking| {
+            checking.set(true);
+            let found = match_crafting_recipe(inventory, Some(server.recipe_manager.as_ref()));
+            checking.set(false);
+            found.is_some()
+        }) {
+            return None;
+        }
+    }
+    Some(result)
+}
+
+thread_local! {
+    static CHECKING_REGULAR_RECIPES: Cell<bool> = const { Cell::new(false) };
 }
 
 fn encode_grid_stack(stack: &ItemStack) -> Option<bytes::Bytes> {

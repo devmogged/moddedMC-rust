@@ -163,6 +163,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::trade_compost::VANILLA_ITEM_OVERRIDES).cast()
         }
+        (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
         (abi::WANDERING_TRADES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()

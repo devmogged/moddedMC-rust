@@ -1195,7 +1195,8 @@ mod layout {
         );
         assert_eq!(offset_of!(CraftingV1, menu_context), 192);
         assert_eq!(offset_of!(CraftingV1, select_recipe_id), 200);
-        assert_eq!(size_of::<CraftingV1>(), 208);
+        assert_eq!(offset_of!(CraftingV1, register_fallback_serializer), 208);
+        assert_eq!(size_of::<CraftingV1>(), 216);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1552,6 +1553,23 @@ pub struct MiningOverflowV1 {
 }
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
 pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
+
+pub const ANVIL_RULES: &str = "moddedmc:anvil_rules";
+
+/// Pre-world registration of anvil material replacements and block wear exemptions.
+#[repr(C)]
+pub struct AnvilRulesV1 {
+    pub size: usize,
+    pub repair_material: unsafe extern "C" fn(Reg, item: Str, material: Str) -> i32,
+    pub prevent_wear: unsafe extern "C" fn(Reg, right_item_tag: Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(AnvilRulesV1, size) == 0);
+    assert!(std::mem::offset_of!(AnvilRulesV1, repair_material) == 8);
+    assert!(std::mem::offset_of!(AnvilRulesV1, prevent_wear) == 16);
+    assert!(std::mem::size_of::<AnvilRulesV1>() == 24);
+};
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
 
 #[repr(C)]
@@ -5300,6 +5318,7 @@ pub struct CraftingV1 {
     /// Width and height are zero for unshaped recipes. Keys 1..=cells carry
     /// repeated UTF-8 item IDs. An empty value marks an unoccupied cell.
     /// A recipe with zero cells is special and has no fixed ingredient layout.
+    /// Key 256 carries a fixed crafting output ID when present.
     pub recipe_catalog: unsafe extern "C" fn(Sink) -> bool,
     /// Same grid contract, with no default remainder in omitted slots.
     pub register_native_serializer_exact:
@@ -5308,6 +5327,9 @@ pub struct CraftingV1 {
     pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
     /// Pin an exact live recipe ID in the specified open 2x2 or 3x3 menu.
     pub select_recipe_id: unsafe extern "C" fn(PlayerRef, u8, Str) -> bool,
+    /// Register a native serializer that matches only when no regular recipe does.
+    /// Hosts with this field also emit fixed crafting output IDs in the catalog.
+    pub register_fallback_serializer: unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
@@ -5331,6 +5353,7 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 
 /// Size of the crafting table before `enumerate_recipes` was appended.
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
+pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
 
 pub const RESOURCES: &str = "moddedmc:resources";
 

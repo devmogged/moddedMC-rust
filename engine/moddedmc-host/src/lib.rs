@@ -12,6 +12,7 @@ mod actor_prediction;
 mod actor_visual;
 #[cfg(feature = "perf-allocations")]
 mod allocations;
+mod anvil;
 mod beam_wires;
 mod block_displays;
 mod block_entity_presentation;
@@ -264,6 +265,7 @@ pub struct Staging<'a> {
     custom_effects: Vec<custom_effects::Registration>,
     brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
+    anvil: anvil::Registration,
     enchantment_support: Vec<enchantments::Support>,
 }
 
@@ -819,6 +821,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         custom_effects,
         brewing,
         trade_compost,
+        anvil,
         enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
@@ -888,6 +891,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             custom_effects: Vec::new(),
             brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
+            anvil: anvil::Registration::default(),
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
@@ -954,6 +958,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.custom_effects,
             staging.brewing,
             staging.trade_compost,
+            staging.anvil,
             staging.enchantment_support,
         )
     };
@@ -1048,6 +1053,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     custom_effects::commit(custom_effects);
     brewing::commit(brewing);
     trade_compost::commit(trade_compost);
+    anvil::commit(anvil);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,

@@ -1,0 +1,78 @@
+# Supply quark.mmc with -ModsDirectory and stage the fixture at config/quark/diamond-repair.json.
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 151 1.5 0 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 3
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd fill 0 151 0 6 155 6 minecraft:air
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+cmd experience set tester 10 levels
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe[minecraft:damage=800]
+cmd item replace entity tester hotbar.1 with minecraft:emerald
+cmd item replace entity tester hotbar.2 with minecraft:amethyst_shard
+cmd item replace entity tester hotbar.3 with minecraft:diamond
+await-cmd 10 ^Test passed$ && execute if block 2 151 3 minecraft:anvil[facing=north]
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:netherite_pickaxe 1
+bot inventory-click 30 shift-left
+bot inventory-click 33 shift-left
+bot expect inventory-within 5 slot 1 minecraft:diamond 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 33 left
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 2 minecraft:netherite_pickaxe 1
+bot inventory-click 1 left
+bot inventory-click 32 left
+bot expect inventory-within 5 slot 32 minecraft:amethyst_shard 1
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 2 minecraft:netherite_pickaxe 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 10 entity data: 293$ && data get entity tester Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:damage"
+await-cmd 10 tester has 9 experience levels && experience query tester levels
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2.5 151 1.5 0 0
+await-cmd 45 ^Test passed$ && execute if loaded 2 151 3
+cmd setblock 2 151 3 minecraft:anvil[facing=north]
+cmd item replace entity tester hotbar.0 with minecraft:netherite_helmet[minecraft:damage=200]
+cmd item replace entity tester hotbar.1 with minecraft:diamond
+await-cmd 10 ^Test passed$ && execute if block 2 151 3 minecraft:anvil[facing=north]
+wait 1
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:netherite_helmet 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:diamond 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:netherite_helmet
+cmd clear tester minecraft:diamond
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=800]
+cmd item replace entity tester hotbar.1 with minecraft:diamond
+wait 0.5
+bot use 2 151 3 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:diamond_pickaxe 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 2 minecraft:diamond_pickaxe 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 10 entity data: 410$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:damage"
+bot quit
+stop
