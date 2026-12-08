@@ -26,6 +26,9 @@ const ICE_SPIKE: u8 = 2;
 const SHOCKWAVE: u8 = 3;
 const BOOT_COLUMN: u8 = 4;
 const BOOT_COLUMN_LIFETIME: u8 = 40;
+const POISON_SPAWNER: u8 = 5;
+const POISON_SHOCKWAVE: u8 = 6;
+const POISON_LIFETIME: u8 = 9;
 
 pub const PAYLOAD: &[u8; 5] = b"LMTA\x01";
 
@@ -48,7 +51,7 @@ impl Fire {
 
     fn decode(bytes: &[u8]) -> Option<Self> {
         let (owner, &[attack, age, warmup]) = bytes.get(5..)?.split_last_chunk::<3>()?;
-        (attack <= BOOT_COLUMN && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
+        (attack <= POISON_SHOCKWAVE && age <= COLUMN_LIFETIME + MAX_WARMUP && warmup <= MAX_WARMUP)
             .then_some(Self {
                 owner: owner.try_into().ok()?,
                 attack,
@@ -61,7 +64,7 @@ impl Fire {
 fn spawn(world: World<'_>, position: [f64; 3], fire: Fire) {
     let (width, height) = match fire.attack {
         ICE_SPIKE => (SPIKE_WIDTH, SPIKE_HEIGHT),
-        SHOCKWAVE => (1.0, 1.0),
+        SHOCKWAVE | POISON_SPAWNER | POISON_SHOCKWAVE => (1.0, 1.0),
         _ => (COLUMN_WIDTH, COLUMN_HEIGHT),
     };
     actors::spawn(
@@ -125,6 +128,26 @@ pub fn boot_column(world: World<'_>, wearer: Entity<'_>) {
     );
 }
 
+pub fn mossy_spawner(world: World<'_>, wearer: Entity<'_>) {
+    let (Some(owner), Some(view)) = (MOBS.get().and_then(|mobs| mobs.uuid(wearer)), wearer.view())
+    else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    if let Some(ground) = floor_at(world, x as i32, z as i32, y, y) {
+        spawn(
+            world,
+            [x, ground, z],
+            Fire {
+                owner,
+                attack: POISON_SPAWNER,
+                age: 0,
+                warmup: 0,
+            },
+        );
+    }
+}
+
 fn floor_at(world: World<'_>, x: i32, z: i32, min_y: f64, max_y: f64) -> Option<f64> {
     let pos = Pos { x, y: 0, z };
     for y in ((min_y.floor() as i32 - 1)..=max_y.floor() as i32).rev() {
@@ -182,20 +205,34 @@ pub fn ice_spike(
     );
 }
 
-pub fn shockwave(world: World<'_>, owner: [u8; 16], origin: [f64; 3], [x, z]: [f64; 2]) {
-    let Some(y) = floor_at(world, x as i32, z as i32, origin[1], origin[1] + 1.0) else {
+pub fn shockwave_ring(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: [f64; 3],
+    radius: f64,
+    count: u8,
+    offset: f64,
+) {
+    let Some(owner) = MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
         return;
     };
-    spawn(
-        world,
-        [x, y, z],
-        Fire {
-            owner,
-            attack: SHOCKWAVE,
-            age: 0,
-            warmup: 0,
-        },
-    );
+    for index in 0..count {
+        let angle = f64::from(index) * TAU / f64::from(count) + offset;
+        let x = origin[0] + angle.cos() * radius;
+        let z = origin[2] + angle.sin() * radius;
+        if let Some(y) = floor_at(world, x as i32, z as i32, origin[1], origin[1] + 1.0) {
+            spawn(
+                world,
+                [x, y, z],
+                Fire {
+                    owner,
+                    attack: SHOCKWAVE,
+                    age: 0,
+                    warmup: 0,
+                },
+            );
+        }
+    }
 }
 
 pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
@@ -225,6 +262,14 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
             tick_shockwave(&event, fire);
             fire.age <= SHOCKWAVE_LIFETIME
         }
+        POISON_SPAWNER => {
+            tick_poison_spawner(&event, fire);
+            fire.age <= POISON_LIFETIME
+        }
+        POISON_SHOCKWAVE => {
+            tick_shockwave(&event, fire);
+            fire.age <= POISON_LIFETIME + fire.warmup
+        }
         _ => tick_breath(&event, fire) && fire.age <= BREATH_LIFETIME,
     };
     if live {
@@ -233,6 +278,37 @@ pub fn tick(event: Event<'_>, data: &[u8]) -> bool {
         actor.discard();
     }
     false
+}
+
+fn tick_poison_spawner(event: &Event<'_>, fire: Fire) {
+    tick_shockwave(event, fire);
+    let (radius, sectors, count, offset, warmup) = match fire.age {
+        3 => (1.5, 1.5, 2, 2.0 * TAU / 3.0, 0),
+        6 => (2.5, 6.0, 6, TAU / 5.0, 0),
+        9 => (3.5, 11.0, 11, TAU / 10.0, 2),
+        _ => return,
+    };
+    let Some(view) = event.actor.entity.view() else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    for index in 0..count {
+        let angle = f64::from(index) * TAU / sectors + offset;
+        let x = x + angle.cos() * radius;
+        let z = z + angle.sin() * radius;
+        if let Some(ground) = floor_at(event.world, x as i32, z as i32, y, y + 1.0) {
+            spawn(
+                event.world,
+                [x, ground, z],
+                Fire {
+                    owner: fire.owner,
+                    attack: POISON_SHOCKWAVE,
+                    age: 0,
+                    warmup,
+                },
+            );
+        }
+    }
 }
 
 fn tick_shockwave(event: &Event<'_>, fire: Fire) {
@@ -249,7 +325,11 @@ fn tick_shockwave(event: &Event<'_>, fire: Fire) {
     let world = event.world;
     effects.particles(
         world,
-        "minecraft:cloud",
+        if fire.attack == POISON_SHOCKWAVE {
+            "minecraft:happy_villager"
+        } else {
+            "minecraft:cloud"
+        },
         own.position,
         [0.3, 0.4, 0.3],
         0.02,
@@ -264,9 +344,22 @@ fn tick_shockwave(event: &Event<'_>, fire: Fire) {
     let min = [body.min[0] - 0.2, body.min[1], body.min[2] - 0.2];
     let max = [body.max[0] + 0.2, body.max[1], body.max[2] + 0.2];
     entities.with_entity(world, owner, |source| {
+        let skeloraptor = mobs.kind(source) == Some(crate::companions::SKELORAPTOR);
+        let riders = skeloraptor.then(|| mobs.passengers(source));
+        let damage = match fire.attack {
+            POISON_SPAWNER => 8.0,
+            POISON_SHOCKWAVE => 5.0,
+            _ if skeloraptor => 4.0,
+            _ => 17.0,
+        };
         for id in entities.entities_matching(world, min, max, owner, 0) {
             entities.with_entity(world, id, |victim| {
-                if living(victim) && !mobs.allied(source, victim) {
+                if living(victim)
+                    && !mobs.allied(source, victim)
+                    && !riders.as_ref().is_some_and(|riders| {
+                        riders.contains(&id) || crate::skeloraptor::allied(source, victim)
+                    })
+                {
                     effects.play_sound(
                         world,
                         own.position,
@@ -275,7 +368,11 @@ fn tick_shockwave(event: &Event<'_>, fire: Fire) {
                         1.0,
                         0.5,
                     );
-                    victim.hurt_by(owner, "minecraft:mob_attack", 17.0);
+                    if fire.attack == POISON_SHOCKWAVE {
+                        victim.add_effect("minecraft:poison", 80, 2, false, true);
+                        source.add_effect("minecraft:regeneration", 100, 2, false, true);
+                    }
+                    victim.hurt_by(owner, "minecraft:mob_attack", damage);
                 }
             });
         }

@@ -343,18 +343,7 @@ fn shockwaves(world: World<'_>, mob: Entity<'_>, at: [f64; 3], frame: u8) {
     if haunted_guard::target(world, mob).is_none() {
         return;
     }
-    let Some(owner) = MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
-        return;
-    };
-    for index in 0..count {
-        let angle = f64::from(index) * TAU / f64::from(count) + offset;
-        crate::terrain_attacks::shockwave(
-            world,
-            owner,
-            at,
-            [at[0] + angle.cos() * radius, at[2] + angle.sin() * radius],
-        );
-    }
+    crate::terrain_attacks::shockwave_ring(world, mob, at, radius, count, offset);
 }
 
 fn death(_: World<'_>, mob: Entity<'_>) {

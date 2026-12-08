@@ -725,7 +725,7 @@ fn chorus_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-fn chorus_float(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+pub(crate) fn float_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(view) = mob.view() else { return false };
     let pos = Pos {
         x: view.position[0].floor() as i32,
@@ -808,7 +808,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         BOMBER_MELEE => bomber_melee(phase, world, mob),
-        CHORUS_FLOAT | BOMBER_FLOAT => chorus_float(phase, world, mob),
+        CHORUS_FLOAT | BOMBER_FLOAT => float_goal(phase, world, mob),
         CHORUS_WANDER => chorus_wander(phase, world, mob),
         CHORUS_WATCH => {
             let idle = MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none());

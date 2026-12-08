@@ -616,6 +616,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if skeletosaurus::owns_goal(key) => skeletosaurus::goal(phase, key, world, mob),
         _ if hovering_hurricane::owns_goal(key) => hovering_hurricane::goal(phase, key, world, mob),
         _ if crate::stratling::owns_goal(key) => crate::stratling::goal(phase, key, world, mob),
+        _ if crate::skeloraptor::owns_goal(key) => crate::skeloraptor::goal(phase, key, world, mob),
         _ if crate::mossy_golem::owns_goal(key) => crate::mossy_golem::goal(phase, key, world, mob),
         _ if dune_sentinel::owns_goal(key) => dune_sentinel::goal(phase, key, world, mob),
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),

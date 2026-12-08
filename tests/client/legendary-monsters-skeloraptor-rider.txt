@@ -1,0 +1,27 @@
+seed 4267
+area -12 95 -12 12 121 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd fill -10 100 -10 10 100 10 minecraft:smooth_stone
+cmd fill -10 101 -10 10 106 10 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,101,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:skeloraptor_spawn_egg
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+probe data get entity @e[type=minecraft:wolf,limit=1] data.moddedmc.mob
+expect following entity data: "legendary_monsters:skeloraptor"
+cmd ride TestClient mount @e[type=minecraft:wolf,limit=1]
+client-step 310 wait_ticks {"ticks":305,"timeout_ms":35000}
+client bind_key {"mapping":"key.legendary_monsters.roar_ability","key":"key.keyboard.r","expected":"key.keyboard.r"}
+client-step 12 key_press {"mapping":"key.legendary_monsters.roar_ability","ticks":2}
+client assert_sound {"id":"legendary_monsters:ancient_guardian_roar","since_tick":0}
+cmd ride TestClient dismount
+cmd item replace entity TestClient armor.chest with legendary_monsters:mossy_chestplate
+client bind_key {"mapping":"key.legendary_monsters.mossy_chestplate_ability","key":"key.keyboard.r","expected":"key.keyboard.r"}
+client-step 14 key_press {"mapping":"key.legendary_monsters.mossy_chestplate_ability","ticks":2}
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+stop

@@ -303,6 +303,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
         entities.mob_geometry(registry, id, [width, height, height * 0.85], false, "")?;
         ai.replace_goals(registry, id)?;
+        if id == SKELORAPTOR {
+            crate::skeloraptor::register(registry)?;
+        }
         if id == MOSSY_GOLEM {
             crate::mossy_golem::register(registry)?;
         }
