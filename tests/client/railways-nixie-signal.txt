@@ -11,8 +11,8 @@ cmd fill -6 151 -5 12 160 12 minecraft:air
 cmd fill -6 150 -5 12 150 12 minecraft:smooth_stone
 cmd fill -4 151 1 7 151 1 create:track[shape=xo,turn=false,waterlogged=false]
 tick 20
-cmd setblock 4 151 3 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
-cmd setblock 7 151 5 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+cmd setblock 4 151 3 create:nixie_tube[double_face=floor,facing=east,waterlogged=false]
+cmd setblock 7 151 5 create:nixie_tube[double_face=floor,facing=east,waterlogged=false]
 client join
 client wait_resource_pack
 client wait_chunks

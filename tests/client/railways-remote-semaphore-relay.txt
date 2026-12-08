@@ -19,7 +19,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:cu
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
 # Aim at one tube, not the empty gap between the two glass shapes.
-client look_at {"pos":[0.25,151.7,2.5]}
+client look_at {"pos":[0.5,151.7,2.75]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
 client-step 8 use {"ticks":1}
 cmd data get block 0 151 2 RawCustomText
@@ -31,7 +31,7 @@ client look_at {"pos":[4.5,152.5,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,152,3]}
 client-step 8 use {"ticks":1}
 client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
-client look_at {"pos":[0.25,151.7,2.5]}
+client look_at {"pos":[0.5,151.7,2.75]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
 client assert_result {"pointer":"/target/face","equals":"up"}
 client-step 8 use {"ticks":1}

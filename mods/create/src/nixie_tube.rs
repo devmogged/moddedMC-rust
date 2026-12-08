@@ -116,7 +116,9 @@ impl Nixie {
             let (min, max) = match self.face {
                 0 | 3 => {
                     let (bottom, top) = if self.face == 0 { (0, 12) } else { (4, 16) };
-                    if self.facing < 4 {
+                    // The release's shape starts on axis Z and is selected
+                    // using facing.clockwise().axis; the tube row follows facing.
+                    if self.facing >= 4 {
                         ([start, bottom, 5], [end, top, 11])
                     } else {
                         ([5, bottom, start], [11, top, end])
@@ -837,7 +839,7 @@ mod tests {
         assert!(!n.row_matches(Nixie { wet: true, ..n }));
         assert_eq!(Nixie { face: 1, ..n }.left(), 1);
         assert_eq!(Nixie { face: 2, ..n }.left(), 0);
-        assert_eq!(n.shape()[0].min, [1, 0, 5]);
+        assert_eq!(n.shape()[0].min, [5, 0, 1]);
     }
     #[test]
     fn exact_row_text_and_analogue_fallback() {
