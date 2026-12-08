@@ -514,6 +514,14 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   Sneak-wrench the middle conveyor of two spans (eight and six blocks); the
   five chains and one conveyor return directly, both peers disconnect, and
   creative pickup adds nothing. Fresh/restart bot checks pass.
+  The [real-client linked Frogport transport fixture](../tests/client/create-logistics-frogport-transport.txt)
+  passed 160/160 on the 26.3 client. It verifies both ports with ordinary
+  survival input, deposit and catch sounds, catch particles, lit package
+  models, deposit rigging, and restart during both animations. Head rotations
+  interpolate and the tongues extend toward the chain from their hinges.
+  The inspected chain-side captures show the package at both ports. After
+  restart the chest contains one 17-diamond package and the display clears.
+  Hover nameplate and two-player inventory presentation remain open.
 - **[review]** Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
@@ -859,7 +867,8 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 ## Create Redstone Links ([issue #64](https://github.com/devmogged/moddedMC-rust/issues/64))
 
-- **[review]** Place Redstone Links on a floor, a ceiling and each wall side. Expect the release transmitter model flat against the support, the right way round, with the plate's collision and outline close to the release shape. Wrench one and expect it to switch to the receiver model; power a transmitter and expect both powered textures.
+- **[auto]** The [Redstone Link display fixture](../tests/client/create-redstone-link-display.txt) passed all 76 steps on the 26.3 client. The floor and ceiling antennas face the release direction, and all four wall antennas point up with their plates against their supports. The inspected captures show the textured mounts and powered transmitter and receiver. The receiver's lamp stays lit through restart and turns off when the source is removed.
+- **[review]** Compare the Redstone Link plate's collision and selection outline with the released shape on all six faces.
 - **[review]** Click the upper and lower frequency slots with an item. Expect a small copy of the item drawn in that slot, facing out of the plate, an item-frame sound, and the held item kept. Click with an empty hand to clear a slot. Use dyed leather armor in two colors and expect them to count as different frequencies.
 - **[auto]** Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
 - **[review]** Activate a Linked Controller in the offhand with an empty main hand and operate an empty-frequency receiver; a differently bound receiver must remain off. Switch away from the controller (with no offhand controller) or enter spectator mode and expect active input to release and remain off until explicitly reactivated. Server behavior is scenario-verified; check the client overlay, input capture and movement suppression separately. [Scenario](../tests/scenarios/create-linked-controller.txt)

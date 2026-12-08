@@ -8,7 +8,7 @@ use crate::street_light::StreetLight;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::CollisionBox,
+    abi::{CollisionBox, UNLOADED_STATE},
     block_light,
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
@@ -1170,10 +1170,12 @@ fn tick_selected_wire(world: World<'_>) {
             };
             let Some(view) = entity.view() else { return };
             let far = too_far(view.position, bound, max);
-            let valid = world
-                .entity_snapshot(bound)
-                .is_some_and(|s| is_connector(s.state));
-            if (!valid || far)
+            let mut endpoint = [UNLOADED_STATE];
+            // The player may tick before the endpoint chunk or its entity is ready.
+            let removed = world.read(&[bound], &mut endpoint)
+                && endpoint[0] != UNLOADED_STATE
+                && !is_connector(endpoint[0]);
+            if (removed || far)
                 && entity.player_selected_slot() == Some(slot)
                 && transactions.compare(
                     world,

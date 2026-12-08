@@ -212,7 +212,34 @@ pub(crate) fn pack(
     storage: &Storage,
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
-    if !event.with_item || storage.family == Family::Shulker {
+    if storage.family == Family::Shulker {
+        return None;
+    }
+    let result = seal(event, snapshot, || {
+        if Inventory::read(&snapshot.nbt, storage.slots).is_none() {
+            return false;
+        }
+        if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
+            event.action_bar("This storage contains too much item data to pack.");
+            return false;
+        }
+        true
+    })?;
+    if result == BlockUseResult::Success {
+        crate::tape_visual::refresh(event.world, event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
+    }
+    Some(result)
+}
+
+pub(crate) fn seal(
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    can_pack: impl FnOnce() -> bool,
+) -> Option<BlockUseResult> {
+    if !event.with_item {
         return None;
     }
     let hand = event.stack.read()?;
@@ -223,12 +250,7 @@ pub(crate) fn pack(
     let &(_, _, durability) = TAPE.iter().find(|(id, _, _)| item == id)?;
     let success = || {
         let mut entity: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-        if is_packed(&entity) || snapshot.state != event.state {
-            return None;
-        }
-        Inventory::read(&snapshot.nbt, storage.slots)?;
-        if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
-            event.action_bar("This storage contains too much item data to pack.");
+        if is_packed(&entity) || snapshot.state != event.state || !can_pack() {
             return None;
         }
         entity.insert(PACKED.into(), Value::Byte(1));
@@ -240,10 +262,6 @@ pub(crate) fn pack(
         Some(event.compare_hand_block(&hand, &next, snapshot, &saved))
     };
     Some(if success() == Some(true) {
-        crate::tape_visual::refresh(event.world, event.position);
-        if storage.is_limited() {
-            crate::limited_visual::changed(event.world, event.position);
-        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

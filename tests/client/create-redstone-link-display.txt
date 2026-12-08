@@ -1,0 +1,80 @@
+# Six release mounting orientations and transmitter/receiver power models after restart.
+seed 12345
+area -8 146 -8 9 158 9
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 8 149 8 minecraft:smooth_stone
+cmd fill -7 150 -7 8 157 8 minecraft:air
+cmd setblock 0 152 0 minecraft:stone
+cmd setblock 0 151 0 create:redstone_link[facing=down,receiver=false]
+cmd setblock 0 153 0 create:redstone_link[facing=up,receiver=false]
+cmd setblock 0 152 -1 create:redstone_link[facing=north,receiver=false]
+cmd setblock 0 152 1 create:redstone_link[facing=south,receiver=false]
+cmd setblock -1 152 0 create:redstone_link[facing=west,receiver=false]
+cmd setblock 1 152 0 create:redstone_link[facing=east,receiver=false]
+cmd setblock 3 150 3 create:redstone_link[facing=up,receiver=false]
+cmd setblock 6 150 3 create:redstone_link[facing=up,receiver=true]
+cmd setblock 7 150 3 minecraft:redstone_lamp
+client join
+client wait_resource_pack
+tick 20
+client camera {"pos":[4.5,150.0,4.5],"yaw":135,"pitch":0}
+client look_at {"pos":[0.5,152.5,0.5]}
+client wait_chunks
+client screenshot {"name":"redstone-link-mounts","hide_hud":true}
+cmd execute if block 0 151 0 create:redstone_link[facing=down,receiver=false,powered=false]
+expect ^Test passed$
+client assert_model {"pos":[0,151,0],"expected":"create:moddedmc/display/redstone_link/0","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[0,153,0],"expected":"create:moddedmc/display/redstone_link/4","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[0,152,-1],"expected":"create:moddedmc/display/redstone_link/8","display_edges":true}
+client assert_result {"pointer":"/display_edges/up","equals":true}
+client assert_result {"pointer":"/display_edges/down","equals":false}
+client assert_result {"pointer":"/display_edges/south","equals":true}
+client assert_model {"pos":[0,152,1],"expected":"create:moddedmc/display/redstone_link/12","display_edges":true}
+client assert_result {"pointer":"/display_edges/up","equals":true}
+client assert_result {"pointer":"/display_edges/down","equals":false}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_model {"pos":[-1,152,0],"expected":"create:moddedmc/display/redstone_link/16","display_edges":true}
+client assert_result {"pointer":"/display_edges/up","equals":true}
+client assert_result {"pointer":"/display_edges/down","equals":false}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_model {"pos":[1,152,0],"expected":"create:moddedmc/display/redstone_link/20","display_edges":true}
+client assert_result {"pointer":"/display_edges/up","equals":true}
+client assert_result {"pointer":"/display_edges/down","equals":false}
+client assert_result {"pointer":"/display_edges/west","equals":true}
+client camera {"pos":[5.5,150.0,6.5],"yaw":180,"pitch":20}
+client look_at {"pos":[5.5,150.25,3.5]}
+client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/4"}
+client assert_model {"pos":[6,150,3],"expected":"create:moddedmc/display/redstone_link/5"}
+cmd setblock 3 150 2 minecraft:redstone_block
+tick 20
+cmd execute if block 3 150 3 create:redstone_link[powered=true] if block 6 150 3 create:redstone_link[receiver=true,powered=true] if block 7 150 3 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/6"}
+client assert_model {"pos":[6,150,3],"expected":"create:moddedmc/display/redstone_link/7"}
+client screenshot {"name":"redstone-link-powered","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[5.5,150.0,6.5],"yaw":180,"pitch":20}
+client look_at {"pos":[5.5,150.25,3.5]}
+client wait_chunks
+tick 20
+client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/6"}
+client assert_model {"pos":[6,150,3],"expected":"create:moddedmc/display/redstone_link/7"}
+cmd setblock 3 150 2 minecraft:air
+tick 20
+cmd execute if block 6 150 3 create:redstone_link[receiver=true,powered=false] if block 7 150 3 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/4"}
+client assert_model {"pos":[6,150,3],"expected":"create:moddedmc/display/redstone_link/5"}
+client assert_no_render_errors
+client disconnect
+stop

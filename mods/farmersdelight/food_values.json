@@ -604,7 +604,10 @@
       "name": "KELP_ROLL",
       "source": "explicit_constructor",
       "constructor_java": "new FoodProperties(12, 12, false, 2.4f, Optional.empty(), List.of())",
-      "requires_manual_java_1_21_1_record_semantic_review": true
+      "nutrition": 12,
+      "saturation": 12.0,
+      "always_edible": false,
+      "consume_seconds": 2.4
     },
     {
       "name": "KELP_ROLL_SLICE",

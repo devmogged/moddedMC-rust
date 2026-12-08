@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-143 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+144 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -220,7 +220,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
-| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
+| [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2 | `withdraw_to_inventory` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
@@ -232,6 +232,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
+| [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
@@ -475,7 +476,8 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `read(region, pos)` | Exact runtime state in an available carver-or-later chunk (including completed neighbors) in the 3×3 generation neighborhood, or `UNLOADED_STATE`. Does not load terrain. |
 | | `replace(region, pos, expected, next)` | Exact-state compare-and-replace within the fresh target chunk and declared horizontal source radius. Rejects invalid states, out-of-bounds coordinates, unchanged states and vanilla block entity creation/removal. Initializes default native content entity NBT and removes obsolete native records; preserves same-type native entity data. Updates generation heightmaps and post-processing. |
 | | `surface_height(region, x, z)` | Frozen post-carver world-surface height (exclusive) of an available proto chunk, or `i32::MIN` for unavailable columns (including completed chunks without that snapshot). |
-| | `motion_blocking_height(region, x, z)`, `biome_at(region, position, sink)` | Return the live exclusive motion-blocking height and the terrain-generation biome at a loaded generation position. Neither query loads chunks. Require `Features::require_terrain`. |
+| | `ocean_floor_height(region, x, z)` | Appended with pool-template support. Return the frozen post-carver `OCEAN_FLOOR_WG` height (exclusive), or `i32::MIN` when the column is outside the available generation neighborhood. Require `Features::require_pool_templates`. |
+| | `motion_blocking_height(region, x, z)`, `biome_at(region, position, sink)` | Return the live exclusive motion-blocking height and the terrain-generation biome at an available generation position. Neither query loads chunks. Require `Features::require_terrain`. For biome filtering at a resolved heightmap, leave the registration's biome allowlist empty, resolve `motion_blocking_height`, then check `biome_at` at that Y. |
 | `moddedmc:worldgen_structure_replacements` v1 | `register(reg, structure, source, properties, target)` | Startup-only declarative replacement of newly placed blocks in the specified natural structure. All IDs are namespaced; optional comma-separated property filters constrain source states (empty matches all). Compatible source properties are transferred to the target default state. Overlapping rules are rejected; unknown blocks, unmatched filters, source block entities and vanilla target block entities fail during registry freeze. Native target entities are initialized with default NBT only where the replacement survives decoration. No callbacks, chained replacements, live placement changes, or edits of existing chunks. |
 | `moddedmc:worldgen_structures` | `structures(world, out)` | Enumerate locatable structures with enabled placements in the current generator. |
 | | `placements(world, target, out)` | Sink key is the placement index; value is a little-endian signed 32-bit spacing in chunks (zero for concentric rings). Indices refer to the active registry. |
@@ -1336,6 +1338,10 @@ The still and flow sprite IDs reference texture resources without file extension
 renders translucent flat surfaces by level, with animated textures when the assets supply
 animation metadata. The companion uses an empty collision and outline shape for the carrier.
 The liquid block can use the existing block-fire registration interface.
+
+## Paired player slots (`moddedmc:player_pair_slots` v1)
+
+`compare(world, first, first_edit, second, second_edit)` compares and replaces one main-inventory or offhand slot for each of two distinct players in the same world. Each edit supplies the exact saved stack before and after the change. Both replacements share one journal decision. The SDK entry point is `player_transactions::require_player_pair_slots`.
 
 ## Player item transactions during block use
 
@@ -2283,6 +2289,11 @@ The `insert` and `extract` callbacks propose a replacement cell image without mu
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
 
 The host delivers the debit with its original components to the exact open registered stock menu cursor or to the player's inventory with durable overflow. It rejects unsupported inventories, stale menus or cursor preimages, credits beyond the cursor stack limit, and players with saving disabled. The source, player and any overflow share one journal decision. A false return means the debit was rejected before commitment.
+
+Version 2 preserves the v1 prefix and appends `withdraw_to_inventory`. It
+journals the same exact sided native slot debit with player inventory delivery
+and overflow in the same loaded dimension, preserving the cursor. Invoke it
+outside a staged hand transaction.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 
@@ -4506,6 +4517,18 @@ Bezier interval using the full item display transform. Registration requires
 that host extension; absent or duplicate materials are rejected. The displays
 remain anchored at the primary endpoint and are removed with the curve.
 
+`declare_switch(block, placement_range)` registers an add-on block item for
+straight-track targeting. Its block must expose `facing` and `locked` states.
+The track provider saves the target and controls access to its junction legs.
+`cycle_switch` applies the requested directional interaction or full cycle.
+`switch_output` reports 0 for straight, 1 for left or 2 for right for use by
+the registered block's comparator callback.
+
+`enable_automatic_switch(block)` adds wrench-controlled manual and automatic
+modes to a declared switch. An unlocked automatic switch exposes inactive exits
+to train routing and acknowledges requests from traversing wheels on its update
+interval. The selected mode persists with the target and exit.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
 gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
@@ -5406,6 +5429,11 @@ See the [companion protocol](COMPANION.md#managed-inventory-presentation-version
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
 
 The host delivers the debit with its original components to the exact open registered stock menu cursor or to the player's inventory with durable overflow. It rejects unsupported inventories, stale menus or cursor preimages, credits beyond the cursor stack limit, and players with saving disabled. The source, player and any overflow share one journal decision. A false return means the debit was rejected before commitment.
+
+Version 2 preserves the v1 prefix and appends `withdraw_to_inventory`. It
+journals the same exact sided native slot debit with player inventory delivery
+and overflow in the same loaded dimension, preserving the cursor. Invoke it
+outside a staged hand transaction.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 

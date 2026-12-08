@@ -18,6 +18,7 @@ use pumpkin_data::{
     Block,
     block_properties::JukeboxLikeProperties,
     data_component_impl::JukeboxPlayableImpl,
+    entity::EntityType,
     game_event::GameEvent,
     item_stack::ItemStack,
     statistic::{CustomStatistic, StatisticCategory},
@@ -38,7 +39,6 @@ const JUKEBOX_SONG_REGISTRY: &str = "minecraft:jukebox_song";
 
 struct Workbench {
     player: Weak<Player>,
-    target: Weak<dyn EntityBase>,
     screen: Weak<Mutex<dyn ScreenHandler>>,
 }
 
@@ -109,7 +109,6 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
             player.gameprofile.id,
             Workbench {
                 player: Arc::downgrade(player),
-                target: Arc::downgrade(target),
                 screen,
             },
         );
@@ -132,17 +131,8 @@ pub fn tick() {
         if !Arc::ptr_eq(&lock(&player.current_screen_handler), &screen) {
             return false;
         }
-        let valid = bench.target.upgrade().is_some_and(|target| {
-            let entity = target.get_entity();
-            !entity.is_removed()
-                && Arc::ptr_eq(&player.world(), &entity.world.load())
-                && player
-                    .get_entity()
-                    .pos
-                    .load()
-                    .squared_distance_to_vec(&entity.pos.load())
-                    < WORKBENCH_DISTANCE_SQUARED
-        });
+        // Java keeps the screen valid while *any* living workbench cart is nearby.
+        let valid = has_nearby_workbench(&player);
         if !valid {
             close.push((player, screen));
         }
@@ -153,6 +143,34 @@ pub fn tick() {
             player.close_handled_screen();
         }
     }
+}
+
+fn has_nearby_workbench(player: &Player) -> bool {
+    let entity = player.get_entity();
+    let pos = entity.pos.load();
+    let bounds = entity
+        .bounding_box
+        .load()
+        .expand_all(WORKBENCH_DISTANCE_SQUARED.sqrt());
+    player
+        .world()
+        .get_entities_of_type_at_box(&bounds, |kind| *kind == EntityType::MINECART)
+        .into_iter()
+        .any(|target| {
+            let target = target.get_entity();
+            if !target.is_alive()
+                || pos.squared_distance_to_vec(&target.pos.load()) >= WORKBENCH_DISTANCE_SQUARED
+            {
+                return false;
+            }
+            let Some(NbtTag::String(id)) = target.get_custom_data(DATA_NAMESPACE, VARIANT_KEY)
+            else {
+                return false;
+            };
+            lock(&VARIANTS).get(id.as_ref()).is_some_and(|entry| {
+                entry.block_use && entry.display.to_block().id == Block::CRAFTING_TABLE.id
+            })
+        })
 }
 
 fn saved_disc(cart: &AbstractMinecart) -> Option<ItemStack> {

@@ -1,4 +1,4 @@
-# Power reaches two west-facing repeaters after their configured delay.
+# Compare both edges at each repeater delay and the lamp's delayed turn-off.
 seed 12345
 area 0 150 0 5 152 2
 start
@@ -8,8 +8,25 @@ cmd setblock 2 151 1 minecraft:repeater[facing=west,delay=3]
 cmd setblock 3 151 1 minecraft:redstone_lamp
 tick 2
 cmd setblock 0 151 1 minecraft:redstone_block
-tick 4
+tick 3
+snapshot before-first-rise
+tick 1
 snapshot first-delay
-tick 12
-snapshot settled
+tick 5
+snapshot before-second-rise
+tick 1
+snapshot lamp-on
+cmd setblock 0 151 1 minecraft:air
+tick 3
+snapshot before-first-fall
+tick 1
+snapshot first-fall
+tick 5
+snapshot before-second-fall
+tick 1
+snapshot second-fall
+tick 3
+snapshot before-lamp-off
+tick 1
+snapshot lamp-off
 stop

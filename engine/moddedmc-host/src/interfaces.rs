@@ -180,6 +180,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_CONTAINER_WITHDRAW, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW).cast()
         }
+        (abi::NATIVE_CONTAINER_WITHDRAW, 2) => {
+            ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V2).cast()
+        }
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
@@ -288,6 +291,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
+        (abi::PLAYER_PAIR_SLOTS, 1) => {
+            ptr::from_ref(&crate::player_transactions::PAIR_SLOTS).cast()
+        }
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }

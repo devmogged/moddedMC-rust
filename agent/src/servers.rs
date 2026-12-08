@@ -1049,6 +1049,9 @@ pub async fn list(State(app): State<Arc<App>>) -> Json<Vec<ServerInfo>> {
 #[derive(Deserialize)]
 pub struct CreateServer {
     name: String,
+    /// World seed for a new world; only used when the server is made.
+    #[serde(default)]
+    seed: Option<String>,
     #[serde(flatten)]
     file: ServerFile,
 }
@@ -1090,7 +1093,8 @@ pub async fn create(State(app): State<Arc<App>>, Json(body): Json<CreateServer>)
     if !tokio::fs::try_exists(dir.join("pumpkin.toml"))
         .await
         .unwrap_or(true)
-        && let Err(e) = crate::pumpkin_config::seed(&dir, body.file.port).await
+        && let Err(e) =
+            crate::pumpkin_config::defaults(&dir, body.file.port, body.seed.as_deref()).await
     {
         return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }

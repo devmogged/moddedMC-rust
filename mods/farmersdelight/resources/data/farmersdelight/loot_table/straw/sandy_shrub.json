@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "minecraft:match_tool",
+          "predicate": {
+            "items": "#farmersdelight:straw_harvesters"
+          }
+        },
+        {
+          "chance": 0.3,
+          "condition": "minecraft:random_chance"
+        },
+        {
+          "block": "farmersdelight:sandy_shrub",
+          "condition": "minecraft:block_state_property"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "farmersdelight:straw"
+        }
+      ]
+    }
+  ]
+}

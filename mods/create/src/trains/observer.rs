@@ -207,7 +207,9 @@ fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
 
 fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
     (target.curve.is_some()
-        || (!station::claimed(world, target) && !signal::claimed(world, target)))
+        || (!station::claimed(world, target)
+            && !signal::claimed(world, target)
+            && !super::switches::claimed(world, target)))
         && !claimed(world, content, target)
 }
 

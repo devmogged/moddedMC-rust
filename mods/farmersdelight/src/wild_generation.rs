@@ -10,6 +10,14 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use crate::crops::offset;
 
+pub(super) const VILLAGE_COMPOST_HEAPS: [(&str, u32); 5] = [
+    ("plains", 5),
+    ("snowy", 3),
+    ("savanna", 4),
+    ("desert", 3),
+    ("taiga", 4),
+];
+
 // Resolved from the 1.21.1 vanilla biome registry, NeoForge common tags, and
 // Farmer's Delight 1.3.4 modifiers. Native feature registration uses biome IDs.
 const BEACH: &[&str] = &["minecraft:beach", "minecraft:snowy_beach"];
@@ -184,20 +192,16 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
     // VillageStructures adds one weighted compost heap to each vanilla house pool.
-    for (biome, weight) in [
-        ("plains", 5),
-        ("snowy", 3),
-        ("savanna", 4),
-        ("desert", 3),
-        ("taiga", 4),
-    ] {
-        host.generation.add_pool_template(
-            reg,
-            &format!("minecraft:village/{biome}/houses"),
-            &format!("farmersdelight:village/houses/{biome}_compost_pile"),
-            weight,
-            false,
-        )?;
+    if crate::config::get().world.generate_village_compost_heaps {
+        for (biome, weight) in VILLAGE_COMPOST_HEAPS {
+            host.generation.add_pool_template(
+                reg,
+                &format!("minecraft:village/{biome}/houses"),
+                &format!("farmersdelight:village/houses/{biome}_compost_pile"),
+                weight,
+                false,
+            )?;
+        }
     }
     for (index, patch) in PATCHES.iter().enumerate() {
         host.generation.register(

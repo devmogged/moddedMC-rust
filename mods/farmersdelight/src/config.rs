@@ -1,6 +1,6 @@
 use std::{fs, io::ErrorKind, sync::OnceLock};
 
-use moddedmc_api::RegistrationError;
+use moddedmc_api::{RegistrationError, Registry, resources};
 use serde::Deserialize;
 
 static CONFIG: OnceLock<Common> = OnceLock::new();
@@ -10,7 +10,9 @@ static CONFIG: OnceLock<Common> = OnceLock::new();
 pub(crate) struct Common {
     pub settings: Settings,
     pub farming: Farming,
+    pub crafting: Crafting,
     pub overrides: Overrides,
+    pub world: World,
     pub debug: DebugSettings,
 }
 
@@ -54,14 +56,52 @@ impl Default for Farming {
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub(crate) struct Crafting {
+    pub enable_vanilla_crop_crates: bool,
+    pub cutting_board_fortune_bonus: f64,
+}
+
+impl Default for Crafting {
+    fn default() -> Self {
+        Self {
+            enable_vanilla_crop_crates: true,
+            cutting_board_fortune_bonus: 0.1,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct Overrides {
     pub enable_cutting_board_dispenser_behavior: bool,
+    pub enable_pumpkin_pie_sneak_to_place: bool,
 }
 
 impl Default for Overrides {
     fn default() -> Self {
         Self {
             enable_cutting_board_dispenser_behavior: true,
+            enable_pumpkin_pie_sneak_to_place: false,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct World {
+    #[serde(rename = "generateFDChestLoot")]
+    pub generate_fd_chest_loot: bool,
+    pub generate_village_compost_heaps: bool,
+    #[serde(rename = "generateFDCropsOnVillageFarms")]
+    pub generate_fd_crops_on_village_farms: bool,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self {
+            generate_fd_chest_loot: true,
+            generate_village_compost_heaps: true,
+            generate_fd_crops_on_village_farms: true,
         }
     }
 }
@@ -94,6 +134,10 @@ pub(crate) fn load() -> Result<(), RegistrationError> {
         moddedmc_api::error("farmersdelight: richSoilBoostChance must be between 0 and 1");
         return Err(RegistrationError::InvalidDefinition);
     }
+    if !(0.0..=1.0).contains(&config.crafting.cutting_board_fortune_bonus) {
+        moddedmc_api::error("farmersdelight: cuttingBoardFortuneBonus must be between 0 and 1");
+        return Err(RegistrationError::InvalidDefinition);
+    }
     CONFIG
         .set(config)
         .map_err(|_| RegistrationError::InvalidDefinition)
@@ -101,6 +145,34 @@ pub(crate) fn load() -> Result<(), RegistrationError> {
 
 pub(crate) fn get() -> &'static Common {
     CONFIG.get_or_init(Common::default)
+}
+
+pub(super) fn configure_pack(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let config = get();
+    if !config.crafting.enable_vanilla_crop_crates {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        // The release conditions the packing recipes only so existing crates remain unpackable.
+        for crop in ["beetroot", "carrot", "potato"] {
+            resources.disable_pack_resource(
+                registry,
+                &format!("farmersdelight:recipe/{crop}_crate.json"),
+            )?;
+            resources.disable_pack_resource(
+                registry,
+                &format!("farmersdelight:advancement/recipes/building_blocks/{crop}_crate.json"),
+            )?;
+        }
+    }
+    if !config.world.generate_fd_crops_on_village_farms {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (biome, _) in crate::wild_generation::VILLAGE_COMPOST_HEAPS {
+            resources.disable_pack_resource(
+                registry,
+                &format!("minecraft:worldgen/processor_list/farm_{biome}.json"),
+            )?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -152,5 +224,19 @@ mod tests {
         assert!(wanderer_off.settings.enable_farmer_fd_trades);
         assert!(!wanderer_off.settings.enable_wandering_trader_fd_trades);
         assert_eq!(wanderer_off.farming.rich_soil_boost_chance, 1.0);
+    }
+
+    #[test]
+    fn release_crafting_and_world_config_loads_exact_keys() {
+        let config: Common = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/farmersdelight-release-config/common.json"
+        ))
+        .unwrap();
+        assert!(!config.crafting.enable_vanilla_crop_crates);
+        assert_eq!(config.crafting.cutting_board_fortune_bonus, 1.0);
+        assert!(config.overrides.enable_pumpkin_pie_sneak_to_place);
+        assert!(!config.world.generate_fd_chest_loot);
+        assert!(!config.world.generate_village_compost_heaps);
+        assert!(!config.world.generate_fd_crops_on_village_farms);
     }
 }

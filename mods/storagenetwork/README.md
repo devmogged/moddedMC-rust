@@ -46,8 +46,11 @@ inventory remote's menu. The collector remote routes ordinary pickups to its bou
 network, using the host's durable ground-to-slot transaction for every accepted portion. It
 preserves components, honors link filters and priority, and leaves unaccepted items available
 for ordinary pickup. Selected-hand precedence and the saved enabled flag are supported; the
-toggle key, Curios/ender-chest discovery, cross-dimension pickup, picker and builder actions
-remain outstanding.
+toggle key, Curios/ender-chest discovery and cross-dimension pickup remain
+outstanding. Bind a Picker Remote to a root, then use it on a block to request
+a stack of that block's item, or sneak-use for one item. This uses the bound
+network in the same loaded dimension and delivers to the inventory or drops
+overflow without opening a menu. The Builder Remote remains outstanding.
 
 Network discovery traverses loaded adjacent network nodes, rejects a missing or ambiguous root,
 and caps the graph at 4,096 nodes. It only exposes inventories reachable through explicit link
@@ -144,8 +147,9 @@ continuous processing completes an already in-flight cycle before stopping.
 
 All block and special-item identifiers are registered, but many source-specific behaviors are
 still unimplemented: virtual 3×3 remote crafting and direct recipe-output delivery, full
-inventory/expanded terminal UI, remote player GUI crafting, receiver chunkloading tickets, picker/builder
-tools, network exchange/cradle adapters and cross-dimension receiver, full search/JEI
+inventory/expanded terminal UI, remote player GUI crafting, receiver chunkloading tickets,
+cross-dimension Picker Remote access, Builder Remote, network exchange/cradle adapters and
+cross-dimension receiver, full search/JEI
 query semantics, item rotation and cosmetics. Ordinary processing draws each required item
 from one matching source slot per tick. Virtual crafting that consumes multiple linked storage
 slots and publishes a result as one durable operation still needs a multi-slot host contract. The

@@ -178,6 +178,38 @@ impl NativeContainerWithdraw {
 }
 
 #[derive(Clone, Copy)]
+pub struct NativeContainerInventoryWithdraw(&'static abi::NativeContainerWithdrawV2);
+
+pub fn require_native_container_inventory_withdraw()
+-> Result<NativeContainerInventoryWithdraw, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v2 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 2) }
+        .map(NativeContainerInventoryWithdraw)
+}
+
+impl NativeContainerInventoryWithdraw {
+    /// Journal the exact loaded native-slot debit and the player's inventory credit
+    /// or overflow drop. This path preserves the player's cursor and needs no menu.
+    pub fn to_inventory(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        debit: NativeSlotDebit<'_>,
+    ) -> bool {
+        let debit = abi::NativeContainerDebit {
+            position: debit.position,
+            state: debit.state,
+            slot: debit.slot,
+            face: debit.face,
+            count: debit.count,
+            expected: abi::Str::new(debit.expected),
+        };
+        // SAFETY: the world, player, descriptor and stack bytes are borrowed for this call.
+        unsafe { (self.0.withdraw_to_inventory)(world.raw(), player.raw, &raw const debit) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {

@@ -5536,6 +5536,24 @@ const _: () = {
     assert!(size_of::<VillagerReputationV1>() == 2 * size_of::<usize>());
 };
 
+/// Compare and replace one saved inventory slot for each of two players.
+pub const PLAYER_PAIR_SLOTS: &str = "moddedmc:player_pair_slots";
+
+/// A durable slot transaction spanning two live players.
+#[repr(C)]
+pub struct PlayerPairSlotsV1 {
+    /// Size of this table in bytes.
+    pub size: usize,
+    /// Commit both exact edits in one journal decision.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        EntityRef,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
@@ -5902,6 +5920,22 @@ pub struct NativeContainerWithdrawV1 {
         into_inventory: bool,
     ) -> bool,
 }
+
+/// Adds a player inventory delivery path independent of any native menu.
+#[repr(C)]
+pub struct NativeContainerWithdrawV2 {
+    pub base: NativeContainerWithdrawV1,
+    pub withdraw_to_inventory:
+        unsafe extern "C" fn(WorldRef, PlayerRef, *const NativeContainerDebit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeContainerWithdrawV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeContainerWithdrawV2, withdraw_to_inventory)
+            == size_of::<NativeContainerWithdrawV1>()
+    );
+};
 
 pub const ENERGY_WORLD: &str = "moddedmc:energy_world";
 

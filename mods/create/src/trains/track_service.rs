@@ -5,7 +5,8 @@ use moddedmc_api::{
     services::{
         self,
         create_tracks::{
-            FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, Table, TrainDispatch, VERSION,
+            FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, SwitchAction, Table,
+            TrainDispatch, VERSION,
         },
     },
 };
@@ -33,7 +34,71 @@ static TABLE: Table = Table {
     set_bogey_pathfinding_gauges,
     declare_universal_material,
     declare_curve_parts,
+    declare_switch,
+    cycle_switch,
+    switch_output,
+    enable_automatic_switch,
 };
+
+unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
+    catch_unwind(|| {
+        if block.ptr.is_null() || !(3..=256).contains(&block.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the block ID for this call.
+        super::switches::enable_automatic(unsafe { block.str() })
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_switch(block: abi::Str, range: u16) -> bool {
+    catch_unwind(|| {
+        if block.ptr.is_null() || !(3..=256).contains(&block.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the block ID for this call.
+        super::switches::declare(unsafe { block.str() }, range)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn cycle_switch(
+    world: abi::WorldRef,
+    position: moddedmc_api::Pos,
+    action: u8,
+) -> bool {
+    catch_unwind(|| {
+        let action = match action {
+            0 => SwitchAction::Cycle,
+            1 => SwitchAction::Left,
+            2 => SwitchAction::Right,
+            _ => return false,
+        };
+        let Some(&content) = crate::CONTENT.get() else {
+            return false;
+        };
+        // SAFETY: the SDK borrows the world during this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                super::switches::cycle(world, content, position, action).is_some()
+            })
+        }
+        .unwrap_or(false)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn switch_output(world: abi::WorldRef, position: moddedmc_api::Pos) -> u8 {
+    catch_unwind(|| {
+        // SAFETY: the SDK borrows the world during this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| super::switches::output(world, position))
+        }
+        .flatten()
+        .unwrap_or(0)
+    })
+    .unwrap_or(0)
+}
 
 unsafe extern "C" fn declare_curve_parts(
     material: abi::Str,
@@ -467,6 +532,7 @@ unsafe extern "C" fn events(
             services::with_borrowed_world(world, |world| {
                 super::buffer::observe(world, content, events);
                 crate::with_world(world, |kinetics| {
+                    super::switches::observe(world, content, events);
                     kinetics.rail_updates.observe(world, content, events);
                 });
             })
@@ -486,7 +552,10 @@ unsafe extern "C" fn use_item(
             |context| {
                 crate::CONTENT
                     .get()
-                    .and_then(|&content| super::portable::use_on_block(context, content))
+                    .and_then(|&content| {
+                        super::switches::use_item(context, content)
+                            .or_else(|| super::portable::use_on_block(context, content))
+                    })
                     .unwrap_or_else(|| super::item::use_on_block(context))
             },
             world,

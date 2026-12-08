@@ -56,6 +56,10 @@ pub struct Table {
     pub declare_universal_material: unsafe extern "C" fn(abi::Str) -> bool,
     /// Supply tie, left rail and right rail item model IDs for curves of a registered material.
     pub declare_curve_parts: unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, abi::Str) -> bool,
+    pub declare_switch: unsafe extern "C" fn(abi::Str, u16) -> bool,
+    pub cycle_switch: unsafe extern "C" fn(abi::WorldRef, crate::Pos, u8) -> bool,
+    pub switch_output: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    pub enable_automatic_switch: unsafe extern "C" fn(abi::Str) -> bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -83,6 +87,14 @@ pub enum SignalAspect {
     Red = 1,
     Yellow = 2,
     Green = 3,
+}
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum SwitchAction {
+    Cycle,
+    Left,
+    Right,
 }
 
 #[repr(C)]
@@ -128,6 +140,47 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    /// Enable wrench-selectable automatic routing on a declared switch block.
+    pub fn enable_automatic_switch(self, block: &str) -> Option<bool> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(Table, enable_automatic_switch))?;
+        // SAFETY: the checked member borrows the block identifier.
+        Some(unsafe { ((&raw const (*table).enable_automatic_switch).read())(block.into()) })
+    }
+
+    /// Register a straight-track targeting block with facing and locked states.
+    pub fn declare_switch(self, block: &str, placement_range: u16) -> Option<bool> {
+        let table = self.0.upto(std::mem::offset_of!(Table, declare_switch))?;
+        // SAFETY: the checked member borrows the block ID during this call.
+        Some(unsafe {
+            ((&raw const (*table).declare_switch).read())(block.into(), placement_range)
+        })
+    }
+
+    /// Change to an available exit, subject to the switch's lock.
+    pub fn cycle_switch(
+        self,
+        world: World<'_>,
+        position: crate::Pos,
+        action: SwitchAction,
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, cycle_switch)) else {
+            return false;
+        };
+        // SAFETY: the checked member borrows the world for this call.
+        unsafe { ((&raw const (*table).cycle_switch).read())(world.raw(), position, action as u8) }
+    }
+
+    /// Return the current exit as straight (0), left (1), or right (2).
+    pub fn switch_output(self, world: World<'_>, position: crate::Pos) -> u8 {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, switch_output)) else {
+            return 0;
+        };
+        // SAFETY: the checked member borrows the world for this call.
+        unsafe { ((&raw const (*table).switch_output).read())(world.raw(), position) }
+    }
+
     pub fn declare_curve_parts(
         self,
         material: &str,
