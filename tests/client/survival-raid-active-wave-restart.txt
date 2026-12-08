@@ -1,0 +1,79 @@
+# A live Easy raid must retain its original members and visible HUD on reconnect.
+# The flat fixture removes unrelated terrain-dependent raid spawn failures.
+seed 12345
+area 3 -61 3 8 -57 8
+properties difficulty=easy
+properties gamemode=survival
+properties save-player-data=true
+properties simulation-distance=5
+properties view-distance=6
+world-file ../fixtures/survival-raid-flat-world/pack.mcmeta datapacks/raid-flat-world/pack.mcmeta
+world-file ../fixtures/survival-raid-flat-world/data/minecraft/dimension/overworld.json datapacks/raid-flat-world/data/minecraft/dimension/overworld.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 10000
+cmd forceload add -104 -104 119 119
+client join
+client wait_resource_pack {"required":false}
+cmd tp TestClient 5.5 -60 5.5 180 0
+client-step 40 wait_chunks
+cmd execute if block 5 -61 4 minecraft:grass_block
+expect Test passed
+cmd effect give TestClient minecraft:resistance infinite 4 true
+# The headless regression places the bed through a real inventory action.
+# Provision the bed here so client input latency cannot mask a raid
+# persistence or HUD defect before the raid has even started.
+# Pumpkin's bed placed callback creates the head from the foot.
+cmd setblock 5 -60 4 minecraft:red_bed[facing=north,part=foot]
+cmd execute if block 5 -60 4 minecraft:red_bed[facing=north,part=foot] if block 5 -60 3 minecraft:red_bed[facing=north,part=head]
+expect Test passed
+cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
+tick 100
+cmd execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+expect Test passed
+cmd tp TestClient 5.5 -60 8.5 180 0
+client wait_position {"pos":[5.5,-60,8.5]}
+# The headless regression drinks an ominous bottle; inject the resulting Bad
+# Omen here to isolate graphical raid presentation and the restart boundary.
+cmd effect give TestClient minecraft:bad_omen 90 0 true
+tick 20
+cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
+expect Test passed
+tick 900
+cmd execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}]
+expect Test passed
+# Match the headless restart fixture: keep the naturally spawned wave well
+# inside the raid radius so normal distance-based removal is not under test.
+cmd tp @e[nbt={RaidId:1,Wave:1}] 25.5 -60 8.5
+cmd scoreboard objectives add raid_recovery dummy
+cmd scoreboard players set @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #before raid_recovery 1
+cmd scoreboard players get #before raid_recovery
+expect #before has [4-6] raid_recovery
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"raid-wave-before-restart"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client-step 40 wait_chunks
+client wait_position {"pos":[5.5,-60,8.5],"tolerance":0.5}
+cmd scoreboard players add @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #loaded raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] if score @s raid_recovery matches 2 run scoreboard players add #original raid_recovery 1
+cmd execute if score #loaded raid_recovery = #before raid_recovery if score #original raid_recovery = #before raid_recovery run scoreboard players get #loaded raid_recovery
+expect #loaded has [4-6] raid_recovery
+client screenshot {"name":"raid-wave-after-restart"}
+cmd damage @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1},limit=1] 100 minecraft:player_attack by TestClient
+expect Applied 100 damage to Pillager
+tick 40
+client screenshot {"name":"raid-wave-after-first-kill"}
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run damage @s 100 minecraft:player_attack by TestClient
+tick 325
+cmd execute unless entity @e[nbt={RaidId:1,Wave:1}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:2}]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"raid-wave-two"}
+client assert_no_render_errors
+stop
