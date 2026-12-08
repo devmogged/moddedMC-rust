@@ -645,6 +645,33 @@ impl MobLoot {
         }
     }
 
+    pub fn require_immediate_death_drop_flags(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobLootV1,
+                set_immediate_death_drop_flags
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.set_immediate_death_drop_flags",
+                version: 1,
+            })
+    }
+
+    /// Apply glowing and/or finite extended lifetime to this mob's immediate native loot and
+    /// equipment drops. Call only from the initial death callback; XP and drop timing stay native.
+    /// This setter accepts `death_drop_flags::GLOWING` and `EXTENDED_LIFETIME` only.
+    pub fn set_immediate_death_drop_flags(self, mob: Entity<'_>, flags: u8) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobLootV1,
+            set_immediate_death_drop_flags
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed for this callback.
+        unsafe { ((&raw const (*api).set_immediate_death_drop_flags).read())(mob.raw(), flags) }
+    }
+
     /// At the final death tick, find the pending items' replaceable publication cell.
     pub fn prepare_delayed_items(self, mob: Entity<'_>) -> Option<abi::Pos> {
         let api = self

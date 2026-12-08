@@ -1595,6 +1595,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     defer_death_drops,
     prepare_delayed_items,
     on_kill: crate::mob_ai::on_kill,
+    set_immediate_death_drop_flags,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1641,10 +1642,32 @@ unsafe extern "C" fn defer_death_drops(
                 no_gravity: flags & f::NO_GRAVITY != 0,
                 glowing: flags & f::GLOWING != 0,
                 unlimited_lifetime: flags & f::UNLIMITED_LIFETIME != 0,
+                extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
             })
         })
+}
+
+unsafe extern "C" fn set_immediate_death_drop_flags(raw: EntityRef, flags: u8) -> bool {
+    use abi::death_drop_flags as f;
+    // SAFETY: the entity is borrowed for this callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let allowed = f::GLOWING | f::EXTENDED_LIFETIME;
+    if flags & !allowed != 0 || !crate::mob_ai::in_death_callback(base.get_entity().entity_id) {
+        return false;
+    }
+    base.get_living_entity().is_some_and(|living| {
+        living.set_immediate_death_drop_options(
+            pumpkin_core::entity::living::ImmediateDeathDropOptions {
+                glowing: flags & f::GLOWING != 0,
+                extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
+            },
+        )
+    })
 }
 
 unsafe extern "C" fn prepare_delayed_items(raw: EntityRef, out: *mut abi::Pos) -> bool {

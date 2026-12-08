@@ -1,0 +1,33 @@
+# The item dropped by a native mob is a real vanilla item entity with the Glowing flag.
+mods target\mods\abi-mob-loot.mmc
+seed 1795016550555834739
+properties simulation-distance=4 view-distance=4
+start
+await 15 abi_mob_loot ready
+botstart tester
+await 15 joined
+cmd forceload add 3040 3040 3080 3060
+cmd fill 3040 63 3040 3080 63 3060 minecraft:stone
+cmd fill 3040 64 3040 3080 70 3060 minecraft:air
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:do_mob_loot true
+cmd gamerule minecraft:do_entity_drops true
+cmd gamemode survival tester
+cmd tp tester 3045.5 64 3050.5
+bot cmd abi_mob_loot_spawn
+await 10 abi_mob_loot probes spawned
+cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_loot:probe"}}},limit=1] add loot_probe
+cmd damage @e[tag=loot_probe,limit=1] 100 minecraft:player_attack by tester
+await 10 abi_mob_loot probe immediate flags set
+cmd tag @e[type=minecraft:item,x=3050,y=64,z=3050,distance=..4,nbt={Item:{id:"minecraft:diamond"},Glowing:1b},limit=1] add loot_extended
+await-cmd 5 Test passed && execute if entity @e[tag=loot_extended,nbt={Glowing:1b}] run say Test passed
+client join
+client wait_resource_pack
+wait 1
+client camera 3050.5 65.3 3047.0 0 12
+client screenshot glowing-native-mob-loot
+client assert_no_render_errors
+client leave
+bot quit
+stop

@@ -701,6 +701,7 @@ const MAX_ENCHANTMENT: usize = offset_of!(Table, base.base.base.has_maxed_enchan
 const DAMAGE: usize = offset_of!(Table, base.base.damage);
 const PORTABLE: usize = offset_of!(Table, base.portable_block_entity);
 const PICKUP: usize = offset_of!(Table, base.take_one);
+const SPAWN_WITH_FLAGS: usize = offset_of!(Table, spawn_with_flags);
 
 #[derive(Clone, Copy)]
 pub struct ItemStacks(InterfacePrefix<Table>);
@@ -930,6 +931,31 @@ impl ItemStacks {
         (id != 0).then_some(id)
     }
 
+    /// Drop `stack` at the supplied position and motion with optional glowing and finite
+    /// extended lifetime. Gravity and the default pickup delay remain unchanged.
+    /// `flags` accepts `item_entity_flags::GLOWING` and `EXTENDED_LIFETIME`.
+    pub fn spawn_with_flags(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        motion: [f64; 3],
+        stack: &[u8],
+        flags: u8,
+    ) -> Option<i32> {
+        let table = self.0.upto(SPAWN_WITH_FLAGS)?;
+        // SAFETY: the field is size checked; world, stack and vectors are borrowed for the call.
+        let id = unsafe {
+            ((&raw const (*table).spawn_with_flags).read())(
+                world.raw(),
+                abi::Vec3(position),
+                abi::Vec3(motion),
+                abi::Str::new(stack),
+                flags,
+            )
+        };
+        (id != 0).then_some(id)
+    }
+
     /// `None` when the host can't read the stack.
     pub fn info(self, stack: &[u8]) -> Option<StackInfo> {
         let mut info = StackInfo::default();
@@ -948,6 +974,7 @@ impl ItemStacks {
             StacksExtension::RegistryName => offset_of!(Table, registry_name),
             StacksExtension::CraftingRemainder => offset_of!(Table, crafting_remainder),
             StacksExtension::ComponentsEmpty => offset_of!(Table, components_empty),
+            StacksExtension::SpawnWithFlags => SPAWN_WITH_FLAGS,
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -961,6 +988,7 @@ impl ItemStacks {
                     StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
                     StacksExtension::CraftingRemainder => "moddedmc:item_stacks.crafting_remainder",
                     StacksExtension::ComponentsEmpty => "moddedmc:item_stacks.components_empty",
+                    StacksExtension::SpawnWithFlags => "moddedmc:item_stacks.spawn_with_flags",
                 },
                 version: 1,
             })
@@ -1116,6 +1144,7 @@ pub enum StacksExtension {
     RegistryName,
     CraftingRemainder,
     ComponentsEmpty,
+    SpawnWithFlags,
 }
 
 #[cfg(test)]
@@ -1146,6 +1175,34 @@ mod tests {
                 .is_err()
         );
         assert_eq!(forward_only.registry_name(0), None);
+    }
+
+    #[test]
+    fn spawn_with_flags_requires_its_appended_field() {
+        let before_spawn_options = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: SPAWN_WITH_FLAGS,
+        });
+        assert!(
+            before_spawn_options
+                .require_extension(StacksExtension::ComponentsEmpty)
+                .is_ok()
+        );
+        assert!(
+            before_spawn_options
+                .require_extension(StacksExtension::SpawnWithFlags)
+                .is_err()
+        );
+
+        let with_spawn_options = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<Table>(),
+        });
+        assert!(
+            with_spawn_options
+                .require_extension(StacksExtension::SpawnWithFlags)
+                .is_ok()
+        );
     }
 }
 
