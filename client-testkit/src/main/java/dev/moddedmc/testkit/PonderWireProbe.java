@@ -1,10 +1,11 @@
 package dev.moddedmc.testkit;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.lang.reflect.Method;
 
-/** Samples actual Ponder wire geometry after the GUI picture-in-picture pass completes. */
+/** Samples actual Ponder submissions after the GUI picture-in-picture pass completes. */
 public final class PonderWireProbe {
     public interface Installed {}
     private static boolean watching;
@@ -13,11 +14,11 @@ public final class PonderWireProbe {
 
     private PonderWireProbe() {}
 
-    static boolean installed() {
+    static boolean installed(boolean parts) {
         try {
             Class<?> renderer = Class.forName("dev.moddedmc.companion.ponder.PonderRenderer");
             observation = Class.forName("dev.moddedmc.companion.ponder.PonderRenderer$State")
-                    .getDeclaredMethod("wireObservation");
+                    .getDeclaredMethod(parts ? "partObservation" : "wireObservation");
             return Installed.class.isAssignableFrom(renderer) && observation.trySetAccessible();
         } catch (ReflectiveOperationException e) {
             return false;
@@ -32,7 +33,7 @@ public final class PonderWireProbe {
         try {
             pending = Wire.GSON.toJsonTree(observation.invoke(state)).getAsJsonObject();
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("Cannot observe Ponder wire submission", e);
+            throw new IllegalStateException("Cannot observe Ponder submission", e);
         }
     }
 
@@ -48,7 +49,9 @@ public final class PonderWireProbe {
         float tick = frame.get("tick").getAsFloat();
         if (expected.has("min_tick") && tick < expected.get("min_tick").getAsFloat()) return false;
         if (expected.has("max_tick") && tick > expected.get("max_tick").getAsFloat()) return false;
-        JsonArray actual = frame.getAsJsonArray("links"), links = expected.getAsJsonArray("links");
+        boolean parts = expected.has("parts");
+        String key = parts ? "parts" : "links";
+        JsonArray actual = frame.getAsJsonArray(key), links = expected.getAsJsonArray(key);
         if (actual.size() != links.size()) return false;
         boolean[] used = new boolean[actual.size()];
         for (var link : links) {
@@ -56,7 +59,8 @@ public final class PonderWireProbe {
             boolean found = false;
             for (int i = 0; i < actual.size(); i++) {
                 if (used[i]) continue;
-                if (matchesLink(actual.get(i).getAsJsonObject(), target)) {
+                if (parts ? matchesPart(actual.get(i).getAsJsonObject(), target)
+                          : matchesLink(actual.get(i).getAsJsonObject(), target)) {
                     used[i] = found = true;
                     break;
                 }
@@ -64,6 +68,41 @@ public final class PonderWireProbe {
             if (!found) return false;
         }
         return true;
+    }
+
+    private static boolean matchesPart(JsonObject actual, JsonObject target) {
+        if (actual.get("empty").getAsBoolean()) return false;
+        String sprite = actual.get("sprite").getAsString();
+        if (sprite.isEmpty() || sprite.equals("minecraft:missingno")) return false;
+        for (var field : target.entrySet()) {
+            if (field.getKey().equals("ranges")) {
+                for (var range : field.getValue().getAsJsonObject().entrySet()) {
+                    var value = actual.get(range.getKey());
+                    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+                    double n = value.getAsDouble();
+                    var limits = range.getValue().getAsJsonArray();
+                    if (!Double.isFinite(n) || n < limits.get(0).getAsDouble() || n > limits.get(1).getAsDouble()) return false;
+                }
+            } else if (!matchesValue(actual.get(field.getKey()), field.getValue())) return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesValue(JsonElement actual, JsonElement expected) {
+        if (actual == null) return false;
+        if (actual.isJsonArray() && expected.isJsonArray()) {
+            var a = actual.getAsJsonArray();
+            var b = expected.getAsJsonArray();
+            if (a.size() != b.size()) return false;
+            for (int i = 0; i < a.size(); i++) if (!matchesValue(a.get(i), b.get(i))) return false;
+            return true;
+        }
+        if (actual.isJsonPrimitive() && expected.isJsonPrimitive()
+                && actual.getAsJsonPrimitive().isNumber() && expected.getAsJsonPrimitive().isNumber()) {
+            double n = actual.getAsDouble();
+            return Double.isFinite(n) && Math.abs(n - expected.getAsDouble()) <= 1e-4;
+        }
+        return actual.equals(expected);
     }
 
     private static boolean matchesLink(JsonObject actual, JsonObject target) {
