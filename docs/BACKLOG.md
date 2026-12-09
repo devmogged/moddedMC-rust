@@ -43,10 +43,10 @@ are different evidence levels. No percentage extrapolation from commit count.
 
 | ID / scope | Status | Result / remaining work |
 | --- | --- | --- |
-| W1 Format comparison | todo | Historical 16,129 chunks: pump 376 MB vs vanilla Anvil 197 MB; need size/write/load measurements. |
-| W2 Compact format | todo | Palette packing, trained zstd dictionary and per-chunk hash not accepted. |
+| W1 Format comparison | done | Wave 5 ([mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127)): matched world 757,170 B in Pump v2 vs 7,847,513 B Anvil (9.65%); [BASELINE](perf/BASELINE.md#lossless-pump-v2-storage). Write/load timing still unmeasured. |
+| W2 Compact format | done | Pump v2: range-coded block states and light, heightmap deltas, columnar NBT, best-of zstd/deflate ([mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127)). |
 | W3 Deduplicated snapshots | todo | Agent FastCDC file chunks, backup/restore/GC and transactional fixes #213, 490bab96; real-world dedup and chunk-level format still unverified. |
-| W4 Anvil round trip | todo | Lossless modded export/import and cross-format fixture not established. |
+| W4 Anvil round trip | doing | Vanilla fixture lossless: export matched 1,697/1,697 decoded records and stock Java reloaded it ([world converter](perf/WORLD-CONVERTER.md)). Modded-content export/import remains. |
 | W5 Chunky | done | W9 #160 closed, #163: 9 tests, 50/4,225 checkpoint, 4,225/4,225 finish, dimension and cancellation. Alternate patterns/rate controls and region cache limitations documented; Pi bench after ports. |
 | W6 Untouched chunk elision | todo | Wait for E3 deterministic chunk proof. |
 
@@ -57,7 +57,7 @@ are different evidence levels. No percentage extrapolation from commit count.
 | C1 Handshake / distribution | todo | Protocol 1 + mandatory companion e1beea72, Fabric build #60/#62 (13 tests), packaged release 8c0a078b; full official-client compatibility still needs owner checks. |
 | C2 Content-hash assets | todo | Verified manifest/cache and download; #551 exact New Age/Create asset pack; cache bound a893ed01; real-client reload/pack integration acceptance remains. |
 | C3 Chunk cache | todo | No complete negotiated hash cache for chunk data; after correctness. |
-| C4 Compression | todo | No verified negotiated packet zstd/dictionary; app runtime zstd patches are separate. |
+| C4 Compression | doing | Companion-negotiated streaming Play DEFLATE, compact chunks v4 and motion/keepalive elision cut wire traffic to 9.01% (stationary) and 9.35% (Create factory) of earlier moddedMC and 45.3% below vanilla while exploring (Wave 5, [BASELINE](perf/BASELINE.md#post-join-network-and-ram-32-buja-archives-companion-flags-4095)). Packet zstd/dictionary not adopted. |
 | C5 Data-driven renderers | doing (sting-raider, #199) | Native mob model/keyframe delivery e89aa363/f891f3d3, worn rigs and dragon visuals; Create/other port geometry, moving structures, animation and stock-client acceptance remain. |
 | C6 GUIs, HUD, controls | doing (Noel-Alex, #1038) | Pack screens, actions and keybindings (#48, 1b48b007), item command tooltip #265, wide count sync 9c86bd50, native menus; general value boxes, goggles #563 and port UI/particles remain. Placement presentation [#2094](https://github.com/devmogged/moddedMC-rust/pull/2094), logical shapes [#2010](https://github.com/devmogged/moddedMC-rust/pull/2010) and private mesh lighting [#2007](https://github.com/devmogged/moddedMC-rust/pull/2007) await integrated client checks. |
 | C7 Send scheduling | todo | Nearest chunks, rate shaping and view updates need measured uplink parity; optimize after ports. |
