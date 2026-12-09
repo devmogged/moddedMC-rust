@@ -1,0 +1,46 @@
+# A one-point repair cap consumes exactly 20 mB and repairs two durability per five-tick operation.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-xp-mending-limited/xp-pump.json sophisticated-storage/xp-pump.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:2000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"off",mend_items:1b}}}}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd tick freeze
+wait 1
+cmd item replace entity tester armor.head with minecraft:iron_helmet[minecraft:damage=20,minecraft:enchantments={"minecraft:mending":1},minecraft:custom_data={mend_probe:7}]
+cmd tick step 5
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1980}} if data entity tester Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":18,"minecraft:custom_data":{mend_probe:7}}}]
+cmd tick step 5
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960}} if data entity tester Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16,"minecraft:custom_data":{mend_probe:7}}}]
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"off",mend_items:0b}}}}]}
+cmd tick step 20
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960}} if data entity tester Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16}}]
+cmd tick unfreeze
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960},UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{mend_items:0b}}}}]} if data entity tester Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16,"minecraft:custom_data":{mend_probe:7}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
