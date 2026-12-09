@@ -231,6 +231,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -1590,6 +1591,20 @@ the local release jar. Audio and event references can use a different namespace.
   native movement multiplier and native immunity checks; true means the
   request was accepted, not that an immune entity was slowed. The native move
   consumes the multiplier, rather than installing a persistent status effect.
+
+## Placed consumables (`moddedmc:placed_consumable`)
+
+`interaction::require_placed_consumable()?.finish` consumes one detached
+stack for a live noncreative player on the serial world tick. Pass a complete
+registered content block entity preimage and its replacement, including the
+source debit and any remainder. Use `require_durable_consumable()?.describe`
+to read the native use time and remainder. The caller owns the use schedule
+and any handling of the remainder.
+
+The host compares the loaded cell state, incarnation and saved NBT and journals
+its replacement with the native player result. Queued native actions and
+projectiles are published after the source commits. This operation rejects stale
+cells, unsupported consumables and active player or menu checkpoints.
 
 ## Compostability and wandering trader pools
 

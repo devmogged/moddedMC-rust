@@ -1789,6 +1789,22 @@ pub struct PlayerFoodV5 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
+pub const PLACED_CONSUMABLE: &str = "moddedmc:placed_consumable";
+
+/// Settle detached player consumption with the exact placed source record.
+#[repr(C)]
+pub struct PlacedConsumableV1 {
+    pub size: usize,
+    /// Consume one item and journal the supplied exact content entity edit.
+    pub finish: unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlacedConsumableV1, size) == 0);
+    assert!(std::mem::offset_of!(PlacedConsumableV1, finish) == size_of::<usize>());
+    assert!(size_of::<PlacedConsumableV1>() == 2 * size_of::<usize>());
+};
+
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
 #[repr(C)]
 pub struct StuckMovementV1 {
