@@ -1,6 +1,7 @@
 # Generated vanilla block entities and their live target change on the real client.
 seed 12345
 area 0 300 0 15 319 15
+properties gamemode=spectator
 world-file ../fixtures/host-native-worldgen/datapack/pack.mcmeta datapacks/native-worldgen/pack.mcmeta
 world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/target.json datapacks/native-worldgen/data/abi_worldgen/dimension/target.json
 world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/control.json datapacks/native-worldgen/data/abi_worldgen/dimension/control.json
@@ -39,6 +40,8 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd execute in abi_worldgen:target run tp TestClient 8.5 305 4.5 0 0
 client camera {"pos":[8.5,305,4.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd execute in abi_worldgen:target run abi_worldgen_spawner_check
