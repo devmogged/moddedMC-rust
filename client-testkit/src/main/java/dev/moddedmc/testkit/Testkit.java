@@ -54,7 +54,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -1042,6 +1042,33 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
+    private JsonObject assertWorldMesh(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        Identifier key = Identifier.parse(Wire.string(a, "key"));
+        int count = Wire.integer(a, "count", 0, 1);
+        JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
+        ctx.runOnClient(mc -> {
+            if (!WorldMeshProbe.installed()) throw blocked("UNSUPPORTED", "World mesh submission probe unavailable");
+            WorldMeshProbe.start(key);
+        });
+        try {
+            JsonObject observed;
+            while (true) {
+                checkActive(r);
+                observed = ctx.computeOnClient(mc -> WorldMeshProbe.sample());
+                if (observed != null && observed.get("count").getAsInt() == count
+                        && containsFields(observed, expected)) return observed;
+                if (System.nanoTime() >= r.deadline())
+                    throw fail("ASSERTION", "Expected world mesh " + key + " count " + count
+                            + " and fields " + expected + "; observed " + observed);
+                tick();
+            }
+        } finally {
+            ctx.runOnClient(mc -> WorldMeshProbe.stop());
+        }
+    }
+
     static boolean containsFields(JsonObject observed, JsonObject expected) {
         for (var entry : expected.entrySet()) {
             var value = observed.get(entry.getKey());
@@ -1776,6 +1803,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
+            case "assert_world_mesh" -> assertWorldMesh(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
