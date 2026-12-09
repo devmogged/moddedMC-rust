@@ -1,0 +1,74 @@
+# Stationary readout: player-edited text, dye, glow, restart, and removal.
+# Inspect the screenshots for orientation, text placement and clipping.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 8 152 8 create:display_board[facing=north]
+cmd setblock 7 152 8 create:display_board[facing=north]
+cmd setblock 8 151 8 create:display_board[facing=north]
+cmd setblock 7 151 8 create:display_board[facing=north]
+cmd setblock 9 152 8 create:cogwheel[axis=z]
+cmd setblock 9 152 9 create:creative_motor[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+cmd kinetics 9 152 9 64
+tick 30
+cmd data get block 8 152 8 XSize
+expect following block data: 2$
+cmd data get block 8 152 8 YSize
+expect following block data: 2$
+cmd data get block 8 152 8 "moddedmc:Running"
+expect following block data: 1b$
+cmd item replace entity TestClient hotbar.0 with minecraft:name_tag[minecraft:custom_name="BOARD"]
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,152.75,8.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,8]}
+client-step 5 use
+tick 20
+cmd data get block 8 152 8 Display0.Sections[0].Text
+expect following block data: .*BOARD
+cmd data get entity @e[type=minecraft:text_display,x=8.5,y=152.5,z=8.5,distance=..0.05,limit=1] text
+expect following entity data: .*BOARD
+client screenshot {"name":"display-board-readout","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:blue_dye
+client-step 5 use
+tick 20
+cmd data get block 8 152 8 Dye0
+expect following block data: "BLUE"
+cmd item replace entity TestClient hotbar.0 with minecraft:glow_ink_sac
+client-step 5 use
+tick 20
+cmd data get block 8 152 8 GlowingLine0
+expect following block data: 1b$
+client screenshot {"name":"display-board-blue-glowing","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8,151,5.5],"yaw":0,"pitch":0}
+tick 30
+cmd data get block 8 152 8 Display0.Sections[0].Text
+expect following block data: .*BOARD
+cmd data get block 8 152 8 Dye0
+expect following block data: "BLUE"
+cmd data get block 8 152 8 GlowingLine0
+expect following block data: 1b$
+cmd data get entity @e[type=minecraft:text_display,x=8.5,y=152.5,z=8.5,distance=..0.05,limit=1] text
+expect following entity data: .*BOARD
+client screenshot {"name":"display-board-restarted","hide_hud":true}
+cmd fill 7 151 8 8 152 8 minecraft:air
+tick 20
+cmd execute unless entity @e[type=minecraft:text_display,x=8.5,y=152.5,z=8.5,distance=..2]
+expect ^Test passed$
+client screenshot {"name":"display-board-removed","hide_hud":true}
+client assert_no_render_errors
+stop
