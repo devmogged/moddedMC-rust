@@ -366,6 +366,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "curios"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

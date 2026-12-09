@@ -1,0 +1,116 @@
+# Empty only these vanilla entity loot tables to isolate the released knife bonus.
+# Pick up each real loot drop; a sword control must not add another.
+mods target\mods\farmersdelight.mmc
+datapack tests/fixtures/farmersdelight-scavenging fd-scavenging
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 299 1025
+cmd fill 1024 300 1024 1030 307 1030 minecraft:air
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 300 1025.5
+wait 1
+
+# cow: the isolated knife bonus, pickup, and sword control.
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:cow 1025.5 300 1025.5 {Tags:["fd_knife_cow"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_knife_cow,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:leather",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:leather"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:leather"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:leather 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd summon minecraft:cow 1025.5 300 1025.5 {Tags:["fd_control_cow"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_control_cow,limit=1] 100 minecraft:player_attack by tester
+wait 1.5
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:leather"}}]
+await-cmd 4 Found 1 matching item && clear tester minecraft:leather 0
+
+# chicken: the isolated knife bonus, pickup, and sword control.
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:chicken 1025.5 300 1025.5 {Tags:["fd_knife_chicken"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_knife_chicken,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:feather",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:feather"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:feather"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:feather 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd summon minecraft:chicken 1025.5 300 1025.5 {Tags:["fd_control_chicken"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_control_chicken,limit=1] 100 minecraft:player_attack by tester
+wait 1.5
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:feather"}}]
+await-cmd 4 Found 1 matching item && clear tester minecraft:feather 0
+
+# rabbit: the isolated knife bonus, pickup, and sword control.
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:rabbit 1025.5 300 1025.5 {Tags:["fd_knife_rabbit"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_knife_rabbit,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:rabbit_hide",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:rabbit_hide"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:rabbit_hide"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:rabbit_hide 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd summon minecraft:rabbit 1025.5 300 1025.5 {Tags:["fd_control_rabbit"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_control_rabbit,limit=1] 100 minecraft:player_attack by tester
+wait 1.5
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:rabbit_hide"}}]
+await-cmd 4 Found 1 matching item && clear tester minecraft:rabbit_hide 0
+
+# shulker: the isolated knife bonus, pickup, and sword control.
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:shulker 1025.5 300 1025.5 {Tags:["fd_knife_shulker"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_knife_shulker,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:shulker_shell",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:shulker_shell"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:shulker_shell"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:shulker_shell 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd summon minecraft:shulker 1025.5 300 1025.5 {Tags:["fd_control_shulker"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_control_shulker,limit=1] 100 minecraft:player_attack by tester
+wait 1.5
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:shulker_shell"}}]
+await-cmd 4 Found 1 matching item && clear tester minecraft:shulker_shell 0
+
+# spider: the isolated knife bonus, pickup, and sword control.
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:spider 1025.5 300 1025.5 {Tags:["fd_knife_spider"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_knife_spider,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:string",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:string"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:string"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:string 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd summon minecraft:spider 1025.5 300 1025.5 {Tags:["fd_control_spider"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_control_spider,limit=1] 100 minecraft:player_attack by tester
+wait 1.5
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"minecraft:string"}}]
+await-cmd 4 Found 1 matching item && clear tester minecraft:string 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:leather 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:feather 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:rabbit_hide 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:shulker_shell 0
+await-cmd 8 Found 1 matching item && clear tester minecraft:string 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

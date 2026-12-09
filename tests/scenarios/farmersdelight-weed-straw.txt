@@ -1,0 +1,402 @@
+# Native loot evaluation at the released chance; no altered Farmer's Delight loot tables.
+# Eighty knife trials per plant make a zero-result false failure less likely than 1 in 50 million.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 299 1027
+cmd fill 1024 300 1024 1031 306 1030 minecraft:air
+cmd fill 1024 299 1024 1031 299 1030 minecraft:dirt
+cmd setblock 1025 300 1027 minecraft:short_grass
+cmd setblock 1026 300 1027 minecraft:tall_grass[half=lower]
+cmd setblock 1026 301 1027 minecraft:tall_grass[half=upper]
+cmd setblock 1027 298 1027 minecraft:stone
+cmd setblock 1027 299 1027 minecraft:sand
+cmd setblock 1027 300 1027 farmersdelight:sandy_shrub
+await-cmd 5 Test passed && execute if block 1025 300 1027 minecraft:short_grass if block 1026 300 1027 minecraft:tall_grass[half=lower] if block 1026 301 1027 minecraft:tall_grass[half=upper] if block 1027 300 1027 farmersdelight:sandy_shrub
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1025.5
+
+# short grass: real native loot context, knife and sword controls.
+cmd clear tester
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1025 300 1027 farmersdelight:golden_knife
+await-cmd 4 Found [1-9][0-9]* matching item && clear tester farmersdelight:straw 0
+cmd clear tester
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1025 300 1027 minecraft:iron_sword
+await-cmd 4 No items were found && clear tester farmersdelight:straw 0
+
+# tall grass: real native loot context, knife and sword controls.
+cmd clear tester
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1026 300 1027 farmersdelight:golden_knife
+await-cmd 4 Found [1-9][0-9]* matching item && clear tester farmersdelight:straw 0
+cmd clear tester
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1026 300 1027 minecraft:iron_sword
+await-cmd 4 No items were found && clear tester farmersdelight:straw 0
+
+# sandy shrub: real native loot context, knife and sword controls.
+cmd clear tester
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+cmd loot give tester mine 1027 300 1027 farmersdelight:golden_knife
+await-cmd 4 Found [1-9][0-9]* matching item && clear tester farmersdelight:straw 0
+cmd clear tester
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+cmd loot give tester mine 1027 300 1027 minecraft:iron_sword
+await-cmd 4 No items were found && clear tester farmersdelight:straw 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

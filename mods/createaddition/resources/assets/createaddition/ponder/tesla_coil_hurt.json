@@ -1,0 +1,25 @@
+{
+  "items": ["createaddition:tesla_coil"],
+  "title": "createaddition.ponder.tesla_coil_hurt.header",
+  "schematic": "createaddition:tesla_coil_hurt",
+  "base_plate": {"x":0,"z":0,"size":5},
+  "order": 1,
+  "steps": [
+    {"op":"show_base_plate"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[2,1,2],"to":[2,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"text","ticks":70,"key":"createaddition.ponder.tesla_coil_hurt.text_1","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":80},
+    {"op":"show_section","from":[2,1,1],"to":[2,1,1],"dir":"south"},
+    {"op":"idle","ticks":5},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.tesla_coil_hurt.text_2","point":[2.5,1.5,1.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":60},
+    {"op":"set_block","pos":[2,1,1],"state":"minecraft:lever[powered=true,facing=south,face=floor]","particles":false},
+    {"op":"idle","ticks":5},
+    {"op":"set_block","pos":[2,1,2],"state":"createaddition:tesla_coil[facing=down,powered=true]","particles":false},
+    {"op":"idle","ticks":5},
+    {"op":"text","ticks":70,"key":"createaddition.ponder.tesla_coil_hurt.text_3","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":80}
+  ]
+}

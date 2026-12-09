@@ -1,0 +1,49 @@
+# A body rises in still water and retains its original inventory.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1027.5 300 1027.5
+await-cmd 30 ^Test passed$ && execute if loaded 1027 300 1027
+cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
+await 15 Successfully filled 64 block
+cmd fill 1025 300 1025 1029 303 1029 minecraft:water
+await 15 Successfully filled 100 block
+cmd gamemode survival tester
+cmd spawnpoint tester 1031 300 1031
+cmd item replace entity tester hotbar.0 with minecraft:diamond 3
+cmd tp tester 1027.5 301 1027.5
+cmd kill tester
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1027.5,y=301,z=1027.5,distance=..1]
+bot respawn
+await 10 \[bot\] did: respawn
+await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1027.5,y=303.5,z=1027.5,distance=..0.8]
+cmd execute positioned 1027.5 303.5 1027.5 unless entity @e[type=minecraft:item,distance=..8]
+await ^Test passed$
+cmd fill 1025 303 1030 1029 303 1031 minecraft:quartz_block
+await 15 Successfully filled
+cmd tp tester 1027.5 304 1030.5 180 15
+await 10 Teleported tester to 1027.5
+wait 2
+bot quit
+await 10 tester left the game
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect entity-within 20 minecraft:interaction near 1027.5 303.5 1027.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot use-entity interaction 1027.5 303.5 1027.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 36 minecraft:diamond 3
+await 15 expect inventory ok slot 36 diamond 3
+bot inventory-click 36 shift-left
+await 10 ^\[bot\] did: inventory-click 36 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 15 Found 3 matching item && clear tester minecraft:diamond 0
+bot quit
+stop

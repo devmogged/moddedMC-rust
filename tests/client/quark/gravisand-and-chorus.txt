@@ -18,7 +18,12 @@ client wait_chunks
 client assert_model {"pos":[-2,151,2],"expected":"quark:block/gravisand"}
 client assert_model {"pos":[3,150,3],"expected":"quark:block/chorus_weed0"}
 cmd setblock -3 151 2 minecraft:redstone_block
-tick 28
+tick 6
+cmd execute if entity @e[type=minecraft:falling_block,nbt={fallDirection:1.0f}]
+expect ^Test passed
+client look_at {"pos":[-1.5,152.5,2.5]}
+client screenshot {"name":"quark-gravisand-rising","hide_hud":true}
+tick 22
 client assert_model {"pos":[-2,156,2],"expected":"quark:block/gravisand"}
 cmd setblock 3 151 3 minecraft:water
 tick 2
@@ -26,6 +31,14 @@ client assert_particle {"id":"minecraft:portal","since_tick":0}
 client assert_particle {"id":"minecraft:reverse_portal","since_tick":0}
 client assert_sound {"id":"minecraft:entity.enderman.teleport","since_tick":0}
 client screenshot {"name":"quark-gravisand-and-chorus","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":-20}
+client wait_chunks
+client assert_model {"pos":[-2,156,2],"expected":"quark:block/gravisand"}
 client assert_no_render_errors
 client disconnect
 stop

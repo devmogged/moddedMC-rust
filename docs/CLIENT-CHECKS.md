@@ -95,7 +95,8 @@ SHA-256 `19D53FCACD1739D51A8FF7100E8D52864C1FA99D9D4CE786D95EED6C80F2F4DC`.
 - **[review]** Open a Cooking Pot and compare the released recipe book's toggle, recipe selection, ingredient slots and result tooltip. The port's cooking and serving scenarios cover menu contents and persistence. The release recipe book and the food effect tooltips remain open on [#18](https://github.com/devmogged/moddedMC-rust/issues/18).
 
 - **[auto]** The Cooking Pot run received bubble pops, the released steam sprites and the boiling sound while cooking rice. The Survival pot and skillet scenarios passed through restart. A separate drink and custard scenario verified effects and retained servings and containers through restart.
-- **[review]** Sneak-place a Fire Aspect II skillet on a lit campfire, insert raw beef and expect steam, enchantment sparks and the sizzle while it cooks. A client fixture could not place the enchanted skillet at its target, so these effects still need visual verification. Empty heated Cooking Pot effects and the held skillet renderer also remain open.
+- **[auto]** The [enchanted skillet scenario](../tests/client/farmersdelight-skillet-sparks.txt) verifies the steam, Fire Aspect sparks and sizzling sound while cooking raw beef (#2830). The [empty heated Cooking Pot scenario](../tests/client/farmersdelight-empty-pot.txt) verifies bubbles, steam and boiling audio with no ingredients inserted; its screenshot shows both particle types above the pot.
+- **[BLOCKED #2770]** The held skillet's released ingredient renderer, flipping animation and arm pose still need the companion presentation capability and a real-client scenario.
 
 ## Saints Dragons carrier hitboxes
 

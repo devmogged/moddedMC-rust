@@ -6,6 +6,7 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod general_config;
 mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
@@ -28,6 +29,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod upgrade_limits;
 mod upgrade_visual;
 mod voiding;
 mod wood;
@@ -68,6 +70,11 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        general_config::configure();
+        upgrade_limits::configure();
+        shulkers::configure();
+        filters::configure();
+        voiding::configure();
         let content = content::require()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         content.require_block_material()?;
@@ -95,6 +102,7 @@ impl Mod for SophisticatedStorage {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
+        menus.require_open_view()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
         automation::require()?;
@@ -176,6 +184,9 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if time.is_multiple_of(20) {
+        filter_menu::prune(world);
+    }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     pages::tick(world, time, events);

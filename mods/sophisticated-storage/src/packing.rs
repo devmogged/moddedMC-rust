@@ -26,7 +26,6 @@ const TAPE: &[(&str, &str, i32)] = &[
     ),
 ];
 pub(crate) const PACKED: &str = "packed";
-const MAX_LOOSE_DROPS: u64 = 200;
 const AVERAGE_DROP_SIZE: u32 = 20;
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
@@ -178,7 +177,8 @@ fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static s
             (limit != 0).then(|| u64::from(count.div_ceil(limit)))
         })
         .sum::<u64>();
-    (estimated > MAX_LOOSE_DROPS).then_some((storage.name, estimated))
+    (estimated > crate::general_config::get().too_many_item_entity_drops)
+        .then_some((storage.name, estimated))
 }
 
 pub(crate) fn is_packed_bytes(bytes: &[u8]) -> bool {

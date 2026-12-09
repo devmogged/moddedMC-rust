@@ -1131,7 +1131,8 @@ replaces nether-brick fences only while the natural `minecraft:fortress`
 structure is being decorated, transferring compatible state properties.
 Set `{"generateInNetherFortress":false}` in `config/quark/gold-bars.json`
 before startup to disable generation without disabling the block or recipe.
-This does not retrofit existing terrain.
+Set `{"enabled":false}` to disable the entire module, including its recipe and
+fortress replacements. Neither option retrofits existing terrain.
 
 The acceptance fixtures in `tests/fixtures/quark-fortress-replacement`
 use seed 20261120 and a placement-only datapack selecting start chunk
@@ -1233,6 +1234,18 @@ bypass pairing.
 `config/quark/double-door-opening.json` accepts `enableDoors` and
 `enableFenceGates`. Both default to true.
 
+## Trowel
+
+Right-click a block with the Trowel to place a block selected from the hotbar.
+The saved seed controls the ordered selection, and the selected block stack and
+Trowel state settle in one transaction. Creative preserves the selected stack.
+The native placement path covers ordinary vanilla blocks, logs, slabs, stairs,
+doors, barrels and shulker boxes.
+
+The startup settings in `config/quark/trowel.json` are `enabled` (default true)
+and `maxDamage` (default zero). A positive value enables wear on successful
+survival placement. The released item has 255 durability.
+
 ## Simple Harvest
 
 Right-click mature wheat, carrots, potatoes, beetroot, nether wart or cocoa to
@@ -1246,6 +1259,18 @@ netherite hoe reaches two blocks away. The optional
 `regularHoeRadius` (default 2) and `highTierHoeRadius` (default 3).
 The radius is the width from center through edge and accepts 1 through 5.
 Right-click harvesting uses the released default of no durability cost.
+
+## Environmental block tweaks
+
+Magma preserves concrete powder directly above it even when water touches the
+powder. Dry living floor coral fans can be placed on cactus and stay alive while
+the cactus supports them. Set `enabled` to `false` in
+`config/quark/magma-keeps-concrete-powder.json` or
+`config/quark/coral-on-cactus.json` to disable either tweak at startup.
+
+`config/quark/improved-sponges.json` controls `enabled`, `maximumWaterDrain`
+(default 256, range 64?65,535) and `maximumCrawlDistance` (default 10, range
+6?255) at startup.
 
 ## Anvil tweaks
 
