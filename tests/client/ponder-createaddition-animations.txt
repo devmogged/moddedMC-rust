@@ -124,6 +124,13 @@ client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":190,
 client screenshot {"name":"servo-before","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":36}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":216,"max_tick":230,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"progress":0},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"progress":0},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0.1,0.8]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0.1,0.8]}},{"block":[2,1,1],"name":"bearing_top","model":"createaddition:moddedmc/parts/bearing/top","overlay_angle":0,"scale":1,"ranges":{"progress":[0.075,0.2]}}]}
+client screenshot {"name":"servo-linear-turn","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":80}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
@@ -136,6 +143,16 @@ client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":354,"max_tick":364,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0]}},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0]}},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0.04]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0.04]}},{"block":[2,1,1],"name":"bearing_top","model":"createaddition:moddedmc/parts/bearing/top","overlay_angle":0,"scale":1}]}
 client screenshot {"name":"servo-right-lever-reset","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":120}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":840,"max_tick":860,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0.332,0.335]}},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0.332,0.335]}},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0.99,1]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0.99,1]}},{"block":[2,1,1],"name":"bearing_top","model":"createaddition:moddedmc/parts/bearing/top","overlay_angle":0,"scale":1,"ranges":{"progress":[0.33332,0.33335]}}]}
+client screenshot {"name":"servo-accumulated-turn","wait_chunks":false}
 client screen_key {"key":"escape"}
 client close_screen
 
