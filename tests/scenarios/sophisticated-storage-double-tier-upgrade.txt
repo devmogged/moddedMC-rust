@@ -29,6 +29,11 @@ cmd item replace entity alice hotbar.0 with sophisticatedstorage:basic_to_copper
 bot use 1025 100 1025 north
 await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1026 100 1025 sophisticatedstorage:copper_chest[facing=north,type=right,waterlogged=false,wood=spruce]
 await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:basic_to_copper_tier_upgrade",count:1}]
+wait 1
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:iron_ingot"}}] unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:gold_ingot"}}]
+await-cmd 5 No items were found && clear alice minecraft:diamond 0
+await-cmd 5 No items were found && clear alice minecraft:iron_ingot 0
+await-cmd 5 No items were found && clear alice minecraft:gold_ingot 0
 bot quit
 stop
 
