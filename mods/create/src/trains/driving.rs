@@ -745,17 +745,28 @@ impl TrainRuntime {
                 .any(|event| matches!(event.reason, content::LOADED | content::UNLOADED));
         for train in trains {
             let moving = moved.contains(&train.id);
+            let mount = self
+                .drivers
+                .get(&train.id)
+                .map(|driver| driver.seat)
+                .filter(|&seat| seat != 0);
+            let mount_changed = train.portable_definition().is_some()
+                && self
+                    .shown
+                    .get(&train.id)
+                    .and_then(|shown| shown.first())
+                    .is_some_and(|shown| shown.mount_changed(mount));
             let mut dock_changed = false;
             for carriage in &mut train.carriages {
                 dock_changed |= carriage.tick_docks(world);
             }
-            if refresh || moving || dock_changed {
+            if refresh || moving || dock_changed || mount_changed {
                 let shown = self.shown.entry(train.id).or_default();
                 shown.resize_with(train.carriages.len(), CarriageDisplays::default);
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
-                        display.show(world, carriage, moving);
+                        display.show(world, carriage, moving, mount);
                     } else {
                         display.clear(world);
                     }

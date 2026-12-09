@@ -24,9 +24,19 @@ pub(super) fn register(tracks: Tracks) -> Result<(), RegistrationError> {
     };
     // SAFETY: all identifiers borrow static strings and Create copies the specification.
     let registered = unsafe { tracks.declare_portable_train(&train) };
-    (registered && tracks.declare_portable_train_sound(ID, "railways:handcar_cogs"))
-        .then_some(())
-        .ok_or(RegistrationError::InvalidDefinition)
+    (registered
+        && tracks.declare_portable_train_sound(ID, "railways:handcar_cogs")
+        && tracks.declare_portable_pump(
+            ID,
+            [
+                "railways:moddedmc/parts/handcar/first_person",
+                "railways:moddedmc/parts/handcar/coupling",
+                "railways:moddedmc/parts/handcar/large_cog",
+                "railways:moddedmc/parts/handcar/small_cog",
+            ],
+        ))
+    .then_some(())
+    .ok_or(RegistrationError::InvalidDefinition)
 }
 
 pub(super) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {

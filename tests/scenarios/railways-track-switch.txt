@@ -84,7 +84,7 @@ cmd item replace entity tester hotbar.0 with railways:handcar
 await 8 Replaced a slot on tester with \[Handcar\]
 bot look 90 20
 bot use 2447 100 2440 up
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.85,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.3125,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 cmd tp tester 2447.5 101 2443.5 180 25
 await 8 \[bot\] teleported to .*2447\.5.*2443\.5
 bot use-item main
@@ -122,7 +122,7 @@ cmd item replace entity tester hotbar.0 with railways:handcar
 await 8 Replaced a slot on tester with \[Handcar\]
 bot look 90 20
 bot use 2447 100 2440 up
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.85,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2447.5,y=100.3125,z=2440.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 cmd tp tester 2447.5 101 2443.5 180 25
 await 8 \[bot\] teleported to .*2447\.5.*2443\.5
 bot use-item main

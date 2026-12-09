@@ -22,6 +22,7 @@ pub(super) struct Definition {
     pub(super) item: String,
     models: [String; 3],
     motion_sound: OnceLock<String>,
+    pump_models: OnceLock<[String; 4]>,
     spacing: f64,
     radius: f64,
     pub(super) speed_scale: f64,
@@ -62,6 +63,7 @@ pub(super) unsafe fn declare(train: &PortableTrain) -> bool {
             item,
             models: [deck, axle, lever],
             motion_sound: OnceLock::new(),
+            pump_models: OnceLock::new(),
             spacing: train.wheel_spacing,
             radius: train.wheel_radius,
             speed_scale: train.speed_scale,
@@ -80,6 +82,18 @@ pub(super) fn declare_sound(item: &str, sound: &str) -> bool {
     crate::display_link::valid_resource_id(sound)
         && definition(item)
             .is_some_and(|definition| definition.motion_sound.set(sound.to_owned()).is_ok())
+}
+
+pub(super) fn declare_pump(item: &str, models: [&str; 4]) -> bool {
+    models
+        .iter()
+        .all(|model| crate::display_link::valid_resource_id(model))
+        && definition(item).is_some_and(|definition| {
+            definition
+                .pump_models
+                .set(models.map(str::to_owned))
+                .is_ok()
+        })
 }
 
 impl Definition {
@@ -307,8 +321,9 @@ fn reclaim(ctx: &PreUseRay<'_>, data: &mut station::Stations, index: usize) {
 
 #[derive(Default)]
 pub(super) struct Displays {
-    parts: [ModelDisplay; 4],
+    parts: [ModelDisplay; 7],
     audio: Option<(i32, i64, &'static str)>,
+    mount: Option<i32>,
 }
 
 impl Displays {
@@ -319,7 +334,35 @@ impl Displays {
         frame: StructureTransform,
         shift: [f32; 3],
         wheel_angle: f32,
+        mount: Option<i32>,
     ) {
+        self.mount = mount;
+        if let Some(models) = definition.pump_models.get() {
+            let poses = pump_poses(wheel_angle);
+            let ids = [
+                &definition.models[0],
+                &definition.models[1],
+                &definition.models[1],
+                &definition.models[2],
+                &models[1],
+                &models[2],
+                &models[3],
+            ];
+            for (index, (shown, (model, pose))) in self
+                .parts
+                .iter_mut()
+                .zip(ids.into_iter().zip(poses))
+                .enumerate()
+            {
+                let pose = frame.item_display(pose, shift);
+                if index == 3 {
+                    shown.show_mounted_mesh(world, model, &models[0], mount, &pose);
+                } else {
+                    shown.show_interpolated(world, model, &pose, 1);
+                }
+            }
+            return;
+        }
         let half_spacing = definition.spacing / 2.0;
         let sine = wheel_angle.to_radians().sin();
         let parts = [
@@ -347,6 +390,10 @@ impl Displays {
             };
             shown.show(world, model, &frame.item_display(pose, shift));
         }
+    }
+
+    pub(super) fn mount_changed(&self, mount: Option<i32>) -> bool {
+        self.mount != mount
     }
 
     pub(super) fn play_rumble(&mut self, world: World<'_>, definition: &'static Definition) {
@@ -391,8 +438,128 @@ impl Displays {
 
     pub(super) fn clear(&mut self, world: World<'_>) {
         self.stop_rumble(world);
+        self.mount = None;
         for display in &mut self.parts {
             display.clear(world);
         }
+    }
+}
+
+// The released pump linkage has two fixed pivots and a crank. All positions
+// below use the source model's +Z travel axis and its bogey origin. The train
+// frame uses +X travel and sits 1.5 blocks above the travelling points.
+fn pump_poses(wheel_angle: f32) -> [ItemDisplay; 7] {
+    let wheel = f64::from(wheel_angle).to_radians() * 2.0;
+    let crank = -wheel / 2.0 - 22.5_f64.to_radians();
+    let radius = 3.0 / 16.0 * std::f64::consts::SQRT_2;
+    let coupling = [
+        1.75 / 16.0,
+        12.0 / 16.0 + radius * crank.cos(),
+        -3.5 / 16.0 + radius * crank.sin(),
+    ];
+    let top = 39.0 / 16.0;
+    let hinge = pump_hinge(coupling[2], coupling[1]);
+    let coupling_angle = (hinge[1] - coupling[1]).atan2(hinge[0] - coupling[2]);
+    let handle_angle = (hinge[1] - top).atan2(hinge[0]);
+
+    let axis = |axis: usize, angle: f64| {
+        let (sin, cos) = (angle * 0.5).sin_cos();
+        let mut q = [0.0, 0.0, 0.0, cos as f32];
+        q[axis] = sin as f32;
+        q
+    };
+    let compose = crate::steam_engine::compose;
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let base = axis(1, quarter);
+    let spin = axis(0, wheel);
+    let handle = compose(
+        axis(2, std::f64::consts::PI),
+        axis(0, handle_angle - 57.5_f64.to_radians()),
+    );
+    let large = compose(
+        axis(0, -wheel / 2.0 + 22.5_f64.to_radians()),
+        axis(2, quarter),
+    );
+    let small = compose(spin, axis(2, quarter));
+
+    let pose = |origin: [f64; 3], rotation: [f32; 4], offset: [f64; 3]| {
+        let offset = rotate_pump_vector(rotation, offset);
+        let [x, y, z] = std::array::from_fn(|i| origin[i] + offset[i]);
+        ItemDisplay {
+            position: [0.5 + z, -1.0 + y, 0.5 - x],
+            rotation: compose(base, rotation),
+            scale: 1.0,
+            context: 0,
+            interpolation: 1,
+        }
+    };
+    // Native item models are centered on (8,8,8); the source partials are
+    // authored about (0,0,0). Mesh partials retain their raw OBJ origin.
+    let centered = [0.5; 3];
+    let mut poses = [
+        pose([0.0, 5.0 / 16.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0; 3]),
+        pose([0.0, 12.0 / 16.0, -1.0], spin, [0.0, -12.0 / 16.0, 0.0]),
+        pose([0.0, 12.0 / 16.0, 1.0], spin, [0.0, -12.0 / 16.0, 0.0]),
+        pose([0.0, top, 0.0], handle, [0.0, -34.0 / 16.0, 0.0]),
+        pose(coupling, axis(0, quarter - coupling_angle), centered),
+        pose(
+            [-0.5, 12.0 / 16.0, -3.5 / 16.0],
+            large,
+            [0.5, 0.5 - 7.0 / 16.0, 0.5],
+        ),
+        pose(
+            [-0.5, 12.0 / 16.0, -1.0],
+            small,
+            [0.5, 0.5 - 7.0 / 16.0, 0.5],
+        ),
+    ];
+    // Native item displays additionally rotate their baked model by 180°
+    // about Y. Companion OBJ meshes are submitted before that vanilla step.
+    for pose in &mut poses[4..] {
+        pose.rotation = compose(pose.rotation, axis(1, std::f64::consts::PI));
+    }
+    poses
+}
+
+/// Intersection of the lower and upper link circles; choose the released
+/// negative-X elbow in the frame whose Y axis points toward the upper pivot.
+fn pump_hinge(z: f64, y: f64) -> [f64; 2] {
+    let dz = -z;
+    let dy = 39.0 / 16.0 - y;
+    let distance = dz.hypot(dy);
+    let lower = 18.0 / 16.0;
+    let upper = 14.0 / 16.0;
+    let along = (lower * lower + distance * distance - upper * upper) / (2.0 * distance);
+    let across = (lower * lower - along * along).max(0.0).sqrt();
+    [
+        z + (along * dz - across * dy) / distance,
+        y + (along * dy + across * dz) / distance,
+    ]
+}
+
+fn rotate_pump_vector(q: [f32; 4], [x, y, z]: [f64; 3]) -> [f64; 3] {
+    let [a, b, c, w] = q.map(f64::from);
+    let [u, v, t] = [
+        2.0 * (b * z - c * y),
+        2.0 * (c * x - a * z),
+        2.0 * (a * y - b * x),
+    ];
+    [
+        x + w * u + b * t - c * v,
+        y + w * v + c * u - a * t,
+        z + w * t + a * v - b * u,
+    ]
+}
+
+#[test]
+fn pump_links_keep_released_lengths_through_the_crank_cycle() {
+    for degree in 0..360 {
+        let crank = -f64::from(degree).to_radians() - 22.5_f64.to_radians();
+        let radius = 3.0 / 16.0 * std::f64::consts::SQRT_2;
+        let z = -3.5 / 16.0 + radius * crank.sin();
+        let y = 12.0 / 16.0 + radius * crank.cos();
+        let hinge = pump_hinge(z, y);
+        assert!(((hinge[0] - z).hypot(hinge[1] - y) - 18.0 / 16.0).abs() < 1e-9);
+        assert!((hinge[0].hypot(hinge[1] - 39.0 / 16.0) - 14.0 / 16.0).abs() < 1e-9);
     }
 }

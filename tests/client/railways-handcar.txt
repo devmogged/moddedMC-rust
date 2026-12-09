@@ -1,4 +1,4 @@
-# Verify the wheel, deck and lever models on the real client before and after motion.
+# Released frame, wheels, linkage, cogs and rider-local handle before/after motion.
 seed 20261126
 area -12 147 -8 17 157 8
 gamerules deterministic
@@ -19,12 +19,31 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
-client assert_item_displays {"pos":[0,150,1],"model":"railways:moddedmc/parts/handcar/lever","count":1}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/axle","count":2,"layers":[{"texture":"create:textures/block/axis.png","quads":12,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":256,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/coupling","count":1}
+client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/large_cog","count":1}
+client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/small_cog","count":1}
 client screenshot {"name":"railways-handcar-placed","hide_hud":true}
 client look_at {"pos":[0.5,150.4,1.5]}
 client-step 5 use {}
-client-step 62 move {"direction":"forward","ticks":60}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client screenshot {"name":"railways-handcar-first-person"}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client screenshot {"name":"railways-handcar-third-person"}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+client-step 5 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 28 assert_item_display_interpolation {"models":["railways:moddedmc/parts/handcar/lever","railways:moddedmc/parts/handcar/coupling","railways:moddedmc/parts/handcar/large_cog","railways:moddedmc/parts/handcar/small_cog"],"ticks":25}
+client-step 30 wait_ticks {"ticks":28}
+client-step 3 key_press {"mapping":"key.forward","phase":"release"}
 client assert_sound {"id":"railways:handcar_cogs","since_tick":0}
 cmd execute positioned 0.5 149.85 1.5 unless entity @e[type=minecraft:item_display,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed$
