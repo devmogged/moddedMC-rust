@@ -11,6 +11,8 @@
   },
   "order": 0,
   "steps": [
+    {"op":"animate_parts","pos":[1,1,1],"initial":{"State":0},"motion":{"kind":"chase","value":"State","maximum":15,"factor":0.2},"parts":[{"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","degrees":[90,0,0],"pivot":[0,-0.4375,0]},{"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","start_color":2884352,"end_color":13434880}]},
+    {"op":"animate_parts","pos":[3,1,1],"initial":{"State":0},"motion":{"kind":"chase","value":"State","maximum":15,"factor":0.2},"parts":[{"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","degrees":[90,0,0],"pivot":[0,-0.4375,0]},{"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","start_color":2884352,"end_color":13434880}]},
     {"op":"show_base_plate"},
     {"op":"idle","ticks":5},
     {"op":"show_section","from":[2,1,1],"to":[2,1,1],"dir":"down"},
