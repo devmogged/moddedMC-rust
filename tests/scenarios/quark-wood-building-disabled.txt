@@ -1,0 +1,109 @@
+# Disable individual building modules without disabling their parent woodsets.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-wood-building/disabled.json quark/wooden-posts.json
+config-file ../fixtures/quark-wood-building/disabled.json quark/hedges.json
+config-file ../fixtures/quark-wood-building/disabled.json quark/leaf-carpets.json
+config-file ../fixtures/quark-wood-building/disabled.json quark/variant-bookshelves.json
+start
+reject registered content block quark:(oak_post|ancient_post|oak_hedge|ancient_hedge|oak_leaf_carpet|ancient_leaf_carpet|birch_bookshelf|ancient_bookshelf)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:oak_post
+await 5 Unknown item
+cmd give tester quark:stripped_blossom_post
+await 5 Unknown item
+cmd give tester quark:oak_hedge
+await 5 Unknown item
+cmd give tester quark:red_blossom_hedge
+await 5 Unknown item
+cmd give tester quark:oak_leaf_carpet
+await 5 Unknown item
+cmd give tester quark:ancient_leaf_carpet
+await 5 Unknown item
+cmd give tester quark:birch_bookshelf
+await 5 Unknown item
+cmd give tester quark:ancient_bookshelf
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/posts/oak_post
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/stripped_blossom_post
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/hedges/oak_hedge
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_hedge
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/leafcarpet/oak_leaf_carpet
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_leaf_carpet
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bookshelves/birch_bookshelf
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bookshelves/oak_bookshelf
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bookshelves/lectern_with_variant_bookshelves
+await 5 Unknown recipe
+# Generated vanilla recipes need not be addressable through recipe give.
+# Exercise the surviving generic recipe with a non-oak input instead.
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 150 128 139 154 139 minecraft:air
+cmd fill 128 149 128 139 149 139 minecraft:stone
+cmd setblock 132 150 132 minecraft:crafting_table
+cmd tp tester 132.5 150 129.5 0 0
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks 6
+cmd item replace entity tester hotbar.1 with minecraft:book 3
+wait 1
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear tester minecraft:bookshelf 0
+await-cmd 10 ^No items were found && clear tester minecraft:birch_planks 0
+await-cmd 10 ^No items were found && clear tester minecraft:book 0
+cmd give tester quark:ancient_planks
+await 5 Gave 1
+cmd give tester quark:red_blossom_leaves
+await 5 Gave 1
+cmd give tester minecraft:bookshelf
+await 5 Gave 1
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:ancient_hedge
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/bookshelves/oak_bookshelf
+await 5 Unknown recipe
+cmd give tester quark:blossom_planks
+await 5 Gave 1
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop

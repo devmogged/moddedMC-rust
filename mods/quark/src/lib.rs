@@ -400,6 +400,7 @@ impl Mod for Quark {
         let items = items::require()?;
         items::require_defaults()?;
         items::require_vanilla_overrides()?;
+        bookshelves::require()?;
         anvil_tweaks::require()?;
         trowel::require()?;
         environmental_rules::require()?;

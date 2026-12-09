@@ -562,11 +562,18 @@ models and textures. The first run failed on the obsolete 1.21.1
 `non_flammable_wood` block tag, which is not present in 26.3; the second run
 tests the supported tags instead. Actual fire behavior remains open (#279).
 
-The released vanilla-recipe filter is not supported yet (#376): the native
-recipe crafts correctly when selected via Polymorph, but vanilla's generic
-bookshelf recipe remains available. The original oak name change, anti-overlap
-and module flags, three Quark woodsets, actual enchantment-menu level checks,
-fire/harvest behavior and real-client appearance remain outstanding.
+The engine supports lower-priority recipe filters (#376), but the native
+package still needs a conditional filter for vanilla's generic bookshelf and
+lectern recipes. The variant recipes craft correctly via Polymorph. The
+`variant-bookshelves.json` startup switch now removes the variant items and
+their recipes, including the Quark oak/lectern replacement recipes, while
+preserving the vanilla generic recipe. The `changeNames` option defaults to
+true and supplies the release's translated Oak Bookshelf item name. Set it to
+false to retain Bookshelf without disabling other variants. Default overlap
+with Woodworks, Woodster or Carved Wood suppresses the vanilla-wood variants.
+The original Quark woodset bookshelves are registered with their parent sets.
+Conditional vanilla recipe replacement, overlap-override configuration, actual
+enchantment-menu level checks and fire behavior remain open.
 
 SHA-256: DLL `A18DFD5DBB9EAC76E4D02D4C27A0E00BCE456E430064D71E83581C402E2A32D6`,
 MMC `1E648C7AC8D0BAC3D3582C51E9E02C2BFE3E8247B2F375548FC1743BCE80F34B`,
@@ -1205,8 +1212,47 @@ The visible outline is one sixteenth of a block high, and players can walk
 through it. Another block can replace a leaf carpet. The released compost
 chance is 20 percent, and the original models come from the local Quark jar.
 
-The six carpets made from Quark's own foliage depend on the ancient and
-blossom tree ports. Each vanilla-leaf carpet adds one native block state.
+The Ashen and five Trumpet variants use the same native registration,
+selection, support, compost and loot paths as the vanilla variants. Disable
+`leaf-carpets.json` to exclude the entire family and dependent recipe resources;
+disabling `ancient-wood.json` or `blossom-trees.json` excludes only their own
+carpets. Default overlap with Woodworks or Immersive Weathering suppresses the
+leaf-carpet module. Every variant has one native block state.
+
+`quark-tree-leaf-carpets.txt` crafts all six Quark-tree variants from two
+matching leaves, checks the three-item result and exact ingredient consumption,
+places each carpet in survival, checks all six after restart and verifies that
+Ashen and Fiery Trumpet support removal drops one matching carpet.
+The Java 26.3 `tree-leaf-carpets.txt` scenario passed all 63 steps, including
+each released model, nonempty terrain geometry and empty collision before and
+after restart. Both inspected screenshots show the six distinct leaf textures
+over the stone floor.
+
+## Wood building module switches
+
+`wooden-posts.json`, `hedges.json`, `leaf-carpets.json` and
+`variant-bookshelves.json` accept `{"enabled": false}` independently. The
+module switches and parent woodset switches exclude the matching items and
+dependent packaged recipes. `quark-wood-building-disabled.txt` checks the
+four disabled families, surviving parent woodsets, crafting a vanilla
+bookshelf from birch planks, and restart. The independent
+`quark-wood-building-parent-disabled.txt` confirms that disabled Ashen and
+Trumpet parent woodsets remove their building variants while vanilla families
+and recipes remain available. `quark-wood-multipart.txt`,
+`quark-leaf-carpets.txt` and `quark-bookshelves.txt` passed the default survival
+and restart regressions. Hanging-sign/lantern support below posts and the dry
+hedge plant-support rule still need their native support hooks; the whole
+Hedges and Wooden Posts checklist rows remain open.
+
+Reverification on root `182d115841`, engine tree `bc43ab47877d`: six server
+scenarios and all five real-client scenarios passed: wood multipart 41/41,
+woodset decor 53/53, bookshelf default rename 41/41, rename disabled 30/30,
+and custom leaf carpets 63/63 (228 client steps total). The bookshelf name
+assertions include saved player inventory after restart. Server SHA-256
+`30708E7B7771F8AF57EC51BBAA295671CA18899A20F5FBC5B76AE479363E6C56`,
+MMC `3E6EB92F526040CF04ED1F37150DBACC056722BBFE23004E8EF9A5C8D83612BC`,
+DLL `389A46968E4B769F400DE7F4CC2AE06855989994E71DC35290435C9B7812BB38`,
+tree-carpet client report `F19D95E252B02691C322655B1FA6C0BE767BBD8FB6F33392D5C396C1EC0D6453`.
 
 ## Chorus Vegetation
 

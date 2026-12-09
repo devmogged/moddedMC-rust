@@ -3,6 +3,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, NeighborShape, ShapeBox, State, World, placement},
+    resources,
 };
 
 use crate::{CONTENT, IDENTITY, module_enabled};
@@ -121,7 +122,16 @@ pub(crate) fn register(
     physics: BlockPhysics,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if !module_enabled("wooden-posts.json") {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let enabled = module_enabled("wooden-posts.json");
+    for wood in WOODS
+        .iter()
+        .filter(|wood| !enabled || !wood.module.is_none_or(|(module, _)| module_enabled(module)))
+    {
+        resources.disable_pack_item(reg, &format!("quark:{}_post", wood.id))?;
+        resources.disable_pack_item(reg, &format!("quark:stripped_{}_post", wood.id))?;
+    }
+    if !enabled {
         return Ok(());
     }
     let invalid = |_| RegistrationError::InvalidDefinition;

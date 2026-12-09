@@ -5,6 +5,7 @@ use moddedmc_api::{
     block_fire,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, NeighborShape, State, placement},
+    resources,
 };
 
 use crate::{CONTENT, IDENTITY, module_enabled, wooden_posts};
@@ -76,7 +77,19 @@ pub(crate) fn register(
     physics: BlockPhysics,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if !module_enabled("hedges.json") {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let enabled = module_enabled("hedges.json");
+    for (wood, _, _) in crate::leaf_carpets::VANILLA_CARPETS {
+        if !enabled {
+            resources.disable_pack_item(reg, &format!("quark:{wood}_hedge"))?;
+        }
+    }
+    for tree in &crate::foliage::TREES {
+        if !enabled || !module_enabled(tree.module) {
+            resources.disable_pack_item(reg, &format!("quark:{}_hedge", tree.path))?;
+        }
+    }
+    if !enabled {
         return Ok(());
     }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
