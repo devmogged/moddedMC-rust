@@ -1,6 +1,11 @@
 {
   "decoration_key": "alexscaves:equipment_decoration",
   "decorations": {},
+  "head_particles": {
+    "alexscaves:hazmat_mask": [{"particle": "alexscaves:hazmat_breathe",
+      "offsets": [[0.25, -0.3, 0.25], [-0.25, -0.3, 0.25]],
+      "frequency": 0.05, "minimum_cosine": 0.9, "chance": 0.5, "velocity_spread": 0.05}]
+  },
   "meshes": {
     "hazmat": {
       "armor_motion": [
