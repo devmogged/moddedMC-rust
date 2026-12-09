@@ -1,0 +1,50 @@
+# Shear a vanilla vine through the stock client; retain the cut tip after restart.
+seed 42
+area -8 96 -8 9 110 9
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 9 minecraft:stone
+cmd fill -8 100 -8 9 110 9 minecraft:air
+cmd fill 0 100 1 0 103 1 minecraft:stone
+cmd setblock 0 103 0 minecraft:vine[south=true]
+cmd setblock 0 102 0 minecraft:vine[south=true]
+cmd setblock 0 101 0 minecraft:vine[south=true]
+cmd setblock 0 100 0 minecraft:vine[south=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:shears[minecraft:damage=237]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,102.5,0.95]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 103 0 minecraft:vine[south=true] if block 0 102 0 quark:cut_vine[south=true] if block 0 101 0 minecraft:air if block 0 100 0 minecraft:air
+expect ^Test passed
+client assert_model {"pos":[0,102,0],"expected":"quark:block/cut_vine_1","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/has_collision","equals":false}
+client look_at {"pos":[0.5,102.5,0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,102,0]}
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
+client screenshot {"name":"quark-cut-vines","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[0,102,0],"expected":"quark:block/cut_vine_1","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/has_collision","equals":false}
+cmd setblock 0 103 0 minecraft:air
+tick 5
+cmd execute if block 0 102 0 minecraft:air
+expect ^Test passed
+client assert_no_render_errors
+stop
