@@ -9868,6 +9868,7 @@ pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 /// Return the adjusted strength before native knockback resistance is applied.
 pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, f64, f64) -> f64;
 
+/// Independent living knockback strength policy interface.
 #[repr(C)]
 pub struct LivingKnockbackV1 {
     pub size: usize,
