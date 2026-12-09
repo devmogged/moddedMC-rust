@@ -99,7 +99,7 @@ Both fresh native wire scenarios passed, including restart, selective
 removal, private preview and no display entity carriers. Logs:
 `run/w9-67-wire-final-visuals/scenario.log` and
 `run/w9-67-wire-final-preview/scenario.log`.
-The six isolated 26.3 client scenarios passed 614/614 steps:
+The seven isolated 26.3 client scenarios passed 699/699 steps:
 
 | Scenario | Steps | Report directory under `cache/` |
 |---|---:|---|
@@ -109,6 +109,7 @@ The six isolated 26.3 client scenarios passed 614/614 steps:
 | Held/placed festive wire | 95/95 | `w9-67-lit-createaddition-held-wire/fe5801811e73f3cccf8c3d05b6fd2d23/run-000001a25a4b8ea8-aaf16821604a447f8b83463c4ff3c913/` |
 | Horizontal relay | 128/128 | `client-runs/43f28bd99610913579d4632041da6a7d/run-000001a25ac07398-415dc3814e7b4adaa4659428593121a2/` |
 | Wall relay | 138/138 | `client-runs/12449d142c6f9594ced6c843295fbda1/run-000001a25ac56252-1d3451f4a7fc432fb1c8735b8537a5ec/` |
+| Vertical festive and rising diagonal copper | 85/85 | `w9-67-wire-vertical-slope/b1a51ca6697d95bd4bec6ea92d1206ec/run-000001a25af01046-b01ead95760a41b49707489d9a82f764/` |
 
 Each directory contains `report.json` and the captured frames. Inspected
 copper, gold, electrum and festive restart frames show the sagging strips
@@ -124,8 +125,20 @@ horizontal relay tips and east/west wall relay tips within 0.000002
 blocks. The horizontal relay samples sky 15 at both links, while the
 powered wall relay samples sky 14–15 with its redstone block above.
 Removing each connector clears only its own mesh. The inspected restart
-frames show the wires attached to the two relay sockets. No render errors
-were reported. The content branch has the same Additions production
+frames show the wires attached to the two relay sockets. The vertical and
+diagonal fixture used the same production artifacts on integration
+`0f951affe3` (fixture commit `819e4e4315`). Both actual survival spool
+links emitted 48 strip quads; the vertical link's two distinct crossed
+strips and its final endpoint vertex match the released coordinates.
+The diagonal's lower and upper tips are visible in the inspected frames;
+the vertical frame shows all seven colored bulbs and the lower tip but
+crops the upper connector. The submitted centerlines of both strips at
+all 25 section endpoints agree with the release sag formula within
+0.00000011 blocks and the vertex arrays are unchanged across restart.
+Selective removal clears the festive strip and all three lamp meshes
+without removing the diagonal copper link. Report copy SHA-256
+`C192A20AA86627E6AFDBF669A7EA5CE01BBC00603815EF14A0EB4EF65FA67BF0`.
+No render errors were reported. The content branch has the same Additions production
 tree as tested integration `19a31c9794`; 114 crate tests and strict
 Clippy passed.
 Both PRs' required Check passed on their recorded heads. The candidate
