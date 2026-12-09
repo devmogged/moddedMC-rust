@@ -1,0 +1,37 @@
+# Supply quark.mmc with -ModsDirectory.
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 123 136 150 132 minecraft:stone
+cmd fill 125 151 123 136 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 129.5 151 125.5 0 20
+cmd item replace entity tester hotbar.0 with quark:gold_button
+bot expect inventory-within 5 slot 36 quark:gold_button 1
+bot use 128 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false]
+cmd item replace entity tester hotbar.0 with quark:iron_button
+bot expect inventory-within 5 slot 36 quark:iron_button 1
+bot use 131 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[powered=false]
+cmd setblock 129 151 128 minecraft:redstone_wire
+cmd setblock 132 151 128 minecraft:redstone_wire
+cmd tick freeze
+bot use 128 151 128 up main 0.5 0.125 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true]
+bot use 131 151 128 up main 0.5 0.125 0.5
+await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[powered=true]
+cmd tick step 3t
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true] if block 129 151 128 minecraft:redstone_wire[power=15] if block 132 151 128 minecraft:redstone_wire[power=15]
+cmd tick step 1t
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=true]
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+await-cmd 15 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=false]
+cmd setblock 128 150 128 minecraft:air
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
+stop
