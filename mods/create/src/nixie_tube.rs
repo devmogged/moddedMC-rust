@@ -343,7 +343,7 @@ pub(crate) fn name_component(item: &Value) -> Option<String> {
     .filter(|text| text.len() <= 8192)
 }
 
-fn literal_text(value: &serde_json::Value) -> String {
+pub(crate) fn literal_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Array(values) => values.iter().map(literal_text).collect(),
@@ -467,6 +467,13 @@ const ELECTRODES: [[i32; 2]; 16] = [
     [0xB13937, 0x632737],
     [0x45403B, 0x21201F],
 ];
+
+pub(crate) fn illuminated_dye_color(name: &str) -> Option<u32> {
+    let index = COLORS
+        .iter()
+        .position(|dye| dye.eq_ignore_ascii_case(name))?;
+    Some(ELECTRODES[index][0] as u32)
+}
 
 #[derive(Default)]
 struct BodyVisual {

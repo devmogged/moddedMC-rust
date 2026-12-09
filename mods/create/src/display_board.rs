@@ -1,4 +1,6 @@
 //! Create 6.0.10 flap display board: small-cog drive, rectangular rows and line data.
+mod readout;
+
 use crate::{
     CONTENT, DIRECTIONS, KineticData, Kinetics, StateIds,
     belt_tunnel::{read, shift},
@@ -397,10 +399,8 @@ fn update_data(world: World<'_>, pos: Pos, update: impl FnOnce(&mut Compound) ->
     }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
 }
-fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) {
-    let Some(s) = at(world, states, pos) else {
-        return;
-    };
+fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) -> Option<Board> {
+    let s = at(world, states, pos)?;
     let is_controller = !s.up && at(world, states, shift(pos, s.left())) != Some(s);
     let (width, height) = if is_controller {
         dimensions(world, states, pos, s)
@@ -433,11 +433,13 @@ fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) 
         }
         changed || changed_speed
     });
+    is_controller.then_some(s)
 }
 #[derive(Default)]
 pub(crate) struct Active {
     boards: HashSet<Pos>,
     pending: HashSet<Pos>,
+    readouts: HashMap<Pos, readout::BoardReadout>,
 }
 impl Active {
     pub(crate) fn event(&mut self, states: &StateIds, event: &ContentEvent) {
@@ -503,12 +505,29 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
     if !dirty && !time.is_multiple_of(10) {
         return;
     }
-    let positions: Vec<_> = kinetics.display_boards.boards.iter().copied().collect();
+    let active = &mut kinetics.display_boards;
+    active.readouts.retain(|&pos, readout| {
+        if active.boards.contains(&pos) {
+            return true;
+        }
+        readout.clear(world);
+        false
+    });
+    let positions: Vec<_> = active.boards.iter().copied().collect();
     for pos in positions {
         let running = kinetics
             .get(pos)
             .is_some_and(|be| be.get_speed().abs() >= MIN_SPEED);
-        reconcile_data(world, states, pos, running);
+        if let Some(board) = reconcile_data(world, states, pos, running) {
+            kinetics
+                .display_boards
+                .readouts
+                .entry(pos)
+                .or_default()
+                .sync(world, pos, board);
+        } else if let Some(mut readout) = kinetics.display_boards.readouts.remove(&pos) {
+            readout.clear(world);
+        }
     }
 }
 // Java BlockPos.asLong: 26 signed X bits, 26 signed Z bits, 12 signed Y bits.
