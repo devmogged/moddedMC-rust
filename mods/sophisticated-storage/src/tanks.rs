@@ -18,7 +18,7 @@ use moddedmc_api::{
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
-    services::{self, fluid_handlers},
+    services::{self, fluid_handlers, item_fluid},
 };
 
 mod columns;
@@ -377,17 +377,31 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
         }) || filters::compound(settings, "filter_items").is_some_and(|samples| {
             (0..slots).any(|slot| {
                 let sample = filters::compound(samples, &slot.to_string());
-                sample.and_then(filters::item_id).is_some_and(|item| {
-                    fluid_world::require_registration()
-                        .ok()
-                        .and_then(|registry| bucket_fluid(registry, item))
-                        .as_deref()
-                        == Some(fluid)
-                })
+                sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
         });
         matched == (settings.get("is_allow_list") != Some(&Value::Byte(0)))
     })
+}
+
+fn contained_filter_fluid(sample: &Compound, fluid: &str) -> bool {
+    let Some(item) = filters::item_id(sample) else {
+        return false;
+    };
+    // The released filter reads resource zero from the item's fluid capability.
+    // Tanks currently store a bare fluid ID, so only default resource components match.
+    if let Some(provider) = item_fluid::for_item(item) {
+        return fastnbt::to_bytes(sample)
+            .ok()
+            .and_then(|raw| provider.tanks(&raw))
+            .and_then(|tanks| tanks.into_iter().next()?.fluid)
+            .is_some_and(|resource| resource.id == fluid && resource.components.is_empty());
+    }
+    fluid_world::require_registration()
+        .ok()
+        .and_then(|registry| bucket_fluid(registry, item))
+        .as_deref()
+        == Some(fluid)
 }
 
 pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySnapshot, Compound)> {

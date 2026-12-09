@@ -1,0 +1,56 @@
+# Sample a real item-fluid provider in the Void menu without consuming the item.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b}}]
+cmd item replace entity TestClient hotbar.1 with storage-fluid-routing-probe:water_vessel
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"storage-fluid-routing-probe:water_vessel"}
+client assert_result {"pointer":"/cursor/item","equals":"storage-fluid-routing-probe:water_vessel"}
+client-step 16 slot_click {"slot":82,"button":0}
+client screenshot {"name":"contained-fluid-filter"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"storage-fluid-routing-probe:water_vessel",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket"}]
+expect Test passed
+cmd data get block 0 149 0 tankFluid
+expect Found no elements matching
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:lava_bucket
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:lava",amount:1000}}
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop
