@@ -9,6 +9,7 @@ use moddedmc_api::{
     equipment,
     interaction::{self, InteractionExtension},
     mobs::{self, MobsExtension},
+    tags,
 };
 
 const IRRADIATED: &str = "alexscaves:irradiated";
@@ -36,6 +37,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     carried_item_ticks::require()?;
     content::require()?.require_extension(WorldExtension::Random)?;
     effects::require()?.require_custom_effects()?;
+    effects::require()?.require_custom_effect_policy()?;
+    tags::require()?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::Damage)?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
@@ -50,14 +53,26 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for (id, _) in SOURCES {
         ticks.register::<Radioactive>(registry, id)?;
     }
-    effects::require().map_err(missing)?.register_custom_effect(
+    let effects = effects::require().map_err(missing)?;
+    effects.register_custom_effect(
         registry,
         IRRADIATED,
         EffectCategory::Harmful,
         0x77d60e,
         &[],
         irradiated_tick,
-    )
+    )?;
+    effects.custom_effect_policy(registry, IRRADIATED, allow_irradiated_heal, true)
+}
+
+fn allow_irradiated_heal(_world: World<'_>, entity: Entity<'_>, _amount: f32) -> bool {
+    tags::require().is_ok_and(|tags| {
+        tags.contains(
+            "entity_type",
+            "alexscaves:resists_radiation",
+            entity.registry_id(),
+        )
+    })
 }
 
 fn protection(entity: Entity<'_>) -> Option<f32> {
@@ -141,9 +156,9 @@ pub(crate) fn finish_food(player: Entity<'_>, item: &str) {
     if let (Ok(effects), Ok(mobs)) = (effects::require(), mobs::require())
         && effects.effect_instance(player, IRRADIATED).is_some()
     {
-        // The release uses a direct health write, so this must move to a bypass
-        // operation when the ordinary-healing veto capability is available.
-        mobs.heal(player, (nutrition * 1.5 + 1.0).ceil());
+        if let Some((health, _)) = mobs.health(player) {
+            effects.set_living_health(player, health + (nutrition * 1.5 + 1.0).ceil());
+        }
     }
 }
 
