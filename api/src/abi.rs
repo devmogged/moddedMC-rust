@@ -4101,6 +4101,7 @@ pub struct InteractionV1 {
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
 
+/// Native block placement from a hotbar slot during an admitted item click.
 #[repr(C)]
 pub struct HotbarPlacementV1 {
     pub size: usize,
@@ -4110,6 +4111,7 @@ pub struct HotbarPlacementV1 {
     pub place: unsafe extern "C" fn(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool,
 }
 
+/// Exact source and active-hand stack preimages and replacement for placement.
 #[repr(C)]
 pub struct HotbarPlacementEdit {
     pub source_slot: u32,
