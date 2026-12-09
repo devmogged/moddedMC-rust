@@ -23,7 +23,7 @@
     {"op":"idle","ticks":5},
     {"op":"destroy_block","pos":[2,1,1]},
     {"op":"set_block","pos":[2,1,1],"state":"createaddition:electric_pump[facing=west,powered=false,waterlogged=false]","particles":false},
-    {"op":"animate_parts","pos":[2,1,1],"orientation":[0,0,0.7071067811865476,0.7071067811865476],"initial":{"Speed":0,"Active":false},"motion":{"kind":"pulse","enabled":"Active","speed":"Speed","amplitude":0.1,"rate":0.1,"minimum_speed":32,"speed_divisor":32},"parts":[{"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","offset":[0,-0.25,0],"phase":6},{"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","offset":[0,0.25,0],"phase":0}]},
+    {"op":"animate_parts","pos":[2,1,1],"static_overlay":true,"orientation":[0,0,0.7071067811865476,0.7071067811865476],"initial":{"Speed":0,"Active":false},"motion":{"kind":"pulse","enabled":"Active","speed":"Speed","amplitude":0.1,"rate":0.1,"minimum_speed":32,"speed_divisor":32},"parts":[{"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","offset":[0,-0.25,0],"phase":6},{"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","offset":[0,0.25,0],"phase":0}]},
     {"op":"kinetic_speed","from":[2,1,1],"to":[2,1,1],"rpm":0},
     {"op":"idle","ticks":15},
     {"op":"text","ticks":60,"key":"createaddition.ponder.electric_pump_flow.text_1","point":[2.5,2,1.5],"place_near":true,"keyframe":true},

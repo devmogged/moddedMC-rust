@@ -80,6 +80,27 @@ class PonderPartAnimationTest {
     }
 
     @Test
+    void bearingTurnsOnlyItsHeadAndKineticSpinOnlyItsInputShaft() {
+        var a = animation("""
+                {"static_overlay":true,"motion":{"kind":"bearing"},
+                 "parts":[{"name":"head","model":"test:head","degrees":[0,360,0]},
+                          {"name":"shaft","model":"test:shaft","degrees":[0,360,0],"kinetic":true,
+                           "orientation":[0.70710678,0,0,0.70710678]}]}
+                """);
+        assertTrue(a.staticOverlay());
+        var poses = a.poses(0, 1, (float)(Math.PI / 2), 0);
+        assertEquals(.25f, poses.getFirst().progress(), 1e-6f);
+        assertEquals(Math.sqrt(.5), poses.getFirst().rotation().y, 1e-6f);
+        assertEquals(0f, poses.getLast().progress());
+        assertEquals(Math.sqrt(.5), poses.getLast().rotation().x, 1e-6f);
+        assertEquals(0f, poses.getLast().rotation().y, 1e-6f);
+        var next = a.poses(0, 1, 0, (float)Math.PI);
+        assertEquals(0f, next.getFirst().rotation().y, 1e-6f);
+        assertEquals(.5f, next.getLast().progress(), 1e-6f);
+        assertEquals(Math.sqrt(.5), next.getLast().rotation().y, 1e-6f);
+    }
+
+    @Test
     void rejectsDuplicateNamesAndUnboundedMotion() {
         assertThrows(IllegalArgumentException.class, () -> animation("""
                 {"motion":{"kind":"chase","value":"x","factor":2},

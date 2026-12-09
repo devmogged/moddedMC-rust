@@ -76,7 +76,30 @@ def check_part(frame, part):
     reveal = 0
     section_angle = 0
     section_pivot = [0, 0, 0]
-    if scene == "electric_pump_flow":
+    if part["name"] in ("bearing_top", "bearing_shaft"):
+        assert part["model"] == "createaddition:moddedmc/parts/bearing/" + (
+            "top" if part["name"] == "bearing_top" else "shaft_half"
+        ), label
+        close(part["overlay_angle"], 0, label + " stationary housing")
+        turns = {
+            "servo_motor": [(207, 90, 30), (314, -90, 30), (361, -90, 30),
+                            (468, 90, 30), (595, 60, 20), (806, 60, 20)],
+            "pei_transfer": [(20, 360, 70), (248, 360, 60), (508, 270, 120)],
+            "pei_redstone": [(50, 1350, 300)],
+        }[scene]
+        degrees = sum(degrees * ease((tick - start) / duration)
+                      for start, degrees, duration in turns)
+        if part["name"] == "bearing_top":
+            close(part["progress"], degrees / 360, label + " bearing turns")
+            half = math.radians(degrees) / 2
+            q = [0, math.sin(half), 0, math.cos(half)]
+        else:
+            # The bearing has no driven shaft speed in these two released scenes.
+            close(part["progress"], 0, label + " stationary input shaft")
+            q = [math.sqrt(.5), 0, 0, math.sqrt(.5)]
+        close(part["scale"], 1, label + " scale")
+    elif scene == "electric_pump_flow":
+        close(part["overlay_angle"], 0, label + " stationary housing")
         assert part["sprite"] == "createaddition:block/electric_pump/block", label
         lower = part["name"] == "lower"
         active = tick > 120
