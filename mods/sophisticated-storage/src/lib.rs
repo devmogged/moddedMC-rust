@@ -6,6 +6,7 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod general_config;
 mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
@@ -68,6 +69,7 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        general_config::configure();
         filters::configure();
         voiding::configure();
         let content = content::require()?;
