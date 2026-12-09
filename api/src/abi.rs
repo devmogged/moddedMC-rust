@@ -9841,6 +9841,25 @@ fn player_damage_v1_layout() {
     assert_eq!(size_of::<PlayerDamageSource>(), 40);
 }
 
+pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
+
+/// Borrowed world, living victim, optional credited attacker, original and current strength.
+/// Return the adjusted strength before native knockback resistance is applied.
+pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, f64, f64) -> f64;
+
+#[repr(C)]
+pub struct LivingKnockbackV1 {
+    pub size: usize,
+    pub on_strength: unsafe extern "C" fn(Reg, LivingKnockbackFn) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn living_knockback_v1_layout() {
+    assert_eq!(std::mem::offset_of!(LivingKnockbackV1, on_strength), 8);
+    assert_eq!(size_of::<LivingKnockbackV1>(), 16);
+}
+
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
 pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
 

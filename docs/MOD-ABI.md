@@ -233,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
+| [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
@@ -2355,6 +2356,21 @@ The callback is independent of equipped items and applies to unarmored players.
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming
 key; a veto does not replace it.
+
+## Living knockback (`moddedmc:living_knockback` v1)
+
+Require `living_knockback::require()` in `Mod::start`. The independent 64-bit
+table is 16 bytes, with `size` at byte 0 and `on_strength` at byte 8. Register
+one synchronous, read-only strength policy per mod during `Mod::register`.
+Each callback borrows the world, living victim and optional native credited
+attacker (kill credit at the time of the hit), plus the original and current
+knockback strengths as `f64`. It returns the adjusted strength, or the current
+strength to leave it unchanged. Policies compose in registration order;
+non-finite results and SDK callback panics leave the current strength unchanged.
+Handles are valid only for the call. The native calculation applies ordinary
+knockback resistance, direction, velocity and player synchronization after the
+policy. Raw entity pushes, explosions and mob-specific overrides that bypass
+the ordinary living knockback calculation are unaffected.
 
 ## Player death drops (`moddedmc:player_death` v1)
 

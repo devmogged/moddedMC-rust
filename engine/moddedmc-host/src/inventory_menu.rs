@@ -1099,6 +1099,7 @@ mod registration_tests {
             player_death: None,
             player_death_with_kept_inventory: None,
             player_damage: None,
+            living_knockback: None,
             brewed_potion: None,
             pre_actions: crate::interaction::PreActions::default(),
             projectile_impact: None,
