@@ -1,6 +1,8 @@
 {
   "equipment_overlays": true,
   "textures": [
+    "textures/misc/potion_effect_hud_overlays.png",
+    "textures/entity/irradiated.png",
     "textures/misc/map/default_background.png",
     "textures/misc/map/border_background.png",
     "textures/misc/map/water_background.png",
