@@ -136,6 +136,18 @@ impl Inventory {
 
     /// Insert one legal stack, returning the last slot used if the whole stack fits.
     pub(crate) fn insert(&mut self, bytes: &[u8], limit: u32) -> Option<usize> {
+        let (slot, remaining) = self.insert_with_void(bytes, limit, false)?;
+        if remaining == 0 { slot } else { None }
+    }
+
+    /// Fill compatible stacks first. If an upgrade voids an otherwise eligible
+    /// empty-slot insertion, return the last actually changed slot and no remainder.
+    pub(crate) fn insert_with_void(
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+        void_empty: bool,
+    ) -> Option<(Option<usize>, i32)> {
         let limit = i32::try_from(limit).ok()?;
         let mut offered = decode_stack(bytes)?;
         let Value::Int(mut remaining) = *offered.get("count")? else {
@@ -160,6 +172,7 @@ impl Inventory {
                 .as_deref()
                 .is_none_or(|id| locking::reserved(&self.entity, index) == Some(id))
         };
+        let mut last = None;
         for (index, stack) in self.slots.iter_mut().enumerate() {
             if !allowed(index) {
                 continue;
@@ -179,18 +192,25 @@ impl Inventory {
             let transfer = remaining.min(limit - count);
             stack.insert("count".into(), Value::Int(count + transfer));
             remaining -= transfer;
+            last = Some(index);
             if remaining == 0 {
-                return Some(index);
+                return Some((last, 0));
             }
         }
-        let index = self
+        let Some(index) = self
             .slots
             .iter()
             .enumerate()
-            .position(|(index, slot)| slot.is_none() && allowed(index))?;
+            .position(|(index, slot)| slot.is_none() && allowed(index))
+        else {
+            return Some((last, remaining));
+        };
+        if void_empty {
+            return Some((last, 0));
+        }
         offered.insert("count".into(), Value::Int(remaining));
         self.slots[index] = Some(offered);
-        Some(index)
+        Some((Some(index), 0))
     }
 
     pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
@@ -402,6 +422,10 @@ impl Inventory {
             .get(index)
             .and_then(Option::as_ref)
             .is_some_and(|stack| matching_count(stack, template).is_some())
+    }
+
+    pub(crate) fn empty_slot(&self, index: usize) -> bool {
+        self.slots.get(index).is_some_and(Option::is_none)
     }
 
     pub(crate) fn has_space(&self, template: &Compound, limit: u32) -> bool {
