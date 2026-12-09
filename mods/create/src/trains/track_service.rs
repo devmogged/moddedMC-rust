@@ -44,6 +44,37 @@ static TABLE: Table = Table {
     declare_portable_pump,
 };
 
+static SWITCH_VIEWS: services::create_switch_views::Table = services::create_switch_views::Table {
+    size: std::mem::size_of::<services::create_switch_views::Table>(),
+    revision: switch_revision,
+    visit: visit_switches,
+};
+
+extern "C" fn switch_revision() -> u64 {
+    super::railway::revision()
+}
+
+unsafe extern "C" fn visit_switches(
+    world: abi::WorldRef,
+    ctx: *mut std::ffi::c_void,
+    visit: services::create_switch_views::Visit,
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: world and visitor context are borrowed for this synchronous call.
+        let Some(views) =
+            (unsafe { services::with_borrowed_world(world, super::switches::views) }).flatten()
+        else {
+            return false;
+        };
+        for view in &views {
+            // SAFETY: each snapshot lives until the visitor returns.
+            unsafe { visit(ctx, view) };
+        }
+        true
+    })
+    .unwrap_or(false)
+}
+
 unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
     catch_unwind(|| {
         if block.ptr.is_null() || !(3..=256).contains(&block.len) {
@@ -428,8 +459,16 @@ unsafe extern "C" fn add_buffer(id: abi::Str) -> bool {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // SAFETY: Create owns the immutable process-lifetime table.
-    unsafe { services.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
+    // SAFETY: Create owns both immutable process-lifetime tables.
+    unsafe {
+        services.publish(registry, NAME, VERSION, (&raw const TABLE).cast())?;
+        services.publish(
+            registry,
+            services::create_switch_views::NAME,
+            services::create_switch_views::VERSION,
+            (&raw const SWITCH_VIEWS).cast(),
+        )
+    }
 }
 
 unsafe extern "C" fn register(
