@@ -48,6 +48,13 @@ is relative to the run's `server/config/`. Restarts reuse that copy. See
 [the scenario syntax](HARNESS.md#running-a-subject-client-scenario) for the
 shared `world-file` and `config-file` bounds.
 
+Use `client-config-file <source> <dest>` before `start` to stage a configuration
+fixture under the isolated client's `game/config/` before its JVM launches.
+The source and destination use the same bounds as server fixtures. This does not
+reuse the owner's game configuration, and each new run starts from the original
+fixture. The subject launcher accepts `-ConfigFixtureDir` for the temporary
+fixture stage; other launchers must implement it to support these scenarios.
+
 ## Wire format
 
 UTF-8 newline-delimited JSON objects (LF; accept CRLF), max 1 MiB per line,
