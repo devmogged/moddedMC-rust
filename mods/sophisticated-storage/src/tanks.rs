@@ -719,6 +719,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+            return Some(BlockUseResult::Fail);
+        }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
             return Some(BlockUseResult::Fail);
         };

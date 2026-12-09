@@ -1,0 +1,97 @@
+# Check both world insertion and the actual storage menu under configured admission limits.
+seed 2091
+area -6 145 -6 10 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-upgrade-limits/upgrade-limits.json sophisticated-storage/upgrade-limits.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 9 156 5 minecraft:air
+cmd fill -5 148 -5 9 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 5 149 0 sophisticatedstorage:gold_tank[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade 2
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:void_upgrade
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:stack_upgrade_tier_1
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:stack_upgrade_tier_2
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:advanced_magnet_upgrade
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 16 use {"ticks":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data block 0 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:void_upgrade",count:1}]
+expect Test passed
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {UpgradeItems:[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+expect Test passed
+client hotbar_select {"slot":3}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:stack_upgrade_tier_2",count:1}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gold Barrel (1/2)"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+# Pick each prohibited upgrade from the player's hotbar and try the spare upgrade slot.
+client-step 16 slot_click {"slot":81,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":81,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":84,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1}]}
+expect Test passed
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client screenshot {"name":"configured-upgrade-limits"}
+client close_screen
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[5.5,149.5,0.063]}
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:magnet_upgrade 2
+client hotbar_select {"slot":5}
+client-step 16 use {"ticks":1}
+cmd execute if data block 5 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:void_upgrade",count:1}]
+expect Test passed
+cmd data get block 5 149 0 UpgradeItems[{Slot:1b}]
+expect Found no elements matching
+client screenshot {"name":"configured-tank-upgrade-limit"}
+client assert_no_render_errors
+stop

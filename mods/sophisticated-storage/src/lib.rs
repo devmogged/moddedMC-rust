@@ -29,6 +29,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod upgrade_limits;
 mod upgrade_visual;
 mod voiding;
 mod wood;
@@ -70,6 +71,7 @@ struct SophisticatedStorage;
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
+        upgrade_limits::configure();
         filters::configure();
         voiding::configure();
         let content = content::require()?;
