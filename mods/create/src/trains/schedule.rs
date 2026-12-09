@@ -658,6 +658,10 @@ impl ScheduleRunner {
         self.speed != 0.0
     }
 
+    pub(super) fn speed(&self) -> f64 {
+        self.speed
+    }
+
     /// Resolve a package instruction only at the start of that instruction.
     /// Once selected, the destination remains persisted through the journey.
     pub(super) fn prepare_mail(
