@@ -225,7 +225,7 @@ unsafe extern "C" fn clear(raw: WorldRef, key: Str) -> bool {
     true
 }
 
-fn delivery(was_visible: bool, visible: bool, dirty: bool) -> Option<bool> {
+const fn delivery(was_visible: bool, visible: bool, dirty: bool) -> Option<bool> {
     if visible && (!was_visible || dirty) {
         Some(true)
     } else if was_visible && !visible {

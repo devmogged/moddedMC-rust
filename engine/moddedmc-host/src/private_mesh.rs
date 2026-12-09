@@ -20,11 +20,11 @@ pub static TABLE_V3: abi::PrivateMeshV3 = abi::PrivateMeshV3 {
     show: show_v3,
 };
 
-pub(super) fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     id.len() <= 256 && id.contains(':') && crate::content_pack::valid_model(id)
 }
 
-pub(super) fn valid_quad(quad: &PrivateMeshQuad) -> bool {
+pub fn valid_quad(quad: &PrivateMeshQuad) -> bool {
     if !quad
         .vertices
         .iter()
