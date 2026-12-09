@@ -51,7 +51,7 @@ await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_w
 cmd summon minecraft:snowball 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d]}
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
 cmd summon minecraft:spectral_arrow 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["switch_spectral_arrow"]}
-await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0] if entity @e[tag=switch_spectral_arrow]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0] if entity @e[tag=switch_spectral_arrow]
 
 # Relative south selects left. Relative north selects right.
 cmd setblock 2445 100 2442 minecraft:redstone_block
