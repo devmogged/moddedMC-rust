@@ -1970,6 +1970,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ## Polymorph selected recipe (issue #63)
 
 - **[review]** With the companion, put two stone in a crafting table with the `polymorph-fixtures/conflicts` datapack and open the recipe button. The stone button tile has a 1px white outline. Choose emerald, reopen the chooser: the emerald tile is outlined and no other tile is. On a stock client the dialog shows `(selected)` after the same recipe. Capture a screenshot of both chooser states.
+- **[review]** With the companion, put one plank in the crafting table (a single matching recipe): no recipe button appears above the result. Put two stone in: the button appears within a moment. Empty the grid: it disappears. Capture a screenshot of the plank and stone states.
 
 ## Create goggles in the Curios head slot
 

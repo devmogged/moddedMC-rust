@@ -34,7 +34,11 @@ const CONFLICTS: u64 = 3;
 const RECIPES: u64 = 4;
 const TRANSFER: u64 = 5;
 const INLINE: u64 = 6;
+const PROBE: u64 = 7;
 const ACTION: &str = "polymorph:choose/";
+/// The companion reads this reply to show its chooser button only for conflicts.
+const PROBE_TITLE: &str = "Polymorph recipe probe";
+const PROBE_ACTION: &str = "polymorph:probe";
 /// Appended to the active recipe's label; the companion highlights that tile.
 const SELECTED: &str = " (selected)";
 const VIEW_LIFETIME: Duration = Duration::from_secs(30);
@@ -186,6 +190,24 @@ fn show_recipes(crafting: Crafting, player: Player<'_>, inline: bool) -> bool {
     true
 }
 
+/// Release Polymorph shows its selector button only when more than one recipe
+/// matches. The reply has two buttons for a conflict and one otherwise.
+fn probe(crafting: Crafting, player: Player<'_>) -> bool {
+    let conflict = available(crafting, player).is_some_and(|choices| choices.matches.len() > 1);
+    player.show_menu(&Menu {
+        title: PROBE_TITLE.to_owned(),
+        body: String::new(),
+        buttons: (0..=usize::from(conflict))
+            .map(|_| MenuButton {
+                label: "OK".to_owned(),
+                tooltip: String::new(),
+                action: PROBE_ACTION.to_owned(),
+            })
+            .collect(),
+    });
+    true
+}
+
 struct Polymorph;
 
 impl Mod for Polymorph {
@@ -306,6 +328,15 @@ impl Mod for Polymorph {
                     },
                     op_level: 0,
                 },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "probe",
+                        argument: Argument::Literal,
+                        tag: Some(PROBE),
+                    },
+                    op_level: 0,
+                },
             ],
         )
     }
@@ -337,6 +368,7 @@ impl Mod for Polymorph {
         };
         match tag {
             RECIPES | INLINE => i32::from(show_recipes(crafting, player, tag == INLINE)),
+            PROBE => i32::from(probe(crafting, player)),
             TRANSFER => {
                 let Some(commands) = COMMANDS.get() else {
                     return 0;

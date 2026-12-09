@@ -577,6 +577,12 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     let Some(inventory) = Inventory::read(&saved, before.slots) else {
         return;
     };
+    // Journaled replacements publish their new entity before notifying content
+    // listeners. Only the replaced entity owns the drops, never its successor.
+    if !matches!(inventory.entity_data().get("id"), Some(fastnbt::Value::String(id)) if id == before.id)
+    {
+        return;
+    }
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,
