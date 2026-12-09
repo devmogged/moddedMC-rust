@@ -35,6 +35,7 @@ jobs:
             site
             scripts/site-data.mjs
             docs/BACKLOG.md
+            docs/MECHANICS.md
             docs/perf.json
             docs/private-coverage.json
             tests
