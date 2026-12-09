@@ -10,25 +10,44 @@ use crate::{RegistrationError, Registry, abi, content::World, services};
 pub const NAME: &str = "curios:accessories";
 pub const VERSION: u32 = 1;
 
+/// Fields after `equipped` were appended within v1; check `size` before calling them.
 #[repr(C)]
 pub struct Table {
     pub size: usize,
     /// Emit each occupied slot of the slot type (for example `back`) worn by
     /// the player, keyed by slot index, as named-root saved stack NBT.
     pub equipped: unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], abi::Str, abi::Sink) -> bool,
+    /// Replace the stack at one slot index only if it still equals `expected`, and persist it.
+    /// An empty replacement empties the slot.
+    pub replace: unsafe extern "C" fn(
+        abi::WorldRef,
+        *const [u8; 16],
+        abi::Str,
+        u32,
+        abi::Str,
+        abi::Str,
+    ) -> bool,
 }
 
 /// Occupied slots of one slot type, by index. None when the player has no such slot.
 pub type Equipped = fn(World<'_>, &[u8; 16], &str) -> Option<Vec<(u32, Vec<u8>)>>;
-static EQUIPPED: OnceLock<Equipped> = OnceLock::new();
+/// Compare-and-swap one worn stack: player, slot type, index, expected and replacement bytes.
+pub type Replace = fn(World<'_>, &[u8; 16], &str, u32, &[u8], &[u8]) -> bool;
+static HANDLERS: OnceLock<(Equipped, Replace)> = OnceLock::new();
 static TABLE: Table = Table {
     size: size_of::<Table>(),
     equipped,
+    replace,
 };
 
-pub fn publish(reg: &mut Registry<'_>, handler: Equipped) -> Result<(), RegistrationError> {
+pub fn publish(
+    reg: &mut Registry<'_>,
+    equipped: Equipped,
+    replace: Replace,
+) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if !std::ptr::fn_addr_eq(*EQUIPPED.get_or_init(|| handler), handler) {
+    let (e, r) = *HANDLERS.get_or_init(|| (equipped, replace));
+    if !std::ptr::fn_addr_eq(e, equipped) || !std::ptr::fn_addr_eq(r, replace) {
         return Err(RegistrationError::InvalidDefinition);
     }
     // SAFETY: immutable process-lifetime table with the documented v1 layout.
@@ -55,6 +74,32 @@ impl Table {
             Vec::new()
         }
     }
+
+    /// False when the stack changed since `expected` was read, or the provider predates `replace`.
+    pub fn replace(
+        &self,
+        world: World<'_>,
+        player: &[u8; 16],
+        slot: &str,
+        index: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        if self.size < std::mem::offset_of!(Table, replace) + size_of::<usize>() {
+            return false;
+        }
+        // SAFETY: every argument is borrowed for this synchronous call.
+        unsafe {
+            (self.replace)(
+                world.raw(),
+                player,
+                abi::Str::new(slot.as_bytes()),
+                index,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
 }
 
 unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {
@@ -73,7 +118,7 @@ unsafe extern "C" fn equipped(
     sink: abi::Sink,
 ) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
-        let (Some(world), Some(handler)) = (World::borrowed(world), EQUIPPED.get()) else {
+        let (Some(world), Some((handler, _))) = (World::borrowed(world), HANDLERS.get()) else {
             return false;
         };
         // SAFETY: the caller lends the UUID and slot name for this call.
@@ -88,6 +133,30 @@ unsafe extern "C" fn equipped(
             unsafe { (sink.put)(sink.ctx, u64::from(index), abi::Str::new(&stack)) };
         }
         true
+    }))
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn replace(
+    world: abi::WorldRef,
+    player: *const [u8; 16],
+    slot: abi::Str,
+    index: u32,
+    expected: abi::Str,
+    replacement: abi::Str,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let (Some(world), Some((_, handler))) = (World::borrowed(world), HANDLERS.get()) else {
+            return false;
+        };
+        // SAFETY: the caller lends the UUID for this call.
+        let Some(player) = (unsafe { player.as_ref() }) else {
+            return false;
+        };
+        // SAFETY: the caller lends the slot name and both stacks for this call.
+        let (slot, expected, replacement) =
+            unsafe { (slot.str(), expected.bytes(), replacement.bytes()) };
+        handler(world, player, slot, index, expected, replacement)
     }))
     .unwrap_or(false)
 }

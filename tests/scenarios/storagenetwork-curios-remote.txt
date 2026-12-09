@@ -1,0 +1,71 @@
+# A collector remote worn in the Curios charm slot collects and toggles across a restart; the remote keybind opens a carried remote.
+mods target/mods/curios.mmc target/mods/storagenetwork.mmc
+start
+expect moddedmc: loaded curios
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd forceload add 1024 1024 1031 1031
+cmd tp tester 1025.5 101 1023.5
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1022 100 1022 1031 105 1030 minecraft:air
+cmd fill 1022 99 1022 1031 99 1030 minecraft:stone
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace entity tester hotbar.0 with storagenetwork:collector_remote
+await 10 Replaced a slot on tester with \[Collector Remote\]
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+wait 1
+bot hotbar 0
+bot use 1026 100 1025
+await 10 Storage remote bound to network root
+# Shift-click the bound remote into the charm slot, leaving the player's inventory without one.
+bot action curios:open_curios pressed
+wait 1
+bot inventory-click 36 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 No items were found on player tester && clear tester storagenetwork:collector_remote 0
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:diamond",count:7},PickupDelay:0s}
+await-cmd 15 has the following block data: 7\b && data get block 1028 100 1025 Items[0].count
+# The toggle keybind rewrites the worn remote, so ordinary pickup resumes.
+bot action storagenetwork:collector_toggle pressed
+wait 1
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:gold_ingot",count:4},PickupDelay:0s}
+await-cmd 15 Found 4 matching item && clear tester minecraft:gold_ingot 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1025
+# The disabled state was saved with the worn stack.
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:gold_ingot",count:3},PickupDelay:0s}
+await-cmd 15 Found 7 matching item && clear tester minecraft:gold_ingot 0
+bot action storagenetwork:collector_toggle pressed
+wait 1
+cmd summon minecraft:item 1025.5 100.1 1023.5 {Item:{id:"minecraft:diamond",count:5},PickupDelay:0s}
+await-cmd 15 has the following block data: 12\b && data get block 1028 100 1025 Items[0].count
+# The remote keybind opens a bound remote carried outside the selected hand.
+cmd item replace block 1028 100 1025 container.0 with minecraft:emerald 18
+cmd item replace entity tester hotbar.1 with storagenetwork:inventory_remote
+await 10 Replaced a slot on tester with \[Storage Remote\]
+bot hotbar 1
+bot use 1026 100 1025
+await 10 Storage remote bound to network root
+bot hotbar 2
+wait 0.5
+bot action storagenetwork:remote pressed
+wait 1
+bot expect slot 0 minecraft:emerald 18
+await 15 expect inventory ok slot 0 emerald 18
+bot inventory-close
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

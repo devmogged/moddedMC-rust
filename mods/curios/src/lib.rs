@@ -153,7 +153,7 @@ impl Mod for Curios {
                 open_key,
             )?;
         }
-        services::curios::publish(registry, equipped)?;
+        services::curios::publish(registry, equipped, replace)?;
         let _ = RUNTIME.set(Runtime {
             saved: interfaces.saved,
             key,
@@ -532,6 +532,56 @@ fn equipped(
             })
             .unwrap_or_default()
     })
+}
+
+/// The service write: swap one worn stack only if it still holds `expected`, the way Java mods
+/// edit the `ItemStack` that `findFirstCurio` returned (for example a remote's enabled flag).
+fn replace(
+    world: World<'_>,
+    player: &[u8; UUID_BYTES],
+    slot: &str,
+    index: u32,
+    expected: &[u8],
+    replacement: &[u8],
+) -> bool {
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return false;
+    };
+    let Ok(index) = usize::try_from(index) else {
+        return false;
+    };
+    let Some(size) = player_slots(runtime)
+        .iter()
+        .find(|s| s.id == slot)
+        .map(|s| s.size)
+    else {
+        return false;
+    };
+    if index >= size as usize || expected.is_empty() {
+        return false;
+    }
+    let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut current = match runtime.saved.read(&world, runtime.key) {
+        Some(bytes) => match fastnbt::from_bytes::<Archive>(&bytes) {
+            Ok(current) => current,
+            Err(_) => return false,
+        },
+        None => return false,
+    };
+    let held = current
+        .stacks(player, slot)
+        .and_then(|stacks| stacks.get(index));
+    if held.map(bytes_u8).as_deref() != Some(expected) {
+        return false;
+    }
+    current.set(
+        player,
+        slot,
+        index,
+        (!replacement.is_empty()).then_some(replacement),
+    );
+    fastnbt::to_bytes(&current)
+        .is_ok_and(|record| runtime.saved.write(&world, runtime.key, &record))
 }
 
 moddedmc_api::export_mod!(Curios);
