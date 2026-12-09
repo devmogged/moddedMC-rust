@@ -7,11 +7,69 @@ cmd forceload add 128 128
 await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
 cmd fill 128 149 128 142 149 138 minecraft:stone
 cmd fill 128 150 128 142 161 138 minecraft:air
-cmd setblock 132 153 132 quark:gravisand
+cmd setblock 132 150 130 minecraft:crafting_table
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5 0 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:sand 8
+cmd item replace entity tester hotbar.1 with minecraft:ender_pearl
+wait 1
+bot use 132 150 130 north
+wait 1
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot expect cursor minecraft:air 0
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 8 matching item && clear tester quark:gravisand 0
+await-cmd 10 ^No items were found && clear tester minecraft:sand 0
+await-cmd 10 ^No items were found && clear tester minecraft:ender_pearl 0
+cmd setblock 132 152 132 minecraft:stone
+cmd setblock 132 152 130 minecraft:stone
+cmd tp tester 132.5 153 130.5 0 0
+wait 1
+bot hotbar 0
+bot use 132 152 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 153 132 quark:gravisand
+await-cmd 10 Found 7 matching item && clear tester quark:gravisand 0
+cmd setblock 132 152 132 minecraft:air
 wait 1
 await-cmd 8 ^Test passed$ && execute if block 132 153 132 quark:gravisand
 cmd setblock 131 153 132 minecraft:redstone_block
 await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:gravisand if block 132 153 132 minecraft:air
+cmd setblock 140 150 132 quark:gravisand
+cmd setblock 140 151 132 minecraft:stone
+cmd setblock 140 150 133 minecraft:comparator[facing=north]
+cmd setblock 140 150 134 minecraft:redstone_wire
+await-cmd 10 ^Test passed$ && execute if block 140 150 133 minecraft:comparator[powered=true] if block 140 150 134 minecraft:redstone_wire[power=15]
+cmd setblock 139 150 132 minecraft:redstone_block
+wait 1
+await-cmd 10 ^Test passed$ && execute if block 140 150 132 quark:gravisand
+bot quit
 cmd setblock 135 150 132 minecraft:stone
 cmd setblock 136 150 132 minecraft:stone
 cmd setblock 135 158 132 minecraft:stone
@@ -27,5 +85,20 @@ stop
 start
 await-cmd 30 ^Test passed$ && execute if loaded 135 151 132
 await-cmd 15 ^Test passed$ && execute if block 135 157 132 quark:gravisand if block 136 157 132 quark:gravisand
+await-cmd 10 ^Test passed$ && execute if block 140 150 132 quark:gravisand if block 140 150 134 minecraft:redstone_wire[power=15]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:falling_block,nbt={fallDirection:1.0f}]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_shovel
+cmd tp tester 132.5 150 130.5 0 0
+wait 1
+bot dig start 132 150 132 north
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+cmd tp tester 132.5 150 132.5
+await-cmd 10 Found 1 matching item && clear tester quark:gravisand 0
+bot quit
 stop
