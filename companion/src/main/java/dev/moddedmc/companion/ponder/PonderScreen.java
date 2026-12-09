@@ -17,7 +17,9 @@ import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Plays an item's Ponder scenes: drag to turn, space to pause, R to replay, arrows to switch scenes. */
 final class PonderScreen extends Screen {
@@ -77,7 +79,9 @@ final class PonderScreen extends Screen {
     private PonderRenderer.Frame frame(float partial) {
         float time = playback.tick - 1 + partial;
         List<PonderRenderer.Part> parts = new ArrayList<>();
-        for (PonderPlayback.Live live : playback.blocks.values()) {
+        Map<Long, PonderWire.Placement> visible = new HashMap<>();
+        for (var entry : playback.blocks.entrySet()) {
+            PonderPlayback.Live live = entry.getValue();
             if (!live.visible) continue;
             Vector3f position = new Vector3f(live.x, live.y, live.z);
             float shown = PonderPlayback.ease((time - live.shownAt) / PonderPlayback.SECTION_TICKS);
@@ -108,6 +112,10 @@ final class PonderScreen extends Screen {
                 }
             }
             parts.add(new PonderRenderer.Part(scene().palette.get(live.palette), position, angle, rotation, pivot));
+            if (!playback.wires.isEmpty()) {
+                visible.put(entry.getKey(), new PonderWire.Placement(new Vector3f(live.x, live.y, live.z),
+                        position, rotation, pivot));
+            }
         }
         List<PonderRenderer.Box> outlines = new ArrayList<>();
         for (var outline : playback.outlines.values()) {
@@ -148,11 +156,18 @@ final class PonderScreen extends Screen {
                         PonderPlayback.speedColor(indicator.speed())));
             }
         }
-        List<PonderPlayback.Wire> wires = new ArrayList<>();
-        for (var wire : playback.wires.values()) if (time >= wire.start()) wires.add(wire);
+        List<PonderWire.Draw> wires = new ArrayList<>();
+        for (var wire : playback.wires.values()) {
+            if (time < wire.start()) continue;
+            var mesh = wire.link().resolve(visible);
+            if (mesh != null) {
+                var quads = mesh.quads();
+                if (!quads.isEmpty()) wires.add(new PonderWire.Draw(mesh, quads));
+            }
+        }
         int[] size = scene().size;
         Vector3f center = new Vector3f(size[0] / 2f, size[1] / 3f - scene().offsetY, size[2] / 2f);
-        return new PonderRenderer.Frame(parts, outlines, items, wires, DEFAULT_PITCH + dragPitch,
+        return new PonderRenderer.Frame(scene().id.toString(), time, parts, outlines, items, wires, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 
