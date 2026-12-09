@@ -352,6 +352,8 @@ pub struct OverlayModel {
     pub orientation: [f32; 4],
     pub bounded: bool,
     pub rescaled: bool,
+    /// Apply the model's fixed item transform without enlarging its culling box.
+    pub fixed_context: bool,
     /// A complete static block model whose visible carrier is empty.
     pub static_display: bool,
     pub selector: Option<OverlaySelector>,
@@ -1054,6 +1056,7 @@ fn build_pack(
                         orientation: [0.0, 0.0, 0.0, 1.0],
                         bounded: true,
                         rescaled: false,
+                        fixed_context: false,
                         static_display: false,
                         selector: flags.map(OverlaySelector::Multipart),
                         body: None,
@@ -1101,6 +1104,7 @@ fn build_pack(
                         orientation: [0.0, 1.0, 0.0, 0.0],
                         bounded: true,
                         rescaled: false,
+                        fixed_context: false,
                         static_display: false,
                         selector: assets.wall.map(OverlaySelector::Wall),
                         body: None,
@@ -1231,6 +1235,7 @@ fn build_pack(
                         orientation,
                         bounded: static_display || assets.bounded,
                         rescaled: pack.half_size_models.contains(display_model),
+                        fixed_context: false,
                         // Exhausted carriers also use a bounded item display for
                         // the complete static model, even without an oversized
                         // source model. Its placed carrier is empty as well.
@@ -1404,9 +1409,11 @@ fn extend_pane_overlays(
             state.id.as_u32(),
             OverlayModel {
                 id: ids[mask].clone(),
-                orientation: [0.0, 0.0, 0.0, 1.0],
+                // Cancel Java's item-display Y half-turn, just like wall overlays.
+                orientation: [0.0, 1.0, 0.0, 0.0],
                 bounded: true,
                 rescaled: false,
+                fixed_context: true,
                 static_display: false,
                 selector: None,
                 body: None,
@@ -2107,18 +2114,21 @@ impl Pack {
         for (index, part) in parts.into_iter().enumerate() {
             let original = self.model(&part.model).to_owned();
             let part_path = format!("moddedmc/{model_kind}/{path}/part_{index}");
-            let oriented = self.oriented_pane_model(&original, part.y);
-            let id = if let Some(model) = oriented {
-                self.json(
-                    &format!("assets/{namespace}/models/{part_path}.json"),
-                    &model,
-                )?;
-                format!("{namespace}:{part_path}")
-            } else {
-                self.missing = true;
-                original
-            };
-            models.push((part, id));
+            let (mut model, rotation) = self.oriented_pane_model(&original, part.y).map_or_else(
+                // A server need not have the vanilla client model assets. The
+                // client resolves the inherited geometry, and the fixed item
+                // transform preserves the released blockstate rotation.
+                || (json!({"parent": original}), -part.y.rem_euclid(360)),
+                |model| (model, 0),
+            );
+            model["display"] = json!({"fixed": {
+                "rotation": [0, rotation, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]
+            }});
+            self.json(
+                &format!("assets/{namespace}/models/{part_path}.json"),
+                &model,
+            )?;
+            models.push((part, format!("{namespace}:{part_path}")));
         }
 
         let ids =
@@ -5257,7 +5267,50 @@ mod glass_render_tests {
 
 #[cfg(test)]
 mod pane_model_tests {
-    use super::{Pack, json};
+    use super::{Pack, Value, content_panes, json};
+
+    #[test]
+    fn pane_display_preserves_rotation_without_vanilla_client_assets() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        pack.jars.insert("minecraft".into(), None);
+        pack.prefetched.insert(
+            "assets/test/blockstates/pane.json".into(),
+            serde_json::to_vec(&json!({"multipart": [
+                {"when": {"east": true}, "apply": {"model": "test:block/pane", "y": 90}},
+                {"when": {"west": true}, "apply": {"model": "test:block/pane", "y": 270}}
+            ]}))?,
+        );
+        pack.prefetched.insert(
+            "assets/test/models/block/pane.json".into(),
+            serde_json::to_vec(&json!({
+                "parent": "minecraft:block/template_glass_pane_side",
+                "textures": {"pane": "minecraft:block/glass", "edge": "minecraft:block/glass_pane_top"}
+            }))?,
+        );
+        let ids = pack.pane_models("test", "pane", content_panes::DISPLAY_CARRIER.0)?;
+        assert!(ids.is_some());
+        for (index, rotation) in [-90, -270].into_iter().enumerate() {
+            let path = format!("assets/test/models/moddedmc/pane/pane/part_{index}.json");
+            let model: Value = serde_json::from_slice(&pack.files[&path])?;
+            assert_eq!(model["parent"], "test:block/pane");
+            assert_eq!(
+                model["display"]["fixed"]["rotation"],
+                json!([0, rotation, 0])
+            );
+            assert_eq!(model["display"]["fixed"]["scale"], json!([1, 1, 1]));
+        }
+        for (mask, expected) in [(2, vec![0]), (8, vec![1]), (10, vec![0, 1])] {
+            let path = format!("assets/test/items/moddedmc/pane/pane/{mask}.json");
+            let item: Value = serde_json::from_slice(&pack.files[&path])?;
+            let models: Vec<_> = expected
+                .into_iter()
+                .map(|index| json!({"type": "minecraft:model", "model": format!("test:moddedmc/pane/pane/part_{index}")}))
+                .collect();
+            assert_eq!(item["model"]["models"], json!(models));
+        }
+        assert!(!pack.missing);
+        Ok(())
+    }
 
     #[test]
     fn pane_inherits_unnamespaced_vanilla_geometry_and_rotates_it() -> std::io::Result<()> {
