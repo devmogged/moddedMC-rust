@@ -53,10 +53,10 @@ test('passes when every metric stays within +5% threshold', () => {
   assert.match(formatMarkdown(report), /Result: \*\*PASS\*\*/);
 });
 
-test('fails when any single metric regresses over +5%', () => {
+test('fails when any single metric regresses over its limit', () => {
   const cases = [
     ['tick_mean_ms', { tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.51, p99_ms: 15.0 }] }],
-    ['tick_p99_ms', { tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.0, p99_ms: 15.76 }] }],
+    ['tick_p99_ms', { tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.0, p99_ms: 17.26 }] }],
     ['cpu_seconds', { windows: [{ window: 1, seconds: 25, cpu_seconds: 10.51, steady_rss_bytes: 180 * 1024 * 1024 }] }],
     ['steady_rss_mb', { windows: [{ window: 1, seconds: 25, cpu_seconds: 10.0, steady_rss_bytes: Math.round(180 * 1024 * 1024 * 1.051) }] }],
     ['peak_rss_mb', { peak_rss_bytes: Math.round(200 * 1024 * 1024 * 1.051) }],
@@ -68,6 +68,11 @@ test('fails when any single metric regresses over +5%', () => {
     assert.equal(report.ok, false, `expected failure for ${metricKey}`);
     assert.deepEqual(report.regressions.map(r => r.key), [metricKey]);
   }
+});
+
+test('tick p99 tolerates its measured runner noise', () => {
+  const report = evaluateGate([makeSummary()], [makeSummary({ tick_windows: [{ window: 1, ticks: 100, mean_ms: 10.0, p99_ms: 16.4 }] })]);
+  assert.equal(report.ok, true);
 });
 
 test('median across repeated runs ignores one transient outlier', () => {
@@ -117,6 +122,12 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
         '--head', failFile,
       ], { encoding: 'utf8', stdio: 'pipe' });
     });
+
+    // Same build inputs on both sides: metric deltas are noise, so only scenario checks can fail.
+    const aa = execFileSync(process.execPath, [
+      'scripts/perf-gate.mjs', '--base', baseFile, '--head', failFile, '--report-only',
+    ], { encoding: 'utf8' });
+    assert.match(aa, /Result: \*\*REPORT ONLY\*\*/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

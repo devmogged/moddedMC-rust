@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 use fastnbt::Value;
@@ -26,7 +26,6 @@ const PLAYER_SEARCH_RANGE: f64 = 3.0;
 const DEFAULT_LEVEL: i32 = 10;
 const MAX_LEVEL: i32 = 10_000;
 const MAX_AUTOMATIC_TRANSFER: u32 = 1_000;
-const MAX_XP_POINTS_PER_MENDING: u32 = 5;
 const MB_PER_DURABILITY: u32 = MB_PER_POINT / 2;
 const STORE: usize = 0;
 const STORE_ALL: usize = 1;
@@ -45,8 +44,70 @@ const TAKE_UP: usize = 26;
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
+static MENDING_CONFIG: OnceLock<MendingConfig> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct MendingConfig {
+    on: bool,
+    max_points: u32,
+}
+
+impl Default for MendingConfig {
+    fn default() -> Self {
+        Self {
+            on: true,
+            max_points: 5,
+        }
+    }
+}
+
+impl MendingConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let fields = json.as_object()?;
+        let defaults = Self::default();
+        let on = match fields.get("mendingOn") {
+            None => defaults.on,
+            Some(value) => value.as_bool()?,
+        };
+        let max_points = match fields.get("maxXpPointsPerMending") {
+            None => defaults.max_points,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        };
+        (1..=20)
+            .contains(&max_points)
+            .then_some(Self { on, max_points })
+    }
+
+    fn allows(self, settings: &Compound) -> bool {
+        self.on && mending(settings)
+    }
+}
+
+fn config() -> MendingConfig {
+    MENDING_CONFIG.get().copied().unwrap_or_default()
+}
+
+fn configure() {
+    MENDING_CONFIG.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("xp-pump.json")) {
+            Ok(bytes) => MendingConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid xp-pump.json; using release mending defaults");
+                MendingConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => MendingConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn(
+                    "Storage: cannot read xp-pump.json; using release mending defaults",
+                );
+                MendingConfig::default()
+            }
+        }
+    });
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    configure();
     interaction::require_player_experience()?;
     interaction::require_player_experience_transaction()?;
     stacks::require_mending()?;
@@ -108,6 +169,7 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     let players = entities.players(world);
+    let mending_config = config();
     for pos in positions {
         let Some((_, _, data)) = tanks::upgrade_view(world, pos) else {
             continue;
@@ -144,8 +206,8 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                                 );
                             }
                         }
-                        if mending(settings) {
-                            mend(world, pos, entity);
+                        if mending_config.allows(settings) {
+                            mend(world, pos, entity, mending_config.max_points);
                         }
                     }
                 });
@@ -182,14 +244,14 @@ fn exchange(world: World<'_>, pos: Pos, player: &Player<'_>, points: i32, target
     }
 }
 
-fn mend(world: World<'_>, pos: Pos, player: Entity<'_>) -> Option<()> {
+fn mend(world: World<'_>, pos: Pos, player: Entity<'_>, max_points: u32) -> Option<()> {
     let mending = stacks::require_mending().ok()?;
     let hand = player.player_selected_slot()?;
     let candidates: Vec<_> = (36..=40)
         .chain([hand])
         .filter_map(|slot| {
             let original = player.player_inventory_stack(slot)?;
-            let (damage, _) = mending.repair(&original, (MAX_XP_POINTS_PER_MENDING * 2) as i32)?;
+            let (damage, _) = mending.repair(&original, (max_points * 2) as i32)?;
             Some((slot, original, damage))
         })
         .collect();
@@ -255,7 +317,7 @@ fn mending(settings: &Compound) -> bool {
     settings.get("mend_items") != Some(&Value::Byte(0))
 }
 
-pub(crate) fn controls(settings: &Compound) -> [(usize, &'static str, String); 13] {
+pub(crate) fn controls(settings: &Compound) -> impl Iterator<Item = (usize, &'static str, String)> {
     let level = setting(settings, "level", DEFAULT_LEVEL, 0);
     let store = setting(settings, "store_levels", 1, 1);
     let take = setting(settings, "take_levels", 1, 1);
@@ -325,6 +387,8 @@ pub(crate) fn controls(settings: &Compound) -> [(usize, &'static str, String); 1
         ),
         (TAKE_UP, "minecraft:arrow", "Increase levels to take".into()),
     ]
+    .into_iter()
+    .filter(|(slot, _, _)| *slot != MEND || config().on)
 }
 
 pub(crate) fn manual(
@@ -380,6 +444,9 @@ pub(crate) fn change(settings: &mut Compound, slot: usize) -> Option<()> {
             return Some(());
         }
         MEND | ENABLED => {
+            if slot == MEND && !config().on {
+                return None;
+            }
             let (key, on) = if slot == MEND {
                 ("mend_items", mending(settings))
             } else {
@@ -392,4 +459,49 @@ pub(crate) fn change(settings: &mut Compound, slot: usize) -> Option<()> {
     };
     settings.insert(field.into(), Value::Int(change));
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mending_config_uses_release_defaults_and_bounds() {
+        let defaults = MendingConfig::parse(b"{}").unwrap();
+        assert!(defaults.on);
+        assert_eq!(defaults.max_points, 5);
+        let disabled =
+            MendingConfig::parse(br#"{"mendingOn":false,"maxXpPointsPerMending":1}"#).unwrap();
+        assert!(!disabled.on);
+        assert_eq!(disabled.max_points, 1);
+        assert_eq!(
+            MendingConfig::parse(br#"{"maxXpPointsPerMending":20}"#)
+                .unwrap()
+                .max_points,
+            20
+        );
+        for invalid in [
+            br#"{"maxXpPointsPerMending":0}"#.as_slice(),
+            br#"{"maxXpPointsPerMending":21}"#,
+            br#"{"maxXpPointsPerMending":1.5}"#,
+            br#"{"mendingOn":1}"#,
+        ] {
+            assert!(MendingConfig::parse(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn server_switch_does_not_change_saved_item_preference() {
+        let on = Compound::from([("mend_items".into(), Value::Byte(1))]);
+        let off = Compound::from([("mend_items".into(), Value::Byte(0))]);
+        let disabled = MendingConfig {
+            on: false,
+            max_points: 1,
+        };
+        assert!(!disabled.allows(&on));
+        assert!(!disabled.allows(&off));
+        assert!(MendingConfig::default().allows(&on));
+        assert!(!MendingConfig::default().allows(&off));
+        assert!(MendingConfig::default().allows(&Compound::new()));
+    }
 }

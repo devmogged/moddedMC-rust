@@ -1084,19 +1084,28 @@ fn use_remote(ctx: &mut UseItem<'_>) -> UseResult {
     let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
         return UseResult::Fail;
     };
-    let Some((dimension, root)) = ctx.stack.data().as_deref().and_then(decode_binding) else {
-        moddedmc_api::info("storagenetwork: right-click a network root to bind this remote");
-        return UseResult::Success;
-    };
-    if player.dimension() != dimension || ctx.world.dimension_id() != Some(dimension.as_str()) {
-        moddedmc_api::info("storagenetwork: remote target is in another dimension");
-        return UseResult::Success;
-    }
-    if show(&player, ctx.world, root, 0, true) {
+    if open_remote(&player, ctx.world, ctx.stack.data().as_deref()) {
         UseResult::Consume
     } else {
-        moddedmc_api::info("storagenetwork: remote target missing, unloaded or disconnected");
         UseResult::Success
+    }
+}
+
+/// RemoteHelpers.openRemote, shared by right-click and the remote keybind.
+fn open_remote(player: &Player<'_>, world: World<'_>, data: Option<&[u8]>) -> bool {
+    let Some((dimension, root)) = data.and_then(decode_binding) else {
+        moddedmc_api::info("storagenetwork: right-click a network root to bind this remote");
+        return false;
+    };
+    if player.dimension() != dimension || world.dimension_id() != Some(dimension.as_str()) {
+        moddedmc_api::info("storagenetwork: remote target is in another dimension");
+        return false;
+    }
+    if show(player, world, root, 0, true) {
+        true
+    } else {
+        moddedmc_api::info("storagenetwork: remote target missing, unloaded or disconnected");
+        false
     }
 }
 

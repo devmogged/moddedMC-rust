@@ -91,6 +91,7 @@ struct Session {
     sample: Option<Compound>,
     tag_page: usize,
     sample_slots: usize,
+    hopper_sample_slots: [usize; 2],
 }
 
 impl Session {
@@ -107,6 +108,11 @@ impl Session {
             self.sample_slots
                 .max(self.editor.filter_count(Some(upgrade))?),
         )
+    }
+
+    fn hopper_counts(&self, upgrade: &Compound, hopper: hopper_upgrades::Hopper) -> [usize; 2] {
+        let counts = hopper_menu::sample_counts(hopper, filters::settings(upgrade));
+        std::array::from_fn(|index| counts[index].max(self.hopper_sample_slots[index]))
     }
 
     fn clamp_page(&mut self, upgrades: &[Option<Compound>]) {
@@ -259,7 +265,7 @@ impl Backing {
 
 fn capacity(stack: Option<&Compound>) -> Option<usize> {
     hopper(stack)
-        .map(hopper_upgrades::Hopper::filter_slots)
+        .map(|hopper| hopper.filter_slots(false).max(hopper.filter_slots(true)))
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
@@ -345,6 +351,9 @@ fn open(
         sample: None,
         tag_page: 0,
         sample_slots: count,
+        hopper_sample_slots: hopper(upgrade).map_or([0; 2], |hopper| {
+            hopper_menu::sample_counts(hopper, upgrade.and_then(filters::settings))
+        }),
     };
     let Some(stacks) = render(world, &session, upgrades) else {
         return false;
@@ -414,7 +423,7 @@ fn open(
                     (1 << filters::MAX_FILTER_SLOTS) - 1
                 }
             },
-            hopper_menu::sampling_mask,
+            |_| hopper_menu::sampling_mask(),
         );
         cursor.accept(player, menu, editor.inventory(), mask);
     }
@@ -477,7 +486,9 @@ fn render(
             "minecraft:book",
             "Sample an item in the first slot to choose its tags",
         );
-    } else if !editor.contents_filter() || !filters::flag(settings, "filter_by_storage") {
+    } else if editor.kind != Kind::Hopper
+        && (!editor.contents_filter() || !filters::flag(settings, "filter_by_storage"))
+    {
         for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
             if editor.kind == Kind::Void
                 && slot < fluid_slots
@@ -523,6 +534,7 @@ fn render(
             hopper,
             direction(world, editor.view.position)?,
             &mut stacks,
+            session.hopper_counts(upgrade, hopper),
         )?;
         return Some(stacks);
     }
@@ -746,6 +758,9 @@ fn project(
         .get(usize::from(session.editor.upgrade))?
         .as_ref()?;
     session.sample_slots = session.count(upgrade)?;
+    if let Some(hopper) = hopper(Some(upgrade)) {
+        session.hopper_sample_slots = session.hopper_counts(upgrade, hopper);
+    }
     session.clamp_page(upgrades);
     let projection = render(world, &session, upgrades)?;
     let access = vec![
@@ -908,6 +923,7 @@ pub(crate) fn action(
     }
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
     let hopper = hopper(Some(upgrade));
+    let hopper_counts = hopper.map_or([0; 2], |hopper| session.hopper_counts(upgrade, hopper));
     let void_always = filters::item_id(upgrade).is_none_or(voiding::always_enabled);
     let settings = filters::settings_mut(upgrade)?;
     if editor.kind == Kind::XpPump {
@@ -922,6 +938,7 @@ pub(crate) fn action(
             direction(world, editor.view.position)?,
             slot,
             &cursor,
+            hopper_counts,
         )?;
     } else {
         if editor.kind == Kind::Void {

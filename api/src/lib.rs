@@ -69,6 +69,7 @@ pub mod player_transactions;
 pub mod private_container;
 pub mod private_mesh;
 pub mod projectile_world;
+pub mod recipe_selection;
 pub mod remote_view;
 pub mod resources;
 pub mod saved_data;

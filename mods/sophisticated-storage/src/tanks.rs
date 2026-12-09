@@ -132,7 +132,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for tier in TIERS {
-        let defs: Vec<_> = ["", "bottom", "middle", "top"]
+        let mut defs: Vec<_> = ["", "bottom", "middle", "top"]
             .into_iter()
             .flat_map(|form| {
                 HORIZONTAL.map(|(face, y)| {
@@ -148,6 +148,20 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
             })
             .collect();
+        // Retain the existing visible-state selectors. Hidden tier uses the
+        // same shape, facing and tier ID but the untrimmed wooden frame model.
+        let hidden: Vec<_> = defs
+            .iter()
+            .map(|(properties, y, form, _)| {
+                let model = if form.is_empty() {
+                    "sophisticatedstorage:block/tank".to_owned()
+                } else {
+                    format!("sophisticatedstorage:block/tank_{form}")
+                };
+                (format!("{properties},show_tier=false"), *y, *form, model)
+            })
+            .collect();
+        defs.extend(hidden);
         let top_shape = [SHAPE[0], SHAPE[2]];
         let states: Vec<_> = defs
             .iter()
@@ -596,6 +610,10 @@ pub(crate) fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapsh
     Some((pos, saved, tank.data))
 }
 
+pub(crate) fn set_tier_visibility(world: World<'_>, pos: Pos, visible: bool) -> Option<bool> {
+    columns::set_tier_visibility(world, pos, visible)
+}
+
 fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<columns::Column> {
     if is_state(saved.state) {
         return columns::Column::load(world, pos).into_iter().collect();
@@ -719,6 +737,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+            return Some(BlockUseResult::Fail);
+        }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
             return Some(BlockUseResult::Fail);
         };
@@ -1190,6 +1211,44 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     } else {
         stacks.portable_block_entity(item, &data)
     }
+}
+
+pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<Vec<u8>>> {
+    let tier = tier(id)?;
+    let mut drops = Vec::new();
+    for cell in cells {
+        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.upgrade_slots))?
+            .into_iter()
+            .flatten()
+        {
+            drops.push(fastnbt::to_bytes(&upgrade).ok()?);
+        }
+    }
+    Some(drops)
+}
+
+/// A standalone tank only needs automatic packing when its upgrades would
+/// otherwise be ejected. The present tank inventory has no container slots.
+pub(crate) fn automatic_single_drops(
+    state: u32,
+    saved: &[u8],
+    creative: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    let mut tank = Tank::read(saved)?;
+    if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
+        return None;
+    }
+    let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
+    if upgrades.is_empty() {
+        return Some(None);
+    }
+    if creative && tank.amount == 0 {
+        return Some(Some(upgrades));
+    }
+    let item = stack(tank.tier.id)?;
+    tank.data.remove("controllerPos");
+    tank.data.insert(packing::PACKED.into(), Value::Byte(1));
+    Some(Some(vec![portable(state, &item, &tank.encode()?)?]))
 }
 
 struct TankDisplay {

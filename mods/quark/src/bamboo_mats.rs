@@ -2,12 +2,11 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, block_fire,
-    block_physics::BlockPhysics,
-    content::{
-        Block, BlockMaterial, Content, ContentEvent, LOADED, NEIGHBOR_CHANGED, Placement,
-        STATE_CHANGED, State, UNLOADED_STATE, World,
-    },
+    Pos, RegistrationError, Registry,
+    abi::CollisionBox,
+    block_fire,
+    block_physics::{BlockPhysics, PistonReaction, StatePredicates},
+    content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE, World},
 };
 
 use crate::{CONTENT, IDENTITY};
@@ -16,6 +15,14 @@ const MATS: [&str; 2] = ["quark:bamboo_mat", "quark:bamboo_mat_carpet"];
 const FACINGS: [&str; 5] = ["north", "east", "south", "west", "down"];
 const OFFSETS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 const AIR: [&str; 3] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"];
+const FULL_SHAPE: [CollisionBox; 1] = [CollisionBox {
+    min: [0.0; 3],
+    max: [1.0; 3],
+}];
+const CARPET_SHAPE: [CollisionBox; 1] = [CollisionBox {
+    min: [0.0; 3],
+    max: [1.0, 1.0 / 16.0, 1.0],
+}];
 static STATES: OnceLock<MatStates> = OnceLock::new();
 
 struct MatStates {
@@ -24,6 +31,9 @@ struct MatStates {
 }
 
 fn states() -> Option<&'static MatStates> {
+    if !crate::japanese_palette::bamboo_enabled() {
+        return None;
+    }
     if let Some(ids) = STATES.get() {
         return Some(ids);
     }
@@ -48,6 +58,9 @@ pub(crate) fn register(
     physics: BlockPhysics,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    if !crate::japanese_palette::bamboo_enabled() {
+        return crate::japanese_palette::disable_items(reg, &MATS);
+    }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (kind, id) in MATS.iter().enumerate() {
         let path = id.strip_prefix("quark:").unwrap_or(id);
@@ -55,12 +68,10 @@ pub(crate) fn register(
         let full = format!("{model}_full");
         let item_model = format!("quark:item/{path}");
         let properties = FACINGS.map(|facing| format!("facing={facing}"));
-        // No native template combines full opaque sides, no redstone conduction and piston
-        // destruction. The full mat checkpoint uses the full-cube leaf physics (light/side
-        // behavior is pending #388). Moss carpet matches the 1/16 collision and
-        // piston destruction. Fire behavior is registered independently below.
+        // The full mat is an opaque cube, the carpet a 1/16-height box. Both inherit
+        // forceSolidOn, destroy on piston movement, and explicitly do not conduct redstone.
         let physical = if kind == 0 {
-            "minecraft:oak_leaves"
+            "minecraft:bamboo_planks"
         } else {
             "minecraft:moss_carpet"
         };
@@ -103,6 +114,29 @@ pub(crate) fn register(
             },
         )?;
         physics.set(reg, id, 0.5, 0.5, false, "minecraft:bamboo")?;
+        for properties in &properties {
+            let selector = format!("{id}[{properties}]");
+            let shape = if kind == 0 {
+                &FULL_SHAPE
+            } else {
+                &CARPET_SHAPE
+            };
+            // Publish exact collision and outline geometry to the companion. In
+            // particular, a full mat must not inherit a leaf carrier's opacity.
+            content.set_state_shapes(reg, &selector, shape, shape, None)?;
+            physics.set_state_predicates(
+                reg,
+                &selector,
+                StatePredicates {
+                    piston: Some(PistonReaction::Destroy),
+                    opacity: Some(if kind == 0 { 15 } else { 0 }),
+                    solid: Some(true),
+                    conductor: Some(false),
+                    solid_render: Some(kind == 0),
+                    can_occlude: Some(true),
+                },
+            )?;
+        }
         // Both source variants inherit IZetaBlock's lava-ignitable 5/20 defaults.
         fire.set(reg, id, 5, 20, true, false)?;
     }
@@ -156,26 +190,15 @@ pub(crate) fn place(p: &Placement<'_>) -> Option<u32> {
     Some(mat[match_neighbor(direction, behind, ahead)])
 }
 
-pub(crate) fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
-    // Until #389 exposes synchronous survival validation, remove unsupported carpets
-    // through the ordinary destruction/loot path when a relevant event is delivered.
+pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     let Some(ids) = states() else {
-        return;
+        return true;
     };
-    for event in events {
-        if !matches!(event.reason, STATE_CHANGED | NEIGHBOR_CHANGED | LOADED)
-            || !ids.mats[1].contains(&event.state)
-        {
-            continue;
-        }
-        if at(world, event.position) != Some(event.state) {
-            continue;
-        }
-        if at(world, offset(event.position, 0, -1, 0)).is_some_and(|below| ids.air.contains(&below))
-        {
-            world.destroy(event.position, true);
-        }
+    if !ids.mats[1].contains(&state) {
+        return true;
     }
+    // BambooMatCarpetBlock.canSurvive only requires a non-air block beneath it.
+    at(world, offset(pos, 0, -1, 0)).is_some_and(|below| !ids.air.contains(&below))
 }
 
 #[cfg(test)]

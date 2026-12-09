@@ -25,10 +25,13 @@ wait 1
 bot expect slot 0 minecraft:stone_button 1
 bot cmd polymorph recipes
 wait 1
-await 5 \[bot\] dialog: .*polymorph_test:02_emerald
+# The chooser marks the recipe the menu uses: the default, then the chosen one.
+await 5 \[bot\] dialog button: minecraft:stone_button \(.*\) \(selected\)
 bot click-label minecraft:emerald (polymorph_test:02_emerald)
 wait 1
 bot expect slot 0 minecraft:emerald 1
+bot cmd polymorph recipes
+await 5 \[bot\] dialog: .*polymorph_test:02_emerald\) \(selected\)
 bot click-replay
 wait 0.5
 bot expect slot 0 minecraft:emerald 1

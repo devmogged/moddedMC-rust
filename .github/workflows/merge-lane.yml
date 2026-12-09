@@ -1,0 +1,68 @@
+name: Merge Lane
+
+# Routes every PR by its changed paths (.github/scripts/merge-lane.mjs) and always reports, so it
+# can be a required check. Caution-lane PRs (engine, ABI, host, companion protocol, packs, gates,
+# CI, agent instructions) need the coordinator's `reviewed` label on their current head; any push
+# removes the label. The classifier runs from the base commit, so a PR cannot loosen its own lane.
+# It never runs PR code. Enforcement starts when the repository variable MERGE_LANE_ENFORCE is true.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-lane-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lane:
+    name: Merge Lane
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/scripts
+      - name: Route and decide
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        env:
+          ENFORCE: ${{ vars.MERGE_LANE_ENFORCE }}
+        with:
+          script: |
+            const { pathToFileURL } = require("node:url");
+            const { classify, decide } = await import(
+              pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/merge-lane.mjs`).href);
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const number = context.payload.pull_request.number;
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
+            let labels = pr.labels.map((l) => l.name);
+            // A review covers one head: a push clears it.
+            if (context.payload.action === "synchronize" && labels.includes("reviewed")) {
+              await github.rest.issues.removeLabel({ ...repo, issue_number: number, name: "reviewed" });
+              labels = labels.filter((l) => l !== "reviewed");
+            }
+            const files = await github.paginate(github.rest.pulls.listFiles,
+              { ...repo, pull_number: number, per_page: 100 });
+            const { lane, why } = classify(files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)));
+            const want = `lane:${lane}`;
+            for (const stale of labels.filter((l) => l.startsWith("lane:") && l !== want)) {
+              await github.rest.issues.removeLabel({ ...repo, issue_number: number, name: stale });
+            }
+            if (!labels.includes(want)) {
+              await github.rest.issues.addLabels({ ...repo, issue_number: number, labels: [want] });
+            }
+            const verdict = decide(lane, labels, process.env.ENFORCE === "true");
+            await core.summary
+              .addHeading(`Merge lane: ${lane}`, 2)
+              .addList(why.length ? why : ["port content, scenarios or docs: required checks decide"])
+              .addRaw(verdict.note ? `\n${verdict.note}\n` : "")
+              .write();
+            if (verdict.note) core.warning(verdict.note);
+            if (!verdict.ok) core.setFailed(verdict.note);

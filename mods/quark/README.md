@@ -529,6 +529,12 @@ scenarios 14/0 `755946ADD134FF4D302330EF3AFC7A11250969441D6E34D8DF5E6979627C2215
 The previously blocked workspace gate (#179) was restored by #405;
 celebratory lamps merged in #411 after the complete gate passed.
 
+Set `enabled: false` in `config/quark/celebratory-lamps.json` to suppress both
+lamps and their conditional recipes; `lightLevel` retains its released default
+and range when enabled. The combined building-module opt-out scenario checks
+both lamp IDs and recipes across a restart. The advanced-only anniversary line
+still needs the shared companion tooltip capability (#2770).
+
 SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
 MMC `981B650D1B88EB1833FC607DF92D86EE67FD91657F6CF1FEE4E4C3E67E2BDE2B`,
 scenario `EAAEC5E9109EF67A919C91F061E429EB96230875DED3ADCA71FDB91281CFD0EE`,
@@ -556,11 +562,18 @@ models and textures. The first run failed on the obsolete 1.21.1
 `non_flammable_wood` block tag, which is not present in 26.3; the second run
 tests the supported tags instead. Actual fire behavior remains open (#279).
 
-The released vanilla-recipe filter is not supported yet (#376): the native
-recipe crafts correctly when selected via Polymorph, but vanilla's generic
-bookshelf recipe remains available. The original oak name change, anti-overlap
-and module flags, three Quark woodsets, actual enchantment-menu level checks,
-fire/harvest behavior and real-client appearance remain outstanding.
+The engine supports lower-priority recipe filters (#376), but the native
+package still needs a conditional filter for vanilla's generic bookshelf and
+lectern recipes. The variant recipes craft correctly via Polymorph. The
+`variant-bookshelves.json` startup switch now removes the variant items and
+their recipes, including the Quark oak/lectern replacement recipes, while
+preserving the vanilla generic recipe. The `changeNames` option defaults to
+true and supplies the release's translated Oak Bookshelf item name. Set it to
+false to retain Bookshelf without disabling other variants. Default overlap
+with Woodworks, Woodster or Carved Wood suppresses the vanilla-wood variants.
+The original Quark woodset bookshelves are registered with their parent sets.
+Conditional vanilla recipe replacement, overlap-override configuration, actual
+enchantment-menu level checks and fire behavior remain open.
 
 SHA-256: DLL `A18DFD5DBB9EAC76E4D02D4C27A0E00BCE456E430064D71E83581C402E2A32D6`,
 MMC `1E648C7AC8D0BAC3D3582C51E9E02C2BFE3E8247B2F375548FC1743BCE80F34B`,
@@ -622,7 +635,17 @@ reread followed by an ordinary notify-all write. It restores the held stack
 if a transition fails. A successful wash emits the native block-change game
 event. Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
 washing at startup. The module also disables itself when Supplementaries is
-in the pack.
+in the pack, unless `"ignoreAntiOverlap": true` is set in the same file.
+
+Configuration acceptance on the shared engine tree `bc43ab47877d`: the
+disabled, overlap and explicit overlap-override scenarios all passed,
+including repeated use after restart and preservation of map IDs and custom
+data on rejected interactions. The overlap fixture is a synthetic package
+identity, not an implementation of Supplementaries. The original full
+map-washing regression and all 52 Quark unit tests passed. The full checklist
+row remains open: the real Java client sends a follow-up item-use packet that
+activates a newly washed blank map, and the nearby native sculk sensor did
+not receive the block-change vibration.
 
 `quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
 engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
@@ -727,9 +750,28 @@ hardness 3 and blast resistance 10, with no required harvest tool. All 17
 recipes, 17 loot tables and eight applicable conditional tag files match the
 release jar byte-for-byte. The dye recipes use undyed framed glass, not an
 arbitrary stained color. The clear block belongs to the colorless glass tag.
-Display models follow the established Create glass precedent; this does not
-reproduce the clear cutout/stained translucent distinction or same-block
-face culling (#400). All 17 pane variants are registered in the pane slice below.
+The full blocks now use native glass rendering (#400): clear cutout, stained
+translucent, and same-block face suppression without item displays. All 17
+pane variants remain on the separate multipart display path below. Set
+`enabled: false` in `config/quark/framed-glass.json` to suppress all 34 block
+items and their conditional recipes. `quark-building-disabled.txt` covers
+clear, dyed, pane and dye-recipe opt-outs alongside the lamps, including a
+restart and unaffected vanilla glass and Gold Bars controls.
+
+Reverification against engine tree `bc43ab47877d` and root `6c3e1a6de6`:
+all 52 Quark unit tests, strict Clippy, the six restart scenarios (framed
+glass, panes, lamps default/14/0, both modules disabled) and all 61 steps of
+`tests/client/quark/framed-glass-lamps.txt` passed. Actual client terrain
+quads were five for each cube with a same-color neighbor, six for the isolated
+blue cube next to red, with full collision and non-solid render for clear
+glass. Both lamp models reported block light 15 before and after restart.
+The three inspected screenshots show clear cutout and colored translucency,
+the released lamp textures, and the persisted scene without missing assets.
+Server SHA-256 `30708E7B7771F8AF57EC51BBAA295671CA18899A20F5FBC5B76AE479363E6C56`,
+MMC `B22088909A9EF7054247EC947197A4D3D532ECB45DC2DB6A4EB2B544C41C7A1A`,
+DLL `14818D3170A523E60985981AC8BA5971BED279BD3D3F0F86CEB97A1D039FE7E4`,
+client report `005FED6C1D97EE511BCFE04B33E06BE47B73E35DC424C375A751D10E47ACB1B2`.
+Native pane rendering and the advanced-only lamp tooltip remain open (#2770).
 
 Fresh/restart `quark-framed-glass.txt` passed on base
 `da04d96774f01bd0966b256743109a4ee90076e9`, engine
@@ -740,8 +782,9 @@ non-Silk Touch loot and one display at each block center across restart.
 First run failed the custom namespaced tag command (#399); the second run
 had an overlapping display-query radius. The third run uses separate
 block-center queries, with the identical package. All four unit tests and
-strict Quark Clippy passed. Custom namespaced command-tag resolution and
-real-client transparency, face culling and lighting remain unverified.
+strict Quark Clippy passed. This describes the historical display-based
+implementation; the current scenario checks the absence of display entities
+before and after restart.
 The original root gate failure (#179) was subsequently fixed by #405.
 
 SHA-256: DLL `4D3A0CC1F528720F5147C57DE28D56932A2DC41BD936DA82E3DEC4A73DBB5402`,
@@ -766,8 +809,9 @@ shared pane registration and display carrier from #354. The 34 recipes,
 18 loot tables and six block/item tag files are copied from 4.1-489.
 Framed panes drop themselves normally; dirty panes require Silk Touch.
 The generated resource pack contains 288 connection-mask composites and
-162 oriented model parts for these panes. Exact render semantics (#400)
-and silica-tag command lookup (#399) remain outstanding.
+162 oriented model parts for these panes. Native render layers and face
+suppression for shaped panes still need the shared capability requested in
+#2770; the full-cube glass API does not support their collision shape.
 
 Fresh/restart `quark-glass-panes.txt` passed on base `57fda879`, engine
 `8c271d42b`: 16 clear and dirty panes from six matching cubes, eight red
@@ -1131,7 +1175,8 @@ replaces nether-brick fences only while the natural `minecraft:fortress`
 structure is being decorated, transferring compatible state properties.
 Set `{"generateInNetherFortress":false}` in `config/quark/gold-bars.json`
 before startup to disable generation without disabling the block or recipe.
-This does not retrofit existing terrain.
+Set `{"enabled":false}` to disable the entire module, including its recipe and
+fortress replacements. Neither option retrofits existing terrain.
 
 The acceptance fixtures in `tests/fixtures/quark-fortress-replacement`
 use seed 20261120 and a placement-only datapack selecting start chunk
@@ -1177,8 +1222,47 @@ The visible outline is one sixteenth of a block high, and players can walk
 through it. Another block can replace a leaf carpet. The released compost
 chance is 20 percent, and the original models come from the local Quark jar.
 
-The six carpets made from Quark's own foliage depend on the ancient and
-blossom tree ports. Each vanilla-leaf carpet adds one native block state.
+The Ashen and five Trumpet variants use the same native registration,
+selection, support, compost and loot paths as the vanilla variants. Disable
+`leaf-carpets.json` to exclude the entire family and dependent recipe resources;
+disabling `ancient-wood.json` or `blossom-trees.json` excludes only their own
+carpets. Default overlap with Woodworks or Immersive Weathering suppresses the
+leaf-carpet module. Every variant has one native block state.
+
+`quark-tree-leaf-carpets.txt` crafts all six Quark-tree variants from two
+matching leaves, checks the three-item result and exact ingredient consumption,
+places each carpet in survival, checks all six after restart and verifies that
+Ashen and Fiery Trumpet support removal drops one matching carpet.
+The Java 26.3 `tree-leaf-carpets.txt` scenario passed all 63 steps, including
+each released model, nonempty terrain geometry and empty collision before and
+after restart. Both inspected screenshots show the six distinct leaf textures
+over the stone floor.
+
+## Wood building module switches
+
+`wooden-posts.json`, `hedges.json`, `leaf-carpets.json` and
+`variant-bookshelves.json` accept `{"enabled": false}` independently. The
+module switches and parent woodset switches exclude the matching items and
+dependent packaged recipes. `quark-wood-building-disabled.txt` checks the
+four disabled families, surviving parent woodsets, crafting a vanilla
+bookshelf from birch planks, and restart. The independent
+`quark-wood-building-parent-disabled.txt` confirms that disabled Ashen and
+Trumpet parent woodsets remove their building variants while vanilla families
+and recipes remain available. `quark-wood-multipart.txt`,
+`quark-leaf-carpets.txt` and `quark-bookshelves.txt` passed the default survival
+and restart regressions. Hanging-sign/lantern support below posts and the dry
+hedge plant-support rule still need their native support hooks; the whole
+Hedges and Wooden Posts checklist rows remain open.
+
+Reverification on root `182d115841`, engine tree `bc43ab47877d`: six server
+scenarios and all five real-client scenarios passed: wood multipart 41/41,
+woodset decor 53/53, bookshelf default rename 41/41, rename disabled 30/30,
+and custom leaf carpets 63/63 (228 client steps total). The bookshelf name
+assertions include saved player inventory after restart. Server SHA-256
+`30708E7B7771F8AF57EC51BBAA295671CA18899A20F5FBC5B76AE479363E6C56`,
+MMC `3E6EB92F526040CF04ED1F37150DBACC056722BBFE23004E8EF9A5C8D83612BC`,
+DLL `389A46968E4B769F400DE7F4CC2AE06855989994E71DC35290435C9B7812BB38`,
+tree-carpet client report `F19D95E252B02691C322655B1FA6C0BE767BBD8FB6F33392D5C396C1EC0D6453`.
 
 ## Chorus Vegetation
 

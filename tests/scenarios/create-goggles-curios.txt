@@ -1,0 +1,38 @@
+# Goggles worn in the Curios head slot read machines like goggles in the helmet slot.
+mods target/mods/create.mmc target/mods/abi_tooltip.mmc target/mods/curios.mmc
+start
+expect moddedmc: loaded curios
+cmd difficulty peaceful
+botstart viewer
+await 20 \[bot\] joined as viewer
+cmd gamemode survival viewer
+cmd tp viewer 0.5 149 0.5
+await-cmd 30 Test passed && execute if loaded 0 149 2
+cmd fill -2 148 -2 4 148 4 minecraft:stone
+cmd fill -2 149 -2 4 153 4 minecraft:air
+cmd setblock 0 149 2 abi_tooltip:machine
+cmd data merge block 0 149 2 {Value:42}
+cmd item replace entity viewer hotbar.0 with create:goggles
+wait 1
+bot look 0 35
+wait 2
+reject \[bot\] block tooltip for
+# Shift-click the goggles from the hotbar into the head curio slot.
+bot action curios:open_curios pressed
+wait 1
+bot inventory-click 36 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 5 No items were found on player viewer && clear viewer create:goggles 0
+wait 2
+expect \[bot\] block tooltip for viewer: .*"worn":true.*"target":\[0,149,2\].*"number":42
+# Taking them off ends the lease.
+bot action curios:open_curios pressed
+wait 1
+bot inventory-click 0 shift-left
+await 5 \[bot\] block tooltip for viewer: .*"ttl":0
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear viewer create:goggles 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

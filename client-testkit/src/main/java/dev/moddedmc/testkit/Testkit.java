@@ -883,6 +883,8 @@ public final class Testkit implements FabricClientGameTest {
             throw new IllegalArgumentException("Block coordinates must be integers");
         BlockPos pos = BlockPos.containing(v);
         Identifier model = Identifier.parse(Wire.string(a, "model"));
+        Identifier carrierModel = a.has("carrier_model") ? Identifier.parse(Wire.string(a, "carrier_model")) : model;
+        int displayRadius = integer(a, "display_radius", 0, 8, 0);
         int count = Wire.integer(a, "count", 0, 512);
         int carriers = integer(a, "carriers", count, 512, count);
         int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
@@ -903,7 +905,7 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             if (!DisplayMeshProbe.installed()) throw blocked("UNSUPPORTED", "Companion mesh submission probe unavailable");
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            DisplayMeshProbe.start(pos, model);
+            DisplayMeshProbe.start(pos, model, carrierModel, displayRadius);
         });
         try {
             JsonObject before = null, observed = null;

@@ -116,6 +116,42 @@ await 5 Test passed
 cmd setblock 1030 104 1029 minecraft:air
 await-cmd 5 Test passed && execute if block 1030 105 1029 minecraft:air
 
+# Unsupported side placement must fail before consuming the item. A non-full
+# non-air support (glass pane) is sufficient, just as in the released carpet.
+cmd kill @e[type=minecraft:item]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:bamboo_mat_carpet 1
+cmd tp tester 1030.5 105 1028.5 180 0
+cmd setblock 1030 105 1026 minecraft:stone
+cmd setblock 1031 104 1026 minecraft:air
+wait 0.5
+bot place 1030 105 1026 east
+wait 0.5
+cmd execute if block 1031 105 1026 minecraft:air
+await 5 Test passed
+cmd clear tester quark:bamboo_mat_carpet 0
+await 5 Found 1 matching item
+cmd setblock 1031 104 1026 minecraft:glass_pane
+bot place 1030 105 1026 east
+await-cmd 5 Test passed && execute if block 1031 105 1026 quark:bamboo_mat_carpet
+cmd clear tester quark:bamboo_mat_carpet 0
+await 5 No items were found
+cmd setblock 1031 104 1026 minecraft:air
+await-cmd 5 Test passed && execute if block 1031 105 1026 minecraft:air
+
+# Full mat supports a torch on a face, yet must not relay a strong power signal.
+cmd setblock 1026 105 1026 quark:bamboo_mat
+cmd setblock 1026 106 1026 minecraft:torch
+cmd setblock 1026 105 1027 minecraft:redstone_lamp[lit=false]
+cmd setblock 1025 105 1026 minecraft:lever[face=wall,facing=west,powered=true]
+wait 1
+cmd execute if block 1026 106 1026 minecraft:torch if block 1026 105 1027 minecraft:redstone_lamp[lit=false]
+await 5 Test passed
+cmd setblock 1026 105 1026 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:lever[face=wall,facing=west,powered=false]
+cmd setblock 1025 105 1026 minecraft:lever[face=wall,facing=west,powered=true]
+await-cmd 5 Test passed && execute if block 1026 105 1027 minecraft:redstone_lamp[lit=true]
+
 # Both forms should be destroyed by pistons, not moved.
 cmd setblock 1032 105 1028 minecraft:piston[facing=west]
 cmd setblock 1031 105 1028 quark:bamboo_mat[facing=north]

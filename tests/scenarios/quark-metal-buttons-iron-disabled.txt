@@ -1,0 +1,55 @@
+# The release allows each metal to be enabled independently.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-metal-buttons/iron-disabled.json quark/metal-buttons.json
+start
+expect registered content block quark:gold_button
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd recipe give tester quark:automation/crafting/iron_button
+await 5 Unknown recipe
+cmd recipe give tester quark:automation/crafting/gold_button
+await 5 Unlocked 1 recipe
+cmd give tester quark:iron_button
+await 5 Unknown item
+cmd item replace entity tester hotbar.0 with minecraft:oak_button
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot
+cmd item replace entity tester hotbar.2 with minecraft:gold_ingot
+wait 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 2 left
+wait 0.5
+bot inventory-click 37 left
+wait 1
+bot expect slot 2 minecraft:air 0
+bot expect slot 37 minecraft:iron_ingot 1
+bot expect slot 38 minecraft:gold_ingot 1
+bot inventory-click 38 left
+wait 0.5
+bot inventory-click 2 left
+wait 1
+bot expect slot 1 minecraft:oak_button 1
+bot expect slot 2 minecraft:gold_ingot 1
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 36 left
+await-cmd 10 following entity data: "quark:gold_button"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 Found 1 matching item && clear tester quark:gold_button 0
+await-cmd 10 ^No items were found && clear tester minecraft:oak_button 0
+await-cmd 10 ^No items were found && clear tester minecraft:gold_ingot 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:iron_ingot 0
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester quark:gold_button 0
+cmd recipe give tester quark:automation/crafting/iron_button
+await 5 Unknown recipe
+bot quit
+stop

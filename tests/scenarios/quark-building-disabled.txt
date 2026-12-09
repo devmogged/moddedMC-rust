@@ -1,0 +1,52 @@
+# Both module switches suppress all registered items and their conditional recipes.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-building-disabled/celebratory-lamps.json quark/celebratory-lamps.json
+config-file ../fixtures/quark-building-disabled/framed-glass.json quark/framed-glass.json
+start
+reject registered content block quark:(?:stone_lamp|stone_brick_lamp|(?:[a-z_]+_)?framed_glass(?:_pane)?)\s
+botstart tester
+await 30 \[bot\] joined as tester
+cmd recipe give tester quark:building/crafting/stone_lamp
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/stone_brick_lamp
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/glass/framed_glass
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/glass/red_framed_glass
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/framed_glass_pane
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/black_framed_glass_pane
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/dye/red_framed_glass_pane
+await 5 Unknown recipe
+cmd give tester quark:stone_lamp
+await 5 Unknown item
+cmd give tester quark:stone_brick_lamp
+await 5 Unknown item
+cmd give tester quark:framed_glass
+await 5 Unknown item
+cmd give tester quark:red_framed_glass
+await 5 Unknown item
+cmd give tester quark:framed_glass_pane
+await 5 Unknown item
+cmd give tester quark:black_framed_glass_pane
+await 5 Unknown item
+cmd give tester minecraft:glass
+await 5 Gave 1
+cmd give tester quark:gold_bars
+await 5 Gave 1
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:stone_lamp
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/glass/framed_glass
+await 5 Unknown recipe
+cmd give tester quark:red_framed_glass_pane
+await 5 Unknown item
+reject (?i)panicked|failed to register|carrier slots exhausted|invalid celebratory-lamps|invalid framed-glass
+bot quit
+stop

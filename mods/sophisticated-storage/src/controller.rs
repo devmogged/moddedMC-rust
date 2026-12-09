@@ -23,7 +23,6 @@ use crate::{
 };
 
 pub(crate) const ID: &str = "sophisticatedstorage:controller";
-const RANGE: u32 = 15;
 const DOUBLE_CLICK_TICKS: i64 = 10;
 const OFF_HAND_SLOT: u32 = 40;
 const DIRECTIONS: [(i32, i32, i32); 6] = [
@@ -94,9 +93,10 @@ pub(crate) fn relative(center: Pos, direction: usize) -> Pos {
 }
 
 pub(crate) fn in_range(origin: Pos, pos: Pos) -> bool {
-    pos.x.abs_diff(origin.x) <= RANGE
-        && pos.y.abs_diff(origin.y) <= RANGE
-        && pos.z.abs_diff(origin.z) <= RANGE
+    let range = crate::general_config::get().controller_range;
+    pos.x.abs_diff(origin.x) <= range
+        && pos.y.abs_diff(origin.y) <= range
+        && pos.z.abs_diff(origin.z) <= range
 }
 
 fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {

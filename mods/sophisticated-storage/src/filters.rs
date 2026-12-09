@@ -182,12 +182,16 @@ pub(crate) fn advanced(id: &str) -> bool {
 /// item container contents extend through the last nonempty slot. The bound
 /// here is the largest supported filter configuration, not a raw NBT index.
 pub(crate) fn item_slots(configured: usize, settings: &Compound) -> usize {
+    item_slots_bounded(configured, settings, MAX_FILTER_SLOTS)
+}
+
+pub(crate) fn item_slots_bounded(configured: usize, settings: &Compound, maximum: usize) -> usize {
     compound(settings, "filter_items")
         .into_iter()
         .flat_map(Compound::iter)
         .filter_map(|(key, value)| {
             let index = key.parse::<usize>().ok()?;
-            if index >= MAX_FILTER_SLOTS || index.to_string() != *key {
+            if index >= maximum || index.to_string() != *key {
                 return None;
             }
             let Value::Compound(stack) = value else {
