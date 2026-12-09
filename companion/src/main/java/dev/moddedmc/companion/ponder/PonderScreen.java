@@ -27,6 +27,7 @@ final class PonderScreen extends Screen {
     private static final int FADE_TICKS = 5;
     private static final float DEFAULT_PITCH = 30;
     private static final float DEFAULT_YAW = -135;
+    private static int animationTicks;
 
     private final @Nullable Screen parent;
     private final ItemStack item;
@@ -61,7 +62,10 @@ final class PonderScreen extends Screen {
 
     @Override
     public void tick() {
-        if (!paused && !playback.finished()) playback.advanceTo(playback.tick + 1);
+        if (!paused) {
+            animationTicks++;
+            if (!playback.finished()) playback.advanceTo(playback.tick + 1);
+        }
     }
 
     // ---- layout ----
@@ -78,7 +82,9 @@ final class PonderScreen extends Screen {
 
     private PonderRenderer.Frame frame(float partial) {
         float time = playback.tick - 1 + partial;
+        float animationTime = animationTicks + partial;
         List<PonderRenderer.Part> parts = new ArrayList<>();
+        List<PonderRenderer.Animated> animated = new ArrayList<>();
         Map<Long, PonderWire.Placement> visible = new HashMap<>();
         for (var entry : playback.blocks.entrySet()) {
             PonderPlayback.Live live = entry.getValue();
@@ -112,9 +118,16 @@ final class PonderScreen extends Screen {
                 }
             }
             parts.add(new PonderRenderer.Part(scene().palette.get(live.palette), position, angle, rotation, pivot));
-            if (!playback.wires.isEmpty()) {
-                visible.put(entry.getKey(), new PonderWire.Placement(new Vector3f(live.x, live.y, live.z),
-                        position, rotation, pivot));
+            if (!playback.wires.isEmpty() || live.animation != null) {
+                var placement = new PonderWire.Placement(new Vector3f(live.x, live.y, live.z), position, rotation, pivot);
+                if (!playback.wires.isEmpty()) visible.put(entry.getKey(), placement);
+                if (live.animation != null) {
+                    for (var part : live.animation.poses(animationTime, partial)) {
+                        var center = placement.tip(new Vector3f(live.x + .5f, live.y + .5f, live.z + .5f).add(part.offset()));
+                        var orientation = rotation == null ? part.rotation() : new Quaternionf(rotation).mul(part.rotation());
+                        animated.add(new PonderRenderer.Animated(List.of(live.x, live.y, live.z), part, center, orientation));
+                    }
+                }
             }
         }
         List<PonderRenderer.Box> outlines = new ArrayList<>();
@@ -167,7 +180,7 @@ final class PonderScreen extends Screen {
         }
         int[] size = scene().size;
         Vector3f center = new Vector3f(size[0] / 2f, size[1] / 3f - scene().offsetY, size[2] / 2f);
-        return new PonderRenderer.Frame(scene().id.toString(), time, parts, outlines, items, wires, DEFAULT_PITCH + dragPitch,
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 

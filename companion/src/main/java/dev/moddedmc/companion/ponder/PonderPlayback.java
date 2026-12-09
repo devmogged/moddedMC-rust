@@ -43,6 +43,7 @@ final class PonderPlayback {
         final List<Transform> transforms = new ArrayList<>();
         /** `rotate_bearing` turns: start, ticks and degrees added on top of the kinetic spin. */
         final List<Transform> turns = new ArrayList<>();
+        PonderPartAnimation animation;
 
         Live(int x, int y, int z, int palette, float speed) {
             this.x = x;
@@ -116,6 +117,7 @@ final class PonderPlayback {
             live.previousAngle = live.angle;
             // Create's kinetic visuals turn 0.3 degrees per tick per RPM.
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
+            if (live.animation != null) live.animation.tick();
         }
         if (cameraStart != Integer.MIN_VALUE) {
             float progress = Math.min(1, (tick + 1 - cameraStart) / (float) CAMERA_TICKS);
@@ -168,10 +170,21 @@ final class PonderPlayback {
                 }
             }
             case "block_entity_data" -> {
-                // Only the kinetic speed is visible in playback; other data is told through text.
                 JsonObject data = json.getAsJsonObject("data");
-                if (data != null && data.has("Speed")) {
-                    for (Live live : select(json)) live.speed = data.get("Speed").getAsFloat();
+                if (data != null) {
+                    for (Live live : select(json)) {
+                        if (data.has("Speed")) live.speed = data.get("Speed").getAsFloat();
+                        if (live.animation != null) live.animation.update(data);
+                    }
+                }
+            }
+            case "animate_parts", "orient_parts", "clear_parts" -> {
+                int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));
+                Live live = blocks.get(key(pos[0], pos[1], pos[2]));
+                if (live != null) {
+                    if (op.equals("animate_parts")) live.animation = PonderPartAnimation.parse(json);
+                    else if (op.equals("clear_parts")) live.animation = null;
+                    else if (live.animation != null) live.animation.orient(json);
                 }
             }
             case "rotate_bearing" -> {
