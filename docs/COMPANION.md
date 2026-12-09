@@ -60,6 +60,22 @@ order wins. Missing overlays leave the native HUD unchanged. A manifest
 `texture_aliases` entry can expose an existing local release texture under
 this path without copying its bytes into the source tree.
 
+A registered custom status effect can also supply a shipped JSON object at
+`assets/<namespace>/moddedmc/effect_glows/<effect-path>.json` (up to 4096
+bytes). The companion selects the first matching active effect in sorted ID
+order. Required fields are `base`, `pulse`, `high_base`, and `high_pulse`
+(three-component nonnegative RGB vectors, with base plus twice pulse at most
+2 per component), `high_amplifier` (0–255), `opacity_per_level` and
+`high_opacity` (0–1), and `frequency` (0–10000 radians per 24000 game ticks).
+The mask color is `base + pulse * (1 + sin(frequency * day_fraction))`,
+using the high vectors at or above `high_amplifier`. Opacity is
+`min(1, (amplifier + 1) * opacity_per_level)` below that threshold, and
+`high_opacity` otherwise. The renderer uses the tracked living entity's
+actual submitted model and texture alpha, a separate mask with copied scene
+depth, two 32-pixel-radius separable blur passes, a local gradient brightness
+adjustment, and an additive composite. Color and alpha are quantized in the
+vertex color. It does not change vanilla outline rendering or gameplay.
+
 Cache discovery accepts both underscore and hyphen spellings of the asset
 namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
 release JARs when the server's ancestors do not contain the repository cache
