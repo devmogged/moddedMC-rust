@@ -1495,6 +1495,15 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 464);
         assert_eq!(offset_of!(InteractionV1, block_use_allowed), 472);
         assert_eq!(size_of::<InteractionV1>(), 480);
+        assert_eq!(offset_of!(HotbarPlacementV1, size), 0);
+        assert_eq!(offset_of!(HotbarPlacementV1, is_block_item), 8);
+        assert_eq!(offset_of!(HotbarPlacementV1, place), 16);
+        assert_eq!(size_of::<HotbarPlacementV1>(), 24);
+        assert_eq!(offset_of!(HotbarPlacementEdit, source_slot), 0);
+        assert_eq!(offset_of!(HotbarPlacementEdit, source_expected), 8);
+        assert_eq!(offset_of!(HotbarPlacementEdit, hand_expected), 24);
+        assert_eq!(offset_of!(HotbarPlacementEdit, hand_replacement), 40);
+        assert_eq!(size_of::<HotbarPlacementEdit>(), 56);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -4088,6 +4097,27 @@ pub struct InteractionV1 {
     pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
     /// Block use requires the world border and normally spawn protection admission.
     pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
+}
+
+pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
+
+/// Native block placement from a hotbar slot during an admitted item click.
+#[repr(C)]
+pub struct HotbarPlacementV1 {
+    pub size: usize,
+    /// The item has a native block placement.
+    pub is_block_item: unsafe extern "C" fn(Str) -> bool,
+    /// Use the active item click to place a block from a different hotbar slot.
+    pub place: unsafe extern "C" fn(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool,
+}
+
+/// Exact source and active-hand stack preimages and replacement for placement.
+#[repr(C)]
+pub struct HotbarPlacementEdit {
+    pub source_slot: u32,
+    pub source_expected: Str,
+    pub hand_expected: Str,
+    pub hand_replacement: Str,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
