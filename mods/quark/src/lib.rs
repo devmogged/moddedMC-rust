@@ -518,7 +518,6 @@ impl Mod for Quark {
         slabs_to_blocks::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
-        trowel::register(registry)?;
         ancient_fruit::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
@@ -614,6 +613,12 @@ impl Mod for Quark {
         endermosh::register(registry)?;
         ambient_discs::register(registry)?;
         abacus::register(registry)?;
+        moddedmc_api::interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_on_block(registry, |args| match args.item {
+                "quark:trowel" => trowel::use_trowel(args),
+                _ => abacus::use_abacus(args),
+            })?;
         back_key::register(registry)?;
         auto_walk::register(registry)?;
         if module_enabled("soul-candles.json") {

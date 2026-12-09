@@ -13,9 +13,11 @@ cmd tp tester 128.5 151 125.5 0 20
 cmd item replace entity tester hotbar.0 with quark:trowel
 cmd item replace entity tester hotbar.1 with minecraft:oak_log 3
 cmd item replace entity tester hotbar.2 with minecraft:stone 2
-bot expect inventory-within 5 slot 36 quark:trowel 1
+await-cmd 10 following entity data: "quark:trowel"$ && data get entity tester Inventory[{Slot:0b}].id
 bot expect inventory-within 5 slot 37 minecraft:oak_log 3
 bot expect inventory-within 5 slot 38 minecraft:stone 2
+bot hotbar 0
+wait 1
 bot use 128 150 128 up main 0.5 1.0 0.5
 await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_log[axis=y]
 bot expect inventory-within 5 slot 37 minecraft:oak_log 2
@@ -29,6 +31,8 @@ botstart tester
 await 30 \[bot\] joined as tester
 bot expect inventory-within 5 slot 37 minecraft:oak_log 2
 bot expect inventory-within 5 slot 38 minecraft:stone 2
+bot hotbar 0
+wait 1
 bot use 129 150 128 up main 0.5 1.0 0.5
 await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_log[axis=y] if block 129 151 128 minecraft:stone
 bot expect inventory-within 5 slot 37 minecraft:oak_log 2
