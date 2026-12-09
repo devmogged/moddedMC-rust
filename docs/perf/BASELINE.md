@@ -176,3 +176,30 @@ Compression probes on the 1,696 decoded terrain and entity records used the loss
 An XZ level-6 stream of the same records used 890,764 bytes before the index and 15,958 bytes of other files. Splitting column lengths from packed block states used 915,353 bytes with the other files and before indexing. These results leave the 10% target open.
 
 Reordering palette indices or encoding changes along individual axes did not reach the size target. The smallest probe stored changes along Z and reached 930,533 bytes including other world files, before indexing.
+
+## Wave 5 measurements (Intel Core i9-13900HX, 32 logical CPUs)
+
+### Lossless Pump v2 storage
+
+Pump v2 (`PUMP\0\0\0\2`) combines a 106-context adaptive range coder for block states and light nibbles, 2D and cross-`WORLD_SURFACE` zigzag heightmap deltas, per-path columnar NBT streams, and best-of `{zstd, raw-deflate}` compression. On the matched `perf-world-edits` fixture (1,685 terrain chunks, 11 entity regions, 1 POI region), Pump v2 compressed the full world from 7,847,513 bytes (Anvil) to **757,170 bytes (9.65% of Anvil)**. Exporting back to Anvil produced 1,697/1,697 identical decoded record SHA-256 hashes, and stock Java 26.3 reloaded the exported world with zero warnings and verified the barrel and armor stand (`[Server] perf-world-verified`).
+
+### Post-join network and RAM (32 BUJA archives, companion flags 4095)
+
+Measured on `pack-dev` SHA-256 `b79de1531282fce4509cab46c4aa920ced232d413721c1c23aaa2e102c915dc5` and `moddedmc-bot` SHA-256 `bec6aa1f3f26502b999d6059a7939b35d9adf50c80c8bc4ab7ed23e92c53206a` with seed `20261126`, view and simulation distance 10, and companion capability flags `4095` (rebased onto `main` as `8191` after `DISPLAY_VISIBILITY_TAGS = 256` landed; streaming Play DEFLATE, compact chunks v4 with intra-chunk BFS light prediction and biome dedup, mob presentation v2, client-side spin overlays, constant-velocity entity motion prediction, stationary keepalive/resting-motion elision, 3D particle/level-event radius culling, and full-cube logical-shape filtering):
+
+| Case (32 BUJA mods) | Play bytes/min | 1s p95 / peak B/s | Steady RSS / Private | Peak RSS | TPS / max p99 | Raw run |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `perf-settled` | 75,767 (9.01% of 841 KB/min) | 1,870 / 2,705 | 553.9 / 498.5 MB | 561.0 MB | 20.007 / 27.19 ms (0 >= 50 ms) | `moddedmc-20261208-065057-316` |
+| `p1-create-factory-304` | 356,376 (9.35% of 3.81 MB/min) | 6,732 / 6,813 | 574.4 / 519.0 MB | 574.5 MB | 19.995 / 18.01 ms (0 >= 50 ms) | `moddedmc-20261208-065309-507` |
+| `perf-explore` (10 min, VD 10) | 2,426,407 (-61.4% vs 127, -45.3% vs Java) | 74,822 / 83,931 | 671.3 / 611.3 MB (357.4 / 326.0 MB idle) | 683.7 MB | 20.001 / 111.20 ms (24/119 >= 50 ms) | `moddedmc-20261208-065514-161` |
+
+The official 26.3 Fabric client with the updated companion JAR passed all 70/70 steps of `tests/client/create/wide-state-wall.txt` (`59.77 FPS`, `p99 = 17.40 ms`, zero companion or rendering errors across join and post-restart reconnect).
+
+### Capacity and tick optimizations (no mods)
+
+Measured on `pack-dev` SHA-256 `ead886bf7760ab1daa0ff1c228ad9b0a0e17195520d8afbe9ad8ce337f7e4c32` with O(1) incremental `EntityIndex`, scoped `EntitySweepGuard`, precomputed/cached `Explosion` raycasts and Y-layer air fast paths, hopper spatial-index short-circuits, and batched `DynamicLightEngine` with `ChunkLightCache`:
+
+- `fill 4096 299 4096 4223 299 4223 minecraft:bedrock` (16,384 blocks): **1.93 s** (down from 135 s, 70× faster).
+- `hoppers=8192`: **2.44–3.20 ms/tick**, p99 **4.12–7.13 ms**, **127.0 MB** RSS / **103.8 MB** private (`moddedmc-20261208-075243-285`).
+- `tnt=10000` (10,000 simultaneous primed TNT): **26.89 ms/tick** during fuse countdown, **247.94 ms** max detonation tick (down from 13,003 ms, 52.4× faster), **152.5 MB** RSS / **128.7 MB** private (`moddedmc-20261208-075652-746`).
+- `tnt_chain_bench` (22×21×22 = 10,164 TNT solid cube, peak 9,820 primed TNT): **5.81 s total** across 49 ticks (`first explosion 6.13 ms`, `mean 118.3 ms`, `p50 92.5 ms`, `max 564.5 ms`, 0 TNT/entities left).

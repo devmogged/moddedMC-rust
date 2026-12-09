@@ -1,0 +1,15 @@
+[package]
+name = "curios"
+version = "0.1.0"
+edition.workspace = true
+license = "LGPL-3.0-or-later"
+description = "Server-side port of Curios API 17.0.2+26.3 (NeoForge) for the Fabric companion"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fastnbt = "2.6.3"
+moddedmc-api.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
