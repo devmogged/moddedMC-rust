@@ -2,7 +2,7 @@ use std::{collections::HashMap, fs, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable,
     entities::{self, EntitiesExtension},
     hotbar_placement,
     interaction::{self, InteractionExtension, UseOnBlock, UseResult},
@@ -67,19 +67,12 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    if !enabled() {
-        return Ok(());
+pub(crate) fn use_trowel(args: &mut UseOnBlock<'_>) -> UseResult {
+    if enabled() && args.item == TROWEL && place(args).is_some() {
+        UseResult::Consume
+    } else {
+        UseResult::Pass
     }
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_use_on_block(registry, |args| {
-            if args.item == TROWEL && place(args).is_some() {
-                UseResult::Consume
-            } else {
-                UseResult::Pass
-            }
-        })
 }
 
 fn place(args: &mut UseOnBlock<'_>) -> Option<()> {

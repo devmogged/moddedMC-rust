@@ -1,0 +1,50 @@
+# Quark 4.1-489: actual survival Trowel placement, seeded selection and saved wear.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/quark-trowel/trowel.json quark/trowel.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with quark:trowel
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 3
+cmd item replace entity TestClient hotbar.2 with minecraft:stone 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:oak_log[axis=y]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1$
+client assert_model {"pos":[0,100,0],"expected":"minecraft:block/oak_log"}
+client screenshot {"name":"trowel-first-placement"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:oak_log[axis=y] if block 1 100 0 minecraft:stone
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:2b}].count
+expect following entity data: 1$
+client assert_model {"pos":[1,100,0],"expected":"minecraft:block/stone"}
+client screenshot {"name":"trowel-restart"}
+client assert_no_render_errors
+stop
