@@ -1,0 +1,132 @@
+# Temporary tag samples are private, while selected tags synchronize and persist.
+mods target/mods/sophisticated-storage.mmc
+datapack tests/fixtures/sophisticated-storage-filter-tags storage-filter-samples
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}]
+cmd item replace entity alice hotbar.1 with minecraft:diamond 3
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade"}]
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 15 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 15 gold_ingot 1
+botstart bob
+await 15 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 1026.0 100 1023.5
+await Teleported bob
+cmd item replace entity bob hotbar.1 with minecraft:gold_ingot 4
+bot hotbar 0
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 15 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 15 gold_ingot 1
+
+botselect alice
+bot inventory-click 42 left
+wait 1
+bot inventory-click 42 left
+wait 1
+bot expect slot 15 minecraft:air 0
+await 5 expect inventory ok slot 15 air 0
+bot expect slot 18 minecraft:air 0
+await 5 expect inventory ok slot 18 air 0
+bot inventory-click 73 left
+wait 1
+bot inventory-click 0 left
+wait 1
+bot inventory-click 73 left
+wait 1
+bot expect slot 0 minecraft:diamond 1
+await 5 expect inventory ok slot 0 diamond 1
+bot expect slot 18 minecraft:name_tag 1
+await 5 expect inventory ok slot 18 name_tag 1
+
+botselect bob
+bot expect slot 15 minecraft:air 0
+await 5 expect inventory ok slot 15 air 0
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-click 73 left
+wait 1
+bot inventory-click 0 left
+wait 1
+bot inventory-click 73 left
+wait 1
+bot expect slot 0 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 0 gold_ingot 1
+
+botselect alice
+bot expect slot 0 minecraft:diamond 1
+await 5 expect inventory ok slot 0 diamond 1
+bot inventory-click 18 left
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{primary_match:"tags",tag_keys:["aa:shared_sample"],filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}}}]} if data entity alice Inventory[{Slot:1b,id:"minecraft:diamond",count:3}] if data entity bob Inventory[{Slot:1b,id:"minecraft:gold_ingot",count:4}]
+botselect bob
+bot expect slot 0 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 0 gold_ingot 1
+bot expect slot 18 minecraft:lime_dye 1
+await 5 expect inventory ok slot 18 lime_dye 1
+bot inventory-click 18 left
+wait 1
+botselect alice
+bot expect slot 18 minecraft:name_tag 1
+await 5 expect inventory ok slot 18 name_tag 1
+bot inventory-click 18 left
+wait 1
+bot inventory-click 42 left
+wait 1
+bot expect slot 15 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 15 gold_ingot 1
+botselect bob
+bot expect slot 15 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 15 gold_ingot 1
+bot inventory-click 42 left
+wait 1
+bot inventory-click 42 left
+wait 1
+bot expect slot 0 minecraft:gold_ingot 1
+await 5 expect inventory ok slot 0 gold_ingot 1
+bot inventory-close
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 18 minecraft:lime_dye 1
+await 5 expect inventory ok slot 18 lime_dye 1
+bot inventory-close
+bot quit
+botselect alice
+bot inventory-close
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{primary_match:"tags",tag_keys:["aa:shared_sample"],filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}}}]}
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:gold_ingot
+cmd item replace block 1025 101 1025 container.1 with minecraft:emerald
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:emerald",count:1}] if data block 1025 101 1025 Items[{id:"minecraft:gold_ingot",count:1}]
+reject \[bot\] error:|panicked
+stop
