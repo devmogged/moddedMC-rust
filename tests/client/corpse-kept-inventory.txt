@@ -1,0 +1,44 @@
+# Kept equipment is visible on the corpse but stays with the player.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:keep_inventory true
+cmd gamerule minecraft:immediate_respawn false
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+cmd setworldspawn 0 100 -3
+client join
+client wait_resource_pack {"required":false}
+cmd tp TestClient 0.5 100 0.5
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
+cmd item replace entity TestClient armor.head with minecraft:diamond_helmet
+cmd item replace entity TestClient weapon.offhand with minecraft:shield
+cmd kill TestClient
+client-step 80 wait_ticks {"ticks":60}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.DeathScreen"}
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+cmd tp TestClient 0.5 100 -2.5
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,100.2,0.5]}
+cmd data get entity @e[type=minecraft:mannequin,x=0.5,y=100,z=0.5,distance=..2,limit=1] equipment.mainhand.id
+expect following entity data: "minecraft:diamond"
+cmd data get entity @e[type=minecraft:mannequin,x=0.5,y=100,z=0.5,distance=..2,limit=1] equipment.head.id
+expect following entity data: "minecraft:diamond_helmet"
+client screenshot {"name":"corpse-retained-equipment"}
+client-step 5 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Corpse of TestClient"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client close_screen
+client assert_no_render_errors
+stop
