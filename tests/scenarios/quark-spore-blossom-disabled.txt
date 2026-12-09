@@ -1,5 +1,6 @@
-# Pre-create run/<run-name>/config/quark/renewable-spore-blossoms.json with {"boneMealChance":0.0}; run without -Fresh in that new directory.
+# Zero chance disables the native bonemeal hook without disabling the module.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-spore-blossom/zero-chance.json quark/renewable-spore-blossoms.json
 start
 botstart tester
 await 10 \[bot\] joined as tester
