@@ -60,7 +60,9 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `rotate_bearing` | `pos`, `degrees`, `ticks` | `world.rotateBearing` |
 | `toggle_redstone` | `from`, `to` | `world.toggleRedstonePower` (flips `powered` and `lit`, and swaps `power` between 0 and 15, for the cells' state at that step) |
 | `pipe_change` | `pos`, `state` | fluid pipe connection changes; same as `set_block` |
-| `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; only `Speed` changes playback |
+| `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; updates kinetic speed and the named inputs of bound part animations |
+| `animate_parts` | `pos`, `motion`, `parts`, optional `orientation` [x,y,z,w] and `initial` data | Bind scene-local animated item models to a block's center and section pose |
+| `orient_parts` / `clear_parts` | `pos`, optional `orientation` [x,y,z,w] | Change the bound parts' orientation without resetting their motion, or remove the binding |
 | `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
 | `super_glue` | `from`, optional `to`, `ticks` | `effects.superGlue` / glue outline |
 | `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, optional `texture` (defaults to `textures/wire/<material>.png` in the scene namespace), `connected` (false removes it) | Saved links draw only when both sockets are visible, follow the same section poses as their blocks, and use 24 crossed-strip sections with the release sag. |
@@ -69,6 +71,23 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 
 Selections are inclusive block boxes in schematic coordinates. Unknown ops are skipped with one log line,
 so a storyboard can use a newer op before every client understands it.
+
+Part bindings describe at most 16 named models per block. Each part has `name`, `model`, and
+optional `active_model`, `offset`, `travel`, `degrees`, `pivot`, `phase`, and a pair of RGB integers
+`start_color` / `end_color`. Vectors are relative to the unrotated block center; offsets are in
+blocks. The model is rotated about its pivot, translated by offset plus extension times travel,
+then oriented and transformed with its section. The optional colors supply custom-model-data
+tint index zero. Destruction discards the binding; same-position state changes preserve it.
+
+The motion object selects one of three bounded profiles:
+
+- `pulse`: `enabled` and `speed` name data keys; `amplitude`, `rate`, `minimum_speed`,
+  `speed_divisor` set the sinusoidal scale. Per-part phase offsets are in animation ticks.
+- `chase`: `value` names the target data key; `maximum` normalizes it and `factor` sets the
+  exponential per-tick chase. Interpolated progress drives degrees and tint.
+- `timer`: `timer` and `distance` name data keys; `ramp` and `timeout` define the connected
+  interval. A virtual timer holds at the connected threshold; progress squared times distance
+  divided by two is the extension. The active model is selected while connected.
 
 ## Host compilation
 
