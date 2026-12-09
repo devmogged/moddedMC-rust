@@ -1372,6 +1372,12 @@ These are candidate results from integration
 `4e1c963323`, not main acceptance; exact report and artifact hashes
 are in the [release ledger](ws/createaddition-1.7.2.md).
 
+The refreshed integration `70c30e7608` against main `d8cf08d366`
+also passes 546/546 focused client steps: link, held preview, vertical and
+diagonal wires, Ponder animations and Ponder wire phases. The source pose
+checker passes and the seven completed wire frames exactly match the
+earlier integration. This refresh does not establish acceptance on main.
+
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector
 mode textures and wire attachment on both networks, including after restart.

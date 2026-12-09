@@ -195,6 +195,43 @@ focused source-formula and geometry checks provide the exact motion and
 wire evidence. All 853 combined client steps passed.
 See [issue #67 evidence](https://github.com/devmogged/moddedMC-rust/issues/67#issuecomment-7560613661).
 
+#### Refresh against main `d8cf08d366`
+
+Integration `70c30e7608` incorporates main through #2843, with engine
+pin `8307e7a98a`. The shared server manifest `adce8fcb2ea6f56e`
+matches the integration's engine and API trees. Create and Additions
+were repackaged in `cache/67-current-mods`; the companion was rebuilt.
+
+| Artifact | SHA-256 |
+|---|---|
+| pack-dev | `950AB044DD438B97840A55451C9F18F3921D4A93FFF9F01C192F1059D73A5C13` |
+| Create .mmc | `928EF6857DCCDF8825CA7E42CBE87A77086BEA54BF19D5C115B2C2BF1577612A` |
+| Additions .mmc | `DBD1EA7B7DBC133C4AFAE17AEF897F076CA32F2D9234F0E64821ED28FF0606D7` |
+| Companion jar | `FB8BB81652FBA52680EC2EFEB09F0073ED5DB34319203028E42FDE1775DC1AA6` |
+
+| Real 26.3 client scenario | Steps | Report copy / SHA-256 |
+|---|---:|---|
+| `createaddition-wire-link.txt` | 60/60 | `cache/67cwl.json` / `C6792E303D39493BC30F95069451670ACF8164647C6BB2D784916CE0B38FBC67` |
+| `createaddition-held-wire.txt` | 95/95 | `cache/67cwh.json` / `50DCFB6E847A564243A5A8C09990A5F05FB6D04050DCD5BF6B3014A49341E42D` |
+| `createaddition-wire-vertical-slope.txt` | 85/85 | `cache/67cwv.json` / `C685467B134DA0CC71DAA09C110F68E228F85F7BE47CF9E80E5E9AE525768BFB` |
+| `ponder-createaddition-animations.txt` | 220/220 | `cache/67cpa.json` / `362E3B72F43B736EE40BFADE92590DE19E54047302F35D5A2C625E21CE373648` |
+| `ponder-createaddition-wires.txt` | 86/86 | `cache/67cpw.json` / `B6639F528DECB930312BD323C7F36099B43DCCE37B1D9B43720D1F9E7E5421A6` |
+
+All 546 refreshed client steps and five render diagnostic assertions
+pass. The independent animation pose checker passes again, and all seven
+Ponder wire observations (including all eight link meshes) are exactly
+equal to the earlier integrated report. Inspected the accumulated servo
+rotation, connector mid-reveal and restarted diagonal copper screenshots.
+The companion test result contains 188 tests, zero failures/errors and
+one skipped test. Both native scenarios were rerun uncached using the
+same shared server and refreshed packages (only archive paths changed):
+`run/67cnv/scenario.log` (wire visuals and persistence, SHA-256
+`37E59CD4C2219419A1B3D6CD395A92DE9971E2AC145CF20A7DA4D6B9F38151B3`)
+and `run/67cnp/scenario.log` (private preview and cancellation, SHA-256
+`ED2B1CE54C5FFB9589C76A7ECC03CD9C43F91339CA79AA0471BF2AD8A28DF797`)
+both pass. This is refreshed candidate evidence, not a merge or full
+rerun of every earlier scenario.
+
 The final checklist row remains open pending reviewed merges of the
 receiver, Ponder changes and wire consumer, plus acceptance on main.
 Mounted overflow models and moving wire presentation are a distinct
