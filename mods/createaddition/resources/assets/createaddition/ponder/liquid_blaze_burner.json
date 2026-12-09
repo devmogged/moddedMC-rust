@@ -1,0 +1,33 @@
+{
+  "items": ["createaddition:straw","create:blaze_burner"],
+  "title": "createaddition.ponder.liquid_blaze_burner.header",
+  "schematic": "createaddition:liquid_blaze_burner",
+  "base_plate": {"x":0,"z":0,"size":5},
+  "order": 0,
+  "steps": [
+    {"op":"show_base_plate"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[2,1,2],"to":[2,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.liquid_blaze_burner.text_1","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":10},
+    {"op":"controls","point":[2.5,2,2.5],"pointing":"down","ticks":40,"action":"right","item":"createaddition:straw"},
+    {"op":"set_block","pos":[2,1,2],"state":"createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]","particles":false},
+    {"op":"idle","ticks":60},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.liquid_blaze_burner.text_2","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":10},
+    {"op":"controls","point":[2.5,2,2.5],"pointing":"down","ticks":40,"action":"right","item":"createaddition:bioethanol_bucket"},
+    {"op":"idle","ticks":60},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.liquid_blaze_burner.text_3","point":[2.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":10},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[1,1,2],"to":[1,1,2],"dir":"east"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,1,2],"to":[0,1,2],"dir":"east"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,2,2],"to":[0,2,2],"dir":"east"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,3,2],"to":[0,3,2],"dir":"east"},
+    {"op":"idle","ticks":20}
+  ]
+}
