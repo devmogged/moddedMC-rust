@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)] [string]$RunDir,
     [ValidateRange(0, 65535)] [int]$Port = 0,
     [ValidatePattern('^[A-Za-z0-9_]{1,16}$')] [string]$Username = 'TestClient',
-    [switch]$Uncapped
+    [switch]$Uncapped,
+    [string]$ConfigFixtureDir
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
@@ -48,6 +49,35 @@ if ($code -ne 0 -or $version -notmatch 'version "25(?:\.|")') { throw 'Java 25 r
 New-Item -ItemType Directory -Path $RunDir | Out-Null
 $game = Join-Path $RunDir 'game'
 [IO.Directory]::CreateDirectory($game) | Out-Null
+if ($ConfigFixtureDir) {
+    # The harness creates a fresh sibling staging directory after resolving the
+    # bounded fixture list under tests/. Keep the launcher's own new-run rule.
+    $stage = [IO.Path]::GetFullPath($ConfigFixtureDir).TrimEnd('\')
+    $stageParent = Split-Path $stage -Parent
+    if ($stageParent -ne (Split-Path $RunDir -Parent) -or
+            (Split-Path $stage -Leaf) -notmatch '^client-config-[A-Za-z0-9]+$') {
+        throw 'Client config fixture stage must be a harness-owned sibling directory.'
+    }
+    $stageItem = Get-Item -LiteralPath $stage -Force
+    if (-not $stageItem.PSIsContainer -or ($stageItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Client config fixture stage must be a regular directory.'
+    }
+    $entries = @(Get-ChildItem -LiteralPath $stage -Recurse -Force)
+    if ($entries | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+        throw 'Client config fixture stage contains a reparse point.'
+    }
+    $files = @($entries | Where-Object { -not $_.PSIsContainer })
+    if ($files.Count -gt 16 -or ($files | Where-Object { $_.Length -gt 64MB })) {
+        throw 'Client config fixture stage exceeds the fixture bounds.'
+    }
+    $config = Join-Path $game 'config'
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($stage.Length + 1)
+        $dest = Join-Path $config $relative
+        [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
+        [IO.File]::Copy($file.FullName, $dest, $false)
+    }
+}
 $fps = if ($Uncapped) { 260 } else { 60 }
 [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @"
 version:5023

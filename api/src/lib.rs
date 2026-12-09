@@ -32,6 +32,7 @@ pub mod block_ticks;
 pub mod block_tooltips;
 pub mod boat_physics;
 pub mod brewing;
+pub mod carried_item_ticks;
 pub mod chunks;
 pub mod client_presentation;
 pub mod commands;

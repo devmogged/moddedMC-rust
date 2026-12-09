@@ -79,7 +79,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: SAND,
             display_name: "Pocket Sand",
             carrier: "minecraft:paper",
-            model: "minecraft:item/sand",
+            model: "minecraft:block/sand",
         },
         &defaults(SAND_DAMAGE)?,
     )?;

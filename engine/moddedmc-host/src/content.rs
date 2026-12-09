@@ -2277,6 +2277,7 @@ pub struct Registration {
     stripped_to: Option<String>,
     item_components: Option<DefaultComponents>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    carried_item_tick: Option<abi::CarriedItemTickFn>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
@@ -2332,6 +2333,7 @@ pub struct ItemRegistration {
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    carried_item_tick: Option<abi::CarriedItemTickFn>,
     mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
 }
@@ -2565,6 +2567,7 @@ struct Runtime {
     item_owners: HashMap<u16, usize>,
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
+    carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
 }
 
 #[derive(Clone, Copy)]
@@ -3240,6 +3243,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         stripped_to: None,
         item_components: None,
         item_tick: None,
+        carried_item_tick: None,
         states: registered,
         material: None,
         placement: def.on_place,
@@ -4990,6 +4994,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         ranged: None,
         dispense: None,
         item_tick: None,
+        carried_item_tick: None,
         mining_overflow: None,
         gauge: None,
     });
@@ -5161,6 +5166,70 @@ pub unsafe extern "C" fn on_item_tick(
 
 pub fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
     RUNTIME.get()?.item_ticks.get(&item)
+}
+
+pub static CARRIED_ITEM_TICKS: abi::CarriedItemTicksV1 = abi::CarriedItemTicksV1 {
+    register: on_carried_item_tick,
+};
+
+unsafe extern "C" fn on_carried_item_tick(
+    reg: Reg,
+    item: Str,
+    callback: abi::CarriedItemTickFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and item ID are borrowed for this staging call.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let hook = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .map(|entry| &mut entry.carried_item_tick)
+        .or_else(|| {
+            staging
+                .content
+                .iter_mut()
+                .find(|entry| entry.id == item && entry.item_alias.is_none())
+                .map(|entry| &mut entry.carried_item_tick)
+        });
+    let Some(hook) = hook else {
+        return code::INVALID_DEFINITION;
+    };
+    if hook.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *hook = Some(callback);
+    code::OK
+}
+
+fn has_carried_item_tick(item: u16) -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.carried_item_ticks.contains_key(&item))
+}
+
+fn carried_item_tick(player: &Player, item: u16, slot: u8, count: u8) {
+    let Some((callback, item)) = RUNTIME
+        .get()
+        .and_then(|runtime| runtime.carried_item_ticks.get(&item))
+        .zip(Item::from_id(item))
+    else {
+        return;
+    };
+    let world = player.world();
+    let entity: &dyn EntityBase = player;
+    // SAFETY: the world, entity reference and item ID are live through the callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&entity).cast(),
+            item.registry_key.into(),
+            u32::from(slot),
+            u32::from(count),
+        );
+    };
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
@@ -7433,6 +7502,20 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 block.item_tick.take().map(|hook| (block.id.clone(), hook))
             }))
             .collect();
+    let carried_item_ticks: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| {
+            item.carried_item_tick
+                .take()
+                .map(|hook| (item.id.clone(), hook))
+        })
+        .chain(blocks.iter_mut().filter_map(|(_, block)| {
+            block
+                .carried_item_tick
+                .take()
+                .map(|hook| (block.id.clone(), hook))
+        }))
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -7521,6 +7604,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         item_owners: HashMap::new(),
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
+        carried_item_ticks: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     for ((_, block), runtime_block) in blocks.into_iter().zip(runtime_blocks) {
@@ -7602,6 +7686,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             crate::stacks::ItemTick::new(item_id, key, max_y_exclusive, callback),
         );
     }
+    for (key, callback) in carried_item_ticks {
+        let item = Item::from_registry_key(&key)
+            .ok_or_else(|| io::Error::other("carried ticking item missing after registration"))?;
+        runtime.carried_item_ticks.insert(item.id, callback);
+    }
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,
         &mut config.resource_pack.java,
@@ -7655,6 +7744,7 @@ fn piston_connection_policy(
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_item_ticks = !runtime.item_ticks.is_empty();
+    let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty();
     let has_piston_block_entity_policies = !runtime.piston_block_entity_policies.is_empty();
     let has_piston_connection_policies = !runtime.piston_connection_policies.is_empty();
     let has_conversion = !runtime.conversion.is_empty();
@@ -7677,6 +7767,11 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         )
         || (has_item_ticks
             && !pumpkin_core::entity::item::install_item_tick_hooks(crate::stacks::item_tick_hook))
+        || (has_carried_item_ticks
+            && !pumpkin_core::item::registry::install_inventory_tick_hook(
+                has_carried_item_tick,
+                carried_item_tick,
+            ))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
         || !crate::private_container::install()
@@ -9910,6 +10005,25 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum OverlayItemTransform {
+    Default,
+    Fixed,
+    Rescaled,
+}
+
+impl OverlayItemTransform {
+    const fn from_model(rescaled: bool, fixed_context: bool) -> Self {
+        if rescaled {
+            Self::Rescaled
+        } else if fixed_context {
+            Self::Fixed
+        } else {
+            Self::Default
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
@@ -9917,7 +10031,7 @@ fn overlay_display(
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
-    rescaled: bool,
+    transform: OverlayItemTransform,
     selector: Option<content_pack::OverlaySelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -9969,14 +10083,21 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
-    if rescaled {
-        // The model's Fixed transform restores the original geometry size.
+    if matches!(
+        transform,
+        OverlayItemTransform::Fixed | OverlayItemTransform::Rescaled
+    ) {
+        // Apply the model's Fixed transform for scale or per-part orientation.
         display.set_item_display_mode(FIXED_DISPLAY_CONTEXT);
     }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        let extent = if rescaled { 6.0 } else { 1.0 };
+        let extent = if matches!(transform, OverlayItemTransform::Rescaled) {
+            6.0
+        } else {
+            1.0
+        };
         display.display.set_display_width(extent);
         display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
@@ -9999,7 +10120,7 @@ fn spawn_overlay(
         &model.id,
         model.orientation,
         model.bounded,
-        model.rescaled,
+        OverlayItemTransform::from_model(model.rescaled, model.fixed_context),
         model.selector,
         model.position_tint,
     );
@@ -10010,7 +10131,7 @@ fn spawn_overlay(
             &body.id,
             body.orientation,
             true,
-            body.rescaled,
+            OverlayItemTransform::from_model(body.rescaled, false),
             None,
             false,
         );
@@ -14318,6 +14439,7 @@ mod tests {
             stripped_to: None,
             item_components: None,
             item_tick: None,
+            carried_item_tick: None,
             states: template
                 .states
                 .iter()
@@ -14746,6 +14868,7 @@ mod tests {
             stripped_to: None,
             item_components: None,
             item_tick: None,
+            carried_item_tick: None,
             states: vec![state],
             material: None,
             falling: false,
