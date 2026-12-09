@@ -635,7 +635,17 @@ reread followed by an ordinary notify-all write. It restores the held stack
 if a transition fails. A successful wash emits the native block-change game
 event. Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
 washing at startup. The module also disables itself when Supplementaries is
-in the pack.
+in the pack, unless `"ignoreAntiOverlap": true` is set in the same file.
+
+Configuration acceptance on the shared engine tree `bc43ab47877d`: the
+disabled, overlap and explicit overlap-override scenarios all passed,
+including repeated use after restart and preservation of map IDs and custom
+data on rejected interactions. The overlap fixture is a synthetic package
+identity, not an implementation of Supplementaries. The original full
+map-washing regression and all 52 Quark unit tests passed. The full checklist
+row remains open: the real Java client sends a follow-up item-use packet that
+activates a newly washed blank map, and the nearby native sculk sensor did
+not receive the block-change vibration.
 
 `quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
 engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
