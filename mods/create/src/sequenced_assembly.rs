@@ -35,6 +35,21 @@ struct StepDefinition {
     parameters: serde_json::Map<String, Json>,
 }
 
+impl StepDefinition {
+    fn external_recipe(self) -> Json {
+        let mut recipe = self.parameters;
+        recipe.insert("type".into(), Json::String(self.kind));
+        recipe.insert("ingredients".into(), Json::Array(self.ingredients));
+        if self.keep_held_item {
+            recipe.insert("keep_held_item".into(), Json::Bool(true));
+        }
+        if self.processing_time != 0 {
+            recipe.insert("processing_time".into(), Json::from(self.processing_time));
+        }
+        Json::Object(recipe)
+    }
+}
+
 pub(super) enum Step {
     Press,
     Cut {
@@ -44,6 +59,10 @@ pub(super) enum Step {
     External {
         kind: String,
         parameters: serde_json::Map<String, Json>,
+    },
+    ExternalRecipe {
+        kind: String,
+        recipe: Json,
     },
     Fill {
         fluids: HashSet<String>,
@@ -104,6 +123,9 @@ impl Assembly {
                             held,
                             keep_held_item: step.keep_held_item,
                         })
+                    }
+                    (kind, [_, ..]) if crate::addon_assembly::declared_recipe(kind) => {
+                        Some(Step::ExternalRecipe { kind: kind.into(), recipe: step.external_recipe() })
                     }
                     (kind, [_]) if crate::addon_assembly::declared(kind) => Some(Step::External {
                         kind: step.kind,
@@ -195,6 +217,15 @@ impl Advance<'_> {
     pub(super) fn metadata(&self, parameters: &serde_json::Map<String, Json>) -> String {
         serde_json::json!({"id": self.assembly.id, "step": self.step, "parameters": parameters})
             .to_string()
+    }
+
+    pub(super) fn external_candidate(&self, recipe: &Json, generation: u64) -> String {
+        serde_json::json!({
+            "id": self.assembly.id,
+            "step": self.step,
+            "generation": generation,
+            "recipe": recipe,
+        }).to_string()
     }
 
     pub(super) fn finish(&self) -> Value {

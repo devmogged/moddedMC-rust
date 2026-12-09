@@ -12,6 +12,7 @@ pub mod corpse;
 pub mod create_arm;
 pub mod create_arm_io;
 pub mod create_assembly;
+pub mod create_assembly_recipes;
 pub mod create_bearings;
 pub mod create_burner_hats;
 pub mod create_contraption;

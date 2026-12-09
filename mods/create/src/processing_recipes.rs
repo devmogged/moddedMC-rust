@@ -331,6 +331,10 @@ impl Deployment<'_> {
 static BOOK: Mutex<Option<(u64, Arc<RecipeBook>)>> = Mutex::new(None);
 
 pub fn current() -> Option<Arc<RecipeBook>> {
+    current_with_generation().map(|(_, book)| book)
+}
+
+pub(crate) fn current_with_generation() -> Option<(u64, Arc<RecipeBook>)> {
     let resources = *RESOURCES.get()?;
     let generation = resources.generation();
     if generation == 0 {
@@ -342,11 +346,11 @@ pub fn current() -> Option<Arc<RecipeBook>> {
     if let Some((previous, recipes)) = cached.as_ref()
         && *previous == generation
     {
-        return Some(Arc::clone(recipes));
+        return Some((generation, Arc::clone(recipes)));
     }
     let recipes = Arc::new(load(resources)?);
     *cached = Some((generation, Arc::clone(&recipes)));
-    Some(recipes)
+    Some((generation, recipes))
 }
 
 fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
@@ -824,6 +828,41 @@ impl RecipeBook {
             };
             Some((metadata, output))
         })
+    }
+
+    fn external_candidates<'a>(
+        &'a self,
+        item: &'a Value,
+        kind: &'a str,
+        generation: u64,
+    ) -> impl Iterator<Item = (String, Advance<'a>)> + 'a {
+        self.assemblies.iter().filter_map(move |assembly| {
+            let (Step::ExternalRecipe { kind: processor, recipe }, advance) = assembly.next(item)? else {
+                return None;
+            };
+            (processor == kind).then(|| (advance.external_candidate(recipe, generation), advance))
+        })
+    }
+
+    pub(crate) fn external_recipe_candidates<'a>(
+        &'a self,
+        item: &'a Value,
+        kind: &'a str,
+        generation: u64,
+    ) -> impl Iterator<Item = String> + 'a {
+        self.external_candidates(item, kind, generation).map(|(candidate, _)| candidate)
+    }
+
+    pub(crate) fn external_recipe_result(
+        &self,
+        item: &Value,
+        kind: &str,
+        generation: u64,
+        candidate: &str,
+    ) -> Option<Vec<u8>> {
+        let (_, advance) = self.external_candidates(item, kind, generation)
+            .find(|(current, _)| current == candidate)?;
+        fastnbt::to_bytes(&advance.finish()).ok()
     }
 
     pub(crate) fn assembly_cut(
