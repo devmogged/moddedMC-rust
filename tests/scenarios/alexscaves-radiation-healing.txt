@@ -120,6 +120,12 @@ await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,lim
 cmd effect give @e[tag=radiation_raycat,limit=1] minecraft:instant_health 1 0 true
 await 5 Applied effect Instant Health to Cat
 await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+# The released IrradiatedEffect skips radiation damage on Raycat itself.
+cmd effect clear @e[tag=radiation_raycat,limit=1]
+cmd effect give @e[tag=radiation_raycat,limit=1] alexscaves:irradiated 7 1 true
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,limit=1] active_effects
+wait 4
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
 reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
 bot quit
 stop

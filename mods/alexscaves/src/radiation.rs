@@ -42,6 +42,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::Damage)?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
+    entities::require()?.require_registry_id()?;
     equipment::require()?.require_living_armor()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     interaction::require()?.require_extension(InteractionExtension::Exhaustion)
@@ -70,9 +71,16 @@ fn allow_irradiated_heal(_world: World<'_>, entity: Entity<'_>, _amount: f32) ->
         tags.contains(
             "entity_type",
             "alexscaves:resists_radiation",
-            entity.registry_id(),
+            logical_entity_id(entity),
         )
     })
+}
+
+fn logical_entity_id(entity: Entity<'_>) -> &'static str {
+    mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.kind(entity))
+        .unwrap_or_else(|| entity.registry_id())
 }
 
 fn protection(entity: Entity<'_>) -> Option<f32> {
@@ -136,7 +144,7 @@ fn irradiated_tick(world: World<'_>, entity: Entity<'_>, effect: EffectInstance)
         {
             interaction.add_player_exhaustion(entity, 0.4);
         }
-        if entity.registry_id() != "alexscaves:raycat"
+        if logical_entity_id(entity) != "alexscaves:raycat"
             && world.random_float().is_some_and(|roll| roll < scale + 0.1)
         {
             entity.hurt(RADIATION, scale);
