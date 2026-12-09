@@ -12,8 +12,11 @@ await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 128.5 151 125.5 0 20
 cmd item replace entity tester hotbar.0 with abi_hotbar_placement:selector
+await-cmd 10 following entity data: "abi_hotbar_placement:selector"$ && data get entity tester Inventory[{Slot:0b}].id
 cmd item replace entity tester hotbar.1 with minecraft:oak_slab 4
 bot expect inventory-within 5 slot 37 minecraft:oak_slab 4
+bot hotbar 0
+wait 1
 bot use 128 150 128 up main 0.5 1.0 0.5
 await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_slab[type=bottom]
 bot expect inventory-within 5 slot 37 minecraft:oak_slab 3
@@ -35,7 +38,8 @@ await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot
 cmd gamemode creative tester
 cmd tp tester 132.5 151 125.5 0 20
 cmd item replace entity tester weapon.offhand with abi_hotbar_placement:selector
-bot expect inventory-within 5 slot 45 abi_hotbar_placement:selector 1
+await-cmd 10 following entity data: "abi_hotbar_placement:selector"$ && data get entity tester Inventory[{Slot:-106b}].id
+wait 1
 bot use 132 150 128 up off 0.5 1.0 0.5
 await-cmd 10 ^Test passed && execute if block 132 151 128 minecraft:stone
 bot expect inventory-within 5 slot 37 minecraft:stone 2

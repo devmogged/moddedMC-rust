@@ -1,5 +1,6 @@
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
+    content,
     entities::{self, EntitiesExtension},
     hotbar_placement,
     interaction::{self, InteractionExtension, UseOnBlock, UseResult},
@@ -15,6 +16,8 @@ struct Probe;
 
 impl Mod for Probe {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        // The item-use callback borrows its world from the content table.
+        content::require()?;
         hotbar_placement::require()?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
@@ -76,7 +79,7 @@ fn place(args: &UseOnBlock<'_>) -> Option<()> {
         moddedmc_api::error("stale source unexpectedly placed");
         return None;
     }
-    placement
+    let placed = placement
         .place(
             args,
             SOURCE,
@@ -85,8 +88,11 @@ fn place(args: &UseOnBlock<'_>) -> Option<()> {
                 expected: &hand,
                 replacement: &damaged,
             },
-        )
-        .then_some(())
+        );
+    if placed {
+        moddedmc_api::info("hotbar probe placement committed");
+    }
+    placed.then_some(())
 }
 
 moddedmc_api::export_mod!(Probe, id = "abi_hotbar_placement");
