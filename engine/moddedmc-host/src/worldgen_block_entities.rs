@@ -70,6 +70,7 @@ unsafe extern "C" fn replace_spawner_target(
     let Some(world) = (unsafe { raw.cast::<World>().as_ref() }) else {
         return false;
     };
+    // SAFETY: both ABI strings are borrowed by the caller for this synchronous call.
     let (expected, next) = unsafe { (expected.str(), next.str()) };
     let replacement = crate::mobs::target_carrier(next)
         .map(|(id, carrier)| (carrier, Some(id)))
