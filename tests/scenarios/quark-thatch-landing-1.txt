@@ -1,5 +1,6 @@
 # Quark 4.1-489 ThatchBlock fallOn: config fallDamageMultiplier=1.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/normal-fall-damage.json quark/thatch.json
 start
 botstart tester
 await 30 \[bot\] joined as tester

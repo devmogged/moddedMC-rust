@@ -4,6 +4,7 @@ use std::{fs, io::ErrorKind, sync::OnceLock};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
+    effects::{self, Effects},
     entities::Entity,
     interaction::{self, InteractionExtension},
     stacks::{self, ItemStacks},
@@ -15,6 +16,7 @@ use crate::CONTENT;
 const DEFAULT_CHANCE: f64 = 0.2;
 static CHANCE: OnceLock<f64> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOSSOM_STATE: OnceLock<u32> = OnceLock::new();
 static BLOSSOM_STACK: OnceLock<Vec<u8>> = OnceLock::new();
 
@@ -56,6 +58,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::Bonemeal)?;
     let _ = STACKS.set(stacks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     let _ = CHANCE.set(load_chance());
     Ok(())
 }
@@ -114,7 +117,21 @@ fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u3
             stacks.spawn(world, position, motion, data);
         }
     }
-    // Host owns the single debit and native feedback, even on a failed roll.
+    // The release marks every eligible use successful, including failed rolls.
+    // 26.3's level event 1505 still plays the native sound, but its particle
+    // handler now skips blocks that don't implement BonemealableBlock (or
+    // water). Supply the missing growth particles for this vanilla blossom.
+    if let Some(effects) = EFFECTS.get() {
+        effects.particles(
+            world,
+            "minecraft:happy_villager",
+            [center[0], f64::from(pos.y) + 0.85, center[2]],
+            [0.25, 0.12, 0.25],
+            0.02,
+            15,
+        );
+    }
+    // Host owns the single debit and native sound.
     true
 }
 

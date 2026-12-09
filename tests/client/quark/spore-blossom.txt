@@ -15,19 +15,19 @@ cmd setblock 0 102 0 minecraft:stone
 cmd setblock 0 101 0 minecraft:spore_blossom
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,100,-3.0],"yaw":0,"pitch":0}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal 3
 client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,101.8,0.5]}
-client-step 8 use {"ticks":1}
-client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
-client assert_sound {"id":"minecraft:item.bone_meal.use","since_tick":0}
+client-step 15 use {"ticks":1}
 cmd clear TestClient minecraft:bone_meal 0
 expect Found 2 matching item
 cmd execute if block 0 101 0 minecraft:spore_blossom if entity @e[type=minecraft:item,x=0.5,y=100,z=0.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
 expect ^Test passed
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+client assert_sound {"id":"minecraft:item.bone_meal.use","since_tick":0}
 client screenshot {"name":"spore-blossom-growth"}
 cmd kill @e[type=minecraft:item,x=0.5,y=100,z=0.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
 cmd setblock -1 101 0 minecraft:dispenser[facing=east]
@@ -36,7 +36,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,100,-3.0],"yaw":0,"pitch":0}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd execute if block 0 101 0 minecraft:spore_blossom
 expect ^Test passed

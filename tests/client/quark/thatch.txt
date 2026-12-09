@@ -1,4 +1,4 @@
-# Released Thatch palette with native full and vertical models and horizontal shapes.
+# Released Thatch palette with full, horizontal and vertical shapes.
 seed 42
 area -8 145 -9 8 161 8
 properties gamemode=survival
@@ -15,16 +15,18 @@ cmd setblock -1 150 0 quark:thatch_slab[type=top,waterlogged=false]
 cmd setblock 1 150 0 quark:thatch_slab[type=double,waterlogged=false]
 cmd setblock 3 150 0 quark:thatch_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
 cmd setblock 5 150 0 quark:thatch_vertical_slab[type=south,waterlogged=false]
+tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
 client wait_chunks
-client assert_model {"pos":[-5,150,0],"expected":"quark:block/thatch"}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-5,150,0],"model":"quark:moddedmc/display/thatch/0","count":1}
 client assert_item_displays {"pos":[-3,150,0],"model":"quark:moddedmc/display/thatch_slab/0","count":1}
 client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/display/thatch_slab/2","count":1}
-client assert_model {"pos":[1,150,0],"expected":"quark:block/thatch"}
+client assert_item_displays {"pos":[1,150,0],"model":"quark:moddedmc/display/thatch_slab/4","count":1}
 client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/display/thatch_stairs/0","count":1}
-client assert_model {"pos":[5,150,0],"expected":"quark:block/thatch_vertical_slab"}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/2","count":1}
 client screenshot {"name":"quark-thatch-family","hide_hud":true}
 client assert_no_render_errors
 client disconnect
@@ -33,12 +35,13 @@ client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
 client wait_chunks
-client assert_model {"pos":[-5,150,0],"expected":"quark:block/thatch"}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-5,150,0],"model":"quark:moddedmc/display/thatch/0","count":1}
 client assert_item_displays {"pos":[-3,150,0],"model":"quark:moddedmc/display/thatch_slab/0","count":1}
 client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/display/thatch_slab/2","count":1}
-client assert_model {"pos":[1,150,0],"expected":"quark:block/thatch"}
+client assert_item_displays {"pos":[1,150,0],"model":"quark:moddedmc/display/thatch_slab/4","count":1}
 client assert_item_displays {"pos":[3,150,0],"model":"quark:moddedmc/display/thatch_stairs/0","count":1}
-client assert_model {"pos":[5,150,0],"expected":"quark:block/thatch_vertical_slab"}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/2","count":1}
 client screenshot {"name":"quark-thatch-restart","hide_hud":true}
 client assert_no_render_errors
 client disconnect
