@@ -5088,6 +5088,27 @@ pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 /// Live world and item, item registry key, position and nullable thrower UUID.
 pub type GroundItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Vec3, *const [u8; 16]);
 
+pub const CARRIED_ITEM_TICKS: &str = "moddedmc:carried_item_ticks";
+
+/// Observe a registered item during the server-side player inventory tick.
+#[repr(C)]
+pub struct CarriedItemTicksV1 {
+    pub register: unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32,
+}
+
+/// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
+pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
+
+#[cfg(test)]
+#[test]
+fn carried_item_ticks_v1_layout() {
+    use std::mem::{align_of, offset_of, size_of};
+    type Register = unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32;
+    assert_eq!(offset_of!(CarriedItemTicksV1, register), 0);
+    assert_eq!(align_of::<CarriedItemTicksV1>(), align_of::<Register>());
+    assert_eq!(size_of::<CarriedItemTicksV1>(), size_of::<Register>());
+}
+
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
 #[repr(C)]
