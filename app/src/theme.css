@@ -83,6 +83,7 @@
 @theme {
   --font-sans: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-pixel: "Pixelify Sans", var(--font-sans);
 }
 
 @theme inline {

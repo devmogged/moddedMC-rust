@@ -1,3 +1,5 @@
+import "@fontsource/pixelify-sans/latin-500.css";
+import "@fontsource/pixelify-sans/latin-700.css";
 import { useEffect, useRef, useState } from "react";
 import banner from "~/assets/intro-banner.png";
 import pumpkin from "~/assets/intro-pumpkin.svg";
@@ -36,7 +38,7 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
   return (
     <div
       data-tauri-drag-region
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-background transition-opacity duration-300 ${leaving ? "opacity-0" : ""}`}
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-background font-pixel transition-opacity duration-300 ${leaving ? "opacity-0" : ""}`}
     >
       <div data-tauri-drag-region className="flex flex-col items-center gap-5">
         {/* The pumpkin lands, then the MODDED banner slams onto it and the pumpkin takes the hit. */}
@@ -59,7 +61,7 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
           </div>
         </div>
         <div className="animate-[launch-fade_600ms_ease-out_1300ms_both] text-center">
-          <div className="font-semibold text-2xl tracking-tight">moddedMC</div>
+          <div className="font-bold text-3xl dark:[text-shadow:3px_3px_0_rgb(0_0_0/0.5)]">moddedMC</div>
           <div className="text-muted-foreground text-sm">Modded Minecraft, fast.</div>
         </div>
         <BlockBar step={step} progress={progress} />
@@ -75,7 +77,7 @@ function BlockBar({ step, progress }: { step: string; progress: number | null })
   const lit = progress === null ? 0 : Math.floor(progress * BLOCKS);
   return (
     <div
-      className="mt-6 flex w-[min(440px,calc(100vw-32px))] animate-[launch-fade_600ms_ease-out_1300ms_both] flex-col gap-2 font-semibold text-sm dark:[text-shadow:2px_2px_0_rgb(0_0_0/0.45)]"
+      className="mt-6 flex w-[min(440px,calc(100vw-32px))] animate-[launch-fade_600ms_ease-out_1300ms_both] flex-col gap-2 font-medium text-base dark:[text-shadow:2px_2px_0_rgb(0_0_0/0.45)]"
       role="progressbar"
       aria-label={step}
       aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
