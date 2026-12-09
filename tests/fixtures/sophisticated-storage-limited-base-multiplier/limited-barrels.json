@@ -1,0 +1,4 @@
+{
+  "sophisticatedstorage:limited_barrel_1": { "baseSlotLimitMultiplier": 1 },
+  "sophisticatedstorage:limited_copper_barrel_1": { "baseSlotLimitMultiplier": 2 }
+}

@@ -246,7 +246,10 @@ pub(crate) fn write_slots(data: &mut Compound, slots: Vec<Option<Compound>>) {
 }
 
 fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
-    let combined = factors.fold(f64::from(storage.multiplier), |base, factor| base * factor);
+    let combined = factors.fold(
+        f64::from(crate::limited_config::multiplier(storage)),
+        |base, factor| base * factor,
+    );
     (combined * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
 }
 

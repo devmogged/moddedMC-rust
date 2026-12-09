@@ -12,6 +12,7 @@ mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
 mod limited;
+mod limited_config;
 mod limited_visual;
 mod links;
 mod lock_visual;
@@ -71,6 +72,7 @@ struct SophisticatedStorage;
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
+        limited_config::configure();
         upgrade_limits::configure();
         shulkers::configure();
         filters::configure();

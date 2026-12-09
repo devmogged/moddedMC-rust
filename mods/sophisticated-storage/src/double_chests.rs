@@ -472,11 +472,10 @@ impl Container {
             reject_shulkers: self.storage.family == Family::Shulker,
             upgrade_start: page.item_count() as u8,
             upgrade_slots: self.storage.upgrade_slots as u8,
-            base_limit: fastnbt::from_bytes(&self.snapshot.nbt)
-                .ok()
-                .map_or(self.storage.multiplier * 64, |data| {
-                    crate::stack_upgrades::base_limit(self.storage, &data)
-                }),
+            base_limit: fastnbt::from_bytes(&self.snapshot.nbt).ok().map_or_else(
+                || crate::limited_config::multiplier(self.storage) * 64,
+                |data| crate::stack_upgrades::base_limit(self.storage, &data),
+            ),
         }
     }
 
