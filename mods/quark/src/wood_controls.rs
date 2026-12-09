@@ -2,7 +2,9 @@
 use std::collections::BTreeMap;
 
 use moddedmc_api::{
-    RegistrationError, Registry, abi::CollisionBox, block_fire,
+    RegistrationError, Registry,
+    abi::CollisionBox,
+    block_fire,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, Placement, State},
     resources,
@@ -165,8 +167,8 @@ pub(crate) fn register(
         )?;
         if button {
             for state in &states {
-                let outline = button_outline(state.properties)
-                    .ok_or(RegistrationError::InvalidDefinition)?;
+                let outline =
+                    button_outline(state.properties).ok_or(RegistrationError::InvalidDefinition)?;
                 content.set_state_shapes(
                     reg,
                     &format!("{id}[{}]", state.properties),
