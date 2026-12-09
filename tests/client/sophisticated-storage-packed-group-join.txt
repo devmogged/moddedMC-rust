@@ -1,0 +1,42 @@
+# Restoring a portable tank group on a matching tank column joins its cells and liquid.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd fill -1 149 2 1 150 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,151,2.5],"yaw":180,"pitch":60}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.999,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:tank
+expect Test passed
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:6000}}
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:3000}},{id:"sophisticatedstorage:tank",tankJoints:1b}]}}]
+client hotbar_select {"slot":1}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,149.874,0.5]}
+client-step 20 use {"ticks":1}
+cmd data get block 0 149 0
+cmd data get block 0 150 0
+cmd data get block 0 151 0
+cmd data get entity TestClient Inventory
+cmd execute if block 0 149 0 sophisticatedstorage:tank[form=bottom] if block 0 150 0 sophisticatedstorage:tank[form=middle] if block 0 151 0 sophisticatedstorage:tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/tank_middle"}
+client assert_model {"pos":[0,151,0],"expected":"sophisticatedstorage:block/tank_top"}
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":0}
+client screenshot {"name":"portable-tank-group-joined"}
+client assert_no_render_errors
+client disconnect
+stop
