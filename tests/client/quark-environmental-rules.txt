@@ -1,0 +1,75 @@
+# Quark 4.1-489: magma concrete, cactus coral and expanded sponge drain.
+seed 42
+area -8 96 -8 20 110 12
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/quark-environmental-rules/improved-sponges.json quark/improved-sponges.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 20 99 12 minecraft:stone
+cmd fill -8 100 -8 20 110 12 minecraft:air
+cmd setblock 0 99 0 minecraft:magma_block
+cmd setblock 0 100 0 minecraft:cyan_concrete_powder
+cmd setblock 3 100 0 minecraft:cyan_concrete_powder
+cmd setblock 1 100 0 minecraft:water
+cmd setblock 4 100 0 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,100,-3.5],"yaw":0,"pitch":15}
+client wait_chunks {"timeout_ms":60000}
+tick 20
+cmd execute if block 0 100 0 minecraft:cyan_concrete_powder if block 3 100 0 minecraft:cyan_concrete
+expect ^Test passed
+client assert_model {"pos":[0,100,0],"expected":"minecraft:block/cyan_concrete_powder"}
+client assert_model {"pos":[3,100,0],"expected":"minecraft:block/cyan_concrete"}
+client screenshot {"name":"magma-concrete-control"}
+cmd fill -8 100 -8 20 105 12 minecraft:air
+cmd setblock 6 98 0 minecraft:stone
+cmd setblock 6 99 0 minecraft:sand
+cmd setblock 6 100 0 minecraft:cactus
+cmd setblock 9 100 0 minecraft:tube_coral_fan[waterlogged=false]
+cmd setblock 9 100 1 minecraft:stone
+client camera {"pos":[6.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:tube_coral_fan
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[6.5,100.94,0.5]}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 6 99 0 minecraft:sand if block 6 100 0 minecraft:cactus
+expect ^Test passed
+client-step 8 use {"ticks":1}
+cmd execute if block 6 101 0 minecraft:tube_coral_fan[waterlogged=false]
+expect ^Test passed
+tick 100
+cmd execute if block 6 101 0 minecraft:tube_coral_fan[waterlogged=false] if block 9 100 0 minecraft:dead_tube_coral_fan
+expect ^Test passed
+client assert_model {"pos":[6,101,0],"expected":"minecraft:block/tube_coral_fan"}
+client screenshot {"name":"live-coral-on-cactus"}
+cmd fill 10 100 5 19 100 7 minecraft:stone
+cmd fill 12 100 6 19 100 6 minecraft:water
+cmd setblock 11 100 6 minecraft:air
+client camera {"pos":[10.5,101,6.5],"yaw":-90,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:sponge
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[11.5,99.99,6.5]}
+client assert_pick {"expected":{"type":"block","face":"up","block_pos":[11,99,6]}}
+client-step 10 use {"ticks":1}
+cmd execute if block 11 100 6 minecraft:wet_sponge if block 19 100 6 minecraft:air
+expect ^Test passed
+client assert_model {"pos":[11,100,6],"expected":"minecraft:block/wet_sponge"}
+client screenshot {"name":"expanded-sponge-drain"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[6.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 6 101 0 minecraft:tube_coral_fan if block 11 100 6 minecraft:wet_sponge
+expect ^Test passed
+client assert_model {"pos":[6,101,0],"expected":"minecraft:block/tube_coral_fan"}
+client assert_no_render_errors
+stop
