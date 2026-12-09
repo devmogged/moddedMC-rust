@@ -25,21 +25,34 @@ client look_at {"pos":[0.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client camera {"pos":[3.5,149,6.5],"yaw":180,"pitch":18,"timeout_ms":30000}
+client screenshot {"name":"handcar-before-collision","hide_hud":true}
+client camera {"pos":[-1.5,149,4.5],"yaw":-146,"pitch":4,"timeout_ms":30000}
 client look_at {"pos":[0.5,150.4,1.5]}
 client-step 5 use {}
-client screenshot {"name":"handcar-before-collision"}
+client-step 5 wait_ticks {"ticks":4}
+client look_at {"pos":[6.5,150.4,1.5]}
+client screenshot {"name":"handcar-driving"}
+# After dismount, continuing to hold forward must walk away from the drop, not over it.
+client look_at {"yaw":-146,"pitch":4}
 client-step 82 move {"direction":"forward","ticks":80}
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed$
-cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"railways:handcar"}}]
-expect ^Test passed
-client screenshot {"name":"handcar-after-collision"}
+client camera {"pos":[3.5,149,6.5],"yaw":180,"pitch":18,"timeout_ms":30000}
+client screenshot {"name":"handcar-after-collision","hide_hud":true}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+expect ^Test passed$
+# Bring any remaining collision drops within pickup range. Some may already be in the rider's inventory.
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"railways:handcar"}}] at TestClient run tp @s ~ ~ ~
+client-step 45 wait_ticks {"ticks":40}
+cmd clear TestClient railways:handcar 0
+expect Found 2 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:handcar"}}]
 expect ^Test passed$
 client assert_no_render_errors
 stop
