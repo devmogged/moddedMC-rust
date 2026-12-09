@@ -2,6 +2,10 @@
 # The screenshot checkpoints preserve the source link identity and phase; replace visual-only
 # checks with the shared completed-frame wire probe when available. Do not count these
 # captures as exact strip/endpoint acceptance.
+# Baseline on aed76a548f: 79/79 harness steps passed, but remove-initial shows two
+# floating wires before either socket is visible; remove-reveal shows unmoved wire tips
+# intersecting the rising assemblies. This is a renderer regression, not a storyboard
+# timing error. Preserve both saved links at tick 0 and test their visibility separately.
 seed 12345
 area -4 96 -4 4 104 4
 properties gamemode=survival
@@ -74,6 +78,8 @@ client screenshot {"name":"ponder-wire-both-links","wait_chunks":false}
 # Removal tutorial preinstalls both links at tick 0, but its sockets are only revealed at tick 5.
 # Future completed-frame probe: at tick 2, zero visible wire quads; during reveal
 # (tick 5..19), both visible wire tips must use the same section motion as their sockets.
+# Assert the two links independently: 48 quads per fully revealed link, no vertices
+# submitted while either endpoint is hidden, and attachment to the transformed tips.
 client screen_key {"key":"key.keyboard.right"}
 client screen_key {"key":"key.keyboard.r"}
 client screen_key {"key":"key.keyboard.space"}
