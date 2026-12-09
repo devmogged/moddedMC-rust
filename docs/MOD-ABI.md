@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-151 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+152 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |

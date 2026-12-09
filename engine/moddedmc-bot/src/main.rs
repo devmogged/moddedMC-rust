@@ -625,7 +625,8 @@ async fn pump(
                 println!("[bot] private mesh for {name} ({} bytes)", payload.len());
             } else if channel == Some("moddedmc:world_mesh") {
                 println!("[bot] world mesh for {name} ({} bytes)", payload.len());
-                match player.lock().await.world_meshes.observe(payload) {
+                let observed = player.lock().await.world_meshes.observe(payload);
+                match observed {
                     Ok(message) => println!("[bot] world mesh {name}: {message}"),
                     Err(error) => println!("[bot] error: bad world mesh packet: {error}"),
                 }
