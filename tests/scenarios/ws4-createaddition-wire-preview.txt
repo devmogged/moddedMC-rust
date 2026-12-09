@@ -33,6 +33,8 @@ wait 2
 reject \[bot\] private mesh for observer
 expect \[bot\] private mesh for tester \([3-9][0-9]{3} bytes\)
 await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+bot expect world-mesh count 0
+await 12 \[bot\] expect world mesh ok count\ 0$
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
 bot hotbar 1
 wait 2
@@ -60,9 +62,15 @@ bot use 1028 100 1025
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
 await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
 await-cmd 5 No items were found && clear tester createaddition:festive_spool 0
-await-cmd 8 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 count 4
+await 12 \[bot\] expect world mesh ok count\ 4$
+await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
 cmd setblock 1028 100 1025 minecraft:air
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1025 100 1025
+bot expect world-mesh-within 10 count 0
+await 12 \[bot\] expect world mesh ok count\ 0$
 await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 bot quit
