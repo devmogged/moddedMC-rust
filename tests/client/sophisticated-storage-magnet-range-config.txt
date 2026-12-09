@@ -1,0 +1,63 @@
+# Observe the configured long basic reach and shortened advanced reach from a survival client.
+seed 2091
+area -8 145 -8 30 158 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-magnet-range/magnet.json sophisticated-storage/magnet.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 30 156 12 minecraft:air
+cmd fill -8 148 -8 30 148 12 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 18 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd summon minecraft:item 6.5 149.25 0.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s,NoGravity:1b,Tags:["basic_long"]}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}] unless entity @e[type=minecraft:item,tag=basic_long]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client screenshot {"name":"basic-long-range"}
+client close_screen
+client camera {"pos":[18.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd summon minecraft:item 19.5 149.25 0.5 {Item:{id:"minecraft:gold_ingot",count:2},PickupDelay:2000s,NoGravity:1b,Tags:["advanced_near"]}
+cmd summon minecraft:item 22.5 149.25 0.5 {Item:{id:"minecraft:emerald",count:4},PickupDelay:2000s,NoGravity:1b,Tags:["advanced_far"]}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if data block 18 149 0 Items[{id:"minecraft:gold_ingot",count:2}] if entity @e[type=minecraft:item,tag=advanced_far] unless entity @e[type=minecraft:item,tag=advanced_near]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client screenshot {"name":"advanced-short-range"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[18.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}] if data block 18 149 0 Items[{id:"minecraft:gold_ingot",count:2}] if entity @e[type=minecraft:item,tag=advanced_far]
+expect Test passed
+cmd summon minecraft:item 19.5 149.25 0.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:2000s,NoGravity:1b}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if data block 18 149 0 Items[{id:"minecraft:gold_ingot",count:3}] if entity @e[type=minecraft:item,tag=advanced_far]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop
