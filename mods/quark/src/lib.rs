@@ -41,6 +41,7 @@ mod iron_rod;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
+mod metal_buttons;
 mod mob_catalogue;
 mod oddities;
 mod paper_decor;
@@ -440,6 +441,7 @@ impl Mod for Quark {
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
+        metal_buttons::require(content)?;
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
         gravisand::require(content)?;
@@ -531,16 +533,18 @@ impl Mod for Quark {
                     oddities::tiny_potato::comparator(world, pos, state)
                 }
             })?;
-            moddedmc_api::interaction::require()
-                .map_err(|_| RegistrationError::InvalidDefinition)?
-                .on_use_block(registry, |event| {
-                    if oddities::pipe_routing::runtime::is_pipe(event.state) {
-                        oddities::pipe_routing::runtime::use_block(event)
-                    } else {
-                        oddities::tiny_potato::use_block(event)
-                    }
-                })?;
         }
+        moddedmc_api::interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_block(registry, |event| {
+                if let Some(result) = metal_buttons::use_block(event) {
+                    result
+                } else if oddities::pipe_routing::runtime::is_pipe(event.state) {
+                    oddities::pipe_routing::runtime::use_block(event)
+                } else {
+                    oddities::tiny_potato::use_block(event)
+                }
+            })?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -637,6 +641,7 @@ fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) ->
         && corundum::can_survive(world, pos, state)
         && world_vegetation::can_survive(world, pos, state)
         && redstone_randomizer::can_survive(world, pos, state)
+        && metal_buttons::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(
