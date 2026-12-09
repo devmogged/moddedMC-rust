@@ -169,6 +169,7 @@ pub(crate) fn register(
             (0.5, 0.5)
         };
         physics.set(reg, &id, hardness, resistance, false, sound)?;
+        crate::metal_buttons::register(reg, &id)?;
         if template.starts_with("minecraft:oak_") {
             fire.set(reg, &id, 0, 0, true, false)?;
             crate::vertical_planks::wood_fuel(reg, &id, if button { 100 } else { 300 })?;
