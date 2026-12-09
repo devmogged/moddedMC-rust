@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 use fastnbt::Value;
@@ -26,27 +26,97 @@ const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Hopper {
+    advanced: bool,
     interval: u64,
     limit: u32,
 }
 
+#[derive(Clone, Copy)]
+struct TransferConfig {
+    basic: Hopper,
+    advanced: Hopper,
+}
+
+impl Default for TransferConfig {
+    fn default() -> Self {
+        Self {
+            basic: Hopper {
+                advanced: false,
+                interval: 8,
+                limit: 1,
+            },
+            advanced: Hopper {
+                advanced: true,
+                interval: 2,
+                limit: 4,
+            },
+        }
+    }
+}
+
+impl TransferConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let defaults = Self::default();
+        let tier = |key: &str, default: Hopper| -> Option<Hopper> {
+            let Some(value) = object.get(key) else {
+                return Some(default);
+            };
+            let fields = value.as_object()?;
+            let interval = match fields.get("transferSpeedTicks") {
+                None => default.interval,
+                Some(value) => value.as_u64()?,
+            };
+            let limit = match fields.get("maxTransferStackSize") {
+                None => default.limit,
+                Some(value) => u32::try_from(value.as_u64()?).ok()?,
+            };
+            ((1..=100).contains(&interval) && (1..=64).contains(&limit)).then_some(Hopper {
+                advanced: default.advanced,
+                interval,
+                limit,
+            })
+        };
+        Some(Self {
+            basic: tier("hopperUpgrade", defaults.basic)?,
+            advanced: tier("advancedHopperUpgrade", defaults.advanced)?,
+        })
+    }
+}
+
+static TRANSFER_CONFIG: OnceLock<TransferConfig> = OnceLock::new();
+
+fn configure_transfer() {
+    TRANSFER_CONFIG.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("hopper.json")) {
+            Ok(bytes) => TransferConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid hopper.json; using release transfer defaults");
+                TransferConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => TransferConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn(
+                    "Storage: cannot read hopper.json; using release transfer defaults",
+                );
+                TransferConfig::default()
+            }
+        }
+    });
+}
+
 pub(crate) fn kind(id: &str) -> Option<Hopper> {
+    let config = TRANSFER_CONFIG.get().copied().unwrap_or_default();
     match id {
-        BASIC => Some(Hopper {
-            interval: 8,
-            limit: 1,
-        }),
-        ADVANCED => Some(Hopper {
-            interval: 2,
-            limit: 4,
-        }),
+        BASIC => Some(config.basic),
+        ADVANCED => Some(config.advanced),
         _ => None,
     }
 }
 
 impl Hopper {
     pub(crate) fn is_advanced(self) -> bool {
-        self.limit > 1
+        self.advanced
     }
 
     pub(crate) fn filter_slots(self) -> usize {
@@ -105,6 +175,7 @@ type Sites = HashMap<usize, HashMap<Pos, Site>>;
 static SITES: LazyLock<Mutex<Sites>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    configure_transfer();
     content.require_external_nbt_events()?;
     let _ = CAPABILITIES.set(Capabilities {
         containers: containers::require()?,
@@ -441,4 +512,39 @@ fn plan_pull(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod transfer_config_tests {
+    use super::*;
+
+    #[test]
+    fn tier_identity_does_not_follow_configured_transfer_quantity() {
+        let config = TransferConfig::parse(br#"{"hopperUpgrade":{"transferSpeedTicks":80,"maxTransferStackSize":7},"advancedHopperUpgrade":{"transferSpeedTicks":100,"maxTransferStackSize":1}}"#).unwrap();
+        assert_eq!((config.basic.interval, config.basic.limit), (80, 7));
+        assert_eq!((config.advanced.interval, config.advanced.limit), (100, 1));
+        assert!(!config.basic.is_advanced());
+        assert!(config.advanced.is_advanced());
+        assert_eq!(config.basic.filter_slots(), 2);
+        assert_eq!(config.advanced.filter_slots(), 4);
+    }
+
+    #[test]
+    fn missing_tiers_and_fields_use_independent_release_defaults() {
+        let config =
+            TransferConfig::parse(br#"{"advancedHopperUpgrade":{"maxTransferStackSize":64}}"#)
+                .unwrap();
+        assert_eq!((config.basic.interval, config.basic.limit), (8, 1));
+        assert_eq!((config.advanced.interval, config.advanced.limit), (2, 64));
+        for (key, bad) in [
+            ("transferSpeedTicks", "0"),
+            ("transferSpeedTicks", "101"),
+            ("maxTransferStackSize", "0"),
+            ("maxTransferStackSize", "65"),
+            ("maxTransferStackSize", "1.5"),
+        ] {
+            let bytes = format!(r#"{{"hopperUpgrade":{{"{key}":{bad}}}}}"#);
+            assert!(TransferConfig::parse(bytes.as_bytes()).is_none());
+        }
+    }
 }
