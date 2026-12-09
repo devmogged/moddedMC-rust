@@ -1,0 +1,55 @@
+# Build abi-hotbar-placement with the pack profile.
+mods target/fixtures/abi_hotbar_placement.dll
+start
+await 15 abi_hotbar_placement ready
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 123 136 150 132 minecraft:stone
+cmd fill 125 151 123 136 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 128.5 151 125.5 0 20
+cmd item replace entity tester hotbar.0 with abi_hotbar_placement:selector
+await-cmd 10 following entity data: "abi_hotbar_placement:selector"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd item replace entity tester hotbar.1 with minecraft:oak_slab 4
+bot expect inventory-within 5 slot 37 minecraft:oak_slab 4
+bot hotbar 0
+wait 1
+bot use 128 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_slab[type=bottom]
+bot expect inventory-within 5 slot 37 minecraft:oak_slab 3
+bot use 128 151 128 up main 0.5 0.5 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_slab[type=double]
+bot expect inventory-within 5 slot 37 minecraft:oak_slab 2
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+
+# A solid placement overlapping the player is refused.
+cmd item replace entity tester hotbar.1 with minecraft:stone 2
+cmd tp tester 129.5 151 128.5 0 65
+bot expect inventory-within 5 slot 37 minecraft:stone 2
+bot use 129 150 128 up main 0.5 1.0 0.5
+await 10 \[bot\] did: use 129 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 129 151 128 minecraft:air
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+
+# Creative offhand placement preserves the source and active tool.
+cmd gamemode creative tester
+cmd tp tester 132.5 151 125.5 0 20
+cmd item replace entity tester weapon.offhand with abi_hotbar_placement:selector
+await-cmd 10 following entity data: "abi_hotbar_placement:selector"$ && data get entity tester Inventory[{Slot:-106b}].id
+wait 1
+bot use 132 150 128 up off 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 132 151 128 minecraft:stone
+bot expect inventory-within 5 slot 37 minecraft:stone 2
+reject stale source unexpectedly placed
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_slab[type=double] if block 132 151 128 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect inventory-within 5 slot 37 minecraft:stone 2
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+stop

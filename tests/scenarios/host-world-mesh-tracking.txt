@@ -1,0 +1,60 @@
+# Build tests/fixtures/host-filtered-outline through the gate, then copy the DLL
+# to target/fixtures/host_filtered_outline_fixture.dll in this worktree.
+# Public mesh publishes once, follows chunk tracking, updates and clears, with no display entities.
+mods target/fixtures/host_filtered_outline_fixture.dll
+start
+cmd difficulty peaceful
+cmd forceload add 0 0 16 0
+botstart viewer
+await 20 \[bot\] joined as viewer
+botstart observer
+await 20 \[bot\] joined as observer
+cmd gamemode spectator viewer
+cmd gamemode spectator observer
+cmd tp viewer 0.5 150 -2.5
+cmd tp observer 100.5 150 -2.5
+await-cmd 30 Test passed && execute if loaded 0 150 0 if loaded 16 150 0
+wait 3
+cmd abi_world_mesh_show
+wait 2
+reject \[bot\] world mesh for observer
+expect-all world mesh command 11 passed=true && \[bot\] world mesh viewer: show abi_outline:world minecraft:textures/block/white_wool.png 1 2 ffff00ff
+botselect viewer
+bot expect world-mesh abi_outline:world minecraft:textures/block/white_wool.png 1 2 ffff00ff
+botselect observer
+bot expect world-mesh count 0
+cmd abi_world_mesh_show
+wait 2
+reject \[bot\] world mesh for
+expect world mesh command 11 passed=true
+cmd abi_world_mesh_invalid
+wait 2
+reject \[bot\] world mesh for
+expect world mesh command 14 passed=true
+cmd tp observer 20.5 150 -2.5
+await 15 \[bot\] world mesh observer: show abi_outline:world minecraft:textures/block/white_wool.png 1 2 ffff00ff
+bot expect world-mesh count 1
+cmd abi_world_mesh_change
+wait 2
+expect-all world mesh command 12 passed=true && \[bot\] world mesh viewer: show abi_outline:world minecraft:textures/block/white_wool.png 1 2 ff00ffff && \[bot\] world mesh observer: show abi_outline:world minecraft:textures/block/white_wool.png 1 2 ff00ffff
+bot expect world-mesh abi_outline:world minecraft:textures/block/white_wool.png 1 2 ff00ffff
+cmd tp observer 100.5 150 -2.5
+await 15 \[bot\] world mesh observer: clear abi_outline:world
+bot expect world-mesh count 0
+cmd tp observer 20.5 150 -2.5
+await 15 \[bot\] world mesh observer: show abi_outline:world minecraft:textures/block/white_wool.png 1 2 ff00ffff
+bot expect world-mesh count 1
+botselect viewer
+bot expect entity minecraft:item_display near 8.5 150.62 0.5 within 24 count 0
+cmd abi_world_mesh_clear
+wait 2
+expect-all world mesh command 13 passed=true && \[bot\] world mesh viewer: clear abi_outline:world && \[bot\] world mesh observer: clear abi_outline:world
+bot expect world-mesh count 0
+botselect observer
+bot expect world-mesh count 0
+cmd abi_world_mesh_clear
+wait 2
+reject \[bot\] world mesh for
+expect world mesh command 13 passed=true
+reject (?i)panicked|trapped|\[bot\] error
+stop

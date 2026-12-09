@@ -9,9 +9,11 @@
   "chute",
   "clockwork_bearing",
   "compacting",
+  "conductor",
   "copper",
   "copper_casing",
   "crusher_maxed_0000",
+  "crushing_wheel",
   "display_link",
   "diving_suit",
   "drain",
@@ -30,5 +32,11 @@
   "spout",
   "steam_engine",
   "steam_engine_maxed",
-  "steam_whistle"
+  "steam_whistle",
+  "sturdy_sheet",
+  "track_signal",
+  "train",
+  "train_casing_00",
+  "train_crash",
+  "train_crash_backwards"
 ]

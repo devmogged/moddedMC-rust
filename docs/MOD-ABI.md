@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-150 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+153 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -150,7 +150,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
-| `moddedmc:carried_item_ticks` | v1 | `register` |
+| [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
@@ -184,6 +184,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
+| [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
@@ -234,6 +235,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
+| [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
@@ -266,6 +268,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
+| [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
@@ -405,6 +408,39 @@ when the layout changes, and renewals of identical geometry preserve the
 original interpolation start. V1 is unchanged. SDK:
 `private_mesh::require_v2()`, `PrivateMeshesV2::show/clear`, `WORLD_LIGHT`,
 `STRIP_LIGHT`, `INTERPOLATE`. Both versions share lease keys and expiry.
+
+### Tracked world mesh (`moddedmc:world_mesh` v1)
+
+`publish(world, key, anchor_a, anchor_b, distance, texture, origin, argb,
+lighting, quads, count)` replaces public geometry under a stable mod-namespaced
+key in that world. `clear(world, key)` removes it, even if the anchors have
+unloaded. Both anchors must be loaded when publishing; the host discards a
+descriptor when either anchor unloads. The mod owns gameplay lifetime and must
+clear removed geometry and republish restored geometry after chunk loads.
+No entities, private leases, collision or persistence are created. A descriptor
+is sent to Java viewers within `distance` (1–128 blocks) of either anchor whose
+chunk they track and have received. Identical updates do not resend geometry;
+new viewers receive it and departing viewers receive an explicit clear.
+
+The origin is world-space; anchors are block coordinates within ±256 per axis
+of the origin. Each of at most 128 quads is a 96-byte `WorldMeshQuad`: the
+existing 80-byte four-vertex textured quad plus four floats in [0, 1]. Lighting
+mode 0 is fullbright; 1 samples world light at each vertex; 2 interpolates
+block and sky light independently between the two anchor positions using those
+four weights; mode 3 uses maximum block light without sky light (packed `0xff`).
+Texture IDs, coordinates and winding have the private mesh
+validation limits. No interpolation between descriptor updates is implied.
+SDK: `world_mesh::require()`, `WorldMeshes::publish/clear`, `Mesh`, `Quad`.
+
+The companion channel `moddedmc:world_mesh` uses big-endian fields: u8 version
+(1), u16-length UTF-8 key, u16-length UTF-8 dimension, u8 operation (0 clear,
+1 publish). Clear ends there. Publish appends u16-length UTF-8 texture, u32
+ARGB, three f64 origin coordinates, u8 lighting mode, two anchors (six i32
+coordinates), u16 quad count, then each quad's twenty f32 vertex components
+and four f32 light weights. The receiver must reject invalid/trailing bytes,
+unknown operations/modes and wrong dimensions, and clear public state on level
+change/disconnect. Public keys are independent of private lease keys and do
+not expire with the private lease timer.
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 
@@ -1660,15 +1696,37 @@ namespace. An empty ID exempts operations with an empty right slot. The
 rule checks the right stack before an input is consumed and preserves the
 native experience and inventory transaction.
 
+### Hotbar placement (`moddedmc:hotbar_placement`)
+
+Require v1 through `hotbar_placement::require()`. The 24-byte table has the
+size at byte 0, `is_block_item(Str) -> bool` at byte 8 and
+`place(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool` at byte 16.
+The edit contains the physical source slot at byte 0 followed by its saved
+stack at byte 8, the active hand preimage at byte 24, and its replacement
+at byte 40. All saved stacks use Java named-root NBT. An empty replacement
+clears the active hand.
+
+Call `place` during the item's admitted block-use callback. The native
+planner uses the active hit and actor. It validates block placement,
+collision, spawn protection and plugin events. It supports plain vanilla
+blocks and the audited native placement behaviors, including stairs, slabs,
+logs, doors, barrels and shulker boxes. The host commits the full cell plan
+and both exact slot preimages together. Survival consumes one source item.
+Creative keeps the source. A failed comparison leaves both slots and the
+destination unchanged.
+
 ### Native block rules (`moddedmc:native_block_rules`)
 
 Require v1 through `native_block_rules::require()`. The 24-byte table
 contains its size at byte 0, `support(Reg, u8, Str, bool) -> i32` at byte
 8, and `sponge_limits(Reg, u8, u16) -> i32` at byte 16. Rules are staged
-before world initialization with the owning package's registration.
+before world initialization with the owning package's registration. V2
+has the same table layout and adds the live floor coral fan survival check.
+Require it through `native_block_rules::require_survival()`.
 
 The support selector is 0 for concrete-powder hardening and 1 for floor
-coral fan neighbor moisture. The block ID names the cell directly below the
+coral fan neighbor moisture. V2 adds selector 2 for live floor coral fan
+survival. The block ID names the cell directly below the
 subject. The result replaces the native check for that support block.
 Unmatched checks use the vanilla result. Wall fans and the fan's own
 waterlogging retain their normal handling.
@@ -2341,6 +2399,20 @@ and an earlier claimant's batch is not delivered to later observers.
 
 `tests/scenarios/abi-player-death-context.txt` checks exact fatal attribution,
 empty-batch observation and the legacy claim ordering.
+
+## Player death with retained inventory (`moddedmc:player_death_with_kept_inventory` v1)
+
+Use `player_death::require_kept_inventory()` and
+`PlayerDeathsWithKeptInventory::observe` to stage one observer per mod.
+The host calls each observer after an accepted, non-spectator death with
+`minecraft:keep_inventory` enabled, while the inventory is still available.
+The callback borrows the player, world, player UUID, death position,
+immediate causing player UUID when present, and fatal damage registry key.
+It supplies no drop batch or claim operation. The drop interface still
+excludes these deaths. Callbacks for different players can overlap.
+
+`tests/scenarios/abi-player-death-context.txt` exercises the observer's fatal
+attribution and verifies that the retained inventory remains with the player.
 
 ## Actor projectile contacts (`moddedmc:actor_projectile_contact` v1)
 
@@ -5917,6 +5989,8 @@ inspect the stack through the existing stack API and discard the whole entity
 through `Entity::discard`. Item and world handles are borrowed for one call.
 The observer runs without the stack lock, and a discarded item skips the rest
 of its native tick. This is a live hook with no crash-atomic guarantees.
+
+### Carried item ticks (`moddedmc:carried_item_ticks` v1)
 
 `carried_item_ticks::require()` negotiates `moddedmc:carried_item_ticks` v1.
 Register a handler for an item or block item staged by the same mod. Each

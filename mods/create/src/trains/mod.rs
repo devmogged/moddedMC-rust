@@ -12,6 +12,7 @@ pub(crate) mod display_data;
 mod driving;
 mod fuel;
 mod graph;
+mod handcar_collision;
 mod item;
 mod math;
 pub(crate) mod observer;

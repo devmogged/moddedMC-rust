@@ -1,0 +1,21 @@
+# Audit every source profile against the effective item defaults, including shared profiles.
+# The food-servings and individual food scenarios exercise consumption and saved effects.
+mods target\mods\farmersdelight.mmc target\mods\farmersdelight-food-components-fixture.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot cmd fd_food_components
+await 20 fd_food_components passed 80 items
+reject (?i)fd_food_components failed|manifest id disagrees|command\.unknown\.command|panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot cmd fd_food_components
+await 20 fd_food_components passed 80 items
+reject (?i)fd_food_components failed|manifest id disagrees|command\.unknown\.command|panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

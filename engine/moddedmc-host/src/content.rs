@@ -5228,7 +5228,7 @@ fn carried_item_tick(player: &Player, item: u16, slot: u8, count: u8) {
             item.registry_key.into(),
             u32::from(slot),
             u32::from(count),
-        )
+        );
     };
 }
 
