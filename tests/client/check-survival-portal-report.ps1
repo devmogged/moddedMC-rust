@@ -1,10 +1,9 @@
-# Validate randomized loot conservation in a completed strict real-client run.
-param([Parameter(Mandatory)][string]$Report)
+# Validate both full-pack client scenarios and randomized portal loot conservation.
+param(
+    [Parameter(Mandatory)][string]$Report,
+    [Parameter(Mandatory)][string]$ModelReport
+)
 $ErrorActionPreference = 'Stop'
-$run = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
-if ((Split-Path $run.scenario -Leaf) -ne 'survival-generated-ruined-portal.txt') {
-    throw 'Expected the generated ruined-portal scenario.'
-}
 # The natural survival checkpoint uses the 31 public ports plus the two
 # locally staged Cataclysm and Waystones archives. A reduced diagnostic pack
 # must never be mistaken for acceptance, even if every client step passes.
@@ -19,33 +18,59 @@ $expected = @(
     'small-ships', 'sophisticated-backpacks', 'sophisticated-storage',
     'storagenetwork', 'waystones'
 ) | Sort-Object
-$reportDir = Split-Path -Parent (Resolve-Path -LiteralPath $Report).Path
-$logDir = Join-Path $reportDir 'server'
-# Preserved evidence directories place the three original logs beside report.json.
-if (-not (Test-Path -LiteralPath $logDir -PathType Container)) { $logDir = $reportDir }
-foreach ($name in 'console-1.log', 'console-2.log', 'console.log') {
-    $path = Join-Path $logDir $name
-    if ($run.artifacts -cnotcontains "server/$name" -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw "Missing boot evidence: $name"
+function Read-StrictReport($path, $scenario, $steps) {
+    $run = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    if ((Split-Path $run.scenario -Leaf) -cne $scenario) { throw "Expected $scenario." }
+    if ($run.status -cne 'PASS' -or $run.steps.Count -ne $steps -or
+        @($run.steps | Where-Object status -cne 'PASS').Count -or $run.steps[-1].step -cne 'stop') {
+        throw "$scenario must pass all $steps steps, including strict rendering diagnostics."
     }
-    $loaded = @(Select-String -LiteralPath $path -Pattern 'INFO moddedmc: loaded ([^ ]+) [^ ]+ from mods[\\/]([^ ]+)\.mmc$' |
-        ForEach-Object {
-            $id = $_.Matches[0].Groups[1].Value
-            if ($id -cne $_.Matches[0].Groups[2].Value) { throw "Package filename/ID mismatch in ${name}: $id" }
-            $id
-        } | Sort-Object)
-    $summary = @(Select-String -LiteralPath $path -Pattern 'INFO moddedmc: loaded (\d+) mods in ')
-    if ($summary.Count -ne 1 -or [int]$summary[0].Matches[0].Groups[1].Value -ne $expected.Count -or
-        ($loaded -join ',') -cne ($expected -join ',')) {
-        throw "Expected the exact 33-package BUJA roster in $name; observed $($loaded.Count) package loads."
+    $strict = @($run.steps | Where-Object step -ceq 'client assert_no_render_errors')
+    if ($strict.Count -ne 1 -or $null -eq $strict[0].result.errors -or @($strict[0].result.errors).Count -or
+        $strict[0].result.since_tick -ne 0 -or
+        $strict[0].result.scope -cne 'renderer/reload ERROR and missing/failed asset WARN') {
+        throw "Missing, narrowed or nonempty strict render diagnostics in $scenario."
+    }
+    $run
+}
+function Get-PackHashes($run, $report, $bootNames) {
+    $reportDir = Split-Path -Parent (Resolve-Path -LiteralPath $report).Path
+    $logDir = Join-Path $reportDir 'server'
+    # Preserved evidence directories may place original logs beside report.json.
+    if (-not (Test-Path -LiteralPath $logDir -PathType Container)) { $logDir = $reportDir }
+    foreach ($name in $bootNames) {
+        $path = Join-Path $logDir $name
+        if ($run.artifacts -cnotcontains "server/$name" -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Missing boot evidence: $path"
+        }
+        $loaded = @(Select-String -LiteralPath $path -Pattern 'INFO moddedmc: loaded ([^ ]+) [^ ]+ from mods[\\/]([^ ]+)\.mmc$' |
+            ForEach-Object {
+                $id = $_.Matches[0].Groups[1].Value
+                if ($id -cne $_.Matches[0].Groups[2].Value) { throw "Package filename/ID mismatch in ${name}: $id" }
+                $id
+            } | Sort-Object)
+        $summary = @(Select-String -LiteralPath $path -Pattern 'INFO moddedmc: loaded (\d+) mods in ')
+        if ($summary.Count -ne 1 -or [int]$summary[0].Matches[0].Groups[1].Value -ne $expected.Count -or
+            ($loaded -join ',') -cne ($expected -join ',')) {
+            throw "Expected the exact 33-package BUJA roster in $path; observed $($loaded.Count) package loads."
+        }
+        $pack = @(Select-String -LiteralPath $path -Pattern 'INFO moddedmc: serving resource pack on port \d+ \(SHA-1 ([0-9a-f]{40})\)$')
+        if ($pack.Count -ne 1) { throw "Missing or ambiguous generated resource pack SHA-1 in $path." }
+        $pack[0].Matches[0].Groups[1].Value
     }
 }
-if ($run.status -ne 'PASS' -or @($run.steps | Where-Object status -ne 'PASS').Count) {
-    throw 'The full client scenario must pass, including strict rendering diagnostics.'
+
+$modelRun = Read-StrictReport $ModelReport 'survival-pack-model-references.txt' 43
+$run = Read-StrictReport $Report 'survival-generated-ruined-portal.txt' 151
+$modelHashes = @(Get-PackHashes $modelRun $ModelReport @('console.log'))
+$portalHashes = @(Get-PackHashes $run $Report @('console-1.log', 'console-2.log', 'console.log'))
+if (@($modelHashes + $portalHashes | Sort-Object -Unique).Count -ne 1) {
+    throw 'The model and portal scenarios did not serve the same generated resource pack on every boot.'
 }
-$strict = @($run.steps | Where-Object step -eq 'client assert_no_render_errors')
-if ($strict.Count -ne 1 -or $null -eq $strict[0].result.errors -or @($strict[0].result.errors).Count) {
-    throw 'Missing or nonempty strict render diagnostics.'
+foreach ($index in 0, 14) {
+    $model = "alexsmobs:moddedmc/display/hummingbird_feeder/$index"
+    $display = @($modelRun.steps | Where-Object { $_.step -like 'client assert_item_displays *' -and $_.result.model -ceq $model })
+    if ($display.Count -ne 1 -or $display[0].result.count -ne 1) { throw "Missing feeder display assertion: $model." }
 }
 $menus = @($run.steps | Where-Object { $_.step -like 'client read_screen*' })
 if ($menus.Count -ne 4) { throw 'Expected four chest observations.' }
@@ -80,4 +105,4 @@ if ($inventory.Count -ne 3 -or $inventory[0].result.output[0] -notmatch 'followi
     $inventory[1].result.output[0] -cne $inventory[2].result.output[0]) {
     throw 'The authoritative player inventory did not persist exactly.'
 }
-Write-Output "Portal loot conserved: $($before.Count) chest stacks to $($after.Count) player stacks; exact 33-package roster on all three boots, both restarts and strict rendering passed."
+Write-Output "Portal loot conserved: $($before.Count) chest stacks to $($after.Count) player stacks; both strict scenarios passed with the exact 33-package roster and resource pack $($modelHashes[0]) on all four boots."
