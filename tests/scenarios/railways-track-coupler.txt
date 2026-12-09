@@ -83,6 +83,22 @@ bot use 2451 100 2450
 bot input none
 await-cmd 8 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 
+# Install a retrieval schedule on the rear train. No packages exist, so it
+# completes without moving the carriage out of alignment with the coupler.
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester hotbar.0 with create:schedule
+wait 0.75
+bot use-item main
+wait 0.5
+bot click-label Retrieve packages
+await 8 Mail schedule saved
+bot use 2451 100 2450
+await 8 Package retrieval schedule
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+
 cmd gamemode survival tester
 cmd tp tester 2447.5 101 2448.5 90 35
 await 8 \[bot\] teleported to .*2447\.5.*2448\.5
@@ -100,7 +116,38 @@ cmd tp tester 2445.5 100 2448.5 180 30
 await 8 \[bot\] teleported to .*2445\.5.*2448\.5
 bot look 180 30
 await 8 \[bot\] block tooltip for tester: .*"target":\[2445,100,2446\].*Train 1: Unnamed Train.*Train 2: Unnamed Train.*Action: Couple
+# The wrench cycles the mode outside the spacing-board hit region.
+cmd item replace entity tester hotbar.8 with create:wrench
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=coupling,powered=false]
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=decoupling,powered=false]
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=3]
 cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=decoupling,powered=true]
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=3]
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2451 100 2450
+cmd setblock 2445 99 2446 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=false]
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=both,powered=false]
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=coupling,powered=false]
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=11]
+cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=3]
+cmd setblock 2445 99 2446 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=false]
+cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=coupling,powered=true]
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=3]
+cmd station 2445 100 2450
+cmd station 2451 100 2450
+wait 0.5
+expect Docked Carriages=2 WheelPoints=4 Schedule complete$
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=decoupling,powered=true]
 await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=7]
 await 8 \[bot\] block tooltip for tester: .*"target":\[2445,100,2446\].*Action: Decouple
 cmd station 2445 100 2450
@@ -117,10 +164,37 @@ botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=true]
 await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=7]
+await-cmd 8 Docked Carriages=2 WheelPoints=4 Schedule complete$ && station 2445 100 2450
 cmd setblock 2445 99 2446 minecraft:stone
 await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=false]
 cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=3]
+cmd station 2445 100 2450
+cmd station 2451 100 2450
+wait 0.5
+reject Docked Carriages=2 WheelPoints=4
+# The schedule must not remain on the leading carriage. Join the same pair
+# again to confirm the detached rear carriage preserved it through the split.
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+bot hotbar 8
+cmd setblock 2445 99 2446 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=false]
+bot use 2445 100 2446 south main 0.88 0.5 1
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=both,powered=false]
 await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=11]
+cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=7]
+await-cmd 8 Docked Carriages=2 WheelPoints=4 Schedule complete$ && station 2445 100 2450
+cmd tp tester 2445.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2445\.5.*2451\.5
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 2445 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=2 WheelPoints=4$ && station 2445 100 2450
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
