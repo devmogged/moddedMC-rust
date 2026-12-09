@@ -1,0 +1,29 @@
+# Operator scan of all supported recipe kinds, including shaped alternatives.
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+datapack tests/fixtures/polymorph-conflict-scan scan
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 10 Loaded datapack 'conflicts'
+cmd datapack enable "file/scan" last
+await 10 Loaded datapack 'scan'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+cmd op alice
+wait 1
+bot cmd polymorph conflicts
+await 10 Scanning live recipes for conflicts
+await 30 \[bot\] chat: .*Polymorph found [1-9][0-9]* recipe conflict group
+reject (?i)Polymorph conflict scan failed|panicked|\[bot\] error:
+bot quit
+stop
+# Repeated scans must still write and announce the live catalog after restart.
+start
+cmd polymorph conflicts
+await 10 Scanning live recipes for conflicts
+await 30 Polymorph found [1-9][0-9]* recipe conflict group
+reject (?i)Polymorph conflict scan failed|panicked
+stop

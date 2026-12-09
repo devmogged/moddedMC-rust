@@ -1,0 +1,51 @@
+# Supply quark.mmc with -ModsDirectory.
+config-file ../fixtures/quark-environmental-rules/improved-sponges.json quark/improved-sponges.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 112 112 159 159
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 126 150 123 154 150 139 minecraft:stone
+cmd fill 126 151 123 154 158 139 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 129.5 151 125.5 0 20
+cmd setblock 128 150 128 minecraft:magma_block
+cmd setblock 128 151 128 minecraft:cyan_concrete_powder
+cmd setblock 133 151 128 minecraft:cyan_concrete_powder
+cmd setblock 129 151 128 minecraft:water
+cmd setblock 134 151 128 minecraft:water
+await-cmd 10 ^Test passed && execute if block 133 151 128 minecraft:cyan_concrete if block 128 151 128 minecraft:cyan_concrete_powder
+
+cmd tp tester 143.5 151 125.5 0 20
+cmd setblock 144 149 128 minecraft:stone
+cmd setblock 144 150 128 minecraft:sand
+cmd setblock 144 151 128 minecraft:cactus
+cmd setblock 148 151 128 minecraft:tube_coral_fan[waterlogged=false]
+cmd setblock 148 151 129 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:tube_coral_fan
+bot expect inventory-within 5 slot 36 minecraft:tube_coral_fan 1
+bot use 144 151 128 up main 0.5 0.9375 0.5
+await-cmd 10 ^Test passed && execute if block 144 152 128 minecraft:tube_coral_fan[waterlogged=false]
+await-cmd 10 ^Test passed && execute if block 148 151 128 minecraft:dead_tube_coral_fan
+bot expect inventory-within 5 slot 36 minecraft:air 0
+
+cmd tp tester 130.5 151 131.5 0 20
+cmd fill 130 151 134 139 151 136 minecraft:stone
+cmd fill 132 151 135 139 151 135 minecraft:water
+cmd item replace entity tester hotbar.0 with minecraft:sponge
+bot expect inventory-within 5 slot 36 minecraft:sponge 1
+cmd setblock 131 151 135 minecraft:air
+cmd tp tester 131.5 151 133.5 0 25
+bot use 131 150 135 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 131 151 135 minecraft:wet_sponge if block 139 151 135 minecraft:air
+bot expect inventory-within 5 slot 36 minecraft:air 0
+
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:cyan_concrete_powder if block 144 152 128 minecraft:tube_coral_fan if block 131 151 135 minecraft:wet_sponge
+cmd setblock 144 151 128 minecraft:air
+await-cmd 10 ^Test passed && execute if block 144 152 128 minecraft:air
+stop

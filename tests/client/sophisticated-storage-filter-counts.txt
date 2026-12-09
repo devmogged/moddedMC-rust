@@ -1,0 +1,152 @@
+# Configure 20 basic slots, reduced advanced slots, and retained old item samples.
+seed 2091
+area -6 145 -6 24 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-filter-counts/magnet.json sophisticated-storage/magnet.json
+config-file ../fixtures/sophisticated-storage-filter-counts/pickup.json sophisticated-storage/pickup.json
+config-file ../fixtures/sophisticated-storage-filter-counts/void.json sophisticated-storage/void.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 24 156 6 minecraft:air
+cmd fill -6 148 -6 24 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 9 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 12 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 15 149 0 sophisticatedstorage:tank[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 3
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":19,"button":0}
+client-step 16 slot_click {"slot":20,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":82,"button":0}
+client screenshot {"name":"basic-twenty-slots"}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{filter_items:{"19":{id:"minecraft:diamond",count:1}}}}}}]}
+expect Test passed
+client close_screen
+cmd summon minecraft:item 2.5 149.25 0.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:2000s,NoGravity:1b}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:2}]
+expect Test passed
+# Previously saved high item samples are editable within the open session.
+client camera {"pos":[9.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot 4
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Pickup Upgrade"}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:gold_ingot"}
+client-step 16 slot_click {"slot":15,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client close_screen
+# Reopen after clearing the last high sample: only two samples are allowed.
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":73,"button":0}
+client screenshot {"name":"advanced-two-slots"}
+client-step 16 slot_click {"slot":42,"button":0}
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client close_screen
+# Twenty-slot advanced tag controls overlap the ghost grid only in tag mode.
+client camera {"pos":[12.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":19,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":42,"button":0}
+client-step 16 slot_click {"slot":42,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:name_tag"}
+client-step 16 slot_click {"slot":18,"button":0}
+client-step 16 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:lime_dye"}
+cmd execute if data block 12 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_any_tag:0b,primary_match:"tags",filter_items:{"19":{id:"minecraft:diamond",count:1}}}}}}]}
+expect Test passed
+client screenshot {"name":"twenty-slot-tag-controls"}
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:diamond"}
+client close_screen
+# Direct fluids outside their configured count are hidden/inactive, but contained item samples survive.
+client camera {"pos":[15.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:water_bucket",count:1}},filter_fluids:{"14":"minecraft:lava"}}}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:water_bucket"}
+client screenshot {"name":"retained-contained-fluid"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[15.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}]
+expect Test passed
+cmd data get block 15 149 0 tankFluid
+expect Found no elements matching
+cmd item replace entity TestClient hotbar.0 with minecraft:lava_bucket
+client-step 16 use {"ticks":1}
+cmd execute if data block 15 149 0 {tankFluid:{id:"minecraft:lava",amount:1000}} if data block 0 149 0 Items[{id:"minecraft:diamond",count:2}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

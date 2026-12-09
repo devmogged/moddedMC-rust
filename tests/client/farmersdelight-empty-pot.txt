@@ -1,0 +1,28 @@
+# Empty heated pots bubble, steam and boil before an ingredient is inserted.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 minecraft:magma_block
+cmd setblock 0 101 0 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client wait_chunks
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cooking_pot"}
+cmd data get block 0 101 0 Inventory.Items[0]
+expect Found no elements matching (Inventory|Items\[0\])
+client-step 220 wait_ticks {"ticks":200,"timeout_ms":45000}
+client assert_particle {"id":"minecraft:bubble_pop","since_tick":0,"timeout_ms":5000}
+client assert_particle {"id":"farmersdelight:steam","since_tick":0,"timeout_ms":5000}
+client assert_sound {"id":"farmersdelight:block.cooking_pot.boil","since_tick":0,"timeout_ms":5000}
+client screenshot {"name":"empty-heated-pot","hide_hud":true}
+cmd data get block 0 101 0 Inventory.Items[0]
+expect Found no elements matching (Inventory|Items\[0\])
+client assert_no_render_errors
+stop

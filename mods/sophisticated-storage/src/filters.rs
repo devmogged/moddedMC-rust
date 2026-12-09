@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -21,6 +21,69 @@ const SETTINGS: &str = "sophisticatedstorage:filter_settings";
 const DATA: &str = "minecraft:custom_data";
 const DAMAGE: &str = "minecraft:damage";
 static DEFAULT_SETTINGS: LazyLock<Compound> = LazyLock::new(Compound::new);
+pub(crate) const MAX_FILTER_SLOTS: usize = 20;
+const CONFIG_FILES: [&str; 5] = [
+    "filter.json",
+    "compacting.json",
+    "magnet.json",
+    "pickup.json",
+    "void.json",
+];
+static SLOT_CONFIG: OnceLock<[SlotConfig; CONFIG_FILES.len()]> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct SlotConfig {
+    basic: usize,
+    advanced: usize,
+}
+
+impl Default for SlotConfig {
+    fn default() -> Self {
+        Self {
+            basic: 9,
+            advanced: 16,
+        }
+    }
+}
+
+impl SlotConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let count = |key, default| match object.get(key) {
+            None => Some(default),
+            Some(value) => usize::try_from(value.as_u64()?)
+                .ok()
+                .filter(|n| (1..=MAX_FILTER_SLOTS).contains(n)),
+        };
+        Some(Self {
+            basic: count("filterSlots", 9)?,
+            advanced: count("advancedFilterSlots", 16)?,
+        })
+    }
+}
+
+pub(crate) fn configure() {
+    SLOT_CONFIG.get_or_init(|| {
+        CONFIG_FILES.map(
+            |file| match std::fs::read(moddedmc_api::data_dir().join(file)) {
+                Ok(bytes) => SlotConfig::parse(&bytes).unwrap_or_else(|| {
+                    moddedmc_api::warn(&format!(
+                        "Storage: invalid filter slot counts in {file}; using release defaults"
+                    ));
+                    SlotConfig::default()
+                }),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => SlotConfig::default(),
+                Err(_) => {
+                    moddedmc_api::warn(&format!(
+                        "Storage: cannot read {file}; using release filter slot defaults"
+                    ));
+                    SlotConfig::default()
+                }
+            },
+        )
+    });
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Transfer {
@@ -86,15 +149,56 @@ pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
 }
 
 pub(crate) fn slot_count(id: &str) -> Option<usize> {
-    match id {
-        FILTER | compacting::BASIC | voiding::BASIC | magnets::BASIC | magnets::CONTACT => Some(9),
+    let family = match id {
+        FILTER | ADVANCED_FILTER => 0,
+        compacting::BASIC | compacting::ADVANCED => 1,
+        magnets::BASIC | magnets::ADVANCED => 2,
+        magnets::CONTACT | magnets::ADVANCED_CONTACT => 3,
+        voiding::BASIC | voiding::ADVANCED => 4,
+        _ => return None,
+    };
+    let config = SLOT_CONFIG
+        .get()
+        .map_or_else(SlotConfig::default, |configs| configs[family]);
+    Some(if advanced(id) {
+        config.advanced
+    } else {
+        config.basic
+    })
+}
+
+pub(crate) fn advanced(id: &str) -> bool {
+    matches!(
+        id,
         ADVANCED_FILTER
-        | compacting::ADVANCED
-        | voiding::ADVANCED
-        | magnets::ADVANCED
-        | magnets::ADVANCED_CONTACT => Some(16),
-        _ => None,
-    }
+            | compacting::ADVANCED
+            | voiding::ADVANCED
+            | magnets::ADVANCED
+            | magnets::ADVANCED_CONTACT
+    )
+}
+
+/// Core retains existing item samples when the configured count shrinks. Its
+/// item container contents extend through the last nonempty slot. The bound
+/// here is the largest supported filter configuration, not a raw NBT index.
+pub(crate) fn item_slots(configured: usize, settings: &Compound) -> usize {
+    compound(settings, "filter_items")
+        .into_iter()
+        .flat_map(Compound::iter)
+        .filter_map(|(key, value)| {
+            let index = key.parse::<usize>().ok()?;
+            if index >= MAX_FILTER_SLOTS || index.to_string() != *key {
+                return None;
+            }
+            let Value::Compound(stack) = value else {
+                return None;
+            };
+            let id = item_id(stack)?;
+            (id != "minecraft:air" && !id.is_empty()).then_some(index + 1)
+        })
+        .max()
+        .unwrap_or(0)
+        .max(configured)
 }
 
 pub(crate) fn item_id(stack: &Compound) -> Option<&str> {
@@ -124,6 +228,19 @@ pub(crate) fn string<'a>(data: &'a Compound, field: &str, default: &'a str) -> &
 
 pub(crate) fn flag(data: &Compound, field: &str) -> bool {
     matches!(data.get(field), Some(Value::Byte(value)) if *value != 0)
+}
+
+fn invalid_contents_mode(data: &Compound) -> bool {
+    flag(data, "filter_by_storage") && string(data, "primary_match", "item") == "tags"
+}
+
+/// Tag matching has only allow/block modes. Repair combinations saved by older
+/// editors using the same storage-to-allow transition as the released UI.
+pub(crate) fn normalize_contents_mode(data: &mut Compound) {
+    if invalid_contents_mode(data) {
+        data.insert("filter_by_storage".into(), Value::Byte(0));
+        data.insert("is_allow_list".into(), Value::Byte(1));
+    }
 }
 
 pub(crate) fn settings_mut(stack: &mut Compound) -> Option<&mut Compound> {
@@ -176,7 +293,7 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
             ) {
                 return None;
             }
-            Some((slots, config))
+            Some((item_slots(slots, config), config))
         })
         .collect::<Vec<_>>();
     if active.is_empty() {
@@ -190,10 +307,7 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
         return false;
     };
     let allows = |&(slots, config)| matches_filter(slots, config, inventory, &stack, id);
-    if active
-        .iter()
-        .any(|(_, config)| !flag(config, "is_allow_list"))
-    {
+    if active.iter().any(|(_, config)| !allow_list(config)) {
         active.iter().all(allows)
     } else {
         active.iter().any(allows)
@@ -207,7 +321,7 @@ pub(crate) fn matches_filter(
     stack: &Compound,
     id: &str,
 ) -> bool {
-    if flag(config, "filter_by_storage") {
+    if flag(config, "filter_by_storage") && !invalid_contents_mode(config) {
         return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
             || crate::locking::reserves_item(inventory.entity_data(), id);
     }
@@ -234,7 +348,11 @@ pub(crate) fn matches_filter(
             })
         })
     };
-    matched == flag(config, "is_allow_list")
+    matched == allow_list(config)
+}
+
+fn allow_list(config: &Compound) -> bool {
+    flag(config, "is_allow_list") || invalid_contents_mode(config)
 }
 
 pub(crate) fn matches_sample(
@@ -273,4 +391,36 @@ pub(crate) fn matches_sample(
             .all(|(name, value)| name == DAMAGE || b.and_then(|data| data.get(name)) == Some(value))
     };
     includes(left, right) && includes(right, left)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_count_configuration_is_independent_of_upgrade_tier() {
+        let config = SlotConfig::parse(br#"{"filterSlots":20,"advancedFilterSlots":1}"#).unwrap();
+        assert_eq!(config.basic, 20);
+        assert_eq!(config.advanced, 1);
+        assert!(!advanced(magnets::BASIC));
+        assert!(advanced(magnets::ADVANCED));
+        assert_eq!(SlotConfig::parse(b"{}").unwrap().advanced, 16);
+        assert!(SlotConfig::parse(br#"{"filterSlots":0}"#).is_none());
+        assert!(SlotConfig::parse(br#"{"advancedFilterSlots":21}"#).is_none());
+    }
+
+    #[test]
+    fn saved_item_samples_extend_the_configured_count_but_direct_fluids_do_not() {
+        let mut settings = fastnbt::nbt!({
+            "filter_items": {"15": {"id": "minecraft:diamond", "count": 1i32}, "99": {"id": "minecraft:dirt"}},
+            "filter_fluids": {"19": "minecraft:water"}
+        });
+        let Value::Compound(ref mut settings) = settings else {
+            panic!("compound")
+        };
+        assert_eq!(item_slots(2, settings), 16);
+        assert_eq!(item_slots(20, settings), 20);
+        settings.remove("filter_items");
+        assert_eq!(item_slots(2, settings), 2);
+    }
 }

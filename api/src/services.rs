@@ -39,6 +39,7 @@ pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wireless_inputs;
 pub mod create_wrench;
+pub mod curios;
 pub mod energy_world;
 pub mod farmersdelight_board;
 pub mod farmersdelight_cookware;
