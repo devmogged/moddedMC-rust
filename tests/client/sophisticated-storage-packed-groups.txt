@@ -70,10 +70,12 @@ client look_at {"pos":[4.5,148.999,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 149 0 sophisticatedstorage:tank
 expect Test passed
+client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[4.5,149.874,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 150 0 sophisticatedstorage:tank[form=top]
 expect Test passed
+client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[4.5,150.874,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 150 0 sophisticatedstorage:tank[form=middle]
