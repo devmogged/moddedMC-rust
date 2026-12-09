@@ -6,7 +6,8 @@ gamerules deterministic
 start
 cmd gamerule minecraft:random_tick_speed 0
 cmd gamerule minecraft:mob_griefing true
-cmd time set 2000
+cmd gamerule minecraft:advance_time true
+cmd time set 3000
 cmd fill 0 150 0 26 154 7 minecraft:air
 cmd fill 0 149 0 26 149 7 minecraft:stone
 cmd fill 0 150 0 4 152 4 minecraft:glass hollow
@@ -26,10 +27,14 @@ cmd summon minecraft:villager 18.5 150 2.5 {Tags:["fd_rich_farmer"],PersistenceR
 cmd execute if block 2 150 3 minecraft:air if block 18 150 3 minecraft:air
 expect Test passed
 client assert_model {"pos":[18,149,3],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
-client camera {"pos":[18.5,151.7,0.5],"yaw":0,"pitch":35}
+client camera {"pos":[19.5,150,1.5],"yaw":26,"pitch":35}
 client screenshot {"name":"rich-farmer-before-planting","hide_hud":true}
 tick 1200
-cmd execute if block 2 150 3 minecraft:wheat[age=0] if block 18 150 3 minecraft:wheat[age=0] if block 18 149 3 farmersdelight:rich_soil_farmland[moisture=7]
+cmd execute if block 2 150 3 minecraft:wheat[age=0]
+expect Test passed
+cmd execute if block 18 150 3 minecraft:wheat[age=0]
+expect Test passed
+cmd execute if block 18 149 3 farmersdelight:rich_soil_farmland[moisture=7]
 expect Test passed
 cmd data get entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[0].count
 expect has the following entity data: 2$
@@ -37,7 +42,7 @@ cmd data get entity @e[tag=fd_rich_farmer,limit=1] Inventory[0].count
 expect has the following entity data: 2$
 client assert_model {"pos":[18,149,3],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
 client assert_model {"pos":[18,150,3],"expected":"minecraft:block/wheat_stage0"}
-client look_at {"pos":[18.5,149.9,3.5]}
+client camera {"pos":[19.5,150,1.5],"yaw":26,"pitch":35}
 client screenshot {"name":"rich-farmer-wheat-planted","hide_hud":true}
 client assert_no_render_errors
 stop
