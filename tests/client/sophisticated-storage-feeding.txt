@@ -67,8 +67,8 @@ client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
 tick 120
 cmd data get entity TestClient foodLevel
 expect following entity data: 6$
-cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
-expect Test passed
+cmd data get entity TestClient active_effects[{id:"minecraft:night_vision"}].id
+expect following entity data: "minecraft:night_vision"$
 cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:bread",count:7}] if data block 0 149 0 Items[{Slot:1b,id:"minecraft:bowl",count:1}]
 expect Test passed
 client screenshot {"name":"feeding-hunger-restored","hide_hud":false}
