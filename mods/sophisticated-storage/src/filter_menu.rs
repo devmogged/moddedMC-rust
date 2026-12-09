@@ -945,6 +945,9 @@ pub(crate) fn action(
         backing.commit(world, position, upgrades.clone())
     })?;
     refresh_other_views(world, editor);
+    if storage.is_none() {
+        crate::upgrade_visual::refresh(world, position);
+    }
     if hopper.is_some() {
         hopper_upgrades::changed(world, position);
     }

@@ -32,4 +32,6 @@ In Collect Fluid or Dispense Fluid mode, a held tank can also exchange up to 1,0
 
 The Decoration Table can be crafted, placed and picked up. The release catalog also includes the Paintbrush and the remaining upgrade items, along with their recipes and recipe tags. Their interactive features are tracked in [#2091](https://github.com/devmogged/moddedMC-rust/issues/2091).
 
+The Storage Tool's Upgrades Display mode toggles the installed upgrade row on barrels and tanks. A joined tank column shows the row once on its primary cell, including when the tool is used on an upper segment. Controllers toggle the connected rows together, and the setting survives a server restart. Temporary per-player reveal and the remaining storage families still require additional presentation work.
+
 Magnet collection distances can be configured in `config/sophisticated-storage/magnet.json` with `magnetRange` (default 3) and `advancedMagnetRange` (default 5). Both accept integer block ranges from 1 to 20; the ranges apply to item pickup and tank XP pickup and are read at server startup.
