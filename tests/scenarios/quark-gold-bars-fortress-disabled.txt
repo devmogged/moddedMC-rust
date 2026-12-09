@@ -1,8 +1,7 @@
-# Before first start copy tests/fixtures/quark-fortress-replacement/disabled/gold-bars.json
-# to config/quark/gold-bars.json inside the fresh run directory. Do not use -Fresh after staging.
 # Seed is picked up by scenario.ps1 from the header. The datapack only changes placement.
 # -Seed 20261120; fresh world; known start chunk (67,16).
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-fortress-replacement/disabled/gold-bars.json quark/gold-bars.json
 datapack tests/fixtures/quark-fortress-replacement/fortress-target fortress-target
 start
 expect registered content block quark:gold_bars \(32 states\)
