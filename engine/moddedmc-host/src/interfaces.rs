@@ -320,6 +320,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
+        (abi::CARRIED_ITEM_TICKS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::CARRIED_ITEM_TICKS).cast()
+        }
         (abi::GROUND_CONTAINER_INSERT, 1) => {
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
@@ -357,6 +361,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
+        (abi::RECIPE_SELECTION, 1) => ptr::from_ref(&crate::crafting::RECIPE_SELECTION).cast(),
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::ITEM_DISPLAY_ALTERNATIVES, 1) => {
             ptr::from_ref(&crate::stacks::ITEM_DISPLAY_ALTERNATIVES_TABLE).cast()
@@ -369,6 +374,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::PRIVATE_MESH, 2) => ptr::from_ref(&crate::private_mesh::TABLE_V2).cast(),
         (abi::PRIVATE_MESH, 3) => ptr::from_ref(&crate::private_mesh::TABLE_V3).cast(),
+        (abi::WORLD_MESH, 1) => ptr::from_ref(&crate::world_mesh::TABLE).cast(),
         (abi::LIGHTNING, 1) => ptr::from_ref(&crate::effects::LIGHTNING).cast(),
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::FISH_BUCKETS, 1) => ptr::from_ref(&crate::content::FISH_BUCKETS).cast(),

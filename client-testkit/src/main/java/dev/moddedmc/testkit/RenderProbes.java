@@ -26,14 +26,45 @@ final class RenderProbes {
         return field.get(owner);
     }
 
-    static List<Float> lastItemLayerRotation(ItemStackRenderState state, int expectedLayers)
+    static int itemLayerCount(ItemStackRenderState state) throws ReflectiveOperationException {
+        return (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
+    }
+
+    static List<Integer> bodyRotation(ItemStackRenderState state) throws ReflectiveOperationException {
+        if (itemLayerCount(state) == 0) return List.of();
+        var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
+        var transform = (net.minecraft.client.resources.model.cuboid.ItemTransform)
+                field(ItemStackRenderState.LayerRenderState.class, layers[0], "itemTransform");
+        var rotation = transform.rotation();
+        return List.of(Math.round(rotation.x()), Math.round(rotation.y()), Math.round(rotation.z()));
+    }
+
+    static List<Integer> attachmentCenter(ItemStackRenderState state) throws ReflectiveOperationException {
+        int count = itemLayerCount(state);
+        if (count < 2) return List.of();
+        var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
+        var transform = (org.joml.Matrix4fc) field(ItemStackRenderState.LayerRenderState.class,
+                layers[count - 1], "localTransform");
+        var center = transform.transformPosition(new org.joml.Vector3f(0.5f));
+        return List.of(Math.round(16 * center.x), Math.round(16 * center.y), Math.round(16 * center.z));
+    }
+
+    static List<Float> lastItemLayerRotation(ItemStackRenderState state, int expectedLayers, String axis)
             throws ReflectiveOperationException {
-        int active = (Integer) field(ItemStackRenderState.class, state, "activeLayerCount");
+        int active = itemLayerCount(state);
         if (active != expectedLayers) return List.of();
         var layers = (ItemStackRenderState.LayerRenderState[]) field(ItemStackRenderState.class, state, "layers");
         var transform = (org.joml.Matrix4fc) field(ItemStackRenderState.LayerRenderState.class,
                 layers[active - 1], "localTransform");
-        return List.of(transform.m00(), transform.m01());
+        float x, y;
+        switch (axis) {
+            case "x" -> { x = transform.m11(); y = transform.m12(); }
+            case "y" -> { x = transform.m00(); y = transform.m02(); }
+            case "z" -> { x = transform.m00(); y = transform.m01(); }
+            default -> throw new IllegalArgumentException("Unknown rotation axis " + axis);
+        }
+        float length = (float) Math.hypot(x, y);
+        return length > 0.000001f ? List.of(x / length, y / length) : List.of();
     }
 
     /** Inspect the extracted model's actual foil materials, not the item's requested rune. */
@@ -190,6 +221,17 @@ final class RenderProbes {
         }
     }
 
+    private static boolean meshDisplay(ItemDisplayEntityRenderState state) {
+        try {
+            var holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
+            if (!holder.isInstance(state)) return false;
+            Object frame = holder.getMethod("moddedmc$rigFrame").invoke(state);
+            return Class.forName("dev.moddedmc.companion.rig.DisplayMeshes$Frame").isInstance(frame);
+        } catch (ReflectiveOperationException error) {
+            return false;
+        }
+    }
+
     /** Observe the active extracted frame, rather than the carrier item or its NBT. */
     static JsonObject fluidBoxes(Minecraft mc, BlockPos pos) throws ReflectiveOperationException {
         Class<?> holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
@@ -232,7 +274,7 @@ final class RenderProbes {
             for (float partial : new float[] {0f, 0.5f, 1f}) {
                 var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, partial);
                 if (!(extracted instanceof ItemDisplayEntityRenderState state)
-                        || state.renderState == null || state.item.isEmpty() || hiddenDisplay(state)) break;
+                        || state.renderState == null || (state.item.isEmpty() && !meshDisplay(state)) || hiddenDisplay(state)) break;
                 var q = state.renderState.transformation().get(state.interpolationProgress).leftRotation();
                 samples.add(List.of(q.x(), q.y(), q.z(), q.w()));
             }

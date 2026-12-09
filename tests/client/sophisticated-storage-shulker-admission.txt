@@ -1,0 +1,67 @@
+# Real input: rejected cursor/shift-click items remain intact, old contents can leave.
+seed 2091
+area -6 145 -6 10 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-shulker-admission/shulker.json sophisticated-storage/shulker.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 9 156 5 minecraft:air
+cmd fill -5 148 -5 9 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:shulker_box[facing=up]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:2}]}
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
+cmd item replace entity TestClient hotbar.1 with minecraft:bundle
+cmd item replace entity TestClient hotbar.2 with minecraft:red_shulker_box
+cmd item replace entity TestClient hotbar.3 with minecraft:gold_ingot 4
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:shulker_box
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shulker Box"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 16 slot_click {"slot":63,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":63,"button":0}
+client-step 16 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":67,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/65/item","equals":"minecraft:red_shulker_box"}
+client assert_result {"pointer":"/slots/67/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client screenshot {"name":"configured-shulker-admission"}
+client close_screen
+cmd clear TestClient minecraft:diamond 0
+expect Found 5 matching item
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 16 slot_click {"slot":63,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client screenshot {"name":"barrel-unaffected-by-shulker-admission"}
+client close_screen
+client assert_no_render_errors
+stop

@@ -1,0 +1,49 @@
+# The release protects Rich Soil under both ordinary and giant trunks.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1026 149 1027
+cmd fill 1024 150 1024 1035 190 1034 minecraft:air
+cmd fill 1024 149 1024 1035 149 1034 minecraft:stone
+cmd setblock 1026 149 1027 farmersdelight:rich_soil
+cmd setblock 1026 150 1027 minecraft:oak_sapling[stage=1]
+cmd fill 1030 149 1027 1031 149 1028 farmersdelight:rich_soil
+# Only the tagged Rich Soil corners should be protected; the mega spruce's
+# ground decorator converts the ordinary corner into podzol.
+cmd setblock 1031 149 1028 minecraft:grass_block
+cmd fill 1030 150 1027 1031 150 1028 minecraft:spruce_sapling[stage=1]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1027.5 150 1025.5
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 64
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+bot use 1026 150 1027 up
+await-cmd 8 Test passed && execute if block 1026 150 1027 minecraft:oak_log
+await-cmd 4 Test passed && execute if block 1026 149 1027 farmersdelight:rich_soil
+cmd tp tester 1030.5 150 1025.5
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+bot use 1030 150 1027 up
+await-cmd 8 Test passed && execute if block 1030 150 1027 minecraft:spruce_log if block 1030 150 1028 minecraft:spruce_log if block 1031 150 1027 minecraft:spruce_log if block 1031 150 1028 minecraft:spruce_log
+await-cmd 4 Test passed && execute if block 1030 149 1027 farmersdelight:rich_soil if block 1030 149 1028 farmersdelight:rich_soil if block 1031 149 1027 farmersdelight:rich_soil if block 1031 149 1028 minecraft:podzol
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 10 Test passed && execute if block 1026 150 1027 minecraft:oak_log if block 1026 149 1027 farmersdelight:rich_soil
+await-cmd 10 Test passed && execute if block 1030 150 1027 minecraft:spruce_log if block 1031 150 1028 minecraft:spruce_log if block 1030 149 1027 farmersdelight:rich_soil if block 1030 149 1028 farmersdelight:rich_soil if block 1031 149 1027 farmersdelight:rich_soil if block 1031 149 1028 minecraft:podzol
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -3,6 +3,7 @@
 # Shift-click then crafts the selected result, and a second player's menu
 # stays on the vanilla default.
 mods target\mods\polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
 start
 expect moddedmc: loaded polymorph
 cmd datapack enable "file/conflicts" last

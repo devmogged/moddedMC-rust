@@ -90,6 +90,44 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+## Conditional item tooltips
+
+Content may put a compound named `moddedmc:conditional_tooltip` in an
+item's `minecraft:custom_data`. Version 1 declares `namespace`, `option`,
+and up to 16 `rows`. The companion reads the boolean option from
+`config/<namespace>-client.properties` on first use in each client process;
+an absent option defaults to enabled. On negotiated servers only, it inserts
+the rows after the item name without modifying gameplay components.
+
+Rows are either `{type:"text",key:"example.tooltip",color:"blue"}`
+(localized component) or
+`{type:"effect",id:"minecraft:speed",duration:400,amplifier:0}`
+(native effect name, duration in ticks, and zero-based amplifier).
+Custom effect rows use their standard translation key and require a
+`category` of beneficial, neutral, or harmful. An optional `indent:1b`
+prefixes an effect line with a space. Set `attributes:1b` on the enclosing
+compound to append native effect attribute modifiers. Malformed declarations
+are ignored; the component is presentational, not authoritative for effects.
+Server-side configuration can omit the declaration entirely.
+
+## Held ingredient presentation
+
+A staged-use item may attach `moddedmc:held_ingredient` (version 1) to its
+`minecraft:custom_data`. `body_model` is the active body item model, normally a
+pack-declared display part with the released active-use display transforms.
+`ingredient_key`, `flip_timestamp_key` and `flipped_key` name the synchronized
+custom-data fields for the serialized ingredient, flip start and flip parity.
+`started_at` and `duration` are world tick values; `flip_ticks` is the flip
+duration and `bar_color` is the RGB progress-bar color.
+
+The companion draws the ingredient as another baked item layer outside GUI
+context, centered at X/Z 0.5 in the body model's uncentered block coordinates.
+The descriptor controls `ingredient_y`, `ingredient_scale`, `ingredient_rotation`,
+`flip_degrees`, `hop_height`, `body_pitch`, `body_pivot_z`, `body_depth`,
+`arm_pitch` and `arm_amplitude`. All values are bounded. Missing models fall
+back to the ordinary item renderer. The server owns ingredient conservation,
+timing and cancellation; the presentation never transfers items.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object
@@ -144,6 +182,8 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 On a ZIP cache miss, the companion requests gzip over HTTP. Minecraft checks the decoded size and SHA-1 and uses its normal download cache. The host builds the gzip file on the first request, shares it across viewers and verifies it against the ZIP before reusing it after restart.
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
+
+An untargeted pressed-only player action can use `moddedmc:active_use_attack/<item_model>` as its default key. The companion consumes the existing, rebindable Attack click before vanilla input handling only while the player actively uses the specified non-vanilla item model outside a screen. No new key or packet type is introduced. The server callback must independently validate the current using hand, stack, timer, and any action cooldown before applying a change. Bindings are cleared when the catalog changes or the connection closes.
 
 The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
 cases are covered by [PackCacheTest](../companion/src/test/java/dev/moddedmc/companion/PackCacheTest.java)
@@ -733,8 +773,13 @@ per tick (within ±360). Optional `uv_scroll` supplies signed U and V texture
 repeats per tick (within ±1); use a repeating standalone texture. Both sample
 the display's client age including partial ticks; they require no server animation
 packets and restart when the display is recreated. Each layer can animate separately.
-Mods can select different mesh descriptors by changing the item model. Viewer-local
-tracking, smoothed state transitions and particles are not yet part of this contract.
+Mods can select different mesh descriptors by changing the item model. A transient
+display stack may also carry `moddedmc:mounted_mesh` in `minecraft:custom_data`,
+with the runtime `mount` entity ID and the alternate `model` resource ID. Only a
+first-person viewer actually riding that entity selects the alternate mesh; all
+other viewers use the original mesh. Missing alternate definitions fall back to
+the original. Both models must be included in the generated pack. The same display
+transform and lighting apply to either model.
 
 Mesh item stacks may also carry `moddedmc:display_glyphs` in their custom data:
 a list of up to 16 local luminous text elements. Each compound contains literal
@@ -746,12 +791,13 @@ a small deterministic flicker and a recessed shadow. Invalid lists are ignored;
 the mesh still renders. These are world-space glyphs, not camera-facing labels
 or dynamic text components.
 
-For release assets supplied as a textured quad OBJ, a `display_parts.json`
+For release assets supplied as a textured triangle or quad OBJ, a `display_parts.json`
 entry may instead be an object with `obj` (a fully qualified `models/*.obj`
 asset ID) and `textures` (OBJ `usemtl` names mapped to full PNG resource IDs).
 The host converts the explicit asset to the same bounded mesh format, preserving
 vertex coordinates, winding and normalized UVs (flipping V from OBJ convention).
-Only positive vertex/UV indices and quad faces are accepted; unsupported or
+Only positive vertex/UV indices and triangle or quad faces are accepted; a triangle
+repeats its final vertex for the quad submission. Unsupported or
 missing geometry is reported and uses an empty item fallback. No arbitrary OBJ
 loader runs on the client. Item and tag visibility rules apply before mesh submission.
 

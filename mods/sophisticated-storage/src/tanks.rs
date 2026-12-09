@@ -18,7 +18,7 @@ use moddedmc_api::{
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
-    services::{self, fluid_handlers},
+    services::{self, fluid_handlers, item_fluid},
 };
 
 mod columns;
@@ -123,6 +123,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_registry()?;
     fluid_world::require_contact()?;
     fluid_world::require_player_transfer()?;
+    fluid_world::require_provider_plans()?;
+    fluid_handlers::require()?;
     multi_entity_cas::require_player()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
@@ -130,7 +132,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for tier in TIERS {
-        let defs: Vec<_> = ["", "bottom", "middle", "top"]
+        let mut defs: Vec<_> = ["", "bottom", "middle", "top"]
             .into_iter()
             .flat_map(|form| {
                 HORIZONTAL.map(|(face, y)| {
@@ -146,6 +148,20 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
             })
             .collect();
+        // Retain the existing visible-state selectors. Hidden tier uses the
+        // same shape, facing and tier ID but the untrimmed wooden frame model.
+        let hidden: Vec<_> = defs
+            .iter()
+            .map(|(properties, y, form, _)| {
+                let model = if form.is_empty() {
+                    "sophisticatedstorage:block/tank".to_owned()
+                } else {
+                    format!("sophisticatedstorage:block/tank_{form}")
+                };
+                (format!("{properties},show_tier=false"), *y, *form, model)
+            })
+            .collect();
+        defs.extend(hidden);
         let top_shape = [SHAPE[0], SHAPE[2]];
         let states: Vec<_> = defs
             .iter()
@@ -229,6 +245,10 @@ pub(crate) fn placement(event: &Placement<'_>) -> Option<u32> {
 
 pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     columns::placed(event);
+}
+
+pub(crate) fn join_placed_group(world: World<'_>, pos: Pos, allow_below: bool) {
+    columns::join_placed(world, pos, allow_below);
 }
 
 fn tier(id: &str) -> Option<&'static Tier> {
@@ -360,7 +380,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
             return false;
         };
         if settings.get("enabled") == Some(&Value::Byte(0))
-            || filters::string(settings, voiding::MODE, "always") != mode
+            || voiding::effective_mode(settings, "always", voiding::always_enabled(id)) != mode
         {
             return false;
         }
@@ -371,19 +391,33 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
                     .is_some_and(|entry| matches!(entry, Value::String(id) if id == fluid))
             })
         }) || filters::compound(settings, "filter_items").is_some_and(|samples| {
-            (0..slots).any(|slot| {
+            (0..filters::item_slots(slots, settings)).any(|slot| {
                 let sample = filters::compound(samples, &slot.to_string());
-                sample.and_then(filters::item_id).is_some_and(|item| {
-                    fluid_world::require_registration()
-                        .ok()
-                        .and_then(|registry| bucket_fluid(registry, item))
-                        .as_deref()
-                        == Some(fluid)
-                })
+                sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
         });
         matched == (settings.get("is_allow_list") != Some(&Value::Byte(0)))
     })
+}
+
+fn contained_filter_fluid(sample: &Compound, fluid: &str) -> bool {
+    let Some(item) = filters::item_id(sample) else {
+        return false;
+    };
+    // The released filter reads resource zero from the item's fluid capability.
+    // Tanks currently store a bare fluid ID, so only default resource components match.
+    if let Some(provider) = item_fluid::for_item(item) {
+        return fastnbt::to_bytes(sample)
+            .ok()
+            .and_then(|raw| provider.tanks(&raw))
+            .and_then(|tanks| tanks.into_iter().next()?.fluid)
+            .is_some_and(|resource| resource.id == fluid && resource.components.is_empty());
+    }
+    fluid_world::require_registration()
+        .ok()
+        .and_then(|registry| bucket_fluid(registry, item))
+        .as_deref()
+        == Some(fluid)
 }
 
 pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySnapshot, Compound)> {
@@ -513,6 +547,55 @@ fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tank)> {
     Some((saved, tank))
 }
 
+fn packing_snapshot(world: World<'_>, pos: Pos, packed: bool) -> Option<(EntitySnapshot, Tank)> {
+    let saved = world.entity_snapshot(pos)?;
+    let tank = Tank::read(&saved.nbt)?;
+    (tier_at(saved.state)?.id == tank.tier.id && packing::is_packed_bytes(&saved.nbt) == packed)
+        .then_some((saved, tank))
+}
+
+pub(crate) fn packing_cells(
+    world: World<'_>,
+    pos: Pos,
+    packed: bool,
+) -> Option<Vec<(Pos, EntitySnapshot)>> {
+    columns::Column::packing_cells(world, pos, packed)
+}
+
+pub(crate) fn is_group_data(saved: &[u8]) -> bool {
+    Tank::read(saved).is_some_and(|tank| columns::grouped(&tank.data))
+}
+
+pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
+    let height = data.len();
+    if !(2..=MAX_COLUMN_HEIGHT).contains(&height) {
+        return false;
+    }
+    let mut fluid = None;
+    for (index, entity) in data.iter().enumerate() {
+        let Some(tank) = fastnbt::to_bytes(entity)
+            .ok()
+            .and_then(|bytes| Tank::read(&bytes))
+        else {
+            return false;
+        };
+        let joints = (if index > 0 { 1 } else { 0 }) | (if index + 1 < height { 2 } else { 0 });
+        if tank.tier.id != id || entity.get("tankJoints") != Some(&Value::Byte(joints)) {
+            return false;
+        }
+        if tank.amount != 0 {
+            if fluid
+                .as_ref()
+                .is_some_and(|previous| previous != &tank.fluid)
+            {
+                return false;
+            }
+            fluid = Some(tank.fluid);
+        }
+    }
+    true
+}
+
 fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
     let actual = tier_at(saved.state)?;
     let tank = Tank::read(&saved.nbt)?;
@@ -525,6 +608,10 @@ fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
 pub(crate) fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapshot, Compound)> {
     let (pos, saved, tank) = columns::Column::load(world, pos)?.into_root();
     Some((pos, saved, tank.data))
+}
+
+pub(crate) fn set_tier_visibility(world: World<'_>, pos: Pos, visible: bool) -> Option<bool> {
+    columns::set_tier_visibility(world, pos, visible)
 }
 
 fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<columns::Column> {
@@ -577,6 +664,15 @@ fn filled_bucket(registry: FluidRegistration, fluid: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn fluid_filter_icon(fluid: &str) -> Option<Vec<u8>> {
+    let bucket = fluid_world::require_registration()
+        .ok()
+        .and_then(|registry| filled_bucket(registry, fluid));
+    // The stock menu can project an item but not a fluid sprite. Keep the
+    // resource identity in the tooltip, including fluids without a bucket.
+    crate::pages::control_stack(bucket.as_deref().unwrap_or("minecraft:glass_bottle"), fluid)
+}
+
 fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(id.into())),
@@ -606,6 +702,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if old.state != event.state {
         return Some(BlockUseResult::Fail);
     }
+    if let Some(result) = crate::group_packing::seal(event, &old) {
+        return Some(result);
+    }
     if let Some(result) = packing::seal(event, &old, || {
         // Group drops still carry each segment's own partition.
         if columns::grouped(&tank.data) {
@@ -620,6 +719,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             refresh_contents(event.world, event.position);
             crate::lock_visual::refresh(event.world, event.position);
             crate::tape_visual::refresh(event.world, event.position);
+            crate::upgrade_visual::refresh(event.world, event.position);
         }
         return Some(result);
     }
@@ -637,6 +737,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+            return Some(BlockUseResult::Fail);
+        }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
             return Some(BlockUseResult::Fail);
         };
@@ -685,6 +788,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if applied {
             magnets::changed(event.world, position);
             crate::xp_pump::changed(event.world, position);
+            crate::upgrade_visual::refresh(event.world, position);
             return Some(BlockUseResult::Success);
         }
         return Some(BlockUseResult::Fail);
@@ -1107,6 +1211,44 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     } else {
         stacks.portable_block_entity(item, &data)
     }
+}
+
+pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<Vec<u8>>> {
+    let tier = tier(id)?;
+    let mut drops = Vec::new();
+    for cell in cells {
+        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.upgrade_slots))?
+            .into_iter()
+            .flatten()
+        {
+            drops.push(fastnbt::to_bytes(&upgrade).ok()?);
+        }
+    }
+    Some(drops)
+}
+
+/// A standalone tank only needs automatic packing when its upgrades would
+/// otherwise be ejected. The present tank inventory has no container slots.
+pub(crate) fn automatic_single_drops(
+    state: u32,
+    saved: &[u8],
+    creative: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    let mut tank = Tank::read(saved)?;
+    if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
+        return None;
+    }
+    let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
+    if upgrades.is_empty() {
+        return Some(None);
+    }
+    if creative && tank.amount == 0 {
+        return Some(Some(upgrades));
+    }
+    let item = stack(tank.tier.id)?;
+    tank.data.remove("controllerPos");
+    tank.data.insert(packing::PACKED.into(), Value::Byte(1));
+    Some(Some(vec![portable(state, &item, &tank.encode()?)?]))
 }
 
 struct TankDisplay {

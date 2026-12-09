@@ -106,7 +106,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 "minecraft:iron_chain[axis=y,waterlogged=false]"
             },
             model: if state.hanging {
-                "minecraft:block/hanging_lantern"
+                "minecraft:block/lantern_hanging"
             } else {
                 "minecraft:block/lantern"
             },

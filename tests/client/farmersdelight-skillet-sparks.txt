@@ -1,0 +1,44 @@
+# An enchanted placed skillet retains Fire Aspect and shows its cooking particles.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 99 0 minecraft:magma_block
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:skillet[minecraft:enchantments={fire_aspect:2}]
+client hotbar_select {"slot":0}
+client-step 10 sneak {"phase":"hold","ticks":4}
+client look_at {"pos":[0.5,99.99,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,99,0],"face":"up"}}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"phase":"release","ticks":1}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/skillet"}
+cmd data get block 0 100 0 Skillet.components."minecraft:enchantments"
+expect fire_aspect
+cmd item replace entity TestClient hotbar.1 with minecraft:beef 3
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,100.12,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,100,0],"face":"up"}}
+client-step 10 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].count
+expect has the following block data: 3$
+client assert_sound {"id":"farmersdelight:block.skillet.add_food"}
+client assert_item_displays {"pos":[0,100,0],"model":"minecraft:beef","count":1}
+client screenshot {"name":"enchanted-skillet-cooking","hide_hud":true}
+client-step 220 wait_ticks {"ticks":210,"timeout_ms":45000}
+client assert_particle {"id":"farmersdelight:steam","since_tick":0}
+client assert_particle {"id":"minecraft:enchanted_hit","since_tick":0}
+client assert_sound {"id":"farmersdelight:block.skillet.sizzle","since_tick":0}
+cmd execute if entity @e[type=minecraft:item,x=0.5,y=100,z=0.5,distance=..5,nbt={Item:{id:"minecraft:cooked_beef"}}]
+expect Test passed
+client assert_no_render_errors
+stop

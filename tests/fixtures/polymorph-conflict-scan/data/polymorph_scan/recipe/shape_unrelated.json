@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "minecraft:echo_shard",
+    "B": "minecraft:trial_key"
+  },
+  "result": {
+    "id": "minecraft:emerald",
+    "count": 1
+  }
+}

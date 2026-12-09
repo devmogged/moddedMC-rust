@@ -1,0 +1,69 @@
+# Actual terrain models for all six released Quark-tree carpets, with no solid collision.
+seed 42
+area -8 145 -8 10 159 10
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 10 156 10 minecraft:air
+cmd fill -8 149 -8 10 149 10 minecraft:smooth_stone
+cmd setblock -5 150 0 quark:ancient_leaf_carpet
+cmd setblock -3 150 0 quark:blue_blossom_leaf_carpet
+cmd setblock -1 150 0 quark:lavender_blossom_leaf_carpet
+cmd setblock 1 150 0 quark:orange_blossom_leaf_carpet
+cmd setblock 3 150 0 quark:yellow_blossom_leaf_carpet
+cmd setblock 5 150 0 quark:red_blossom_leaf_carpet
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":22}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/ancient_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/blue_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/lavender_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/orange_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/yellow_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/red_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client screenshot {"name":"quark-tree-leaf-carpets","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":22}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/ancient_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/blue_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/lavender_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/orange_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/yellow_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/red_blossom_leaf_carpet","terrain_quads":true}
+client assert_result {"pointer":"/has_collision","equals":false}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client screenshot {"name":"quark-tree-leaf-carpets-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

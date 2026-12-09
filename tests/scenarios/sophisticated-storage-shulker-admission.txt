@@ -1,0 +1,31 @@
+# Explicit shulker exclusions apply to automation, not to other storage types.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-shulker-admission/shulker.json sophisticated-storage/shulker.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:shulker_box[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:2}]}
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:diamond 3
+cmd item replace block 1025 101 1025 container.1 with minecraft:gold_ingot 4
+cmd item replace block 1027 101 1025 container.0 with minecraft:diamond 5
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:2},{Slot:1b,id:"minecraft:gold_ingot",count:4}]} if data block 1025 101 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:3}]} if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:5}]}
+reject (?i)panicked|trapped|failed to register
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd item replace block 1025 101 1025 container.1 with minecraft:gold_ingot 2
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:2},{Slot:1b,id:"minecraft:gold_ingot",count:6}]} if data block 1025 101 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:3}]}
+cmd setblock 1025 99 1025 minecraft:hopper[facing=down]
+await-cmd 15 ^Test passed$ && execute if data block 1025 99 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:2}]}
+reject (?i)panicked|trapped|failed to register
+stop

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "mmm",
+    "msm",
+    "mbm"
+  ],
+  "key": {
+    "m": "minecraft:diamond",
+    "b": "minecraft:diamond_block",
+    "s": "sophisticatedstorage:gold_chest"
+  },
+  "result": {
+    "id": "sophisticatedstorage:diamond_chest",
+    "count": 1
+  }
+}

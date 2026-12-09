@@ -1,0 +1,87 @@
+# Supply quark.mmc with -ModsDirectory.
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 123 136 150 132 minecraft:stone
+cmd fill 125 151 123 136 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 129.5 151 125.5 0 20
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_button
+cmd item replace entity tester hotbar.1 with minecraft:gold_ingot
+wait 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 36 left
+await-cmd 10 following entity data: "quark:gold_button"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^No items were found && clear tester minecraft:oak_button 0
+await-cmd 10 ^No items were found && clear tester minecraft:gold_ingot 0
+bot hotbar 0
+wait 1
+bot use 128 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[face=floor,facing=south,powered=false]
+cmd item replace entity tester hotbar.0 with minecraft:oak_button
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot
+wait 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 36 left
+await-cmd 10 following entity data: "quark:iron_button"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^No items were found && clear tester minecraft:oak_button 0
+await-cmd 10 ^No items were found && clear tester minecraft:iron_ingot 0
+wait 1
+bot use 131 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[face=floor,facing=south,powered=false]
+cmd setblock 130 152 128 minecraft:stone
+cmd setblock 133 154 128 minecraft:stone
+cmd tp tester 130.5 151 125.5 0 0
+cmd item replace entity tester hotbar.0 with quark:iron_button 2
+wait 1
+bot use 130 152 128 north main 0.5 0.5 0.0
+await-cmd 10 ^Test passed && execute if block 130 152 127 quark:iron_button[face=wall,facing=north,powered=false]
+cmd tp tester 133.5 151 128.5 0 -90
+wait 1
+bot use 133 154 128 down main 0.5 0.0 0.5
+await-cmd 10 ^Test passed && execute if block 133 153 128 quark:iron_button[face=ceiling,facing=south,powered=false]
+cmd setblock 129 151 128 minecraft:redstone_wire
+cmd setblock 132 151 128 minecraft:redstone_wire
+cmd tp tester 128.5 151 128.5 0 90
+wait 1
+cmd tick freeze
+await 5 The game is frozen
+bot use 128 151 128 up main 0.5 0.125 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true]
+cmd tp tester 131.5 151 128.5 0 90
+wait 1
+bot use 131 151 128 up main 0.5 0.125 0.5
+await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[powered=true]
+cmd tick step 3t
+await 5 Stepping 3 tick
+wait 1
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true] if block 129 151 128 minecraft:redstone_wire[power=15] if block 132 151 128 minecraft:redstone_wire[power=15]
+cmd tick step 1t
+await 5 Stepping 1 tick
+wait 1
+cmd execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=true] if block 129 151 128 minecraft:redstone_wire[power=0] if block 132 151 128 minecraft:redstone_wire[power=15]
+await 10 ^Test passed$
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+await-cmd 15 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=false] if block 130 152 127 quark:iron_button[face=wall,facing=north,powered=false] if block 133 153 128 quark:iron_button[face=ceiling,facing=south,powered=false]
+cmd setblock 128 150 128 minecraft:air
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
+cmd setblock 130 152 128 minecraft:air
+cmd setblock 133 154 128 minecraft:air
+await-cmd 10 ^Test passed && execute if block 130 152 127 minecraft:air if block 133 153 128 minecraft:air
+stop

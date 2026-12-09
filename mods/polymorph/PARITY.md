@@ -135,8 +135,22 @@ exact inputs and output after selecting inside the same container. Two captures
 show the result icons in the open player inventory and crafting table with the
 recipe book visible. The stock `polymorph-chooser.txt` scenario also passed.
 
-The selector appears when there is an input or output to inspect. Matching
-recipe discovery and highlighting the selected recipe by ID remain open.
+The selector currently appears when there is an input or output to inspect;
+restricting its visibility to actual recipe conflicts remains open.
+
+`tests/client/polymorph-selected-recipe.txt` passed 69/69 steps on Java 26.3
+with player-data saving enabled. The scenario selects each of two distinct
+recipe IDs producing identical emeralds, verifies the selected label and
+unchanged ingredient count, crafts once, reconnects after server restart,
+verifies the exact persisted recipe ID, and crafts a second emerald. Four
+inspected screenshots show the white outline on the default button, the
+second emerald, the first emerald, and the same first emerald after restart.
+The run used main `d8cf08d366`, server SHA-256
+`950ab044dd438b97840a55451c9f18f3921d4a93fff9f01c192f1059d73a5c13`,
+MMC SHA-256
+`3126b150afdd85e0c01c7fc9f4522456a96b2bb9aa6c96ba9e42d3981e32db0d`,
+and report SHA-256
+`96df63007bca3416179792822ab9d3edce43803e598a19aab9e0f895c4a7eddf`.
 
 `polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
 carried into a 3x3 menu and restored after restart. After disabling the
@@ -165,3 +179,39 @@ in different amounts. Startup requires the full menu-selection ABI tail
 cannot silently register a nonworking chooser.
 
 The asynchronous conflict scan reserves its single worker before reporting command success. The initiating in-game player receives the completion or failure message through a bounded main-thread notification queue; the console receives the log message. No borrowed player handle crosses the worker boundary.
+
+## Conflict scan, cooking progress and chooser scope
+
+The seed-42 server scenarios below passed using the current native mod on
+the engine/host tree from main commit `c7762b875b`.
+
+- `polymorph-conflict-scan.txt` verifies operator start/completion feedback
+  in game and from the console after restart. The accompanying
+  `tests/fixtures/polymorph-conflict-scan/assert-report.ps1` checks the report:
+  all five recipe types, intersecting ingredient alternatives, equal
+  horizontal shapes, exclusion of vertical and unrelated shapes, and
+  a separate list of special recipes. The run reported eight groups.
+  Run with `-Keep`, then invoke the report assertion with `-RunDir`.
+- `polymorph-cooking-progress.txt` freezes time and advances the furnace,
+  blast furnace and smoker deterministically. Changing a live choice after
+  20 ticks resets progress to zero; the selected 40-tick recipe has no
+  result at tick 39 and produces exactly one emerald at tick 40. Changing
+  the input after another 10 ticks resets progress again and yields exactly
+  one matching fallback output, with no previous input or output remaining.
+  All three fallback outputs survive restart. The vanilla fallback recipe
+  durations are 200 ticks in the current generated registry.
+- `polymorph-chooser-scope.txt` checks unused actions across concurrent
+  players, an attempted replay of a consumed action, disconnect/reconnect
+  with the same player and container ID, and a catalog disable/re-enable.
+  Stale actions leave the preview unchanged; fresh choices craft exactly
+  one distinct output per player and survive restart. The existing
+  `polymorph-full-inventory-crash.txt` covers overflow and forced restart
+  after an explicit save.
+
+Artifact SHA-256: shared server
+`DEFC97FCE5368FCD7BD4DE8CA270C2FD6A4B10814DE51D1707C4DF4AC3FD972A`;
+Polymorph MMC
+`262F45702E9EBD86587CEFBDCCC3FB66B6A4BC791626567D51344C42139C306A`.
+Run identifiers: `cos-w4-polymorph-conflict-scan-01`,
+`cos-w4-polymorph-cooking-progress-02`, and
+`cos-w4-polymorph-scope-01`. All returned zero.

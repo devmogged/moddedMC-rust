@@ -1,0 +1,73 @@
+# The right chest owns the shared upgrade row; shulkers have independent rows.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1029 100 1025 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:iron_chest 2
+bot hotbar 0
+bot look 0 25
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:iron_chest[type=single]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"UPGRADES_DISPLAY"}]
+bot hotbar 1
+wait 1
+bot use 1026 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {showUpgrades:1b}
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:stack_upgrade_tier_1
+bot hotbar 2
+wait 1
+bot use 1026 100 1025 north
+await-cmd 10 following entity data: .*sophisticatedstorage:stack_upgrade_tier_1 && data get entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,limit=1] item.id
+bot hotbar 0
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[type=left] if block 1026 100 1025 sophisticatedstorage:iron_chest[type=right] if data block 1025 100 1025 {showUpgrades:1b} if data block 1026 100 1025 {showUpgrades:1b}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05]
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:filter_upgrade
+bot hotbar 2
+wait 1
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}]}
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05]
+cmd tp tester 1029.5 100 1023.5
+await Teleported tester
+bot hotbar 1
+bot look 0 25
+wait 1
+bot use 1029 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {showUpgrades:1b}
+await-cmd 10 following entity data: .*sophisticatedstorage:filter_upgrade && data get entity @e[type=minecraft:item_display,x=1029.5,y=100.5,z=1025.5,distance=..0.05,limit=1] item.id
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 following entity data: .*sophisticatedstorage:filter_upgrade && data get entity @e[type=minecraft:item_display,x=1029.5,y=100.5,z=1025.5,distance=..0.05,limit=1] item.id
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 1
+bot use 1029 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {showUpgrades:0b}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1029.5,y=100.5,z=1025.5,distance=..0.05]
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {showUpgrades:0b} if data block 1026 100 1025 {showUpgrades:0b}
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -18,8 +18,7 @@ judging a subjective visual comparison that the real-client harness cannot decid
 ## Who owns what
 
 - Create and every Create add-on, Steam 'n' Rails included (`mods/create*`, `mods/createaddition`):
-  Noel-Alex. Saints Dragons (`mods/saints-dragons`): sting-raider. Waystones, Farmer's Delight,
-  Corpse and Simple Storage Network: KaustuvMohapatra.
+  Noel-Alex. Saints Dragons (`mods/saints-dragons`): sting-raider.
 - Optimisation is claimed by area on the pinned board issue #2505 (label `perf`). Ask on an area's
   issue before editing its paths.
 - Everything else goes to whoever claims it first through an issue.
@@ -30,7 +29,7 @@ judging a subjective visual comparison that the real-client harness cannot decid
 
 1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold an implementation job, resume it from its last comment. An explicitly accepted manual-only owner handoff is not a held implementation job.
 2. Otherwise take the first unclaimed, dependency-ready job in the [Next list in docs/BACKLOG.md](../../../docs/BACKLOG.md#next).
-   W2 and W7 claim separate host API issues first. Respect issue/branch ownership and skip
+   Respect issue/branch ownership and skip
    explicitly accepted manual-only owner handoffs, which release the worker but stay open for the owner.
    Hold one implementation job at a time; check current issues and do not duplicate a claim.
 3. A job is taken when an open issue for it is assigned to someone and that issue, or the
@@ -42,6 +41,7 @@ judging a subjective visual comparison that the real-client harness cannot decid
 
 ## While working
 
+- Before building, run `scripts\preflight.ps1 -Build` (`-Client` for the client); fix blockers.
 - Keep one worktree and one target dir. Start each job's branch from fresh `origin/main` in it; a
   new worktree, clone or target rebuilds the whole engine (20 to 35 GB). Never edit
   `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
@@ -64,8 +64,8 @@ judging a subjective visual comparison that the real-client harness cannot decid
   next. That comment is the handoff: anyone must be able to continue from it alone.
 - Before repeating a failed scenario or build, record its run ID, exact source commit/tree, artifact path/hash, server PID, scenario and log path, failure signature, hypothesis and what changed since the previous attempt. Do not rerun an unchanged experiment; choose a discriminating test or implement the identified root-cause fix.
 - Build, pack and run scenarios only from your own worktree's target dir (see section 4 of the
-  execution playbook), so you never wait on or overwrite another worker. Every runtime result
-  must identify the exact artifact it exercised.
+  execution playbook), or main's prebuilt server from `scripts\shared-server.ps1`. Every runtime
+  result names its exact artifact (for the shared server, its `manifest.json`).
 - For client-facing work, add or extend `tests/client/` and run it with the real-client harness
   described in [docs/HARNESS.md](../../../docs/HARNESS.md) and
   [docs/CLIENT-HARNESS.md](../../../docs/CLIENT-HARNESS.md). Use its single machine-wide graphical

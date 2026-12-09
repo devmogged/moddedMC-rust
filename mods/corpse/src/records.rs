@@ -1,7 +1,7 @@
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
 use fastnbt::ByteArray;
-use moddedmc_api::{abi::MAX_BLOCK_BREAK_DROPS, player_death::Death};
+use moddedmc_api::{Player, abi::MAX_BLOCK_BREAK_DROPS};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::{now_millis, settings};
@@ -64,6 +64,8 @@ pub struct Grave {
     pub present: bool,
     pub items: Vec<SavedStack>,
     pub original: Vec<SavedStack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_equipment: Vec<SavedStack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     overflow: Vec<ByteArray>,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -134,6 +136,7 @@ impl Grave {
             present: true,
             original: items.clone(),
             items,
+            kept_equipment: Vec::new(),
             overflow: Vec::new(),
             next_page: 0,
             pages: Vec::new(),
@@ -142,20 +145,24 @@ impl Grave {
         Some(grave)
     }
 
-    pub fn new(id: i64, dimension: &str, death: &Death<'_>, profile: Vec<u8>) -> Self {
-        let items: Vec<_> = death
-            .drops()
-            .map(|stack| SavedStack::new(stack.slot as i32, stack.stack))
-            .collect();
+    pub fn player(
+        id: i64,
+        dimension: &str,
+        player: &Player<'_>,
+        uuid: [u8; 16],
+        position: [f64; 3],
+        profile: Vec<u8>,
+        items: Vec<SavedStack>,
+    ) -> Self {
         Self {
             id,
             actor_uuid: blob(&new_actor_uuid()),
-            player_uuid: blob(&death.player_uuid),
-            owner: death.player.name().to_owned(),
+            player_uuid: blob(&uuid),
+            owner: player.name().to_owned(),
             dimension: dimension.to_owned(),
-            position: death.position,
-            body_position: death.position,
-            yaw: death.player.position().yaw,
+            position,
+            body_position: position,
+            yaw: player.position().yaw,
             created_at: now_millis(),
             recorded: settings().history_days != 0,
             profile: blob(&profile),
@@ -163,6 +170,7 @@ impl Grave {
             present: true,
             original: items.clone(),
             items,
+            kept_equipment: Vec::new(),
             overflow: Vec::new(),
             next_page: 0,
             pages: Vec::new(),
@@ -203,6 +211,7 @@ impl Grave {
             if !self.present {
                 // The carrier still needs its immutable equipment while the body exists.
                 self.original.clear();
+                self.kept_equipment.clear();
                 self.profile = ByteArray::new(Vec::new());
             }
         }
@@ -392,6 +401,7 @@ mod tests {
                 present: true,
                 items: vec![item.clone()],
                 original: vec![item],
+                kept_equipment: Vec::new(),
                 overflow: vec![blob(&[3])],
                 next_page: 1,
                 pages: vec![OverflowPage {

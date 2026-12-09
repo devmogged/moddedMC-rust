@@ -7,6 +7,7 @@ expect moddedmc: loaded corpse
 botstart owner
 await 30 \[bot\] joined as owner
 cmd gamemode spectator owner
+cmd forceload add 1025 1025
 cmd tp owner 1025.5 300 1025.5
 await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
 cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
@@ -33,6 +34,7 @@ await 30 \[bot\] joined as witness
 cmd gamemode spectator witness
 cmd tp witness 1025.5 300 1028.5
 await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
 cmd tick rate 100
 cmd tick step 270
 await-crash 30
@@ -57,6 +59,7 @@ await 30 \[bot\] joined as witness
 cmd gamemode spectator witness
 cmd tp witness 1025.5 300 1028.5
 await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
 cmd tick rate 100
 cmd tick step 270
 await-crash 30

@@ -1,10 +1,11 @@
-# A ridden Handcar collides with a parked Handcar; the two models and rider separate.
+# A fast Handcar crash has vanilla explosion feedback, intact track and recoverable carts.
 seed 20261126
 area -12 147 -8 17 157 8
 gamerules deterministic
 properties save-player-data=true
 start
 cmd difficulty peaceful
+cmd gamerule minecraft:mob_griefing true
 cmd time set noon
 cmd fill -11 149 -7 16 155 7 minecraft:air
 cmd fill -11 148 -7 16 148 7 minecraft:smooth_stone
@@ -25,6 +26,9 @@ client look_at {"pos":[0.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+cmd setblock 5 149 0 minecraft:glass
+cmd execute if entity @a[name=TestClient,advancements={create:train_crash=false,create:train_crash_backwards=false}]
+expect ^Test passed
 client camera {"pos":[3.5,149,6.5],"yaw":180,"pitch":18,"timeout_ms":30000}
 client screenshot {"name":"handcar-before-collision","hide_hud":true}
 client camera {"pos":[-1.5,149,4.5],"yaw":-146,"pitch":4,"timeout_ms":30000}
@@ -36,6 +40,10 @@ client screenshot {"name":"handcar-driving"}
 # After dismount, continuing to hold forward must walk away from the drop, not over it.
 client look_at {"yaw":-146,"pitch":4}
 client-step 82 move {"direction":"forward","ticks":80}
+client assert_sound {"id":"minecraft:entity.generic.explode","since_tick":0}
+client assert_particle {"id":"minecraft:explosion","since_tick":0}
+cmd execute if block 5 149 0 minecraft:glass if block 5 149 1 create:track[shape=xo,turn=false,waterlogged=false] if entity @a[name=TestClient,advancements={create:train_crash=false,create:train_crash_backwards=false}]
+expect ^Test passed
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed$
 client camera {"pos":[3.5,149,6.5],"yaw":180,"pitch":18,"timeout_ms":30000}

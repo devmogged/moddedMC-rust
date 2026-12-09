@@ -6,6 +6,8 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod general_config;
+mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
@@ -27,6 +29,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod upgrade_limits;
 mod upgrade_visual;
 mod voiding;
 mod wood;
@@ -67,6 +70,11 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        general_config::configure();
+        upgrade_limits::configure();
+        shulkers::configure();
+        filters::configure();
+        voiding::configure();
         let content = content::require()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         content.require_block_material()?;
@@ -85,6 +93,7 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        group_packing::require()?;
         moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
@@ -93,6 +102,7 @@ impl Mod for SophisticatedStorage {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
+        menus.require_open_view()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
         automation::require()?;
@@ -130,6 +140,7 @@ impl Mod for SophisticatedStorage {
         shulkers::register(api.content, api.interaction, registry)?;
         release_catalog::register(api.content, registry)?;
         packing::register(registry)?;
+        group_packing::register(registry)?;
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
         filters::register(registry)?;
@@ -173,6 +184,9 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if time.is_multiple_of(20) {
+        filter_menu::prune(world);
+    }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     pages::tick(world, time, events);
@@ -303,6 +317,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         } else {
             BlockUseResult::Pass
         };
+    }
+    if let Some(result) = group_packing::seal(event, &snapshot) {
+        return result;
     }
     if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
         && let Some(result) = packing::pack(event, storage, &snapshot)
@@ -560,6 +577,12 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     let Some(inventory) = Inventory::read(&saved, before.slots) else {
         return;
     };
+    // Journaled replacements publish their new entity before notifying content
+    // listeners. Only the replaced entity owns the drops, never its successor.
+    if !matches!(inventory.entity_data().get("id"), Some(fastnbt::Value::String(id)) if id == before.id)
+    {
+        return;
+    }
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,

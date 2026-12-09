@@ -1,21 +1,17 @@
 name: Perf Gate
 
-# Run a fast (< 10 min) A/B performance regression gate on engine and host PRs.
-# Fails when any scenario check fails or any gated metric regresses by more than 5%.
-# Pushes to main that touch engine/host refresh the cached baseline binaries so PR runs
-# only compile the PR changes and benchmark base vs PR back-to-back on the same runner.
+# A/B performance regression gate. Performance only gates code a merged perf PR already
+# optimised (tests/bench/optimised-paths.txt): while a path is still being made to work, its speed
+# is not gated. Every PR gets a verdict in one of three modes:
+#   none  no optimised code or benchmark input changed: passes in seconds
+#   ab    optimised code changed: base and PR interleaved; a scenario failure or a metric over its
+#         limit fails the PR
+#   aa    only the benchmark changed: the PR binaries on both sides, report only
+# The A/B base is the PR's exact base. A cached main build stands in only when it was built from
+# the same inputs; otherwise the base is rebuilt, so a stale cache never stands in for it.
+# Pushes to main that touch engine/host refresh the cached baseline binaries.
 on:
   pull_request:
-    paths:
-      - 'engine/**'
-      - 'api/**'
-      - 'Cargo.toml'
-      - 'rust-toolchain.toml'
-      - '.github/workflows/perf-gate.yml'
-      - 'scripts/perf-gate.mjs'
-      - 'scripts/perf.ps1'
-      - 'scripts/scenario.ps1'
-      - 'tests/bench/ci-perf-gate.txt'
   push:
     branches: [main]
     paths:
@@ -84,31 +80,79 @@ jobs:
     name: Perf Regression Gate
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      # What the benchmarked binaries are built from (the engine workspace also builds ../api and
+      # inherits the root workspace package settings).
+      BUILD_INPUTS: engine api Cargo.toml rust-toolchain.toml
+      # What the benchmark itself runs.
+      BENCH_INPUTS: tests/bench scripts/perf.ps1 scripts/perf-gate.mjs scripts/scenario.ps1 .github/workflows/perf-gate.yml
     steps:
+      # The merge commit's first parent is the exact base this PR would land on.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          submodules: recursive
+          fetch-depth: 2
+      - name: Decide whether the PR can move the benchmark
+        id: scope
+        shell: bash
+        run: |
+          base=$(git rev-parse HEAD^1)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          changed=$(git diff --name-only "$base" HEAD)
+          # An engine bump moves the gitlink: list the engine files it changes.
+          old=$(git rev-parse "$base:engine/pumpkin")
+          new=$(git rev-parse "HEAD:engine/pumpkin")
+          if [[ "$old" != "$new" ]]; then
+            git submodule update --init engine/pumpkin
+            git -C engine/pumpkin fetch -q origin "$old"
+            changed+=$'\n'$(git -C engine/pumpkin diff --name-only "$old" "$new" | sed 's|^|engine/pumpkin/|')
+          fi
+          # Performance only gates code a perf PR already optimised (owner, 12-09); the list is read
+          # from the base so a PR cannot drop its own files from it.
+          list=tests/bench/optimised-paths.txt
+          optimised=$(git show "$base:$list" 2>/dev/null || cat "$list")
+          hits=$(grep -Fx -f <(grep -v '^#' <<< "$optimised" | grep .) <<< "$changed" || true)
+          # shellcheck disable=SC2086
+          if [[ -n "$hits" ]]; then
+            mode=ab
+            { printf '## Perf gate: A/B\n\nThis PR changes optimised code:\n\n'; sed 's/^/- `/; s/$/`/' <<< "$hits"; printf '\n'; } >> "$GITHUB_STEP_SUMMARY"
+          elif ! git diff --quiet "$base" HEAD -- $BENCH_INPUTS; then
+            # The benchmark itself changed: run it on the PR binaries alone as an A/A sample.
+            mode=aa
+          else
+            mode=none
+            printf '## Perf gate: not needed\n\nNo optimised code or benchmark input changed against %s.\n' "$base" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "needed=$([[ $mode == none ]] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          echo "build_changed=$([[ $mode == ab ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Fetch the engine submodule
+        if: steps.scope.outputs.needed == 'true'
+        run: git submodule update --init --recursive
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        if: steps.scope.outputs.needed == 'true'
         with:
           workspaces: engine
           key: perf-gate-pack
           save-if: false
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        id: base-cache
+      # Restore only: a PR run must never publish a baseline under main's key.
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.scope.outputs.needed == 'true'
         with:
           path: ${{ runner.temp }}/perf-gate-base
-          key: perf-gate-base-ubuntu-24.04-${{ github.event.pull_request.base.sha }}
+          key: perf-gate-base-ubuntu-24.04-${{ steps.scope.outputs.base }}
           restore-keys: |
             perf-gate-base-ubuntu-24.04-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.scope.outputs.needed == 'true'
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
       - name: Fetch Minecraft server jar
+        if: steps.scope.outputs.needed == 'true'
         shell: bash
         run: |
           jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
@@ -123,7 +167,41 @@ jobs:
             printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
           fi
           echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      # A cached main build stands in for the base only when it was built from the same inputs.
+      # Otherwise build the exact base here, in the same checkout so the incremental cache carries
+      # over to the PR build.
+      - name: Resolve base binaries
+        id: baseline
+        if: steps.scope.outputs.build_changed == 'true'
+        shell: bash
+        env:
+          BASE: ${{ steps.scope.outputs.base }}
+          HEAD_SHA: ${{ steps.scope.outputs.head }}
+        run: |
+          dir="$RUNNER_TEMP/perf-gate-base"
+          cached=$(head -n1 "$dir/commit.txt" 2>/dev/null || true)
+          inputs() { for p in $BUILD_INPUTS; do git rev-parse "$1:$p"; done; }
+          if [[ "$cached" == "$BASE" ]]; then
+            match=exact
+          elif [[ -n "$cached" ]] && git fetch -q --no-tags --depth=1 origin "$cached" &&
+            [[ "$(inputs "$cached")" == "$(inputs "$BASE")" ]]; then
+            match="same build inputs as $cached"
+          else
+            match="rebuilt (cache had ${cached:-nothing})"
+            rm -rf "$dir"
+            git -c advice.detachedHead=false checkout -q "$BASE"
+            git submodule update --init --recursive
+            (cd engine && cargo build --profile pack -p pack-dev -p moddedmc-bot)
+            mkdir -p "$dir"
+            cp engine/target/pack/pack-dev engine/target/pack/moddedmc-bot "$dir/"
+            printf '%s\n' "$BASE" > "$dir/commit.txt"
+            git -c advice.detachedHead=false checkout -q "$HEAD_SHA"
+            git submodule update --init --recursive
+          fi
+          echo "match=$match" >> "$GITHUB_OUTPUT"
+          printf 'Base %s: %s\n\n' "$BASE" "$match" >> "$GITHUB_STEP_SUMMARY"
       - name: Build PR server and bot
+        if: steps.scope.outputs.needed == 'true'
         working-directory: engine
         run: |
           cargo build --profile pack -p pack-dev -p moddedmc-bot
@@ -131,33 +209,44 @@ jobs:
           cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-head/pack-dev"
           cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-head/moddedmc-bot"
       - name: Run interleaved A/B benchmark and check regressions
+        if: steps.scope.outputs.needed == 'true'
         shell: pwsh
+        env:
+          BASE: ${{ steps.scope.outputs.base }}
+          BUILD_CHANGED: ${{ steps.scope.outputs.build_changed }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $baseDir = Join-Path $env:RUNNER_TEMP 'perf-gate-base'
           $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
+          # Without a build change both sides run the PR binaries: an A/A noise sample that only
+          # the scenario checks can fail.
+          $sameBuild = $env:BUILD_CHANGED -ne 'true'
+          $baseDir = if ($sameBuild) { $headDir } else { Join-Path $env:RUNNER_TEMP 'perf-gate-base' }
           $headServer = Join-Path $headDir 'pack-dev'
           $headBot = Join-Path $headDir 'moddedmc-bot'
           $baseServer = Join-Path $baseDir 'pack-dev'
           $baseBot = Join-Path $baseDir 'moddedmc-bot'
           $headCommit = (git rev-parse --short HEAD).Trim()
-
-          if (-not (Test-Path -LiteralPath $baseServer)) {
-            Write-Host 'No cached main baseline yet; running scenario checks on PR head only.'
-            $summary = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26161
-            node scripts/perf-gate.mjs --base $summary --head $summary --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            exit 0
-          }
-
-          $baseCommit = (Get-Content -LiteralPath (Join-Path $baseDir 'commit.txt') -ErrorAction SilentlyContinue | Select-Object -First 1)
-          if (-not $baseCommit) { $baseCommit = 'main' }
+          $baseCommit = $env:BASE.Substring(0, 9)
 
           # Interleave base and PR on the same VM to cancel runner-to-runner variance.
-          $base1 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $baseServer -ServerCommit $baseCommit -BotExe $baseBot -Companion -Port 26161
-          $head1 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26163
-          $base2 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $baseServer -ServerCommit $baseCommit -BotExe $baseBot -Companion -Port 26165
-          $head2 = & ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port 26167
-
-          node scripts/perf-gate.mjs --base $base1 $base2 --head $head1 $head2 --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
+          $bases = [System.Collections.Generic.List[string]]::new()
+          $heads = [System.Collections.Generic.List[string]]::new()
+          $port = 26161
+          function Invoke-Pair {
+            $bases.Add([string](& ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $baseServer -ServerCommit $baseCommit -BotExe $baseBot -Companion -Port $script:port | Select-Object -Last 1))
+            $heads.Add([string](& ./scripts/perf.ps1 -Scenario tests/bench/ci-perf-gate.txt -Server $headServer -ServerCommit $headCommit -BotExe $headBot -Companion -Port ($script:port + 2) | Select-Object -Last 1))
+            $script:port += 4
+          }
+          Invoke-Pair; Invoke-Pair
+          if ($sameBuild) {
+            node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --report-only --summary-out $env:GITHUB_STEP_SUMMARY
+            exit $LASTEXITCODE
+          }
+          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5
+          if ($LASTEXITCODE -ne 0) {
+            # Two pairs on a shared runner are noisy: confirm a failure with two more before failing.
+            Write-Host 'First two pairs failed the gate; running two more to confirm.'
+            Invoke-Pair; Invoke-Pair
+          }
+          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

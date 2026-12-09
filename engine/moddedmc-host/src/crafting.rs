@@ -2,6 +2,7 @@
 
 mod catalog;
 mod selection;
+pub use selection::RECIPE_SELECTION;
 
 use std::{
     cell::Cell,

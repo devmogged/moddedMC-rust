@@ -10,7 +10,7 @@ use crate::{
     API, View,
     blocks::{Family, HORIZONTAL, Storage, horizontal_facing, storage},
     inventory::{Compound, Inventory},
-    packing, stack_upgrades,
+    locking, packing, stack_upgrades,
 };
 
 const LEFT: &str = "left";
@@ -93,6 +93,42 @@ pub(crate) fn is_double(state: u32) -> bool {
         .is_some_and(|description| {
             Chest::read(&description).is_some_and(|chest| chest.half != SINGLE)
         })
+}
+
+/// Exact pair in inventory order (main/right, then left). Packed pairs cannot
+/// be opened as a Container, but their two saved cells remain authoritative.
+pub(crate) fn packing_pair(
+    world: World<'_>,
+    pos: Pos,
+    packed: bool,
+) -> Option<Vec<(Pos, EntitySnapshot)>> {
+    let current = world.entity_snapshot(pos)?;
+    let api = API.get()?;
+    let description = api.content.describe_state(current.state)?;
+    let chest = Chest::read(&description)?;
+    if !matches!(chest.half, LEFT | RIGHT) || packing::is_packed_bytes(&current.nbt) != packed {
+        return None;
+    }
+    let other_pos = offset(pos, chest.direction());
+    let other = world.entity_snapshot(other_pos)?;
+    let description = api.content.describe_state(other.state)?;
+    let partner = Chest::read(&description)?;
+    if !chest.matches(partner)
+        || partner.half != if chest.half == RIGHT { LEFT } else { RIGHT }
+        || packing::is_packed_bytes(&other.nbt) != packed
+    {
+        return None;
+    }
+    Some(if chest.half == RIGHT {
+        vec![(pos, current), (other_pos, other)]
+    } else {
+        vec![(other_pos, other), (pos, current)]
+    })
+}
+
+/// Restore the main and secondary halves in the new placement direction.
+pub(crate) fn packed_positions(origin: Pos, facing: usize) -> [Pos; 2] {
+    [origin, offset(origin, (facing + 3) % 4)]
 }
 
 pub(crate) fn shape(properties: &str) -> Option<&'static [ShapeBox]> {
@@ -221,6 +257,8 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             {
                 world.update_comparator_output(pos);
                 world.update_comparator_output(other_pos);
+                crate::upgrade_visual::refresh(world, left_pos);
+                crate::upgrade_visual::refresh(world, right_pos);
                 return;
             }
             world.compare_state(other_pos, next_other, neighbor.state);
@@ -242,14 +280,18 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
 
 fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
-    if !stack_upgrades::has_installed(&left) {
-        return Some((Vec::new(), Vec::new()));
-    }
     let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
-    if stack_upgrades::has_installed(&right) {
+    let moved = stack_upgrades::has_installed(&left);
+    if moved && stack_upgrades::has_installed(&right) {
         return None;
     }
-    stack_upgrades::move_installed(&mut left, &mut right);
+    let synchronized = locking::sync_upgrade_visibility(&mut left, &right);
+    if !moved && !synchronized {
+        return Some((Vec::new(), Vec::new()));
+    }
+    if moved {
+        stack_upgrades::move_installed(&mut left, &mut right);
+    }
     Some((
         fastnbt::to_bytes(&left).ok()?,
         fastnbt::to_bytes(&right).ok()?,

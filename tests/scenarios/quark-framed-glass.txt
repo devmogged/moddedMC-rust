@@ -1,4 +1,4 @@
-# Quark 4.1-489: framed glass crafting, dyeing, placement, display, loot and restart.
+# Quark 4.1-489: framed glass crafting, dyeing, placement, native blocks, loot and restart.
 mods target/mods/quark.mmc
 start
 expect-all registered content block quark:framed_glass \(1 states\) && registered content block quark:red_framed_glass \(1 states\) && registered content block quark:light_blue_framed_glass \(1 states\)
@@ -112,10 +112,9 @@ wait 1
 # The command parser cannot resolve newly introduced namespaced tags yet.
 cmd execute if block 1027 105 1028 quark:framed_glass if block 1027 105 1028 #c:glass_blocks/colorless if block 1027 106 1028 quark:red_framed_glass if block 1027 106 1028 #minecraft:mineable/pickaxe
 await 5 Test passed
-bot expect entity minecraft:item_display near 1027.5 105.5 1028.5 within 0.25 count 1
-await 5 \[bot\] expect entity ok minecraft:item_display
-bot expect entity minecraft:item_display near 1027.5 106.5 1028.5 within 0.25 count 1
-await 5 \[bot\] expect entity ok minecraft:item_display
+# Both cubes use native chunk rendering, without display entities.
+cmd execute unless entity @e[type=minecraft:item_display,x=1027.5,y=105.5,z=1028.5,distance=..0.25] unless entity @e[type=minecraft:item_display,x=1027.5,y=106.5,z=1028.5,distance=..0.25]
+await 5 Test passed
 cmd loot spawn 1027 108 1028 mine 1027 106 1028 minecraft:wooden_pickaxe
 await 5 Dropped 1 .*Red Framed Glass
 cmd loot spawn 1027 108 1028 mine 1027 105 1028 minecraft:air
@@ -129,10 +128,8 @@ start
 botstart tester
 await 10 \[bot\] joined as tester
 await-cmd 60 ^Test passed$ && execute if loaded 1027 105 1028 if block 1027 105 1028 quark:framed_glass if block 1027 106 1028 quark:red_framed_glass
-bot expect entity minecraft:item_display near 1027.5 105.5 1028.5 within 0.25 count 1
-await 5 \[bot\] expect entity ok minecraft:item_display
-bot expect entity minecraft:item_display near 1027.5 106.5 1028.5 within 0.25 count 1
-await 5 \[bot\] expect entity ok minecraft:item_display
+cmd execute unless entity @e[type=minecraft:item_display,x=1027.5,y=105.5,z=1028.5,distance=..0.25] unless entity @e[type=minecraft:item_display,x=1027.5,y=106.5,z=1028.5,distance=..0.25]
+await 5 Test passed
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
 bot quit
 stop

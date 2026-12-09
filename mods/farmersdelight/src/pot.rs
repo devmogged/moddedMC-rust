@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
 };
 
@@ -100,8 +100,9 @@ struct Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 static MENU: OnceLock<MenuKind> = OnceLock::new();
 static STATES: OnceLock<[[[Option<u32>; 2]; 3]; 4]> = OnceLock::new();
-type ActivePots = HashMap<&'static str, HashSet<Pos>>;
-static ACTIVE: LazyLock<Mutex<ActivePots>> = LazyLock::new(Mutex::default);
+// Empty loaded pots still animate when heated; only active pots need inventory processing.
+type LoadedPots = HashMap<&'static str, HashMap<Pos, bool>>;
+static POTS: LazyLock<Mutex<LoadedPots>> = LazyLock::new(Mutex::default);
 type Recipes = Vec<(String, CookingRecipe)>;
 static RECIPES: RwLock<(u64, Recipes)> = RwLock::new((0, Vec::new()));
 
@@ -587,13 +588,22 @@ pub(super) fn place(context: Placement<'_>) -> Option<u32> {
 
 fn mark_active(world: World<'_>, pos: Pos, active: bool) {
     if let Some(dimension) = world.dimension_id() {
-        let mut worlds = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        let positions = worlds.entry(dimension).or_default();
-        if active {
-            positions.insert(pos);
-        } else {
-            positions.remove(&pos);
-        }
+        POTS.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(dimension)
+            .or_default()
+            .insert(pos, active);
+    }
+}
+
+fn forget_pot(world: World<'_>, pos: Pos) {
+    if let Some(dimension) = world.dimension_id()
+        && let Some(positions) = POTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(dimension)
+    {
+        positions.remove(&pos);
     }
 }
 
@@ -606,16 +616,18 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             LOADED | STATE_CHANGED | MOVED_STATE_CHANGED | UNLOADED
         ) && (kind.is_some() || variant(event.previous).is_some())
         {
-            mark_active(
-                world,
-                pos,
-                event.reason != UNLOADED
-                    && kind.is_some()
-                    && world
+            if event.reason != UNLOADED && kind.is_some() {
+                mark_active(
+                    world,
+                    pos,
+                    world
                         .entity(pos)
                         .and_then(|nbt| Pot::load(&nbt))
                         .is_some_and(|pot| pot.active()),
-            );
+                );
+            } else {
+                forget_pot(world, pos);
+            }
         }
         if event.reason == NEIGHBOR_CHANGED
             && let Some((facing, support, wet)) = kind
@@ -643,16 +655,22 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let positions: Vec<_> = ACTIVE
+    let positions: Vec<_> = POTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(dimension)
         .into_iter()
         .flatten()
-        .copied()
+        .map(|(&pos, &active)| (pos, active))
         .collect();
-    for pos in positions {
-        run_pot(world, pos);
+    let Some(host) = HOST.get() else { return };
+    let mut random = rand::rng();
+    for (pos, active) in positions {
+        if active {
+            run_pot(world, pos);
+        } else {
+            ambient(host, world, pos, false, &mut random, || heated(world, pos));
+        }
     }
 }
 
@@ -909,7 +927,7 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
         .entity_snapshot(pos)
         .filter(|snapshot| variant(snapshot.state).is_some())
     else {
-        mark_active(world, pos, false);
+        forget_pot(world, pos);
         return None;
     };
     let facing = variant(before.state)?.0;
@@ -937,39 +955,14 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
         mark_active(world, pos, false);
     }
     if ticks > 0 {
-        let random = &mut rand::rng();
-        if random.random::<f32>() < 0.2 {
-            host.effects.particles(
-                world,
-                "minecraft:bubble_pop",
-                crate::cooking::particle_position(pos, 0.7, 0.3, random),
-                [0.0; 3],
-                0.0,
-                1,
-            );
-        }
-        if random.random::<f32>() < 0.05 {
-            crate::cooking::steam(host.effects, world, pos, 0.5, random);
-        }
-        if random.random_range(0..10) == 0 {
-            let sound = if pot.slots[MEAL].is_some() {
-                "farmersdelight:block.cooking_pot.boil_soup"
-            } else {
-                "farmersdelight:block.cooking_pot.boil"
-            };
-            host.effects.play_sound(
-                world,
-                [
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y),
-                    f64::from(pos.z) + 0.5,
-                ],
-                sound,
-                effects::SOUND_BLOCKS,
-                0.5,
-                random.random_range(0.9..1.1),
-            );
-        }
+        ambient(
+            host,
+            world,
+            pos,
+            pot.slots[MEAL].is_some(),
+            &mut rand::rng(),
+            || true,
+        );
     }
 
     if let Some(leftovers) = cooked {
@@ -985,6 +978,56 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
         }
     }
     Some(())
+}
+
+fn ambient(
+    host: &Host,
+    world: World<'_>,
+    pos: Pos,
+    has_meal: bool,
+    random: &mut impl Rng,
+    is_heated: impl FnOnce() -> bool,
+) {
+    // The release samples all three effects independently, even for empty pots.
+    // Sample first so idle pots need no world reads on most ticks.
+    let bubble = random.random::<f32>() < 0.2;
+    let steam = random.random::<f32>() < 0.05;
+    let boil = random.random_range(0..10) == 0;
+    if !(bubble || steam || boil) || !is_heated() {
+        return;
+    }
+    if bubble {
+        host.effects.particles(
+            world,
+            "minecraft:bubble_pop",
+            crate::cooking::particle_position(pos, 0.7, 0.3, random),
+            [0.0; 3],
+            0.0,
+            1,
+        );
+    }
+    if steam {
+        crate::cooking::steam(host.effects, world, pos, 0.5, random);
+    }
+    if boil {
+        let sound = if has_meal {
+            "farmersdelight:block.cooking_pot.boil_soup"
+        } else {
+            "farmersdelight:block.cooking_pot.boil"
+        };
+        host.effects.play_sound(
+            world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y),
+                f64::from(pos.z) + 0.5,
+            ],
+            sound,
+            effects::SOUND_BLOCKS,
+            0.5,
+            random.random_range(0.9..1.1),
+        );
+    }
 }
 
 #[derive(Deserialize, Serialize)]

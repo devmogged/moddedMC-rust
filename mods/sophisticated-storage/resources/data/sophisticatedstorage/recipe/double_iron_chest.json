@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "mmm",
+    "msm",
+    "mbm"
+  ],
+  "key": {
+    "m": "minecraft:iron_ingot",
+    "b": "minecraft:iron_block",
+    "s": "sophisticatedstorage:chest"
+  },
+  "result": {
+    "id": "sophisticatedstorage:iron_chest",
+    "count": 1
+  }
+}

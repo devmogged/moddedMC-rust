@@ -1,0 +1,139 @@
+# Verify that changing a live selected cooking recipe starts a fresh cook and
+# changing the actual input cannot carry progress or produce the old result.
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 10 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd forceload add 1020 1020 1031 1030
+await-cmd 60 Test passed && execute if loaded 1024 100 1025 if loaded 1031 100 1030
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd tp alice 1025.5 101 1023.5
+cmd tick freeze
+await 10 The game is frozen
+
+# furnace
+cmd setblock 1024 100 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:2}]}
+bot use 1024 100 1025 north
+wait 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:smelting_1
+bot click-label minecraft:diamond (polymorph_test:smelting_1)
+wait 1
+cmd item replace block 1024 100 1025 container.1 with minecraft:coal
+cmd tick step 20
+wait 2
+await-cmd 5 has the following block data: 20s && data get block 1024 100 1025 cooking_time_spent
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:smelting_2
+bot click-label minecraft:emerald (polymorph_test:smelting_2)
+wait 1
+await-cmd 5 has the following block data: 0s && data get block 1024 100 1025 cooking_time_spent
+cmd tick step 39
+wait 3
+await-cmd 5 has the following block data: 39s && data get block 1024 100 1025 cooking_time_spent
+bot expect slot 2 minecraft:air 0
+cmd tick step 1
+wait 1
+bot expect slot 2 minecraft:emerald 1
+bot expect slot 0 minecraft:cobblestone 1
+bot inventory-close
+cmd item replace block 1024 100 1025 container.2 with minecraft:air
+cmd tick step 10
+wait 1
+await-cmd 5 has the following block data: 10s && data get block 1024 100 1025 cooking_time_spent
+cmd item replace block 1024 100 1025 container.0 with minecraft:sand
+await-cmd 5 has the following block data: 0s && data get block 1024 100 1025 cooking_time_spent
+cmd tick step 200
+wait 13
+await-cmd 5 has the following block data: \[\{Slot: 2b, components: \{\}, count: 1, id: "minecraft:glass"\}\] && data get block 1024 100 1025 Items
+
+# blast_furnace
+cmd setblock 1025 100 1025 minecraft:blast_furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:2}]}
+bot use 1025 100 1025 north
+wait 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:blasting_1
+bot click-label minecraft:diamond (polymorph_test:blasting_1)
+wait 1
+cmd item replace block 1025 100 1025 container.1 with minecraft:coal
+cmd tick step 20
+wait 2
+await-cmd 5 has the following block data: 20s && data get block 1025 100 1025 cooking_time_spent
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:blasting_2
+bot click-label minecraft:emerald (polymorph_test:blasting_2)
+wait 1
+await-cmd 5 has the following block data: 0s && data get block 1025 100 1025 cooking_time_spent
+cmd tick step 39
+wait 3
+await-cmd 5 has the following block data: 39s && data get block 1025 100 1025 cooking_time_spent
+bot expect slot 2 minecraft:air 0
+cmd tick step 1
+wait 1
+bot expect slot 2 minecraft:emerald 1
+bot expect slot 0 minecraft:raw_iron 1
+bot inventory-close
+cmd item replace block 1025 100 1025 container.2 with minecraft:air
+cmd tick step 10
+wait 1
+await-cmd 5 has the following block data: 10s && data get block 1025 100 1025 cooking_time_spent
+cmd item replace block 1025 100 1025 container.0 with minecraft:raw_gold
+await-cmd 5 has the following block data: 0s && data get block 1025 100 1025 cooking_time_spent
+cmd tick step 200
+wait 13
+await-cmd 5 has the following block data: \[\{Slot: 2b, components: \{\}, count: 1, id: "minecraft:gold_ingot"\}\] && data get block 1025 100 1025 Items
+
+# smoker
+cmd setblock 1026 100 1025 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:beef",count:2}]}
+bot use 1026 100 1025 north
+wait 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:smoking_1
+bot click-label minecraft:diamond (polymorph_test:smoking_1)
+wait 1
+cmd item replace block 1026 100 1025 container.1 with minecraft:coal
+cmd tick step 20
+wait 2
+await-cmd 5 has the following block data: 20s && data get block 1026 100 1025 cooking_time_spent
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph_test:smoking_2
+bot click-label minecraft:emerald (polymorph_test:smoking_2)
+wait 1
+await-cmd 5 has the following block data: 0s && data get block 1026 100 1025 cooking_time_spent
+cmd tick step 39
+wait 3
+await-cmd 5 has the following block data: 39s && data get block 1026 100 1025 cooking_time_spent
+bot expect slot 2 minecraft:air 0
+cmd tick step 1
+wait 1
+bot expect slot 2 minecraft:emerald 1
+bot expect slot 0 minecraft:beef 1
+bot inventory-close
+cmd item replace block 1026 100 1025 container.2 with minecraft:air
+cmd tick step 10
+wait 1
+await-cmd 5 has the following block data: 10s && data get block 1026 100 1025 cooking_time_spent
+cmd item replace block 1026 100 1025 container.0 with minecraft:porkchop
+await-cmd 5 has the following block data: 0s && data get block 1026 100 1025 cooking_time_spent
+cmd tick step 200
+wait 13
+await-cmd 5 has the following block data: \[\{Slot: 2b, components: \{\}, count: 1, id: "minecraft:cooked_porkchop"\}\] && data get block 1026 100 1025 Items
+cmd tick unfreeze
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1031 1030
+await-cmd 60 Test passed && execute if loaded 1024 100 1025
+await-cmd 5 minecraft:glass && data get block 1024 100 1025 Items
+await-cmd 5 minecraft:gold_ingot && data get block 1025 100 1025 Items
+await-cmd 5 minecraft:cooked_porkchop && data get block 1026 100 1025 Items
+stop

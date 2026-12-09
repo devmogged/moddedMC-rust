@@ -54,7 +54,11 @@ struct Client {
 }
 
 impl Client {
-    fn start(options: &Options, artifacts: &RunArtifacts) -> Result<Self, String> {
+    fn start(
+        options: &Options,
+        artifacts: &RunArtifacts,
+        scenario: &Scenario,
+    ) -> Result<Self, String> {
         // Three independently generated UUIDs provide more than 256 random bits.
         let token = format!(
             "{}{}{}",
@@ -72,6 +76,12 @@ impl Client {
             .env("MODDEDMC_TESTKIT_TOKEN", &token);
         if options.uncapped {
             command.arg("-Uncapped");
+        }
+        // The launcher must create a new game directory itself. Keep the
+        // bounded, isolated fixture copy alive until it has launched the JVM.
+        let fixtures = stage_client_fixtures(scenario, &artifacts.client_directory)?;
+        if let Some(dir) = &fixtures {
+            command.arg("-ConfigFixtureDir").arg(dir.path());
         }
         let mut launcher =
             OwnedLauncher::spawn(command, &artifacts.directory.join("launcher.log"))?;
@@ -180,7 +190,7 @@ impl Run<'_> {
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
-                self.client = Some(Client::start(self.options, self.artifacts)?);
+                self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
                 None
             }
             Action::Stop => {
@@ -471,10 +481,10 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
-const MAX_SERVER_FIXTURE_BYTES: u64 = 64 << 20;
+const MAX_FIXTURE_BYTES: u64 = 64 << 20;
 
-fn resolve_server_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
-    if scenario.server_fixtures.is_empty() {
+fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
+    if scenario.server_fixtures.is_empty() && scenario.client_fixtures.is_empty() {
         return Ok(());
     }
     let canonical = |path: &Path| {
@@ -486,16 +496,17 @@ fn resolve_server_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), S
     let root = scenario_dir
         .ancestors()
         .find(|dir| dir.file_name().is_some_and(|name| name == "tests"))
-        .ok_or("server fixture needs the scenario inside a tests directory")?;
-    for file in &mut scenario.server_fixtures {
+        .ok_or("fixture needs the scenario inside a tests directory")?;
+    for file in scenario
+        .server_fixtures
+        .iter_mut()
+        .chain(&mut scenario.client_fixtures)
+    {
         let source = canonical(&scenario_dir.join(&file.source))?;
         let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
-        if !source.starts_with(root)
-            || !metadata.is_file()
-            || metadata.len() > MAX_SERVER_FIXTURE_BYTES
-        {
+        if !source.starts_with(root) || !metadata.is_file() || metadata.len() > MAX_FIXTURE_BYTES {
             return Err(format!(
-                "server fixture {} must be a file of at most 64 MiB under {}",
+                "fixture {} must be a file of at most 64 MiB under {}",
                 file.source.display(),
                 root.display()
             ));
@@ -505,10 +516,38 @@ fn resolve_server_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), S
     Ok(())
 }
 
+fn stage_client_fixtures(
+    scenario: &Scenario,
+    client_directory: &Path,
+) -> Result<Option<tempfile::TempDir>, String> {
+    if scenario.client_fixtures.is_empty() {
+        return Ok(None);
+    }
+    let parent = client_directory
+        .parent()
+        .ok_or("client directory has no parent")?;
+    let dir = tempfile::Builder::new()
+        .prefix("client-config-")
+        .tempdir_in(parent)
+        .map_err(|error| error.to_string())?;
+    for file in &scenario.client_fixtures {
+        let target = dir.path().join(&file.dest);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        fs::File::open(&file.source)
+            .and_then(|mut source| std::io::copy(&mut source, &mut fs::File::create_new(&target)?))
+            .map_err(|error| {
+                format!("staging client fixture {}: {error}", file.source.display())
+            })?;
+    }
+    Ok(Some(dir))
+}
+
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
-    resolve_server_fixtures(path, &mut scenario)?;
+    resolve_fixtures(path, &mut scenario)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -685,29 +724,66 @@ mod fixture_tests {
         fs::write(temp.path().join("outside.toml"), "")?;
         let fixture = tests.join("fixture.toml");
         let fixture_file = fs::File::create(&fixture)?;
-        fixture_file.set_len(MAX_SERVER_FIXTURE_BYTES)?;
-        let parse = |source| {
+        fixture_file.set_len(MAX_FIXTURE_BYTES)?;
+        let parse = |verb, source| {
             scenario::parse_client(&format!(
-                "area 0 -64 0 0 319 0\nconfig-file {source} probe.toml\nstart\nprobe time query gametime\nstop\n"
+                "area 0 -64 0 0 319 0\n{verb} {source} probe.toml\nstart\nprobe time query gametime\nstop\n"
             ))
         };
 
-        let mut scenario = parse("../../fixture.toml")?;
-        resolve_server_fixtures(&path, &mut scenario)?;
+        let mut scenario = parse("config-file", "../../fixture.toml")?;
+        resolve_fixtures(&path, &mut scenario)?;
         assert_eq!(scenario.server_fixtures[0].source, fixture.canonicalize()?);
+        let mut client = parse("client-config-file", "../../fixture.toml")?;
+        resolve_fixtures(&path, &mut client)?;
+        assert_eq!(client.client_fixtures[0].source, fixture.canonicalize()?);
 
-        fixture_file.set_len(MAX_SERVER_FIXTURE_BYTES + 1)?;
-        for rejected in ["../../fixture.toml", "../../../outside.toml", ".."] {
-            let error = resolve_server_fixtures(&path, &mut parse(rejected)?).err();
-            assert!(
-                error.is_some_and(|error| error.contains("file of at most 64 MiB")),
-                "{rejected}"
-            );
+        fixture_file.set_len(MAX_FIXTURE_BYTES + 1)?;
+        for verb in ["config-file", "client-config-file"] {
+            for rejected in ["../../fixture.toml", "../../../outside.toml", ".."] {
+                let error = resolve_fixtures(&path, &mut parse(verb, rejected)?).err();
+                assert!(
+                    error.is_some_and(|error| error.contains("file of at most 64 MiB")),
+                    "{verb} {rejected}"
+                );
+            }
         }
 
         let outside_scenario = temp.path().join("outside.txt");
         fs::write(&outside_scenario, "")?;
-        assert!(resolve_server_fixtures(&outside_scenario, &mut parse("outside.toml")?).is_err());
+        assert!(
+            resolve_fixtures(
+                &outside_scenario,
+                &mut parse("config-file", "outside.toml")?
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn client_config_stage_is_fresh_and_does_not_modify_source()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let fixture = temp.path().join("fixture.properties");
+        fs::write(&fixture, b"enabled=false\n")?;
+        let mut scenario = scenario::parse_client(
+            "area 0 0 0 0 0 0\nclient-config-file fixture.properties mod/settings.properties\nstart\nprobe time query gametime\nstop\n",
+        )?;
+        scenario.client_fixtures[0].source = fixture.clone();
+        let run = temp.path().join("run");
+        let staged = stage_client_fixtures(&scenario, &run)?.ok_or("missing fixture stage")?;
+        let target = staged.path().join("mod/settings.properties");
+        assert_eq!(fs::read(&target)?, b"enabled=false\n");
+        assert!(!run.exists());
+        fs::write(&target, b"enabled=true\n")?;
+        let another = stage_client_fixtures(&scenario, &run)?.ok_or("missing second stage")?;
+        assert_eq!(
+            fs::read(another.path().join("mod/settings.properties"))?,
+            b"enabled=false\n"
+        );
+        assert_eq!(fs::read(&fixture)?, b"enabled=false\n");
+        assert_ne!(staged.path(), another.path());
         Ok(())
     }
 }

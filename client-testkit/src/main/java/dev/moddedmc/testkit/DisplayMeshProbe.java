@@ -17,6 +17,8 @@ public final class DisplayMeshProbe {
     public interface Installed {}
     private static BlockPos pos;
     private static Identifier model;
+    private static Identifier carrierModel;
+    private static int radius;
     private static final Map<UUID, List<Map<String, Object>>> pending = new LinkedHashMap<>();
     private static JsonObject completed;
 
@@ -29,21 +31,32 @@ public final class DisplayMeshProbe {
         }
     }
 
-    static void start(BlockPos position, Identifier id) {
+    static void start(BlockPos position, Identifier id, Identifier carrier, int displayRadius) {
         stop();
         pos = position;
         model = id;
+        carrierModel = carrier;
+        radius = displayRadius;
     }
 
     static void stop() {
         pos = null;
         model = null;
+        carrierModel = null;
+        radius = 0;
         pending.clear();
         completed = null;
     }
 
     public static boolean watching(BlockPos position, Identifier id) {
-        return pos != null && pos.equals(position) && model.equals(id);
+        return pos != null && matchesPosition(position) && model.equals(id);
+    }
+
+    private static boolean matchesPosition(BlockPos position) {
+        double x = (double) pos.getX() - position.getX();
+        double y = (double) pos.getY() - position.getY();
+        double z = (double) pos.getZ() - position.getZ();
+        return x * x + y * y + z * z <= radius * radius;
     }
 
     public static void submitted(UUID entity, List<Map<String, Object>> layers) {
@@ -60,9 +73,9 @@ public final class DisplayMeshProbe {
             int carriers = 0;
             for (var entity : level.entitiesForRendering()) {
                 if (!(entity instanceof Display.ItemDisplay display) || entity.isRemoved()
-                        || !pos.equals(entity.blockPosition())) continue;
+                        || !matchesPosition(entity.blockPosition())) continue;
                 var state = display.itemRenderState();
-                if (state == null || !model.equals(state.itemStack().get(DataComponents.ITEM_MODEL))) continue;
+                if (state == null || !carrierModel.equals(state.itemStack().get(DataComponents.ITEM_MODEL))) continue;
                 carriers++;
                 var layers = pending.get(entity.getUUID());
                 if (layers != null && !layers.isEmpty())

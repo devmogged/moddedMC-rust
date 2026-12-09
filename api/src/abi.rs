@@ -4328,6 +4328,7 @@ pub const EFFECTS: &str = "moddedmc:effects";
 pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+pub const WORLD_MESH: &str = "moddedmc:world_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
 
 /// Native explosions centered in a world with no source entity.
@@ -4357,6 +4358,58 @@ fn world_explosion_v1_layout() {
 #[derive(Clone, Copy, Debug)]
 pub struct PrivateMeshQuad {
     pub vertices: [[f32; 5]; 4],
+}
+
+/// Public mesh quad, with optional per-vertex interpolation between two light anchors.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldMeshQuad {
+    pub quad: PrivateMeshQuad,
+    pub light_weights: [f32; 4],
+}
+
+pub const WORLD_MESH_FULLBRIGHT: u8 = 0;
+pub const WORLD_MESH_VERTEX_LIGHT: u8 = 1;
+pub const WORLD_MESH_ANCHOR_LIGHT: u8 = 2;
+pub const WORLD_MESH_BLOCK_FULLBRIGHT: u8 = 3;
+
+/// Stable public geometry delivered to players tracking either loaded anchor.
+#[repr(C)]
+pub struct WorldMeshV1 {
+    pub size: usize,
+    /// Replace a world-scoped, namespaced mesh. Both anchors must be loaded.
+    pub publish: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        Pos,
+        u16,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        *const WorldMeshQuad,
+        usize,
+    ) -> bool,
+    /// Remove a named mesh, including when its anchors are no longer loaded.
+    pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn world_mesh_v1_layout() {
+    assert_eq!(size_of::<WorldMeshQuad>(), 96);
+    assert_eq!(std::mem::offset_of!(WorldMeshQuad, light_weights), 80);
+    assert_eq!(std::mem::offset_of!(WorldMeshV1, size), 0);
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, publish),
+        size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, clear),
+        2 * size_of::<usize>()
+    );
+    assert_eq!(size_of::<WorldMeshV1>(), 3 * size_of::<usize>());
 }
 
 #[repr(C)]
@@ -5050,6 +5103,27 @@ pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
 /// Live world and item, item registry key, position and nullable thrower UUID.
 pub type GroundItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Vec3, *const [u8; 16]);
+
+pub const CARRIED_ITEM_TICKS: &str = "moddedmc:carried_item_ticks";
+
+/// Observe a registered item during the server-side player inventory tick.
+#[repr(C)]
+pub struct CarriedItemTicksV1 {
+    pub register: unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32,
+}
+
+/// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
+pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
+
+#[cfg(test)]
+#[test]
+fn carried_item_ticks_v1_layout() {
+    use std::mem::{align_of, offset_of, size_of};
+    type Register = unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32;
+    assert_eq!(offset_of!(CarriedItemTicksV1, register), 0);
+    assert_eq!(align_of::<CarriedItemTicksV1>(), align_of::<Register>());
+    assert_eq!(size_of::<CarriedItemTicksV1>(), size_of::<Register>());
+}
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
@@ -12165,3 +12239,19 @@ pub struct DimensionDestinationInfo {
     /// West, north, east and south in block coordinates.
     pub border: [f64; 4],
 }
+
+pub const RECIPE_SELECTION: &str = "moddedmc:recipe_selection";
+
+/// Read the effective recipe identity of the player's active supported menu.
+#[repr(C)]
+pub struct RecipeSelectionV1 {
+    pub size: usize,
+    /// Emits the selected recipe ID at key zero; false for no live identified match.
+    pub selected_recipe: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+}
+
+#[cfg(test)]
+const _: () = {
+    assert!(std::mem::offset_of!(RecipeSelectionV1, selected_recipe) == size_of::<usize>());
+    assert!(size_of::<RecipeSelectionV1>() == 2 * size_of::<usize>());
+};

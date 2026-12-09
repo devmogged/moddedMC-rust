@@ -1,0 +1,58 @@
+# Verify each configured repair operation and the saved per-upgrade switch on the actual client.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-xp-mending-limited/xp-pump.json sophisticated-storage/xp-pump.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 149 0 {tankFluid:{id:"sophisticatedcore:xp_still",amount:2000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"off",mend_items:1b}}}}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient armor.head with minecraft:iron_helmet[minecraft:damage=20,minecraft:enchantments={"minecraft:mending":1},minecraft:custom_data={mend_probe:7}]
+tick 5
+cmd execute if data block 0 149 0 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1980}} if data entity TestClient Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":18,"minecraft:custom_data":{mend_probe:7}}}]
+expect Test passed
+tick 5
+cmd execute if data block 0 149 0 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960}} if data entity TestClient Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16,"minecraft:custom_data":{mend_probe:7}}}]
+expect Test passed
+# Remove the damaged equipment during the interaction to keep the amount fixed.
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"XP Pump Upgrade"}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:anvil"}
+client screenshot {"name":"xp-pump-mending-enabled"}
+client-step 16 slot_click {"slot":14,"button":0}
+cmd execute if data block 0 149 0 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{mend_items:0b}}}}]
+expect Test passed
+client close_screen
+cmd item replace entity TestClient armor.head with minecraft:iron_helmet[minecraft:damage=16,minecraft:enchantments={"minecraft:mending":1},minecraft:custom_data={mend_probe:7}]
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 149 0 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960}} if data entity TestClient Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16}}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:anvil"}
+client screenshot {"name":"xp-pump-mending-off"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 149 0 {tankFluid:{id:"sophisticatedcore:xp_still",amount:1960},UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{mend_items:0b}}}}]} if data entity TestClient Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:damage":16,"minecraft:custom_data":{mend_probe:7}}}]
+expect Test passed
+client assert_no_render_errors
+stop

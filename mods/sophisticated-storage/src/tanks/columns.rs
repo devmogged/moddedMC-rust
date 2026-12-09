@@ -6,6 +6,7 @@ use moddedmc_api::{
     abi::{self, ENTITY_SNEAKING},
     block_output::CellEdit,
     content::{EntitySnapshot, World},
+    entities::Entity,
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
@@ -13,7 +14,7 @@ use moddedmc_api::{
 
 use super::{
     BUCKET, EMPTY_BUCKET, MB_PER_POINT, Tank, XP, bucket_effects, bucket_fluid, filled_bucket,
-    matching_bucket, refresh_contents, snapshot, stack, tier_at, upgraded_state,
+    matching_bucket, refresh_contents, stack, tier_at, upgraded_state,
 };
 use crate::{
     API, filters,
@@ -53,7 +54,7 @@ pub(super) fn forget(data: &mut Compound) {
     data.remove(JOINTS);
 }
 
-fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32) -> Option<Cell> {
+fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32, packed: bool) -> Option<Cell> {
     let (exit, entry) = if offset < 0 {
         (BELOW, ABOVE)
     } else {
@@ -63,17 +64,21 @@ fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32) -> Option<Cell> {
         return None;
     }
     let pos = at(pos, offset);
-    let (saved, neighbor) = snapshot(world, pos)?;
+    let (saved, neighbor) = super::packing_snapshot(world, pos, packed)?;
     (neighbor.tier.id == tank.tier.id && links(&neighbor.data) & entry != 0)
         .then_some((pos, saved, neighbor))
 }
 
 impl Column {
     pub(super) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let (saved, mut tank) = snapshot(world, pos)?;
+        Self::load_with_packing(world, pos, false)
+    }
+
+    fn load_with_packing(world: World<'_>, pos: Pos, packed: bool) -> Option<Self> {
+        let (saved, mut tank) = super::packing_snapshot(world, pos, packed)?;
         let (mut root, mut primary) = (pos, saved);
         for _ in 1..MAX_HEIGHT {
-            let Some((pos, saved, below)) = next(world, root, &tank, -1) else {
+            let Some((pos, saved, below)) = next(world, root, &tank, -1, packed) else {
                 break;
             };
             (root, primary, tank) = (pos, saved, below);
@@ -81,7 +86,7 @@ impl Column {
         let mut cells = vec![(root, primary, tank)];
         while cells.len() < MAX_HEIGHT {
             let (pos, _, tank) = cells.last()?;
-            let Some(cell) = next(world, *pos, tank, 1) else {
+            let Some(cell) = next(world, *pos, tank, 1, packed) else {
                 break;
             };
             cells.push(cell);
@@ -90,6 +95,32 @@ impl Column {
             .iter()
             .any(|(site, _, _)| *site == pos)
             .then_some(Self(cells))
+    }
+
+    pub(super) fn packing_cells(
+        world: World<'_>,
+        pos: Pos,
+        packed: bool,
+    ) -> Option<Vec<(Pos, EntitySnapshot)>> {
+        let column = Self::load_with_packing(world, pos, packed)?;
+        let height = column.len();
+        if height < 2
+            || column.total().is_none()
+            || column.0.iter().enumerate().any(|(index, (_, _, tank))| {
+                links(&tank.data)
+                    != (if index > 0 { BELOW } else { 0 }
+                        | if index + 1 < height { ABOVE } else { 0 })
+            })
+        {
+            return None;
+        }
+        Some(
+            column
+                .0
+                .into_iter()
+                .map(|(pos, saved, _)| (pos, saved))
+                .collect(),
+        )
     }
 
     pub(super) fn root(&self) -> &Cell {
@@ -256,8 +287,13 @@ pub(super) fn placed(event: &BlockItemPlaced<'_>) {
         return;
     }
     let (world, pos) = (event.world, event.position);
-    if let (Some(lower), Some(placed)) =
-        (Column::load(world, at(pos, -1)), Column::load(world, pos))
+    join_placed(world, pos, true);
+}
+
+pub(super) fn join_placed(world: World<'_>, pos: Pos, allow_below: bool) {
+    if allow_below
+        && let (Some(lower), Some(placed)) =
+            (Column::load(world, at(pos, -1)), Column::load(world, pos))
     {
         join(world, lower, placed);
     }
@@ -306,10 +342,12 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     }
     lower_root.fluid = fluid;
     lower_root.amount = lower_amount + upper_amount;
+    let show_tier = crate::locking::shows_tier(&lower_root.data);
     lower.0.extend(upper.0);
     for (index, (_, _, tank)) in lower.0.iter_mut().enumerate() {
         let joints = if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 };
         tank.data.insert(JOINTS.into(), Value::Byte(joints));
+        crate::locking::set_tier(&mut tank.data, show_tier);
     }
     let edits = lower.distribute()?;
     if commit(world, &edits) {
@@ -322,10 +360,35 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     Some(())
 }
 
+pub(super) fn set_tier_visibility(world: World<'_>, pos: Pos, visible: bool) -> Option<bool> {
+    let column = Column::load(world, pos)?;
+    let edits = column
+        .0
+        .into_iter()
+        .filter_map(|(pos, saved, mut tank)| {
+            if crate::locking::shows_tier(&tank.data) == visible {
+                return None;
+            }
+            crate::locking::set_tier(&mut tank.data, visible);
+            Some(tank.encode().map(|bytes| (pos, saved, bytes)))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if !edits.is_empty() && !commit(world, &edits) {
+        return Some(false);
+    }
+    refresh_form(world, pos);
+    Some(true)
+}
+
 pub(super) fn refresh_form(world: World<'_>, pos: Pos) {
     if let Some(mut column) = Column::load(world, pos) {
         let content = API.get().map(|api| api.content);
         let height = column.len();
+        let hidden = if crate::locking::shows_tier(&column.root().2.data) {
+            ""
+        } else {
+            ",show_tier=false"
+        };
         for (index, (pos, saved, tank)) in column.0.iter_mut().enumerate() {
             let joints =
                 if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 };
@@ -351,13 +414,14 @@ pub(super) fn refresh_form(world: World<'_>, pos: Pos) {
                     let facing = state
                         .split(['[', ']', ','])
                         .find_map(|field| field.strip_prefix("facing="))?;
-                    content.state(&format!("{}[facing={facing}{form}]", tank.tier.id))
+                    content.state(&format!("{}[facing={facing}{form}{hidden}]", tank.tier.id))
                 })
                 .filter(|&next| next != saved.state)
             {
                 world.compare_state(*pos, saved.state, next);
             }
             refresh_contents(world, *pos);
+            crate::upgrade_visual::refresh(world, *pos);
         }
     }
 }
@@ -503,12 +567,30 @@ pub(super) fn exchange_hand(
     keep_hand: bool,
 ) -> Option<bool> {
     let player = event.player?;
-    let api = multi_entity_cas::require_player().ok()?;
     let hand = if event.main_hand {
         player.player_selected_slot()?
     } else {
         40
     };
+    exchange_hand_at(
+        (event.world, player, hand),
+        before,
+        held,
+        next,
+        edits,
+        keep_hand,
+    )
+}
+
+pub(super) fn exchange_hand_at(
+    (world, player, hand): (World<'_>, Entity<'_>, u32),
+    before: &[u8],
+    held: &Compound,
+    next: &[u8],
+    edits: &[Change],
+    keep_hand: bool,
+) -> Option<bool> {
+    let api = multi_entity_cas::require_player().ok()?;
     let Value::Int(count) = held.get("count")? else {
         return None;
     };
@@ -518,7 +600,7 @@ pub(super) fn exchange_hand(
     let slots = changes(edits);
     if !keep_hand && *count == 1 {
         return Some(api.compare_player(
-            event.world,
+            world,
             player,
             &[SlotEdit {
                 slot: hand,
@@ -551,7 +633,7 @@ pub(super) fn exchange_hand(
             Some((slot, expected, taken))
         });
     if keep_hand && output.is_some() {
-        return Some(commit(event.world, edits));
+        return Some(commit(world, edits));
     }
     let remainder = if keep_hand {
         before.to_vec()
@@ -566,7 +648,7 @@ pub(super) fn exchange_hand(
     let destination = output.or_else(|| empty.map(|slot| (slot, Vec::new(), next.to_vec())));
     if let Some((slot, expected, replacement)) = destination {
         return Some(api.compare_player(
-            event.world,
+            world,
             player,
             &[
                 hand_edit,
@@ -581,13 +663,13 @@ pub(super) fn exchange_hand(
         ));
     }
     if keep_hand {
-        return Some(commit(event.world, edits));
+        return Some(commit(world, edits));
     }
     let [(position, expected, replacement)] = edits else {
         return Some(false);
     };
     Some(player_transactions::require().ok()?.compare_block_drop(
-        event.world,
+        world,
         player,
         hand_edit,
         BlockEntityEdit {

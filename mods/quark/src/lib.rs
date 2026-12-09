@@ -29,6 +29,7 @@ mod cut_vine;
 mod double_doors;
 mod ender_watcher;
 mod endermosh;
+mod environmental_rules;
 mod fence_gates;
 mod foliage;
 mod framed_glass;
@@ -38,9 +39,11 @@ mod gold_bars;
 mod gravisand;
 mod hedges;
 mod iron_rod;
+mod japanese_palette;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
+mod metal_buttons;
 mod mob_catalogue;
 mod oddities;
 mod paper_decor;
@@ -53,6 +56,7 @@ mod simple_harvest;
 mod slabs_to_blocks;
 mod stone_palette;
 mod thatch_landing;
+mod trowel;
 mod utility_items;
 mod utility_recipe_flags;
 mod variant_chests;
@@ -397,7 +401,10 @@ impl Mod for Quark {
         let items = items::require()?;
         items::require_defaults()?;
         items::require_vanilla_overrides()?;
+        bookshelves::require()?;
         anvil_tweaks::require()?;
+        trowel::require()?;
+        environmental_rules::require()?;
         slabs_to_blocks::require()?;
         villagers_follow_emeralds::require()?;
         moddedmc_api::block_fire::require()?;
@@ -409,7 +416,9 @@ impl Mod for Quark {
         let _ = ITEMS.set(items);
         compressed_properties::require()?;
         celebratory_lamps::require()?;
+        framed_glass::require(content)?;
         thatch_landing::require()?;
+        japanese_palette::require(content, physics)?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
@@ -438,6 +447,7 @@ impl Mod for Quark {
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
+        metal_buttons::require(content)?;
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
         gravisand::require(content)?;
@@ -508,6 +518,7 @@ impl Mod for Quark {
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         anvil_tweaks::register(registry)?;
+        environmental_rules::register(registry)?;
         slabs_to_blocks::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
@@ -528,16 +539,18 @@ impl Mod for Quark {
                     oddities::tiny_potato::comparator(world, pos, state)
                 }
             })?;
-            moddedmc_api::interaction::require()
-                .map_err(|_| RegistrationError::InvalidDefinition)?
-                .on_use_block(registry, |event| {
-                    if oddities::pipe_routing::runtime::is_pipe(event.state) {
-                        oddities::pipe_routing::runtime::use_block(event)
-                    } else {
-                        oddities::tiny_potato::use_block(event)
-                    }
-                })?;
         }
+        moddedmc_api::interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_block(registry, |event| {
+                if let Some(result) = metal_buttons::use_block(event) {
+                    result
+                } else if oddities::pipe_routing::runtime::is_pipe(event.state) {
+                    oddities::pipe_routing::runtime::use_block(event)
+                } else {
+                    oddities::tiny_potato::use_block(event)
+                }
+            })?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -575,13 +588,10 @@ impl Mod for Quark {
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
-        register_solid(content, physics, registry, &STONE_LAMP)?;
-        register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
-        celebratory_lamps::register(registry)?;
+        celebratory_lamps::register(content, physics, registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
-            bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
             oddities::totem::tick(world, tick);
@@ -604,6 +614,12 @@ impl Mod for Quark {
         endermosh::register(registry)?;
         ambient_discs::register(registry)?;
         abacus::register(registry)?;
+        moddedmc_api::interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_use_on_block(registry, |args| match args.item {
+                "quark:trowel" => trowel::use_trowel(args),
+                _ => abacus::use_abacus(args),
+            })?;
         back_key::register(registry)?;
         auto_walk::register(registry)?;
         if module_enabled("soul-candles.json") {
@@ -631,9 +647,11 @@ impl Mod for Quark {
 
 fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     leaf_carpets::can_survive(world, pos, state)
+        && bamboo_mats::can_survive(world, pos, state)
         && corundum::can_survive(world, pos, state)
         && world_vegetation::can_survive(world, pos, state)
         && redstone_randomizer::can_survive(world, pos, state)
+        && metal_buttons::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(
