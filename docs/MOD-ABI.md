@@ -253,7 +253,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
-| `moddedmc:structure_cells` | v1 | `capture`, `transform_state` |
+| [moddedmc:structure_cells](#structure-cells-moddedmcstructure_cells-v1) | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -7472,7 +7472,7 @@ the trading player UUID and screen sync ID. The native check still requires
 zero trade XP and no active payment. The companion key prefix
 `moddedmc:merchant/` dispatches a normal press action within merchant screens.
 
-### Structure cells
+### Structure cells (`moddedmc:structure_cells` v1)
 
 `moddedmc:structure_cells` v1 starts with a byte size and provides two operations.
 `capture` accepts inclusive corners in either order and returns one uncompressed

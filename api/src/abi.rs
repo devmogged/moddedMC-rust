@@ -7170,6 +7170,7 @@ pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 /// Bounded snapshots and horizontal transformations for editable structures.
 pub const STRUCTURE_CELLS: &str = "moddedmc:structure_cells";
 
+/// Capture loaded structure block states and transform their orientation.
 #[repr(C)]
 pub struct StructureCellsV1 {
     pub size: usize,

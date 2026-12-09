@@ -12,6 +12,7 @@ pub static TABLE: abi::StructureCellsV1 = abi::StructureCellsV1 {
     transform_state,
 };
 
+#[derive(Clone, Copy)]
 struct Bounds {
     min: Pos,
     max: Pos,
@@ -37,7 +38,7 @@ impl Bounds {
         ];
         let cells = size
             .into_iter()
-            .try_fold(1_usize, |n, width| n.checked_mul(width as usize))?;
+            .try_fold(1usize, |n, width| n.checked_mul(width as usize))?;
         (cells <= MAX_CELLS).then_some(Self { min, max, size })
     }
 }
@@ -194,7 +195,7 @@ mod tests {
                 .cast::<abi::StructureCellsV1>()
                 .as_ref()
         }
-        .expect("exported structure cells table");
+        .ok_or_else(|| std::io::Error::other("missing structure cells table"))?;
         let raw = ptr::from_ref(world.as_ref()).cast();
         let mut bytes = Vec::<u8>::new();
         let capture = |first, second, output: &mut Vec<u8>| {
@@ -206,9 +207,10 @@ mod tests {
             unsafe { (table.capture)(raw, first, second, out) }
         };
         assert!(capture(first, last, &mut bytes));
-        let nbt = crate::content::read_nbt(&bytes).expect("valid named-root Java NBT");
-        let structure =
-            StructureTemplate::from_nbt_compound(&nbt).expect("native reader accepts the capture");
+        let nbt = crate::content::read_nbt(&bytes)
+            .ok_or_else(|| std::io::Error::other("invalid named-root Java NBT"))?;
+        let structure = StructureTemplate::from_nbt_compound(&nbt)
+            .map_err(|_| std::io::Error::other("native reader rejected capture"))?;
         assert_eq!(structure.size.x, 3);
         assert_eq!(structure.palette.len(), 1);
         assert_eq!(structure.palette[0].name, "minecraft:stone");
@@ -225,36 +227,33 @@ mod tests {
     }
 
     #[test]
-    fn mirrors_before_rotating_directional_states() {
-        let stairs = |facing, shape| {
+    fn mirrors_before_rotating_directional_states() -> std::io::Result<()> {
+        let stairs = |facing, shape| -> std::io::Result<BlockStateId> {
             let block = &Block::OAK_STAIRS;
-            let properties = [
-                ("facing", facing),
-                ("half", "bottom"),
-                ("shape", shape),
-                ("waterlogged", "true"),
-            ]
-            .map(|(key, value)| {
+            let property = |key, value| {
                 block
                     .parse_property(key, value)
-                    .expect("valid stair property")
-            });
+                    .map_err(|_| std::io::Error::other("invalid stair property"))
+            };
+            let properties = [
+                property("facing", facing)?,
+                property("half", "bottom")?,
+                property("shape", shape)?,
+                property("waterlogged", "true")?,
+            ];
             block
                 .state_from_properties(&properties)
-                .expect("vanilla test state")
-                .id
+                .map(|state| state.id)
+                .ok_or_else(|| std::io::Error::other("missing vanilla test state"))
         };
-        let state = stairs("north", "inner_left");
-        let expected = stairs("west", "inner_right");
+        let state = stairs("north", "inner_left")?;
+        let expected = stairs("west", "inner_right")?;
         // SAFETY: this ABI function takes only numeric values.
-        assert_eq!(
-            unsafe { transform_state(state.as_u32(), 1, 1) },
-            expected.as_u32()
-        );
+        let transformed = unsafe { transform_state(state.as_u32(), 1, 1) };
+        assert_eq!(transformed, expected.as_u32());
         // SAFETY: this ABI function validates the numeric arguments.
-        assert_eq!(
-            unsafe { transform_state(state.as_u32(), 3, 1) },
-            abi::UNLOADED_STATE
-        );
+        let invalid = unsafe { transform_state(state.as_u32(), 3, 1) };
+        assert_eq!(invalid, abi::UNLOADED_STATE);
+        Ok(())
     }
 }
