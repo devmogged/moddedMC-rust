@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.moddedmc.companion.EquipmentOverlays;
+import dev.moddedmc.companion.CustomEffectGlows;
 import dev.moddedmc.companion.MobModels;
 import dev.moddedmc.companion.MobPresentation;
 import net.minecraft.client.model.EntityModel;
@@ -18,6 +19,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,10 +36,12 @@ abstract class MobModelRendererMixin {
     @Shadow protected EntityModel<?> model;
     @Shadow protected abstract void scale(LivingEntityRenderState state, PoseStack pose);
     @Shadow protected abstract boolean shouldRenderLayers(LivingEntityRenderState state);
+    @Shadow public abstract Identifier getTextureLocation(LivingEntityRenderState state);
 
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V", at = @At("TAIL"))
     private void moddedmc$extractModel(LivingEntity entity, LivingEntityRenderState state, float delta, CallbackInfo ci) {
         var presentation = MobPresentation.state(entity);
+        ((CustomEffectGlows.Holder) state).moddedmc$effectGlow(CustomEffectGlows.color(entity, delta));
         var horizontal = MobPresentation.Horizontal.of(entity, presentation);
         ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal(horizontal);
         ((MobModels.Holder) state).moddedmc$mobFrame(MobModels.frame(presentation, state, delta));
@@ -95,9 +99,11 @@ abstract class MobModelRendererMixin {
     private void moddedmc$submitModel(SubmitNodeCollector collector, Model model, Object state, PoseStack pose,
                                       RenderType type, int light, int overlay, int tint, UvMapping uv, int outline) {
         var living = (LivingEntityRenderState) state;
+        int glow = ((CustomEffectGlows.Holder) living).moddedmc$effectGlow();
         var frame = ((MobModels.Holder) living).moddedmc$mobFrame();
         if (frame == null) {
             collector.submitModel(model, state, pose, type, light, overlay, tint, uv, outline);
+            if (glow != 0) CustomEffectGlows.submit(model, state, pose, getTextureLocation(living), uv, glow);
             return;
         }
         var texture = frame.texture();
@@ -106,14 +112,18 @@ abstract class MobModelRendererMixin {
                 : RenderTypes.outline(texture);
         int color = living.isInvisible && !living.isInvisibleToPlayer ? 0x26ffffff : -1;
         collector.submitModel(frame.definition().model(), frame, pose, replacement, light, overlay, color, null, outline);
+        if (glow != 0) CustomEffectGlows.submit(frame.definition().model(), frame, pose, texture, null, glow);
         if (!living.isInvisible && frame.overlay() != null) {
             collector.submitModel(frame.definition().model(), frame, pose,
                     RenderTypes.entityTranslucent(frame.overlay()), light, overlay, color, null, 0);
         }
         if (!living.isInvisible) {
-            frame.definition().materials().forEach((name, material) ->
+            frame.definition().materials().forEach((name, material) -> {
                     collector.submitModel(frame.definition().model(), frame.forMaterial(name), pose,
-                            material.renderType(), light, overlay, color, material.uvMapping(frame), 0));
+                            material.renderType(), light, overlay, color, material.uvMapping(frame), 0);
+                    if (glow != 0) CustomEffectGlows.submit(frame.definition().model(), frame.forMaterial(name), pose,
+                            material.texture(), material.uvMapping(frame), glow);
+            });
             MobModels.submitAttachments(frame, pose, collector, light, overlay, outline);
         }
     }

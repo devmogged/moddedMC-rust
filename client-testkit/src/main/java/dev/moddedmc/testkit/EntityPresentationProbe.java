@@ -1,10 +1,12 @@
 package dev.moddedmc.testkit;
 
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
@@ -75,7 +77,8 @@ public final class EntityPresentationProbe {
                     "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
-                    "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick());
+                    "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),
+                    "effect_glow_mask_passes", 0);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {
@@ -133,6 +136,32 @@ public final class EntityPresentationProbe {
     /** Called after the actual queued model has been posed and rendered. */
     @SuppressWarnings("unchecked")
     public static void prepared(ModelFeatureRenderer.Submit<?> submit) {
+        if (submit.renderType().toString().contains("moddedmc_effect_glow")) {
+            if (pending == null) return;
+            Object state = submit.state();
+            boolean matches = state == extracted;
+            if (!matches && targetFrame != null && state != null && state.getClass() == targetFrame.getClass()) {
+                try {
+                    matches = state == targetFrame || value(state, "baseFrame") == targetFrame;
+                } catch (ReflectiveOperationException e) {
+                    error = "Glow model observation unavailable: " + e.getClass().getSimpleName();
+                }
+            }
+            if (matches) {
+                int color = submit.tintedColor();
+                pending.addProperty("effect_glow_mask_passes", pending.get("effect_glow_mask_passes").getAsInt() + 1);
+                pending.addProperty("effect_glow_mask_alpha", color >>> 24);
+                pending.addProperty("effect_glow_mask_red", (color >>> 16) & 255);
+                pending.addProperty("effect_glow_mask_green", (color >>> 8) & 255);
+                pending.addProperty("effect_glow_mask_blue", color & 255);
+            }
+            return;
+        }
+        if (pending != null && submit.state() == extracted
+                && submit.state() instanceof HumanoidRenderState humanoid
+                && submit.model().getClass().getName().equals("dev.moddedmc.companion.EquipmentOverlays$FollowingArmor")) {
+            preparedWornArmor(submit.model().root(), humanoid);
+        }
         if (targetFrame == null || pending == null) return;
         var frame = submit.state();
         if (frame == null || frame.getClass() != targetFrame.getClass()) return;
@@ -199,6 +228,29 @@ public final class EntityPresentationProbe {
         } catch (ReflectiveOperationException | RuntimeException e) {
             error = "Prepared model observation unavailable: " + e.getClass().getSimpleName();
         }
+    }
+
+    private static void preparedWornArmor(ModelPart root, HumanoidRenderState state) {
+        // Multiple armor slots can submit the same baked mesh. Sample only visible parts
+        // from each prepared pass, and accumulate the actual child transforms in this frame.
+        if (!pending.has("worn_armor_parts")) pending.add("worn_armor_parts", new JsonObject());
+        JsonObject parts = pending.getAsJsonObject("worn_armor_parts");
+        pending.addProperty("worn_armor_age", state.ageInTicks);
+        pending.addProperty("worn_armor_head_yaw", root.getChild("head").yRot);
+        pending.addProperty("worn_armor_body_yaw", root.getChild("body").yRot);
+        pending.addProperty("worn_armor_relative_yaw_abs", Math.abs(root.getChild("head").yRot - root.getChild("body").yRot));
+        root.visit(new PoseStack(), (pose, path, index, cube) -> {
+            if (path.isEmpty()) return;
+            ModelPart part = root;
+            String name = path.startsWith("/") ? path.substring(1) : path;
+            for (String child : name.split("/")) {
+                if (!part.visible || !part.hasChild(child)) return;
+                part = part.getChild(child);
+            }
+            if (!part.visible || part.skipDraw) return;
+            parts.add(name, Wire.object("yaw", part.yRot, "x_scale", part.xScale,
+                    "y_scale", part.yScale, "z_scale", part.zScale));
+        });
     }
 
     public static void frameCompleted(boolean renderLevel) {

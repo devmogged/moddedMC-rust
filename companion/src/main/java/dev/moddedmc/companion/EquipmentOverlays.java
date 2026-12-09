@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
@@ -40,14 +41,17 @@ public final class EquipmentOverlays {
     private static final List<String> HUMANOID_PARTS = List.of("head", "body", "right_arm", "left_arm");
     private static final EquipmentSlot[] ATTACHMENT_SLOTS = {EquipmentSlot.CHEST, EquipmentSlot.HEAD};
     private static List<Catalog> catalogs = List.of();
+    private static Map<Identifier, List<EquipmentParticleEmitter>> headParticles = Map.of();
 
     private record Decoration(List<Part> parts, Identifier texture, Identifier overlay) {}
     private record Garment(List<Part> parts, LayeredModel.Surfaces surfaces) {}
     private record HorseGarment(HorseModel model, LayeredModel.Surfaces surfaces) {}
     private record Part(String name, ModelPart geometry) {}
+    private record WornArmor(HumanoidModel<?> model, List<WornPartMotion> motion) {}
     private record Catalog(String decorationKey, Map<String, Decoration> decorations,
-                           Garment humanoid, HorseGarment horse, Map<Identifier, HumanoidModel<?>> armor,
-                           Set<Identifier> modelBlockingPose, Map<Identifier, Integer> rangedDrawTicks) {}
+                           Garment humanoid, HorseGarment horse, Map<Identifier, WornArmor> armor,
+                           Set<Identifier> modelBlockingPose, Map<Identifier, Integer> rangedDrawTicks,
+                           Map<Identifier, List<EquipmentParticleEmitter>> headParticles) {}
     private record Attached(Decoration decoration, boolean dyeable, int color) {}
 
     private EquipmentOverlays() {}
@@ -56,6 +60,7 @@ public final class EquipmentOverlays {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 Identifier.fromNamespaceAndPath("moddedmc", "equipment_overlays"),
                 (ResourceManagerReloadListener) EquipmentOverlays::reload);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> EquipmentParticleEmitter.tick(client, headParticles));
     }
 
     private static void reload(ResourceManager resources) {
@@ -68,6 +73,9 @@ public final class EquipmentOverlays {
             }
         }
         catalogs = List.copyOf(next);
+        var particles = new HashMap<Identifier, List<EquipmentParticleEmitter>>();
+        for (var catalog : catalogs) catalog.headParticles().forEach(particles::putIfAbsent);
+        headParticles = Map.copyOf(particles);
     }
 
     static Catalog read(JsonObject json) {
@@ -86,14 +94,17 @@ public final class EquipmentOverlays {
             if (texture == null) throw new IllegalArgumentException("missing decoration texture");
             decorations.put(entry.getKey(), new Decoration(parts, texture, LayeredModel.texture(def, "overlay")));
         }
-        var armorModels = new HashMap<String, HumanoidModel<?>>();
-        var armor = new HashMap<Identifier, HumanoidModel<?>>();
+        var armorModels = new HashMap<String, WornArmor>();
+        var armor = new HashMap<Identifier, WornArmor>();
         if (json.has("armor")) {
             var ordered = json.getAsJsonObject("armor");
             if (ordered.size() > 256) throw new IllegalArgumentException("too many worn armor models");
             ordered.entrySet().forEach(entry -> armor.put(Identifier.parse(entry.getKey()),
-                    armorModels.computeIfAbsent(entry.getValue().getAsString(),
-                            name -> new HumanoidModel<>(LayeredModel.bake(meshes.getAsJsonObject(name))))));
+                    armorModels.computeIfAbsent(entry.getValue().getAsString(), name -> {
+                        var mesh = meshes.getAsJsonObject(name);
+                        var model = new HumanoidModel<>(LayeredModel.bake(mesh));
+                        return new WornArmor(model, WornPartMotion.read(mesh, model.root()));
+                    })));
         }
         var modelBlockingPose = new HashSet<Identifier>();
         if (json.has("model_blocking_pose")) {
@@ -117,7 +128,8 @@ public final class EquipmentOverlays {
                 humanoid == null ? null : new Garment(parts(meshes.getAsJsonObject(humanoid.get("mesh").getAsString())),
                         LayeredModel.Surfaces.read(humanoid)),
                 horse == null ? null : new HorseGarment(new HorseModel(LayeredModel.bake(meshes.getAsJsonObject(horse.get("mesh").getAsString()))),
-                        LayeredModel.Surfaces.read(horse)), Map.copyOf(armor), Set.copyOf(modelBlockingPose), Map.copyOf(rangedDrawTicks));
+                        LayeredModel.Surfaces.read(horse)), Map.copyOf(armor), Set.copyOf(modelBlockingPose), Map.copyOf(rangedDrawTicks),
+                EquipmentParticleEmitter.read(json));
     }
 
     public static boolean hasBlockingPose(ItemStack stack) {
@@ -174,12 +186,14 @@ public final class EquipmentOverlays {
     private static final class FollowingArmor extends Model<HumanoidRenderState> {
         private final HumanoidModel<?> source;
         private final HumanoidModel<?> target;
+        private final List<WornPartMotion> motion;
         private final EquipmentSlot slot;
 
-        FollowingArmor(HumanoidModel<?> source, HumanoidModel<?> target, EquipmentSlot slot) {
-            super(target.root(), target::renderType);
+        FollowingArmor(HumanoidModel<?> source, WornArmor armor, EquipmentSlot slot) {
+            super(armor.model().root(), armor.model()::renderType);
             this.source = source;
-            this.target = target;
+            this.target = armor.model();
+            this.motion = armor.motion();
             this.slot = slot;
         }
 
@@ -205,6 +219,10 @@ public final class EquipmentOverlays {
             target.body.visible = slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS;
             target.rightArm.visible = target.leftArm.visible = slot == EquipmentSlot.CHEST;
             target.rightLeg.visible = target.leftLeg.visible = slot == EquipmentSlot.LEGS || slot == EquipmentSlot.FEET;
+            for (var animation : motion) {
+                animation.apply(source.head.yRot, source.body.yRot, state.ageInTicks,
+                        state.entityType == EntityTypes.ARMOR_STAND);
+            }
         }
     }
 
