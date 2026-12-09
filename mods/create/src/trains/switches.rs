@@ -194,6 +194,15 @@ impl Switch {
             .unwrap_or_default()
     }
 
+    fn reconcile_exit(&mut self, exits: &Exits) -> bool {
+        let selected = self.current(exits);
+        if selected == self.selected {
+            return false;
+        }
+        self.selected = selected;
+        true
+    }
+
     fn cycle(&mut self, exits: &Exits, action: SwitchAction) {
         let current = self.current(exits);
         self.selected = current
@@ -281,6 +290,41 @@ pub(super) fn apply(world: World<'_>, network: &mut RailwayData) {
             }
         }
     }
+}
+
+/// TrackSwitch.updateExits calls ensureValidState when the graph changes. Save
+/// that fallback so restoring a removed branch does not silently select it again.
+/// Called only after the updated railway graph has been persisted.
+pub(super) fn reconcile_exits(world: World<'_>, network: &RailwayData) -> bool {
+    let (Some(dimension), Some(mut data)) = (world.dimension_id(), read(world)) else {
+        return false;
+    };
+    let mut changed = Vec::new();
+    for switch in data
+        .entries
+        .iter_mut()
+        .filter(|switch| switch.target.dimension == dimension)
+    {
+        // As in calculateExits, an unavailable graph location is not an
+        // observed exit change (for example during chunk loading).
+        if let Some(exits) = switch.exits(network)
+            && switch.reconcile_exit(&exits)
+        {
+            changed.push(pos(switch.position));
+        }
+    }
+    if changed.is_empty() {
+        return true;
+    }
+    if !write(world, &data, false) {
+        return false;
+    }
+    for position in changed {
+        if state_at(world, position).is_some() {
+            world.update_comparator_output(position);
+        }
+    }
+    true
 }
 
 pub(super) fn claimed(world: World<'_>, target: &Selection) -> bool {
@@ -679,6 +723,38 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
 mod tests {
     use super::*;
     use crate::trains::travelling_point::next_edges;
+
+    #[test]
+    fn removed_selected_exit_does_not_return_when_track_is_restored() {
+        let node =
+            |z| TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x: 8.5, y: 8.0, z }, 0);
+        let straight = node(0.5);
+        let left = node(-2.5);
+        let mut switch = Switch {
+            block: "railways:track_switch_andesite".into(),
+            position: [2, 8, 3],
+            target: Selection {
+                dimension: "minecraft:overworld".into(),
+                target: [1, 8, 3],
+                front: false,
+                curve: None,
+            },
+            axis: [1, 0, 0],
+            selected: Exit::ReverseLeft,
+            previous_power: 0,
+            auto_mode: false,
+            locked: false,
+        };
+        let both = [Some(straight.clone()), Some(left), None];
+        assert!(!switch.reconcile_exit(&both));
+        assert!(switch.reconcile_exit(&[Some(straight), None, None]));
+        let saved = fastnbt::to_bytes(&switch).unwrap();
+        let mut restored: Switch = fastnbt::from_bytes(&saved).unwrap();
+        assert!(!restored.reconcile_exit(&both));
+        assert_eq!(restored.current(&both), Exit::Normal);
+        restored.cycle(&both, SwitchAction::Left);
+        assert_eq!(restored.current(&both), Exit::ReverseLeft);
+    }
 
     #[test]
     fn switch_classifies_exits_and_closes_inactive_legs_to_trains_only() {

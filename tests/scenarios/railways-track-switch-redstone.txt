@@ -98,6 +98,40 @@ await 20 \[bot\] joined as tester
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=true] if block 2446 100 2445 minecraft:redstone_wire[power=1]
 cmd setblock 2446 99 2442 minecraft:stone
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=false]
+# Removing the selected left curve must choose and persist the straight fallback.
+cmd setblock 2436 100 2448 minecraft:air
+await-cmd 12 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2440
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+cmd setblock 2436 100 2448 create:track[shape=zo,turn=false,waterlogged=false]
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with create:track 32
+cmd tp tester 2444.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2438\.5
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 12 Create railway: Graphs=1 .* Curves=2$ && railway 2444 100 2440
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd tp tester 2447.5 101 2442.5 90 35
+await 8 \[bot\] teleported to .*2447\.5.*2442\.5
+bot input sneak
+wait 0.3
+bot use 2446 100 2442 up
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
 cmd setblock 2446 100 2442 minecraft:air
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
