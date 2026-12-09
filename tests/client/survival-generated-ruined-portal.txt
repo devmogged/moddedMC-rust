@@ -1,0 +1,58 @@
+# Seed 12345, BUJA with Lootr. Expose an approach to the naturally generated chest.
+# The fixture positions a separate client at the survival checkpoint; the continuous
+# survival run reached it on foot and mined this access with its recovered pickaxe.
+seed 12345
+area -11 70 -289 -3 78 -282
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd execute if block -5 73 -286 minecraft:obsidian
+expect ^Test passed
+cmd fill -8 72 -285 -4 73 -285 minecraft:air
+cmd setblock -4 73 -286 minecraft:air
+cmd setblock -6 72 -285 minecraft:torch
+# The continued player mined their approach; give this independent client fixture
+# a solid floor and headroom before teleporting. Do not replace the chest or frame.
+cmd fill -4 71 -285 -3 71 -284 minecraft:stone
+cmd fill -4 72 -285 -3 74 -284 minecraft:air
+cmd execute if block -4 71 -285 minecraft:stone if block -4 72 -285 minecraft:air if block -4 73 -285 minecraft:air
+expect ^Test passed
+# Join in the same chunk as the ruin, then wait for its meshes before moving
+# underground. This avoids a long-distance teleport while the client has no floor.
+cmd fill -8 149 -289 -1 149 -282 minecraft:stone
+cmd fill -8 150 -289 -1 152 -282 minecraft:air
+cmd setworldspawn -4 150 -285
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[-3.5,72,-284.5],"yaw":180,"pitch":41}
+tick 200
+cmd execute if block -4 72 -286 lootr:chest
+expect ^Test passed
+cmd data get block -4 72 -286 LootTable
+expect block data: "minecraft:chests/ruined_portal"
+client look_at {"pos":[-3.5,72.5,-285.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,72,-286]}
+client screenshot {"name":"generated-ruined-portal-chest"}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client screenshot {"name":"generated-ruined-portal-loot"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_position {"pos":[-3.5,72,-284.5],"tolerance":0.2}
+cmd execute if block -4 72 -286 lootr:chest
+expect ^Test passed
+client look_at {"pos":[-3.5,72.5,-285.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,72,-286]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client screenshot {"name":"generated-ruined-portal-restart"}
+client close_screen
+client assert_no_render_errors
+stop

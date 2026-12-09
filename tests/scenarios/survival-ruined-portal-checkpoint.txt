@@ -1,0 +1,37 @@
+# Continue the original seed-12345 survivor save after opening the generated portal.
+# Run with -Keep -NoCache, without -Fresh, against the continued 33-package save.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned -3.68 72 -284.5 if entity @a[name=survivor,distance=..0.7]
+await-cmd 15 Found 1 matching item && clear survivor minecraft:iron_pickaxe 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:wooden_pickaxe 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:stone_pickaxe 0
+await-cmd 15 Found 5 matching item && clear survivor minecraft:oak_planks 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:iron_ingot 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:golden_apple 0
+await-cmd 15 Found 16 matching item && clear survivor minecraft:iron_nugget 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:fire_charge 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:lodestone 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:clock 0
+await-cmd 15 ^Test passed && execute if block -5 73 -286 minecraft:obsidian if block -4 72 -286 lootr:chest
+await-cmd 15 block data: "minecraft:chests/ruined_portal" && data get block -4 72 -286 LootTable
+bot use -4 72 -286 south
+bot expect inventory-within 10 slot 62 minecraft:stone_pickaxe 1
+await 20 \[bot\] did: expect inventory-within 10 slot 62 minecraft:stone_pickaxe 1
+bot expect slot 6 minecraft:air 0
+bot expect slot 8 minecraft:air 0
+bot expect slot 9 minecraft:air 0
+bot expect slot 11 minecraft:air 0
+bot expect slot 13 minecraft:air 0
+bot expect slot 18 minecraft:air 0
+bot expect slot 20 minecraft:air 0
+bot expect slot 22 minecraft:air 0
+await 15 \[bot\] did: expect slot 22 minecraft:air 0
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+reject \[bot\] error:|panicked
+bot quit
+stop
