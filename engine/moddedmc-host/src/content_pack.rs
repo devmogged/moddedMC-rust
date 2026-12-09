@@ -2889,6 +2889,11 @@ impl Pack {
                 let (source, sprite) = id.split_once(':').unwrap_or((namespace, id));
                 let key = format!("assets/{source}/textures/particle/{sprite}.png");
                 let Some(bytes) = self.read_asset(source, &key) else {
+                    // Vanilla sprites can resolve from the client's built-in particle atlas.
+                    // A dedicated server need not have a Minecraft client jar.
+                    if source == "minecraft" {
+                        continue;
+                    }
                     return false;
                 };
                 let metadata = format!("{key}.mcmeta");
@@ -5498,6 +5503,55 @@ mod sound_volume_tests {
         );
         assert!(pack.files.contains_key(&sprite));
         assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn custom_particles_can_reference_client_owned_vanilla_sprites() -> std::io::Result<()> {
+        let namespace = format!("particle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let definition = format!("{prefix}/particles/breath.json");
+        let missing = format!("{prefix}/particles/missing.json");
+        let catalog = format!("{prefix}/moddedmc/particles.json");
+        // An absent server-side path in the vanilla namespace is deliberately
+        // deferred to the client. Non-vanilla dependencies must still exist.
+        let vanilla_sprite = format!("minecraft:{namespace}/client_sprite");
+        for (path, bytes) in [
+            (
+                &definition,
+                serde_json::to_vec(&serde_json::json!({"textures": [vanilla_sprite]}))?,
+            ),
+            (
+                &missing,
+                serde_json::to_vec(
+                    &serde_json::json!({"textures": [format!("{namespace}:absent")]}),
+                )?,
+            ),
+            (&catalog, br#"{"breath":{},"missing":{}}"#.to_vec()),
+        ] {
+            let file = root.join(path);
+            if let Some(parent) = file.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.custom_particle_assets(&namespace);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert!(pack.files.contains_key(&definition));
+        assert!(!pack.files.contains_key(&missing));
+        assert!(!pack.files.contains_key(&format!(
+            "assets/minecraft/textures/particle/{namespace}/client_sprite.png"
+        )));
+        let profiles: super::Value = serde_json::from_slice(&pack.files[&catalog])?;
+        assert_eq!(profiles, serde_json::json!({"breath": {}}));
         Ok(())
     }
 
