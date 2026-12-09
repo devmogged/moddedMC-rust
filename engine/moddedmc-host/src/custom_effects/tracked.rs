@@ -71,7 +71,7 @@ pub(super) fn project(server: &Server) {
         {
             continue;
         }
-        for guard in world.entity_tracker.entity_map.iter() {
+        for guard in &world.entity_tracker.entity_map {
             let tracked = guard.value();
             if !tracked.has_viewers() {
                 continue;
@@ -123,7 +123,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn snapshot_is_sorted_and_can_explicitly_clear() {
+    fn snapshot_is_sorted_and_can_explicitly_clear() -> Result<(), Box<dyn std::error::Error>> {
         let uuid = Uuid::from_u128(1);
         let entries = vec![
             Entry {
@@ -137,8 +137,8 @@ mod tests {
                 amplifier: 0,
             },
         ];
-        let bytes = encode(7, uuid, entries).expect("valid effects");
-        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("valid JSON");
+        let bytes = encode(7, uuid, entries).ok_or("valid effects should encode")?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes)?;
         assert_eq!(
             value,
             serde_json::json!({"version":1,"entity":7,"uuid":uuid.to_string(),"effects":[
@@ -146,9 +146,9 @@ mod tests {
                 {"id":"probe:z","duration":-1,"amplifier":3}
             ]})
         );
-        let clear: serde_json::Value =
-            serde_json::from_slice(&encode(7, uuid, vec![]).expect("clear"))
-                .expect("valid clear JSON");
+        let clear_bytes = encode(7, uuid, vec![]).ok_or("clear should encode")?;
+        let clear: serde_json::Value = serde_json::from_slice(&clear_bytes)?;
         assert_eq!(clear["effects"], serde_json::json!([]));
+        Ok(())
     }
 }
