@@ -68,6 +68,7 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        filters::configure();
         voiding::configure();
         let content = content::require()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;

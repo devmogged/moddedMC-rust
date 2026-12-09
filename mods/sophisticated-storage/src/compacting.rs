@@ -48,7 +48,7 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, &Compound)> {
+fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, usize, &Compound)> {
     stack_upgrades::installed(inventory.entity_data())
         .iter()
         .filter_map(|upgrade| {
@@ -63,7 +63,11 @@ fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, &Compound)> {
             {
                 return None;
             }
-            Some((id == ADVANCED, settings))
+            Some((
+                id == ADVANCED,
+                filters::item_slots(filters::slot_count(id)?, settings),
+                settings,
+            ))
         })
         .collect()
 }
@@ -77,7 +81,7 @@ pub(crate) fn on_insert(
 ) -> bool {
     let upgrades: Vec<_> = upgrades(inventory, gui)
         .into_iter()
-        .map(|(advanced, settings)| (advanced, settings.clone()))
+        .map(|(advanced, slots, settings)| (advanced, slots, settings.clone()))
         .collect();
     if upgrades.is_empty() {
         return false;
@@ -90,19 +94,13 @@ pub(crate) fn on_insert(
     };
     let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
     let mut changed = false;
-    for (advanced, settings) in upgrades {
+    for (advanced, slots, settings) in upgrades {
         let mut current = template.clone();
         for _ in 0..MAX_FOLLOW_UP_COMPACTING_RECIPES {
             let Some(id) = filters::item_id(&current) else {
                 break;
             };
-            if !filters::matches_filter(
-                if advanced { 16 } else { 9 },
-                &settings,
-                inventory,
-                &current,
-                id,
-            ) {
+            if !filters::matches_filter(slots, &settings, inventory, &current, id) {
                 break;
             }
             let Some(recipe) = definition(crafting, world, &current, advanced, &settings) else {
@@ -156,14 +154,8 @@ pub(crate) fn retries(
         let Some(id) = filters::item_id(&input) else {
             continue;
         };
-        for &(advanced, settings) in &upgrades {
-            if !filters::matches_filter(
-                if advanced { 16 } else { 9 },
-                settings,
-                inventory,
-                &input,
-                id,
-            ) {
+        for &(advanced, slots, settings) in &upgrades {
+            if !filters::matches_filter(slots, settings, inventory, &input, id) {
                 continue;
             }
             let Some(recipe) = definition(crafting, world, &input, advanced, settings) else {

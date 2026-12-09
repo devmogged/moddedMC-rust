@@ -90,6 +90,7 @@ struct Session {
     opened: bool,
     sample: Option<Compound>,
     tag_page: usize,
+    sample_slots: usize,
 }
 
 impl Session {
@@ -99,6 +100,13 @@ impl Session {
 
     fn tags(&self, settings: &Compound) -> Vec<String> {
         candidate_tags(settings, self.sample.as_ref())
+    }
+
+    fn count(&self, upgrade: &Compound) -> Option<usize> {
+        Some(
+            self.sample_slots
+                .max(self.editor.filter_count(Some(upgrade))?),
+        )
     }
 
     fn clamp_page(&mut self, upgrades: &[Option<Compound>]) {
@@ -125,6 +133,10 @@ impl Editor {
 
     fn filter_count(self, upgrade: Option<&Compound>) -> Option<usize> {
         capacity(upgrade).map(|count| if self.tank_magnet() { 0 } else { count })
+    }
+
+    fn advanced(self, upgrade: &Compound) -> bool {
+        !self.tank_magnet() && filters::item_id(upgrade).is_some_and(filters::advanced)
     }
 
     fn encode(self) -> [u8; View::CONTEXT_LEN + 10] {
@@ -249,11 +261,16 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
     hopper(stack)
         .map(hopper_upgrades::Hopper::filter_slots)
         .or_else(|| {
-            let id = filters::item_id(stack?)?;
+            let stack = stack?;
+            let id = filters::item_id(stack)?;
             if id == xp_pump::ID {
                 Some(0)
             } else {
-                filters::slot_count(id)
+                let count = filters::slot_count(id)?;
+                Some(
+                    filters::settings(stack)
+                        .map_or(count, |settings| filters::item_slots(count, settings)),
+                )
             }
         })
 }
@@ -318,6 +335,8 @@ fn open(
         return false;
     };
     editor.id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    let upgrade = upgrades[usize::from(editor.upgrade)].as_ref();
+    let count = editor.filter_count(upgrade).unwrap_or(0);
     let session = Session {
         editor,
         world: world.id(),
@@ -325,12 +344,11 @@ fn open(
         opened: false,
         sample: None,
         tag_page: 0,
+        sample_slots: count,
     };
     let Some(stacks) = render(world, &session, upgrades) else {
         return false;
     };
-    let upgrade = upgrades[usize::from(editor.upgrade)].as_ref();
-    let count = editor.filter_count(upgrade).unwrap_or(0);
     let title = upgrade
         .and_then(filters::item_id)
         .and_then(|id| {
@@ -341,11 +359,16 @@ fn open(
                 .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
         })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
-        .unwrap_or(if count > 9 {
-            "Advanced Filter Upgrade"
-        } else {
-            "Filter Upgrade"
-        });
+        .unwrap_or(
+            if upgrade
+                .and_then(filters::item_id)
+                .is_some_and(filters::advanced)
+            {
+                "Advanced Filter Upgrade"
+            } else {
+                "Filter Upgrade"
+            },
+        );
     // Keeping slot actions fixed lets the host refresh the projection in place.
     let controls = (0..editor.slots())
         .map(|slot| Control {
@@ -381,7 +404,18 @@ fn open(
         || Some(stacks),
     );
     if opened && let Ok(cursor) = inventory_menu::require_cursor() {
-        let mask = hopper(upgrade).map_or((1 << count) - 1, hopper_menu::sampling_mask);
+        // A parallel viewer may restore a high saved sample while this menu
+        // is open. The callback checks the current logical sample bounds.
+        let mask = hopper(upgrade).map_or_else(
+            || {
+                if count == 0 {
+                    0
+                } else {
+                    (1 << filters::MAX_FILTER_SLOTS) - 1
+                }
+            },
+            hopper_menu::sampling_mask,
+        );
         cursor.accept(player, menu, editor.inventory(), mask);
     }
     if let Ok(mut sessions) = SESSIONS.lock() {
@@ -403,7 +437,8 @@ fn render(
 ) -> Option<Vec<Option<Vec<u8>>>> {
     let editor = session.editor;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
-    let count = editor.filter_count(Some(upgrade))?;
+    let count = session.count(upgrade)?;
+    let advanced = editor.advanced(upgrade);
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
     let mut settings = filters::settings(upgrade).cloned().unwrap_or(defaults);
@@ -428,7 +463,10 @@ fn render(
     }
     let settings = &settings;
     let samples = filters::compound(settings, "filter_items");
-    let tag_mode = count > 9 && filters::string(settings, "primary_match", "item") == "tags";
+    let tag_mode = advanced && filters::string(settings, "primary_match", "item") == "tags";
+    let fluid_slots = filters::item_id(upgrade)
+        .and_then(filters::slot_count)
+        .unwrap_or(0);
 
     if tag_mode {
         stacks[TAG_SAMPLE] = session
@@ -442,6 +480,7 @@ fn render(
     } else if !editor.contents_filter() || !filters::flag(settings, "filter_by_storage") {
         for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
             if editor.kind == Kind::Void
+                && slot < fluid_slots
                 && let Some(Value::String(fluid)) = filters::compound(settings, "filter_fluids")
                     .and_then(|data| data.get(&slot.to_string()))
             {
@@ -595,7 +634,7 @@ fn render(
         "minecraft:redstone",
         if enabled { "Enabled" } else { "Disabled" },
     )?;
-    if count > 9 {
+    if advanced {
         let primary = filters::string(settings, "primary_match", "item");
         button(
             PRIMARY,
@@ -703,6 +742,10 @@ fn project(
     persist: impl FnOnce() -> bool,
 ) -> Option<()> {
     let (api, &menu) = (API.get()?, MENU.get()?);
+    let upgrade = upgrades
+        .get(usize::from(session.editor.upgrade))?
+        .as_ref()?;
+    session.sample_slots = session.count(upgrade)?;
     session.clamp_page(upgrades);
     let projection = render(world, &session, upgrades)?;
     let access = vec![
@@ -832,10 +875,11 @@ pub(crate) fn action(
         _ => {}
     }
     let current = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
-    let count = editor.filter_count(Some(current))?;
+    let count = session.count(current)?;
+    let advanced = editor.advanced(current);
     let defaults = Compound::new();
     let settings = filters::settings(current).unwrap_or(&defaults);
-    let tag_mode = count > 9 && filters::string(settings, "primary_match", "item") == "tags";
+    let tag_mode = advanced && filters::string(settings, "primary_match", "item") == "tags";
     if tag_mode && slot == TAG_SAMPLE {
         session.sample = if cursor.is_empty() {
             None
@@ -851,6 +895,9 @@ pub(crate) fn action(
         session.tag_page = 0;
         return project(world, session, &upgrades, || true);
     }
+    if tag_mode && !cursor.is_empty() {
+        return None;
+    }
     if tag_mode && slot == NEXT_TAG_PAGE {
         let pages = session.tags(settings).len().div_ceil(TAGS_PER_PAGE);
         if pages > 1 {
@@ -860,7 +907,6 @@ pub(crate) fn action(
         return None;
     }
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
-    let count = editor.filter_count(Some(upgrade))?;
     let hopper = hopper(Some(upgrade));
     let void_always = filters::item_id(upgrade).is_none_or(voiding::always_enabled);
     let settings = filters::settings_mut(upgrade)?;
@@ -888,7 +934,7 @@ pub(crate) fn action(
         change(
             settings,
             slot,
-            count,
+            (count, advanced),
             &cursor,
             &session,
             storage.map_or("always", voiding::default_mode),
@@ -911,7 +957,7 @@ pub(crate) fn action(
 fn change(
     settings: &mut Compound,
     slot: usize,
-    count: usize,
+    (count, advanced): (usize, bool),
     cursor: &[u8],
     session: &Session,
     default_void_mode: &str,
@@ -930,10 +976,8 @@ fn change(
     let primary = filters::string(settings, "primary_match", "item");
     let all_tags = !filters::any_tag(settings);
     let cycle = match slot {
-        s if s < count => {
-            if (count > 9 && primary == "tags")
-                || (editor.contents_filter() && filters::flag(settings, "filter_by_storage"))
-            {
+        s if s < count && !(advanced && primary == "tags") => {
+            if editor.contents_filter() && filters::flag(settings, "filter_by_storage") {
                 return None;
             }
             let key = s.to_string();
@@ -1011,7 +1055,7 @@ fn change(
             ),
         ),
         ENABLED => ("enabled", value(!enabled)),
-        PRIMARY if count > 9 => (
+        PRIMARY if advanced => (
             "primary_match",
             Value::String(
                 match primary {
@@ -1022,16 +1066,16 @@ fn change(
                 .into(),
             ),
         ),
-        COMPONENTS if count > 9 && primary != "tags" => (
+        COMPONENTS if advanced && primary != "tags" => (
             "match_components",
             value(!filters::flag(settings, "match_components")),
         ),
-        DURABILITY if count > 9 && primary != "tags" => (
+        DURABILITY if advanced && primary != "tags" => (
             "match_durability",
             value(!filters::flag(settings, "match_durability")),
         ),
-        TAG_MODE if count > 9 && primary == "tags" => ("match_any_tag", value(all_tags)),
-        s if (FIRST_TAG..RETURN).contains(&s) && count > 9 && primary == "tags" => {
+        TAG_MODE if advanced && primary == "tags" => ("match_any_tag", value(all_tags)),
+        s if (FIRST_TAG..RETURN).contains(&s) && advanced && primary == "tags" => {
             let tags = session.tags(settings);
             let tag = tags.get(session.tag_page * TAGS_PER_PAGE + s - FIRST_TAG)?;
             let mut selected = filters::tag_keys(settings).to_vec();
