@@ -42,7 +42,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
-    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation) {}
+    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {}
 
     /** The resolved item and pose actually submitted to the collector. */
     record RenderedAnimated(Animated draw, ItemStackRenderState item) {
@@ -58,6 +58,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             result.put("offset", xyz(p.offset()));
             result.put("rotation", xyzw(draw.rotation()));
             result.put("local_rotation", xyzw(p.rotation()));
+            result.put("overlay_angle", draw.base().palette().overlay() == null ? 0 : draw.base().angle());
             result.put("scale", p.scale());
             result.put("progress", p.progress());
             result.put("extension", p.extension());
