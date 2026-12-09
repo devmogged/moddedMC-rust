@@ -1373,10 +1373,14 @@ These are candidate results from integration
 are in the [release ledger](ws/createaddition-1.7.2.md).
 
 The refreshed integration `70c30e7608` against main `d8cf08d366`
-also passes 546/546 focused client steps: link, held preview, vertical and
-diagonal wires, Ponder animations and Ponder wire phases. The source pose
-checker passes and the seven completed wire frames exactly match the
-earlier integration. This refresh does not establish acceptance on main.
+passes 1,467/1,467 client steps: all seven placed-wire scenarios (699),
+all Ponder playback (462), source-formula animation phases (220) and
+Ponder wire phases (86). All ten render diagnostic assertions pass.
+The source pose checker passes, the seven completed Ponder wire frames
+exactly match the earlier integration, and all 53 placed-world mesh
+observations match their earlier verified reports. The refreshed captures
+show wire attachment, lighting, persistence and selective removal and
+the tutorial scenes. This does not establish acceptance on main.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector

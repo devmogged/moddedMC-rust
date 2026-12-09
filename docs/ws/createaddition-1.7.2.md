@@ -212,16 +212,35 @@ were repackaged in `cache/67-current-mods`; the companion was rebuilt.
 | Real 26.3 client scenario | Steps | Report copy / SHA-256 |
 |---|---:|---|
 | `createaddition-wire-link.txt` | 60/60 | `cache/67cwl.json` / `C6792E303D39493BC30F95069451670ACF8164647C6BB2D784916CE0B38FBC67` |
+| `createaddition-wire-variants.txt` | 104/104 | `cache/67cwg.json` / `D90BEAF6AA29BD45E34182385C577A17213E35575835A7AB907F34749EF5422E` |
+| `createaddition-wire-wrench.txt` | 89/89 | `cache/67cww.json` / `744EE59AF867D1A1039B176DF537D5875927C6564EE94C14E8AD5D0FFF4547CB` |
 | `createaddition-held-wire.txt` | 95/95 | `cache/67cwh.json` / `50DCFB6E847A564243A5A8C09990A5F05FB6D04050DCD5BF6B3014A49341E42D` |
+| `createaddition-relay.txt` | 128/128 | `cache/67crh.json` / `FF86C28F492081F3CA3145D1006F14FB217449BFC7456386A478AD7477C0E600` |
+| `createaddition-wall-relay.txt` | 138/138 | `cache/67crw.json` / `283111132A8C357964637B402D2409924DD9225D5C76F088A5932F5A0F846B6D` |
 | `createaddition-wire-vertical-slope.txt` | 85/85 | `cache/67cwv.json` / `C685467B134DA0CC71DAA09C110F68E228F85F7BE47CF9E80E5E9AE525768BFB` |
 | `ponder-createaddition-animations.txt` | 220/220 | `cache/67cpa.json` / `362E3B72F43B736EE40BFADE92590DE19E54047302F35D5A2C625E21CE373648` |
 | `ponder-createaddition-wires.txt` | 86/86 | `cache/67cpw.json` / `B6639F528DECB930312BD323C7F36099B43DCCE37B1D9B43720D1F9E7E5421A6` |
+| `ponder-createaddition-all.txt` | 462/462 | `cache/67call.json` / `92FE65A43AA8287E54EA2D794975EC3A1B553AC8926720C5D06CF7E171D9D19A` |
 
-All 546 refreshed client steps and five render diagnostic assertions
-pass. The independent animation pose checker passes again, and all seven
+All seven placed-wire scenarios pass on the refreshed integration
+(699/699 steps). Across those scenarios, all 53 world-mesh assertion
+result objects exactly match the earlier source-verified reports,
+including 38 rendered mesh observations (1,416 submitted quads) and 15
+absence observations, with identical geometry, texture, anchors and
+sampled lighting. Inspected the gold/electrum restart, wrench/shears
+restart/removal, horizontal relay restart and wall relay restart frames.
+The independent animation pose checker passes again, and all seven
 Ponder wire observations (including all eight link meshes) are exactly
 equal to the earlier integrated report. Inspected the accumulated servo
 rotation, connector mid-reveal and restarted diagonal copper screenshots.
+The broad Ponder playback fixture also passes 462/462 with 24 captures
+from `cache/67call/26237824f096fb228cabe9d5e04a3cb3/run-000001a25cde8487-c8904249a3184a41a5a4669a01cd3a1b/`.
+Inspected late connector removal, pump reversal, PEI transfer, servo,
+alternator, accumulator, liquid burner and Tesla hazard tutorial frames.
+All ten refreshed client scenarios pass **1,467/1,467** steps, including
+all ten render-diagnostic assertions. The focused pose and wire probes
+remain the exact animation/geometry evidence; broad playback verifies
+access and the displayed tutorials.
 The companion test result contains 188 tests, zero failures/errors and
 one skipped test. Both native scenarios were rerun uncached using the
 same shared server and refreshed packages (only archive paths changed):
@@ -229,8 +248,9 @@ same shared server and refreshed packages (only archive paths changed):
 `37E59CD4C2219419A1B3D6CD395A92DE9971E2AC145CF20A7DA4D6B9F38151B3`)
 and `run/67cnp/scenario.log` (private preview and cancellation, SHA-256
 `ED2B1CE54C5FFB9589C76A7ECC03CD9C43F91339CA79AA0471BF2AD8A28DF797`)
-both pass. This is refreshed candidate evidence, not a merge or full
-rerun of every earlier scenario.
+both pass. This is refreshed candidate evidence, not merged-main
+acceptance. The seven placed-wire and three Ponder fixtures all pass on
+the same identified artifacts.
 
 The final checklist row remains open pending reviewed merges of the
 receiver, Ponder changes and wire consumer, plus acceptance on main.
