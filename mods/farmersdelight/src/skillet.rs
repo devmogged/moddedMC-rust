@@ -16,9 +16,10 @@ use moddedmc_api::{
         Placement, State, World,
     },
     effects::{self, Effects},
+    entities::{self, EntitiesExtension},
     fluid_world::{self, FluidWorld},
     interaction::{
-        self, BlockItemPlaced, BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock,
+        self, BlockItemPlaced, BlockUseResult, ItemUse, ItemUseResult, ItemUseStagePhase, UseBlock,
         UseOnBlock, UseResult,
     },
     items,
@@ -106,7 +107,10 @@ impl Skillet {
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     let transactions = player_transactions::require()?;
     transactions.require_item_use()?;
-    interaction::require()?.require_extension(interaction::InteractionExtension::ItemUse)?;
+    interaction::require()?.require_extension(interaction::InteractionExtension::ItemUseStages)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerActivity)?;
+    let effects = effects::require()?;
+    effects.require_player_sound()?;
     block_physics::require()?;
     items::require_block_defaults()?;
     let _ = HOST.set(Host {
@@ -114,7 +118,7 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
         resources: resources::require()?,
         stacks: stacks::require()?,
         displays: stacks::require_displays()?,
-        effects: effects::require()?,
+        effects,
         fluids: fluid_world::require()?,
         transactions,
     });
@@ -631,12 +635,29 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+pub(super) fn item_use(event: &mut ItemUse<'_, ItemUseStagePhase>) -> Option<ItemUseResult> {
     if event.item != ID {
         return None;
     }
     let host = HOST.get()?;
     let player = event.player?;
+    if event.phase == ItemUseStagePhase::Tick {
+        // Released SkilletItem.onUseTick has a 1/50 chance of idle sizzling.
+        // Send it only to the cooking player; no world scan or stack rewrite.
+        let mut random = rand::rng();
+        if random.random_range(0..50) == 0 {
+            let pos = player.as_player()?.position();
+            host.effects.play_player_sound(
+                player,
+                [pos.x, pos.y, pos.z],
+                SIZZLE,
+                effects::SOUND_PLAYERS,
+                0.4,
+                random.random_range(0.9..1.1),
+            );
+        }
+        return Some(ItemUseResult::Handled);
+    }
     let player_pos = player.as_player()?.position();
     let at = Pos {
         x: player_pos.x.floor() as i32,
@@ -656,8 +677,8 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         player.player_selected_slot()?
     };
     match event.phase {
-        ItemUsePhase::Start => {
-            if !crate::pot::heat_near(event.world, at) {
+        ItemUseStagePhase::Start => {
+            if !player.player_activity()?.burning && !crate::pot::heat_near(event.world, at) {
                 return Some(ItemUseResult::Pass);
             }
             if let Some(Value::Int(ticks)) = pan.custom_field(COOKING_TIME) {
@@ -715,9 +736,9 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
                 return Some(ItemUseResult::Start(u16::try_from(ticks).ok()?));
             }
         }
-        ItemUsePhase::Finish | ItemUsePhase::Release => {
+        ItemUseStagePhase::Finish | ItemUseStagePhase::Release => {
             let raw = fastnbt::from_value::<Stack>(pan.custom_field(RAW)?).ok()?;
-            let result = (event.phase == ItemUsePhase::Finish)
+            let result = (event.phase == ItemUseStagePhase::Finish)
                 .then(|| campfire_recipe(host.resources, host.tags, &raw.id))
                 .flatten()
                 .and_then(|recipe| Stack::result(&recipe.result));
@@ -757,6 +778,7 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
                 }
             }
         }
+        ItemUseStagePhase::Tick => unreachable!("handled above"),
     }
     Some(ItemUseResult::Handled)
 }
