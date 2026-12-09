@@ -10,7 +10,7 @@ use crate::{
     API, View,
     blocks::{Family, HORIZONTAL, Storage, horizontal_facing, storage},
     inventory::{Compound, Inventory},
-    packing, stack_upgrades,
+    locking, packing, stack_upgrades,
 };
 
 const LEFT: &str = "left";
@@ -257,6 +257,8 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
             {
                 world.update_comparator_output(pos);
                 world.update_comparator_output(other_pos);
+                crate::upgrade_visual::refresh(world, left_pos);
+                crate::upgrade_visual::refresh(world, right_pos);
                 return;
             }
             world.compare_state(other_pos, next_other, neighbor.state);
@@ -278,14 +280,18 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
 
 fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
-    if !stack_upgrades::has_installed(&left) {
-        return Some((Vec::new(), Vec::new()));
-    }
     let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
-    if stack_upgrades::has_installed(&right) {
+    let moved = stack_upgrades::has_installed(&left);
+    if moved && stack_upgrades::has_installed(&right) {
         return None;
     }
-    stack_upgrades::move_installed(&mut left, &mut right);
+    let synchronized = locking::sync_upgrade_visibility(&mut left, &right);
+    if !moved && !synchronized {
+        return Some((Vec::new(), Vec::new()));
+    }
+    if moved {
+        stack_upgrades::move_installed(&mut left, &mut right);
+    }
     Some((
         fastnbt::to_bytes(&left).ok()?,
         fastnbt::to_bytes(&right).ok()?,

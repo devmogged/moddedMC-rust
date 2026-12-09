@@ -262,6 +262,11 @@ pub(crate) fn seal(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Option<Blo
     if !event.with_item || !is_group(clicked.state, &clicked.nbt) {
         return None;
     }
+    if !tanks::is_state(clicked.state)
+        && let Some(result) = packing::disabled_wood_tape(event)
+    {
+        return Some(result);
+    }
     let before = event.stack.read()?;
     let worn = packing::tape_remainder(&before)?;
     let apply = || {
@@ -332,16 +337,130 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     let Some(clicked) = event.world.entity_snapshot(event.position) else {
         return BreakDecision::Pass;
     };
-    if !packing::is_packed_bytes(&clicked.nbt) || !is_group(event.state, &clicked.nbt) {
+    let packed = packing::is_packed_bytes(&clicked.nbt);
+    let automatic = crate::general_config::drop_packed();
+    let grouped = is_group(event.state, &clicked.nbt);
+    if !grouped {
+        return if automatic && !packed {
+            automatic_single_break(&event, clicked)
+        } else {
+            BreakDecision::Pass
+        };
+    }
+    if !packed && !automatic {
         return BreakDecision::Pass;
     }
     if !event.allowed || event.state != clicked.state {
         return BreakDecision::Denied;
     }
+    let Some(cells) = cells(event.world, event.position, event.state, packed) else {
+        return BreakDecision::Denied;
+    };
+    let Some(payload) = Payload::from_cells(&cells) else {
+        return BreakDecision::Denied;
+    };
+    let tank = tanks::is_state(event.state);
+    let has_contents = payload.data.iter().any(|entity| {
+        ["Items", "UpgradeItems"]
+            .iter()
+            .any(|key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()))
+            || entity.contains_key("tankFluid")
+    });
+    // Unlike tank columns, an empty, unpacked double chest still splits normally.
+    if !packed && !tank && !has_contents {
+        return BreakDecision::Pass;
+    }
+    let Some(creative) = creative(&event) else {
+        return BreakDecision::Denied;
+    };
+    let drops = if creative
+        && tank
+        && !payload
+            .data
+            .iter()
+            .any(|entity| entity.contains_key("tankFluid"))
+    {
+        // The original removes an empty creative tank column and ejects its
+        // installed upgrades instead of creating a portable column item.
+        let Some(drops) = tanks::packed_upgrade_drops(&payload.id, &payload.data) else {
+            return BreakDecision::Denied;
+        };
+        drops
+    } else if creative && !has_contents || !creative && !event.drop_block {
+        Vec::new()
+    } else {
+        let Some(item) = payload.encode(&cells[0].1) else {
+            return BreakDecision::Denied;
+        };
+        vec![item]
+    };
+    settle_removal(&event, &cells, &drops)
+}
+
+fn creative(event: &PlayerBreak<'_>) -> Option<bool> {
+    Some(
+        moddedmc_api::mobs::require()
+            .ok()?
+            .game_mode(event.player)?
+            == 1,
+    )
+}
+
+fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> BreakDecision {
+    let wood = blocks::storage(event.state).filter(|storage| storage.family != Family::Shulker);
+    if wood.is_none() && !tanks::is_state(event.state) {
+        return BreakDecision::Pass;
+    }
+    if !event.allowed || event.state != clicked.state {
+        return BreakDecision::Denied;
+    }
+    let Some(creative) = creative(event) else {
+        return BreakDecision::Denied;
+    };
+    let drops = if let Some(storage) = wood {
+        let Some(inventory) = Inventory::read(&clicked.nbt, storage.slots) else {
+            return BreakDecision::Denied;
+        };
+        if inventory.occupied().next().is_none()
+            && !crate::stack_upgrades::has_installed(inventory.entity_data())
+        {
+            return BreakDecision::Pass;
+        }
+        if !creative && !event.drop_block {
+            Vec::new()
+        } else {
+            let item = (|| {
+                let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
+                data.remove("controllerPos");
+                crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)
+            })();
+            let Some(item) = item else {
+                return BreakDecision::Denied;
+            };
+            vec![item]
+        }
+    } else {
+        match tanks::automatic_single_drops(clicked.state, &clicked.nbt, creative) {
+            Some(Some(drops)) => {
+                if !creative && !event.drop_block {
+                    Vec::new()
+                } else {
+                    drops
+                }
+            }
+            Some(None) => return BreakDecision::Pass,
+            None => return BreakDecision::Denied,
+        }
+    };
+    settle_removal(event, &[(event.position, clicked)], &drops)
+}
+
+fn settle_removal(
+    event: &PlayerBreak<'_>,
+    cells: &[(Pos, EntitySnapshot)],
+    drops: &[Vec<u8>],
+) -> BreakDecision {
     let apply = || {
-        let cells = cells(event.world, event.position, event.state, true)?;
-        let payload = Payload::from_cells(&cells)?;
-        let item = payload.encode(&cells.first()?.1)?;
         let content = API.get()?.content;
         let edits = cells
             .iter()
@@ -372,24 +491,16 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
             expected: &hand,
             replacement: &hand,
         }];
-        let creative = moddedmc_api::mobs::require()
-            .ok()?
-            .game_mode(event.player)?
-            == 1;
-        let has_contents = payload.data.iter().any(|entity| {
-            ["Items", "UpgradeItems"].iter().any(
-                |key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()),
-            ) || entity.contains_key("tankFluid")
-        });
-        if creative && !has_contents {
+        if drops.is_empty() {
             multi_entity_cas::require_player_removal()
                 .ok()?
                 .remove(event.world, event.player, &slots, &edits)
                 .then_some(())
         } else {
+            let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
             multi_entity_cas::require_player_output()
                 .ok()?
-                .compare(event.world, event.player, &slots, &edits, &[&item])
+                .compare(event.world, event.player, &slots, &edits, &drops)
                 .then_some(())
         }
     };

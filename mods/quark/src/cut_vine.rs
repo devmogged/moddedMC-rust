@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{BlockUpdate, SOUND_PLAYERS, UNLOADED_STATE, UPDATE_ALL},
+    abi::{BlockUpdate, CollisionBox, SOUND_PLAYERS, UNLOADED_STATE, UPDATE_ALL},
     block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, NeighborShape, State, World, WorldExtension},
@@ -189,6 +189,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_model_tint()?;
     content.require_extension(WorldExtension::FaceSturdy)?;
     if module_enabled("shear-vines.json") {
+        content.require_state_shapes()?;
         let stacks = stacks::require()?;
         stacks.require_damage()?;
         stacks.require_extension(StacksExtension::Match)?;
@@ -234,11 +235,39 @@ pub(crate) fn register(
         None,
     )?;
     content.set_block_entityless(reg, ID)?;
+    // Vine sheets have no collision and must not hide the wall behind them
+    // when their models are presented on a full-block client carrier.
+    for (properties, _, _) in VARIANTS {
+        let outline = vine_outline(properties);
+        content.set_state_shapes(reg, &format!("{ID}[{properties}]"), &[], &outline, None)?;
+    }
     content.set_model_tint(reg, ID, 0, 2, FOLIAGE_ITEM_COLOR, FOLIAGE_ITEM_COLOR)?;
     physics.set(reg, ID, 0.2, 0.2, false, VANILLA)?;
     block_fire::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .set(reg, ID, 5, 300, true, false)
+}
+
+fn vine_outline(properties: &str) -> Vec<CollisionBox> {
+    const T: f64 = 1.0 / 16.0;
+    let mut boxes: Vec<_> = [
+        ("east=true", [1.0 - T, 0.0, 0.0], [1.0, 1.0, 1.0]),
+        ("west=true", [0.0, 0.0, 0.0], [T, 1.0, 1.0]),
+        ("north=true", [0.0, 0.0, 0.0], [1.0, 1.0, T]),
+        ("south=true", [0.0, 0.0, 1.0 - T], [1.0, 1.0, 1.0]),
+        ("up=true", [0.0, 1.0 - T, 0.0], [1.0, 1.0, 1.0]),
+    ]
+    .into_iter()
+    .filter(|(flag, _, _)| properties.split(',').any(|value| value == *flag))
+    .map(|(_, min, max)| CollisionBox { min, max })
+    .collect();
+    if boxes.is_empty() {
+        boxes.push(CollisionBox {
+            min: [0.0; 3],
+            max: [1.0; 3],
+        });
+    }
+    boxes
 }
 
 fn at(world: World<'_>, content: Content, pos: Pos) -> Option<String> {

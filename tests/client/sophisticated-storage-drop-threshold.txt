@@ -1,0 +1,41 @@
+# Real client observes normal mining, protection, and the sneak override.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 10 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-drop-threshold/general.json sophisticated-storage/general.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 10 156 6 minecraft:air
+cmd fill -6 148 -6 10 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:40}]}
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 4 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:41}]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_axe
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 0 149 0 minecraft:air
+expect Test passed
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.5,0.05]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 149 0 sophisticatedstorage:barrel if data block 4 149 0 Items[{id:"minecraft:diamond",count:41}]
+expect Test passed
+client screenshot {"name":"configured-drop-protection"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 70 attack {"ticks":65}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if block 4 149 0 minecraft:air
+expect Test passed
+client screenshot {"name":"sneak-override"}
+client assert_no_render_errors
+stop

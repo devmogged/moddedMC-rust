@@ -1,3 +1,5 @@
+use std::{collections::HashSet, sync::OnceLock};
+
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -37,6 +39,57 @@ pub(crate) const COLORS: &[&str] = &[
 ];
 pub(crate) const CONVERSION_SUFFIX: &str = "_shulker_box_to_sophisticated";
 const COLOR: &str = "color";
+
+#[derive(Default)]
+struct Admission {
+    disallowed: HashSet<String>,
+}
+
+impl Admission {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let Some(entries) = json.as_object()?.get("disallowedItems") else {
+            return Some(Self::default());
+        };
+        let mut disallowed = HashSet::new();
+        for entry in entries.as_array()? {
+            let id = entry.as_str()?;
+            let (namespace, path) = id.split_once(':')?;
+            let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+            if namespace.is_empty()
+                || path.is_empty()
+                || !namespace.bytes().all(valid)
+                || !path.bytes().all(|b| valid(b) || b == b'/')
+            {
+                return None;
+            }
+            disallowed.insert(id.to_owned());
+        }
+        Some(Self { disallowed })
+    }
+
+    fn accepts(&self, id: &str) -> bool {
+        !is_shulker_id(id) && !self.disallowed.contains(id)
+    }
+}
+
+static ADMISSION: OnceLock<Admission> = OnceLock::new();
+
+pub(crate) fn configure() {
+    ADMISSION.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("shulker.json")) {
+            Ok(bytes) => Admission::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid shulker.json; using release defaults");
+                Admission::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Admission::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read shulker.json; using release defaults");
+                Admission::default()
+            }
+        },
+    );
+}
 
 pub(crate) fn conversion_color(recipe: &str) -> Option<&str> {
     let color = recipe
@@ -234,9 +287,9 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 }
 
 fn is_regular_stack(stack: &[u8]) -> bool {
-    fastnbt::from_bytes::<Compound>(stack).ok().is_some_and(
-        |stack| matches!(stack.get("id"), Some(Value::String(id)) if !is_shulker_id(id)),
-    )
+    fastnbt::from_bytes::<Compound>(stack).ok().is_some_and(|stack| {
+        matches!(stack.get("id"), Some(Value::String(id)) if ADMISSION.get_or_init(Admission::default).accepts(id))
+    })
 }
 
 pub(crate) fn can_open(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -379,5 +432,40 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
         .is_none()
     {
         moddedmc_api::error("sophisticated-storage: failed to drop packed storage");
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+
+    #[test]
+    fn configured_ids_add_to_the_unconditional_shulker_exclusion() {
+        let defaults = Admission::parse(b"{}").unwrap();
+        assert!(defaults.accepts("minecraft:bundle"));
+        let configured = Admission::parse(
+            br#"{"disallowedItems":["minecraft:bundle","minecraft:diamond","other:pack/item"]}"#,
+        )
+        .unwrap();
+        for id in [
+            "minecraft:bundle",
+            "minecraft:diamond",
+            "other:pack/item",
+            "minecraft:red_shulker_box",
+            "sophisticatedstorage:iron_shulker_box",
+        ] {
+            assert!(!configured.accepts(id));
+        }
+        assert!(configured.accepts("minecraft:gold_ingot"));
+        assert!(configured.accepts("other:bundle"));
+    }
+
+    #[test]
+    fn malformed_registry_identifiers_are_rejected() {
+        for id in ["Diamond", "minecraft:", ":diamond", "bad/ns:item", "a:b:c"] {
+            let bytes = format!(r#"{{"disallowedItems":["{id}"]}}"#);
+            assert!(Admission::parse(bytes.as_bytes()).is_none());
+        }
+        assert!(Admission::parse(br#"{"disallowedItems":[123]}"#).is_none());
     }
 }

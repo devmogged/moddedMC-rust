@@ -160,7 +160,11 @@ pub(crate) fn deposit(
     if !event.sneaking && deposit_front(event, storage, snapshot, slot) == Some(true) {
         return Some(BlockUseResult::Success);
     }
-    if apply_count_dye(event, storage, snapshot, slot) == Some(true) {
+    // The release gates ordinary count dyeing, but its separate sneak-use
+    // path still allows dyeing every occupied compartment with one dye.
+    if (event.sneaking || crate::general_config::get().count_dyeing)
+        && apply_count_dye(event, storage, snapshot, slot) == Some(true)
+    {
         return Some(BlockUseResult::Success);
     }
     (!event.sneaking).then_some(BlockUseResult::Consume)

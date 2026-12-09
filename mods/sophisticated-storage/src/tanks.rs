@@ -719,6 +719,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+            return Some(BlockUseResult::Fail);
+        }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
             return Some(BlockUseResult::Fail);
         };
@@ -1190,6 +1193,44 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     } else {
         stacks.portable_block_entity(item, &data)
     }
+}
+
+pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<Vec<u8>>> {
+    let tier = tier(id)?;
+    let mut drops = Vec::new();
+    for cell in cells {
+        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.upgrade_slots))?
+            .into_iter()
+            .flatten()
+        {
+            drops.push(fastnbt::to_bytes(&upgrade).ok()?);
+        }
+    }
+    Some(drops)
+}
+
+/// A standalone tank only needs automatic packing when its upgrades would
+/// otherwise be ejected. The present tank inventory has no container slots.
+pub(crate) fn automatic_single_drops(
+    state: u32,
+    saved: &[u8],
+    creative: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    let mut tank = Tank::read(saved)?;
+    if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
+        return None;
+    }
+    let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
+    if upgrades.is_empty() {
+        return Some(None);
+    }
+    if creative && tank.amount == 0 {
+        return Some(Some(upgrades));
+    }
+    let item = stack(tank.tier.id)?;
+    tank.data.remove("controllerPos");
+    tank.data.insert(packing::PACKED.into(), Value::Byte(1));
+    Some(Some(vec![portable(state, &item, &tank.encode()?)?]))
 }
 
 struct TankDisplay {

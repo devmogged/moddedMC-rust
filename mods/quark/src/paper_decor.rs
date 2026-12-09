@@ -38,6 +38,18 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    if !crate::japanese_palette::paper_enabled() {
+        return crate::japanese_palette::disable_items(
+            registry,
+            &[
+                "quark:paper_lantern",
+                "quark:paper_lantern_sakura",
+                "quark:paper_wall",
+                "quark:paper_wall_big",
+                "quark:paper_wall_sakura",
+            ],
+        );
+    }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, display_name) in [
         ("paper_lantern", "Paper Lantern"),

@@ -48,6 +48,15 @@ pub(crate) fn shows_upgrades(data: &Compound) -> bool {
     matches!(data.get(SHOW_UPGRADES), Some(Value::Byte(value)) if *value != 0)
 }
 
+pub(crate) fn sync_upgrade_visibility(target: &mut Compound, primary: &Compound) -> bool {
+    let next = shows_upgrades(primary);
+    if shows_upgrades(target) == next {
+        return false;
+    }
+    target.insert(SHOW_UPGRADES.into(), Value::Byte(i8::from(next)));
+    true
+}
+
 fn saved_slots(data: &Compound) -> Option<&Compound> {
     let Value::Compound(slots) = data.get(MEMORY)? else {
         return None;
@@ -156,9 +165,7 @@ impl LockTarget {
     fn value(&self, mode: Mode, network: bool) -> Option<bool> {
         if mode == Mode::UpgradesDisplay {
             return match self {
-                Self::Items(container, inventory) => (container.storage.family
-                    == crate::blocks::Family::Barrel)
-                    .then(|| shows_upgrades(inventory.entity_data())),
+                Self::Items(_, inventory) => Some(shows_upgrades(inventory.entity_data())),
                 Self::Tank(_, _, data) => Some(shows_upgrades(data)),
             };
         }

@@ -8,7 +8,7 @@ use moddedmc_api::{
     block_fire,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, UNLOADED_STATE, World},
-    items,
+    items, resources,
 };
 
 use crate::{CONTENT, IDENTITY, foliage, module_enabled};
@@ -57,7 +57,22 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if !module_enabled("leaf-carpets.json") {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let enabled = module_enabled("leaf-carpets.json")
+        && !["woodworks", "immersive_weathering"]
+            .into_iter()
+            .any(|id| resources.packaged_mod_present(id) == Some(true));
+    for (wood, _, _) in VANILLA_CARPETS {
+        if !enabled {
+            resources.disable_pack_item(registry, &format!("quark:{wood}_leaf_carpet"))?;
+        }
+    }
+    for tree in &foliage::TREES {
+        if !enabled || !module_enabled(tree.module) {
+            resources.disable_pack_item(registry, &format!("quark:{}_leaf_carpet", tree.path))?;
+        }
+    }
+    if !enabled {
         return Ok(());
     }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;

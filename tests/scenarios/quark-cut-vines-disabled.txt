@@ -1,0 +1,29 @@
+# Disabled Shear Vines leaves vanilla vines and shears unchanged.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-cut-vines/disabled.json quark/shear-vines.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 152 132
+cmd fill 128 149 128 137 149 135 minecraft:stone
+cmd fill 128 150 128 137 155 135 minecraft:air
+cmd fill 132 150 133 132 153 133 minecraft:stone
+cmd setblock 132 153 132 minecraft:vine[south=true]
+cmd setblock 132 152 132 minecraft:vine[south=true]
+cmd setblock 132 151 132 minecraft:vine[south=true]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:shears[minecraft:damage=237]
+wait 1
+bot use 132 152 132 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 132 153 132 minecraft:vine[south=true] if block 132 152 132 minecraft:vine[south=true] if block 132 151 132 minecraft:vine[south=true]
+await-cmd 8 Found 1 matching item && clear tester minecraft:shears 0
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 152 132 if block 132 152 132 minecraft:vine[south=true] if block 132 151 132 minecraft:vine[south=true]
+stop

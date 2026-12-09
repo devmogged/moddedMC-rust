@@ -18,16 +18,7 @@ use crate::{
 };
 
 const INSTALLED: &str = "UpgradeItems";
-const STACK_UPGRADE_LIMIT: usize = 2;
 const OMEGA_ITEM: &str = "sophisticatedstorage:stack_upgrade_omega_tier";
-
-fn upgrade_limit(storage: &Storage) -> usize {
-    if storage.is_limited() {
-        storage.upgrade_slots
-    } else {
-        storage.upgrade_slots.min(STACK_UPGRADE_LIMIT)
-    }
-}
 const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
 type Upgrade = (&'static str, &'static str, &'static str, f64);
 const STACK_TIERS: &[Upgrade] = &[
@@ -168,7 +159,7 @@ fn item_id(stack: &Compound) -> Option<&str> {
     }
 }
 
-fn factor(stack: &Compound) -> Option<f64> {
+pub(crate) fn factor(stack: &Compound) -> Option<f64> {
     let id = item_id(stack)?;
     if id == OMEGA_ITEM {
         return Some(f64::from(i32::MAX));
@@ -260,13 +251,10 @@ fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
 }
 
 pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
-    let factors = installed(data)
-        .iter()
-        .filter_map(|upgrade| match upgrade {
-            Value::Compound(stack) => factor(stack),
-            _ => None,
-        })
-        .take(upgrade_limit(storage));
+    let factors = installed(data).iter().filter_map(|upgrade| match upgrade {
+        Value::Compound(stack) => factor(stack),
+        _ => None,
+    });
     capacity(storage, factors)
 }
 
@@ -341,8 +329,11 @@ pub(crate) fn change_menu<'a>(
         .flatten()
         .filter_map(factor)
         .collect::<Vec<_>>();
-    if factors.len() > upgrade_limit(storage)
-        || !fits(inventory, capacity(storage, factors.into_iter()))
+    if !crate::upgrade_limits::allows_transition(
+        crate::upgrade_limits::storage_type(storage),
+        &before,
+        &after,
+    ) || !fits(inventory, capacity(storage, factors.into_iter()))
     {
         return None;
     }
@@ -377,12 +368,11 @@ pub(crate) fn apply(
         let mut inventory = container.inventory()?;
         let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
         let available = upgrades.iter().filter(|slot| slot.is_none()).count();
-        let available = if held_factor.is_some() {
-            let stack_upgrades = upgrades.iter().flatten().filter_map(factor).count();
-            available.min(upgrade_limit(storage).saturating_sub(stack_upgrades))
-        } else {
-            available
-        };
+        let available = available.min(crate::upgrade_limits::remaining(
+            crate::upgrade_limits::storage_type(storage),
+            &stack,
+            &upgrades,
+        ));
         let max_add = if event.sneaking {
             available.min(count as usize)
         } else {

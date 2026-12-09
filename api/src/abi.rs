@@ -12223,3 +12223,19 @@ pub struct DimensionDestinationInfo {
     /// West, north, east and south in block coordinates.
     pub border: [f64; 4],
 }
+
+pub const RECIPE_SELECTION: &str = "moddedmc:recipe_selection";
+
+/// Read the effective recipe identity of the player's active supported menu.
+#[repr(C)]
+pub struct RecipeSelectionV1 {
+    pub size: usize,
+    /// Emits the selected recipe ID at key zero; false for no live identified match.
+    pub selected_recipe: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+}
+
+#[cfg(test)]
+const _: () = {
+    assert!(std::mem::offset_of!(RecipeSelectionV1, selected_recipe) == size_of::<usize>());
+    assert!(size_of::<RecipeSelectionV1>() == 2 * size_of::<usize>());
+};

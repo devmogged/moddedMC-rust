@@ -1,0 +1,68 @@
+# Native cube culling, clear and dyed transparency, lamps and persistence in Java 26.3.
+seed 42
+area -10 148 -9 10 165 9
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -10 150 -9 10 161 9 minecraft:air
+cmd fill -10 149 -9 10 149 9 minecraft:smooth_stone
+cmd setblock -3 151 0 quark:framed_glass
+cmd setblock -2 151 0 quark:framed_glass
+cmd setblock -1 151 0 quark:red_framed_glass
+cmd setblock 0 151 0 quark:red_framed_glass
+cmd setblock 1 151 0 quark:blue_framed_glass
+cmd setblock 4 150 0 quark:stone_lamp
+cmd setblock 6 150 0 quark:stone_brick_lamp
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-6.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[-3,151,0],"expected":"quark:block/framed_glass","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-2,151,0],"expected":"quark:block/framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[-1,151,0],"expected":"quark:block/red_framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[0,151,0],"expected":"quark:block/red_framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[1,151,0],"expected":"quark:block/blue_framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/stone_lamp","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/stone_brick_lamp","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client screenshot {"name":"quark-native-framed-glass-and-lamps","hide_hud":true}
+# Behind the row, water and a checkerboard make transparency/overlay visible.
+cmd fill -4 150 2 2 150 3 minecraft:water
+cmd fill -4 151 4 2 151 4 minecraft:polished_andesite
+cmd setblock -3 151 4 minecraft:polished_granite
+cmd setblock -1 151 4 minecraft:polished_granite
+cmd setblock 1 151 4 minecraft:polished_granite
+client camera {"pos":[-1.5,150,-3.5],"yaw":0,"pitch":5}
+client screenshot {"name":"quark-framed-glass-transparency","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-6.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client assert_model {"pos":[-2,151,0],"expected":"quark:block/framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[0,151,0],"expected":"quark:block/red_framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":5}
+client assert_model {"pos":[1,151,0],"expected":"quark:block/blue_framed_glass","terrain_quads":true}
+client assert_result {"pointer":"/terrain_quads","equals":6}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/stone_lamp","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/stone_brick_lamp","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client screenshot {"name":"quark-native-framed-glass-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

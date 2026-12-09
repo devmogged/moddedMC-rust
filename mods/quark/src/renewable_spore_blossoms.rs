@@ -4,6 +4,7 @@ use std::{fs, io::ErrorKind, sync::OnceLock};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
+    effects::{self, Effects},
     entities::Entity,
     interaction::{self, InteractionExtension},
     stacks::{self, ItemStacks},
@@ -15,22 +16,23 @@ use crate::CONTENT;
 const DEFAULT_CHANCE: f64 = 0.2;
 static CHANCE: OnceLock<f64> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOSSOM_STATE: OnceLock<u32> = OnceLock::new();
 static BLOSSOM_STACK: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn parse_chance(text: &str) -> Option<f64> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
-    if object.is_empty() {
-        return Some(DEFAULT_CHANCE);
+    let mut enabled = true;
+    let mut chance = DEFAULT_CHANCE;
+    for (key, value) in object {
+        match key.as_str() {
+            "enabled" => enabled = value.as_bool()?,
+            "boneMealChance" => chance = value.as_f64().filter(|n| n.is_finite())?,
+            _ => return None,
+        }
     }
-    if object.len() != 1 {
-        return None;
-    }
-    object
-        .get("boneMealChance")?
-        .as_f64()
-        .filter(|n| n.is_finite())
+    Some(if enabled { chance } else { 0.0 })
 }
 
 fn load_chance() -> f64 {
@@ -56,6 +58,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::Bonemeal)?;
     let _ = STACKS.set(stacks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     let _ = CHANCE.set(load_chance());
     Ok(())
 }
@@ -114,7 +117,21 @@ fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u3
             stacks.spawn(world, position, motion, data);
         }
     }
-    // Host owns the single debit and native feedback, even on a failed roll.
+    // The release marks every eligible use successful, including failed rolls.
+    // 26.3's level event 1505 still plays the native sound, but its particle
+    // handler now skips blocks that don't implement BonemealableBlock (or
+    // water). Supply the missing growth particles for this vanilla blossom.
+    if let Some(effects) = EFFECTS.get() {
+        effects.particles(
+            world,
+            "minecraft:happy_villager",
+            [center[0], f64::from(pos.y) + 0.85, center[2]],
+            [0.25, 0.12, 0.25],
+            0.02,
+            15,
+        );
+    }
+    // Host owns the single debit and native sound.
     true
 }
 
@@ -141,6 +158,12 @@ mod tests {
         assert_eq!(parse_chance(r#"{"boneMealChance":0.0}"#), Some(0.0));
         assert_eq!(parse_chance(r#"{"boneMealChance":1.0}"#), Some(1.0));
         assert_eq!(parse_chance(r#"{"boneMealChance":-1.0}"#), Some(-1.0));
+        assert_eq!(
+            parse_chance(r#"{"enabled":false,"boneMealChance":1.0}"#),
+            Some(0.0)
+        );
+        assert_eq!(parse_chance(r#"{"enabled":true}"#), Some(0.2));
+        assert_eq!(parse_chance(r#"{"enabled":"false"}"#), None);
         assert_eq!(parse_chance(r#"{"boneMealChance":"1"}"#), None);
         assert_eq!(parse_chance(r#"{"typo":1}"#), None);
     }

@@ -478,6 +478,57 @@
         ["moddedMC 25x (2,500 villagers, 12.5x vanilla)", 20.01, 28.31, 37.72, 44.81, 53.87, 786.4, 1341.6],
         ["moddedMC 50x (5,000 villagers, 25x vanilla)", 20.01, 40.35, 61.33, 67.59, 79.82, 855.7, 1098.7]
       ]
+    },
+    {
+      "id": "world-size",
+      "title": "World size on disk",
+      "date": "2026-12-08",
+      "commit": "",
+      "setup": "perf-world-edits fixture: 1,685 terrain chunks, 11 entity regions, 1 POI region. Pump v2 (range-coded block states and light, columnar NBT, best-of zstd/deflate) is 9.65% of Anvil and lossless: exporting back to Anvil matched 1,697/1,697 decoded records and stock Java 26.3 reloaded it with zero warnings. Wave 5, mmc-engine#127.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Format", "Size (MB)"],
+      "rows": [
+        ["Pump v2, lossless", 0.757],
+        ["Stock Java 26.3 Anvil, same world", 7.848]
+      ]
+    },
+    {
+      "id": "explore-view-distance-10",
+      "title": "One explorer at view distance 10",
+      "date": "2026-12-08",
+      "commit": "",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, one bot, ten minutes, VD/SD 10. Rust ran 32 BUJA archives with companion flags 4095 at 20.001 TPS; vanilla ran no mods over the same route. Wave 5, mmc-engine#127.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Idle (MB)", "Steady (MB)", "Peak (MB)", "Play MB/min"],
+      "rows": [
+        ["Stock Java 26.3, no mods, full route", 732, 1690, 1700, 4.44],
+        ["Rust, 32 archives, Wave 5", 357.4, 671.3, 683.7, 2.43]
+      ]
+    },
+    {
+      "id": "tnt-10k",
+      "title": "10,000 simultaneous TNT",
+      "date": "2026-12-08",
+      "commit": "",
+      "setup": "No mods, i9-13900HX. Cached explosion raycasts, Y-layer air fast paths and the O(1) entity index (Wave 5, mmc-engine#127). Worst tick is the detonation tick.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Worst tick (ms)", "RSS (MB)"],
+      "rows": [
+        ["Earlier moddedMC", 13003, "–"],
+        ["Wave 5", 247.94, 152.5]
+      ]
+    },
+    {
+      "id": "hoppers-8192",
+      "title": "8,192 active hoppers",
+      "date": "2026-12-08",
+      "commit": "",
+      "setup": "No mods, i9-13900HX, hopper spatial-index shortcuts (Wave 5, mmc-engine#127). Ranges cover the recorded runs.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Mean tick (ms)", "p99 (ms)", "RSS (MB)"],
+      "rows": [
+        ["Wave 5", "2.44–3.20", "4.12–7.13", 127]
+      ]
     }
   ]
 }
