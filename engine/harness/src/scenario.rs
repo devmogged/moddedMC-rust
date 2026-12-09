@@ -68,8 +68,8 @@ pub struct Allow {
     pub line: usize,
 }
 
-/// A file copied into the isolated server before it first starts.
-pub struct ServerFixture {
+/// A file copied into an isolated game directory before it first starts.
+pub struct Fixture {
     /// Relative to the scenario file until the runner resolves it.
     pub source: PathBuf,
     pub root: &'static str,
@@ -77,14 +77,15 @@ pub struct ServerFixture {
     pub dest: PathBuf,
 }
 
-const MAX_SERVER_FIXTURES: usize = 16;
+const MAX_FIXTURES: usize = 16;
 
 pub struct Scenario {
     pub seed: i64,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
-    pub server_fixtures: Vec<ServerFixture>,
+    pub server_fixtures: Vec<Fixture>,
+    pub client_fixtures: Vec<Fixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -96,7 +97,8 @@ struct Parser {
     area: Option<Area>,
     properties: BTreeMap<String, String>,
     ids: BTreeMap<String, String>,
-    server_fixtures: Vec<ServerFixture>,
+    server_fixtures: Vec<Fixture>,
+    client_fixtures: Vec<Fixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -147,6 +149,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         properties: parser.properties,
         ids: parser.ids,
         server_fixtures: parser.server_fixtures,
+        client_fixtures: parser.client_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -264,7 +267,7 @@ impl Parser {
                 }
                 self.ids.insert(subject.into(), reference.into());
             }
-            "world-file" | "config-file" if self.client_mode => {
+            "world-file" | "config-file" | "client-config-file" if self.client_mode => {
                 let root = if verb == "world-file" {
                     "world"
                 } else {
@@ -281,7 +284,17 @@ impl Parser {
                 {
                     return Err(format!("{verb} requires a relative source inside tests/"));
                 }
-                if self.server_fixtures.iter().any(|file| {
+                if self.server_fixtures.len() + self.client_fixtures.len() == MAX_FIXTURES {
+                    return Err(format!(
+                        "a scenario may stage at most {MAX_FIXTURES} fixture files"
+                    ));
+                }
+                let files = if verb == "client-config-file" {
+                    &mut self.client_fixtures
+                } else {
+                    &mut self.server_fixtures
+                };
+                if files.iter().any(|file| {
                     file.root == root
                         && (file.dest == dest
                             || cfg!(windows)
@@ -292,12 +305,7 @@ impl Parser {
                         dest.display()
                     ));
                 }
-                if self.server_fixtures.len() == MAX_SERVER_FIXTURES {
-                    return Err(format!(
-                        "a scenario may stage at most {MAX_SERVER_FIXTURES} fixture files"
-                    ));
-                }
-                self.server_fixtures.push(ServerFixture {
+                files.push(Fixture {
                     source: source.into(),
                     root,
                     dest,
@@ -729,7 +737,7 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod client_tests {
-    use super::{Action, MAX_SERVER_FIXTURES, parse, parse_client};
+    use super::{Action, MAX_FIXTURES, parse, parse_client};
 
     #[test]
     fn player_persistence_is_a_boolean_property() {
@@ -841,6 +849,15 @@ mod client_tests {
             let fixture = &s.server_fixtures[0];
             fixture.root == "config" && fixture.dest.ends_with("port/settings.toml")
         }));
+        let parsed = parse_client(&scenario(
+            "client-config-file ../fixtures/settings.toml port/settings.toml",
+        ));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.client_fixtures[0];
+            s.server_fixtures.is_empty()
+                && fixture.root == "config"
+                && fixture.dest.ends_with("port/settings.toml")
+        }));
         for dest in [
             "../registry.dat",
             "/registry.dat",
@@ -850,14 +867,14 @@ mod client_tests {
             "moddedmc./registry.dat",
             "a\\b",
         ] {
-            for verb in ["world-file", "config-file"] {
+            for verb in ["world-file", "config-file", "client-config-file"] {
                 let source = scenario(&format!("{verb} ../fixtures/seed.dat {dest}"));
                 assert!(parse_client(&source).is_err(), "{dest} must be rejected");
             }
         }
         let headless = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
         assert!(parse(headless).is_ok());
-        for verb in ["world-file", "config-file"] {
+        for verb in ["world-file", "config-file", "client-config-file"] {
             let headless = format!("{verb} ../fixtures/seed.dat registry.dat\n{headless}");
             assert!(parse(&headless).is_err(), "{verb} is client-only");
         }
@@ -872,22 +889,34 @@ mod client_tests {
             "config-file settings.toml probe.toml extra",
             "config-file /settings.toml probe.toml",
             "config-file a.toml probe.toml\nconfig-file b.toml probe.toml",
+            "client-config-file a.toml probe.toml\nclient-config-file b.toml probe.toml",
         ] {
             assert!(parse_client(&format!("{bad}\n{tail}")).is_err(), "{bad}");
         }
         assert!(
             parse_client(&tail.replace("start\n", "start\nconfig-file a.toml a.toml\n")).is_err()
         );
+        assert!(
+            parse_client(&tail.replace("start\n", "start\nclient-config-file a.toml a.toml\n"))
+                .is_err()
+        );
+        assert!(
+            parse_client(&format!(
+                "config-file a.toml a.toml\nclient-config-file b.toml a.toml\n{tail}"
+            ))
+            .is_ok()
+        );
         #[cfg(windows)]
         for bad in [
             "config-file C:settings.toml probe.toml",
             "config-file a.toml Probe.toml\nconfig-file b.toml probe.toml",
+            "client-config-file a.toml Probe.toml\nclient-config-file b.toml probe.toml",
         ] {
             assert!(parse_client(&format!("{bad}\n{tail}")).is_err(), "{bad}");
         }
 
         let mut setup = String::new();
-        for i in 0..MAX_SERVER_FIXTURES / 2 {
+        for i in 0..MAX_FIXTURES / 2 {
             use std::fmt::Write as _;
             let _ = writeln!(
                 setup,
@@ -895,6 +924,11 @@ mod client_tests {
             );
         }
         assert!(parse_client(&format!("{setup}{tail}")).is_ok());
-        assert!(parse_client(&format!("{setup}config-file a.toml extra.toml\n{tail}")).is_err());
+        assert!(
+            parse_client(&format!(
+                "{setup}client-config-file a.toml extra.toml\n{tail}"
+            ))
+            .is_err()
+        );
     }
 }
