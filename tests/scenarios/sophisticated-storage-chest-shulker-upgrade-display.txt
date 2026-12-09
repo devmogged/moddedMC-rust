@@ -28,11 +28,11 @@ cmd item replace entity tester hotbar.2 with sophisticatedstorage:stack_upgrade_
 bot hotbar 2
 wait 1
 bot use 1026 100 1025 north
-await-cmd 10 following entity data: .*sophisticatedstorage:stack_upgrade_tier_1 && data get entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,limit=1] item.id
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}]
 bot hotbar 0
 bot place 1025 99 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[type=left] if block 1026 100 1025 sophisticatedstorage:iron_chest[type=right] if data block 1025 100 1025 {showUpgrades:1b} if data block 1026 100 1025 {showUpgrades:1b}
-await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}] unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:filter_upgrade"}}]
 cmd tp tester 1025.5 100 1023.5
 await Teleported tester
 cmd item replace entity tester hotbar.2 with sophisticatedstorage:filter_upgrade
@@ -40,8 +40,9 @@ bot hotbar 2
 wait 1
 bot use 1025 100 1025 north
 await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}]}
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
-await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:filter_upgrade"}}]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}] unless entity @e[type=minecraft:item_display,x=1025.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:filter_upgrade"}}]
 cmd tp tester 1029.5 100 1023.5
 await Teleported tester
 bot hotbar 1
@@ -55,7 +56,8 @@ stop
 
 start
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:filter_upgrade"}}]
 await-cmd 10 following entity data: .*sophisticatedstorage:filter_upgrade && data get entity @e[type=minecraft:item_display,x=1029.5,y=100.5,z=1025.5,distance=..0.05,limit=1] item.id
 botstart tester
 await 20 \[bot\] joined as tester
@@ -67,7 +69,7 @@ cmd tp tester 1025.5 100 1023.5
 await Teleported tester
 bot use 1025 100 1025 north
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {showUpgrades:0b} if data block 1026 100 1025 {showUpgrades:0b}
-await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:stack_upgrade_tier_1"}}] unless entity @e[type=minecraft:item_display,x=1026.5,y=100.5,z=1025.5,distance=..0.05,nbt={item:{id:"sophisticatedstorage:filter_upgrade"}}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

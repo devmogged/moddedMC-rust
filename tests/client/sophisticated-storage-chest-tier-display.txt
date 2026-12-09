@@ -1,0 +1,74 @@
+# Both halves of the copper chest have a visible tier frame, independently of wood.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest","count":1}
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_left","count":1}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_right","count":1}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client-step 20 wait_ticks {"ticks":16}
+client screenshot {"name":"chest-tier-visible"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"TIER_DISPLAY"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:copper_chest[type=left] if block 1 149 0 sophisticatedstorage:copper_chest[type=right] if data block 0 149 0 {showTier:0b} if data block 1 149 0 {showTier:0b}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_left","count":0}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_right","count":0}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client-step 20 wait_ticks {"ticks":16}
+client screenshot {"name":"chest-tier-hidden"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client-step 20 wait_ticks {"ticks":16}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_left","count":0}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_right","count":0}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+cmd data get block 0 149 0 showTier
+expect Found no elements matching showTier
+cmd data get block 1 149 0 showTier
+expect Found no elements matching showTier
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_left","count":1}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest_right","count":1}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client screenshot {"name":"chest-tier-restored"}
+client assert_no_render_errors
+stop
