@@ -2,6 +2,7 @@
 
 mod catalog;
 mod selection;
+pub(crate) use selection::RECIPE_SELECTION;
 
 use std::{
     cell::Cell,
