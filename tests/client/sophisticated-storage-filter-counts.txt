@@ -47,7 +47,7 @@ cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:2}]
 expect Test passed
 # Previously saved high item samples are editable within the open session.
 client camera {"pos":[9.5,149,-2.5],"yaw":0,"pitch":24}
-cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}}]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:gold_ingot",count:1}}}}]
 cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot 4
 client hotbar_select {"slot":0}
 client-step 16 use {"ticks":1}
@@ -121,7 +121,7 @@ client assert_result {"pointer":"/slots/19/item","equals":"minecraft:diamond"}
 client close_screen
 # Direct fluids outside their configured count are hidden/inactive, but contained item samples survive.
 client camera {"pos":[15.5,149,-2.5],"yaw":0,"pitch":24}
-cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:water_bucket",count:1}},filter_fluids:{"14":"minecraft:lava"}}}}]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"15":{id:"minecraft:water_bucket",count:1}},filter_fluids:{"14":"minecraft:lava"}}}]
 client hotbar_select {"slot":0}
 client-step 16 use {"ticks":1}
 client-step 16 use {"ticks":1}
