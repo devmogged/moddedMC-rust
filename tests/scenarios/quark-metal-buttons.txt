@@ -14,12 +14,19 @@ await-cmd 10 following entity data: "quark:gold_button"$ && data get entity test
 bot hotbar 0
 wait 1
 bot use 128 150 128 up main 0.5 1.0 0.5
-await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false]
+await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[face=floor,facing=south,powered=false]
 cmd item replace entity tester hotbar.0 with quark:iron_button
 await-cmd 10 following entity data: "quark:iron_button"$ && data get entity tester Inventory[{Slot:0b}].id
 wait 1
 bot use 131 150 128 up main 0.5 1.0 0.5
-await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[powered=false]
+await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[face=floor,facing=south,powered=false]
+cmd setblock 130 152 128 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:iron_button 2
+wait 1
+bot use 130 152 128 north main 0.5 0.5 0.0
+await-cmd 10 ^Test passed && execute if block 130 152 127 quark:iron_button[face=wall,facing=north,powered=false]
+bot use 130 152 128 down main 0.5 0.0 0.5
+await-cmd 10 ^Test passed && execute if block 130 151 128 quark:iron_button[face=ceiling,facing=south,powered=false]
 cmd setblock 129 151 128 minecraft:redstone_wire
 cmd setblock 132 151 128 minecraft:redstone_wire
 cmd tick freeze
@@ -34,7 +41,9 @@ await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powe
 stop
 start
 await-cmd 30 ^Test passed && execute if loaded 128 151 128
-await-cmd 15 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=false]
+await-cmd 15 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=false] if block 130 152 127 quark:iron_button[face=wall,facing=north,powered=false] if block 130 151 128 quark:iron_button[face=ceiling,facing=south,powered=false]
 cmd setblock 128 150 128 minecraft:air
 await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
+cmd setblock 130 152 128 minecraft:air
+await-cmd 10 ^Test passed && execute if block 130 152 127 minecraft:air if block 130 151 128 minecraft:air
 stop

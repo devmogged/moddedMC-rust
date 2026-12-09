@@ -8,16 +8,35 @@ start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
-cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 99 -8 9 99 8 minecraft:stone
 cmd fill -8 100 -8 9 110 8 minecraft:air
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
 client wait_chunks {"timeout_ms":60000}
-cmd item replace entity TestClient hotbar.0 with quark:gold_button
+cmd gamemode survival TestClient
+# Control: prove that an ordinary block item reaches native placement through
+# this same client pose and use gesture before exercising the mod item.
+cmd item replace entity TestClient hotbar.0 with minecraft:stone
+client-step 20 wait_ticks {"ticks":20}
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,99.99,0.5]}
-client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:stone
+expect ^Test passed
+cmd setblock 0 100 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.0 with quark:gold_button
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client close_screen
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
 cmd execute if block 0 100 0 quark:gold_button[powered=false]
 expect ^Test passed
 client assert_model {"pos":[0,100,0],"expected":"quark:block/gold_button"}
@@ -34,6 +53,7 @@ client assert_model {"pos":[0,100,0],"expected":"quark:block/gold_button"}
 client assert_sound {"id":"minecraft:block.stone_button.click_off","since_tick":0}
 client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.0 with quark:iron_button
+client-step 10 wait_ticks {"ticks":10}
 client look_at {"pos":[2.5,99.99,0.5]}
 client-step 8 use {"ticks":1}
 cmd execute if block 2 100 0 quark:iron_button[powered=false]

@@ -18,6 +18,7 @@ client wait_chunks {"timeout_ms":60000}
 cmd item replace entity TestClient hotbar.0 with quark:trowel
 cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 3
 cmd item replace entity TestClient hotbar.2 with minecraft:stone 2
+client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,99.99,0.5]}
 client-step 8 use {"ticks":1}

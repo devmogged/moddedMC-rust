@@ -185,18 +185,40 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
     if !block.ends_with("_button") {
         return None;
     }
-    let look = ["south", "west", "north", "east"]
-        [((args.yaw / 90.0).round() as i32).rem_euclid(4) as usize];
-    let (face, facing) = match args.face {
-        0 => ("ceiling", look),
-        1 => ("floor", look),
-        2 => ("wall", "north"),
-        3 => ("wall", "south"),
-        4 => ("wall", "west"),
-        5 => ("wall", "east"),
-        _ => return None,
-    };
+    let (face, facing) = button_orientation(args.face, args.yaw)?;
     content.state(&format!(
         "{block}[face={face},facing={facing},powered=false]"
     ))
+}
+
+/// Placement.face points from the new block towards its supporting block,
+/// whereas a button's facing points away from its support.
+fn button_orientation(support: u8, yaw: f32) -> Option<(&'static str, &'static str)> {
+    let look = ["south", "west", "north", "east"]
+        [((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize];
+    Some(match support {
+        0 => ("floor", look),
+        1 => ("ceiling", look),
+        2 => ("wall", "south"),
+        3 => ("wall", "north"),
+        4 => ("wall", "east"),
+        5 => ("wall", "west"),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::button_orientation;
+
+    #[test]
+    fn button_attachment_faces_away_from_support() {
+        assert_eq!(button_orientation(0, 0.0), Some(("floor", "south")));
+        assert_eq!(button_orientation(1, -45.0), Some(("ceiling", "south")));
+        assert_eq!(button_orientation(2, 0.0), Some(("wall", "south")));
+        assert_eq!(button_orientation(3, 0.0), Some(("wall", "north")));
+        assert_eq!(button_orientation(4, 0.0), Some(("wall", "east")));
+        assert_eq!(button_orientation(5, 0.0), Some(("wall", "west")));
+        assert_eq!(button_orientation(6, 0.0), None);
+    }
 }
