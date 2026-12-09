@@ -1,0 +1,126 @@
+# Real survival client seals, mines, carries and restores complete groups.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce]
+expect Test passed
+cmd data merge block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13}]}
+cmd data merge block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_axe
+cmd item replace entity TestClient hotbar.2 with minecraft:netherite_pickaxe
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.45,0.05]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 {packed:1b} if data block 1 149 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1}}]
+expect Test passed
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client screenshot {"name":"storage-packed-double-chest"}
+client hotbar_select {"slot":1}
+client-step 70 attack {"ticks":65}
+cmd execute if block 0 149 0 minecraft:air if block 1 149 0 minecraft:air
+expect Test passed
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item,x=0,y=149,z=-2,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:chest"}}] run tp TestClient @e[type=minecraft:item,x=0,y=149,z=-2,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:chest"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:chest",count:1}]
+expect Test passed
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":3}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client screenshot {"name":"storage-restored-double-chest"}
+cmd fill 3 150 2 5 150 4 minecraft:smooth_stone
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:tank 3
+client hotbar_select {"slot":3}
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":60}
+client look_at {"pos":[4.5,148.999,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 4 149 0 sophisticatedstorage:tank
+expect Test passed
+client look_at {"pos":[4.5,149.874,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 4 150 0 sophisticatedstorage:tank[form=top]
+expect Test passed
+client look_at {"pos":[4.5,150.874,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 4 150 0 sophisticatedstorage:tank[form=middle]
+expect Test passed
+cmd data merge block 4 149 0 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 4 150 0 {tankFluid:{id:"minecraft:water",amount:1250}}
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[4.5,150.5,0.05]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 4 149 0 {packed:1b} if data block 4 150 0 {packed:1b} if data block 4 151 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":2}}]
+expect Test passed
+client screenshot {"name":"storage-packed-tank-column"}
+client hotbar_select {"slot":2}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 149 0 minecraft:air if block 4 150 0 minecraft:air if block 4 151 0 minecraft:air
+expect Test passed
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item,x=4,y=149,z=-2,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}] run tp TestClient @e[type=minecraft:item,x=4,y=149,z=-2,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1}]
+expect Test passed
+cmd setblock 5 149 0 sophisticatedstorage:copper_tank[facing=north]
+client hotbar_select {"slot":3}
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[5.5,149.5,0.1]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 5 149 0 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:250}}]}}}}]
+expect Test passed
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:1250}}]}}}}]
+expect Test passed
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":3}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 149 0 sophisticatedstorage:tank[form=bottom] if block 4 150 0 sophisticatedstorage:tank[form=middle] if block 4 151 0 sophisticatedstorage:tank[form=top] if data block 4 149 0 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 4 150 0 {tankFluid:{id:"minecraft:water",amount:1250}}
+expect Test passed
+client assert_model {"pos":[4,149,0],"expected":"sophisticatedstorage:block/tank_bottom"}
+client assert_model {"pos":[4,150,0],"expected":"sophisticatedstorage:block/tank_middle"}
+client assert_model {"pos":[4,151,0],"expected":"sophisticatedstorage:block/tank_top"}
+client screenshot {"name":"storage-restored-tank-column"}
+client assert_no_render_errors
+client disconnect
+stop

@@ -31,7 +31,7 @@ const MODES: &[(&str, &str)] = &[
     ("dispense_fluid", "Dispense Fluid"),
 ];
 
-fn mode(item: &Compound) -> usize {
+pub(crate) fn mode(item: &Compound) -> usize {
     let saved = filters::compound(item, "components")
         .and_then(|data| filters::compound(data, "minecraft:custom_data"))
         .map(|data| filters::string(data, MODE, MODES[0].0));
@@ -125,7 +125,7 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let before = event.stack.read()?;
     let held = decode_stack(&before)?;
     let id = filters::item_id(&held)?;
-    let tier = tier(id)?;
+    tier(id)?;
     let mode = mode(&held);
     if mode == 0 {
         return None;
@@ -154,7 +154,7 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         } else {
             (
                 present,
-                amount.min(BUCKET).min(tier.capacity - carried.amount),
+                amount.min(BUCKET).min(carried.capacity - carried.amount),
             )
         };
         if quote == 0 || (!dispense && carried.amount != 0 && carried.fluid != fluid) {
@@ -183,10 +183,51 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     Some(BlockUseResult::Fail)
 }
 
-fn carried_stack(held: &Compound) -> Option<(Compound, Tank)> {
+struct Carried {
+    tank: Tank,
+    capacity: u32,
+    group: Option<Vec<Compound>>,
+}
+
+impl std::ops::Deref for Carried {
+    type Target = Tank;
+    fn deref(&self) -> &Tank {
+        &self.tank
+    }
+}
+
+impl Carried {
+    fn exchange(&mut self, fluid: &str, amount: u32, insert: bool) -> u32 {
+        self.tank
+            .exchange_with_capacity(fluid, amount, insert, self.capacity)
+    }
+}
+
+fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
     let tier = tier(filters::item_id(held)?)?;
     let mut one = held.clone();
     one.insert("count".into(), Value::Int(1));
+    if crate::group_packing::has_payload(&fastnbt::to_bytes(held).ok()?) {
+        let cells = crate::group_packing::tank_cells(&one)?;
+        let mut root = Tank::read(&fastnbt::to_bytes(cells.first()?).ok()?)?;
+        root.amount = 0;
+        root.fluid.clear();
+        for cell in &cells {
+            let segment = Tank::read(&fastnbt::to_bytes(cell).ok()?)?;
+            root.amount += segment.amount;
+            if segment.amount != 0 {
+                root.fluid = segment.fluid;
+            }
+        }
+        return Some((
+            one,
+            Carried {
+                tank: root,
+                capacity: tier.capacity * cells.len() as u32,
+                group: Some(cells),
+            },
+        ));
+    }
     let carried = match links::tool_data(&mut one)?.remove(PORTABLE) {
         Some(Value::Compound(saved)) => Tank::read(&fastnbt::to_bytes(&saved).ok()?)?,
         Some(_) => return None,
@@ -197,7 +238,14 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Tank)> {
             tier,
         },
     };
-    (carried.tier.id == tier.id).then_some((one, carried))
+    (carried.tier.id == tier.id).then_some((
+        one,
+        Carried {
+            tank: carried,
+            capacity: tier.capacity,
+            group: None,
+        },
+    ))
 }
 
 fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
@@ -340,7 +388,34 @@ fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
     })
 }
 
-fn encode(mut one: Compound, carried: Tank) -> Option<Vec<u8>> {
+fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
+    if let Some(mut cells) = carried.group {
+        let root = carried.tank;
+        cells[0] = root.data;
+        let mut amount = root.amount;
+        let fluid = root.fluid;
+        let height = cells.len();
+        for offset in 0..height {
+            let index = if columns::rises(&fluid) {
+                height - offset - 1
+            } else {
+                offset
+            };
+            let portion = amount.min(root.tier.capacity);
+            amount -= portion;
+            let segment = Tank {
+                data: std::mem::take(&mut cells[index]),
+                fluid: fluid.clone(),
+                amount: portion,
+                tier: root.tier,
+            };
+            cells[index] = fastnbt::from_bytes(&segment.encode()?).ok()?;
+        }
+        crate::group_packing::replace_cells(&mut one, cells)?;
+        let result = fastnbt::to_bytes(&one).ok()?;
+        return (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(result);
+    }
+    let carried = carried.tank;
     if carried.amount == 0 && carried.data.keys().all(|key| key == "id" || key == FLUID) {
         filters::make_compound(&mut one, "components")?.remove("minecraft:max_stack_size");
         fastnbt::to_bytes(&one).ok()

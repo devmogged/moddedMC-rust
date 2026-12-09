@@ -21,6 +21,15 @@ use crate::{
 
 const GROUP: &str = "sophisticatedstorage:packed_group";
 
+pub(crate) const DOUBLE_RECIPES: &[&str] = &[
+    "sophisticatedstorage:double_copper_chest",
+    "sophisticatedstorage:double_iron_chest",
+    "sophisticatedstorage:double_iron_chest_from_copper_chest",
+    "sophisticatedstorage:double_gold_chest",
+    "sophisticatedstorage:double_diamond_chest",
+    "sophisticatedstorage:double_netherite_chest",
+];
+
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     multi_entity_cas::require_player()?;
     multi_entity_cas::require_player_output()?;
@@ -182,6 +191,65 @@ fn group_data(stack: &Compound) -> Option<&Compound> {
     )
 }
 
+pub(crate) fn tank_cells(stack: &Compound) -> Option<Vec<Compound>> {
+    let payload = Payload::decode(stack)?;
+    tanks::is_id(&payload.id).then_some(payload.data)
+}
+
+pub(crate) fn replace_cells(stack: &mut Compound, cells: Vec<Compound>) -> Option<()> {
+    let Value::Compound(group) = links::tool_data(stack)?.get_mut(GROUP)? else {
+        return None;
+    };
+    group.insert(
+        "cells".into(),
+        Value::List(cells.into_iter().map(Value::Compound).collect()),
+    );
+    Payload::decode(stack).map(|_| ())
+}
+
+/// Match the separate double-chest tier recipes and preserve the full group
+/// for either chest or tank tier upgrades. Reject all unrelated conversions.
+pub(crate) fn finish_upgrade(
+    recipe: &moddedmc_api::crafting::Finish<'_>,
+) -> Option<moddedmc_api::crafting::Finished> {
+    let mut sources = recipe.grid.iter().filter(|stack| has_payload(stack));
+    let mut item = decode_stack(sources.next()?)?;
+    if sources.next().is_some() {
+        return None;
+    }
+    let mut payload = Payload::decode(&item)?;
+    let result = decode_stack(recipe.result)?;
+    let id = filters::item_id(&result)?;
+    if tanks::is_id(&payload.id) {
+        if !tanks::is_id(id)
+            || !crate::tanks::ids().any(|tier| {
+                recipe.recipe == tier
+                    || recipe.recipe == "sophisticatedstorage:iron_tank_from_copper_tank"
+            })
+        {
+            return None;
+        }
+    } else if !DOUBLE_RECIPES.contains(&recipe.recipe) {
+        return None;
+    }
+    payload.id = id.to_owned();
+    for cell in &mut payload.data {
+        cell.insert("id".into(), Value::String(payload.id.clone()));
+    }
+    if !payload.valid() {
+        return None;
+    }
+    item.insert("id".into(), Value::String(payload.id));
+    replace_cells(&mut item, payload.data)?;
+    let result = fastnbt::to_bytes(&item).ok()?;
+    (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(
+        moddedmc_api::crafting::Finished {
+            result,
+            remainders: Vec::new(),
+        },
+    )
+}
+
 pub(crate) fn has_payload(bytes: &[u8]) -> bool {
     decode_stack(bytes).is_some_and(|stack| {
         filters::compound(&stack, "components")
@@ -336,6 +404,11 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
 /// block hit. Always consume the gesture for group items, including rejections.
 pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
     if !has_payload(ctx.stack_nbt) {
+        return false;
+    }
+    if decode_stack(ctx.stack_nbt).is_some_and(|stack| {
+        filters::item_id(&stack).is_some_and(tanks::is_id) && tanks::held::mode(&stack) != 0
+    }) {
         return false;
     }
     let apply = || {

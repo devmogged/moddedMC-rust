@@ -127,6 +127,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     for id in crate::release_catalog::upgrade_recipes() {
         recipes.push(id);
     }
+    recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
@@ -300,6 +301,16 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe
+        .grid
+        .iter()
+        .any(|stack| crate::group_packing::has_payload(stack))
+    {
+        return crate::group_packing::finish_upgrade(recipe);
+    }
+    if crate::group_packing::DOUBLE_RECIPES.contains(&recipe.recipe) {
+        return None;
+    }
     if matches!(
         recipe.recipe,
         crate::filters::ADVANCED_FILTER | crate::compacting::ADVANCED

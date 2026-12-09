@@ -1,0 +1,37 @@
+# A packed double chest requires the double tier recipe and preserves both cells.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_ingot 2
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:diamond_chest[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:diamond_chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]},{id:"sophisticatedstorage:diamond_chest",Items:[{Slot:80b,id:"minecraft:diamond",count:13}]}]}}]
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 9 slot_click {"slot":39,"button":0}
+client-step 9 slot_click {"slot":5,"button":0}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":4,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 9 slot_click {"slot":6,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client screenshot {"name":"packed-double-chest-tier-recipe"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_chest",components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:netherite_chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]},{id:"sophisticatedstorage:netherite_chest",Items:[{Slot:80b,id:"minecraft:diamond",count:13}]}]}}}}]
+expect Test passed
+client close_screen
+client assert_no_render_errors
+stop
