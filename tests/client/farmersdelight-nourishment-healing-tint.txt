@@ -1,0 +1,43 @@
+# With default client configuration, the released Nourishment hunger overlay
+# changes tint only while hurt, saturated and natural regeneration is enabled.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd damage TestClient 12 minecraft:generic
+cmd effect give TestClient minecraft:saturation 1 3 true
+cmd effect give TestClient farmersdelight:nourishment 60 0 false
+client-step 30 wait_ticks {"ticks":30}
+cmd data get entity TestClient foodLevel
+expect has the following entity data: 20$
+cmd data get entity TestClient foodSaturationLevel
+expect has the following entity data: (?:[1-9][0-9]*)(?:\.[0-9]+)?f$
+cmd data get entity TestClient Health
+expect has the following entity data: 8f$
+client screenshot {"name":"regen-off","hide_hud":false,"wait_chunks":false}
+cmd gamerule minecraft:natural_health_regeneration true
+client-step 25 wait_ticks {"ticks":25}
+cmd data get entity TestClient Health
+expect has the following entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+cmd data get entity TestClient foodSaturationLevel
+expect has the following entity data: (?:[1-9][0-9]*)(?:\.[0-9]+)?f$
+client screenshot {"name":"regen-on","hide_hud":false,"wait_chunks":false}
+cmd gamerule minecraft:natural_health_regeneration false
+client-step 25 wait_ticks {"ticks":25}
+client screenshot {"name":"regen-off-again","hide_hud":false,"wait_chunks":false}
+client assert_screenshot_pixels {"names":["regen-off","regen-off-again"],"x":660,"y":640,"width":162,"height":19,"rgb":"e65390","min":80,"max":6156}
+client assert_screenshot_pixels {"names":["regen-off","regen-off-again"],"x":660,"y":640,"width":162,"height":19,"rgb":"b21818","min":0,"max":0}
+client assert_screenshot_pixels {"names":["regen-on"],"x":660,"y":640,"width":162,"height":19,"rgb":"e65390","min":0,"max":0}
+client assert_screenshot_pixels {"names":["regen-on"],"x":660,"y":640,"width":162,"height":19,"rgb":"b21818","min":40,"max":3078}
+client assert_no_render_errors
+stop
