@@ -49,6 +49,17 @@ declared `textures/<path>.png`. The host adds sources for available PNGs
 and merges them with other registered sources in the same atlas. Shipped
 resources take precedence over the matching local release JAR.
 
+A negotiated custom effect can opt into a heart overlay by supplying
+`assets/<namespace>/textures/mob_effect/heart_overlay/<effect-path>.png`.
+The 32×32 texture uses 9×9 tiles: full at (0, 0), half at (9, 0), and
+container at (0, 18); hardcore uses a vertical offset of 9 pixels. The
+companion draws the container and current health or absorption over the
+native HUD at its actual row, shake and regeneration positions. If multiple
+active effects provide an overlay, the first namespaced effect ID in sorted
+order wins. Missing overlays leave the native HUD unchanged. A manifest
+`texture_aliases` entry can expose an existing local release texture under
+this path without copying its bytes into the source tree.
+
 Cache discovery accepts both underscore and hyphen spellings of the asset
 namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
 release JARs when the server's ancestors do not contain the repository cache
