@@ -1966,3 +1966,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Sophisticated Storage barrel upgrade row (#2091)
 
 - **[review]** Put a Filter Upgrade in a barrel and use the Storage Tool in Upgrades Display mode on the front. Verify that the installed upgrade appears along the bottom edge, persists after restart, and disappears after toggling it off. The survival scenario verified the saved setting and display entity after restart. Both Java runs stopped in the installation setup before reaching the toggle. The client fixture now starts with an installed upgrade so the readout can be checked independently.
+
+## Polymorph selected recipe (issue #63)
+
+- **[review]** With the companion, put two stone in a crafting table with the `polymorph-fixtures/conflicts` datapack and open the recipe button. The stone button tile has a 1px white outline. Choose emerald, reopen the chooser: the emerald tile is outlined and no other tile is. On a stock client the dialog shows `(selected)` after the same recipe. Capture a screenshot of both chooser states.
