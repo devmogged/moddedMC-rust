@@ -820,8 +820,8 @@ impl Carriage {
                 .portable
                 .as_deref()
                 .and_then(super::portable::definition)
-                .map_or(0.5, super::portable::Definition::rider_offset);
-            return [x - offset * cos, y - 0.25, z + offset * sin];
+                .map_or(-0.5, super::portable::Definition::rider_offset);
+            return [x + offset * cos, y - 0.25, z - offset * sin];
         }
         let local = self
             .blocks

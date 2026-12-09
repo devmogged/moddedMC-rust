@@ -1,58 +1,68 @@
 # Released frame, wheels, linkage, cogs and rider-local handle before/after motion.
 seed 20261126
-area -12 147 -8 17 157 8
+area -16 147 -16 31 157 15
 gamerules deterministic
 properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon
 cmd fill -11 149 -7 16 155 7 minecraft:air
-cmd fill -11 148 -7 16 148 7 minecraft:smooth_stone
-cmd fill -10 149 1 16 149 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -15 148 -15 30 148 14 minecraft:smooth_stone
+cmd fill -10 149 1 26 149 1 create:track[shape=xo,turn=false,waterlogged=false]
 client join
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
-client camera {"pos":[-1.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+client camera {"pos":[0.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
 cmd item replace entity TestClient hotbar.0 with railways:handcar
 client hotbar_select {"slot":0}
-client look_at {"pos":[0.5,149.12,1.5]}
+client look_at {"pos":[2.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/axle","count":2,"layers":[{"texture":"create:textures/block/axis.png","quads":12,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":256,"full_bright":false}]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
-client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/coupling","count":1}
-client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/large_cog","count":1}
-client assert_item_displays {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/small_cog","count":1}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/axle","count":2,"layers":[{"texture":"create:textures/block/axis.png","quads":12,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/bogey/wheel.png","quads":256,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/coupling","count":1}
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/large_cog","count":1}
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/small_cog","count":1}
 client screenshot {"name":"railways-handcar-placed","hide_hud":true}
-client look_at {"pos":[0.5,150.4,1.5]}
+client look_at {"pos":[2.5,150.4,1.5]}
 client-step 5 use {}
 client-step 10 wait_ticks {"ticks":8}
-cmd execute if entity @a[name=TestClient,x=-0.5,y=149.65,z=1.5,distance=..0.15]
+cmd execute if entity @a[name=TestClient,x=3.5,y=149.65,z=1.5,distance=..0.15]
 expect ^Test passed\. Count: 1$
-# Face along the rails, as a rider would when pumping the handcar.
-client look_at {"pos":[12.5,149.7,1.5]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+# The released seat is on the positive side of the bogey. Look towards
+# the shortened grip, then face forward along the track.
+client look_at {"yaw":90,"pitch":8}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
 client screenshot {"name":"railways-handcar-first-person"}
-client screenshot {"name":"railways-handcar-first-person-side","yaw":-115,"pitch":10}
-client look_at {"pos":[12.5,149.7,1.5]}
+client screenshot {"name":"railways-handcar-first-person-side","yaw":115,"pitch":10}
+client screenshot {"name":"railways-handcar-forward-view","yaw":-90,"pitch":10}
+client look_at {"yaw":90,"pitch":8}
 client key_press {"mapping":"key.togglePerspective"}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
-client assert_display_mesh {"pos":[0,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
 client screenshot {"name":"railways-handcar-third-person"}
 client key_press {"mapping":"key.togglePerspective"}
 client key_press {"mapping":"key.togglePerspective"}
 client-step 5 key_press {"mapping":"key.forward","phase":"hold"}
 client-step 28 assert_item_display_interpolation {"models":["railways:moddedmc/parts/handcar/lever","railways:moddedmc/parts/handcar/coupling","railways:moddedmc/parts/handcar/large_cog","railways:moddedmc/parts/handcar/small_cog"],"ticks":25}
-client-step 30 wait_ticks {"ticks":28}
+# Brake before reaching the edge of the camera chunk, with the throttle still held.
+client-step 3 key_press {"mapping":"key.jump","phase":"hold"}
+client-step 35 wait_ticks {"ticks":30}
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["handcar_brake"]}
+client-step 20 wait_ticks {"ticks":15}
+cmd execute at @e[type=minecraft:marker,tag=handcar_brake,limit=1] if entity @e[type=minecraft:item_display,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+expect ^Test passed\. Count: 1$
+cmd kill @e[type=minecraft:marker,tag=handcar_brake]
 client-step 3 key_press {"mapping":"key.forward","phase":"release"}
-client-step 60 wait_chunks
-client screenshot {"name":"railways-handcar-after-pumping"}
+client-step 3 key_press {"mapping":"key.jump","phase":"release"}
+client screenshot {"name":"railways-handcar-after-pumping","yaw":115,"pitch":10}
+client screenshot {"name":"railways-handcar-after-pumping-forward","yaw":-90,"pitch":10}
 client assert_sound {"id":"railways:handcar_cogs","since_tick":0}
-cmd execute positioned 0.5 149.85 1.5 unless entity @e[type=minecraft:item_display,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd execute positioned 2.5 149.85 1.5 unless entity @e[type=minecraft:item_display,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed$
 client-step 5 sneak {}
 client disconnect
@@ -61,7 +71,7 @@ client reconnect
 client wait_resource_pack
 client wait_chunks
 client-step 30 wait_ticks {"ticks":25}
-cmd execute positioned 0.5 149.85 1.5 if entity @e[type=minecraft:item_display,distance=2..20,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd execute positioned 2.5 149.85 1.5 if entity @e[type=minecraft:item_display,distance=2..20,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed\. Count: 1$
 client assert_no_render_errors
 stop
