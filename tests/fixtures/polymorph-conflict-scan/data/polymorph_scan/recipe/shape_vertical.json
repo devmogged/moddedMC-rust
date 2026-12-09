@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "A",
+    "B"
+  ],
+  "key": {
+    "A": "minecraft:echo_shard",
+    "B": "minecraft:heavy_core"
+  },
+  "result": {
+    "id": "minecraft:diamond",
+    "count": 1
+  }
+}
