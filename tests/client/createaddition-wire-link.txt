@@ -36,9 +36,15 @@ expect nodes=1 healthy=true
 cmd clear TestClient createaddition:spool 0
 expect Found 1 matching item
 client-step 20 wait_ticks {"ticks":20}
-client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295}}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
 client screenshot {"name":"copper-wire-linked","hide_hud":true}
+cmd setblock 1 101 1 minecraft:light[level=15]
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"max_block_light":14,"min_sky_light":15,"varying_light":true}}
+cmd setblock 1 101 1 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"min_sky_light":15,"max_block_light":0}}
 client disconnect
 restart
 client reconnect
@@ -47,7 +53,7 @@ client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
-client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295}}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client screenshot {"name":"copper-wire-restarted","hide_hud":true}
 cmd setblock 4 100 1 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
