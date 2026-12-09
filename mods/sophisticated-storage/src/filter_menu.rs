@@ -381,6 +381,13 @@ fn render(
 
     if !editor.contents_filter() || !filters::flag(settings, "filter_by_storage") {
         for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
+            if editor.kind == Kind::Void
+                && let Some(Value::String(fluid)) = filters::compound(settings, "filter_fluids")
+                    .and_then(|data| data.get(&slot.to_string()))
+            {
+                *visible = Some(tanks::fluid_filter_icon(fluid)?);
+                continue;
+            }
             if let Some(sample) =
                 samples.and_then(|data| filters::compound(data, &slot.to_string()))
             {
@@ -775,13 +782,20 @@ fn change(
             if editor.contents_filter() && filters::flag(settings, "filter_by_storage") {
                 return None;
             }
+            let key = s.to_string();
+            // Item and explicit fluid filters share a slot in the release.
+            // An item edit (including clearing the slot) must also remove the
+            // old direct fluid sample or it would continue voiding invisibly.
+            if editor.kind == Kind::Void && settings.contains_key("filter_fluids") {
+                filters::make_compound(settings, "filter_fluids")?.remove(&key);
+            }
             let entries = filters::make_compound(settings, "filter_items")?;
             if cursor.is_empty() {
-                entries.remove(&s.to_string());
+                entries.remove(&key);
             } else {
                 let mut stack = decode_stack(cursor)?;
                 stack.insert("count".into(), Value::Int(1));
-                entries.insert(s.to_string(), Value::Compound(stack));
+                entries.insert(key, Value::Compound(stack));
             }
             return Some(());
         }
