@@ -1,48 +1,54 @@
 # Observe native farmer planting on a real client with an ordinary-soil control.
 seed 12345
-area -8 148 -8 30 156 8
+area 1016 148 1016 1054 156 1032
 properties gamemode=spectator
 gamerules deterministic
 start
 cmd gamerule minecraft:random_tick_speed 0
 cmd gamerule minecraft:mob_griefing true
 cmd gamerule minecraft:advance_time true
-cmd time set 3000
-cmd fill 0 150 0 26 154 7 minecraft:air
-cmd fill 0 149 0 26 149 7 minecraft:stone
-cmd fill 0 150 0 4 152 4 minecraft:glass hollow
-cmd fill 16 150 0 20 152 4 minecraft:glass hollow
-cmd fill 1 150 1 3 152 3 minecraft:air
-cmd fill 17 150 1 19 152 3 minecraft:air
-cmd setblock 1 150 2 minecraft:composter
-cmd setblock 17 150 2 minecraft:composter
-cmd setblock 2 149 3 minecraft:farmland[moisture=7]
-cmd setblock 18 149 3 farmersdelight:rich_soil_farmland[moisture=7]
+cmd time set 2000
+cmd fill 1024 150 1024 1050 154 1031 minecraft:air
+cmd fill 1024 148 1024 1050 149 1031 minecraft:stone
+cmd fill 1024 150 1024 1028 152 1028 minecraft:glass hollow
+cmd fill 1040 150 1024 1044 152 1028 minecraft:glass hollow
+cmd fill 1025 150 1025 1027 152 1027 minecraft:air
+cmd fill 1041 150 1025 1043 152 1027 minecraft:air
+cmd setblock 1025 150 1026 minecraft:composter
+cmd setblock 1041 150 1026 minecraft:composter
+cmd setblock 1026 149 1027 minecraft:farmland[moisture=7]
+cmd setblock 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
 client join
 client wait_resource_pack
-client camera {"pos":[18.5,150,-1.5],"yaw":0,"pitch":10}
+client camera {"pos":[1042.5,150,1022.5],"yaw":0,"pitch":10}
 client wait_chunks
-cmd summon minecraft:villager 2.5 150 2.5 {Tags:["fd_ordinary_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;1,150,2]}}}}}
-cmd summon minecraft:villager 18.5 150 2.5 {Tags:["fd_rich_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;17,150,2]}}}}}
-cmd execute if block 2 150 3 minecraft:air if block 18 150 3 minecraft:air
+# Keep the two active brains within the native one-block planting reach. The
+# separate survival/restart fixture also exercises walking to the farm site.
+cmd summon minecraft:villager 1026.5 150 1026.9 {Tags:["fd_ordinary_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;1025,150,1026]}}}}}
+cmd summon minecraft:villager 1042.5 150 1026.9 {Tags:["fd_rich_farmer"],PersistenceRequired:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:32,Inventory:[{id:"minecraft:wheat_seeds",count:3}],Brain:{memories:{"minecraft:job_site":{value:{dimension:"minecraft:overworld",pos:[I;1041,150,1026]}}}}}
+cmd attribute @e[tag=fd_ordinary_farmer,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_rich_farmer,limit=1] minecraft:movement_speed base set 0
+cmd execute if block 1026 150 1027 minecraft:air if block 1042 150 1027 minecraft:air
 expect Test passed
-client assert_model {"pos":[18,149,3],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
-client camera {"pos":[19.5,150,1.5],"yaw":26,"pitch":35}
+client assert_model {"pos":[1042,149,1027],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
+client camera {"pos":[1043.6,150.1,1027.7],"yaw":90,"pitch":50}
 client screenshot {"name":"rich-farmer-before-planting","hide_hud":true}
-tick 1200
-cmd execute if block 2 150 3 minecraft:wheat[age=0]
+tick 600
+cmd data get entity @e[tag=fd_ordinary_farmer,limit=1] Pos
+cmd data get entity @e[tag=fd_rich_farmer,limit=1] Pos
+cmd execute if block 1026 150 1027 minecraft:wheat[age=0]
 expect Test passed
-cmd execute if block 18 150 3 minecraft:wheat[age=0]
+cmd execute if block 1042 150 1027 minecraft:wheat[age=0]
 expect Test passed
-cmd execute if block 18 149 3 farmersdelight:rich_soil_farmland[moisture=7]
+cmd execute if block 1042 149 1027 farmersdelight:rich_soil_farmland[moisture=7]
 expect Test passed
 cmd data get entity @e[tag=fd_ordinary_farmer,limit=1] Inventory[0].count
 expect has the following entity data: 2$
 cmd data get entity @e[tag=fd_rich_farmer,limit=1] Inventory[0].count
 expect has the following entity data: 2$
-client assert_model {"pos":[18,149,3],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
-client assert_model {"pos":[18,150,3],"expected":"minecraft:block/wheat_stage0"}
-client camera {"pos":[19.5,150,1.5],"yaw":26,"pitch":35}
+client assert_model {"pos":[1042,149,1027],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
+client assert_model {"pos":[1042,150,1027],"expected":"minecraft:block/wheat_stage0"}
+client camera {"pos":[1043.6,150.1,1027.7],"yaw":90,"pitch":50}
 client screenshot {"name":"rich-farmer-wheat-planted","hide_hud":true}
 client assert_no_render_errors
 stop
