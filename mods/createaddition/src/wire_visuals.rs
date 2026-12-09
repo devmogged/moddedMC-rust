@@ -411,7 +411,7 @@ mod tests {
         );
         assert_eq!(copper.parts[0].quads.len(), 48);
         assert_eq!(copper.parts[0].lighting, world_mesh::ANCHOR_LIGHT);
-        for strip in copper.parts[0].quads.chunks_exact(24) {
+        for strip in copper.parts[0].quads.as_chunks::<24>().0 {
             for (i, quad) in strip.iter().enumerate() {
                 assert_eq!(quad.light_weights, [i as f32 / 23.; 4]);
             }
@@ -483,11 +483,15 @@ mod tests {
         let reverse = wire_geometry(b, a, distance, WireType::Festive, 16).unwrap();
         for color in 0..3 {
             let mut left = forward.lights[color]
-                .chunks_exact(6)
+                .as_chunks::<6>()
+                .0
+                .iter()
                 .map(|cube| f64::from(cube[0].vertices[0][0]) + forward.origin[0])
                 .collect::<Vec<_>>();
             let mut right = reverse.lights[color]
-                .chunks_exact(6)
+                .as_chunks::<6>()
+                .0
+                .iter()
                 .map(|cube| f64::from(cube[0].vertices[0][0]) + reverse.origin[0])
                 .collect::<Vec<_>>();
             left.sort_by(f64::total_cmp);
