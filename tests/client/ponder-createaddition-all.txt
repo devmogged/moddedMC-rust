@@ -1,0 +1,499 @@
+# All 13 unconditional additional Ponder scenes from the pinned 1.7.2 release.
+# ComputerCraft scene is conditional in CAPonders and intentionally excluded from the base pack.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+# Open the released item tutorial(s): createaddition:alternator
+cmd item replace entity TestClient hotbar.0 with createaddition:alternator
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: alternator / createaddition.ponder.alternator.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":55}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-alternator-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":175}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-alternator-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:connector
+cmd item replace entity TestClient hotbar.0 with createaddition:connector
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: connector / createaddition.ponder.connector.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":35}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-connector-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":5}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-connector-late","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+# Scene: connector_remove / createaddition.ponder.connector_remove.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":40}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-connector_remove-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":140}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-connector_remove-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:electric_pump
+cmd item replace entity TestClient hotbar.0 with createaddition:electric_pump
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: electric_pump_flow / createaddition.ponder.electric_pump_flow.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":50}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-electric_pump_flow-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":151}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-electric_pump_flow-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:modular_accumulator
+cmd item replace entity TestClient hotbar.0 with createaddition:modular_accumulator
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: modular_accumulator / createaddition.ponder.modular_accumulator.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":45}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-modular_accumulator-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":125}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-modular_accumulator-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:portable_energy_interface
+cmd item replace entity TestClient hotbar.0 with createaddition:portable_energy_interface
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: pei_transfer / createaddition.ponder.pei_transfer.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":35}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-pei_transfer-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":148}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-pei_transfer-late","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+# Scene: pei_redstone / createaddition.ponder.pei_redstone.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":95}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-pei_redstone-intro","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:rolling_mill
+cmd item replace entity TestClient hotbar.0 with createaddition:rolling_mill
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: rolling_mill / createaddition.ponder.rolling_mill.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":55}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-rolling_mill-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":175}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-rolling_mill-late","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+# Scene: automate_rolling_mill / createaddition.ponder.automated_rolling_mill.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":60}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-automate_rolling_mill-intro","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:servo_motor
+cmd item replace entity TestClient hotbar.0 with createaddition:servo_motor
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: servo_motor / createaddition.ponder.servo_motor.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":35}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-servo_motor-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":121}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-servo_motor-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:straw
+cmd item replace entity TestClient hotbar.0 with createaddition:straw
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: liquid_blaze_burner / createaddition.ponder.liquid_blaze_burner.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":25}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-liquid_blaze_burner-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":165}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-liquid_blaze_burner-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open the released item tutorial(s): createaddition:tesla_coil
+cmd item replace entity TestClient hotbar.0 with createaddition:tesla_coil
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# Scene: tesla_coil / createaddition.ponder.tesla_coil.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":30}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-tesla_coil-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":100}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-tesla_coil-late","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+# Scene: tesla_coil_hurt / createaddition.ponder.tesla_coil_hurt.header
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":25}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-tesla_coil_hurt-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-tesla_coil_hurt-late","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+client assert_no_render_errors
+stop
