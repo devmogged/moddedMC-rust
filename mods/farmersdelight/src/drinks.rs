@@ -49,25 +49,18 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for (id, name, model, lore) in [
+    for (id, name, model) in [
         (
             MELON_JUICE,
             "Melon Juice",
             "farmersdelight:item/melon_juice",
-            "Minor Instant Health",
         ),
         (
             MILK_BOTTLE,
             "Milk Bottle",
             "farmersdelight:item/milk_bottle",
-            "Clears 1 Effect",
         ),
-        (
-            HOT_COCOA,
-            "Hot Cocoa",
-            "farmersdelight:item/hot_cocoa",
-            "Clears 1 Harmful Effect",
-        ),
+        (HOT_COCOA, "Hot Cocoa", "farmersdelight:item/hot_cocoa"),
     ] {
         register_drink(
             defaults,
@@ -78,7 +71,6 @@ pub fn register(
                 carrier: CARRIER,
                 model,
             },
-            lore,
         )?;
         crate::ITEMS
             .get()
@@ -95,8 +87,11 @@ fn register_drink(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     item: &Item<'_>,
-    lore: &str,
 ) -> Result<(), RegistrationError> {
+    let path = item
+        .id
+        .strip_prefix("farmersdelight:")
+        .ok_or(RegistrationError::InvalidDefinition)?;
     let stack = compound([
         ("id", Value::String(item.carrier.into())),
         (
@@ -122,14 +117,7 @@ fn register_drink(
                         ("count", Value::Int(1)),
                     ]),
                 ),
-                (
-                    "minecraft:lore",
-                    Value::List(vec![compound([
-                        ("text", Value::String(lore.into())),
-                        ("color", Value::String("blue".into())),
-                        ("italic", Value::Byte(0)),
-                    ])]),
-                ),
+                ("minecraft:custom_data", crate::food_tooltips::drink(path)),
             ]),
         ),
     ]);
