@@ -1070,10 +1070,10 @@ actual forward/reverse crafting and recipe unlocks, inventory conservation,
 12 directional placements, direct and adjacent merges, rejected consumption,
 full-face pane/wall connections, bucket fill/drain and water propagation,
 single/double loot, copper waxing/scraping/oxidation and restart. No placeholder
-asset warning with the release and 26.3 client jars. Perpendicular partial-face
-connections and the corresponding option remain #943; custom-parent slab
-families are the next slice. Real-client rendering, collision, mining, sound,
-stonecutter UI and fuel/fire checks remain pending.
+asset warning with the release and 26.3 client jars. The subsequent connection
+and module-switch acceptance below covers #943 for the Quark slab families.
+The original dedicated mining, sound, stonecutter UI and fuel checks remain
+separate acceptance work.
 
 SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
 MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
@@ -1085,12 +1085,10 @@ log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
 All 57 currently registered Quark horizontal slab families now register their
 released vertical counterparts through the same directional placement path as
 the 59 vanilla families. This adds 570 states, 209 recipes, 114 advancements
-and 57 loot tables. The parent palette supplies hardness, resistance, tool,
-sound and map-color properties; thatch inherits its source burn odds (300),
-zero spread and no lava ignition. The remaining unregistered parent families,
-module switches and independent perpendicular pane/wall connections (#943)
-remain separate work. Dirt and other carrier mining-tag isolation is tracked
-in #317.
+and 57 loot tables in that earlier batch. The parent palette supplies hardness,
+resistance, tool, sound and map-color properties; thatch inherits its source
+burn odds (300), zero spread and no lava ignition. Dirt and other carrier
+mining-tag isolation is tracked in #317.
 
 Fresh `quark-custom-vertical-slabs-01` passed on engine tree
 `f146520e6eb7c041d9ba1eb0ff70d63a503c581a`: all 116 vertical slab families
@@ -1108,6 +1106,40 @@ MMC `91AEF787E04C11ED775952FE947DA94D03F5A95224CBD4E265058D388AD0132E`,
 scenario `2455F0FBBBA54EB8A279465E7B40B26804FF8ED6BE5121611E8436BA8AB1D3B1`,
 log `3DB2864A420FA77CB9C7760EE7D813DC92B062237AA14B0DE382A8DDFE58E333`,
 vanilla regression log `556BED082F5D818A9214E24181C6A641CBBA00BBBA82FE0011E03811F6973B81`.
+
+### Side connections and module switches
+
+All 122 slab IDs in the 4.1-489 release (59 vanilla and 63 Quark-parent)
+are registered. The default `allowSideConnections` option in
+`config/quark/vertical-slabs.json` adds pane and wall connections on
+the two sides perpendicular to a half slab's direction. The independent
+native connection masks preserve normal full-face support and do not
+permit attachments such as wall torches on non-sturdy faces. Set
+`{"enabled":true,"allowSideConnections":false}` to keep only the
+ordinary connections; `{"enabled":false}` suppresses all vertical slab
+items, their dependent recipes and advancement resources while leaving
+horizontal parents available.
+
+Both connection scenarios passed before and after restart, covering all
+four directions, double slabs, dry and wet halves, a Quark-parent example,
+neighbor removal and reinstallation, and torch support and debit controls.
+The full vanilla-parent and Quark-parent survival regressions also passed
+with the original release jar. The matching Java 26.3 client galleries
+each passed 100/100 steps with the option enabled and disabled; all four
+screenshots were inspected. The full-module-disabled regression reproduced
+recipe admission with absent blocks before the filter and passed after it.
+The final package passes all 53 unit tests and strict Clippy.
+
+Connection evidence: server SHA-256
+`24eed4fb30fa7ff3e4d7312d925f006599ed4049a85d9bb96da3f6b122716a44`,
+MMC `7d29c6e5aeef457539b4f2f523ffd3c7bc119eba9555c7464ce11a695c633bb`,
+client reports `4d4f237d1e9c584a91822b3511837c4f406d4a601c3117915cee380f57f071d2`
+and `39de364d9ccc76f6f66962a7dd2763c190c12fb2c64151f472f255d4e07cf49f`.
+The final MMC with the additional disabled-module recipe filter has SHA-256
+`e596afea8f2971d7a4a2a24725c77a7f44a45add5a0e4f69534fdac292176f3b`.
+The full Vertical Slabs checklist row still needs dedicated stonecutter,
+mining/sound and rotation/mirror acceptance, and the source's tag-based
+connections to non-Quark slab implementations are not covered here.
 
 ## Endermosh record
 
