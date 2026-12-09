@@ -3,6 +3,17 @@
   "decorations": {},
   "meshes": {
     "hazmat": {
+      "armor_motion": [
+        {"part": "head/mask", "head_yaw_factor": -0.3},
+        {"part": "head/mask/breather1", "scale_wave": {
+          "frequency": 0.05, "base": [1.1, 1.1, 1], "amplitude": [0.1, 0.1, 0.25],
+          "phase": [0, 0, 1.5707963268], "static_on_armor_stand": true
+        }},
+        {"part": "head/mask/breather2", "scale_wave": {
+          "frequency": 0.05, "base": [1.1, 1.1, 1], "amplitude": [0.1, 0.1, 0.25],
+          "phase": [0, 0, 1.5707963268], "static_on_armor_stand": true
+        }}
+      ],
       "size": [
         128,
         128
