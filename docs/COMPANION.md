@@ -90,6 +90,26 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+## Conditional item tooltips
+
+Content may put a compound named `moddedmc:conditional_tooltip` in an
+item's `minecraft:custom_data`. Version 1 declares `namespace`, `option`,
+and up to 16 `rows`. The companion reads the boolean option from
+`config/<namespace>-client.properties` on first use in each client process;
+an absent option defaults to enabled. On negotiated servers only, it inserts
+the rows after the item name without modifying gameplay components.
+
+Rows are either `{type:"text",key:"example.tooltip",color:"blue"}`
+(localized component) or
+`{type:"effect",id:"minecraft:speed",duration:400,amplifier:0}`
+(native effect name, duration in ticks, and zero-based amplifier).
+Custom effect rows use their standard translation key and require a
+`category` of beneficial, neutral, or harmful. An optional `indent:1b`
+prefixes an effect line with a space. Set `attributes:1b` on the enclosing
+compound to append native effect attribute modifiers. Malformed declarations
+are ignored; the component is presentational, not authoritative for effects.
+Server-side configuration can omit the declaration entirely.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object
