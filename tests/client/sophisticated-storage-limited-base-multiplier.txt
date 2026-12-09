@@ -1,0 +1,52 @@
+# A one-times drawer still has its front compartment and the configured maximum in its menu.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-limited-base-multiplier/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 64
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]}
+expect Test passed
+client-step 20 wait_ticks {"ticks":16}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 32
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+client screenshot {"name":"configured-limited-barrel-face"}
+client camera {"pos":[-2.5,149,0.5],"yaw":-90,"pitch":28}
+client look_at {"pos":[0.01,149.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel I"}
+client-step 16 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+client screenshot {"name":"configured-limited-barrel-menu"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 20 wait_ticks {"ticks":16}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+client assert_no_render_errors
+stop
