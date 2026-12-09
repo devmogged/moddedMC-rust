@@ -51,7 +51,7 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
-        "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
+        "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
@@ -663,6 +663,46 @@ public final class Testkit implements FabricClientGameTest {
                 else mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, previous);
             });
         }
+    }
+    private JsonObject assertScreenshotPixels(Wire.Request r) throws IOException {
+        JsonObject a = r.args();
+        var input = a.get("names");
+        if (input == null || !input.isJsonArray() || input.getAsJsonArray().isEmpty()
+                || input.getAsJsonArray().size() > 16) {
+            throw new IllegalArgumentException("Expected 1 to 16 screenshot names");
+        }
+        int x = Wire.integer(a, "x", 0, 1279), y = Wire.integer(a, "y", 0, 719);
+        int width = Wire.integer(a, "width", 1, 1280 - x);
+        int height = Wire.integer(a, "height", 1, 720 - y);
+        String color = Wire.string(a, "rgb");
+        if (!color.matches("[0-9A-Fa-f]{6}")) throw new IllegalArgumentException("Expected six RGB hex digits");
+        int rgb = Integer.parseInt(color, 16);
+        int capacity = width * height * input.getAsJsonArray().size();
+        int min = Wire.integer(a, "min", 0, capacity);
+        int max = Wire.integer(a, "max", min, capacity);
+        Path dir = runDir.resolve("screenshots");
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        int total = 0;
+        for (var value : input.getAsJsonArray()) {
+            check(r);
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+                throw new IllegalArgumentException("Expected screenshot name string");
+            String name = value.getAsString();
+            if (!name.matches("[A-Za-z0-9_-]{1,80}") || counts.containsKey(name))
+                throw new IllegalArgumentException("Invalid or repeated screenshot name");
+            Path path = dir.resolve(name + ".png");
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || !path.toRealPath().equals(path))
+                throw blocked("PREREQUISITE", "Missing or unsafe captured screenshot: " + name);
+            var png = ImageIO.read(path.toFile());
+            if (png == null || png.getWidth() != 1280 || png.getHeight() != 720)
+                throw fail("ASSERTION", "Invalid screenshot dimensions or PNG: " + name);
+            int count = ScreenshotPixels.count(png, x, y, width, height, rgb);
+            counts.put(name, count);
+            total += count;
+        }
+        if (total < min || total > max)
+            throw fail("ASSERTION", "RGB " + color + " count " + total + " outside [" + min + "," + max + "]: " + counts);
+        return Wire.object("rgb", color, "count", total, "frames", counts);
     }
     private JsonObject model(JsonObject a) {
         requireConnected();
@@ -1767,6 +1807,7 @@ public final class Testkit implements FabricClientGameTest {
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }
             case "screenshot" -> screenshot(r);
+            case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_world_text" -> assertWorldText(r);
