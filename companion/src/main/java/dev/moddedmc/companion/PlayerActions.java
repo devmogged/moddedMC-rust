@@ -72,6 +72,8 @@ public final class PlayerActions {
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
     private static final String ATTACK_CLICK = "moddedmc:attack_click/";
     private static final Map<Identifier, Definition> attackClicks = new HashMap<>();
+    private static final String ACTIVE_USE_ATTACK = "moddedmc:active_use_attack/";
+    private static final Map<Identifier, Definition> activeUseAttack = new HashMap<>();
     private static final String ITEM_ATTACK = "moddedmc:item_attack/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
@@ -178,6 +180,7 @@ public final class PlayerActions {
                 if (enabled && context.client().getConnection() != null) install(context.client(), actions);
             });
         });
+        ClientTickEvents.START_CLIENT_TICK.register(PlayerActions::tickActiveUseAttack);
         ClientTickEvents.START_CLIENT_TICK.register(PlayerActions::tickMounted);
         ClientTickEvents.END_CLIENT_TICK.register(PlayerActions::tick);
     }
@@ -270,6 +273,19 @@ public final class PlayerActions {
         send(client, action, PRESSED);
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         return true;
+    }
+
+    private static void tickActiveUseAttack(Minecraft client) {
+        var player = client.player;
+        if (!enabled || activeUseAttack.isEmpty() || player == null || !player.isAlive()
+                || player.isSpectator() || !player.isUsingItem() || client.gui.screen() != null
+                || client.getConnection() == null) return;
+        var model = player.getUseItem().get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : activeUseAttack.get(model);
+        if (action == null) return;
+        boolean clicked = client.options.keyAttack.consumeClick();
+        while (client.options.keyAttack.consumeClick()) {}
+        if (clicked) send(client, action, PRESSED);
     }
 
     private record ItemScroll(Identifier model, boolean forward) {
@@ -375,6 +391,14 @@ public final class PlayerActions {
                 if (binding != null) attackClicks.putIfAbsent(binding.model, action);
                 continue;
             }
+            if (action.key.startsWith(ACTIVE_USE_ATTACK)) {
+                var model = Identifier.tryParse(action.key.substring(ACTIVE_USE_ATTACK.length()));
+                if (model != null && !model.getNamespace().equals("minecraft")
+                        && !action.targeted && action.phases == PRESSED) {
+                    activeUseAttack.putIfAbsent(model, action);
+                }
+                continue;
+            }
             if (action.key.startsWith(ITEM_ATTACK)) {
                 var binding = ItemAttack.parse(action.key, action.targeted, action.phases);
                 if (binding != null) passengerAttack.putIfAbsent(binding, action);
@@ -437,6 +461,7 @@ public final class PlayerActions {
         itemScroll.clear();
         passengerAttack.clear();
         attackClicks.clear();
+        activeUseAttack.clear();
         mountControls.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));

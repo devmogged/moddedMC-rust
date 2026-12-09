@@ -52,7 +52,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
-        "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
+        "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
@@ -1256,20 +1256,25 @@ public final class Testkit implements FabricClientGameTest {
         int layers = Wire.integer(request.args(), "layers", 2, 16);
         int ticks = Wire.integer(request.args(), "ticks", 2, 60);
         int minRotationStep = integer(request.args(), "min_rotation_step", 0, 180, 0);
+        String axis = request.args().has("axis") ? Wire.string(request.args(), "axis") : "z";
+        if (!Set.of("x", "y", "z").contains(axis)) throw new IllegalArgumentException("Invalid rotation axis");
+        boolean offhand = bool(request.args(), "offhand", false);
         Set<List<Float>> rotations = new HashSet<>();
         List<Float> previous = null;
         double largestStep = 0;
         for (int i = 0; i < ticks; i++) {
             waitTicks(request, 1);
             var rotation = ctx.computeOnClient(mc -> {
-                var stack = mc.player.getMainHandItem();
+                var stack = offhand ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
                 if (!id.equals(stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL)))
                     throw fail("ASSERTION", "Expected held model " + id);
                 var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                var right = mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
                 mc.getItemModelResolver().updateForLiving(state, stack,
-                        net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, mc.player);
+                        right != offhand ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                                : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, mc.player);
                 try {
-                    return RenderProbes.lastItemLayerRotation(state, layers);
+                    return RenderProbes.lastItemLayerRotation(state, layers, axis);
                 } catch (ReflectiveOperationException error) {
                     throw blocked("UNSUPPORTED", "Held item layer transform unavailable");
                 }
@@ -1286,6 +1291,34 @@ public final class Testkit implements FabricClientGameTest {
         if (largestStep < minRotationStep)
             throw fail("ASSERTION", "Held item layer rotated only " + largestStep + " degrees per tick");
         return Wire.object("layers", layers, "distinct_rotations", rotations.size(), "largest_step", largestStep);
+    }
+
+    private JsonObject heldItemState(JsonObject args) {
+        requireConnected();
+        boolean offhand = bool(args, "offhand", false);
+        int minWidth = integer(args, "min_bar_width", 0, 13, 0);
+        int maxWidth = integer(args, "max_bar_width", 0, 13, 13);
+        return ctx.computeOnClient(mc -> {
+            var stack = offhand ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
+            var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            var right = mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
+            mc.getItemModelResolver().updateForLiving(state, stack,
+                    right != offhand ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                            : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, mc.player);
+            var gui = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            mc.getItemModelResolver().updateForLiving(gui, stack, net.minecraft.world.item.ItemDisplayContext.GUI, mc.player);
+            int width = stack.getBarWidth();
+            if (width < minWidth || width > maxWidth) {
+                throw fail("ASSERTION", "Held item bar width " + width + " outside [" + minWidth + ", " + maxWidth + "]");
+            }
+            try {
+                return Wire.object("layers", RenderProbes.itemLayerCount(state), "gui_layers", RenderProbes.itemLayerCount(gui),
+                        "body_rotation", RenderProbes.bodyRotation(state), "attachment_center_px", RenderProbes.attachmentCenter(state),
+                        "bar_visible", stack.isBarVisible(), "bar_width", width, "bar_color", stack.getBarColor());
+            } catch (ReflectiveOperationException error) {
+                throw blocked("UNSUPPORTED", "Held item render state unavailable");
+            }
+        });
     }
 
     private JsonObject assertItemContext(JsonObject args) {
@@ -1895,6 +1928,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_item_tint" -> itemTint(a);
             case "assert_item_context" -> assertItemContext(a);
             case "assert_held_model_animation" -> assertHeldModelAnimation(r);
+            case "held_item_state" -> heldItemState(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
             case "assert_entity_effect" -> assertEntityEffect(r);
