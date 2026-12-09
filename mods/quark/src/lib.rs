@@ -414,6 +414,7 @@ impl Mod for Quark {
         let _ = ITEMS.set(items);
         compressed_properties::require()?;
         celebratory_lamps::require()?;
+        framed_glass::require(content)?;
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
@@ -584,9 +585,7 @@ impl Mod for Quark {
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
-        register_solid(content, physics, registry, &STONE_LAMP)?;
-        register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
-        celebratory_lamps::register(registry)?;
+        celebratory_lamps::register(content, physics, registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
