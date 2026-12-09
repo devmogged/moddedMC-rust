@@ -35,10 +35,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 model: "quark:item/abacus_unset",
             },
             &defaults,
-        )?;
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_use_on_block(reg, use_abacus)
+        )
 }
 
 fn coordinates(pos: Pos) -> [i32; 3] {
@@ -95,7 +92,7 @@ fn toggle(bytes: &[u8], target: [i32; 3]) -> Option<(Vec<u8>, Option<[i32; 3]>)>
     Some((fastnbt::to_bytes(&Value::Compound(stack)).ok()?, previous))
 }
 
-fn use_abacus(args: &mut UseOnBlock<'_>) -> UseResult {
+pub(crate) fn use_abacus(args: &mut UseOnBlock<'_>) -> UseResult {
     if args.item != ID {
         return UseResult::Pass;
     }

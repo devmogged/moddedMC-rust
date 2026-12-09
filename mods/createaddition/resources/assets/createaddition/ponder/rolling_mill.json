@@ -1,0 +1,31 @@
+{
+  "items": ["createaddition:rolling_mill"],
+  "title": "createaddition.ponder.rolling_mill.header",
+  "schematic": "createaddition:rolling_mill",
+  "base_plate": {"x":1,"z":0,"size":4},
+  "order": 0,
+  "steps": [
+    {"op":"show_section","from":[0,0,0],"to":[4,0,4],"dir":"up"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,1,2],"to":[0,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[1,1,2],"to":[1,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[2,1,2],"to":[2,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[3,1,2],"to":[3,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[4,1,2],"to":[4,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[5,1,2],"to":[5,1,2],"dir":"down"},
+    {"op":"idle","ticks":10},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.rolling_mill.text_1","point":[3.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":60},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.rolling_mill.text_2","point":[3.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":60},
+    {"op":"keyframe"},
+    {"op":"controls","point":[3.5,2,2.5],"pointing":"down","ticks":50,"action":"right"},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.rolling_mill.text_3","point":[3.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":60}
+  ]
+}

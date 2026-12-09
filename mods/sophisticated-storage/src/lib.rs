@@ -68,6 +68,7 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        voiding::configure();
         let content = content::require()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         content.require_block_material()?;
@@ -95,6 +96,7 @@ impl Mod for SophisticatedStorage {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
+        menus.require_open_view()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
         automation::require()?;
@@ -176,6 +178,9 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if time.is_multiple_of(20) {
+        filter_menu::prune(world);
+    }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     pages::tick(world, time, events);

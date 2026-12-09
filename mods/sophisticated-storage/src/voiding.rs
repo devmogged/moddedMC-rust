@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use fastnbt::Value;
 
@@ -16,6 +16,86 @@ pub(crate) const WORK_IN_GUI: &str = "should_work_in_gui";
 static ALLOW_LIST: LazyLock<Compound> =
     LazyLock::new(|| Compound::from([("is_allow_list".into(), Value::Byte(1))]));
 static BLOCK_LIST: LazyLock<Compound> = LazyLock::new(Compound::new);
+static CONFIG: OnceLock<VoidConfig> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct VoidConfig {
+    basic: bool,
+    advanced: bool,
+}
+
+impl Default for VoidConfig {
+    fn default() -> Self {
+        Self {
+            basic: true,
+            advanced: true,
+        }
+    }
+}
+
+impl VoidConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let flag = |key| match object.get(key) {
+            None => Some(true),
+            Some(value) => value.as_bool(),
+        };
+        Some(Self {
+            basic: flag("voidAlwaysEnabled")?,
+            advanced: flag("advancedVoidAlwaysEnabled")?,
+        })
+    }
+}
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("void.json")) {
+            Ok(bytes) => VoidConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid void.json; using release defaults");
+                VoidConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => VoidConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read void.json; using release defaults");
+                VoidConfig::default()
+            }
+        },
+    );
+}
+
+pub(crate) fn always_enabled(id: &str) -> bool {
+    let config = CONFIG.get().copied().unwrap_or_default();
+    if id == ADVANCED {
+        config.advanced
+    } else {
+        config.basic
+    }
+}
+
+/// A saved Always selection becomes slot overflow when that tier disallows it.
+/// Keep the saved setting intact until the player explicitly changes the mode.
+pub(crate) fn effective_mode<'a>(
+    settings: &'a Compound,
+    default: &'a str,
+    always: bool,
+) -> &'a str {
+    let mode = filters::string(settings, MODE, default);
+    if mode == "always" && !always {
+        "slot_overflow"
+    } else {
+        mode
+    }
+}
+
+pub(crate) fn next_mode(settings: &Compound, default: &str, always: bool) -> &'static str {
+    match effective_mode(settings, default, always) {
+        "always" => "slot_overflow",
+        "slot_overflow" => "storage_overflow",
+        _ if always => "always",
+        _ => "slot_overflow",
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Insertion {
@@ -92,7 +172,8 @@ fn matches_where(
             };
             let settings = filters::settings(upgrade).unwrap_or_else(|| defaults(storage));
             if settings.get("enabled") == Some(&Value::Byte(0))
-                || filters::string(settings, MODE, default_mode(storage)) != mode
+                || effective_mode(settings, default_mode(storage), always_enabled(upgrade_id))
+                    != mode
                 || gui && !filters::flag(settings, WORK_IN_GUI)
                 || !condition(settings)
             {
@@ -195,5 +276,36 @@ pub(crate) fn insert(
         Some(last.map_or(Insertion::Voided, Insertion::Stored))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configuration_is_independent_for_each_tier() {
+        let config = VoidConfig::parse(br#"{"voidAlwaysEnabled":false}"#).unwrap();
+        assert!(!config.basic);
+        assert!(config.advanced);
+        let config = VoidConfig::parse(br#"{"advancedVoidAlwaysEnabled":false}"#).unwrap();
+        assert!(config.basic);
+        assert!(!config.advanced);
+        assert!(VoidConfig::parse(br#"{"voidAlwaysEnabled":"false"}"#).is_none());
+    }
+
+    #[test]
+    fn overflow_only_policy_applies_to_saved_always_and_cycles() {
+        let settings = Compound::from([(MODE.into(), Value::String("always".into()))]);
+        assert_eq!(effective_mode(&settings, "always", false), "slot_overflow");
+        assert_eq!(
+            effective_mode(&Compound::new(), "always", false),
+            "slot_overflow"
+        );
+        assert_eq!(next_mode(&settings, "always", false), "storage_overflow");
+        let overflow = Compound::from([(MODE.into(), Value::String("storage_overflow".into()))]);
+        assert_eq!(next_mode(&overflow, "always", false), "slot_overflow");
+        assert_eq!(next_mode(&overflow, "always", true), "always");
+        assert_eq!(filters::string(&settings, MODE, ""), "always");
     }
 }

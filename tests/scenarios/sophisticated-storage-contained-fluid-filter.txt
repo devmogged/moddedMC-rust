@@ -1,0 +1,69 @@
+# The Void filter inspects the first resource of a sampled item-fluid provider.
+# Pack tests/fixtures/sophisticated-storage-fluids before running.
+mods target/mods/sophisticated-storage.mmc target/mods/storage-fluid-routing-probe.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+await 15 moddedmc: loaded storage-fluid-routing-probe
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"storage-fluid-routing-probe:water_vessel",count:1}}}}]
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}]
+await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1025 100 1025 tankFluid
+
+# A provider with water only in its second tank must not match.
+cmd data modify block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_items."0".id set value "storage-fluid-routing-probe:empty_first"
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
+
+# A non-default component resource must not match bare water.
+cmd data modify block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_items."0".id set value "storage-fluid-routing-probe:component_water"
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
+
+# A block-list preserves matching water, but voids nonmatching lava.
+cmd data modify block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_items."0".id set value "storage-fluid-routing-probe:water_vessel"
+cmd data modify block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".is_allow_list set value 0b
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}}
+# Empty the tank first: a different fluid cannot enter an occupied tank.
+cmd data remove block 1025 100 1025 tankFluid
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}]
+await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1025 100 1025 tankFluid
+cmd data modify block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".is_allow_list set value 1b
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await 15 moddedmc: loaded storage-fluid-routing-probe
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}]
+await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1025 100 1025 tankFluid
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

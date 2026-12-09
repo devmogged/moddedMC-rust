@@ -126,6 +126,19 @@ pub(crate) fn flag(data: &Compound, field: &str) -> bool {
     matches!(data.get(field), Some(Value::Byte(value)) if *value != 0)
 }
 
+fn invalid_contents_mode(data: &Compound) -> bool {
+    flag(data, "filter_by_storage") && string(data, "primary_match", "item") == "tags"
+}
+
+/// Tag matching has only allow/block modes. Repair combinations saved by older
+/// editors using the same storage-to-allow transition as the released UI.
+pub(crate) fn normalize_contents_mode(data: &mut Compound) {
+    if invalid_contents_mode(data) {
+        data.insert("filter_by_storage".into(), Value::Byte(0));
+        data.insert("is_allow_list".into(), Value::Byte(1));
+    }
+}
+
 pub(crate) fn settings_mut(stack: &mut Compound) -> Option<&mut Compound> {
     let components = make_compound(stack, "components")?;
     let custom_data = make_compound(components, DATA)?;
@@ -190,10 +203,7 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
         return false;
     };
     let allows = |&(slots, config)| matches_filter(slots, config, inventory, &stack, id);
-    if active
-        .iter()
-        .any(|(_, config)| !flag(config, "is_allow_list"))
-    {
+    if active.iter().any(|(_, config)| !allow_list(config)) {
         active.iter().all(allows)
     } else {
         active.iter().any(allows)
@@ -207,7 +217,7 @@ pub(crate) fn matches_filter(
     stack: &Compound,
     id: &str,
 ) -> bool {
-    if flag(config, "filter_by_storage") {
+    if flag(config, "filter_by_storage") && !invalid_contents_mode(config) {
         return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
             || crate::locking::reserves_item(inventory.entity_data(), id);
     }
@@ -234,7 +244,11 @@ pub(crate) fn matches_filter(
             })
         })
     };
-    matched == flag(config, "is_allow_list")
+    matched == allow_list(config)
+}
+
+fn allow_list(config: &Compound) -> bool {
+    flag(config, "is_allow_list") || invalid_contents_mode(config)
 }
 
 pub(crate) fn matches_sample(

@@ -1,0 +1,55 @@
+# Compare the real HUD before Comfort and across a complete sheen cycle.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd damage TestClient 6 minecraft:generic
+cmd effect give TestClient minecraft:hunger 60 255 true
+client-step 85 wait_ticks {"ticks":85}
+cmd data get entity TestClient foodSaturationLevel
+expect TestClient has the following entity data: 0f$
+cmd effect clear TestClient minecraft:hunger
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"comfort-baseline","hide_hud":false,"wait_chunks":false}
+cmd effect give TestClient farmersdelight:comfort 30 0 false
+client-step 5 wait_ticks {"ticks":5}
+cmd data get entity TestClient active_effects
+expect farmersdelight:comfort
+client screenshot {"name":"comfort-phase-00","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-01","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-02","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-03","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-04","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-05","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-06","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-07","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-08","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-09","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-10","hide_hud":false,"wait_chunks":false}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-phase-11","hide_hud":false,"wait_chunks":false}
+cmd effect clear TestClient farmersdelight:comfort
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"comfort-cleared","hide_hud":false,"wait_chunks":false}
+client assert_no_render_errors
+stop

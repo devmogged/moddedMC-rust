@@ -14,6 +14,8 @@ Barrels, Limited Barrels and shulker boxes accept Stack Upgrades and Stack Downg
 
 Filter Upgrades restrict automation input, output, or both. Use the filter control to configure a block list, allow list, or a filter based on the stored items. Click an empty sample slot with an item on the cursor to copy its type and data. Advanced Filter Upgrades can match item tags, namespaces, damage and item components.
 
+Void Upgrades can void matching inputs immediately or only on slot or storage overflow. In `config/sophisticated-storage/void.json`, set `voidAlwaysEnabled` or `advancedVoidAlwaysEnabled` to `false` to disable immediate voiding for that tier. Both default to `true`. With immediate voiding disabled, an existing Always selection behaves as Slot Overflow without changing its stored setting; the editor cycles between the two overflow modes. The server reads this configuration at startup.
+
 Compacting Upgrades use reversible 2?2 recipes by default. Advanced Compacting Upgrades can also compact 3?3 recipes. The upgrade settings can allow irreversible recipes and compact items placed in the storage screen. Recipe outputs and remainders must fit before ingredients are consumed.
 
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, storage settings, decoration, and the original screen behavior.
@@ -25,3 +27,5 @@ Use a Storage Tool on the controller and then on a Storage Link or container to 
 All six standalone tank tiers support manual buckets, fluid automation, a comparator signal, and portable contents. Packing Tape seals a standalone tank against menus, buckets and automation. Mining and placing the sealed tank retains its fluid and opens it again. Controllers can reach adjacent or tool-linked tanks through wooden Storage Connectors. Storage Input accepts fluid, Storage Output supplies it, and Storage I/O does both. Insertion fills tanks already holding the same fluid before using empty ones. Use the Storage Tool to lock tanks directly or through the controller. A locked tank accepts only the fluid already present, and players and automation can still drain it. Lock Display mode hides the icon independently of the lock.
 
 The Decoration Table can be crafted, placed and picked up. The release catalog also includes the Paintbrush and the remaining upgrade items, along with their recipes and recipe tags. Their interactive features are tracked in [#2091](https://github.com/devmogged/moddedMC-rust/issues/2091).
+
+Magnet collection distances can be configured in `config/sophisticated-storage/magnet.json` with `magnetRange` (default 3) and `advancedMagnetRange` (default 5). Both accept integer block ranges from 1 to 20; the ranges apply to item pickup and tank XP pickup and are read at server startup.

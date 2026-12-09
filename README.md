@@ -8,18 +8,25 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 
 | | Before | moddedMC |
 | --- | ---: | ---: |
-| Restart to ready | 8.22 s, vanilla with no mods | **1.5 s** with 32 mods<br>**95 ms** with none |
-| Memory while exploring, steady / peak | 1.69 / 1.70 GB, vanilla with no mods | **850 / 906 MB** with 32 mods |
-| Memory at idle | 732 MB, vanilla with no mods | **446 MB** with 32 mods |
+| Restart to ready | 8.22 s, vanilla with no mods | **1.5 s** with 32 mods (warm candidate: 1.3–1.4 s)<br>**95 ms** with none |
+| Memory while exploring, steady / peak | 1.69 / 1.70 GB, vanilla with no mods | **671 / 684 MB** with 32 mods |
+| Memory at idle | 732 MB, vanilla with no mods | **357 MB** with 32 mods |
 | Memory at idle on a Raspberry Pi 5 | 576 to 629 MB, moddedMC before the startup heap trim | **362 to 366 MB** with 31 mods |
-| Item-flood lag machine (10k items, 1k XP) | 1.93 TPS (301.7 ms mean), vanilla | **20.00 TPS** (15.4 ms mean, 23.7 ms p99) with no mods |
-| Redstone-clock lag machine | 1x limit (2x p99 64.7 ms), vanilla | **100x at 20.01 TPS** (32.2 ms mean, 49.7 ms p99) with no mods |
-| Piston / flying-machine lag machine | 5x limit (10x p99 55.1 ms), vanilla | **50x at 20.00 TPS** (36.8 ms p99), **100x at 19.99 TPS** with no mods |
-| Memory in five lag-machine benchmarks | 0.99 to 1.58 GB, vanilla | **312 to 345 MB** with no mods |
-| World save size | 7.85 MB, Anvil | **2.44 MB**, converts back losslessly |
+| Exploring network traffic | 4.44 MB/min, vanilla with no mods | **2.43 MB/min** with 32 mods (45.3% less) |
+| Stationary network traffic | 841 KB/min, earlier moddedMC | **75.8 KB/min** (9.01% of baseline) |
+| Active Create factory network traffic | 3.81 MB/min, earlier moddedMC | **356 KB/min** (9.35% of baseline) |
+| Item-flood lag machine (10k items, 1k XP) | 1.93 TPS (301.7 ms mean), vanilla | **20.00 TPS** (15.4 ms mean, 23.7 ms p99); later run **20.01 TPS** (16.5 ms mean, 23.0 ms p99); 120k items + 12k XP at **18.41 TPS** (76.3 ms p99) |
+| Mob-farm lag machine | 5x limit (1,000 mobs), vanilla | **20,000 mobs at 20.04 TPS** (100x fixture, 20x vanilla limit; 73.7 ms p99) |
+| Villager-hall lag machine | 2x limit (200 villagers), vanilla | **2,500 villagers at 20.01 TPS** (44.8 ms p99); **5,000 at 20.01 TPS** (67.6 ms p99) |
+| Redstone-clock lag machine | 1x limit (2x p99 64.7 ms), vanilla | **100x at 20.01 TPS** (32.2 ms mean, 49.7 ms p99) |
+| Piston / flying-machine lag machine | 5x limit (10x p99 55.1 ms), vanilla | **50x at 20.00 TPS** (36.8 ms p99), **100x at 19.99 TPS** |
+| Memory in five 1x lag-machine benchmarks | 0.99 to 1.58 GB, vanilla | **234 to 314 MB** (best recorded results across engine revisions) |
+| 10,000 simultaneous TNT | 13,003 ms worst tick, earlier moddedMC | **248 ms** worst tick (52.4x faster) |
+| 8,192 active hoppers | Not measured | **2.44 to 3.20 ms/tick** (4.12 to 7.13 ms p99) |
+| World save size | 7.85 MB, Anvil | **757 KB** (9.65% of Anvil); lossless export, 1,697/1,697 records match |
 | Mod resource pack download | 56.2 MB, stock pack | **28.7 MB**, nothing on reconnect |
 
-Vanilla is the official 26.3 Java server on Temurin 25 with `-Xmx4G`; "32 mods" is the full BUJA pack. Windows 11, Core i9-13900HX, seed `20261126`, view distance 10. Every run and method is in [docs/perf/STATUS.md](docs/perf/STATUS.md); startup work is tracked in [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507).
+Best recorded benchmark results, not a single run or a guarantee for every world. Vanilla is the official Java 26.3 server on Temurin 25 with `-Xmx4G`. The 32-archive BUJA networking and memory runs use the companion's optimized protocol (Windows 11, Core i9-13900HX, seed `20261126`, view/simulation distance 10); the stationary/factory percentages compare against earlier moddedMC, not vanilla. The five lag-machine benchmarks use no mods on an i7-12700H; newer scaled results are from [#2811](https://github.com/devmogged/moddedMC-rust/pull/2811) and its engine candidate. A strict capacity pass requires approximately 20 TPS and median p99 below 50 ms. The Pi, TNT, hopper and storage figures are separate workloads. Wave 5 measurements and artifact identities are in [docs/perf/BASELINE.md](docs/perf/BASELINE.md#wave-5-measurements-intel-core-i9-13900hx-32-logical-cpus); see [docs/perf/STATUS.md](docs/perf/STATUS.md) for targets and caveats, [mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127) for the implementation, and [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507) for startup work.
 
 ## Progress
 

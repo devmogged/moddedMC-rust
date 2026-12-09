@@ -1,8 +1,8 @@
 {
  "Waystones": {
-  "branch": "private/sol/wcc-waystones-private",
-  "commit": "01f92219cc",
-  "measured": "2026-12-08",
+  "branch": "private/sol/wcc-waystones-release-26303",
+  "commit": "647c610885",
+  "measured": "2026-12-09",
   "done": 50,
   "total": 50,
   "kinds": {

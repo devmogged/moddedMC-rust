@@ -77,7 +77,7 @@ No Java jars, game assets or private server files are stored in this repository.
 | Tectonic | `tectonic` | `3.0.17` | [3.0.32-neoforge-26.3](https://modrinth.com/mod/tectonic) (26.3; neoforge) | MIT | Unknown (withhold assets) | lithostitched | datapack | Terrain shaping and world generation | E2 | Modrinth exact file hash |
 | TerraBlender | `terrablender` | `3.0.1.10` | [3.3.0.12](https://modrinth.com/mod/terrablender) (1.20.4; neoforge) | LGPLv3 | Unknown (withhold assets) | None listed | library | Biome/worldgen integration APIs | E2 | Modrinth exact file hash |
 | Terralith | `terralith` | `2.5.4` | [2.6.5+26.3](https://modrinth.com/mod/terralith) (26.3; datapack) | Stardust Labs License | Unknown (withhold assets) | None listed | datapack | Overworld biome and terrain data | E2 | Modrinth exact file hash |
-| Waystones | `waystones` | `14.1.18` | [26.3.0.3+neoforge-26.3](https://modrinth.com/mod/waystones) (26.3; neoforge) | ARR | ARR (until independently cleared) | balm | port (M) | Fast-travel blocks and teleport menus | WS-1 candidate | Modrinth project match |
+| Waystones | `waystones` | `14.1.18` | [26.3.0.4+neoforge-26.3](https://modrinth.com/mod/waystones) (26.3; neoforge) | ARR | ARR (until independently cleared) | balm | port (M) | Fast-travel blocks and teleport menus | WS-1 candidate | Modrinth project match |
 | Xaero's Minimap | `xaerominimap` | `forge-1.20.1-25.3.9` | [forge-26.3-26.6.2](https://modrinth.com/mod/xaeros-minimap) (26.3; forge) | ARR | ARR (until independently cleared) | xaerolib | client | Client minimap | client only | Modrinth exact file hash |
 | Xaero's World Map | `xaeroworldmap` | `forge-1.20.1-1.40.10` | [forge-26.3-1.47.2](https://modrinth.com/mod/xaeros-world-map) (26.3; forge) | ARR | ARR (until independently cleared) | xaerolib | client | Client map display | client only | Modrinth exact file hash |
 | Zeta | `zeta` | `1.20.1-1.0-31` | [1.1-41](https://modrinth.com/mod/zeta/version/K1ud4eOu) (1.21.1; neoforge) | [see license](https://github.com/VazkiiMods/Zeta/blob/master/LICENSE.md) | Unknown (withhold assets) | None listed | library | Quark shared library | dependent ports | Modrinth exact file hash |
@@ -190,7 +190,7 @@ Before starting a port, read docs/PORTS.md, docs/MOD-ABI.md, the current main br
 | 9 | WS-1i Musket Mod (M) | Player combat and equipment | Projectiles, reload timing, damage and packet events |
 
 ### WS-1a: Waystones
-- Read first: [current release](https://modrinth.com/mod/waystones), latest official source, docs/PORTS.md and the existing mods/wayshrine example. Confirm version 26.3.0.3 or newer at start; do not confuse Wayshrines with the real Waystones port.
+- Read first: [current release](https://modrinth.com/mod/waystones), latest official source, docs/PORTS.md and the existing mods/wayshrine example. Confirm version 26.3.0.4 or newer at start; do not confuse Wayshrines with the real Waystones port.
 - Owns: mods/waystones, tests/scenarios/waystones-*.txt, docs/ws/waystones.md; suggested branch ws/buja-waystones.
 - Milestones: M0 inspect the Java block/state, teleport menu, activation and saved location methods; M1 place/activate and persist every stone variant; M2 warp items, travel costs, ownership and menus; M3 original-mod scenarios, client verification checklist and perf. Assets require separate rights review (installed JAR says ARR).
 - ABI: request only generic missing menu, item-use or persistent-storage operations from WS-0.

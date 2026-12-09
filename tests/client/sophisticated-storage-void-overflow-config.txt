@@ -1,0 +1,89 @@
+# Basic Void has only overflow modes; advanced retains Always.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-void-config/void.json sophisticated-storage/void.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 3 149 0 sophisticatedstorage:tank[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:dirt 3
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/title","equals":"Void Upgrade"}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Slot Overflow (Always Disabled)"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Storage Overflow (Always Disabled)"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Slot Overflow (Always Disabled)"}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",should_work_in_gui:1b}}}}]}
+expect Test passed
+client screenshot {"name":"void-overflow-only"}
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:dirt"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:dirt",count:3}]
+expect Test passed
+# Advanced still cycles through all three modes, including Always.
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_fluids:{"0":"minecraft:water"}}}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Matching Fluids"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Slot Overflow"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Storage Overflow"}
+client-step 16 slot_click {"slot":40,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Matching Fluids"}
+client screenshot {"name":"void-advanced-always"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:dirt",count:3}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Void Slot Overflow (Always Disabled)"}
+client close_screen
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}]
+expect Test passed
+cmd data get block 3 149 0 tankFluid
+expect Found no elements matching
+client assert_no_render_errors
+client disconnect
+stop

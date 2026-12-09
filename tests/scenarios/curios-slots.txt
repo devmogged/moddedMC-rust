@@ -1,0 +1,63 @@
+# Worn accessories: tag-checked slots from datapack curios data, saved across a restart, dropped on death.
+mods target\mods\curios.mmc
+datapack tests/fixtures/curios-test-slots curios-test-slots
+start
+expect moddedmc: loaded curios
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+await-cmd 30 Test passed && execute if loaded 1025 299 1025
+cmd gamerule minecraft:keep_inventory false
+cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
+await 15 Successfully filled 49 block
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+cmd item replace entity tester hotbar.1 with minecraft:diamond
+wait 0.5
+bot action curios:open_curios pressed
+wait 1
+bot expect slot 0 minecraft:air 0
+await 15 expect inventory ok slot 0
+# The charm slot rejects an untagged item on shift-click and takes the tagged emerald.
+bot inventory-click 37 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 15 expect inventory ok slot 0
+bot inventory-click 36 shift-left
+wait 0.5
+bot expect slot 0 minecraft:emerald 1
+await 15 expect inventory ok slot 0 emerald 1
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:emerald 0
+await 15 No items were found on player tester
+bot quit
+stop
+start
+expect moddedmc: loaded curios
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 300 1025.5
+await-cmd 30 Test passed && execute if loaded 1025 299 1025
+wait 2
+bot action curios:open_curios pressed
+wait 1
+bot expect slot 0 minecraft:emerald 1
+await 15 expect inventory ok slot 0 emerald 1
+bot inventory-close
+wait 0.5
+cmd kill tester
+wait 1
+await-cmd 30 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+bot respawn
+wait 1
+bot action curios:open_curios pressed
+wait 1
+bot expect slot 0 minecraft:air 0
+await 15 expect inventory ok slot 0
+bot quit
+stop
