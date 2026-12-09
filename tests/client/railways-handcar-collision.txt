@@ -1,0 +1,43 @@
+# A ridden Handcar collides with a parked Handcar; the two models and rider separate.
+seed 20261126
+area -12 147 -8 17 157 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -11 149 -7 16 155 7 minecraft:air
+cmd fill -11 148 -7 16 148 7 minecraft:smooth_stone
+cmd fill -10 149 1 16 149 1 create:track[shape=xo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[4.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+cmd item replace entity TestClient hotbar.0 with railways:handcar 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[6.5,149.12,1.5]}
+client-step 10 use {}
+client assert_item_displays {"pos":[6,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client camera {"pos":[-1.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+client look_at {"pos":[0.5,149.12,1.5]}
+client-step 10 use {}
+client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client look_at {"pos":[0.5,150.4,1.5]}
+client-step 5 use {}
+client screenshot {"name":"handcar-before-collision"}
+client-step 82 move {"direction":"forward","ticks":80}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"railways:handcar"}}]
+expect ^Test passed
+client screenshot {"name":"handcar-after-collision"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop
