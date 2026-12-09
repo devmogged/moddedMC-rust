@@ -245,6 +245,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
+| [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -1280,6 +1281,10 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Recipe selection (`moddedmc:recipe_selection` v1)
+
+`selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
 
 ### Global mob target veto
 
