@@ -286,8 +286,13 @@ pub(super) fn placed(event: &BlockItemPlaced<'_>) {
         return;
     }
     let (world, pos) = (event.world, event.position);
-    if let (Some(lower), Some(placed)) =
-        (Column::load(world, at(pos, -1)), Column::load(world, pos))
+    join_placed(world, pos, true);
+}
+
+pub(super) fn join_placed(world: World<'_>, pos: Pos, allow_below: bool) {
+    if allow_below
+        && let (Some(lower), Some(placed)) =
+            (Column::load(world, at(pos, -1)), Column::load(world, pos))
     {
         join(world, lower, placed);
     }

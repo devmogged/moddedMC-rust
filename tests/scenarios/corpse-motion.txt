@@ -1,0 +1,62 @@
+# A corpse falls onto a solid floor, is selectable there, and retains its position and contents after restart.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+await-cmd 30 ^Test passed$ && execute if loaded 1025 299 1025
+cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
+await 15 Successfully filled 64 block
+cmd gamemode survival tester
+cmd spawnpoint tester 1025 300 1029
+cmd item replace entity tester hotbar.0 with minecraft:diamond 3
+cmd tp tester 1025.5 306 1025.5
+cmd kill tester
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..0.2]
+await-cmd 10 ^Test passed$ && execute positioned 1025.5 300 1025.5 unless entity @e[type=minecraft:item,distance=..8]
+bot respawn
+await 10 \[bot\] did: respawn
+await 10 ^\[bot\] teleported to Vector3
+cmd tp tester 1025.5 300 1027.5 180 25
+await 10 Teleported tester to 1025.5
+wait 2
+bot quit
+await 10 tester left the game
+wait 2
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 0.2 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 36 minecraft:diamond 3
+bot inventory-close
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 300 1027.5 180 25
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..0.2]
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 0.2 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 36 minecraft:diamond 3
+bot inventory-click 36 shift-left
+await 10 ^\[bot\] did: inventory-click 36 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:diamond 0
+await 10 Found 3 matching item
+bot quit
+stop

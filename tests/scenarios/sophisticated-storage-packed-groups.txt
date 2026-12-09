@@ -103,4 +103,21 @@ start
 await 15 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1029.5 103 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.3 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:3000}},{id:"sophisticatedstorage:tank",tankJoints:1b}]}}]
+bot hotbar 3
+bot look 0 40
+bot place 1029 102 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 102 1025 sophisticatedstorage:tank[form=middle] if block 1029 103 1025 sophisticatedstorage:tank[form=middle] if block 1029 104 1025 sophisticatedstorage:tank[form=top] if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:4250}}
+await-cmd 5 No items were found && clear alice sophisticatedstorage:tank 0
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1029 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1029 104 1025 sophisticatedstorage:tank[form=top] if data block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:4250}}
 stop
