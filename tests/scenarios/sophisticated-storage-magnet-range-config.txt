@@ -1,0 +1,35 @@
+# A configured basic range may exceed the advanced range. Each filter must retain its own reach.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-magnet-range/magnet.json sophisticated-storage/magnet.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1016 1016 1080 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1065 100 1025
+cmd difficulty peaceful
+cmd fill 1016 99 1016 1080 99 1035 minecraft:stone
+cmd fill 1016 100 1016 1080 104 1035 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 1045 100 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1065 100 1025 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:diamond",count:1}}}}}},{Slot:1b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}}]}
+cmd data merge block 1045 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]}
+cmd data merge block 1065 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1}]}
+cmd summon minecraft:item 1031.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s,NoGravity:1b,Tags:["far_diamond"]}
+cmd summon minecraft:item 1029.5 100.25 1025.5 {Item:{id:"minecraft:iron_ingot",count:4},PickupDelay:2000s,NoGravity:1b,Tags:["far_iron"]}
+cmd summon minecraft:item 1026.5 100.25 1025.5 {Item:{id:"minecraft:iron_ingot",count:2},PickupDelay:2000s,NoGravity:1b,Tags:["near_iron"]}
+await-cmd 10 ^Test passed(?:\. Count: [0-9]+)?$ && execute if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:3}] if data block 1025 100 1025 Items[{id:"minecraft:iron_ingot",count:2}] if entity @e[type=minecraft:item,tag=far_iron] unless entity @e[type=minecraft:item,tag=far_diamond] unless entity @e[type=minecraft:item,tag=near_iron]
+cmd summon minecraft:experience_orb 1051.5 100.5 1025.5 {Value:7s,NoGravity:1b,Tags:["basic_xp"]}
+cmd summon minecraft:experience_orb 1070.5 100.5 1025.5 {Value:11s,NoGravity:1b,Tags:["outside_xp"]}
+cmd summon minecraft:experience_orb 1066.5 100.5 1025.5 {Value:5s,NoGravity:1b,Tags:["advanced_xp"]}
+await-cmd 10 ^Test passed(?:\. Count: [0-9]+)?$ && execute if data block 1045 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:140}} if data block 1065 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:100}} if entity @e[type=minecraft:experience_orb,tag=outside_xp] unless entity @e[type=minecraft:experience_orb,tag=basic_xp] unless entity @e[type=minecraft:experience_orb,tag=advanced_xp]
+reject (?i)panicked|trapped|failed to register
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1065 100 1025
+await-cmd 10 ^Test passed(?:\. Count: [0-9]+)?$ && execute if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:3}] if data block 1025 100 1025 Items[{id:"minecraft:iron_ingot",count:2}] if data block 1045 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:140}} if data block 1065 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:100}} if entity @e[type=minecraft:item,tag=far_iron] if entity @e[type=minecraft:experience_orb,tag=outside_xp]
+cmd summon minecraft:item 1031.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:2000s,NoGravity:1b}
+await-cmd 10 ^Test passed(?:\. Count: [0-9]+)?$ && execute if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:5}] if data block 1025 100 1025 Items[{id:"minecraft:iron_ingot",count:2}]
+reject (?i)panicked|trapped|failed to register
+stop

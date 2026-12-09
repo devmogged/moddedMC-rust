@@ -1,0 +1,98 @@
+# A chooser action is bound to the player, live menu, catalog revision and
+# one use. Exercise unused stale tokens as well as a consumed replay.
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 10 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+botstart bob
+await 25 \[bot\] joined as bob
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd item replace entity alice hotbar.0 with minecraft:stone
+cmd item replace entity bob hotbar.0 with minecraft:stone
+wait 1
+botselect alice
+bot inventory-click 36 left
+bot inventory-click 1 left
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph:choose/1/
+botselect bob
+bot inventory-click 36 left
+bot inventory-click 1 left
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph:choose/2/
+# Alice's unused action cannot affect Bob's live grid.
+bot click polymorph:choose/1/2
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+bot click-label minecraft:diamond (polymorph_test:01_diamond)
+wait 1
+bot expect slot 0 minecraft:diamond 1
+bot click-replay
+wait 1
+bot expect slot 0 minecraft:diamond 1
+bot inventory-click 0 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+await-cmd 5 Found 1 matching item && clear bob minecraft:diamond 0
+# Alice disconnects without consuming her dialog. Reconnect with the same
+# player and container ID, then attempt to replay the old view.
+botselect alice
+bot quit
+wait 1
+botstart alice
+await 25 \[bot\] joined as alice
+cmd clear alice
+cmd item replace entity alice hotbar.0 with minecraft:stone
+wait 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+bot click polymorph:choose/1/2
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+# Reloading the catalog invalidates the unused view, even if the same inputs
+# still match the same alternatives afterwards.
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph:choose/3/
+cmd datapack disable "file/conflicts"
+wait 1
+cmd datapack enable "file/conflicts" last
+await 10 Loaded datapack 'conflicts'
+bot click polymorph:choose/3/2
+wait 1
+bot expect slot 0 minecraft:stone_button 1
+bot cmd polymorph recipes
+await 10 \[bot\] dialog: .*polymorph:choose/4/
+bot click-label minecraft:emerald (polymorph_test:02_emerald)
+wait 1
+bot expect slot 0 minecraft:emerald 1
+bot inventory-click 0 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+await-cmd 5 Found 1 matching item && clear alice minecraft:emerald 0
+await-cmd 5 No items were found && clear alice minecraft:diamond 0
+await-cmd 5 No items were found && clear bob minecraft:emerald 0
+reject (?i)panicked|\[bot\] error:
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+await-cmd 5 Found 1 matching item && clear alice minecraft:emerald 0
+await-cmd 5 No items were found && clear alice minecraft:diamond 0
+bot quit
+stop

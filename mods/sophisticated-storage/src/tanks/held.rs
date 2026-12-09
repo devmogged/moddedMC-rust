@@ -8,6 +8,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, PreUseRay, UseBlock, UseOnBlock, UseResult},
     player_actions::{self, ACTION_PRESSED},
     player_transactions::{self, SlotEdit},
+    services::{fluid_handlers, item_fluid},
 };
 
 use crate::{
@@ -62,7 +63,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .ok_or(RegistrationError::InvalidDefinition)?
         .interaction
         .on_pre_use_ray(registry, |ctx| {
-            crate::group_packing::place(ctx) || transfer_world(ctx).is_some()
+            crate::group_packing::place(ctx) || transfer_ray(ctx)
         })
 }
 
@@ -248,6 +249,139 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
     ))
 }
 
+fn source_hit(ctx: &PreUseRay<'_>) -> Option<(Pos, u8)> {
+    let shift: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
+    let distance = shift.iter().map(|axis| axis * axis).sum::<f64>().sqrt();
+    if !distance.is_finite() || distance <= 0.0 {
+        return None;
+    }
+    let end = std::array::from_fn(|axis| ctx.eye[axis] + shift[axis] * ctx.reach / distance);
+    let hit = fluid_world::require_contact()
+        .ok()?
+        .source_outline(ctx.world, ctx.eye, end)?;
+    hit.hit.then_some((hit.block, hit.face))
+}
+
+fn transfer_ray(ctx: &PreUseRay<'_>) -> bool {
+    let Some(held) = decode_stack(ctx.stack_nbt) else {
+        return false;
+    };
+    if !ctx.may_build || !filters::item_id(&held).is_some_and(is_id) || mode(&held) == 0 {
+        return false;
+    }
+    // Use only the original server-validated block hit for providers. In collect mode,
+    // a source fluid in front of that block must still take precedence.
+    if let Some(target) = ctx.block
+        && (mode(&held) == 2 || source_hit(ctx) == Some(target))
+        && transfer_provider(ctx, &held, target).is_some()
+    {
+        return true;
+    }
+    transfer_world(ctx).is_some()
+}
+
+/// None means there is no accessible sided provider. Some(()) consumes the
+/// action even if its quote or transaction fails, rather than placing fluid
+/// next to a recognized handler. The pure plan and exact slot/cell settlement
+/// keep the provider and carried tank in the same durable transaction.
+fn transfer_provider(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, u8)) -> Option<()> {
+    let expected = ctx.world.entity_snapshot(pos)?;
+    if endpoint(expected.state) {
+        return None;
+    }
+    let handlers = fluid_handlers::require().ok()?;
+    let resources = handlers.resources(ctx.world, pos, face);
+    let tanks = if resources.is_none() {
+        Some(handlers.tanks(ctx.world, pos, face)?)
+    } else {
+        None
+    };
+    let apply = || -> Option<()> {
+        let (one, mut carried) = carried_stack(held)?;
+        let dispense = mode(held) == 2;
+        let candidates: Vec<(item_fluid::Fluid, u32)> = if dispense {
+            vec![(
+                item_fluid::Fluid {
+                    id: carried.fluid.clone(),
+                    components: Vec::new(),
+                },
+                carried.amount,
+            )]
+        } else if let Some(resources) = resources {
+            resources
+                .into_iter()
+                .filter_map(|tank| Some((tank.fluid?, tank.amount)))
+                .collect()
+        } else {
+            tanks?
+                .into_iter()
+                .map(|tank| {
+                    (
+                        item_fluid::Fluid {
+                            id: tank.fluid,
+                            components: Vec::new(),
+                        },
+                        tank.amount,
+                    )
+                })
+                .collect()
+        };
+        let plans = fluid_world::require_provider_plans().ok()?;
+        for (fluid, available) in candidates {
+            // The carried tank's saved representation stores only the fluid ID.
+            // Never silently discard a provider's non-default component patch.
+            if !fluid.components.is_empty()
+                || fluid.id.is_empty()
+                || (!dispense && carried.amount != 0 && carried.fluid != fluid.id)
+            {
+                continue;
+            }
+            let limit = available.min(BUCKET).min(if dispense {
+                carried.amount
+            } else {
+                carried.capacity - carried.amount
+            });
+            let quote = if dispense {
+                handlers.insert(ctx.world, pos, face, &fluid.id, limit, true)
+            } else {
+                handlers.extract(ctx.world, pos, face, &fluid.id, limit, true)
+            };
+            if quote == 0 {
+                continue;
+            }
+            let Some(replacement) =
+                plans.plan(ctx.world, (pos, face, &expected), &fluid, quote, dispense)
+            else {
+                continue;
+            };
+            if carried.exchange(&fluid.id, quote, !dispense) != quote {
+                return None;
+            }
+            let next = encode(one, carried)?;
+            let hand = if ctx.main_hand {
+                ctx.player.player_selected_slot()?
+            } else {
+                40
+            };
+            if columns::exchange_hand_at(
+                (ctx.world, ctx.player, hand),
+                ctx.stack_nbt,
+                held,
+                &next,
+                &[(pos, expected, replacement)],
+                false,
+            )? {
+                ctx.world.update_comparator_output(pos);
+                fluid_effects(ctx.world, pos, Some(ctx.player.id()), &fluid.id, dispense);
+            }
+            return Some(());
+        }
+        None
+    };
+    let _ = apply();
+    Some(())
+}
+
 fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
     if !ctx.may_build {
         return None;
@@ -276,24 +410,13 @@ fn transfer_world(ctx: &PreUseRay<'_>) -> Option<()> {
         };
         (pos, fluids.inspect(ctx.world, pos)?, carried.fluid.clone())
     } else {
-        let shift: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
-        let distance = shift.iter().map(|axis| axis * axis).sum::<f64>().sqrt();
-        if !distance.is_finite() || distance <= 0.0 {
-            return None;
-        }
-        let end = std::array::from_fn(|axis| ctx.eye[axis] + shift[axis] * ctx.reach / distance);
-        let hit = fluid_world::require_contact()
-            .ok()?
-            .source_outline(ctx.world, ctx.eye, end)?;
-        if !hit.hit {
-            return None;
-        }
-        let cell = fluids.inspect(ctx.world, hit.block)?;
+        let (hit, _) = source_hit(ctx)?;
+        let cell = fluids.inspect(ctx.world, hit)?;
         if !cell.source || endpoint(cell.state) {
             return None;
         }
         let fluid = cell.fluid.clone()?;
-        (hit.block, cell, fluid)
+        (hit, cell, fluid)
     };
     if carried.exchange(&fluid, BUCKET, !dispense) != BUCKET {
         return None;

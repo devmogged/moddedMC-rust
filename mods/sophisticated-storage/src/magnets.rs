@@ -53,8 +53,68 @@ struct Schedule {
 static SCHEDULE: LazyLock<Mutex<HashMap<usize, Schedule>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
+static RANGE_CONFIG: OnceLock<RangeConfig> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct RangeConfig {
+    basic: u8,
+    advanced: u8,
+}
+
+impl Default for RangeConfig {
+    fn default() -> Self {
+        Self {
+            basic: 3,
+            advanced: 5,
+        }
+    }
+}
+
+impl RangeConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = value.as_object()?;
+        let range = |key, default| match object.get(key) {
+            None => Some(default),
+            Some(value) => u8::try_from(value.as_u64()?)
+                .ok()
+                .filter(|range| (1..=20).contains(range)),
+        };
+        Some(Self {
+            basic: range("magnetRange", 3)?,
+            advanced: range("advancedMagnetRange", 5)?,
+        })
+    }
+
+    fn radius(self, id: &str) -> Option<f64> {
+        match id {
+            BASIC => Some(f64::from(self.basic)),
+            ADVANCED => Some(f64::from(self.advanced)),
+            _ => None,
+        }
+    }
+}
+
+fn configure_range() {
+    RANGE_CONFIG.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("magnet.json")) {
+            Ok(bytes) => RangeConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid magnet.json; using release range defaults");
+                RangeConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => RangeConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn(
+                    "Storage: cannot read magnet.json; using release range defaults",
+                );
+                RangeConfig::default()
+            }
+        }
+    });
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    configure_range();
     let saved_data = saved_data::require()?;
     let entities = entities::require()?;
     entities.require_extension(entities::EntitiesExtension::Movement)?;
@@ -102,16 +162,16 @@ fn active(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
             return None;
         };
         let id = filters::item_id(upgrade)?;
-        let radius = match id {
-            BASIC => 3.0,
-            ADVANCED => 5.0,
-            _ => return None,
-        };
+        let radius = RANGE_CONFIG.get().copied().unwrap_or_default().radius(id)?;
         let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
         if settings.get("enabled") == Some(&Value::Byte(0)) {
             return None;
         }
-        Some((radius, filters::slot_count(id)?, settings))
+        Some((
+            radius,
+            filters::item_slots(filters::slot_count(id)?, settings),
+            settings,
+        ))
     })
 }
 
@@ -130,8 +190,10 @@ fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Comp
             let id = filters::item_id(upgrade)?;
             pickup_label(id)?;
             let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            (settings.get("enabled") != Some(&Value::Byte(0)))
-                .then_some((filters::slot_count(id)?, settings))
+            (settings.get("enabled") != Some(&Value::Byte(0))).then_some((
+                filters::item_slots(filters::slot_count(id)?, settings),
+                settings,
+            ))
         })
 }
 
@@ -334,9 +396,11 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     let api = INTERFACES.get()?;
     let container = Container::load(world, position)?;
     let inventory = container.inventory()?;
-    let radius = item_magnets(&inventory)
-        .map(|(radius, ..)| radius)
-        .reduce(f64::max)?;
+    let mut radii = item_magnets(&inventory).map(|(radius, ..)| radius);
+    let first = radii.next()?;
+    let (near_radius, radius) = radii.fold((first, first), |(low, high), radius| {
+        (low.min(radius), high.max(radius))
+    });
     let origin = [
         f64::from(position.x),
         f64::from(position.y),
@@ -351,15 +415,14 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
         )
     };
     let ids = query(radius);
-    let near = (radius == 5.0).then(|| {
-        query(3.0)
-            .into_iter()
-            .collect::<std::collections::HashSet<_>>()
-    });
     let empty = ids.is_empty();
     if empty {
         return Some(true);
     }
+    // The two tiers may have equal or reversed configured ranges. Only a
+    // filter with a radius covering this item may admit it.
+    let near =
+        (near_radius < radius).then(|| query(near_radius).into_iter().collect::<HashSet<_>>());
     let mut moved = false;
     for id in ids {
         moved |= api
@@ -375,7 +438,9 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                 }
                 collect_item(world, position, item, |inventory, stack, stack_id| {
                     item_magnets(inventory).any(|(range, slots, settings)| {
-                        (range == radius || near.as_ref().is_some_and(|near| near.contains(&id)))
+                        (range == radius
+                            || (range == near_radius
+                                && near.as_ref().is_some_and(|near| near.contains(&id))))
                             && filters::matches_filter(slots, settings, inventory, stack, stack_id)
                     })
                 }) == Some(true)
@@ -489,4 +554,21 @@ fn insert(
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
     let limit = stack_limit(base, bytes, info.max_count);
     voiding::insert(inventory, storage, bytes, limit)
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn range_config_accepts_reversed_and_equal_tiers_with_release_bounds() {
+        let config = RangeConfig::parse(br#"{"magnetRange":20,"advancedMagnetRange":1}"#).unwrap();
+        assert_eq!(config.radius(BASIC), Some(20.0));
+        assert_eq!(config.radius(ADVANCED), Some(1.0));
+        let config = RangeConfig::parse(br#"{"magnetRange":5}"#).unwrap();
+        assert_eq!(config.radius(BASIC), config.radius(ADVANCED));
+        assert!(RangeConfig::parse(br#"{"magnetRange":0}"#).is_none());
+        assert!(RangeConfig::parse(br#"{"advancedMagnetRange":21}"#).is_none());
+        assert!(RangeConfig::parse(br#"{"magnetRange":2.5}"#).is_none());
+    }
 }

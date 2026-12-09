@@ -155,11 +155,12 @@ impl LockTarget {
 
     fn value(&self, mode: Mode, network: bool) -> Option<bool> {
         if mode == Mode::UpgradesDisplay {
-            let Self::Items(container, inventory) = self else {
-                return None;
+            return match self {
+                Self::Items(container, inventory) => (container.storage.family
+                    == crate::blocks::Family::Barrel)
+                    .then(|| shows_upgrades(inventory.entity_data())),
+                Self::Tank(_, _, data) => Some(shows_upgrades(data)),
             };
-            return (container.storage.family == crate::blocks::Family::Barrel)
-                .then(|| shows_upgrades(inventory.entity_data()));
         }
         let (data, limited) = match self {
             Self::Items(container, inventory) => {
@@ -179,6 +180,9 @@ impl LockTarget {
                 let success = world.compare_entity(position, &snapshot, &saved);
                 if success {
                     crate::lock_visual::refresh(world, position);
+                    if mode == Mode::UpgradesDisplay {
+                        crate::upgrade_visual::refresh(world, position);
+                    }
                 }
                 Some(success)
             }

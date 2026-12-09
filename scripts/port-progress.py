@@ -59,12 +59,12 @@ PORTS = [
     ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
     ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", "railways"),
-    ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
+    ("Waystones", "waystones", "26.3.0.4+neoforge-26.3", "waystones", None),
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
 ]
 JARS = Path("cache/port-jars")
 # Ports whose code is private (asset licenses); measured from these branches by --private.
-PRIVATE = {"Waystones": ("waystones", "private/sol/wcc-waystones-private"),
+PRIVATE = {"Waystones": ("waystones", "private/sol/wcc-waystones-release-26303"),
            "L_Ender's Cataclysm": ("cataclysm", "private/main")}
 PRIVATE_FILE = Path("docs/private-coverage.json")
 

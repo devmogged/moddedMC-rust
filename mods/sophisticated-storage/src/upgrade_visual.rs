@@ -1,4 +1,4 @@
-//! The permanently visible upgrade row on a barrel's front face.
+//! The permanently visible upgrade row on barrel and tank front faces.
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex},
@@ -14,7 +14,7 @@ use moddedmc_api::{
 use crate::{
     blocks::{Family, storage},
     limited::Direction,
-    locking, packing, stack_upgrades,
+    locking, packing, stack_upgrades, tanks,
 };
 
 const UPGRADE_ITEM_SCALE: f32 = 0.125;
@@ -28,13 +28,13 @@ struct Row {
 static ROWS: LazyLock<Mutex<HashMap<(usize, Pos), Row>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn is_barrel(state: u32) -> bool {
-    storage(state).is_some_and(|storage| storage.family == Family::Barrel)
+fn supports_row(state: u32) -> bool {
+    tanks::is_state(state) || storage(state).is_some_and(|storage| storage.family == Family::Barrel)
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
-        if !is_barrel(event.state) && !is_barrel(event.previous) {
+        if !supports_row(event.state) && !supports_row(event.previous) {
             continue;
         }
         if event.reason == content::UNLOADED {
@@ -59,15 +59,27 @@ fn remove(world: World<'_>, pos: Pos) {
 
 fn ingredients(world: World<'_>, pos: Pos) -> Option<(u32, Direction, Vec<Vec<u8>>)> {
     let snapshot = world.entity_snapshot(pos)?;
-    let storage = storage(snapshot.state).filter(|storage| storage.family == Family::Barrel)?;
     if packing::is_packed_bytes(&snapshot.nbt) {
         return None;
     }
-    let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let (data, upgrade_slots) = if tanks::is_state(snapshot.state) {
+        let (view, _, data) = tanks::upgrade_view(world, pos)?;
+        // A column has one wrapper and renders its upgrade row on the primary cell.
+        if view.position != pos {
+            return None;
+        }
+        (data, usize::from(view.upgrade_slots))
+    } else {
+        let storage = storage(snapshot.state).filter(|storage| storage.family == Family::Barrel)?;
+        (
+            fastnbt::from_bytes(&snapshot.nbt).ok()?,
+            storage.upgrade_slots,
+        )
+    };
     if !locking::shows_upgrades(&data) {
         return None;
     }
-    let installed = stack_upgrades::read_slots(&data, storage.upgrade_slots)?;
+    let installed = stack_upgrades::read_slots(&data, upgrade_slots)?;
     let stacks = installed
         .iter()
         .flatten()
