@@ -1,0 +1,36 @@
+# Independently configured pull/push sample counts and retained high saved samples.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-hopper-filter-counts/hopper.json sophisticated-storage/hopper.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:hopper_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{is_allow_list:1b,filter_items:{"7":{id:"minecraft:diamond",count:1},"8":{id:"minecraft:iron_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"6":{id:"minecraft:diamond",count:1}}}}}}}]}
+cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{is_allow_list:1b,filter_items:{"6":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"7":{id:"minecraft:gold_ingot",count:1}}}}}}}]}
+cmd setblock 1025 99 1025 minecraft:chest
+cmd setblock 1025 101 1025 minecraft:chest
+cmd setblock 1027 99 1025 minecraft:chest
+cmd setblock 1027 101 1025 minecraft:chest
+cmd item replace block 1025 101 1025 container.0 with minecraft:iron_ingot 2
+cmd item replace block 1025 101 1025 container.1 with minecraft:diamond 3
+cmd item replace block 1027 101 1025 container.0 with minecraft:emerald 2
+cmd item replace block 1027 101 1025 container.1 with minecraft:gold_ingot 4
+await-cmd 10 ^Test passed$ && execute if data block 1025 99 1025 Items[{id:"minecraft:diamond",count:3}] if data block 1027 99 1025 Items[{id:"minecraft:gold_ingot",count:4}]
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 Items[{id:"minecraft:iron_ingot",count:2}] if data block 1027 101 1025 Items[{id:"minecraft:emerald",count:2}]
+await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[0]
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[0]
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd item replace block 1025 101 1025 container.1 with minecraft:diamond 2
+cmd item replace block 1027 101 1025 container.1 with minecraft:gold_ingot 3
+await-cmd 10 ^Test passed$ && execute if data block 1025 99 1025 Items[{id:"minecraft:diamond",count:5}] if data block 1027 99 1025 Items[{id:"minecraft:gold_ingot",count:7}]
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 Items[{id:"minecraft:iron_ingot",count:2}] if data block 1027 101 1025 Items[{id:"minecraft:emerald",count:2}]
+reject panicked
+stop
