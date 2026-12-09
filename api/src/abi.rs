@@ -9662,6 +9662,57 @@ pub struct PlayerDeathV1Context {
     pub on_drops_with_context: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
 }
 
+pub const PLAYER_DEATH_WITH_KEPT_INVENTORY: &str = "moddedmc:player_death_with_kept_inventory";
+
+#[repr(C)]
+pub struct PlayerDeathWithKeptInventoryContext {
+    pub world: WorldRef,
+    pub player: PlayerRef,
+    pub player_uuid: [u8; 16],
+    pub position: [f64; 3],
+    /// Null when the death was not caused by a player.
+    pub causing_player_uuid: *const [u8; 16],
+    pub damage_type: Str,
+}
+
+pub type PlayerDeathWithKeptInventoryCallback =
+    unsafe extern "C" fn(*const PlayerDeathWithKeptInventoryContext);
+
+#[repr(C)]
+pub struct PlayerDeathWithKeptInventoryV1 {
+    pub size: usize,
+    /// Register one observation callback per mod for accepted keep-inventory deaths.
+    pub observe: unsafe extern "C" fn(Reg, PlayerDeathWithKeptInventoryCallback) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_death_with_kept_inventory_v1_layout() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, size), 0);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, observe), 8);
+    assert_eq!(size_of::<PlayerDeathWithKeptInventoryV1>(), 16);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, world), 0);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, player), 8);
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, player_uuid),
+        16
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, position),
+        32
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, causing_player_uuid),
+        56
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, damage_type),
+        64
+    );
+    assert_eq!(size_of::<PlayerDeathWithKeptInventoryContext>(), 80);
+}
+
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
