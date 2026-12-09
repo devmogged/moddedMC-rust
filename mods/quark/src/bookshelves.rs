@@ -1,8 +1,9 @@
 //! VariantBookshelvesModule: vanilla colors and Quark woodsets.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, State},
+    items, resources,
 };
 
 use crate::{IDENTITY, module_enabled, vertical_planks};
@@ -20,13 +21,23 @@ const WOODS: [(&str, &str); 10] = [
     ("cherry", "Cherry"),
 ];
 
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    items::require_vanilla_overrides()?.require_components()
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if module_enabled("variant-bookshelves.json") {
-        for (wood, name) in WOODS {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let enabled = module_enabled("variant-bookshelves.json");
+    let vanilla_enabled = enabled
+        && !["woodworks", "woodster", "carved_wood"]
+            .into_iter()
+            .any(|id| resources.packaged_mod_present(id) == Some(true));
+    for (wood, name) in WOODS {
+        if vanilla_enabled {
             register_one(
                 content,
                 physics,
@@ -35,7 +46,44 @@ pub(crate) fn register(
                 name,
                 &format!("minecraft:{wood}_planks"),
             )?;
+        } else {
+            resources.disable_pack_item(registry, &format!("quark:{wood}_bookshelf"))?;
         }
+    }
+    for (wood, module) in [
+        ("ancient", "ancient-wood.json"),
+        ("azalea", "azalea-wood.json"),
+        ("blossom", "blossom-trees.json"),
+    ] {
+        if !enabled || !module_enabled(module) {
+            resources.disable_pack_item(registry, &format!("quark:{wood}_bookshelf"))?;
+        }
+    }
+    if !vanilla_enabled {
+        for recipe in ["oak_bookshelf", "lectern_with_variant_bookshelves"] {
+            resources.disable_pack_resource(
+                registry,
+                &format!("quark:recipe/building/crafting/bookshelves/{recipe}.json"),
+            )?;
+        }
+        return Ok(());
+    }
+    let change_names =
+        std::fs::read_to_string(moddedmc_api::data_dir().join("variant-bookshelves.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|config| config.get("changeNames")?.as_bool())
+            .unwrap_or(true);
+    if change_names {
+        let patch = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:bookshelf",
+            "count": 1i32,
+            "components": {"minecraft:item_name": {"translate": "block.quark.oak_bookshelf"}}
+        }))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        items::require_vanilla_overrides()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .components(registry, "minecraft:bookshelf", &patch)?;
     }
     Ok(())
 }

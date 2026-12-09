@@ -1,0 +1,93 @@
+# A disabled parent woodset removes its building variants, without disabling the building modules.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-wood-building/disabled.json quark/ancient-wood.json
+config-file ../fixtures/quark-wood-building/disabled.json quark/blossom-trees.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:ancient_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:ancient_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_hedge
+await 5 Unknown recipe
+cmd give tester quark:blue_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blue_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:blue_blossom_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blue_blossom_hedge
+await 5 Unknown recipe
+cmd give tester quark:lavender_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/lavender_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:lavender_blossom_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/lavender_blossom_hedge
+await 5 Unknown recipe
+cmd give tester quark:orange_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/orange_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:orange_blossom_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/orange_blossom_hedge
+await 5 Unknown recipe
+cmd give tester quark:yellow_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/yellow_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:yellow_blossom_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/yellow_blossom_hedge
+await 5 Unknown recipe
+cmd give tester quark:red_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:red_blossom_hedge
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_hedge
+await 5 Unknown recipe
+cmd give tester quark:ancient_post
+await 5 Unknown item
+cmd give tester quark:stripped_ancient_post
+await 5 Unknown item
+cmd give tester quark:ancient_bookshelf
+await 5 Unknown item
+cmd give tester quark:blossom_post
+await 5 Unknown item
+cmd give tester quark:stripped_blossom_post
+await 5 Unknown item
+cmd give tester quark:blossom_bookshelf
+await 5 Unknown item
+cmd give tester quark:oak_leaf_carpet
+await 5 Gave 1
+cmd recipe give tester quark:building/crafting/leafcarpet/birch_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd give tester quark:oak_hedge
+await 5 Gave 1
+cmd give tester quark:oak_post
+await 5 Gave 1
+cmd give tester quark:birch_bookshelf
+await 5 Gave 1
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:ancient_leaf_carpet
+await 5 Unknown item
+cmd give tester quark:red_blossom_leaf_carpet
+await 5 Unknown item
+cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_leaf_carpet
+await 5 Unknown recipe
+cmd give tester quark:birch_leaf_carpet
+await 5 Gave 1
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop
