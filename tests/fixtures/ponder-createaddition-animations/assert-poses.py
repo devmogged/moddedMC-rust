@@ -38,6 +38,17 @@ def ease(progress):
     return progress * progress * (3 - 2 * progress)
 
 
+def turn_degrees(tick, turns):
+    return sum(degrees * max(0, min(1, (tick - start) / duration))
+               for start, degrees, duration in turns)
+
+
+SERVO_TURNS = [(207, 90, 30), (314, -90, 30), (361, -90, 30),
+               (468, 90, 30), (595, 60, 20), (806, 60, 20)]
+PEI_TURNS = [(20, 360, 70), (248, 360, 60), (508, 270, 120)]
+REDSTONE_TURNS = [(50, 1350, 300)]
+
+
 def multiply_quaternions(a, b):
     x, y, z, w = a
     u, v, r, s = b
@@ -81,14 +92,9 @@ def check_part(frame, part):
             "top" if part["name"] == "bearing_top" else "shaft_half"
         ), label
         close(part["overlay_angle"], 0, label + " stationary housing")
-        turns = {
-            "servo_motor": [(207, 90, 30), (314, -90, 30), (361, -90, 30),
-                            (468, 90, 30), (595, 60, 20), (806, 60, 20)],
-            "pei_transfer": [(20, 360, 70), (248, 360, 60), (508, 270, 120)],
-            "pei_redstone": [(50, 1350, 300)],
-        }[scene]
-        degrees = sum(degrees * ease((tick - start) / duration)
-                      for start, degrees, duration in turns)
+        turns = {"servo_motor": SERVO_TURNS, "pei_transfer": PEI_TURNS,
+                 "pei_redstone": REDSTONE_TURNS}[scene]
+        degrees = turn_degrees(tick, turns)
         if part["name"] == "bearing_top":
             close(part["progress"], degrees / 360, label + " bearing turns")
             half = math.radians(degrees) / 2
@@ -145,10 +151,7 @@ def check_part(frame, part):
             offset = [length if east else -length, 0, 0]
             q = [.5, .5, -.5, .5] if east else [.5, -.5, .5, .5]
             if not east and tick >= 248:
-                section_angle = math.radians(
-                    270 * ease((tick - 508) / 120) if tick >= 508
-                    else 360 * ease((tick - 248) / 60)
-                )
+                section_angle = math.radians(turn_degrees(tick, PEI_TURNS[1:]))
                 section_pivot = [5.5, 1.5, 2.5]
         else:
             up = block[1] == 1
@@ -156,8 +159,7 @@ def check_part(frame, part):
             q = [0, 0, 0, 1] if up else [1, 0, 0, 0]
             if not up and tick >= 50:
                 # Source storyboard rotates the upper section around this pivot.
-                progress = ease((tick - 50) / 300)
-                section_angle = math.radians(1350 * progress)
+                section_angle = math.radians(turn_degrees(tick, REDSTONE_TURNS))
                 section_pivot = [3.5, 2, 3.5]
     else:
         raise AssertionError(f"Unexpected scene {scene}")
@@ -175,17 +177,34 @@ def check_part(frame, part):
     quaternion(part["rotation"], world_rotation, label + " submitted rotation")
 
 
+def check_section(frame):
+    scene = frame["scene"].split(":")[-1]
+    if scene != "servo_motor":
+        return
+    # The mounted observer must follow cumulative servo turns, not only
+    # the last instruction. The stationary housing must remain unrotated.
+    blocks = {tuple(block["block"]): block for block in frame["blocks"]}
+    observer = blocks[(2, 2, 1)]
+    degrees = turn_degrees(frame["tick"], SERVO_TURNS)
+    half = math.radians(degrees) / 2
+    quaternion(observer["rotation"], [0, math.sin(half), 0, math.cos(half)],
+               f"servo mounted section @{frame['tick']}")
+    vector(observer["center"], [2.5, 2.5, 1.5], "servo observer pivot")
+    quaternion(blocks[(2, 1, 1)]["rotation"], [0, 0, 0, 1], "servo fixed housing")
+
+
 def main():
     raw = pathlib.Path(sys.argv[1]).read_bytes()
     report = json.loads(raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff")
                         else raw.decode("utf-8-sig"))
     assert report["status"] == "PASS", report.get("error")
     frames = [s["result"] for s in report["steps"] if s["step"].startswith("client assert_ponder_parts ")]
-    assert len(frames) >= 12, f"Only {len(frames)} animation frames"
+    assert len(frames) >= 14, f"Only {len(frames)} animation frames"
     for frame in frames:
         close(frame["tick"], int(frame["tick"]), "paused scene tick")
         for part in frame["parts"]:
             check_part(frame, part)
+        check_section(frame)
     print(f"PASS: {len(frames)} completed animation frames, "
           f"{sum(len(f['parts']) for f in frames)} submitted baked parts match source formulas")
 

@@ -6,6 +6,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,6 +40,27 @@ class PonderWireTest {
         assertEquals(3.5f, tip.x, 1e-6f);
         assertEquals(3.3125f, tip.y, 1e-6f);
         assertEquals(2.5f, tip.z, 1e-6f);
+    }
+
+    @Test
+    void sectionTurnsAccumulateAtConstantSpeedAndReturnToOriginalPose() {
+        var original = new Vector3f(2, 3, 3);
+        var point = new Vector3f(2.5f, 3.5f, 3.5f);
+        var pivot = new Vector3f(1.5f, 3.5f, 3.5f);
+        var transforms = List.of(
+                new PonderPlayback.Transform(0, 20, new Vector3f(), pivot, new Vector3f(0, 90, 0)),
+                new PonderPlayback.Transform(40, 20, new Vector3f(), pivot, new Vector3f(0, -90, 0)),
+                new PonderPlayback.Transform(80, 20, new Vector3f(), pivot, new Vector3f(0, 60, 0)),
+                new PonderPlayback.Transform(110, 20, new Vector3f(), pivot, new Vector3f(0, 60, 0)));
+        var partial = PonderPlayback.sectionPlacement(original, original, transforms, 5).tip(point);
+        assertEquals(1.5 + Math.cos(Math.PI / 8), partial.x, 1e-6);
+        assertEquals(3.5 - Math.sin(Math.PI / 8), partial.z, 1e-6);
+        var reset = PonderPlayback.sectionPlacement(original, original, transforms, 60).tip(point);
+        assertEquals(point.x, reset.x, 1e-6);
+        assertEquals(point.z, reset.z, 1e-6);
+        var finalPose = PonderPlayback.sectionPlacement(original, original, transforms, 130).tip(point);
+        assertEquals(1, finalPose.x, 1e-6);
+        assertEquals(3.5 - Math.sqrt(3) / 2, finalPose.z, 1e-6);
     }
 
     @Test

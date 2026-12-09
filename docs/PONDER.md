@@ -56,7 +56,7 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `outline` | `from`, `to` (blocks) or `box` [x1,y1,z1,x2,y2,z2] (exact), `color`, `ticks`, optional `slot` | `overlay.showOutline` / `chaseBoundingBoxOutline` (same `slot` replaces the previous box) |
 | `controls` | `point`, `pointing`, `ticks`, optional `action` (`left`/`right`/`scroll`), `item`, `sneak` | `overlay.showControls(...)` |
 | `move_section` | `from`, `to`, `offset` [x,y,z], `ticks` | `world.moveSection` |
-| `rotate_section` | `from`, `to`, `degrees` [x,y,z], `ticks`, optional `pivot` [x,y,z] (default: section center) | `world.rotateSection` |
+| `rotate_section` | `from`, `to`, `degrees` [x,y,z], `ticks`, optional `pivot` [x,y,z] (default: section center) | `world.rotateSection`: additive angle at constant speed about the pivot |
 | `rotate_bearing` | `pos`, `degrees`, `ticks` | `world.rotateBearing` |
 | `toggle_redstone` | `from`, `to` | `world.toggleRedstonePower` (flips `powered` and `lit`, and swaps `power` between 0 and 15, for the cells' state at that step) |
 | `pipe_change` | `pos`, `state` | fluid pipe connection changes; same as `set_block` |
