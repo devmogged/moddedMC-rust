@@ -20,6 +20,8 @@ The Filter, Compacting, Magnet, Pickup and Void families read their own `filterS
 
 Void Upgrades can void matching inputs immediately or only on slot or storage overflow. In `config/sophisticated-storage/void.json`, set `voidAlwaysEnabled` or `advancedVoidAlwaysEnabled` to `false` to disable immediate voiding for that tier. Both default to `true`. With immediate voiding disabled, an existing Always selection behaves as Slot Overflow without changing its stored setting; the editor cycles between the two overflow modes. The server reads this configuration at startup.
 
+Hopper Upgrades read `config/sophisticated-storage/hopper.json` at startup. The `hopperUpgrade` and `advancedHopperUpgrade` objects each accept `transferSpeedTicks` (1–100) and `maxTransferStackSize` (1–64). The basic defaults are 8 ticks and 1 item; the advanced defaults are 2 ticks and 4 items. The configured batch size does not change a tier's available controls or default directions. Configurable input/output filter counts and their original row layout remain separate work.
+
 Compacting Upgrades use reversible 2?2 recipes by default. Advanced Compacting Upgrades can also compact 3?3 recipes. The upgrade settings can allow irreversible recipes and compact items placed in the storage screen. Recipe outputs and remainders must fit before ingredients are consumed.
 
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, storage settings, decoration, and the original screen behavior.
