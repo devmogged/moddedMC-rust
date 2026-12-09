@@ -1,0 +1,111 @@
+# Release 2.0.2 resists_radiation includes exactly six logical entity types.
+# Exercise actual spawn-egg registration and the generic living heal event
+# for each; the carrier's vanilla heal/harm polarity still applies.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart chemist
+await 25 \[bot\] joined as chemist
+cmd gamemode creative chemist
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1046 104 1046 minecraft:smooth_stone
+cmd fill 1027 105 1027 1046 119 1046 minecraft:air
+cmd setblock 1034 105 1032 minecraft:dispenser[facing=east]
+cmd fill 1035 105 1030 1038 106 1034 minecraft:water
+# Radgill is tested first, submerged to avoid an unrelated suffocation tick.
+# radgill: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_radgill
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_radgill"],Health:3.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 3f$ && data get entity @e[tag=radiation_radgill,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_radgill,limit=1] active_effects
+cmd effect give @e[tag=radiation_radgill,limit=1] minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 7f$ && data get entity @e[tag=radiation_radgill,limit=1] Health
+cmd effect clear @e[tag=radiation_radgill,limit=1]
+cmd kill @e[tag=radiation_radgill,limit=1]
+wait 2
+cmd fill 1035 105 1030 1038 106 1034 minecraft:air
+# nucleeper: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_nucleeper
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:creeper,nbt={data:{moddedmc:{mob:"alexscaves:nucleeper"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:creeper,nbt={data:{moddedmc:{mob:"alexscaves:nucleeper"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_nucleeper"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_nucleeper,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_nucleeper,limit=1] active_effects
+cmd effect give @e[tag=radiation_nucleeper,limit=1] minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_nucleeper,limit=1] Health
+cmd effect clear @e[tag=radiation_nucleeper,limit=1]
+cmd kill @e[tag=radiation_nucleeper,limit=1]
+wait 2
+# brainiac: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_brainiac
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexscaves:brainiac"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexscaves:brainiac"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_brainiac"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_brainiac,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_brainiac,limit=1] active_effects
+cmd effect give @e[tag=radiation_brainiac,limit=1] minecraft:instant_damage 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_brainiac,limit=1] Health
+cmd effect clear @e[tag=radiation_brainiac,limit=1]
+cmd kill @e[tag=radiation_brainiac,limit=1]
+wait 2
+# gammaroach: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_gammaroach
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"alexscaves:gammaroach"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"alexscaves:gammaroach"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_gammaroach"],Health:5.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 5f$ && data get entity @e[tag=radiation_gammaroach,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_gammaroach,limit=1] active_effects
+cmd effect give @e[tag=radiation_gammaroach,limit=1] minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 9f$ && data get entity @e[tag=radiation_gammaroach,limit=1] Health
+cmd effect clear @e[tag=radiation_gammaroach,limit=1]
+cmd kill @e[tag=radiation_gammaroach,limit=1]
+wait 2
+# raycat: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_raycat
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexscaves:raycat"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexscaves:raycat"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_raycat"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,limit=1] active_effects
+cmd effect give @e[tag=radiation_raycat,limit=1] minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+cmd effect clear @e[tag=radiation_raycat,limit=1]
+cmd kill @e[tag=radiation_raycat,limit=1]
+wait 2
+# tremorzilla: verify native heal dispatch for this logical entity identity.
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_tremorzilla
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"alexscaves:tremorzilla"}}},limit=1]
+cmd setblock 1034 106 1032 minecraft:air
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"alexscaves:tremorzilla"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_tremorzilla"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_tremorzilla,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_tremorzilla,limit=1] active_effects
+cmd effect give @e[tag=radiation_tremorzilla,limit=1] minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_tremorzilla,limit=1] Health
+cmd effect clear @e[tag=radiation_tremorzilla,limit=1]
+cmd kill @e[tag=radiation_tremorzilla,limit=1]
+wait 2
+# Vanilla counterpart of Brainiac: instant damage is healing for husks,
+# but an ordinary irradiated husk must not receive it.
+cmd summon minecraft:husk 1040.5 105 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_vanilla_husk"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_vanilla_husk,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_vanilla_husk,limit=1] active_effects
+cmd effect give @e[tag=radiation_vanilla_husk,limit=1] minecraft:instant_damage 1 0 true
+await 5 Applied effect Instant Damage to Husk
+wait 2
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_vanilla_husk,limit=1] Health
+cmd effect clear @e[tag=radiation_vanilla_husk,limit=1]
+cmd effect give @e[tag=radiation_vanilla_husk,limit=1] minecraft:instant_damage 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_vanilla_husk,limit=1] Health
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop

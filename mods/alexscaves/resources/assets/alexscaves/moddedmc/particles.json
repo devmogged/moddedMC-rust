@@ -1,0 +1,26 @@
+{
+  "hazmat_breathe": {
+    "lifetime": 30,
+    "start_size": 0.1,
+    "end_size": 0.2,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "flat": false,
+    "drifting_puff": {
+      "lifetime_floor": 0.2,
+      "velocity_jitter": 0.4,
+      "launch_speed": 0.06,
+      "launch_rise": 0.1,
+      "velocity_scale": 0.125,
+      "rise_min": 0.0008,
+      "rise_max": 0.002,
+      "drag": 0.96,
+      "size_jitter": 0.25,
+      "grow_rate": 32,
+      "color_min": [0, 0.5, 0],
+      "color_max": [0.25, 1, 0.25],
+      "blue_from": "red",
+      "block_light": 15
+    }
+  }
+}
