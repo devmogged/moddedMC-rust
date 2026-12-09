@@ -394,6 +394,7 @@ pub(super) fn refresh_form(world: World<'_>, pos: Pos) {
                 world.compare_state(*pos, saved.state, next);
             }
             refresh_contents(world, *pos);
+            crate::upgrade_visual::refresh(world, *pos);
         }
     }
 }

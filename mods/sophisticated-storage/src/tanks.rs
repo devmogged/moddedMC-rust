@@ -701,6 +701,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             refresh_contents(event.world, event.position);
             crate::lock_visual::refresh(event.world, event.position);
             crate::tape_visual::refresh(event.world, event.position);
+            crate::upgrade_visual::refresh(event.world, event.position);
         }
         return Some(result);
     }
@@ -766,6 +767,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if applied {
             magnets::changed(event.world, position);
             crate::xp_pump::changed(event.world, position);
+            crate::upgrade_visual::refresh(event.world, position);
             return Some(BlockUseResult::Success);
         }
         return Some(BlockUseResult::Fail);
