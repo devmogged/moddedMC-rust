@@ -12555,7 +12555,7 @@ unsafe extern "C" fn observe_player_block_placements(
     code::OK
 }
 
-pub(crate) fn player_block_placement_committed(
+pub fn player_block_placement_committed(
     world: &Arc<World>,
     player: &Arc<Player>,
     hand: Hand,
