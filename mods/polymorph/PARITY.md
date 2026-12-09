@@ -135,8 +135,22 @@ exact inputs and output after selecting inside the same container. Two captures
 show the result icons in the open player inventory and crafting table with the
 recipe book visible. The stock `polymorph-chooser.txt` scenario also passed.
 
-The selector appears when there is an input or output to inspect. Matching
-recipe discovery and highlighting the selected recipe by ID remain open.
+The selector currently appears when there is an input or output to inspect;
+restricting its visibility to actual recipe conflicts remains open.
+
+`tests/client/polymorph-selected-recipe.txt` passed 69/69 steps on Java 26.3
+with player-data saving enabled. The scenario selects each of two distinct
+recipe IDs producing identical emeralds, verifies the selected label and
+unchanged ingredient count, crafts once, reconnects after server restart,
+verifies the exact persisted recipe ID, and crafts a second emerald. Four
+inspected screenshots show the white outline on the default button, the
+second emerald, the first emerald, and the same first emerald after restart.
+The run used main `d8cf08d366`, server SHA-256
+`950ab044dd438b97840a55451c9f18f3921d4a93fff9f01c192f1059d73a5c13`,
+MMC SHA-256
+`3126b150afdd85e0c01c7fc9f4522456a96b2bb9aa6c96ba9e42d3981e32db0d`,
+and report SHA-256
+`96df63007bca3416179792822ab9d3edce43803e598a19aab9e0f895c4a7eddf`.
 
 `polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
 carried into a 3x3 menu and restored after restart. After disabling the
