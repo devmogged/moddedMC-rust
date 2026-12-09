@@ -1,5 +1,7 @@
 //! Native server-only status effects. Registration is staged with the mod;
 //! the engine owns application, stacking, expiration, saving and attributes.
+mod tracked;
+
 use std::{
     collections::{BTreeMap, HashSet},
     ptr,
@@ -281,6 +283,7 @@ pub fn project(server: &Server, tick: u64) {
     if !tick.is_multiple_of(20) {
         return;
     }
+    tracked::project(server);
     let clients = crate::lock(&PROJECTION_CLIENTS).clone();
     if clients.is_empty() {
         return;
@@ -337,10 +340,15 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for ProjectionRequest {
         event: &'a mut PlayerCustomPayloadEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.channel == PROJECTION_CHANNEL && event.data.as_ref() == [PROJECTION_VERSION, 0]
-            {
-                crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id);
-                send_projection(&event.player);
+            if event.channel == PROJECTION_CHANNEL {
+                match event.data.as_ref() {
+                    [PROJECTION_VERSION, 0] => {
+                        crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id);
+                        send_projection(&event.player);
+                    }
+                    [PROJECTION_VERSION, 1] => tracked::subscribe(event.player.gameprofile.id),
+                    _ => {}
+                }
             }
         })
     }
@@ -355,6 +363,7 @@ impl EventRwHandler<PlayerLeaveEvent> for ProjectionLeave {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             crate::lock(&PROJECTION_CLIENTS).remove(&event.player.gameprofile.id);
+            tracked::leave(event.player.gameprofile.id);
         })
     }
 }
