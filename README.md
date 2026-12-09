@@ -46,7 +46,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-150 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+151 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -179,6 +179,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](docs/MOD-ABI.md#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:stack_data_capacity](docs/MOD-ABI.md#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
+| `moddedmc:structure_cells` | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
