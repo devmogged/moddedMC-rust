@@ -34,8 +34,16 @@ import java.util.Map;
 /** Draws a Ponder scene's blocks, kinetic overlays and outlines into the GUI. */
 final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State> {
     /** One block in the frame: its palette entry, eased position and kinetic angle. */
-    record Part(PonderScene.Palette palette, Vector3f position, float angle,
-                @Nullable Quaternionf rotation, @Nullable Vector3f pivot) {}
+    record Part(List<Integer> block, PonderScene.Palette palette, Vector3f position, float angle,
+                @Nullable Quaternionf rotation, @Nullable Vector3f pivot) {
+        Map<String, Object> observation() {
+            var q = rotation == null ? new Quaternionf() : rotation;
+            var center = new Vector3f(position).add(.5f, .5f, .5f);
+            if (rotation != null && pivot != null) center.sub(pivot).rotate(rotation).add(pivot);
+            return Map.of("block", block, "center", List.of(center.x, center.y, center.z),
+                    "rotation", List.of(q.x, q.y, q.z, q.w), "overlay_angle", angle);
+        }
+    }
 
     record Box(AABB box, int color) {}
 
@@ -99,6 +107,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
 
         public Map<String, Object> partObservation() {
             return Map.of("scene", frame.scene(), "tick", frame.time(), "animation_time", frame.animationTime(),
+                    "blocks", frame.parts().stream().map(Part::observation).toList(),
                     "parts", submitted.parts.stream().map(RenderedAnimated::observation).toList());
         }
     }

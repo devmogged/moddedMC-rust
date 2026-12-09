@@ -98,37 +98,30 @@ final class PonderScreen extends Screen {
                 if (hidden >= 1) continue;
                 position.add(new Vector3f(normal).mul(PonderPlayback.ease(hidden)));
             }
-            Quaternionf rotation = null;
-            Vector3f pivot = null;
-            for (var transform : live.transforms) {
-                float progress = PonderPlayback.ease((time - transform.start()) / transform.ticks());
-                if (time < transform.start()) continue;
-                position.add(new Vector3f(transform.offset()).mul(progress));
-                if (transform.degrees().lengthSquared() > 0) {
-                    Vector3f d = new Vector3f(transform.degrees()).mul(progress * Mth.DEG_TO_RAD);
-                    rotation = new Quaternionf().rotateXYZ(d.x, d.y, d.z);
-                    pivot = transform.pivot();
-                }
-            }
+            var placement = PonderPlayback.sectionPlacement(new Vector3f(live.x, live.y, live.z),
+                    position, live.transforms, time);
+            position = placement.position();
+            var rotation = placement.rotation();
+            var pivot = placement.pivot();
             float angle = live.previousAngle + (live.angle - live.previousAngle) * partial;
             if (Math.abs(live.angle - live.previousAngle) > Mth.PI) angle = live.angle;
             float bearingAngle = 0;
             for (var turn : live.turns) {
                 if (time >= turn.start()) {
-                    bearingAngle += PonderPlayback.ease((time - turn.start()) / turn.ticks()) * turn.degrees().x * Mth.DEG_TO_RAD;
+                    bearingAngle += turn.progress(time) * turn.degrees().x * Mth.DEG_TO_RAD;
                 }
             }
             float overlayAngle = live.animation != null && live.animation.staticOverlay() ? 0 : angle + bearingAngle;
-            var base = new PonderRenderer.Part(scene().palette.get(live.palette), position, overlayAngle, rotation, pivot);
+            var base = new PonderRenderer.Part(List.of(live.x, live.y, live.z),
+                    scene().palette.get(live.palette), position, overlayAngle, rotation, pivot);
             parts.add(base);
             if (!playback.wires.isEmpty() || live.animation != null) {
-                var placement = new PonderWire.Placement(new Vector3f(live.x, live.y, live.z), position, rotation, pivot);
                 if (!playback.wires.isEmpty()) visible.put(entry.getKey(), placement);
                 if (live.animation != null) {
                     for (var part : live.animation.poses(animationTime, partial, bearingAngle, angle)) {
                         var center = placement.tip(new Vector3f(live.x + .5f, live.y + .5f, live.z + .5f).add(part.offset()));
                         var orientation = rotation == null ? part.rotation() : new Quaternionf(rotation).mul(part.rotation());
-                        animated.add(new PonderRenderer.Animated(List.of(live.x, live.y, live.z), part, center, orientation, base));
+                        animated.add(new PonderRenderer.Animated(base.block(), part, center, orientation, base));
                     }
                 }
             }
