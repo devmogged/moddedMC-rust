@@ -1,4 +1,5 @@
 {
+  "equipment_overlays": true,
   "textures": [
     "textures/misc/map/default_background.png",
     "textures/misc/map/border_background.png",

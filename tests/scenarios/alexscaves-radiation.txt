@@ -47,6 +47,22 @@ bot use-item main
 await-cmd 10 following entity data: 16f$ && data get entity chemist Health
 await-cmd 5 No items were found && clear chemist alexscaves:green_soylent 0
 await-cmd 5 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+# The other two released recovery foods have distinct nutrition-based heals.
+cmd damage chemist 10 minecraft:generic
+await-cmd 5 following entity data: 6f$ && data get entity chemist Health
+cmd effect give chemist minecraft:hunger 30 255 true
+await-cmd 30 following entity data: 0$ && data get entity chemist foodLevel
+cmd effect clear chemist minecraft:hunger
+cmd item replace entity chemist hotbar.0 with alexscaves:spelunkie
+bot use-item main
+await-cmd 8 following entity data: 10f$ && data get entity chemist Health
+await-cmd 5 No items were found && clear chemist alexscaves:spelunkie 0
+cmd item replace entity chemist hotbar.0 with alexscaves:slam
+bot use-item main
+await-cmd 8 following entity data: 17f$ && data get entity chemist Health
+await-cmd 5 No items were found && clear chemist alexscaves:slam 0
+await-cmd 5 alexscaves:irradiated && data get entity chemist active_effects
+await-cmd 5 minecraft:strength && data get entity chemist active_effects
 # An ordinary living entity receives the released level-II damage cadence.
 cmd summon minecraft:cow 1032.5 105 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_target"],active_effects:[{id:"alexscaves:irradiated",amplifier:1b,duration:140,show_particles:1b,show_icon:1b}]}
 await-cmd 10 following entity data: 9f$ && data get entity @e[tag=radiation_target,limit=1] Health
