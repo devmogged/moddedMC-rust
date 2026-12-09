@@ -139,8 +139,8 @@ fn register_drink(
     defaults.add_item(registry, item, &nbt)
 }
 
-fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
-    if let Some(result) = crate::skillet::item_use(context) {
+fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    if let Some(result) = crate::skillet::item_use(context, elapsed) {
         return result;
     }
     if let Some(result) = crate::rotten_tomato::use_item(context) {
