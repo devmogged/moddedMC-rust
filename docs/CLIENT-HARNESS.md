@@ -157,7 +157,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
 | `set_subtitles` | optional `enabled` (default true) | changes the vanilla subtitle overlay option in the isolated client |
 | `assert_subtitle` | localized `text`, optional `since_tick` | exact subtitle text submitted by the vanilla HUD |
-| `assert_particle` | `id`, optional `since_tick`, optional `item_stack` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. |
+| `assert_particle` | `id`, optional `since_tick`, optional `item_stack`, optional `count` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. With `count`, immediately assert the exact number created during the observation window (including zero); advance client ticks before checking absence. |
 | `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
 | `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
 | `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |
