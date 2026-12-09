@@ -1,10 +1,11 @@
-//! Server settings shared by the controller and limited barrels.
+//! Server settings shared by the controller, limited barrels and packing.
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
 pub(crate) struct GeneralConfig {
     pub(crate) controller_range: u32,
     pub(crate) count_dyeing: bool,
+    pub(crate) too_many_item_entity_drops: u64,
 }
 
 impl Default for GeneralConfig {
@@ -12,6 +13,7 @@ impl Default for GeneralConfig {
         Self {
             controller_range: 15,
             count_dyeing: true,
+            too_many_item_entity_drops: 200,
         }
     }
 }
@@ -32,9 +34,17 @@ impl GeneralConfig {
             None => defaults.count_dyeing,
             Some(value) => value.as_bool()?,
         };
+        let too_many_item_entity_drops = match object.get("tooManyItemEntityDrops") {
+            None => defaults.too_many_item_entity_drops,
+            Some(value) => value.as_u64()?,
+        };
+        if too_many_item_entity_drops > 1000 {
+            return None;
+        }
         Some(Self {
             controller_range,
             count_dyeing,
+            too_many_item_entity_drops,
         })
     }
 }
@@ -70,6 +80,7 @@ mod tests {
         let defaults = GeneralConfig::parse(b"{}").unwrap();
         assert_eq!(defaults.controller_range, 15);
         assert!(defaults.count_dyeing);
+        assert_eq!(defaults.too_many_item_entity_drops, 200);
         for range in [4, 64] {
             let bytes =
                 format!(r#"{{"controllerRange":{range},"limitedBarrelCountDyeingEnabled":false}}"#);
@@ -82,5 +93,22 @@ mod tests {
             assert!(GeneralConfig::parse(bytes.as_bytes()).is_none());
         }
         assert!(GeneralConfig::parse(br#"{"limitedBarrelCountDyeingEnabled":0}"#).is_none());
+    }
+
+    #[test]
+    fn drop_threshold_accepts_release_bounds_only() {
+        for limit in [0, 2, 1000] {
+            let bytes = format!(r#"{{"tooManyItemEntityDrops":{limit}}}"#);
+            assert_eq!(
+                GeneralConfig::parse(bytes.as_bytes())
+                    .unwrap()
+                    .too_many_item_entity_drops,
+                limit
+            );
+        }
+        for value in ["-1", "1001", "2.5", "true", "null", "\"2\""] {
+            let bytes = format!(r#"{{"tooManyItemEntityDrops":{value}}}"#);
+            assert!(GeneralConfig::parse(bytes.as_bytes()).is_none());
+        }
     }
 }
