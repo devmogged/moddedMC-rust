@@ -6702,7 +6702,7 @@ pub unsafe extern "C" fn compare_multi_cells(
     )
 }
 
-pub(crate) fn place_hotbar_from_click(
+pub fn place_hotbar_from_click(
     player: &Arc<Player>,
     hands: crate::interaction::ItemHands,
     hand_slot: usize,

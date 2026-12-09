@@ -79,16 +79,15 @@ fn place(args: &UseOnBlock<'_>) -> Option<()> {
         moddedmc_api::error("stale source unexpectedly placed");
         return None;
     }
-    let placed = placement
-        .place(
-            args,
-            SOURCE,
-            &expected,
-            StackEdit {
-                expected: &hand,
-                replacement: &damaged,
-            },
-        );
+    let placed = placement.place(
+        args,
+        SOURCE,
+        &expected,
+        StackEdit {
+            expected: &hand,
+            replacement: &damaged,
+        },
+    );
     if placed {
         moddedmc_api::info("hotbar probe placement committed");
     }
