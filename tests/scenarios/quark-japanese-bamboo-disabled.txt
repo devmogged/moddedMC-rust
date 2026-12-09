@@ -1,0 +1,32 @@
+# The bamboo group may be disabled independently of paper blocks.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-japanese-palette/bamboo-disabled.json quark/japanese-palette.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:bamboo_mat
+await 5 Unknown item
+cmd give tester quark:bamboo_mat_carpet
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/bamboo_mat
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bamboo_mat_carpet
+await 5 Unknown recipe
+cmd give tester quark:paper_lantern
+await 5 Gave 1
+cmd give tester quark:paper_wall_sakura
+await 5 Gave 1
+cmd recipe give tester quark:building/crafting/paper_lantern
+await 5 Unlocked 1 recipe
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:bamboo_mat_carpet
+await 5 Unknown item
+cmd give tester quark:paper_wall_big
+await 5 Gave 1
+reject (?i)panicked|failed to register|carrier slots exhausted|invalid japanese-palette
+bot quit
+stop
