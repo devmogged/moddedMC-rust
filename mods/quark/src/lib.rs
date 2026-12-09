@@ -39,6 +39,7 @@ mod gold_bars;
 mod gravisand;
 mod hedges;
 mod iron_rod;
+mod japanese_palette;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
@@ -417,6 +418,7 @@ impl Mod for Quark {
         celebratory_lamps::require()?;
         framed_glass::require(content)?;
         thatch_landing::require()?;
+        japanese_palette::require(content, physics)?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
@@ -590,7 +592,6 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
-            bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
             oddities::totem::tick(world, tick);
@@ -646,6 +647,7 @@ impl Mod for Quark {
 
 fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     leaf_carpets::can_survive(world, pos, state)
+        && bamboo_mats::can_survive(world, pos, state)
         && corundum::can_survive(world, pos, state)
         && world_vegetation::can_survive(world, pos, state)
         && redstone_randomizer::can_survive(world, pos, state)
