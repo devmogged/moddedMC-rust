@@ -1,5 +1,6 @@
-# Pre-create run/<run-name>/config/quark/renewable-spore-blossoms.json with {"boneMealChance":1.0}; run without -Fresh in that new directory.
+# Guaranteed growth, including player, creative, offhand and dispenser.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-spore-blossom/guaranteed.json quark/renewable-spore-blossoms.json
 start
 botstart tester
 await 10 \[bot\] joined as tester
