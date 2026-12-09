@@ -1,0 +1,103 @@
+# Diagnostic for the two released Connector Ponder timelines (Create Crafts & Additions 1.7.2).
+# The screenshot checkpoints preserve the source link identity and phase; replace visual-only
+# checks with the shared completed-frame wire probe when available. Do not count these
+# captures as exact strip/endpoint acceptance.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with createaddition:connector
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+
+# Connector tutorial: all three sockets visible by tick 440. No links until 635.
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":50}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-before-link","wait_chunks":false}
+
+# Tick 635 creates only (2,3,3)->(4,2,2). Each link has 24 sections, two crossed strips.
+# From tip (2.5,3.3125,3.5) to (4.5,2.3125,2.5); sag length sqrt(6).
+client screen_key {"key":"key.keyboard.space"}
+client wait_ticks {"ticks":50}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-first-link","wait_chunks":false}
+
+# Tick 685 adds (2,3,3)->(1,2,1), tip (1.5,2.3125,1.5). Both remain connected.
+client screen_key {"key":"key.keyboard.space"}
+client wait_ticks {"ticks":48}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-both-links","wait_chunks":false}
+
+# Removal tutorial preinstalls both links at tick 0, but its sockets are only revealed at tick 5.
+# Future completed-frame probe: at tick 2, zero visible wire quads; during reveal
+# (tick 5..19), both visible wire tips must use the same section motion as their sockets.
+client screen_key {"key":"key.keyboard.right"}
+client screen_key {"key":"key.keyboard.r"}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-remove-initial","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":10}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-remove-reveal","wait_chunks":false}
+
+# At tick 35 both links are visible and have settled at the exact tips.
+client screen_key {"key":"key.keyboard.space"}
+client wait_ticks {"ticks":20}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-remove-both","wait_chunks":false}
+
+# At tick 75 only the (2,3,3)->(1,2,1) link is removed; the other must remain.
+# At tick 95 the formerly connected branch stops (0 RPM).
+client screen_key {"key":"key.keyboard.space"}
+client wait_ticks {"ticks":75}
+client screen_key {"key":"key.keyboard.space"}
+client screenshot {"name":"ponder-wire-remove-one","wait_chunks":false}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"escape"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
