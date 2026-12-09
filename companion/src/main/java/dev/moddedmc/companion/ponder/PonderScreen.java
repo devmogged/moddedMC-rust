@@ -1,0 +1,352 @@
+package dev.moddedmc.companion.ponder;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.moddedmc.companion.mixin.GuiGraphicsExtractorAccessor;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Plays an item's Ponder scenes: drag to turn, space to pause, R to replay, arrows to switch scenes. */
+final class PonderScreen extends Screen {
+    private static final int TEXT_WIDTH = 150;
+    private static final int FADE_TICKS = 5;
+    private static final float DEFAULT_PITCH = 30;
+    private static final float DEFAULT_YAW = -135;
+
+    private final @Nullable Screen parent;
+    private final ItemStack item;
+    private final List<PonderScene> scenes;
+    private int index;
+    private PonderPlayback playback;
+    private boolean paused;
+    private float dragYaw, dragPitch;
+
+    PonderScreen(@Nullable Screen parent, ItemStack item, List<PonderScene> scenes) {
+        super(Component.literal("Ponder"));
+        this.parent = parent;
+        this.item = item;
+        this.scenes = scenes;
+        this.playback = new PonderPlayback(scenes.getFirst());
+    }
+
+    private PonderScene scene() {
+        return scenes.get(index);
+    }
+
+    private void open(int scene) {
+        index = Math.floorMod(scene, scenes.size());
+        playback = new PonderPlayback(scene());
+        paused = false;
+    }
+
+    private void seek(int tick) {
+        playback = new PonderPlayback(scene());
+        playback.advanceTo(Math.max(0, tick));
+    }
+
+    @Override
+    public void tick() {
+        if (!paused && !playback.finished()) playback.advanceTo(playback.tick + 1);
+    }
+
+    // ---- layout ----
+
+    private int viewTop() { return 34; }
+    private int viewBottom() { return height - 30; }
+
+    private float blockScale() {
+        int[] size = scene().size;
+        float edge = Math.max(Math.max(size[0], size[2]), size[1]);
+        float fit = Math.min(width, viewBottom() - viewTop()) / (edge * 1.7f);
+        return fit * scene().scale;
+    }
+
+    private PonderRenderer.Frame frame(float partial) {
+        float time = playback.tick - 1 + partial;
+        List<PonderRenderer.Part> parts = new ArrayList<>();
+        for (PonderPlayback.Live live : playback.blocks.values()) {
+            if (!live.visible) continue;
+            Vector3f position = new Vector3f(live.x, live.y, live.z);
+            float shown = PonderPlayback.ease((time - live.shownAt) / PonderPlayback.SECTION_TICKS);
+            var normal = live.direction.getUnitVec3f();
+            position.sub(new Vector3f(normal).mul(1 - shown));
+            if (live.hiddenAt != Integer.MIN_VALUE) {
+                float hidden = (time - live.hiddenAt) / PonderPlayback.SECTION_TICKS;
+                if (hidden >= 1) continue;
+                position.add(new Vector3f(normal).mul(PonderPlayback.ease(hidden)));
+            }
+            Quaternionf rotation = null;
+            Vector3f pivot = null;
+            for (var transform : live.transforms) {
+                float progress = PonderPlayback.ease((time - transform.start()) / transform.ticks());
+                if (time < transform.start()) continue;
+                position.add(new Vector3f(transform.offset()).mul(progress));
+                if (transform.degrees().lengthSquared() > 0) {
+                    Vector3f d = new Vector3f(transform.degrees()).mul(progress * Mth.DEG_TO_RAD);
+                    rotation = new Quaternionf().rotateXYZ(d.x, d.y, d.z);
+                    pivot = transform.pivot();
+                }
+            }
+            float angle = live.previousAngle + (live.angle - live.previousAngle) * partial;
+            if (Math.abs(live.angle - live.previousAngle) > Mth.PI) angle = live.angle;
+            for (var turn : live.turns) {
+                if (time >= turn.start()) {
+                    angle += PonderPlayback.ease((time - turn.start()) / turn.ticks()) * turn.degrees().x * Mth.DEG_TO_RAD;
+                }
+            }
+            parts.add(new PonderRenderer.Part(scene().palette.get(live.palette), position, angle, rotation, pivot));
+        }
+        List<PonderRenderer.Box> outlines = new ArrayList<>();
+        for (var outline : playback.outlines.values()) {
+            if (time >= outline.start() && time < outline.start() + outline.ticks()) {
+                float chase = PonderPlayback.ease((time - outline.start()) / PonderPlayback.CHASE_TICKS);
+                AABB from = outline.from(), to = outline.box();
+                AABB box = new AABB(Mth.lerp(chase, from.minX, to.minX), Mth.lerp(chase, from.minY, to.minY),
+                        Mth.lerp(chase, from.minZ, to.minZ), Mth.lerp(chase, from.maxX, to.maxX),
+                        Mth.lerp(chase, from.maxY, to.maxY), Mth.lerp(chase, from.maxZ, to.maxZ));
+                outlines.add(new PonderRenderer.Box(box, outline.color()));
+            }
+        }
+        List<PonderRenderer.Held> items = new ArrayList<>();
+        for (var shown : playback.items) {
+            if (time < shown.start() || time >= shown.start() + shown.ticks()) continue;
+            float drop = 1 - PonderPlayback.ease((time - shown.start()) / PonderPlayback.SECTION_TICKS);
+            Vector3f position = new Vector3f(shown.position())
+                    .add(new Vector3f(shown.direction().getUnitVec3f()).mul(-drop));
+            items.add(new PonderRenderer.Held(position, shown.item()));
+        }
+        // Indicator particles orbit at a quarter turn per second in the block's direction.
+        for (var indicator : playback.indicators) {
+            float age = time - indicator.start();
+            if (age < 0 || age >= PonderPlayback.INDICATOR_TICKS) continue;
+            float fade = 1 - age / PonderPlayback.INDICATOR_TICKS;
+            float turn = Math.signum(indicator.speed()) * age * Mth.HALF_PI / 20;
+            for (int i = 0; i < 8; i++) {
+                float a = turn + i * Mth.TWO_PI / 8, r = 0.7f;
+                float u = Mth.cos(a) * r, v = Mth.sin(a) * r;
+                Vector3f p = switch (indicator.axis()) {
+                    case 'x' -> new Vector3f(0, u, v);
+                    case 'z' -> new Vector3f(u, v, 0);
+                    default -> new Vector3f(u, 0, v);
+                };
+                p.add(indicator.center());
+                float h = 0.04f * fade + 0.01f;
+                outlines.add(new PonderRenderer.Box(new AABB(p.x - h, p.y - h, p.z - h, p.x + h, p.y + h, p.z + h),
+                        PonderPlayback.speedColor(indicator.speed())));
+            }
+        }
+        List<PonderPlayback.Wire> wires = new ArrayList<>();
+        for (var wire : playback.wires.values()) if (time >= wire.start()) wires.add(wire);
+        int[] size = scene().size;
+        Vector3f center = new Vector3f(size[0] / 2f, size[1] / 3f - scene().offsetY, size[2] / 2f);
+        return new PonderRenderer.Frame(parts, outlines, items, wires, DEFAULT_PITCH + dragPitch,
+                DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
+    }
+
+    /** GUI position of a scene point, matching {@link PonderRenderer#transform}. */
+    private float[] project(PonderRenderer.Frame frame, Vector3f point) {
+        Matrix4f matrix = new Matrix4f()
+                .rotateZ(Mth.PI)
+                .rotateX(-frame.pitch() * Mth.DEG_TO_RAD)
+                .rotateY(frame.yaw() * Mth.DEG_TO_RAD)
+                .translate(-frame.center().x, -frame.center().y, -frame.center().z);
+        Vector3f v = matrix.transformPosition(new Vector3f(point));
+        float scale = blockScale();
+        float cx = width / 2f;
+        float cy = (viewTop() + viewBottom()) / 2f;
+        return new float[]{cx + v.x * scale, cy + v.y * scale};
+    }
+
+    // ---- drawing ----
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        graphics.fillGradient(0, 0, width, height, 0xF0101014, 0xF01C1C24);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        super.extractRenderState(graphics, mouseX, mouseY, partial);
+        float time = playback.tick - 1 + (paused ? 1 : partial);
+        PonderRenderer.Frame frame = frame(paused ? 1 : partial);
+        ((GuiGraphicsExtractorAccessor) graphics).moddedmc$guiRenderState().addPicturesInPictureState(
+                new PonderRenderer.State(frame, 0, viewTop(), width, viewBottom(), blockScale(), null));
+        graphics.nextStratum();
+
+        graphics.item(item, 8, 8);
+        graphics.text(font, Component.literal("Pondering about..."), 30, 6, 0xFF9A9AA6, false);
+        graphics.text(font, Component.translatable(scene().title), 30, 17, 0xFFF2F2F2, false);
+        if (scenes.size() > 1) {
+            String counter = (index + 1) + "/" + scenes.size();
+            graphics.text(font, counter, width - 8 - font.width(counter), 8, 0xFF9A9AA6, false);
+        }
+
+        for (var text : playback.texts) {
+            if (time < text.start() || time >= text.start() + text.ticks()) continue;
+            float fade = Math.min(1, Math.min(time - text.start(), text.start() + text.ticks() - time) / FADE_TICKS);
+            drawText(graphics, frame, text, fade);
+        }
+        for (var controls : playback.controls) {
+            if (time < controls.start() || time >= controls.start() + controls.ticks()) continue;
+            drawControls(graphics, frame, controls);
+        }
+        drawTimeline(graphics, mouseX, mouseY);
+    }
+
+    private void drawText(GuiGraphicsExtractor graphics, PonderRenderer.Frame frame, PonderPlayback.Text text, float fade) {
+        int alpha = Math.max(8, (int) (fade * 255)) << 24;
+        List<FormattedCharSequence> lines = font.split(text.text(), TEXT_WIDTH);
+        int boxWidth = 0;
+        for (var line : lines) boxWidth = Math.max(boxWidth, font.width(line));
+        int boxHeight = lines.size() * 10;
+        int x, y;
+        if (text.point() != null) {
+            float[] at = project(frame, text.point());
+            x = (int) at[0] + (text.near() ? 24 : 40);
+            y = (int) at[1] - (text.near() ? 28 : 40);
+            x = Mth.clamp(x, 6, width - boxWidth - 10);
+            y = Mth.clamp(y, viewTop() + 4, viewBottom() - boxHeight - 8);
+            int color = alpha | text.color();
+            graphics.fill((int) at[0] - 1, (int) at[1] - 1, (int) at[0] + 2, (int) at[1] + 2, color);
+            line(graphics, at[0], at[1], x - 4, y + boxHeight / 2f, color);
+        } else {
+            x = (width - boxWidth) / 2;
+            y = viewTop() + 6;
+        }
+        graphics.fill(x - 4, y - 4, x + boxWidth + 4, y + boxHeight + 3, (alpha & 0xE0000000) | 0x14141A);
+        graphics.outline(x - 5, y - 5, boxWidth + 10, boxHeight + 9, alpha | text.color());
+        for (int i = 0; i < lines.size(); i++) {
+            graphics.text(font, lines.get(i), x, y + i * 10, alpha | 0xF2F2F2, false);
+        }
+    }
+
+    private void drawControls(GuiGraphicsExtractor graphics, PonderRenderer.Frame frame, PonderPlayback.Controls controls) {
+        float[] at = project(frame, controls.point());
+        var normal = controls.pointing().getUnitVec3f();
+        // The prompt sits away from where its arrow points, like Ponder's input overlay.
+        int x = (int) (at[0] - normal.x() * 28);
+        int y = (int) (at[1] + normal.y() * 28 - normal.z() * 14);
+        String label = switch (controls.action()) {
+            case "left" -> "Left Click";
+            case "right" -> "Right Click";
+            case "scroll" -> "Scroll";
+            default -> "";
+        };
+        if (controls.sneak()) label = label.isEmpty() ? "Sneak" : "Sneak + " + label;
+        int itemWidth = controls.item().isEmpty() ? 0 : 18;
+        int boxWidth = font.width(label) + itemWidth + 8;
+        graphics.fill(x - boxWidth / 2, y - 11, x + boxWidth / 2, y + 11, 0xE014141A);
+        graphics.outline(x - boxWidth / 2 - 1, y - 12, boxWidth + 2, 24, 0xFF7FCDE0);
+        if (itemWidth > 0) graphics.item(controls.item(), x - boxWidth / 2 + 3, y - 8);
+        graphics.text(font, label, x - boxWidth / 2 + 4 + itemWidth, y - 4, 0xFFF2F2F2, false);
+        line(graphics, x, y + (normal.y() < 0 ? 12 : -12), at[0], at[1], 0xFF7FCDE0);
+    }
+
+    private static void line(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, int color) {
+        int steps = (int) Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (int i = 0; i <= steps; i += 2) {
+            float t = steps == 0 ? 0 : i / (float) steps;
+            int x = (int) Mth.lerp(t, x0, x1);
+            int y = (int) Mth.lerp(t, y0, y1);
+            graphics.fill(x, y, x + 1, y + 1, color);
+        }
+    }
+
+    private int timelineLeft() { return 40; }
+    private int timelineRight() { return width - 40; }
+    private int timelineY() { return height - 16; }
+
+    private void drawTimeline(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        int left = timelineLeft(), right = timelineRight(), y = timelineY();
+        int length = Math.max(1, scene().length);
+        graphics.fill(left, y, right, y + 3, 0xFF34343E);
+        int filled = left + (right - left) * Math.min(playback.tick, length) / length;
+        graphics.fill(left, y, filled, y + 3, 0xFFDDC166);
+        for (int keyframe : scene().keyframes) {
+            int x = left + (right - left) * keyframe / length;
+            graphics.fill(x, y - 3, x + 1, y + 6, 0xFFF2F2F2);
+        }
+        graphics.text(font, paused ? ">" : "||", 14, y - 3, 0xFFF2F2F2, false);
+        graphics.text(font, "R", width - 26, y - 3, 0xFFF2F2F2, false);
+        if (scenes.size() > 1) {
+            graphics.text(font, "<", 4, height / 2 - 4, 0xFF9A9AA6, false);
+            graphics.text(font, ">", width - 9, height / 2 - 4, 0xFF9A9AA6, false);
+        }
+    }
+
+    // ---- input ----
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        switch (event.key()) {
+            case InputConstants.KEY_SPACE -> paused = !paused;
+            case InputConstants.KEY_R -> open(index);
+            case InputConstants.KEY_LEFT, InputConstants.KEY_A -> open(index - 1);
+            case InputConstants.KEY_RIGHT, InputConstants.KEY_D -> open(index + 1);
+            default -> {
+                return super.keyPressed(event);
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        if (Math.abs(y - timelineY()) <= 6 && x >= timelineLeft() && x <= timelineRight()) {
+            int length = Math.max(1, scene().length);
+            int target = (int) ((x - timelineLeft()) / (timelineRight() - timelineLeft()) * length);
+            int keyframe = 0;
+            for (int k : scene().keyframes) if (k <= target) keyframe = k;
+            seek(keyframe);
+            return true;
+        }
+        if (y >= timelineY() - 6 && x < 28) {
+            paused = !paused;
+            return true;
+        }
+        if (y >= timelineY() - 6 && x > width - 32) {
+            open(index);
+            return true;
+        }
+        if (scenes.size() > 1 && x < 14) {
+            open(index - 1);
+            return true;
+        }
+        if (scenes.size() > 1 && x > width - 14) {
+            open(index + 1);
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        dragYaw = Mth.clamp(dragYaw + (float) dx, -90, 90);
+        dragPitch = Mth.clamp(dragPitch + (float) dy, -25, 50);
+        return true;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.gui.setScreen(parent);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}

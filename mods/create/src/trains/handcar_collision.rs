@@ -1,20 +1,44 @@
 //! Railways handcars drop instead of derailing when their wheels meet another train.
 
 use moddedmc_api::{
+    InterfaceUnavailable,
     block_output::{self, ArchiveEdit},
     content::World,
+    effects::{self, WorldExplosion},
 };
+use std::sync::OnceLock;
 
 use super::{carriage::Train, graph::TrackGraph, math::Vec3, save::RailwayData, station};
 
 const VERTICAL_CLEARANCE: f64 = 3.0;
 const COLLINEAR_TOLERANCE: f64 = 0.125;
+static EXPLOSION: OnceLock<WorldExplosion> = OnceLock::new();
+
+pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = EXPLOSION.set(effects::require_world_explosion()?);
+    Ok(())
+}
+
+/// Create's train collision explodes only above 0.2 blocks/tick of combined
+/// speed, regardless of which train is moving or the direction of travel.
+fn explosion_power(a: f64, b: f64) -> Option<f32> {
+    let combined = a.abs() + b.abs();
+    (combined > f64::from(0.2_f32)).then_some((3.0 * combined).min(5.0) as f32)
+}
+
+pub(super) fn explode(world: World<'_>, point: Vec3, power: f32) {
+    if let Some(explosion) = EXPLOSION.get() {
+        explosion.explode_keep(world, [point.x, point.y, point.z], power);
+    }
+}
 
 pub(super) fn collisions(
     world: World<'_>,
     network: &RailwayData,
     trains: &[Train],
     moved: &[i32],
+    speed: impl Fn(i32) -> f64,
+    mut crash: impl FnMut(&[i32], Vec3, Option<f32>),
 ) -> Vec<i32> {
     let mut removed = Vec::new();
     if moved.is_empty()
@@ -55,6 +79,13 @@ pub(super) fn collisions(
             continue;
         };
         if let Some(carts) = drop_handcars(world, moving, other, point) {
+            // The archive transaction queues drops for the next server tick.
+            // Run the crash now, before those items appear in the explosion.
+            crash(
+                &carts,
+                point,
+                explosion_power(speed(moving.id), speed(other.id)),
+            );
             removed.extend(carts);
         }
     }
@@ -155,4 +186,18 @@ fn drop_handcars(world: World<'_>, a: &Train, b: &Train, position: Vec3) -> Opti
             None,
         )
         .then_some(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::explosion_power;
+
+    #[test]
+    fn released_collision_power_uses_both_absolute_speeds_and_caps_at_five() {
+        assert_eq!(explosion_power(0.1, -0.1), None);
+        assert_eq!(explosion_power(0.2_f32.into(), 0.0), None);
+        assert_eq!(explosion_power(-0.25, 0.0), Some(0.75));
+        assert_eq!(explosion_power(0.25, -0.25), Some(1.5));
+        assert_eq!(explosion_power(1.0, -1.0), Some(5.0));
+    }
 }

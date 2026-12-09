@@ -1,7 +1,8 @@
-# A moving Handcar hits a stationary Handcar. Both drop, and the rider dismounts.
+# A fast Handcar crash damages nearby entities, preserves blocks and drops both carts.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
 cmd difficulty peaceful
+cmd gamerule minecraft:mob_griefing true
 botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 2448.5 101 2452.5 -146 25
@@ -24,7 +25,13 @@ bot look -146 25
 bot use 2444 100 2449 up
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=100.85,z=2449.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 await-cmd 8 No items were found && clear tester railways:handcar 0
-bot look -146 4
+cmd setblock 2449 100 2448 minecraft:glass
+cmd summon minecraft:pig 2449.5 100.2 2449.5 {Tags:["crash_probe"],NoAI:1b,NoGravity:1b,attributes:[{id:"minecraft:max_health",base:100d}],Health:100f}
+await-cmd 8 ^Test passed && execute if entity @e[tag=crash_probe,nbt={Health:100f}] if entity @a[name=tester,advancements={create:train_crash=false,create:train_crash_backwards=false}]
+# The walking platform is a block higher than the track; aim down at the controls.
+cmd tp tester 2442.5 101 2452.5 -146 17
+await 8 \[bot\] teleported to .*2442\.5.*2452\.5
+bot look -146 17
 bot use-item main
 await 6 Drive with W/S
 bot expect riding minecraft:item_display
@@ -33,6 +40,8 @@ bot input forward
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 bot input none
 bot expect riding none
+await-cmd 8 ^Test passed && execute if entity @e[tag=crash_probe,nbt=!{Health:100f}] if block 2449 100 2448 minecraft:glass if block 2449 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={create:train_crash=false,create:train_crash_backwards=false}]
 await-cmd 10 entity data: 2$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"railways:handcar"}},limit=1] Item.count
 cmd save-all flush
 await 15 Saved the game

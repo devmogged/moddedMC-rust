@@ -87,6 +87,7 @@ mod text_localization;
 mod trade_compost;
 mod visibility_tags;
 mod world_lifecycle;
+mod world_mesh;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_configured_features;
@@ -747,6 +748,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             mob_presentation::tick(server, event.tick as u64);
             actor_prediction::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
+            world_mesh::tick(server);
         })
     }
 }

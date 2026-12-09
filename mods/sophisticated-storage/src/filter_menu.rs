@@ -71,6 +71,14 @@ struct Editor {
 }
 
 impl Editor {
+    fn tank_magnet(self) -> bool {
+        self.kind == Kind::Magnet && self.view.page == u8::MAX
+    }
+
+    fn filter_count(self, upgrade: Option<&Compound>) -> Option<usize> {
+        capacity(upgrade).map(|count| if self.tank_magnet() { 0 } else { count })
+    }
+
     fn encode(self) -> [u8; View::CONTEXT_LEN + 3] {
         let mut context = [0; View::CONTEXT_LEN + 3];
         context[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
@@ -284,7 +292,7 @@ fn open(
         return false;
     };
     let upgrade = upgrades[usize::from(editor.upgrade)].as_ref();
-    let count = capacity(upgrade).unwrap_or(0);
+    let count = editor.filter_count(upgrade).unwrap_or(0);
     let title = upgrade
         .and_then(filters::item_id)
         .and_then(|id| {
@@ -341,7 +349,7 @@ fn render(
     upgrades: &[Option<Compound>],
 ) -> Option<Vec<Option<Vec<u8>>>> {
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
-    let count = capacity(Some(upgrade))?;
+    let count = editor.filter_count(Some(upgrade))?;
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
     let mut settings = filters::settings(upgrade).cloned().unwrap_or(defaults);
@@ -401,6 +409,27 @@ fn render(
         )?;
         return Some(stacks);
     }
+    if editor.tank_magnet() {
+        button(
+            DIRECTION,
+            "minecraft:experience_bottle",
+            if settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0)) {
+                "Experience Pickup Off"
+            } else {
+                "Experience Pickup On"
+            },
+        )?;
+        button(
+            ENABLED,
+            "minecraft:redstone",
+            if settings.get("enabled") == Some(&Value::Byte(0)) {
+                "Disabled"
+            } else {
+                "Enabled"
+            },
+        )?;
+        return Some(stacks);
+    }
     let (mode_item, mode_text) = if filters::flag(settings, "filter_by_storage") {
         ("minecraft:chest", "Filter by Storage")
     } else if filters::flag(settings, "is_allow_list") {
@@ -449,17 +478,15 @@ fn render(
             },
         )?;
     } else if editor.kind == Kind::Magnet {
-        if is_tank {
-            button(
-                DIRECTION,
-                "minecraft:experience_bottle",
-                if settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0)) {
-                    "Experience Pickup Off"
-                } else {
-                    "Experience Pickup On"
-                },
-            )?;
-        }
+        button(
+            DIRECTION,
+            "minecraft:experience_bottle",
+            if settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0)) {
+                "Experience Pickup Off"
+            } else {
+                "Experience Pickup On"
+            },
+        )?;
         button(
             GUI,
             "minecraft:hopper",
@@ -642,7 +669,9 @@ pub(crate) fn action(
             open(world, player, editor, &upgrades);
             return Some(());
         }
-        NEXT_TAG_PAGE if !matches!(editor.kind, Kind::Hopper | Kind::XpPump) => {
+        NEXT_TAG_PAGE
+            if !editor.tank_magnet() && !matches!(editor.kind, Kind::Hopper | Kind::XpPump) =>
+        {
             let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
             let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
             if pages > 1 {
@@ -654,7 +683,7 @@ pub(crate) fn action(
         _ => {}
     }
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
-    let count = capacity(Some(upgrade))?;
+    let count = editor.filter_count(Some(upgrade))?;
     let hopper = hopper(Some(upgrade));
     let settings = filters::settings_mut(upgrade)?;
     if editor.kind == Kind::XpPump {
@@ -717,6 +746,9 @@ fn change(
     editor: Editor,
     default_void_mode: &str,
 ) -> Option<()> {
+    if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
+        return None;
+    }
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
     let mode = filters::string(settings, "direction", "both");
@@ -774,7 +806,7 @@ fn change(
             voiding::WORK_IN_GUI,
             value(!filters::flag(settings, voiding::WORK_IN_GUI)),
         ),
-        DIRECTION if editor.kind == Kind::Magnet && editor.view.page == u8::MAX => (
+        DIRECTION if editor.kind == Kind::Magnet => (
             magnets::PICKUP_XP,
             value(settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0))),
         ),

@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-150 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+152 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -183,6 +183,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
+| [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
@@ -266,6 +267,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
+| [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
@@ -405,6 +407,39 @@ when the layout changes, and renewals of identical geometry preserve the
 original interpolation start. V1 is unchanged. SDK:
 `private_mesh::require_v2()`, `PrivateMeshesV2::show/clear`, `WORLD_LIGHT`,
 `STRIP_LIGHT`, `INTERPOLATE`. Both versions share lease keys and expiry.
+
+### Tracked world mesh (`moddedmc:world_mesh` v1)
+
+`publish(world, key, anchor_a, anchor_b, distance, texture, origin, argb,
+lighting, quads, count)` replaces public geometry under a stable mod-namespaced
+key in that world. `clear(world, key)` removes it, even if the anchors have
+unloaded. Both anchors must be loaded when publishing; the host discards a
+descriptor when either anchor unloads. The mod owns gameplay lifetime and must
+clear removed geometry and republish restored geometry after chunk loads.
+No entities, private leases, collision or persistence are created. A descriptor
+is sent to Java viewers within `distance` (1–128 blocks) of either anchor whose
+chunk they track and have received. Identical updates do not resend geometry;
+new viewers receive it and departing viewers receive an explicit clear.
+
+The origin is world-space; anchors are block coordinates within ±256 per axis
+of the origin. Each of at most 128 quads is a 96-byte `WorldMeshQuad`: the
+existing 80-byte four-vertex textured quad plus four floats in [0, 1]. Lighting
+mode 0 is fullbright; 1 samples world light at each vertex; 2 interpolates
+block and sky light independently between the two anchor positions using those
+four weights; mode 3 uses maximum block light without sky light (packed `0xff`).
+Texture IDs, coordinates and winding have the private mesh
+validation limits. No interpolation between descriptor updates is implied.
+SDK: `world_mesh::require()`, `WorldMeshes::publish/clear`, `Mesh`, `Quad`.
+
+The companion channel `moddedmc:world_mesh` uses big-endian fields: u8 version
+(1), u16-length UTF-8 key, u16-length UTF-8 dimension, u8 operation (0 clear,
+1 publish). Clear ends there. Publish appends u16-length UTF-8 texture, u32
+ARGB, three f64 origin coordinates, u8 lighting mode, two anchors (six i32
+coordinates), u16 quad count, then each quad's twenty f32 vertex components
+and four f32 light weights. The receiver must reject invalid/trailing bytes,
+unknown operations/modes and wrong dimensions, and clear public state on level
+change/disconnect. Public keys are independent of private lease keys and do
+not expire with the private lease timer.
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 
@@ -1660,15 +1695,37 @@ namespace. An empty ID exempts operations with an empty right slot. The
 rule checks the right stack before an input is consumed and preserves the
 native experience and inventory transaction.
 
+### Hotbar placement (`moddedmc:hotbar_placement`)
+
+Require v1 through `hotbar_placement::require()`. The 24-byte table has the
+size at byte 0, `is_block_item(Str) -> bool` at byte 8 and
+`place(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool` at byte 16.
+The edit contains the physical source slot at byte 0 followed by its saved
+stack at byte 8, the active hand preimage at byte 24, and its replacement
+at byte 40. All saved stacks use Java named-root NBT. An empty replacement
+clears the active hand.
+
+Call `place` during the item's admitted block-use callback. The native
+planner uses the active hit and actor. It validates block placement,
+collision, spawn protection and plugin events. It supports plain vanilla
+blocks and the audited native placement behaviors, including stairs, slabs,
+logs, doors, barrels and shulker boxes. The host commits the full cell plan
+and both exact slot preimages together. Survival consumes one source item.
+Creative keeps the source. A failed comparison leaves both slots and the
+destination unchanged.
+
 ### Native block rules (`moddedmc:native_block_rules`)
 
 Require v1 through `native_block_rules::require()`. The 24-byte table
 contains its size at byte 0, `support(Reg, u8, Str, bool) -> i32` at byte
 8, and `sponge_limits(Reg, u8, u16) -> i32` at byte 16. Rules are staged
-before world initialization with the owning package's registration.
+before world initialization with the owning package's registration. V2
+has the same table layout and adds the live floor coral fan survival check.
+Require it through `native_block_rules::require_survival()`.
 
 The support selector is 0 for concrete-powder hardening and 1 for floor
-coral fan neighbor moisture. The block ID names the cell directly below the
+coral fan neighbor moisture. V2 adds selector 2 for live floor coral fan
+survival. The block ID names the cell directly below the
 subject. The result replaces the native check for that support block.
 Unmatched checks use the vanilla result. Wall fans and the fan's own
 waterlogging retain their normal handling.

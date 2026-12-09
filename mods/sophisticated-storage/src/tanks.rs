@@ -513,6 +513,55 @@ fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tank)> {
     Some((saved, tank))
 }
 
+fn packing_snapshot(world: World<'_>, pos: Pos, packed: bool) -> Option<(EntitySnapshot, Tank)> {
+    let saved = world.entity_snapshot(pos)?;
+    let tank = Tank::read(&saved.nbt)?;
+    (tier_at(saved.state)?.id == tank.tier.id && packing::is_packed_bytes(&saved.nbt) == packed)
+        .then_some((saved, tank))
+}
+
+pub(crate) fn packing_cells(
+    world: World<'_>,
+    pos: Pos,
+    packed: bool,
+) -> Option<Vec<(Pos, EntitySnapshot)>> {
+    columns::Column::packing_cells(world, pos, packed)
+}
+
+pub(crate) fn is_group_data(saved: &[u8]) -> bool {
+    Tank::read(saved).is_some_and(|tank| columns::grouped(&tank.data))
+}
+
+pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
+    let height = data.len();
+    if !(2..=MAX_COLUMN_HEIGHT).contains(&height) {
+        return false;
+    }
+    let mut fluid = None;
+    for (index, entity) in data.iter().enumerate() {
+        let Some(tank) = fastnbt::to_bytes(entity)
+            .ok()
+            .and_then(|bytes| Tank::read(&bytes))
+        else {
+            return false;
+        };
+        let joints = (if index > 0 { 1 } else { 0 }) | (if index + 1 < height { 2 } else { 0 });
+        if tank.tier.id != id || entity.get("tankJoints") != Some(&Value::Byte(joints)) {
+            return false;
+        }
+        if tank.amount != 0 {
+            if fluid
+                .as_ref()
+                .is_some_and(|previous| previous != &tank.fluid)
+            {
+                return false;
+            }
+            fluid = Some(tank.fluid);
+        }
+    }
+    true
+}
+
 fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
     let actual = tier_at(saved.state)?;
     let tank = Tank::read(&saved.nbt)?;
@@ -605,6 +654,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let (old, mut tank) = snapshot(event.world, event.position)?;
     if old.state != event.state {
         return Some(BlockUseResult::Fail);
+    }
+    if let Some(result) = crate::group_packing::seal(event, &old) {
+        return Some(result);
     }
     if let Some(result) = packing::seal(event, &old, || {
         // Group drops still carry each segment's own partition.
