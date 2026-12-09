@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-147 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+148 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -188,6 +188,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
+| [moddedmc:item_display_alternatives](#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output`, `add_stack_access` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
 | `moddedmc:item_stacks` | v1 | `entity_stack`, `set_entity_stack`, `spawn`, `info`, `component` |
@@ -1268,6 +1269,21 @@ Require it with `TargetVeto::require_active_filter()` and register it with
 nearest-target selection and for the current target of a running proactive goal.
 A denial skips the candidate or ends the goal. Revenge and direct assignment
 retain their existing rules. The filter is synchronous and read-only.
+
+## Item display alternatives (`moddedmc:item_display_alternatives` v1)
+
+Call `stacks::require_item_display_alternatives()` and use `decorate` to copy
+a saved stack with an alternate pose for a fixed transient item display.
+A supporting client uses the alternate pose when its namespaced preference is
+disabled. The preference defaults to enabled. Use the decorated copy as the
+display stack and keep the original for inventory transactions.
+
+The `minecraft:custom_data` entry `moddedmc:item_display_alternative` contains
+`preference`, `translation`, `left_rotation`, `scale` and `context`.
+`translation` offsets the display origin in world axes by up to 16 blocks per
+axis. `left_rotation` replaces the rotation with a unit XYZW quaternion.
+`scale` sets a uniform scale from 0 through 64. `context` uses vanilla item
+display context IDs.
 
 ## Native brewing (`moddedmc:brewing` v1)
 

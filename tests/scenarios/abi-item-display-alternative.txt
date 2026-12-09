@@ -1,0 +1,22 @@
+# The alternate pose travels with the display stack and preserves its custom data.
+mods target\mods\abi-native-entity.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 0.5 150 0.5
+bot cmd abi_item_display_alternative
+await 8 abi_item_display invalid alternative rejected=true
+await 8 abi_item_display spawned
+await-cmd 8 following entity data: "keep"$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data".fixture
+await-cmd 8 following entity data: "abi_native_entity:show_custom_pose"$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data"."moddedmc:item_display_alternative".preference
+await-cmd 8 following entity data: 0\.125f$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data"."moddedmc:item_display_alternative".translation[1]
+await-cmd 8 following entity data: 1f$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data"."moddedmc:item_display_alternative".left_rotation[1]
+await-cmd 8 following entity data: 0\.5f$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data"."moddedmc:item_display_alternative".scale
+await-cmd 8 following entity data: 8b$ && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_data"."moddedmc:item_display_alternative".context
+bot cmd abi_item_display_remove
+await 8 abi_item_display stale=false
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

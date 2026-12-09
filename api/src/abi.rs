@@ -5296,6 +5296,50 @@ pub struct DisplaysV1 {
     pub remove: unsafe extern "C" fn(world: WorldRef, id: i32),
 }
 
+pub const ITEM_DISPLAY_ALTERNATIVES: &str = "moddedmc:item_display_alternatives";
+
+/// Alternate pose for a fixed item display when a viewer disables a preference.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemDisplayAlternative {
+    /// Offset from the normal display origin in world axes.
+    pub translation: [f32; 3],
+    /// Replacement left rotation as an XYZW unit quaternion.
+    pub rotation: [f32; 4],
+    /// Replacement uniform scale.
+    pub scale: f32,
+    /// Replacement vanilla `ItemDisplayContext` ID.
+    pub context: u8,
+}
+
+/// Encodes client display metadata on a copy of a saved item stack.
+#[repr(C)]
+pub struct ItemDisplayAlternativesV1 {
+    pub size: usize,
+    pub decorate: unsafe extern "C" fn(
+        stack: Str,
+        preference: Str,
+        alternative: *const ItemDisplayAlternative,
+        out: Sink,
+    ) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn item_display_alternatives_v1_layout() {
+    use std::mem::{align_of, offset_of, size_of};
+
+    assert_eq!(size_of::<ItemDisplayAlternative>(), 36);
+    assert_eq!(align_of::<ItemDisplayAlternative>(), 4);
+    assert_eq!(offset_of!(ItemDisplayAlternative, translation), 0);
+    assert_eq!(offset_of!(ItemDisplayAlternative, rotation), 12);
+    assert_eq!(offset_of!(ItemDisplayAlternative, scale), 28);
+    assert_eq!(offset_of!(ItemDisplayAlternative, context), 32);
+    assert_eq!(size_of::<ItemDisplayAlternativesV1>(), 16);
+    assert_eq!(offset_of!(ItemDisplayAlternativesV1, size), 0);
+    assert_eq!(offset_of!(ItemDisplayAlternativesV1, decorate), 8);
+}
+
 /// A transient text display's complete visual settings.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]

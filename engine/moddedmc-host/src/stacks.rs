@@ -18,8 +18,12 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, data_component::DataComponent, data_component_impl::EnchantmentsImpl,
-    entity::EntityType, item::Item, item_stack::ItemStack,
+    Block,
+    data_component::DataComponent,
+    data_component_impl::{CustomDataImpl, EnchantmentsImpl},
+    entity::EntityType,
+    item::Item,
+    item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::{
@@ -46,6 +50,7 @@ use crate::{
 const MAX_TELEPORT_DURATION: i32 = 59;
 /// Vanilla `ItemDisplayContext.ON_SHELF`, the highest id.
 const MAX_DISPLAY_CONTEXT: u8 = 9;
+const ITEM_DISPLAY_ALTERNATIVE_KEY: &str = "moddedmc:item_display_alternative";
 
 static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
@@ -2013,6 +2018,56 @@ unsafe extern "C" fn set_item(raw: WorldRef, id: i32, stack: Str) -> bool {
     entity.set_item(stack);
     true
 }
+
+unsafe extern "C" fn decorate_item_display(
+    stack: Str,
+    preference: Str,
+    alternative: *const abi::ItemDisplayAlternative,
+    out: Sink,
+) -> bool {
+    if !(1..=128).contains(&preference.len) || preference.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the name and alternative are borrowed for this synchronous call.
+    let (preference, alternative) = unsafe { (preference.str(), alternative.as_ref()) };
+    let (Some(mut stack), Some(pose)) = (read_stack(stack), alternative) else {
+        return false;
+    };
+    let rotation_length_squared: f32 = pose.rotation.iter().map(|value| value * value).sum();
+    if !crate::content_pack::valid_model(preference)
+        || !pose.translation.iter().all(|value| value.abs() <= 16.0)
+        || !(0.999..=1.001).contains(&rotation_length_squared)
+        || !(0.0..=64.0).contains(&pose.scale)
+        || pose.context > MAX_DISPLAY_CONTEXT
+    {
+        return false;
+    }
+    let mut metadata = NbtCompound::new();
+    metadata.put_string("preference", preference.to_owned());
+    metadata.put_list("translation", pose.translation.map(NbtTag::Float).to_vec());
+    metadata.put_list("left_rotation", pose.rotation.map(NbtTag::Float).to_vec());
+    metadata.put_float("scale", pose.scale);
+    metadata.put_byte("context", pose.context as i8);
+
+    let mut custom = stack
+        .get_data_component::<CustomDataImpl>()
+        .map_or_else(NbtCompound::new, |data| data.data.clone());
+    custom.put(ITEM_DISPLAY_ALTERNATIVE_KEY, NbtTag::Compound(metadata));
+    stack.set_data_component(CustomDataImpl::new(custom));
+    let Some(bytes) = stack_image(&stack).filter(|bytes| bytes.len() <= abi::MAX_STACK_BYTES)
+    else {
+        return false;
+    };
+    // SAFETY: output bytes are borrowed until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub static ITEM_DISPLAY_ALTERNATIVES_TABLE: abi::ItemDisplayAlternativesV1 =
+    abi::ItemDisplayAlternativesV1 {
+        size: size_of::<abi::ItemDisplayAlternativesV1>(),
+        decorate: decorate_item_display,
+    };
 
 unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     // SAFETY: the world is borrowed for this call.
