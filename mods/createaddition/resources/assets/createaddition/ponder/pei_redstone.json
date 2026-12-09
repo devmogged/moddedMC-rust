@@ -1,0 +1,34 @@
+{
+  "items": [
+    "createaddition:portable_energy_interface"
+  ],
+  "title": "createaddition.ponder.pei_redstone.header",
+  "schematic": "createaddition:pei_redstone",
+  "base_plate": {
+    "x": 0,
+    "z": 0,
+    "size": 5
+  },
+  "order": 1,
+  "offset_y": -1,
+  "steps": [
+    {"op":"block_entity_data","from":[1,1,3],"to":[1,3,3],"data":{"Distance":1,"Timer":40}},
+    {"op":"show_section","from":[0,0,0],"to":[4,0,4],"dir":"up"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,1,0],"to":[4,1,4],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[0,2,0],"to":[4,4,4],"dir":"down"},
+    {"op":"idle","ticks":20},
+    {"op":"block_entity_data","from":[1,1,3],"to":[1,3,3],"data":{"Timer":9}},
+    {"op":"idle","ticks":20},
+    {"op":"rotate_bearing","pos":[3,1,3],"degrees":1350,"ticks":300},
+    {"op":"rotate_section","from":[0,2,0],"to":[4,4,4],"pivot":[3.5,2,3.5],"degrees":[0,1350,0],"ticks":300},
+    {"op":"idle","ticks":20},
+    {"op":"toggle_redstone","from":[1,1,1],"to":[1,1,2]},
+    {"op":"indicator","pos":[1,1,1],"kind":"redstone"},
+    {"op":"idle","ticks":10},
+    {"op":"outline","from":[1,1,3],"to":[1,1,3],"color":"red","ticks":120},
+    {"op":"text","ticks":120,"key":"createaddition.ponder.pei_redstone.text_1","point":[1.5,1.5,3.5],"place_near":true,"color":"red"},
+    {"op":"idle","ticks":20}
+  ]
+}
