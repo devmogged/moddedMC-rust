@@ -116,6 +116,7 @@ public final class Companion implements ClientModInitializer {
         CustomEffects.register();
         DisplayVisibility.register();
         PrivateMeshes.register();
+        WorldMeshes.register();
         PlacementPresentations.register();
         BlockTooltips.register();
         NativeMapCanvas.register();

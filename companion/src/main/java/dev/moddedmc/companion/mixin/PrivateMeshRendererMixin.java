@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.moddedmc.companion.PrivateMeshes;
+import dev.moddedmc.companion.WorldMeshes;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -15,5 +16,6 @@ abstract class PrivateMeshRendererMixin {
     @Inject(method = "submitEntities", at = @At("TAIL"))
     private void moddedmc$privateMeshes(PoseStack pose, LevelRenderState state, SubmitNodeCollector collector, CallbackInfo ci) {
         PrivateMeshes.submit(pose, collector, state.cameraRenderState);
+        WorldMeshes.submit(pose, collector, state.cameraRenderState);
     }
 }
