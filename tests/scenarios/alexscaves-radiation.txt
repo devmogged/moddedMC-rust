@@ -39,7 +39,11 @@ start
 botstart chemist
 await 25 \[bot\] joined as chemist
 await-cmd 10 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+# The bot reports its login before the server processes PlayerLoaded. Allow
+# the engine's 60-tick loading invulnerability to expire before damage.
+wait 4
 cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 cmd item replace entity chemist hotbar.0 with alexscaves:green_soylent
 bot hotbar 0
@@ -49,6 +53,7 @@ await-cmd 5 No items were found && clear chemist alexscaves:green_soylent 0
 await-cmd 5 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
 # The other two released recovery foods have distinct nutrition-based heals.
 cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 6f$ && data get entity chemist Health
 cmd effect give chemist minecraft:hunger 30 255 true
 await-cmd 30 following entity data: 0$ && data get entity chemist foodLevel
