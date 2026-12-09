@@ -32,7 +32,7 @@ Best recorded benchmark results, not a single run or a guarantee for every world
 
 [![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
 
-Each bar is the share of the original mod's blocks, items and mobs that the Rust port registers. Add-ons that only add recipes are counted by recipe. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks. A full bar means all the content is there, not that every mechanic matches yet; a port is only marked done once it plays like the original.
+Each port has two bars. The first is the share of the original mod's blocks, items and mobs that the Rust port registers; add-ons that only add recipes are counted by recipe. The second is the share of the port's mechanics checklist in [docs/MECHANICS.md](docs/MECHANICS.md) that is ticked. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks; a port turns green on its own once both bars are full.
 
 The chart redraws itself on every push to `main` and every hour, from the code on `main` and `docs/BACKLOG.md`. Click it for the full [progress site](https://devmogged.github.io/moddedMC-rust/). To draw it locally, run `python scripts/port-progress.py`.
 
@@ -53,7 +53,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-152 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -178,6 +178,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](docs/MOD-ABI.md#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](docs/MOD-ABI.md#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
+| [moddedmc:recipe_selection](docs/MOD-ABI.md#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:remote_view](docs/MOD-ABI.md#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |

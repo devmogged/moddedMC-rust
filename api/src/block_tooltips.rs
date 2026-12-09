@@ -58,6 +58,9 @@ pub struct Table {
     pub size: usize,
     pub register: unsafe extern "C" fn(abi::Reg, abi::Str, Read) -> i32,
     pub update: unsafe extern "C" fn(abi::WorldRef, u64, abi::Str) -> bool,
+    /// Appended within v1; check `size` first. Like `update`, and the players whose
+    /// 16-byte UUIDs are concatenated in the last argument wear the item in another slot.
+    pub update_worn: unsafe extern "C" fn(abi::WorldRef, u64, abi::Str, abi::Str) -> bool,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +91,30 @@ impl BlockTooltips {
     pub fn update(self, world: World<'_>, tick: u64, head_item: &str) -> bool {
         // SAFETY: the world and item id are borrowed for the call.
         unsafe { (self.0.update)(world.as_raw(), tick, abi::Str::from(head_item)) }
+    }
+
+    /// Like `update`, also counting these players as wearing the item outside the head
+    /// slot (for example a Curios head slot). Older hosts only see the head slot.
+    pub fn update_worn(
+        self,
+        world: World<'_>,
+        tick: u64,
+        head_item: &str,
+        wearers: &[[u8; 16]],
+    ) -> bool {
+        if self.0.size < std::mem::offset_of!(Table, update_worn) + size_of::<usize>() {
+            return self.update(world, tick, head_item);
+        }
+        let wearers = wearers.concat();
+        // SAFETY: the world, item id and wearer list are borrowed for the call.
+        unsafe {
+            (self.0.update_worn)(
+                world.as_raw(),
+                tick,
+                abi::Str::from(head_item),
+                abi::Str::new(&wearers),
+            )
+        }
     }
 }
 
@@ -121,7 +148,8 @@ mod tests {
         assert_eq!(offset_of!(HitContext, base), 0);
         assert_eq!(offset_of!(HitContext, location), 64);
         assert_eq!(size_of::<HitContext>(), 88);
-        assert_eq!(size_of::<Table>(), 24);
+        assert_eq!(offset_of!(Table, update_worn), 24);
+        assert_eq!(size_of::<Table>(), 32);
     }
 
     #[test]

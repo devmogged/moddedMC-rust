@@ -1,0 +1,72 @@
+# Released lanterns, connected paper walls and both bamboo mat shapes.
+seed 42
+area -12 145 -10 12 161 12
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -12 150 -10 12 158 12 minecraft:air
+cmd fill -12 149 -10 12 149 12 minecraft:smooth_stone
+cmd setblock -7 150 0 quark:paper_lantern
+cmd setblock -5 150 0 quark:paper_lantern_sakura
+cmd setblock -2 150 0 quark:paper_wall
+cmd setblock -1 150 0 quark:paper_wall_big
+cmd setblock 0 150 0 quark:paper_wall_sakura
+# Keep the wet wall separate so flowing water cannot obscure the model gallery.
+cmd setblock -10 150 8 quark:paper_wall_sakura[waterlogged=true]
+cmd setblock 3 150 0 quark:bamboo_mat[facing=north]
+cmd setblock 5 150 0 quark:bamboo_mat[facing=down]
+cmd setblock 7 150 0 quark:bamboo_mat_carpet[facing=west]
+cmd setblock 9 150 0 quark:bamboo_mat_carpet[facing=down]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-9.5],"yaw":0,"pitch":9}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/paper_lantern","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/paper_lantern_sakura","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_item_displays {"pos":[-2,150,0],"model":"quark:moddedmc/pane/paper_wall/2","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/pane/paper_wall_big/10","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/pane/paper_wall_sakura/8","count":1}
+cmd execute if block -10 150 8 quark:paper_wall_sakura[waterlogged=true] if block 3 150 0 quark:bamboo_mat[facing=north] if block 7 150 0 quark:bamboo_mat_carpet[facing=west]
+expect ^Test passed$
+client assert_model {"pos":[3,150,0],"expected":"quark:block/bamboo_mat","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/bamboo_mat_full"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/bamboo_mat_carpet","lighting":true,"terrain_quads":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/bamboo_mat_carpet_full"}
+client screenshot {"name":"quark-japanese-palette","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-9.5],"yaw":0,"pitch":9}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/paper_lantern","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/paper_lantern_sakura","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_item_displays {"pos":[-2,150,0],"model":"quark:moddedmc/pane/paper_wall/2","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/pane/paper_wall_big/10","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/pane/paper_wall_sakura/8","count":1}
+cmd execute if block -10 150 8 quark:paper_wall_sakura[waterlogged=true] if block 3 150 0 quark:bamboo_mat[facing=north] if block 7 150 0 quark:bamboo_mat_carpet[facing=west]
+expect ^Test passed$
+client assert_model {"pos":[3,150,0],"expected":"quark:block/bamboo_mat","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":true}
+client assert_result {"pointer":"/light_dampening","equals":15}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/bamboo_mat_full"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/bamboo_mat_carpet"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/bamboo_mat_carpet_full"}
+client screenshot {"name":"quark-japanese-palette-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,0 +1,34 @@
+# Explicit overlap override keeps all Thatch variants and recipe resources.
+mods target/mods/quark.mmc target/fixtures/quark-thatch-overlap.mmc
+config-file ../fixtures/quark-thatch/ignore-overlap.json quark/thatch.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:thatch
+await 5 Gave 1
+cmd give tester quark:thatch_slab
+await 5 Gave 1
+cmd give tester quark:thatch_stairs
+await 5 Gave 1
+cmd give tester quark:thatch_vertical_slab
+await 5 Gave 1
+cmd recipe give tester quark:building/crafting/thatch
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/thatch_revert
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/vertslabs/thatch_vertical_slab
+await 5 Unlocked 1 recipe
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd clear tester quark:thatch 0
+await 5 Found 1 matching item
+cmd clear tester quark:thatch_vertical_slab 0
+await 5 Found 1 matching item
+reject (?i)panicked|failed to register|carrier slots exhausted|invalid thatch
+bot quit
+stop

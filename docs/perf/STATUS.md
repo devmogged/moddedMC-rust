@@ -39,6 +39,8 @@ Same hardware, seed `20261126`, VD/SD 10, 60-second steady window, `pack` profil
 | `tests/bench/lag-mob-farm.txt` | 20.01 TPS, 9.10 / 13.03 / 15.50 / 16.48 ms, 241.8 MB, 988.6 KB/min | **50x (10k mobs, 10x vanilla)**: 20.00 TPS, 34.38 ms mean, 50.89 ms p99 med; **100x (20k mobs, 20x vanilla)**: 20.04 TPS, 45.19 ms mean, 73.65 ms p99 med, 79.12 ms max, 1,396.8 MB RSS | Mean -66.9%, p99 -61.3%, max -74.5%, limit 1x -> 50x+ (20 TPS at 100x) |
 | `tests/bench/lag-villagers.txt` | 20.01 TPS, 5.72 / 10.71 / 14.74 / 21.79 ms, 234.3 MB, 1,124.1 KB/min | **25x (2.5k villagers, 12.5x vanilla)**: 20.01 TPS, 28.31 ms mean, 44.81 ms p99 med; **50x (5k villagers, 25x vanilla)**: 20.01 TPS, 40.35 ms mean, 67.59 ms p99 med, 79.82 ms max, 855.7 MB RSS | Mean -38.5%, p99 -48.8%, max -41.3%, limit 2x -> 25x+ (20 TPS at 50x) |
 
+Since these runs, the pinned engine also has [mmc-engine#160](https://github.com/devmogged/mmc-engine/pull/160) and [#164](https://github.com/devmogged/mmc-engine/pull/164) (12-09), which cut merge-tick p99 after parallel islands and pack tiny islands into bounded tick groups. On the 4-vCPU CI perf gate (item flood, A/B against the previous engine) #164 measured tick mean -16.4%, p99 -21.6% and CPU -11.1%; slow-tick island counts fell from thousands to at most 16. The scaled results above have not been rerun on that engine yet.
+
 Measurements so far use default gameplay behavior. Preset comparisons are pending.
 
 The network target applies during play after the initial connection and resource-pack download. Compare settled play, exploration and active factory traffic in bytes per player per minute. Track one-second p95 and peak rates alongside those averages.

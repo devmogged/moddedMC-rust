@@ -342,10 +342,12 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     }
     lower_root.fluid = fluid;
     lower_root.amount = lower_amount + upper_amount;
+    let show_tier = crate::locking::shows_tier(&lower_root.data);
     lower.0.extend(upper.0);
     for (index, (_, _, tank)) in lower.0.iter_mut().enumerate() {
         let joints = if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 };
         tank.data.insert(JOINTS.into(), Value::Byte(joints));
+        crate::locking::set_tier(&mut tank.data, show_tier);
     }
     let edits = lower.distribute()?;
     if commit(world, &edits) {
@@ -358,10 +360,35 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     Some(())
 }
 
+pub(super) fn set_tier_visibility(world: World<'_>, pos: Pos, visible: bool) -> Option<bool> {
+    let column = Column::load(world, pos)?;
+    let edits = column
+        .0
+        .into_iter()
+        .filter_map(|(pos, saved, mut tank)| {
+            if crate::locking::shows_tier(&tank.data) == visible {
+                return None;
+            }
+            crate::locking::set_tier(&mut tank.data, visible);
+            Some(tank.encode().map(|bytes| (pos, saved, bytes)))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if !edits.is_empty() && !commit(world, &edits) {
+        return Some(false);
+    }
+    refresh_form(world, pos);
+    Some(true)
+}
+
 pub(super) fn refresh_form(world: World<'_>, pos: Pos) {
     if let Some(mut column) = Column::load(world, pos) {
         let content = API.get().map(|api| api.content);
         let height = column.len();
+        let hidden = if crate::locking::shows_tier(&column.root().2.data) {
+            ""
+        } else {
+            ",show_tier=false"
+        };
         for (index, (pos, saved, tank)) in column.0.iter_mut().enumerate() {
             let joints =
                 if index > 0 { BELOW } else { 0 } | if index + 1 < height { ABOVE } else { 0 };
@@ -387,7 +414,7 @@ pub(super) fn refresh_form(world: World<'_>, pos: Pos) {
                     let facing = state
                         .split(['[', ']', ','])
                         .find_map(|field| field.strip_prefix("facing="))?;
-                    content.state(&format!("{}[facing={facing}{form}]", tank.tier.id))
+                    content.state(&format!("{}[facing={facing}{form}{hidden}]", tank.tier.id))
                 })
                 .filter(|&next| next != saved.state)
             {

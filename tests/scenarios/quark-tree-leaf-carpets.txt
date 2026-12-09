@@ -1,0 +1,213 @@
+# Craft and place every released Quark-tree leaf carpet; verify removal and restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 150 128 139 154 139 minecraft:air
+cmd fill 128 149 128 139 149 139 minecraft:stone
+cmd setblock 132 150 132 minecraft:crafting_table
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5 0 0
+cmd gamemode survival tester
+wait 1
+
+# ancient
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:ancient_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:ancient_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:ancient_leaves 0
+cmd tp tester 129.5 150 135.5 0 0
+wait 0.5
+bot place 129 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 129 150 137 quark:ancient_leaf_carpet if block 129 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:ancient_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+
+# blue_blossom
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blue_blossom_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:blue_blossom_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:blue_blossom_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:blue_blossom_leaves 0
+cmd tp tester 130.5 150 135.5 0 0
+wait 0.5
+bot place 130 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 130 150 137 quark:blue_blossom_leaf_carpet if block 130 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:blue_blossom_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+
+# lavender_blossom
+cmd recipe give tester quark:world/crafting/woodsets/blossom/lavender_blossom_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:lavender_blossom_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:lavender_blossom_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:lavender_blossom_leaves 0
+cmd tp tester 131.5 150 135.5 0 0
+wait 0.5
+bot place 131 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 131 150 137 quark:lavender_blossom_leaf_carpet if block 131 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:lavender_blossom_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+
+# orange_blossom
+cmd recipe give tester quark:world/crafting/woodsets/blossom/orange_blossom_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:orange_blossom_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:orange_blossom_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:orange_blossom_leaves 0
+cmd tp tester 132.5 150 135.5 0 0
+wait 0.5
+bot place 132 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 132 150 137 quark:orange_blossom_leaf_carpet if block 132 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:orange_blossom_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+
+# yellow_blossom
+cmd recipe give tester quark:world/crafting/woodsets/blossom/yellow_blossom_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:yellow_blossom_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:yellow_blossom_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:yellow_blossom_leaves 0
+cmd tp tester 133.5 150 135.5 0 0
+wait 0.5
+bot place 133 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 133 150 137 quark:yellow_blossom_leaf_carpet if block 133 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:yellow_blossom_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+
+# red_blossom
+cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_leaf_carpet
+await 5 Unlocked 1 recipe
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:red_blossom_leaves 2
+wait 0.5
+bot use 132 150 132 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:red_blossom_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester quark:red_blossom_leaves 0
+cmd tp tester 134.5 150 135.5 0 0
+wait 0.5
+bot place 134 149 137 up
+await-cmd 10 ^Test passed$ && execute if block 134 150 137 quark:red_blossom_leaf_carpet if block 134 150 137 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:red_blossom_leaf_carpet 0
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 129 150 137 quark:ancient_leaf_carpet
+await-cmd 30 ^Test passed$ && execute if block 130 150 137 quark:blue_blossom_leaf_carpet
+await-cmd 30 ^Test passed$ && execute if block 131 150 137 quark:lavender_blossom_leaf_carpet
+await-cmd 30 ^Test passed$ && execute if block 132 150 137 quark:orange_blossom_leaf_carpet
+await-cmd 30 ^Test passed$ && execute if block 133 150 137 quark:yellow_blossom_leaf_carpet
+await-cmd 30 ^Test passed$ && execute if block 134 150 137 quark:red_blossom_leaf_carpet
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 129.5 150 135.5 0 0
+cmd setblock 129 149 137 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 129 150 137 minecraft:air
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=129.5,y=150.5,z=137.5,distance=..2,nbt={Item:{id:"quark:ancient_leaf_carpet",count:1}}]
+cmd tp tester 134.5 150 135.5 0 0
+cmd setblock 134 149 137 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 134 150 137 minecraft:air
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=134.5,y=150.5,z=137.5,distance=..2,nbt={Item:{id:"quark:red_blossom_leaf_carpet",count:1}}]
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,48 @@
+# Default rename and original variant models, including persisted inventory.
+seed 12345
+area -4 145 -10 12 160 8
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 12 157 8 minecraft:air
+cmd fill -4 149 -10 12 149 8 minecraft:smooth_stone
+cmd setblock 0 150 0 minecraft:bookshelf
+cmd setblock 2 150 0 quark:birch_bookshelf
+cmd setblock 4 150 0 quark:crimson_bookshelf
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-5.5],"yaw":0,"pitch":6}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bookshelf
+cmd item replace entity TestClient hotbar.1 with quark:birch_bookshelf
+cmd item replace entity TestClient hotbar.2 with quark:crimson_bookshelf
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Oak Bookshelf"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Birch Bookshelf"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/0","equals":"Crimson Bookshelf"}
+client screenshot {"name":"oak-bookshelf-name"}
+client close_screen
+client assert_model {"pos":[2,150,0],"expected":"quark:block/birch_bookshelf"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/crimson_bookshelf"}
+client screenshot {"name":"bookshelf-variants","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-5.5],"yaw":0,"pitch":6}
+client wait_chunks
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Oak Bookshelf"}
+client close_screen
+client assert_model {"pos":[2,150,0],"expected":"quark:block/birch_bookshelf"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/crimson_bookshelf"}
+client assert_no_render_errors
+client disconnect
+stop

@@ -3,7 +3,8 @@
 For each port it downloads the original release from Modrinth (cached in cache/port-jars/), lists the
 blocks, items and mobs the original adds (from its en_us lang file), and counts how many of them the
 crate in mods/ registers. Add-ons that only add recipes are counted by recipe files instead. Status
-(done / in progress / not started) comes from docs/BACKLOG.md.
+(done / in progress / not started) comes from docs/BACKLOG.md, and the mechanics bar from the checklists
+in docs/MECHANICS.md; a port with a full content bar and every mechanic ticked counts as done.
 
 This measures content, not behaviour: a port can register every block and still lack mechanics.
 Run from the repo root:
@@ -40,6 +41,7 @@ PORTS = [
     ("Create Recycle Everything", None, None, "create_crush_everything", "create-recycle"),
     ("Create: Ultimate Factory", "create-ultimate-factory", "2.2.4", "create_ultimate_factory", "create-ultimate-factory"),
     ("Create Crafts & Additions", "createaddition", "neoforge-1.21.1-1.7.2", "createaddition", "createaddition"),
+    ("Curios API", "curios", "17.0.2+26.3", "curios", "curios"),
     ("Easy Villagers", "easy-villagers", "neoforge-1.1.49+26.3", "easy_villagers", "easy-villagers"),
     ("Epic Knights", "epic-knights-shields-armor-and-weapons", "10.18", "magistuarmory", "epic-knights"),
     ("Explorer's Compass", "explorers-compass", "26.3-3.3.2-neoforge", "explorerscompass", "compasses"),
@@ -252,6 +254,19 @@ def statuses():
     return rows
 
 
+def mechanics():
+    """Ticked and total checklist boxes per port in docs/MECHANICS.md."""
+    out, name = {}, None
+    for line in Path("docs/MECHANICS.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            name = line[3:].strip()
+            out[name] = {"done": 0, "total": 0}
+        elif name and (m := re.match(r"- \[([ xX])\]", line)):
+            out[name]["total"] += 1
+            out[name]["done"] += m[1] != " "
+    return out
+
+
 def coverage(keys, has):
     """Counts per kind and the ids the port is still missing."""
     kinds, missing = {}, []
@@ -309,6 +324,7 @@ def measure():
     status = statuses()
     private = json.loads(PRIVATE_FILE.read_text(encoding="utf-8")) if PRIVATE_FILE.exists() else {}
     scenarios = scenario_counts()
+    checklist = mechanics()
     out = []
     for name, slug, version, ns, crate in PORTS:
         st = status[name]
@@ -319,6 +335,10 @@ def measure():
             port |= {"private": True, **private[name]}
         elif slug:
             port |= coverage(original(jar_for(slug, version), ns), port_has(crate) if crate else (lambda *_: False))
+        port["mechanics"] = checklist[name]  # KeyError: add the port to docs/MECHANICS.md
+        m = port["mechanics"]
+        if m["total"] and m["done"] == m["total"] and port.get("done") == port.get("total"):
+            port["state"] = "done"
         out.append(port)
     missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine"}
     assert not missing, f"add these crates to PORTS: {missing}"
@@ -326,40 +346,51 @@ def measure():
 
 
 COLORS = {"done": "#2f9e44", "doing": "#e8890c", "todo": "#868e96"}
-ROW, NAME_W, BAR_W, W = 26, 230, 440, 1060
+ROW, NAME_W, BAR_W, GAP, W = 26, 230, 200, 20, 1060
 
 
 def pct(p):
     return p["done"] / p["total"] if p.get("total") else float(p["state"] == "done")  # nothing to count: full bar only when done
 
 
+def mpct(p):
+    m = p["mechanics"]
+    return m["done"] / m["total"] if m["total"] else 0.0
+
+
 def svg(ports):
-    ports = sorted(ports, key=lambda p: (-pct(p), p["name"]))
-    h = 40 + ROW * len(ports) + 40
+    ports = sorted(ports, key=lambda p: (-mpct(p), -pct(p), p["name"]))
+    h = 60 + ROW * len(ports) + 40
+    mx = NAME_W + BAR_W + GAP
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
            "<style>text{fill:#1f2328}.dim{fill:#59636e}.track{fill:#eaeef2}"
            "@media (prefers-color-scheme: dark){text{fill:#e6edf3}.dim{fill:#9198a1}.track{fill:#262c36}}</style>",
-           f'<text x="0" y="20" font-size="15" font-weight="600">Blocks, items and mobs of the original mod that the port has</text>'
+           f'<text x="0" y="20" font-size="15" font-weight="600">How much of each original mod its port has</text>'
+           f'<text class="dim" x="{NAME_W}" y="48" font-size="12">Blocks, items and mobs</text>'
+           f'<text class="dim" x="{mx}" y="48" font-size="12">Mechanics (docs/MECHANICS.md)</text>'
            f'<text class="dim" x="{W}" y="20" font-size="12" text-anchor="end">updated {datetime.datetime.now(datetime.UTC):%Y-%m-%d %H:%M} UTC</text>']
     for i, p in enumerate(ports):
         name, st, done, total = p["name"], p["state"], p.get("done"), p.get("total")
         unit = " recipes" if set(p.get("kinds", {})) == {"recipe"} else ""
-        y = 40 + i * ROW
-        f = pct(p)
+        y = 60 + i * ROW
+        f, mf, m = pct(p), mpct(p), p["mechanics"]
         label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
         if done is None:
-            note = f"not measured (not on Modrinth) · {label}"
+            note = "content not measured"
         elif total == 0:
-            note = f"nothing to count · {label}"
+            note = "no content to count"
         else:
-            note = f"{f:.0%} · {done:,} of {total:,}{unit} · {label}"
+            note = f"{done:,} of {total:,}{unit}"
+        note = f"{note} · {m['done']} of {m['total']} mechanics · {label}"
         tests = sum(p.get("scenarios", {}).values())
         if tests:
             note += f" · {tests:,} test{'s' * (tests != 1)}"
         out.append(f'<text x="{NAME_W - 10}" y="{y + 15}" font-size="13" text-anchor="end">{escape(name)}</text>'
                    f'<rect class="track" x="{NAME_W}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
                    + (f'<rect x="{NAME_W}" y="{y + 4}" width="{BAR_W * f:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if f else "")
-                   + f'<text class="dim" x="{NAME_W + BAR_W + 10}" y="{y + 15}" font-size="12">{escape(note)}</text>')
+                   + f'<rect class="track" x="{mx}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
+                   + (f'<rect x="{mx}" y="{y + 4}" width="{BAR_W * mf:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if mf else "")
+                   + f'<text class="dim" x="{mx + BAR_W + 10}" y="{y + 15}" font-size="12">{escape(note)}</text>')
     y = h - 18
     for i, (st, label) in enumerate([("done", "Done"), ("doing", "In progress"), ("todo", "Not started")]):
         out.append(f'<rect x="{NAME_W + i * 120}" y="{y - 11}" width="12" height="12" rx="2" fill="{COLORS[st]}"/>'
@@ -385,4 +416,4 @@ if __name__ == "__main__":
     if js:
         js.write_text(f"window.COVERAGE = {json.dumps({'generated': datetime.datetime.now(datetime.UTC).isoformat(timespec='seconds'), 'ports': ports}, separators=(',', ':'))};\n", encoding="utf-8")
     for p in sorted(ports, key=lambda p: -pct(p)):
-        print(f"{p['name']:30} {p['state']:6} {p.get('done')}/{p.get('total')}")
+        print(f"{p['name']:30} {p['state']:6} {p.get('done')}/{p.get('total')}  mechanics {p['mechanics']['done']}/{p['mechanics']['total']}")

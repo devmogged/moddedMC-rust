@@ -1,6 +1,7 @@
 // Compare perf.ps1 summary.json files for the CI regression gate (#2616).
 //   node scripts/perf-gate.mjs --base b1.json [b2.json ...] --head h1.json [h2.json ...] \
-//     [--max-regression-pct 5] [--summary-out path.md]
+//     [--max-regression-pct 5] [--summary-out path.md] [--report-only]
+// --report-only: base and PR share every build input (an A/A noise sample); only scenario checks fail.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -8,7 +9,9 @@ export const DEFAULT_MAX_REGRESSION_PCT = 5;
 
 const METRICS = [
   { key: 'tick_mean_ms', label: 'Tick mean', unit: 'ms', digits: 2 },
-  { key: 'tick_p99_ms', label: 'Tick p99', unit: 'ms', digits: 2 },
+  // p99 of a 40 s run swings with runner noise: identical base and PR binaries measured +8.8% over
+  // four interleaved pairs (#2888). Below that a p99 "regression" is indistinguishable from noise.
+  { key: 'tick_p99_ms', label: 'Tick p99', unit: 'ms', digits: 2, minLimitPct: 15 },
   { key: 'cpu_seconds', label: 'CPU time', unit: 's', digits: 2 },
   { key: 'steady_rss_mb', label: 'Steady RSS', unit: 'MB', digits: 1 },
   { key: 'peak_rss_mb', label: 'Peak RSS', unit: 'MB', digits: 1 },
@@ -132,7 +135,8 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
     const baseVal = median(baseExtracted.map(x => x.metrics[spec.key]));
     const headVal = median(headExtracted.map(x => x.metrics[spec.key]));
     const deltaPct = baseVal > 0 ? ((headVal - baseVal) / baseVal) * 100 : 0;
-    const regressed = deltaPct > maxRegressionPct;
+    const limitPct = Math.max(maxRegressionPct, spec.minLimitPct ?? 0);
+    const regressed = deltaPct > limitPct;
     const row = {
       key: spec.key,
       label: spec.label,
@@ -141,6 +145,7 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
       base: baseVal,
       head: headVal,
       deltaPct,
+      limitPct,
       status: regressed ? 'FAIL' : 'PASS',
     };
     rows.push(row);
@@ -158,7 +163,7 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
 
 export function formatMarkdown(report) {
   const lines = [
-    `## CI Performance Regression Gate (limit: +${report.maxRegressionPct.toFixed(1)}%)`,
+    `## CI Performance Regression Gate (default limit: +${report.maxRegressionPct.toFixed(1)}%)`,
     '',
   ];
   if (report.errors.length > 0) {
@@ -167,20 +172,22 @@ export function formatMarkdown(report) {
     lines.push('');
     return `${lines.join('\n')}\n`;
   }
-  lines.push('| Metric | Base | PR | Delta | Status |');
-  lines.push('| :--- | ---: | ---: | ---: | :---: |');
+  lines.push('| Metric | Base | PR | Delta | Limit | Status |');
+  lines.push('| :--- | ---: | ---: | ---: | ---: | :---: |');
   for (const row of report.rows) {
     const sign = row.deltaPct >= 0 ? '+' : '';
     lines.push(
-      `| ${row.label} | ${row.base.toFixed(row.digits)} ${row.unit} | ${row.head.toFixed(row.digits)} ${row.unit} | ${sign}${row.deltaPct.toFixed(2)}% | ${row.status} |`,
+      `| ${row.label} | ${row.base.toFixed(row.digits)} ${row.unit} | ${row.head.toFixed(row.digits)} ${row.unit} | ${sign}${row.deltaPct.toFixed(2)}% | +${row.limitPct.toFixed(1)}% | ${row.status} |`,
     );
   }
   lines.push('');
-  if (report.ok) {
-    lines.push('Result: **PASS** (all scenario checks passed; no metric regressed over threshold).');
+  if (report.reportOnly) {
+    lines.push('Result: **REPORT ONLY**: base and PR share every build input, so the deltas are runner noise; only the scenario checks gate this run.');
+  } else if (report.ok) {
+    lines.push('Result: **PASS** (all scenario checks passed; no metric regressed over its limit).');
   } else {
-    const names = report.regressions.map(r => `${r.label} (+${r.deltaPct.toFixed(2)}%)`).join(', ');
-    lines.push(`Result: **FAIL** — regression over +${report.maxRegressionPct.toFixed(1)}%: ${names}.`);
+    const names = report.regressions.map(r => `${r.label} (+${r.deltaPct.toFixed(2)}%, limit +${r.limitPct.toFixed(1)}%)`).join(', ');
+    lines.push(`Result: **FAIL** — regression over its limit: ${names}.`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -191,6 +198,7 @@ function parseArgs(argv) {
   let maxRegressionPct = DEFAULT_MAX_REGRESSION_PCT;
   let summaryOut = null;
   let mode = null;
+  let reportOnly = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -204,6 +212,9 @@ function parseArgs(argv) {
       if (!Number.isFinite(maxRegressionPct) || maxRegressionPct <= 0) {
         throw new Error('--max-regression-pct must be a positive number');
       }
+    } else if (arg === '--report-only') {
+      mode = null;
+      reportOnly = true;
     } else if (arg === '--summary-out') {
       mode = null;
       summaryOut = argv[++i];
@@ -217,7 +228,7 @@ function parseArgs(argv) {
       throw new Error(`unexpected positional argument: ${arg}`);
     }
   }
-  return { basePaths, headPaths, maxRegressionPct, summaryOut };
+  return { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly };
 }
 
 function readSummaries(paths) {
@@ -226,8 +237,12 @@ function readSummaries(paths) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { basePaths, headPaths, maxRegressionPct, summaryOut } = parseArgs(process.argv.slice(2));
+    const { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly } = parseArgs(process.argv.slice(2));
     const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct });
+    if (reportOnly && report.errors.length === 0) {
+      report.reportOnly = true;
+      report.ok = true;
+    }
     const markdown = formatMarkdown(report);
     process.stdout.write(markdown);
     if (summaryOut) {

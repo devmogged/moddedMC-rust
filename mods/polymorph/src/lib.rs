@@ -24,6 +24,7 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Menu, MenuButton, Mod, Player, RegistrationError, Registry,
     commands::{self, Argument, Branch, Commands, Node},
     crafting::{self, Crafting, MAX_CRAFTING_CHOICES, RecipeChoices, RecipeMatch},
+    recipe_selection,
 };
 use serde::Deserialize;
 
@@ -34,6 +35,8 @@ const RECIPES: u64 = 4;
 const TRANSFER: u64 = 5;
 const INLINE: u64 = 6;
 const ACTION: &str = "polymorph:choose/";
+/// Appended to the active recipe's label; the companion highlights that tile.
+const SELECTED: &str = " (selected)";
 const VIEW_LIFETIME: Duration = Duration::from_secs(30);
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
@@ -131,6 +134,10 @@ fn show_recipes(crafting: Crafting, player: Player<'_>, inline: bool) -> bool {
     if crafting.menu_context(player) != Some(context) {
         return false;
     }
+    // The release selector highlights the recipe the menu currently uses, default included.
+    let selected = recipe_selection::require()
+        .ok()
+        .and_then(|selection| selection.selected_recipe(&player));
     let nonce = NEXT_VIEW.fetch_add(1, Ordering::Relaxed);
     let now = Instant::now();
     {
@@ -166,7 +173,11 @@ fn show_recipes(crafting: Crafting, player: Player<'_>, inline: bool) -> bool {
             .iter()
             .enumerate()
             .map(|(index, recipe)| MenuButton {
-                label: result_label(recipe),
+                label: if recipe.id.is_some() && recipe.id == selected {
+                    format!("{}{SELECTED}", result_label(recipe))
+                } else {
+                    result_label(recipe)
+                },
                 tooltip: recipe.serializer.clone(),
                 action: format!("{ACTION}{nonce}/{index}"),
             })

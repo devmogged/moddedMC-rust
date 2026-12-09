@@ -1,0 +1,32 @@
+# Goated presence suppresses Thatch without an explicit overlap override.
+mods target/mods/quark.mmc target/fixtures/quark-thatch-overlap.mmc
+start
+reject registered content block quark:thatch(?:_slab|_stairs|_vertical_slab)?\s
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:thatch
+await 5 Unknown item
+cmd give tester quark:thatch_slab
+await 5 Unknown item
+cmd give tester quark:thatch_stairs
+await 5 Unknown item
+cmd give tester quark:thatch_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/thatch_revert
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/vertslabs/thatch_vertical_slab
+await 5 Unknown recipe
+cmd give tester quark:oak_vertical_slab
+await 5 Gave 1
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:thatch
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/thatch
+await 5 Unknown recipe
+reject (?i)panicked|failed to register|carrier slots exhausted|invalid thatch
+bot quit
+stop
