@@ -536,14 +536,20 @@ fn render(
             },
         )?;
     } else if let Some(default_mode) = void_mode {
+        let always = voiding::always_enabled(filters::item_id(upgrade)?);
+        let title = match voiding::effective_mode(settings, default_mode, always) {
+            "slot_overflow" => "Void Slot Overflow",
+            "storage_overflow" => "Void Storage Overflow",
+            _ if is_tank => "Void Matching Fluids",
+            _ => "Void Matching Items",
+        };
         button(
             DIRECTION,
             "minecraft:lava_bucket",
-            match filters::string(settings, voiding::MODE, default_mode) {
-                "slot_overflow" => "Void Slot Overflow",
-                "storage_overflow" => "Void Storage Overflow",
-                _ if is_tank => "Void Matching Fluids",
-                _ => "Void Matching Items",
+            &if always {
+                title.to_owned()
+            } else {
+                format!("{title} (Always Disabled)")
             },
         )?;
         button(
@@ -856,6 +862,7 @@ pub(crate) fn action(
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
     let count = editor.filter_count(Some(upgrade))?;
     let hopper = hopper(Some(upgrade));
+    let void_always = filters::item_id(upgrade).is_none_or(voiding::always_enabled);
     let settings = filters::settings_mut(upgrade)?;
     if editor.kind == Kind::XpPump {
         if xp_pump::manual(world, position, player, settings, slot).is_some() {
@@ -885,6 +892,7 @@ pub(crate) fn action(
             &cursor,
             &session,
             storage.map_or("always", voiding::default_mode),
+            void_always,
         )?;
     }
     project(world, session, &upgrades, || {
@@ -907,6 +915,7 @@ fn change(
     cursor: &[u8],
     session: &Session,
     default_void_mode: &str,
+    void_always: bool,
 ) -> Option<()> {
     let editor = session.editor;
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
@@ -976,14 +985,7 @@ fn change(
         ),
         DIRECTION if editor.kind == Kind::Void => (
             voiding::MODE,
-            Value::String(
-                match filters::string(settings, voiding::MODE, default_void_mode) {
-                    "always" => "slot_overflow",
-                    "slot_overflow" => "storage_overflow",
-                    _ => "always",
-                }
-                .into(),
-            ),
+            Value::String(voiding::next_mode(settings, default_void_mode, void_always).into()),
         ),
         GUI if editor.kind == Kind::Void => (
             voiding::WORK_IN_GUI,

@@ -364,7 +364,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
             return false;
         };
         if settings.get("enabled") == Some(&Value::Byte(0))
-            || filters::string(settings, voiding::MODE, "always") != mode
+            || voiding::effective_mode(settings, "always", voiding::always_enabled(id)) != mode
         {
             return false;
         }
