@@ -125,6 +125,7 @@ public final class Companion implements ClientModInitializer {
         EquipmentOverlays.register();
         SoundVolumes.register();
         GlidingIndicator.register();
+        dev.moddedmc.companion.ponder.PonderIndex.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             CustomEffects.request();

@@ -32,6 +32,7 @@ mod archive;
 mod download;
 mod jukebox;
 mod obj_mesh;
+mod ponder;
 mod snapshot;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -69,6 +70,18 @@ impl AssetRoots {
     fn remove(&mut self, root: &FilePath) {
         self.all.retain(|path| path != root);
         self.by_namespace.clear();
+    }
+
+    /// Shipped files of one namespace whose pack path starts with `prefix`.
+    fn shipped_under(&mut self, namespace: &str, prefix: &str) -> Vec<String> {
+        self.find(&format!("assets/{namespace}/"));
+        self.by_namespace
+            .get(namespace)
+            .into_iter()
+            .flat_map(HashMap::keys)
+            .filter(|path| path.starts_with(prefix))
+            .cloned()
+            .collect()
     }
 
     fn find(&mut self, path: &str) -> Option<PathBuf> {
@@ -1290,6 +1303,16 @@ fn build_pack(
             pack.carrier_variants(block, variants)?;
         }
     }
+    let namespaces = blocks
+        .iter()
+        .map(|block| block.id.as_str())
+        .chain(items.iter().map(|item| item.id.as_str()))
+        .filter_map(|id| {
+            id.split_once(':')
+                .map(|(namespace, _)| namespace.to_owned())
+        })
+        .collect();
+    ponder::compile(&mut pack, &namespaces, &display_models)?;
     pack.prefetched = HashMap::new();
     if pack.missing {
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");

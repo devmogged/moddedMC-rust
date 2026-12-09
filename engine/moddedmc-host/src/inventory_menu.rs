@@ -1097,6 +1097,7 @@ mod registration_tests {
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
+            player_death_with_kept_inventory: None,
             player_damage: None,
             brewed_potion: None,
             pre_actions: crate::interaction::PreActions::default(),

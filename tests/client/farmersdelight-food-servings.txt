@@ -1,0 +1,68 @@
+# The real client consumes the release's special servings, with original models and remainders.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:apple_cider 2
+client hotbar_select {"slot":0}
+client screenshot {"name":"apple-cider-held"}
+client-step 40 use {"ticks":36}
+cmd clear TestClient farmersdelight:apple_cider 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd data get entity TestClient foodLevel
+expect has the following entity data: 20$
+cmd data get entity TestClient active_effects
+expect minecraft:absorption
+client screenshot {"name":"apple-cider-absorption"}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:glow_berry_custard 2
+client screenshot {"name":"glow-berry-custard-held"}
+client-step 40 use {"ticks":36}
+cmd clear TestClient farmersdelight:glow_berry_custard 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 2 matching item
+cmd data get entity TestClient active_effects
+expect minecraft:glowing
+cmd effect give TestClient minecraft:hunger 8 255 true
+client-step 175 wait_ticks {"ticks":170,"timeout_ms":45000}
+cmd data get entity TestClient foodLevel
+expect has the following entity data: 0$
+cmd item replace entity TestClient hotbar.0 with farmersdelight:bone_broth 2
+client screenshot {"name":"bone-broth-held"}
+client-step 40 use {"ticks":36}
+cmd clear TestClient farmersdelight:bone_broth 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bowl 0
+expect Found 1 matching item
+cmd data get entity TestClient foodLevel
+expect has the following entity data: 8$
+cmd data get entity TestClient active_effects
+expect farmersdelight:nourishment
+client screenshot {"name":"bone-broth-nourishment"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd clear TestClient farmersdelight:bone_broth 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bowl 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 2 matching item
+cmd data get entity TestClient active_effects
+expect farmersdelight:nourishment
+client assert_no_render_errors
+stop

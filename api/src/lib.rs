@@ -45,6 +45,7 @@ pub mod enchantments;
 pub mod entities;
 pub mod equipment;
 pub mod fluid_world;
+pub mod hotbar_placement;
 pub mod interaction;
 pub mod inventory_menu;
 pub mod item_input;
