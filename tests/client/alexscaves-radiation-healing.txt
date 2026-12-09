@@ -1,0 +1,58 @@
+# Observe the player's health, Irradiated HUD icon and real consumption input.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.offhand with alexscaves:waste_drum 64
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd damage TestClient 10 minecraft:generic
+cmd data get entity TestClient Health
+expect following entity data: 10f$
+client screenshot {"name":"irradiated-five-hearts","hide_hud":false}
+cmd effect give TestClient minecraft:instant_health 1 0 true
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 10f$
+client screenshot {"name":"irradiated-healing-prevented","hide_hud":false}
+cmd effect give TestClient minecraft:strength 60 0 false
+cmd item replace entity TestClient hotbar.0 with minecraft:milk_bucket
+client hotbar_select {"slot":0}
+client-step 40 use {"ticks":36}
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"minecraft:strength"}]}]
+expect Test passed
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"irradiated-after-milk","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with alexscaves:green_soylent 2
+client-step 40 use {"ticks":36}
+cmd data get entity TestClient Health
+expect following entity data: 16f$
+cmd clear TestClient alexscaves:green_soylent 0
+expect Found 1 matching item
+client screenshot {"name":"irradiated-eight-hearts","hide_hud":false}
+client-step 40 use {"ticks":36}
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd clear TestClient alexscaves:green_soylent 0
+expect No items were found
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"irradiated-max-hearts","hide_hud":false}
+client assert_no_render_errors
+stop
