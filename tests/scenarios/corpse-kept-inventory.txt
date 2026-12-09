@@ -1,0 +1,68 @@
+# A keepInventory death archives an empty body and leaves the inventory with its owner.
+mods target\mods\corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory true
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+wait 3
+cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
+await 10 Successfully filled 49 block
+cmd gamemode survival tester
+cmd spawnpoint tester 1025 300 1029
+cmd tp tester 1025.5 300 1025.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:diamond 7
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+cmd item replace entity tester weapon.offhand with minecraft:shield
+cmd kill tester
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..1]
+await-cmd 10 ^Test passed$ && execute positioned 1025.5 300 1025.5 unless entity @e[type=minecraft:item,distance=..4]
+bot respawn
+await 10 \[bot\] did: respawn
+await 10 ^\[bot\] teleported to Vector3
+await-cmd 15 Found 7 matching item && clear tester minecraft:diamond 0
+cmd tp tester 1025.5 300 1027.5 180 25
+await 10 Teleported tester to 1025.5
+wait 2
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd tp tester 1025.5 300 1027.5 180 25
+await 10 Teleported tester to 1025.5
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..1]
+cmd clear tester minecraft:diamond 0
+await 10 Found 7 matching item
+cmd data get entity tester equipment.head.id
+await 10 following entity data: "minecraft:iron_helmet"
+cmd data get entity tester equipment.offhand.id
+await 10 following entity data: "minecraft:shield"
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 5 minecraft:air 0
+bot expect slot 36 minecraft:air 0
+wait 0.5
+bot inventory-close
+bot cmd deathhistory
+await 10 \[bot\] dialog: .*Death History
+bot click-label Show items
+await 10 ^\[bot\] did: click-label Show items
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot expect slot 5 minecraft:air 0
+bot expect slot 36 minecraft:air 0
+bot inventory-close
+cmd clear tester minecraft:diamond 0
+await 10 Found 7 matching item
+bot quit
+stop

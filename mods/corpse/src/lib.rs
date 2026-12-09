@@ -27,7 +27,7 @@ use moddedmc_api::{
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
-    player_death::{self, Death, PlayerDeaths},
+    player_death::{self, Death, DeathWithKeptInventory, PlayerDeaths},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -162,6 +162,9 @@ impl Mod for Corpse {
             death.on_drops(registry, capture)?;
         } else {
             interfaces.death.on_drops(registry, capture)?;
+        }
+        if let Ok(death) = player_death::require_kept_inventory() {
+            death.observe(registry, capture_kept)?;
         }
         interfaces.content.on_tick(registry, retry_pending)?;
         registry.add_command(
@@ -313,9 +316,96 @@ fn capture(mut death: Death<'_>) {
     let Some(profile) = runtime.interfaces.actors.player_profile(&death.player) else {
         return;
     };
-    let saved = archive(runtime, death.world, |current| {
+    let items: Vec<_> = death
+        .drops()
+        .map(|stack| SavedStack::new(stack.slot as i32, stack.stack))
+        .collect();
+    let world = death.world;
+    let player = death.player;
+    let player_uuid = death.player_uuid;
+    let position = death.position;
+    save_player_grave(
+        runtime,
+        world,
+        |id| {
+            Grave::player(
+                id,
+                dimension,
+                &player,
+                player_uuid,
+                position,
+                profile,
+                items,
+            )
+        },
+        |grave, bytes| {
+            if grave.items.is_empty() {
+                commit_empty_grave(runtime, world, bytes)
+            } else {
+                death.claim(runtime.key, bytes)
+            }
+        },
+    );
+}
+
+fn capture_kept(death: DeathWithKeptInventory<'_>) {
+    let Some(&runtime) = RUNTIME.get() else {
+        return;
+    };
+    let (Some(dimension), Some(profile)) = (
+        death.world.dimension_id(),
+        runtime.interfaces.actors.player_profile(&death.player),
+    ) else {
+        return;
+    };
+    let equipment = death
+        .player
+        .with_entity_context(|_, entity| {
+            equipment_slots(entity.player_selected_slot().unwrap_or(0) as i32)
+                .into_iter()
+                .filter_map(|slot| {
+                    let bytes = entity.player_inventory_stack(slot as u32)?;
+                    Some(SavedStack::new(slot, &bytes))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    save_player_grave(
+        runtime,
+        death.world,
+        |id| {
+            let mut grave = Grave::player(
+                id,
+                dimension,
+                &death.player,
+                death.player_uuid,
+                death.position,
+                profile,
+                Vec::new(),
+            );
+            grave.kept_equipment = equipment;
+            grave
+        },
+        |_, bytes| commit_empty_grave(runtime, death.world, bytes),
+    );
+}
+
+fn commit_empty_grave(runtime: Runtime, world: World<'_>, bytes: &[u8]) -> bool {
+    let saved = runtime.interfaces.saved;
+    saved
+        .commit(&world, runtime.key, bytes)
+        .unwrap_or_else(|| saved.write(&world, runtime.key, bytes))
+}
+
+fn save_player_grave(
+    runtime: Runtime,
+    world: World<'_>,
+    create: impl FnOnce(i64) -> Grave,
+    commit: impl FnOnce(&Grave, &[u8]) -> bool,
+) {
+    let saved = archive(runtime, world, |current| {
         let id = i64::from(u32::try_from(current.next_id.checked_add(1)?).ok()?);
-        let grave = Grave::new(id, dimension, &death, profile);
+        let grave = create(id);
         for old in &mut current.deaths {
             old.prune_history(grave.created_at);
         }
@@ -328,19 +418,11 @@ fn capture(mut death: Death<'_>) {
         current.next_id = id;
         current.deaths.push(grave.clone());
         let bytes = fastnbt::to_bytes(current).ok()?;
-        let stored = if grave.items.is_empty() {
-            let saved = runtime.interfaces.saved;
-            saved
-                .commit(&death.world, runtime.key, &bytes)
-                .unwrap_or_else(|| saved.write(&death.world, runtime.key, &bytes))
-        } else {
-            death.claim(runtime.key, &bytes)
-        };
-        stored.then_some(grave)
+        commit(&grave, &bytes).then_some(grave)
     })
     .flatten();
     if let Some(grave) = saved {
-        spawn(runtime, death.world, &grave);
+        spawn(runtime, world, &grave);
     }
 }
 
@@ -732,18 +814,22 @@ struct ProfileSettings {
     hotbar_slot: i32,
 }
 
+fn equipment_slots(held: i32) -> [i32; 6] {
+    [held, 40, 36, 37, 38, 39]
+}
+
 fn render(actor: Actor<'_>, grave: &Grave, skeleton: bool) -> bool {
     let profile = grave.profile();
     let held =
         fastnbt::from_bytes::<ProfileSettings>(&profile).map_or(0, |profile| profile.hotbar_slot);
-    let keys = [held, 40, 36, 37, 38, 39];
-    let equipment = keys.map(|key| {
+    let equipment = equipment_slots(held).map(|key| {
         if !settings().show_equipment {
             return None;
         }
         grave
-            .original
+            .kept_equipment
             .iter()
+            .chain(&grave.original)
             .find(|stack| stack.slot == key)
             .map(SavedStack::bytes)
     });
