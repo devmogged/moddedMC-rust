@@ -132,7 +132,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for tier in TIERS {
-        let defs: Vec<_> = ["", "bottom", "middle", "top"]
+        let mut defs: Vec<_> = ["", "bottom", "middle", "top"]
             .into_iter()
             .flat_map(|form| {
                 HORIZONTAL.map(|(face, y)| {
@@ -148,6 +148,20 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
             })
             .collect();
+        // Retain the existing visible-state selectors. Hidden tier uses the
+        // same shape, facing and tier ID but the untrimmed wooden frame model.
+        let hidden: Vec<_> = defs
+            .iter()
+            .map(|(properties, y, form, _)| {
+                let model = if form.is_empty() {
+                    "sophisticatedstorage:block/tank".to_owned()
+                } else {
+                    format!("sophisticatedstorage:block/tank_{form}")
+                };
+                (format!("{properties},show_tier=false"), *y, *form, model)
+            })
+            .collect();
+        defs.extend(hidden);
         let top_shape = [SHAPE[0], SHAPE[2]];
         let states: Vec<_> = defs
             .iter()
@@ -594,6 +608,10 @@ fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
 pub(crate) fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, EntitySnapshot, Compound)> {
     let (pos, saved, tank) = columns::Column::load(world, pos)?.into_root();
     Some((pos, saved, tank.data))
+}
+
+pub(crate) fn set_tier_visibility(world: World<'_>, pos: Pos, visible: bool) -> Option<bool> {
+    columns::set_tier_visibility(world, pos, visible)
 }
 
 fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<columns::Column> {

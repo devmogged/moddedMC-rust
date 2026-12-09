@@ -1,0 +1,48 @@
+# Module-level opt-out suppresses all seven items and recipes.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-japanese-palette/module-disabled.json quark/japanese-palette.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:paper_lantern
+await 5 Unknown item
+cmd give tester quark:paper_lantern_sakura
+await 5 Unknown item
+cmd give tester quark:paper_wall
+await 5 Unknown item
+cmd give tester quark:paper_wall_big
+await 5 Unknown item
+cmd give tester quark:paper_wall_sakura
+await 5 Unknown item
+cmd give tester quark:bamboo_mat
+await 5 Unknown item
+cmd give tester quark:bamboo_mat_carpet
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/paper_lantern
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/paper_lantern_sakura
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/paper_wall
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/paper_wall_big
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/panes/paper_wall_sakura
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bamboo_mat
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/bamboo_mat_carpet
+await 5 Unknown recipe
+cmd give tester quark:oak_vertical_slab
+await 5 Gave 1
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:paper_wall_sakura
+await 5 Unknown item
+cmd give tester quark:bamboo_mat
+await 5 Unknown item
+reject (?i)panicked|failed to register|carrier slots exhausted|invalid japanese-palette
+bot quit
+stop

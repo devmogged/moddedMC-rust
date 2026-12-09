@@ -245,6 +245,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
+| [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -1280,6 +1281,10 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Recipe selection (`moddedmc:recipe_selection` v1)
+
+`selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
 
 ### Global mob target veto
 
@@ -3565,7 +3570,11 @@ an add-on ships the release jar's `curios/entities` file and `curios:<slot>` ite
 tag and its items can be worn. Consumers call `services::curios::lookup()` at use
 time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
 the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
-is a snapshot; v1 has no write path, so a consumer must not change a worn stack.
+is a snapshot. `Table::replace` (appended in v1; check `size`) writes one worn
+stack only if it still equals the bytes the consumer read, and an empty
+replacement empties the slot. It returns false on a stale read or an older provider. `Table::slots` (also appended) lists the player's slot types in screen order, and
+`Table::find_first(world, player, matches)` returns the first worn stack, with its slot
+type and index, that the predicate accepts, like `CuriosApi.findFirstCurio`.
 
 ### Create stationary energy v1 routing suffix
 
@@ -4423,8 +4432,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
@@ -7626,8 +7639,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with

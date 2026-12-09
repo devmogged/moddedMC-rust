@@ -196,6 +196,22 @@ public final class DisplayMeshes {
         if (id == null) return null;
         var layers = definitions.get(id);
         if (layers == null) return null;
+        // The server can offer a different mesh to the actual mounted viewer.
+        // Other viewers (including the rider in third person) retain the normal model.
+        var data = state.itemStack().get(DataComponents.CUSTOM_DATA);
+        var client = net.minecraft.client.Minecraft.getInstance();
+        var vehicle = client.player == null ? null : client.player.getVehicle();
+        if (data != null && vehicle != null && !vehicle.isRemoved() && client.options.getCameraType().isFirstPerson()) {
+            var mounted = data.copyTag().getCompound("moddedmc:mounted_mesh").orElse(null);
+            if (mounted != null && mounted.getIntOr("mount", -1) == vehicle.getId()) {
+                var alternative = Identifier.tryParse(mounted.getStringOr("model", ""));
+                var alternateLayers = alternative == null ? null : definitions.get(alternative);
+                if (alternateLayers != null) {
+                    id = alternative;
+                    layers = alternateLayers;
+                }
+            }
+        }
         return new Frame(id, display.blockPosition(), display.getUUID(), layers, light,
                 display.tickCount + (double) delta, DisplayGlyphs.read(state.itemStack()));
     }
