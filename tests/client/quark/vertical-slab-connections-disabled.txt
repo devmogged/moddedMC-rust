@@ -1,0 +1,107 @@
+# Quark 4.1-489: render the released slab side connections in the real client.
+config-file ../../fixtures/quark-vertical-slabs/no-side-connections.json quark/vertical-slabs.json
+seed 42
+area -9 145 -10 10 160 9
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 10 157 9 minecraft:air
+cmd fill -9 149 -10 10 149 9 minecraft:smooth_stone
+cmd setblock -5 150 0 minecraft:glass_pane
+cmd setblock -3 150 0 minecraft:glass_pane
+cmd setblock -4 150 0 quark:thatch_vertical_slab[type=north,waterlogged=false]
+cmd setblock -1 150 0 minecraft:glass_pane
+cmd setblock 1 150 0 minecraft:glass_pane
+cmd setblock 0 150 0 quark:thatch_vertical_slab[type=south,waterlogged=false]
+cmd setblock 4 150 -1 minecraft:cobblestone_wall
+cmd setblock 4 150 1 minecraft:cobblestone_wall
+cmd setblock 4 150 0 quark:thatch_vertical_slab[type=west,waterlogged=false]
+cmd setblock 8 150 -1 minecraft:cobblestone_wall
+cmd setblock 8 150 1 minecraft:cobblestone_wall
+cmd setblock 8 150 0 quark:thatch_vertical_slab[type=east,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-9.5],"yaw":0,"pitch":9}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 minecraft:glass_pane[east=false] if block -3 150 0 minecraft:glass_pane[west=false] if block -1 150 0 minecraft:glass_pane[east=false] if block 1 150 0 minecraft:glass_pane[west=false]
+expect ^Test passed$
+cmd execute if block 4 150 -1 minecraft:cobblestone_wall[south=none] if block 4 150 1 minecraft:cobblestone_wall[north=none] if block 8 150 -1 minecraft:cobblestone_wall[south=none] if block 8 150 1 minecraft:cobblestone_wall[north=none]
+expect ^Test passed$
+client assert_item_displays {"pos":[-4,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/0","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/2","count":1}
+client assert_item_displays {"pos":[4,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/4","count":1}
+client assert_item_displays {"pos":[8,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/6","count":1}
+client assert_model {"pos":[-5,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-3,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[4,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[4,150,1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[8,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[8,150,1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client screenshot {"name":"quark-slab-connections-disabled-before","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-9.5],"yaw":0,"pitch":9}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 minecraft:glass_pane[east=false] if block -3 150 0 minecraft:glass_pane[west=false] if block -1 150 0 minecraft:glass_pane[east=false] if block 1 150 0 minecraft:glass_pane[west=false]
+expect ^Test passed$
+cmd execute if block 4 150 -1 minecraft:cobblestone_wall[south=none] if block 4 150 1 minecraft:cobblestone_wall[north=none] if block 8 150 -1 minecraft:cobblestone_wall[south=none] if block 8 150 1 minecraft:cobblestone_wall[north=none]
+expect ^Test passed$
+client assert_item_displays {"pos":[-4,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/0","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/2","count":1}
+client assert_item_displays {"pos":[4,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/4","count":1}
+client assert_item_displays {"pos":[8,150,0],"model":"quark:moddedmc/display/thatch_vertical_slab/6","count":1}
+client assert_model {"pos":[-5,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-3,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[-1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[1,150,0],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[4,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[4,150,1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[8,150,-1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_model {"pos":[8,150,1],"terrain_quads":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_result {"pointer":"/has_collision","equals":true}
+client screenshot {"name":"quark-slab-connections-disabled-after","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

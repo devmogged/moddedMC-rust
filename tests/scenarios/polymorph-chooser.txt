@@ -23,6 +23,9 @@ wait 0.5
 bot inventory-click 1 left
 wait 1
 bot expect slot 0 minecraft:stone_button 1
+# The companion asks before showing its button: two actions mean conflicting recipes.
+bot cmd polymorph probe
+await 5 \[bot\] dialog: (.*polymorph:probe){2}.*
 bot cmd polymorph recipes
 wait 1
 # The chooser marks the recipe the menu uses: the default, then the chosen one.
@@ -40,6 +43,8 @@ wait 1
 bot inventory-click 0 shift-left
 wait 1
 bot expect slot 1 minecraft:air 0
+bot cmd polymorph probe
+await 5 \[bot\] dialog: .*Polymorph recipe probe
 bot inventory-close
 await-cmd 5 Found 2 matching item\(s\) && clear alice minecraft:emerald 0
 await-cmd 5 No items were found && clear alice minecraft:diamond 0

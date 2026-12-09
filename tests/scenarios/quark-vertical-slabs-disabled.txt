@@ -1,0 +1,36 @@
+# Disable only the vertical slab module; its horizontal parents must remain playable.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-vertical-slabs/disabled.json quark/vertical-slabs.json
+start
+reject registered content block quark:[^ ]+_vertical_slab
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:stone_vertical_slab
+await 5 Unknown item
+cmd give tester quark:granite_bricks_vertical_slab
+await 5 Unknown item
+cmd give tester quark:ancient_planks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/vertslabs/stone_vertical_slab
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/vertslabs/granite_bricks_vertical_slab
+await 5 Unknown recipe
+cmd give tester minecraft:stone_slab
+await 5 Gave
+cmd give tester quark:granite_bricks_slab
+await 5 Gave
+cmd give tester quark:ancient_planks_slab
+await 5 Gave
+bot quit
+stop
+start
+reject registered content block quark:[^ ]+_vertical_slab
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:stone_vertical_slab
+await 5 Unknown item
+cmd give tester quark:granite_bricks_slab
+await 5 Gave
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
