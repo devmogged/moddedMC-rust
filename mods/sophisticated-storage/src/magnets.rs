@@ -167,7 +167,11 @@ fn active(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
         if settings.get("enabled") == Some(&Value::Byte(0)) {
             return None;
         }
-        Some((radius, filters::slot_count(id)?, settings))
+        Some((
+            radius,
+            filters::item_slots(filters::slot_count(id)?, settings),
+            settings,
+        ))
     })
 }
 
@@ -186,8 +190,10 @@ fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Comp
             let id = filters::item_id(upgrade)?;
             pickup_label(id)?;
             let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            (settings.get("enabled") != Some(&Value::Byte(0)))
-                .then_some((filters::slot_count(id)?, settings))
+            (settings.get("enabled") != Some(&Value::Byte(0))).then_some((
+                filters::item_slots(filters::slot_count(id)?, settings),
+                settings,
+            ))
         })
 }
 

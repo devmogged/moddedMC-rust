@@ -375,7 +375,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
                     .is_some_and(|entry| matches!(entry, Value::String(id) if id == fluid))
             })
         }) || filters::compound(settings, "filter_items").is_some_and(|samples| {
-            (0..slots).any(|slot| {
+            (0..filters::item_slots(slots, settings)).any(|slot| {
                 let sample = filters::compound(samples, &slot.to_string());
                 sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
