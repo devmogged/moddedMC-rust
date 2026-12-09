@@ -316,6 +316,36 @@ pub fn require() -> Result<Effects, InterfaceUnavailable> {
     .map(Effects)
 }
 
+/// Native explosions that damage and push entities while preserving blocks.
+#[derive(Clone, Copy)]
+pub struct WorldExplosion(InterfacePrefix<abi::WorldExplosionV1>);
+
+pub fn require_world_explosion() -> Result<WorldExplosion, InterfaceUnavailable> {
+    // SAFETY: the size check covers the published v1 table.
+    unsafe {
+        InterfacePrefix::require(
+            abi::WORLD_EXPLOSION,
+            1,
+            offset_of!(abi::WorldExplosionV1, explode_keep),
+        )
+    }
+    .map(WorldExplosion)
+}
+
+impl WorldExplosion {
+    /// Run a source-free explosion with native damage and knockback while preserving blocks.
+    pub fn explode_keep(self, world: World<'_>, position: [f64; 3], power: f32) -> bool {
+        // SAFETY: the table was size-checked and the world is borrowed for this call.
+        unsafe {
+            ((&raw const (*self.0.ptr).explode_keep).read())(
+                world.raw(),
+                abi::Vec3(position),
+                power,
+            )
+        }
+    }
+}
+
 impl Effects {
     /// Optional companion diagnostic payload; older hosts simply return false.
     pub fn debug_overlay(self, world: World<'_>, player: i32, payload: &[u8]) -> bool {
