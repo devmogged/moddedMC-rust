@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
@@ -40,6 +41,7 @@ public final class EquipmentOverlays {
     private static final List<String> HUMANOID_PARTS = List.of("head", "body", "right_arm", "left_arm");
     private static final EquipmentSlot[] ATTACHMENT_SLOTS = {EquipmentSlot.CHEST, EquipmentSlot.HEAD};
     private static List<Catalog> catalogs = List.of();
+    private static Map<Identifier, List<EquipmentParticleEmitter>> headParticles = Map.of();
 
     private record Decoration(List<Part> parts, Identifier texture, Identifier overlay) {}
     private record Garment(List<Part> parts, LayeredModel.Surfaces surfaces) {}
@@ -48,7 +50,8 @@ public final class EquipmentOverlays {
     private record WornArmor(HumanoidModel<?> model, List<WornPartMotion> motion) {}
     private record Catalog(String decorationKey, Map<String, Decoration> decorations,
                            Garment humanoid, HorseGarment horse, Map<Identifier, WornArmor> armor,
-                           Set<Identifier> modelBlockingPose, Map<Identifier, Integer> rangedDrawTicks) {}
+                           Set<Identifier> modelBlockingPose, Map<Identifier, Integer> rangedDrawTicks,
+                           Map<Identifier, List<EquipmentParticleEmitter>> headParticles) {}
     private record Attached(Decoration decoration, boolean dyeable, int color) {}
 
     private EquipmentOverlays() {}
@@ -57,6 +60,7 @@ public final class EquipmentOverlays {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 Identifier.fromNamespaceAndPath("moddedmc", "equipment_overlays"),
                 (ResourceManagerReloadListener) EquipmentOverlays::reload);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> EquipmentParticleEmitter.tick(client, headParticles));
     }
 
     private static void reload(ResourceManager resources) {
@@ -69,6 +73,9 @@ public final class EquipmentOverlays {
             }
         }
         catalogs = List.copyOf(next);
+        var particles = new HashMap<Identifier, List<EquipmentParticleEmitter>>();
+        for (var catalog : catalogs) catalog.headParticles().forEach(particles::putIfAbsent);
+        headParticles = Map.copyOf(particles);
     }
 
     static Catalog read(JsonObject json) {
@@ -121,7 +128,8 @@ public final class EquipmentOverlays {
                 humanoid == null ? null : new Garment(parts(meshes.getAsJsonObject(humanoid.get("mesh").getAsString())),
                         LayeredModel.Surfaces.read(humanoid)),
                 horse == null ? null : new HorseGarment(new HorseModel(LayeredModel.bake(meshes.getAsJsonObject(horse.get("mesh").getAsString()))),
-                        LayeredModel.Surfaces.read(horse)), Map.copyOf(armor), Set.copyOf(modelBlockingPose), Map.copyOf(rangedDrawTicks));
+                        LayeredModel.Surfaces.read(horse)), Map.copyOf(armor), Set.copyOf(modelBlockingPose), Map.copyOf(rangedDrawTicks),
+                EquipmentParticleEmitter.read(json));
     }
 
     public static boolean hasBlockingPose(ItemStack stack) {
