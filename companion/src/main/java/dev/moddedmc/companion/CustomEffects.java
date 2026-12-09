@@ -27,6 +27,7 @@ public final class CustomEffects {
     private CustomEffects() {}
 
     static void register() {
+        CustomEffectHeartOverlays.register();
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
