@@ -1,0 +1,24 @@
+{
+  "items": ["createaddition:electric_motor"],
+  "title": "createaddition.ponder.cc_electric_motor.header",
+  "schematic": "createaddition:cc_electric_motor",
+  "base_plate": {"x":0,"z":0,"size":5},
+  "order": 1,
+  "steps": [
+    {"op":"show_section","from":[0,0,0],"to":[4,0,4],"dir":"up"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[2,1,2],"to":[2,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[1,1,2],"to":[1,1,2],"dir":"down"},
+    {"op":"idle","ticks":10},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.cc_electric_motor.text_1","point":[1.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":60},
+    {"op":"idle","ticks":10},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.cc_electric_motor.text_2","point":[1.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":60},
+    {"op":"keyframe"},
+    {"op":"idle","ticks":10},
+    {"op":"text","ticks":150,"key":"createaddition.ponder.cc_electric_motor.text_3","point":[1.5,2,2.5],"place_near":true},
+    {"op":"idle","ticks":160}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "items": [
+    "createaddition:tesla_coil"
+  ],
+  "title": "createaddition.ponder.tesla_coil.header",
+  "schematic": "createaddition:tesla_coil",
+  "base_plate": {
+    "x": 0,
+    "z": 0,
+    "size": 5
+  },
+  "order": 0,
+  "steps": [
+    {"op":"show_base_plate"},
+    {"op":"idle","ticks":5},
+    {"op":"set_block","pos":[3,2,2],"state":"minecraft:water","particles":false},
+    {"op":"show_section","from":[2,1,2],"to":[2,1,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"show_section","from":[2,3,2],"to":[2,3,2],"dir":"down"},
+    {"op":"idle","ticks":5},
+    {"op":"text","ticks":50,"key":"createaddition.ponder.tesla_coil.text_1","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":60},
+    {"op":"show_item","pos":[2,1,2],"item":"create:chromatic_compound","direction":"north"},
+    {"op":"idle","ticks":10},
+    {"op":"set_block","pos":[2,3,2],"state":"createaddition:tesla_coil[facing=up,powered=true]","particles":false},
+    {"op":"text","ticks":70,"key":"createaddition.ponder.tesla_coil.text_2","point":[2.5,2,2.5],"place_near":true,"keyframe":true},
+    {"op":"idle","ticks":80}
+  ]
+}
