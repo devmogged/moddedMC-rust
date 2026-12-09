@@ -190,6 +190,17 @@ final class RenderProbes {
         }
     }
 
+    private static boolean meshDisplay(ItemDisplayEntityRenderState state) {
+        try {
+            var holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
+            if (!holder.isInstance(state)) return false;
+            Object frame = holder.getMethod("moddedmc$rigFrame").invoke(state);
+            return Class.forName("dev.moddedmc.companion.rig.DisplayMeshes$Frame").isInstance(frame);
+        } catch (ReflectiveOperationException error) {
+            return false;
+        }
+    }
+
     /** Observe the active extracted frame, rather than the carrier item or its NBT. */
     static JsonObject fluidBoxes(Minecraft mc, BlockPos pos) throws ReflectiveOperationException {
         Class<?> holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
@@ -232,7 +243,7 @@ final class RenderProbes {
             for (float partial : new float[] {0f, 0.5f, 1f}) {
                 var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, partial);
                 if (!(extracted instanceof ItemDisplayEntityRenderState state)
-                        || state.renderState == null || state.item.isEmpty() || hiddenDisplay(state)) break;
+                        || state.renderState == null || (state.item.isEmpty() && !meshDisplay(state)) || hiddenDisplay(state)) break;
                 var q = state.renderState.transformation().get(state.interpolationProgress).leftRotation();
                 samples.add(List.of(q.x(), q.y(), q.z(), q.w()));
             }

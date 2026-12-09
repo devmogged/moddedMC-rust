@@ -1,4 +1,4 @@
-//! Convert explicitly declared, textured quad OBJ assets to the companion's mesh format.
+//! Convert explicitly declared, textured triangle and quad OBJ assets to companion meshes.
 //! Assets are read from the installed release, so the mod need not redistribute them.
 use std::collections::BTreeMap;
 
@@ -57,8 +57,18 @@ pub(super) fn convert(bytes: &[u8], textures: &BTreeMap<String, String>) -> Opti
                     return None;
                 }
                 let mut quad = [[0.0; 5]; 4];
-                for point in &mut quad {
-                    let mut indices = fields.next()?.split('/');
+                let mut previous = [0.0; 5];
+                for (index, point) in quad.iter_mut().enumerate() {
+                    let Some(vertex) = fields.next() else {
+                        if index != 3 {
+                            return None;
+                        }
+                        // The renderer submits quads as two triangles. Repeat the final
+                        // vertex so a source triangle has one degenerate half.
+                        *point = previous;
+                        break;
+                    };
+                    let mut indices = vertex.split('/');
                     let position = indices.next()?.parse::<usize>().ok()?.checked_sub(1)?;
                     let uv = indices.next()?.parse::<usize>().ok()?.checked_sub(1)?;
                     if indices
@@ -71,6 +81,7 @@ pub(super) fn convert(bytes: &[u8], textures: &BTreeMap<String, String>) -> Opti
                     let [x, y, z] = *positions.get(position)?;
                     let [u, v] = *uvs.get(uv)?;
                     *point = [x, y, z, u, 1.0 - v];
+                    previous = *point;
                 }
                 if fields.next().is_some() {
                     return None;
@@ -92,7 +103,7 @@ pub(super) fn convert(bytes: &[u8], textures: &BTreeMap<String, String>) -> Opti
 }
 
 #[test]
-fn converts_textured_quad_and_rejects_unmapped_or_invalid_faces() -> std::io::Result<()> {
+fn converts_textured_quads_and_triangles_and_rejects_invalid_faces() -> std::io::Result<()> {
     let obj = b"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl m_0\nf 1/1 2/2 3/3 4/4\n";
     let textures = BTreeMap::from([("m_0".into(), "test:textures/rail.png".into())]);
     let decoded: Value = serde_json::from_slice(
@@ -107,7 +118,22 @@ fn converts_textured_quad_and_rejects_unmapped_or_invalid_faces() -> std::io::Re
         json!([1.0, 1.0, 0.0, 1.0, 0.0])
     );
     assert!(convert(obj, &BTreeMap::new()).is_none());
-    assert!(convert(&[obj.as_slice(), b"f 1/1 2/2 3/3\n"].concat(), &textures).is_none());
+    let triangle: Value = serde_json::from_slice(
+        &convert(&[obj.as_slice(), b"f 1/1 2/2 3/3\n"].concat(), &textures)
+            .ok_or_else(|| std::io::Error::other("triangle conversion"))?,
+    )?;
+    assert_eq!(
+        triangle["layers"][0]["quads"][1][2],
+        triangle["layers"][0]["quads"][1][3]
+    );
+    assert!(convert(&[obj.as_slice(), b"f 1/1 2/2\n"].concat(), &textures).is_none());
+    assert!(
+        convert(
+            &[obj.as_slice(), b"f 1/1 2/2 3/3 4/4 1/1\n"].concat(),
+            &textures
+        )
+        .is_none()
+    );
     assert!(
         convert(
             &[obj.as_slice(), b"f 1/1 2/2 3/3 99/4\n"].concat(),
