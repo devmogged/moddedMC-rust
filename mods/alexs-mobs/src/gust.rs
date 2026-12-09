@@ -676,7 +676,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: ID,
             display_name: "Gustmaker",
             entity: "",
-            item_model: "minecraft:item/dispenser",
+            item_model: "minecraft:block/dispenser",
             states: &states,
         },
         Some(super::feeder::place),

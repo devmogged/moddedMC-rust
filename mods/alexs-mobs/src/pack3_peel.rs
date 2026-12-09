@@ -23,7 +23,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: ID,
             display_name: "Banana Peel",
             entity: "",
-            item_model: "minecraft:item/yellow_carpet",
+            item_model: "minecraft:block/yellow_carpet",
             states: &[State {
                 properties: "",
                 physical: "minecraft:short_grass",

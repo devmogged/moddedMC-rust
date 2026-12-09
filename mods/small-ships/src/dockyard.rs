@@ -1812,7 +1812,7 @@ pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), Registra
             id: ID,
             display_name: "Dockyard",
             entity: ID,
-            item_model: "minecraft:item/barrel",
+            item_model: "minecraft:block/barrel",
             states: &states,
         },
         Some(placed),
