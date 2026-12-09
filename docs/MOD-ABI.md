@@ -4765,6 +4765,13 @@ Bezier interval using the full item display transform. Registration requires
 that host extension; absent or duplicate materials are rejected. The displays
 remain anchored at the primary endpoint and are removed with the curve.
 
+`declare_portable_pump(item, models)` selects the articulated pump profile for
+a registered portable train. The four model IDs are the first-person handle,
+coupling rod, large cog and small cog. The three existing portable model IDs
+provide the frame, wheel and normal handle geometry. The provider copies the
+identifiers at registration; duplicate or invalid declarations are rejected.
+The original portable-train declaration and table prefix are unchanged.
+
 `declare_switch(block, placement_range)` registers an add-on block item for
 straight-track targeting. Its block must expose `facing` and `locked` states.
 The track provider saves the target and controls access to its junction legs.

@@ -20,12 +20,12 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[6.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[6,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client assert_display_mesh {"pos":[6,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
 client camera {"pos":[-1.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
 client look_at {"pos":[0.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client assert_display_mesh {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
 cmd setblock 5 149 0 minecraft:glass
 cmd execute if entity @a[name=TestClient,advancements={create:train_crash=false,create:train_crash_backwards=false}]
 expect ^Test passed
