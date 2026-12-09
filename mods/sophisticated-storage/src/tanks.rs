@@ -123,6 +123,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_registry()?;
     fluid_world::require_contact()?;
     fluid_world::require_player_transfer()?;
+    fluid_world::require_provider_plans()?;
+    fluid_handlers::require()?;
     multi_entity_cas::require_player()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()

@@ -6,6 +6,7 @@ use moddedmc_api::{
     abi::{self, ENTITY_SNEAKING},
     block_output::CellEdit,
     content::{EntitySnapshot, World},
+    entities::Entity,
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
@@ -538,12 +539,30 @@ pub(super) fn exchange_hand(
     keep_hand: bool,
 ) -> Option<bool> {
     let player = event.player?;
-    let api = multi_entity_cas::require_player().ok()?;
     let hand = if event.main_hand {
         player.player_selected_slot()?
     } else {
         40
     };
+    exchange_hand_at(
+        (event.world, player, hand),
+        before,
+        held,
+        next,
+        edits,
+        keep_hand,
+    )
+}
+
+pub(super) fn exchange_hand_at(
+    (world, player, hand): (World<'_>, Entity<'_>, u32),
+    before: &[u8],
+    held: &Compound,
+    next: &[u8],
+    edits: &[Change],
+    keep_hand: bool,
+) -> Option<bool> {
+    let api = multi_entity_cas::require_player().ok()?;
     let Value::Int(count) = held.get("count")? else {
         return None;
     };
@@ -553,7 +572,7 @@ pub(super) fn exchange_hand(
     let slots = changes(edits);
     if !keep_hand && *count == 1 {
         return Some(api.compare_player(
-            event.world,
+            world,
             player,
             &[SlotEdit {
                 slot: hand,
@@ -586,7 +605,7 @@ pub(super) fn exchange_hand(
             Some((slot, expected, taken))
         });
     if keep_hand && output.is_some() {
-        return Some(commit(event.world, edits));
+        return Some(commit(world, edits));
     }
     let remainder = if keep_hand {
         before.to_vec()
@@ -601,7 +620,7 @@ pub(super) fn exchange_hand(
     let destination = output.or_else(|| empty.map(|slot| (slot, Vec::new(), next.to_vec())));
     if let Some((slot, expected, replacement)) = destination {
         return Some(api.compare_player(
-            event.world,
+            world,
             player,
             &[
                 hand_edit,
@@ -616,13 +635,13 @@ pub(super) fn exchange_hand(
         ));
     }
     if keep_hand {
-        return Some(commit(event.world, edits));
+        return Some(commit(world, edits));
     }
     let [(position, expected, replacement)] = edits else {
         return Some(false);
     };
     Some(player_transactions::require().ok()?.compare_block_drop(
-        event.world,
+        world,
         player,
         hand_edit,
         BlockEntityEdit {
