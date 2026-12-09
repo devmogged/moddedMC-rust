@@ -19,7 +19,7 @@ use super::{
 use crate::{collider::Collider, contraption::StructureTransform, display_model::ModelDisplay};
 
 pub(super) struct Definition {
-    item: String,
+    pub(super) item: String,
     models: [String; 3],
     motion_sound: OnceLock<String>,
     spacing: f64,

@@ -357,7 +357,11 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
+        (abi::ITEM_DISPLAY_ALTERNATIVES, 1) => {
+            ptr::from_ref(&crate::stacks::ITEM_DISPLAY_ALTERNATIVES_TABLE).cast()
+        }
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
+        (abi::WORLD_EXPLOSION, 1) => ptr::from_ref(&crate::effects::WORLD_EXPLOSION).cast(),
         (abi::PRIVATE_MESH, 1) => ptr::from_ref(&crate::private_mesh::TABLE).cast(),
         (abi::PLACEMENT_PRESENTATION, 1) => {
             ptr::from_ref(&crate::placement_presentation::TABLE).cast()

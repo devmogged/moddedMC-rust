@@ -1,6 +1,6 @@
 use moddedmc_api::{
     Command,
-    stacks::{self, ItemDisplay},
+    stacks::{self, ItemDisplay, ItemDisplayAlternative},
 };
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -29,12 +29,41 @@ pub(super) fn command(tag: u64, command: Command<'_>) -> i32 {
         };
         let id = DISPLAY.load(Ordering::Relaxed);
         match tag {
-            8 => {
-                let Ok(stack) =
-                    fastnbt::to_bytes(&fastnbt::nbt!({"id": "minecraft:paper", "count": 1i32}))
-                else {
+            8 | 12 => {
+                let Ok(mut stack) = fastnbt::to_bytes(&fastnbt::nbt!({
+                    "id": "minecraft:paper",
+                    "count": 1i32,
+                    "components": {"minecraft:custom_data": {"fixture": "keep"}},
+                })) else {
                     return false;
                 };
+                if tag == 12 {
+                    let Ok(alternatives) = stacks::require_item_display_alternatives() else {
+                        return false;
+                    };
+                    let preference = "abi_native_entity:show_custom_pose";
+                    let mut alternative = ItemDisplayAlternative {
+                        translation: [0., 0.125, 0.],
+                        rotation: [0., 1., 0., 0.],
+                        scale: 0.5,
+                        context: 8,
+                    };
+                    let Some(decorated) = alternatives.decorate(&stack, preference, &alternative)
+                    else {
+                        return false;
+                    };
+                    alternative.rotation = [f32::NAN, 0., 0., 0.];
+                    let rejected = alternatives
+                        .decorate(&stack, preference, &alternative)
+                        .is_none();
+                    moddedmc_api::info(&format!(
+                        "abi_item_display invalid alternative rejected={rejected}"
+                    ));
+                    if !rejected {
+                        return false;
+                    }
+                    stack = decorated;
+                }
                 let Some(id) = displays.spawn_item(world, &stack, &pose) else {
                     return false;
                 };

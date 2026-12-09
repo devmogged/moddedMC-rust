@@ -377,6 +377,11 @@ impl Mod for Fixture {
             "Spawn prediction controls",
             11,
         )?;
+        registry.add_command(
+            "abi_item_display_alternative",
+            "Spawn an item display with an alternate pose",
+            12,
+        )?;
         moddedmc_api::info("abi_native_entity ready");
         Ok(())
     }
@@ -389,7 +394,7 @@ impl Mod for Fixture {
                 KIND.get().copied(),
             ));
         }
-        if (8..=10).contains(&tag) {
+        if (8..=10).contains(&tag) || tag == 12 {
             return item_interpolation::command(tag, command);
         }
         if (2..=4).contains(&tag) {

@@ -42,5 +42,10 @@ client wait_resource_pack
 client wait_chunks
 cmd data get block 5 151 2 TargetTrack
 expect block data: \[I; -1, 0, -2\]
+cmd summon minecraft:arrow 5.5 153 2.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["switch_client_arrow"]}
+expect Summoned new Arrow
+tick 8
+cmd execute unless entity @e[tag=switch_client_arrow]
+expect ^Test passed
 client assert_no_render_errors
 stop
