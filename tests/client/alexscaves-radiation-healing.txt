@@ -54,5 +54,24 @@ expect No items were found
 cmd data get entity TestClient active_effects
 expect alexscaves:irradiated
 client screenshot {"name":"irradiated-max-hearts","hide_hud":false}
+# A saved effect must still veto healing after the mod and player reload.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 80 wait_ticks {"ticks":80}
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd damage TestClient 10 minecraft:generic
+cmd data get entity TestClient Health
+expect following entity data: 10f$
+cmd effect give TestClient minecraft:instant_health 1 0 true
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 10f$
+client screenshot {"name":"irradiated-healing-prevented-after-restart","hide_hud":false}
 client assert_no_render_errors
 stop
