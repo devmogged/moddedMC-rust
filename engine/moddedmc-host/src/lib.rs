@@ -90,6 +90,7 @@ mod world_lifecycle;
 mod world_mesh;
 mod world_points;
 mod worldgen_biomes;
+mod worldgen_block_entities;
 mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
