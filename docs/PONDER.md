@@ -1,0 +1,94 @@
+# Ponder scenes
+
+Ponder is the guided machine-tutorial player that Create and its add-ons ship (hold `W` over an item's
+tooltip). moddedMC plays the same scenes in the companion, from data. A mod ships storyboards as
+resources; the host compiles them into the stock resource pack; the companion plays them in a screen.
+The connected world is never touched.
+
+## Authoring (mod resources)
+
+A storyboard is `assets/<namespace>/ponder/<scene>.json` in the mod's resources. It names the items that
+open it and a schematic, then lists timed steps. Transcribe each step from the release's Java scene
+(`PonderScenes`, `*Ponder` classes) in order; one Java instruction is one step.
+
+```json
+{
+  "items": ["createaddition:electric_motor"],
+  "title": "createaddition.ponder.electric_motor.header",
+  "schematic": "createaddition:electric_motor",
+  "base_plate": {"x": 0, "z": 0, "size": 5},
+  "scale": 1.0,
+  "offset_y": 0,
+  "steps": [
+    {"op": "show_base_plate"},
+    {"op": "idle", "ticks": 10},
+    {"op": "show_section", "from": [2, 1, 2], "to": [2, 1, 2], "dir": "down"},
+    {"op": "kinetic_speed", "from": [2, 1, 2], "to": [4, 1, 2], "rpm": 32},
+    {"op": "text", "ticks": 60, "key": "createaddition.ponder.electric_motor.text_1",
+     "point": [2.5, 1.5, 2.5], "place_near": true, "color": "green", "keyframe": true}
+  ]
+}
+```
+
+- `schematic` resolves to `assets/<namespace>/ponder/<path>.nbt`, a vanilla structure file, the same
+  files the Java release ships. Block states inside it use the mod's own ids and properties.
+- `items` lists item ids. Several storyboards may share an item; the player offers them in file order,
+  or by an optional integer `order`.
+- Text is a translation key in the mod's language files. Ponder's own keys are
+  `<namespace>.ponder.<scene>.header` and `<namespace>.ponder.<scene>.text_<n>` (n counts the scene's
+  `showText` calls from 1), and release jars ship them in `lang/en_us.json`. A step may give a literal
+  `text` instead of `key` when the release has no key.
+- `offset_y` shifts the whole scene vertically, like `scene.setSceneOffsetY`.
+- Kinetic blocks start at the speed saved in the schematic's block entity (`Speed`), like the release.
+
+### Steps
+
+| `op` | Fields | Java equivalent |
+| --- | --- | --- |
+| `show_base_plate` | | `scene.showBasePlate()` |
+| `idle` | `ticks` | `scene.idle(n)` / `idleSeconds` |
+| `keyframe` | | `scene.addKeyframe()` |
+| `show_section` / `hide_section` | `from`, `to`, `dir` (`up`/`down`/`north`/...), optional `fade_ticks` | `world.showSection(select, dir)` |
+| `set_block` | `pos`, `state` (mod state string), optional `particles` | `world.setBlock` / `replaceBlocks` |
+| `destroy_block` | `pos` | `world.destroyBlock` |
+| `kinetic_speed` | `from`, `to`, and `rpm` (signed) or `multiply` | `world.setKineticSpeed` / `modifyKineticSpeed` |
+| `text` | `ticks`, `key` or `text`, optional `point` [x,y,z], `place_near`, `color`, `keyframe` | `overlay.showText(...)` |
+| `outline` | `from`, `to` (blocks) or `box` [x1,y1,z1,x2,y2,z2] (exact), `color`, `ticks`, optional `slot` | `overlay.showOutline` / `chaseBoundingBoxOutline` (same `slot` replaces the previous box) |
+| `controls` | `point`, `pointing`, `ticks`, optional `action` (`left`/`right`/`scroll`), `item`, `sneak` | `overlay.showControls(...)` |
+| `move_section` | `from`, `to`, `offset` [x,y,z], `ticks` | `world.moveSection` |
+| `rotate_section` | `from`, `to`, `degrees` [x,y,z], `ticks`, optional `pivot` [x,y,z] (default: section center) | `world.rotateSection` |
+| `rotate_bearing` | `pos`, `degrees`, `ticks` | `world.rotateBearing` |
+| `toggle_redstone` | `from`, `to` | `world.toggleRedstonePower` (flips `powered` and `lit`, and swaps `power` between 0 and 15, for the cells' state at that step) |
+| `pipe_change` | `pos`, `state` | fluid pipe connection changes; same as `set_block` |
+| `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; only `Speed` changes playback |
+| `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
+| `super_glue` | `from`, optional `to`, `ticks` | `effects.superGlue` / glue outline |
+| `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, `connected` (false removes it) | Crafts & Additions wire links, drawn with the mod's `moddedmc/parts/wire/<material>` segments and the release sag |
+| `rotate_camera` | `degrees` | `scene.rotateCameraY` |
+| `indicator` | `pos`, `kind` (`rotation_direction` / `rotation_speed`) | `effects.rotationDirectionIndicator` / `rotationSpeedIndicator` |
+
+Selections are inclusive block boxes in schematic coordinates. Unknown ops are skipped with one log line,
+so a storyboard can use a newer op before every client understands it.
+
+## Host compilation
+
+At pack build the host reads every `ponder/*.json` in the loaded mods' asset roots, loads its schematic,
+and resolves each palette state to what a vanilla client can draw: the carrier block state (whose model
+the pack already replaces with the mod's model) and, for blocks with a rotating part, the overlay item
+model and its orientation. It writes `assets/<namespace>/moddedmc/ponder/<scene>.json` and one index,
+`assets/moddedmc/moddedmc/ponder_index.json`, mapping item ids to scene ids. A storyboard whose schematic
+or states don't resolve is left out with one warning naming the file.
+
+## Companion player
+
+The companion reads the index on resource reload. A hovered item with scenes shows `Hold [W] to Ponder`;
+holding the key opens the player. The player renders the schematic with the pack's block models, spins
+kinetic overlays at their speed, plays the steps on a 20 Hz timeline, and offers pause, replay, keyframe
+skip, scene picker (when an item has several) and back. Without the companion nothing changes.
+
+Controls: drag to turn the camera, Space pauses, R replays, Left/Right (or A/D) switch scenes, a click on
+the timeline jumps to the keyframe before that point, Esc returns to the previous screen.
+Rotation indicators orbit the block in its spin direction, colored by speed level.
+
+`tests/client/ponder-electric-motor.txt` opens the Crafts & Additions Electric Motor scene in the real
+client and captures the tooltip and three points of the scene.
