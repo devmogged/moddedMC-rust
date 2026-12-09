@@ -52,7 +52,7 @@ bot inventory-close
 wait 1
 await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"minecraft:cobblestone"}]
 cmd item replace block 1025 101 1025 container.0 with minecraft:cobblestone 3
-await-cmd 15 ^Test passed$ && execute unless data block 1025 101 1025 Items[{id:"minecraft:cobblestone"}]
+await-cmd 15 ^Found no elements matching Items && data get block 1025 101 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:emerald",count:1}]
 
@@ -68,7 +68,8 @@ cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:dirt",count:63
 cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
 cmd item replace block 1027 101 1025 container.0 with minecraft:dirt 3
 await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:64}]
-await-cmd 10 ^Test passed$ && execute unless data block 1027 101 1025 Items[{id:"minecraft:dirt"}] unless data block 1027 100 1025 Items[{Slot:1b}]
+await-cmd 10 ^Found no elements matching Items && data get block 1027 101 1025 Items[{id:"minecraft:dirt"}]
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:1b}]
 reject \[bot\] error:|panicked
 bot quit
 stop
@@ -82,7 +83,7 @@ await-cmd 5 ^Found no elements matching Items && data get block 1025 101 1025 It
 await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Found no elements matching Items && data get block 1027 101 1025 Items[{id:"minecraft:dirt"}]
 await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:64}]
-await-cmd 10 ^Test passed$ && execute unless data block 1027 100 1025 Items[{Slot:1b}]
+await-cmd 10 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:1b}]
 
 # Storage overflow uses free slots before voiding and leaves an unmatched item in the hopper.
 cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",is_allow_list:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}}}]}
