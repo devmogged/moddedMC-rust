@@ -2,7 +2,9 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, abi::CollisionBox, block_fire,
+    Pos, RegistrationError, Registry,
+    abi::CollisionBox,
+    block_fire,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE, World},
 };
@@ -114,7 +116,11 @@ pub(crate) fn register(
         physics.set(reg, id, 0.5, 0.5, false, "minecraft:bamboo")?;
         for properties in &properties {
             let selector = format!("{id}[{properties}]");
-            let shape = if kind == 0 { &FULL_SHAPE } else { &CARPET_SHAPE };
+            let shape = if kind == 0 {
+                &FULL_SHAPE
+            } else {
+                &CARPET_SHAPE
+            };
             // Publish exact collision and outline geometry to the companion. In
             // particular, a full mat must not inherit a leaf carrier's opacity.
             content.set_state_shapes(reg, &selector, shape, shape, None)?;
