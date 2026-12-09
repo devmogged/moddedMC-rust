@@ -10788,6 +10788,26 @@ const _: () = {
     );
 };
 
+/// Block-entity initialization during generation and checked edits to live spawners.
+pub const WORLDGEN_BLOCK_ENTITIES: &str = "moddedmc:worldgen_block_entities";
+
+/// Initialize fresh block entities in a feature region and compare live spawner targets.
+#[repr(C)]
+pub struct WorldgenBlockEntitiesV1 {
+    pub size: usize,
+    pub replace_generated: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, u32, u32, Str) -> bool,
+    pub spawner_target: unsafe extern "C" fn(WorldRef, Pos, Sink) -> bool,
+    pub replace_spawner_target: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_generated) == word);
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, spawner_target) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_spawner_target) == 3 * word);
+    assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
+};
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 
