@@ -5,6 +5,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension},
     placement_presentation::{self, Cue, Update as PlacementUpdate},
     private_mesh::{self, Mesh, Quad},
+    world_mesh,
 };
 use std::sync::Mutex;
 
@@ -29,6 +30,63 @@ const CROSSED_QUAD: Quad = Quad {
         [1., 0., -0.7, 1., 1.],
     ],
 };
+
+const WORLD_QUAD: world_mesh::Quad = world_mesh::Quad {
+    quad: Quad {
+        vertices: [
+            [0., -0.1, 0., 0., 1.],
+            [0., 0.1, 0., 0., 0.],
+            [16., 0.1, 0., 1., 0.],
+            [16., -0.1, 0., 1., 1.],
+        ],
+    },
+    light_weights: [0., 0., 1., 1.],
+};
+
+fn world_mesh_command(world: content::World<'_>, tag: u64) -> bool {
+    let Ok(meshes) = world_mesh::require() else {
+        return false;
+    };
+    let key = "abi_outline:world";
+    if tag == 13 {
+        return meshes.clear(world, key);
+    }
+    let mut mesh = world_mesh::Mesh {
+        anchors: [
+            Pos { x: 0, y: 150, z: 0 },
+            Pos {
+                x: 16,
+                y: 150,
+                z: 0,
+            },
+        ],
+        distance: 32,
+        texture: "minecraft:textures/block/white_wool.png",
+        origin: [0.5, 150.62, 0.5],
+        color: if tag == 12 { 0xff00ffff } else { 0xffff00ff },
+        lighting: world_mesh::ANCHOR_LIGHT,
+        quads: &[WORLD_QUAD],
+    };
+    if tag != 14 {
+        return meshes.publish(world, key, &mesh);
+    }
+    let mut invalid = WORLD_QUAD;
+    invalid.light_weights[1] = f32::NAN;
+    mesh.quads = std::slice::from_ref(&invalid);
+    if meshes.publish(world, key, &mesh) {
+        return false;
+    }
+    mesh.quads = &[WORLD_QUAD];
+    if meshes.publish(world, "abi_outline:../bad", &mesh) {
+        return false;
+    }
+    mesh.anchors[1] = Pos {
+        x: 4096,
+        y: 150,
+        z: 4096,
+    };
+    !meshes.publish(world, key, &mesh)
+}
 
 fn show_v2(world: content::World<'_>, player: i32, offset: f64) -> bool {
     private_mesh::require_v2().is_ok_and(|meshes| {
@@ -134,10 +192,26 @@ impl Mod for Fixture {
         reg.add_command("abi_mesh_v2", "Refresh world-lit private strips", 8)?;
         reg.add_command("abi_mesh_v2_move", "Move world-lit private strips", 9)?;
         reg.add_command("abi_mesh_v2_clear", "Clear world-lit private strips", 10)?;
+        reg.add_command("abi_world_mesh_show", "Publish a tracked test mesh", 11)?;
+        reg.add_command("abi_world_mesh_change", "Change a tracked test mesh", 12)?;
+        reg.add_command("abi_world_mesh_clear", "Clear a tracked test mesh", 13)?;
+        reg.add_command(
+            "abi_world_mesh_invalid",
+            "Reject invalid tracked geometry",
+            14,
+        )?;
         content::require().unwrap().on_tick(reg, tick)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if (11..=14).contains(&tag) {
+            let result = content::require()
+                .ok()
+                .and_then(|api| api.command_world(&command))
+                .is_some_and(|world| world_mesh_command(world, tag));
+            moddedmc_api::info(&format!("world mesh command {tag} passed={result}"));
+            return i32::from(result);
+        }
         if tag != 0 {
             let result = command
                 .player
