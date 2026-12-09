@@ -368,6 +368,31 @@ impl TrainRuntime {
         {
             return false;
         }
+        self.mount_driver(world, train, player)
+    }
+
+    /// The portable controls inherit Create's click-to-release and
+    /// controller transfer behavior. Keep ordinary train boarding unchanged.
+    pub(super) fn operate_portable(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) {
+        if game_mode(player) == Some(3) {
+            return;
+        }
+        if let Some(driver) = self.drivers.get_mut(&train.id)
+            && driver.seat != 0
+            && driver.player == player.id()
+            && player.vehicle() == Some(driver.seat)
+        {
+            driver.stop_driving(world);
+            return;
+        }
+        // Mount the new controller before releasing the old one. This keeps
+        // the current controller and speed intact if the new mount fails.
+        if self.mount_driver(world, train, player) {
+            message(player, "Drive with W/S and steer with A/D");
+        }
+    }
+
+    fn mount_driver(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
         if self
             .schedules
             .get(&train.id)

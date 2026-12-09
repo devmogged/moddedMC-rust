@@ -38,6 +38,22 @@ client look_at {"yaw":90,"pitch":8}
 client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
 client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
 client screenshot {"name":"railways-handcar-first-person"}
+# Using the controls again releases the current controller. The unmounted
+# client must immediately resolve the ordinary full handle.
+client look_at {"pos":[2.5,150.2,1.5]}
+client-step 5 use {}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:stone"}}]
+expect ^Test passed$
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client camera {"pos":[0.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+client look_at {"pos":[2.5,150.4,1.5]}
+client-step 5 use {}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed\. Count: 1$
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
 client screenshot {"name":"railways-handcar-first-person-side","yaw":115,"pitch":10}
 client screenshot {"name":"railways-handcar-forward-view","yaw":-90,"pitch":10}
 client look_at {"yaw":90,"pitch":8}

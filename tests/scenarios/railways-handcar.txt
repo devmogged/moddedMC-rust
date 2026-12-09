@@ -24,6 +24,33 @@ bot use-item main
 await 6 Drive with W/S
 bot expect riding minecraft:item_display
 await 6 \[bot\] expect riding ok minecraft:item_display
+# Clicking the released control transfers control from the previous rider.
+botstart relief
+await 20 \[bot\] joined as relief
+cmd gamemode survival relief
+cmd tp relief 2450.5 101 2452.5 180 25
+await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot look 180 25
+bot use-item main
+await 6 Drive with W/S
+bot expect riding minecraft:item_display
+await 6 \[bot\] expect riding ok minecraft:item_display
+botselect tester
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+cmd tp tester 2450.5 101 2452.5 180 25
+await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot look 180 25
+bot use-item main
+await 6 Drive with W/S
+bot expect riding minecraft:item_display
+await 6 \[bot\] expect riding ok minecraft:item_display
+botselect relief
+bot expect riding none
+await 6 \[bot\] expect riding ok none
+bot quit
+botselect tester
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:stone"}}]
 cmd difficulty normal
 cmd gamerule minecraft:natural_health_regeneration false
 bot input forward

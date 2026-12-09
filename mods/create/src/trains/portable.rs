@@ -286,8 +286,8 @@ pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
                 reclaim(ctx, &mut data, index);
                 runtime.refresh(ctx.world);
             }
-        } else if runtime.board(ctx.world, train, ctx.player) {
-            driving::message(ctx.player, "Drive with W/S and steer with A/D");
+        } else if !wrench {
+            runtime.operate_portable(ctx.world, train, ctx.player);
         }
         true
     })
