@@ -18,12 +18,15 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -159,9 +162,43 @@ public final class WorldMeshes {
         return cache.computeIfAbsent(pos, p -> level.hasChunkAt(p) ? LightCoordsUtil.getLightCoords(level, p) : 0);
     }
 
-    private static int[][] lighting(ClientLevel level, Geometry mesh, Map<BlockPos, Integer> cache) {
-        int first = mesh.lighting() == ANCHOR_LIGHT ? lightAt(level, mesh.first(), cache) : 0;
-        int second = mesh.lighting() == ANCHOR_LIGHT ? lightAt(level, mesh.second(), cache) : 0;
+    private static int rawLight(ClientLevel level, BlockPos pos) {
+        return LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, pos),
+                level.getBrightness(LightLayer.SKY, pos));
+    }
+
+    static int incomingLight(int light, Direction from) {
+        int sky = LightCoordsUtil.sky(light);
+        // An unobstructed vertical skylight column retains level 15. Other
+        // light entering a non-opaque cell loses one level.
+        return LightCoordsUtil.pack(Math.max(0, LightCoordsUtil.block(light) - 1),
+                from == Direction.UP && sky == 15 ? 15 : Math.max(0, sky - 1));
+    }
+
+    private static int anchorLight(ClientLevel level, BlockPos pos, Map<BlockPos, Integer> cache) {
+        return cache.computeIfAbsent(pos, p -> {
+            if (!level.hasChunkAt(p)) return 0;
+            int light = rawLight(level, p);
+            var state = level.getBlockState(p);
+            var shape = LogicalBlockShapes.lookup(state, level, p, true);
+            if (shape == null) shape = Companion.carrierShape(state);
+            if (shape == null || Block.isShapeFullBlock(shape)) return light;
+            // A partial logical block can occupy an opaque wire carrier.
+            // Its transmitted light is the light entering the real shape's
+            // open faces, not the artificial dark interior of that carrier.
+            for (Direction side : Direction.values()) {
+                var neighbor = p.relative(side);
+                if (Block.isShapeFullBlock(shape.getFaceShape(side)) || !level.hasChunkAt(neighbor)) continue;
+                light = LightCoordsUtil.max(light, incomingLight(rawLight(level, neighbor), side));
+            }
+            return light;
+        });
+    }
+
+    private static int[][] lighting(ClientLevel level, Geometry mesh, Map<BlockPos, Integer> cache,
+                                    Map<BlockPos, Integer> anchors) {
+        int first = mesh.lighting() == ANCHOR_LIGHT ? anchorLight(level, mesh.first(), anchors) : 0;
+        int second = mesh.lighting() == ANCHOR_LIGHT ? anchorLight(level, mesh.second(), anchors) : 0;
         int[][] result = new int[mesh.quads().size()][4];
         for (int q = 0; q < result.length; q++) {
             var quad = mesh.quads().get(q);
@@ -186,6 +223,7 @@ public final class WorldMeshes {
         var snapshot = snapshot();
         if (snapshot.isEmpty()) return;
         Map<BlockPos, Integer> lights = new HashMap<>();
+        Map<BlockPos, Integer> anchorLights = new HashMap<>();
         Map<Identifier, Boolean> textures = new HashMap<>();
         for (var draw : snapshot) {
             var mesh = draw.geometry();
@@ -194,7 +232,7 @@ public final class WorldMeshes {
             // without a replacement packet, and identical server publications are coalesced.
             if (!textures.computeIfAbsent(mesh.texture(), id -> client.getResourceManager().getResource(id).isPresent()))
                 continue;
-            new Frame(draw.key(), mesh, lighting(level, mesh, lights)).submit(pose, collector, camera);
+            new Frame(draw.key(), mesh, lighting(level, mesh, lights, anchorLights)).submit(pose, collector, camera);
         }
     }
 

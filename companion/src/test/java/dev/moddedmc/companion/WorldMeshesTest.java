@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -91,5 +92,14 @@ class WorldMeshesTest {
         assertEquals(LightCoordsUtil.pack(11, 3), WorldMeshes.interpolateLight(first, second, .25f));
         assertEquals(LightCoordsUtil.pack(7, 7), WorldMeshes.interpolateLight(first, second, .5f));
         assertEquals(second, WorldMeshes.interpolateLight(first, second, 1));
+    }
+
+    @Test void partialCarrierLightRetainsDirectSkyAndAttenuatesOtherLight() {
+        int bright = LightCoordsUtil.pack(15, 15);
+        assertEquals(LightCoordsUtil.pack(14, 15), WorldMeshes.incomingLight(bright, Direction.UP));
+        assertEquals(LightCoordsUtil.pack(14, 14), WorldMeshes.incomingLight(bright, Direction.EAST));
+        assertEquals(LightCoordsUtil.pack(2, 7),
+                WorldMeshes.incomingLight(LightCoordsUtil.pack(3, 8), Direction.UP));
+        assertEquals(0, WorldMeshes.incomingLight(0, Direction.DOWN));
     }
 }
