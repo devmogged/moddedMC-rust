@@ -1,4 +1,4 @@
-//! The permanently visible upgrade row on a barrel's front face.
+//! Permanently visible upgrade rows on storage front faces.
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex},
@@ -13,8 +13,9 @@ use moddedmc_api::{
 
 use crate::{
     blocks::{Family, storage},
+    double_chests::Container,
     limited::Direction,
-    locking, packing, stack_upgrades,
+    locking, packing, stack_upgrades, tanks,
 };
 
 const UPGRADE_ITEM_SCALE: f32 = 0.125;
@@ -28,13 +29,13 @@ struct Row {
 static ROWS: LazyLock<Mutex<HashMap<(usize, Pos), Row>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn is_barrel(state: u32) -> bool {
-    storage(state).is_some_and(|storage| storage.family == Family::Barrel)
+fn supports_row(state: u32) -> bool {
+    tanks::is_state(state) || storage(state).is_some()
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
-        if !is_barrel(event.state) && !is_barrel(event.previous) {
+        if !supports_row(event.state) && !supports_row(event.previous) {
             continue;
         }
         if event.reason == content::UNLOADED {
@@ -59,15 +60,27 @@ fn remove(world: World<'_>, pos: Pos) {
 
 fn ingredients(world: World<'_>, pos: Pos) -> Option<(u32, Direction, Vec<Vec<u8>>)> {
     let snapshot = world.entity_snapshot(pos)?;
-    let storage = storage(snapshot.state).filter(|storage| storage.family == Family::Barrel)?;
     if packing::is_packed_bytes(&snapshot.nbt) {
         return None;
     }
-    let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let (data, upgrade_slots) = if tanks::is_state(snapshot.state) {
+        let (view, _, data) = tanks::upgrade_view(world, pos)?;
+        // A column has one wrapper and renders its upgrade row on the primary cell.
+        if view.position != pos {
+            return None;
+        }
+        (data, usize::from(view.upgrade_slots))
+    } else {
+        let storage = storage(snapshot.state)?;
+        (
+            fastnbt::from_bytes(&snapshot.nbt).ok()?,
+            storage.upgrade_slots,
+        )
+    };
     if !locking::shows_upgrades(&data) {
         return None;
     }
-    let installed = stack_upgrades::read_slots(&data, storage.upgrade_slots)?;
+    let installed = stack_upgrades::read_slots(&data, upgrade_slots)?;
     let stacks = installed
         .iter()
         .flatten()
@@ -78,6 +91,17 @@ fn ingredients(world: World<'_>, pos: Pos) -> Option<(u32, Direction, Vec<Vec<u8
 }
 
 pub(crate) fn refresh(world: World<'_>, pos: Pos) {
+    // The right chest owns both halves' upgrade slots. Resolve a click or
+    // neighbor event on the left half to that same row and discard any old row.
+    if let Some(snapshot) = world.entity_snapshot(pos)
+        && storage(snapshot.state).is_some_and(|storage| storage.family == Family::Chest)
+        && let Some(container) = Container::from_snapshot(world, pos, snapshot)
+        && container.position != pos
+    {
+        remove(world, pos);
+        refresh(world, container.position);
+        return;
+    }
     let Some((state, facing, contents)) = ingredients(world, pos) else {
         remove(world, pos);
         return;
@@ -102,9 +126,15 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         f64::from(pos.z) + 0.5,
     ];
     let mut handles = Vec::with_capacity(contents.len());
+    // The chest front is inset by one pixel; its row starts one pixel inward.
+    let (start, depth) = match storage(state).map(|storage| storage.family) {
+        Some(Family::Chest) => (6.0 / 16.0, 7.0 / 16.0 + 0.0075),
+        Some(Family::Shulker) => (7.0 / 16.0, 0.5075),
+        _ => (7.0 / 16.0, 0.502),
+    };
     for (index, stack) in (0u8..).zip(&contents) {
-        let right = 7.0 / 16.0 - f64::from(index) / 8.0;
-        let (anchor, rotation) = facing.display(pos, right, -7.0 / 16.0, 0.502);
+        let right = start - f64::from(index) / 8.0;
+        let (anchor, rotation) = facing.display(pos, right, -7.0 / 16.0, depth);
         let transform = BlockDisplay {
             position: center,
             translation: std::array::from_fn(|axis| (anchor[axis] - center[axis]) as f32),

@@ -171,6 +171,7 @@ fn matches_where(
                 return false;
             };
             let settings = filters::settings(upgrade).unwrap_or_else(|| defaults(storage));
+            let slots = filters::item_slots(slots, settings);
             if settings.get("enabled") == Some(&Value::Byte(0))
                 || effective_mode(settings, default_mode(storage), always_enabled(upgrade_id))
                     != mode

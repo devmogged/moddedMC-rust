@@ -1,0 +1,209 @@
+# Focused Ponder animation phase captures for the pinned 1.7.2 release.
+# Baseline diagnostic until the shared player exposes completed-frame part transforms.
+# Screen and screenshot checks alone do not establish animation parity.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+# Open createaddition:electric_pump using the actual held-W tooltip.
+cmd item replace entity TestClient hotbar.0 with createaddition:electric_pump
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# The pump starts inactive; Speed=64 and Active=true are set at tick 120, Facing reverses at 316.
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":80}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pump-inactive","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":154}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pump-active-phase-a","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":166}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pump-active-phase-b","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":160}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pump-reversed","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open createaddition:servo_motor using the actual held-W tooltip.
+cmd item replace entity TestClient hotbar.0 with createaddition:servo_motor
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# The right analog lever at [3,1,1] reaches State=15 at tick 237 and State=0 at tick 344.
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":10}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"servo-before","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":80}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"servo-right-lever-full","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":174}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"servo-right-lever-reset","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open createaddition:portable_energy_interface using the actual held-W tooltip.
+cmd item replace entity TestClient hotbar.0 with createaddition:portable_energy_interface
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+# PEI transfer sets Distance=1/Timer=40 at tick 303 and Timer=9 at 493.
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":113}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pei-transfer-before","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":155}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pei-transfer-engaged","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":143}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pei-transfer-timer-nine","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+# PEI redstone starts engaged at tick 0; redstone toggles at 70.
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":50}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pei-redstone-engaged","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":100}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"pei-redstone-stopped","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+client assert_no_render_errors
+stop

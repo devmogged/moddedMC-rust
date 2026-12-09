@@ -1,0 +1,37 @@
+# The actual client collects a partial amount and dispenses into a sided foreign tank.
+properties save-player-data=true
+seed 20261207
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 157 15 minecraft:air
+cmd setblock 8 151 8 storage_probe:sided_tank
+cmd setblock 11 151 8 storage_probe:sided_tank
+cmd data merge block 8 151 8 {water:750}
+cmd data merge block 11 151 8 {water:1750}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid"}]
+client hotbar_select {"slot":4}
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 8 151 8 {water:0} if data entity TestClient Inventory[{Slot:4b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:750}}}}}]
+expect Test passed
+client screenshot {"name":"held-provider-collected"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client camera {"pos":[11.5,151,11.5],"yaw":180,"pitch":23}
+client look_at {"pos":[11.5,151.5,8.9]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 11 151 8 {water:2000} if data entity TestClient Inventory[{Slot:4b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:500}}}}}]
+expect Test passed
+client screenshot {"name":"held-provider-dispensed"}
+client assert_no_render_errors
+stop

@@ -1,0 +1,28 @@
+# Full module switch takes priority over the generation option.
+# -Seed 20261120; fresh world; known start chunk (67,16).
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-fortress-replacement/module-disabled/gold-bars.json quark/gold-bars.json
+config-file ../fixtures/quark-gravisand/disabled.json quark/gravisand.json
+datapack tests/fixtures/quark-fortress-replacement/fortress-target fortress-target
+start
+reject registered content block quark:gold_bars
+cmd datapack enable "file/fortress-target" last
+await 30 Loaded datapack 'fortress-target'|already enabled
+botstart tester
+await 30 \[bot\] joined as tester
+cmd recipe give tester quark:building/crafting/gold_bars
+await 5 Unknown recipe
+cmd give tester quark:gold_bars
+await 5 Unknown item
+cmd recipe give tester quark:automation/crafting/gravisand
+await 5 Unknown recipe
+cmd give tester quark:gravisand
+await 5 Unknown item
+bot quit
+stop
+start
+cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
+await 30 force loaded|force-loaded|marked for force loading|marked as force loaded
+await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 minecraft:nether_brick_fence[north=true,south=true,waterlogged=false] if block 1052 57 362 minecraft:nether_brick_fence[east=true,west=true,waterlogged=false]
+reject (?i)panicked|failed to register|carrier slots exhausted
+stop

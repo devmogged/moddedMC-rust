@@ -1,0 +1,77 @@
+# Exercise the configured controller limit and count dyeing using real client input.
+seed 2091
+area -6 145 -6 14 158 9
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-general-config/general.json sophisticated-storage/general.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 13 156 8 minecraft:air
+cmd fill -5 148 -5 13 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1 149 0 sophisticatedstorage:oak_storage_connector
+cmd setblock 2 149 0 sophisticatedstorage:oak_storage_connector
+cmd setblock 3 149 0 sophisticatedstorage:oak_storage_connector
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 5 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 149 4 sophisticatedstorage:barrel[facing=north]
+cmd setblock 9 149 0 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+cmd data merge block 4 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+cmd data merge block 5 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:1}]}
+cmd data merge block 0 149 4 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:1}]}
+cmd data merge block 9 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:4},{Slot:1b,id:"minecraft:gold_ingot",count:3}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 4 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:4}]}
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald 3
+client hotbar_select {"slot":1}
+client-step 16 wait_ticks {"ticks":16}
+client-step 16 use {"ticks":1}
+cmd execute if data block 5 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:1}]} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3}]
+expect Test passed
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:storage_tool
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{controllerPos:[I;0,149,0]}}}]
+expect Test passed
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[5.5,149.5,0.05]}
+client-step 16 use {"ticks":1}
+cmd data get block 5 149 0 controllerPos
+expect Found no elements matching controllerPos
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.5,4.05]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 4 {controllerPos:[I;0,149,0]}
+expect Test passed
+client camera {"pos":[9.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,149.75,0.01]}
+cmd item replace entity TestClient hotbar.3 with minecraft:red_dye 2
+client hotbar_select {"slot":3}
+client-step 16 wait_ticks {"ticks":16}
+client-step 16 use {"ticks":1}
+cmd data get block 9 149 0 slotColors
+expect Found no elements matching slotColors
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_dye",count:2}]
+expect Test passed
+client screenshot {"name":"count-dye-disabled"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 16 use {"ticks":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data block 9 149 0 {slotColors:{"0":"red","1":"red"},Items:[{Slot:0b,id:"minecraft:diamond",count:4},{Slot:1b,id:"minecraft:gold_ingot",count:3}]} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:red_dye",count:1}]
+expect Test passed
+client screenshot {"name":"count-dye-sneak"}
+client assert_no_render_errors
+stop

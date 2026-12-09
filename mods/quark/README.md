@@ -1131,7 +1131,8 @@ replaces nether-brick fences only while the natural `minecraft:fortress`
 structure is being decorated, transferring compatible state properties.
 Set `{"generateInNetherFortress":false}` in `config/quark/gold-bars.json`
 before startup to disable generation without disabling the block or recipe.
-This does not retrofit existing terrain.
+Set `{"enabled":false}` to disable the entire module, including its recipe and
+fortress replacements. Neither option retrofits existing terrain.
 
 The acceptance fixtures in `tests/fixtures/quark-fortress-replacement`
 use seed 20261120 and a placement-only datapack selecting start chunk

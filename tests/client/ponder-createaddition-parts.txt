@@ -1,0 +1,28 @@
+# The Ponder player needs the released moving parts as baked item models.
+# Exercise the actual resource pack and model resolver without depending on scene timing.
+seed 12345
+area -6 145 -6 6 158 6
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":5}
+cmd summon minecraft:item_display -2.5 150.5 0.5 {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"createaddition:moddedmc/parts/electric_pump/pump"}}}
+cmd summon minecraft:item_display -0.5 150.5 0.5 {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}
+cmd summon minecraft:item_display 1.5 150.5 0.5 {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}
+cmd summon minecraft:item_display 3.5 150.5 0.5 {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[-3,150,0],"model":"createaddition:moddedmc/parts/electric_pump/pump","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":1}
+client assert_item_displays {"pos":[1,150,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","count":1}
+client assert_item_displays {"pos":[3,150,0],"model":"createaddition:moddedmc/parts/portable_energy_interface/top","count":1}
+client screenshot {"name":"ponder-createaddition-moving-parts","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

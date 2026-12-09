@@ -123,6 +123,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     fluid_world::require_registry()?;
     fluid_world::require_contact()?;
     fluid_world::require_player_transfer()?;
+    fluid_world::require_provider_plans()?;
+    fluid_handlers::require()?;
     multi_entity_cas::require_player()?;
     player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
@@ -375,7 +377,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
                     .is_some_and(|entry| matches!(entry, Value::String(id) if id == fluid))
             })
         }) || filters::compound(settings, "filter_items").is_some_and(|samples| {
-            (0..slots).any(|slot| {
+            (0..filters::item_slots(slots, settings)).any(|slot| {
                 let sample = filters::compound(samples, &slot.to_string());
                 sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
@@ -699,6 +701,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             refresh_contents(event.world, event.position);
             crate::lock_visual::refresh(event.world, event.position);
             crate::tape_visual::refresh(event.world, event.position);
+            crate::upgrade_visual::refresh(event.world, event.position);
         }
         return Some(result);
     }
@@ -716,6 +719,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
+            return Some(BlockUseResult::Fail);
+        }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
             return Some(BlockUseResult::Fail);
         };
@@ -764,6 +770,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         if applied {
             magnets::changed(event.world, position);
             crate::xp_pump::changed(event.world, position);
+            crate::upgrade_visual::refresh(event.world, position);
             return Some(BlockUseResult::Success);
         }
         return Some(BlockUseResult::Fail);

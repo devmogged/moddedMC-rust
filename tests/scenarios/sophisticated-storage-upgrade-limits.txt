@@ -1,0 +1,91 @@
+# Per-item and group admission limits also apply to direct tank upgrades.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-upgrade-limits/upgrade-limits.json sophisticated-storage/upgrade-limits.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1039 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1034 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1039 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1039 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1029 100 1025 sophisticatedstorage:gold_tank[facing=north]
+cmd setblock 1034 100 1025 sophisticatedstorage:gold_barrel[facing=north]
+# Existing saves may exceed a newly lowered group cap. They retain capacity.
+cmd data merge block 1034 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:200}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1},{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+cmd setblock 1034 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1034 101 1025 container.0 with minecraft:diamond
+await-cmd 10 ^Test passed$ && execute if data block 1034 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:201}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade 2
+bot hotbar 0
+bot look 0 25
+bot input sneak
+wait 1
+bot use 1025 100 1025 north
+bot input none
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+bot use 1025 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:void_upgrade
+bot hotbar 1
+wait 1
+bot use 1025 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:void_upgrade",count:1}]
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:stack_upgrade_tier_1
+bot hotbar 2
+wait 1
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+cmd item replace entity tester hotbar.3 with sophisticatedstorage:stack_upgrade_tier_2
+bot hotbar 3
+wait 1
+bot use 1025 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"sophisticatedstorage:stack_upgrade_tier_2",count:1}]
+await-cmd 10 ^Found no elements matching && data get block 1025 100 1025 UpgradeItems[{Slot:2b}]
+cmd item replace entity tester hotbar.4 with sophisticatedstorage:advanced_magnet_upgrade
+bot hotbar 4
+wait 1
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1}]}
+cmd tp tester 1029.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:magnet_upgrade 2
+bot hotbar 5
+wait 1
+bot use 1029 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} if data entity tester Inventory[{Slot:5b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+bot use 1029 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+bot hotbar 1
+wait 1
+bot use 1029 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"sophisticatedstorage:void_upgrade",count:1}]
+await-cmd 10 ^Found no elements matching && data get block 1029 100 1025 UpgradeItems[{Slot:1b}]
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1034 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"},{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade"}]} if data block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"}]} if data block 1034 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:201}]}
+cmd item replace block 1034 101 1025 container.0 with minecraft:diamond
+await-cmd 10 ^Test passed$ && execute if data block 1034 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:202}]}
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 5
+bot use 1029 100 1025 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

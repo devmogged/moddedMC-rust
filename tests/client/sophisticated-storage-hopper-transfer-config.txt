@@ -1,0 +1,71 @@
+# Reversed batch sizes do not turn a basic hopper into an advanced one or vice versa.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 10 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-hopper-transfer-config/hopper.json sophisticated-storage/hopper.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 10 156 6 minecraft:air
+cmd fill -6 148 -6 10 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 150 0 minecraft:chest
+cmd setblock 4 150 0 minecraft:chest
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:hopper_upgrade
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:hopper_upgrade",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Hopper Upgrade"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client screenshot {"name":"configured-basic-hopper"}
+client close_screen
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 4 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Hopper Upgrade"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"configured-advanced-hopper"}
+client close_screen
+cmd item replace block 0 150 0 container.0 with minecraft:diamond 7
+cmd item replace block 4 150 0 container.0 with minecraft:gold_ingot 1
+client-step 140 wait_ticks {"ticks":120}
+cmd execute if data block 0 149 0 {Items:[{id:"minecraft:diamond",count:7}]} if data block 4 149 0 {Items:[{id:"minecraft:gold_ingot",count:1}]}
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"configured-advanced-transfer"}
+client close_screen
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client screenshot {"name":"configured-basic-transfer"}
+client close_screen
+client assert_no_render_errors
+stop

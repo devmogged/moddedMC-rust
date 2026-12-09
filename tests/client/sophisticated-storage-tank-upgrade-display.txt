@@ -1,0 +1,42 @@
+# The tank column exposes one installed upgrade on its primary front face.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd setblock 0 150 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 149 0 {tankJoints:2b,UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]}
+cmd data merge block 0 150 0 {tankJoints:1b}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":8}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+client look_at {"pos":[0.5,150.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd execute if block 0 149 0 sophisticatedstorage:tank[form=bottom] if block 0 150 0 sophisticatedstorage:tank[form=top]
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:magnet_upgrade","count":0}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"UPGRADES_DISPLAY"}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {showUpgrades:1b}
+expect Test passed
+cmd data get block 0 150 0 showUpgrades
+expect Found no elements matching showUpgrades
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:magnet_upgrade","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"sophisticatedstorage:magnet_upgrade","count":0}
+client look_at {"pos":[0.5,149.5,0.063]}
+client screenshot {"name":"tank-upgrade-row"}
+client look_at {"pos":[0.5,150.5,0.063]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {showUpgrades:0b}
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:magnet_upgrade","count":0}
+client assert_no_render_errors
+stop
