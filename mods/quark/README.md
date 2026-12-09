@@ -529,6 +529,12 @@ scenarios 14/0 `755946ADD134FF4D302330EF3AFC7A11250969441D6E34D8DF5E6979627C2215
 The previously blocked workspace gate (#179) was restored by #405;
 celebratory lamps merged in #411 after the complete gate passed.
 
+Set `enabled: false` in `config/quark/celebratory-lamps.json` to suppress both
+lamps and their conditional recipes; `lightLevel` retains its released default
+and range when enabled. The combined building-module opt-out scenario checks
+both lamp IDs and recipes across a restart. The advanced-only anniversary line
+still needs the shared companion tooltip capability (#2770).
+
 SHA-256: DLL `79D866F3489EB8A981D481B602C2A1F761AC1FEDB8499E63D1908A871BD74788`,
 MMC `981B650D1B88EB1833FC607DF92D86EE67FD91657F6CF1FEE4E4C3E67E2BDE2B`,
 scenario `EAAEC5E9109EF67A919C91F061E429EB96230875DED3ADCA71FDB91281CFD0EE`,
@@ -727,9 +733,28 @@ hardness 3 and blast resistance 10, with no required harvest tool. All 17
 recipes, 17 loot tables and eight applicable conditional tag files match the
 release jar byte-for-byte. The dye recipes use undyed framed glass, not an
 arbitrary stained color. The clear block belongs to the colorless glass tag.
-Display models follow the established Create glass precedent; this does not
-reproduce the clear cutout/stained translucent distinction or same-block
-face culling (#400). All 17 pane variants are registered in the pane slice below.
+The full blocks now use native glass rendering (#400): clear cutout, stained
+translucent, and same-block face suppression without item displays. All 17
+pane variants remain on the separate multipart display path below. Set
+`enabled: false` in `config/quark/framed-glass.json` to suppress all 34 block
+items and their conditional recipes. `quark-building-disabled.txt` covers
+clear, dyed, pane and dye-recipe opt-outs alongside the lamps, including a
+restart and unaffected vanilla glass and Gold Bars controls.
+
+Reverification against engine tree `bc43ab47877d` and root `6c3e1a6de6`:
+all 52 Quark unit tests, strict Clippy, the six restart scenarios (framed
+glass, panes, lamps default/14/0, both modules disabled) and all 61 steps of
+`tests/client/quark/framed-glass-lamps.txt` passed. Actual client terrain
+quads were five for each cube with a same-color neighbor, six for the isolated
+blue cube next to red, with full collision and non-solid render for clear
+glass. Both lamp models reported block light 15 before and after restart.
+The three inspected screenshots show clear cutout and colored translucency,
+the released lamp textures, and the persisted scene without missing assets.
+Server SHA-256 `30708E7B7771F8AF57EC51BBAA295671CA18899A20F5FBC5B76AE479363E6C56`,
+MMC `B22088909A9EF7054247EC947197A4D3D532ECB45DC2DB6A4EB2B544C41C7A1A`,
+DLL `14818D3170A523E60985981AC8BA5971BED279BD3D3F0F86CEB97A1D039FE7E4`,
+client report `005FED6C1D97EE511BCFE04B33E06BE47B73E35DC424C375A751D10E47ACB1B2`.
+Native pane rendering and the advanced-only lamp tooltip remain open (#2770).
 
 Fresh/restart `quark-framed-glass.txt` passed on base
 `da04d96774f01bd0966b256743109a4ee90076e9`, engine
@@ -740,8 +765,9 @@ non-Silk Touch loot and one display at each block center across restart.
 First run failed the custom namespaced tag command (#399); the second run
 had an overlapping display-query radius. The third run uses separate
 block-center queries, with the identical package. All four unit tests and
-strict Quark Clippy passed. Custom namespaced command-tag resolution and
-real-client transparency, face culling and lighting remain unverified.
+strict Quark Clippy passed. This describes the historical display-based
+implementation; the current scenario checks the absence of display entities
+before and after restart.
 The original root gate failure (#179) was subsequently fixed by #405.
 
 SHA-256: DLL `4D3A0CC1F528720F5147C57DE28D56932A2DC41BD936DA82E3DEC4A73DBB5402`,
@@ -766,8 +792,9 @@ shared pane registration and display carrier from #354. The 34 recipes,
 18 loot tables and six block/item tag files are copied from 4.1-489.
 Framed panes drop themselves normally; dirty panes require Silk Touch.
 The generated resource pack contains 288 connection-mask composites and
-162 oriented model parts for these panes. Exact render semantics (#400)
-and silica-tag command lookup (#399) remain outstanding.
+162 oriented model parts for these panes. Native render layers and face
+suppression for shaped panes still need the shared capability requested in
+#2770; the full-cube glass API does not support their collision shape.
 
 Fresh/restart `quark-glass-panes.txt` passed on base `57fda879`, engine
 `8c271d42b`: 16 clear and dirty panes from six matching cubes, eight red

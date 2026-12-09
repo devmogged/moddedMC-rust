@@ -1,9 +1,12 @@
 //! FramedGlassModule full blocks and panes, with the original clear and sixteen dyed models.
-use crate::{BlockSpec, IDENTITY, configure_block, register_pane};
+use std::sync::OnceLock;
+
+use crate::{BlockSpec, IDENTITY, configure_block, module_enabled, register_pane};
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
+    resources,
 };
 
 const VARIANTS: [(&str, &str); 17] = [
@@ -26,11 +29,28 @@ const VARIANTS: [(&str, &str); 17] = [
     ("black_framed_glass", "Black Framed Glass"),
 ];
 
+static ENABLED: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    if *ENABLED.get_or_init(|| module_enabled("framed-glass.json")) {
+        content.require_glass_render()?;
+    }
+    Ok(())
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    if !*ENABLED.get().ok_or(RegistrationError::InvalidDefinition)? {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (path, _) in VARIANTS {
+            resources.disable_pack_item(registry, &format!("quark:{path}"))?;
+            resources.disable_pack_item(registry, &format!("quark:{path}_pane"))?;
+        }
+        return Ok(());
+    }
     for (path, display_name) in VARIANTS {
         let spec = BlockSpec {
             path,
@@ -47,13 +67,13 @@ pub(crate) fn register(
         let id = format!("quark:{path}");
         let model = format!("quark:block/{path}");
         let item_model = format!("quark:item/{path}");
-        // As with Create windows, use a display model rather than an opaque
-        // note-block model. Exact per-face culling remains a client capability.
+        // Native glass rendering supplies the release's cutout/translucent
+        // layers, same-block face suppression and glass fluid overlay.
         let states = [State {
             properties: "",
             physical: spec.physical,
-            model: "",
-            rotating_model: &model,
+            model: &model,
+            rotating_model: "",
             x: 0,
             y: 0,
             orientation: IDENTITY,
@@ -71,6 +91,7 @@ pub(crate) fn register(
             None,
         )?;
         configure_block(content, physics, registry, &id, &spec)?;
+        content.set_glass_render(registry, &id, path != "framed_glass")?;
         register_pane(
             content,
             physics,
