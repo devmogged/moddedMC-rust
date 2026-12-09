@@ -28,6 +28,7 @@ mod storage_io;
 mod storage_tool;
 mod tanks;
 mod tape_visual;
+mod tier_visual;
 mod tiers;
 mod upgrade_limits;
 mod upgrade_visual;
@@ -194,6 +195,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
+    tier_visual::tick(world, events);
     tanks::tick(world, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);

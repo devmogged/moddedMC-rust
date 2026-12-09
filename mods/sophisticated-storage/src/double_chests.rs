@@ -43,6 +43,7 @@ struct Chest<'a> {
     wood: Option<&'a str>,
     id: &'a str,
     wet: &'a str,
+    hidden_tier: bool,
 }
 
 impl<'a> Chest<'a> {
@@ -62,6 +63,7 @@ impl<'a> Chest<'a> {
             half: get("type")?,
             wet: get("waterlogged")?,
             wood: get("wood"),
+            hidden_tier: get("show_tier") == Some("false"),
         })
     }
 
@@ -70,9 +72,14 @@ impl<'a> Chest<'a> {
         let wood = self
             .wood
             .map_or_else(String::new, |wood| format!(",wood={wood}"));
+        let hidden = if self.hidden_tier {
+            ",show_tier=false"
+        } else {
+            ""
+        };
         API.get()?.content.state(&format!(
-            "{}[facing={face},type={half},waterlogged={}{}]",
-            self.id, self.wet, wood
+            "{}[facing={face},type={half},waterlogged={}{}{}]",
+            self.id, self.wet, wood, hidden
         ))
     }
 
@@ -259,6 +266,8 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
                 world.update_comparator_output(other_pos);
                 crate::upgrade_visual::refresh(world, left_pos);
                 crate::upgrade_visual::refresh(world, right_pos);
+                crate::tier_visual::refresh(world, left_pos);
+                crate::tier_visual::refresh(world, right_pos);
                 return;
             }
             world.compare_state(other_pos, next_other, neighbor.state);
@@ -286,7 +295,12 @@ fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u
         return None;
     }
     let synchronized = locking::sync_upgrade_visibility(&mut left, &right);
-    if !moved && !synchronized {
+    let tier = locking::shows_tier(&right);
+    let tier_changed = locking::shows_tier(&left) != tier;
+    if tier_changed {
+        locking::set_tier(&mut left, tier);
+    }
+    if !moved && !synchronized && !tier_changed {
         return Some((Vec::new(), Vec::new()));
     }
     if moved {
