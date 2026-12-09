@@ -122,6 +122,10 @@ pub struct EffectModifier<'a> {
 }
 
 pub type CustomEffectTick = fn(World<'_>, Entity<'_>, EffectInstance) -> bool;
+pub type CustomEffectHeal = fn(World<'_>, Entity<'_>, f32) -> bool;
+static CUSTOM_EFFECT_HEALS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::BTreeMap<String, CustomEffectHeal>>,
+> = std::sync::LazyLock::new(Default::default);
 static CUSTOM_EFFECT_TICKS: std::sync::LazyLock<
     std::sync::Mutex<std::collections::BTreeMap<String, CustomEffectTick>>,
 > = std::sync::LazyLock::new(Default::default);
@@ -147,7 +151,78 @@ unsafe extern "C" fn custom_effect_tick(
     })
 }
 
+unsafe extern "C" fn custom_effect_heal(
+    world: abi::WorldRef,
+    entity: abi::EntityRef,
+    id: abi::Str,
+    amount: f32,
+) -> bool {
+    guard("custom effect heal", true, || {
+        // SAFETY: the effect id is borrowed for this callback.
+        let id = unsafe { id.str() };
+        let callback = CUSTOM_EFFECT_HEALS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .copied();
+        match (callback, World::borrowed(world), Entity::borrowed(entity)) {
+            (Some(callback), Some(world), Some(entity)) => callback(world, entity, amount),
+            _ => true,
+        }
+    })
+}
+
 impl Effects {
+    pub fn require_custom_effect_policy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, set_living_health))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_effect_policy",
+                version: 1,
+            })
+    }
+
+    /// Return false from the predicate to veto ordinary healing while this effect is active.
+    /// Cure immunity applies to ordinary consumable clear-all effects, not explicit removal.
+    pub fn custom_effect_policy(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        heal: CustomEffectHeal,
+        cure_immune: bool,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, custom_effect_policy))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut callbacks = CUSTOM_EFFECT_HEALS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if callbacks.contains_key(id) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the ABI prefix was checked and the registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).custom_effect_policy).read())(
+                reg.reg,
+                s(id),
+                custom_effect_heal,
+                cure_immune,
+            )
+        })?;
+        callbacks.insert(id.to_owned(), heal);
+        Ok(())
+    }
+
+    /// Direct health write for live living entities; bypasses heal events and clamps to maximum.
+    pub fn set_living_health(self, entity: Entity<'_>, health: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, set_living_health)) else {
+            return false;
+        };
+        // SAFETY: the ABI prefix was checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).set_living_health).read())(entity.raw(), health) }
+    }
     pub fn require_custom_effects(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, effect_instance))
