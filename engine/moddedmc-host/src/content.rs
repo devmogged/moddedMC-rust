@@ -9918,6 +9918,7 @@ fn overlay_display(
     orientation: [f32; 4],
     bounded: bool,
     rescaled: bool,
+    fixed_context: bool,
     selector: Option<content_pack::OverlaySelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -9969,8 +9970,8 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
-    if rescaled {
-        // The model's Fixed transform restores the original geometry size.
+    if rescaled || fixed_context {
+        // Apply the model's Fixed transform for scale or per-part orientation.
         display.set_item_display_mode(FIXED_DISPLAY_CONTEXT);
     }
     if bounded {
@@ -10000,6 +10001,7 @@ fn spawn_overlay(
         model.orientation,
         model.bounded,
         model.rescaled,
+        model.fixed_context,
         model.selector,
         model.position_tint,
     );
@@ -10011,6 +10013,7 @@ fn spawn_overlay(
             body.orientation,
             true,
             body.rescaled,
+            false,
             None,
             false,
         );
