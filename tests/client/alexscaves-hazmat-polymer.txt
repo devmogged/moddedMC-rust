@@ -44,6 +44,9 @@ client wait_ticks {"ticks":10}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client close_screen
+# Closing the screen is a local client operation; the server returns the final
+# crafting-grid remainder when it processes the close-container packet.
+client wait_ticks {"ticks":10}
 cmd clear TestClient alexscaves:toxic_paste 0
 expect No items were found
 cmd clear TestClient alexscaves:radon_bottle 0
