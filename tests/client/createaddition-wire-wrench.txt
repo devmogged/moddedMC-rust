@@ -68,7 +68,7 @@ expect Test passed
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
 client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/18"}
-client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48}}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295}}}
 client screenshot {"name":"wire-connector-restart","hide_hud":false}
 cmd item replace entity TestClient hotbar.0 with minecraft:shears
 client hotbar_select {"slot":0}
