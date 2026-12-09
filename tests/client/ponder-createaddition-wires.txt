@@ -1,7 +1,5 @@
-# Diagnostic for the two released Connector Ponder timelines (Create Crafts & Additions 1.7.2).
-# The screenshot checkpoints preserve the source link identity and phase; replace visual-only
-# checks with the shared completed-frame wire probe when available. Do not count these
-# captures as exact strip/endpoint acceptance.
+# Real-client checks for the two released Connector Ponder timelines (Create Crafts & Additions 1.7.2).
+# Sample the exact wire geometry submitted by the completed picture-in-picture pass.
 # Baseline on aed76a548f: 79/79 harness steps passed, but remove-initial shows two
 # floating wires before either socket is visible; remove-reveal shows unmoved wire tips
 # intersecting the rising assemblies. This is a renderer regression, not a storyboard
@@ -60,6 +58,7 @@ client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":50}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector","min_tick":580,"max_tick":634,"links":[]}
 client screenshot {"name":"ponder-wire-before-link","wait_chunks":false}
 
 # Tick 635 creates only (2,3,3)->(4,2,2). Each link has 24 sections, two crossed strips.
@@ -67,32 +66,37 @@ client screenshot {"name":"ponder-wire-before-link","wait_chunks":false}
 client screen_key {"key":"key.keyboard.space"}
 client wait_ticks {"ticks":50}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector","min_tick":635,"max_tick":684,"links":[{"from":[2.5,3.3125,3.5],"to":[4.5,2.3125,2.5],"texture":"createaddition:textures/wire/copper.png","quads":48}]}
 client screenshot {"name":"ponder-wire-first-link","wait_chunks":false}
 
 # Tick 685 adds (2,3,3)->(1,2,1), tip (1.5,2.3125,1.5). Both remain connected.
 client screen_key {"key":"key.keyboard.space"}
 client wait_ticks {"ticks":48}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector","min_tick":685,"max_tick":800,"links":[{"from":[2.5,3.3125,3.5],"to":[4.5,2.3125,2.5],"texture":"createaddition:textures/wire/copper.png","quads":48},{"from":[2.5,3.3125,3.5],"to":[1.5,2.3125,1.5],"texture":"createaddition:textures/wire/copper.png","quads":48}]}
 client screenshot {"name":"ponder-wire-both-links","wait_chunks":false}
 
 # Removal tutorial preinstalls both links at tick 0, but its sockets are only revealed at tick 5.
-# Future completed-frame probe: at tick 2, zero visible wire quads; during reveal
+# Completed-frame probe: at tick 2, zero visible wire quads; during reveal
 # (tick 5..19), both visible wire tips must use the same section motion as their sockets.
 # Assert the two links independently: 48 quads per fully revealed link, no vertices
 # submitted while either endpoint is hidden, and attachment to the transformed tips.
 client screen_key {"key":"key.keyboard.right"}
 client screen_key {"key":"key.keyboard.r"}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector_remove","min_tick":0,"max_tick":4,"links":[]}
 client screenshot {"name":"ponder-wire-remove-initial","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":10}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector_remove","min_tick":5,"max_tick":19,"links":[{"from":[2.5,3.3125,3.5],"to":[4.5,2.3125,2.5],"texture":"createaddition:textures/wire/copper.png","quads":48,"min_offset_y":0.01,"max_offset_y":0.99},{"from":[2.5,3.3125,3.5],"to":[1.5,2.3125,1.5],"texture":"createaddition:textures/wire/copper.png","quads":48,"min_offset_y":0.01,"max_offset_y":0.99}]}
 client screenshot {"name":"ponder-wire-remove-reveal","wait_chunks":false}
 
 # At tick 35 both links are visible and have settled at the exact tips.
 client screen_key {"key":"key.keyboard.space"}
 client wait_ticks {"ticks":20}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector_remove","min_tick":20,"max_tick":74,"links":[{"from":[2.5,3.3125,3.5],"to":[4.5,2.3125,2.5],"texture":"createaddition:textures/wire/copper.png","quads":48},{"from":[2.5,3.3125,3.5],"to":[1.5,2.3125,1.5],"texture":"createaddition:textures/wire/copper.png","quads":48}]}
 client screenshot {"name":"ponder-wire-remove-both","wait_chunks":false}
 
 # At tick 75 only the (2,3,3)->(1,2,1) link is removed; the other must remain.
@@ -100,6 +104,7 @@ client screenshot {"name":"ponder-wire-remove-both","wait_chunks":false}
 client screen_key {"key":"key.keyboard.space"}
 client wait_ticks {"ticks":75}
 client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_wires {"scene":"createaddition:connector_remove","min_tick":75,"max_tick":194,"links":[{"from":[2.5,3.3125,3.5],"to":[4.5,2.3125,2.5],"texture":"createaddition:textures/wire/copper.png","quads":48}]}
 client screenshot {"name":"ponder-wire-remove-one","wait_chunks":false}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screen_key {"key":"escape"}
