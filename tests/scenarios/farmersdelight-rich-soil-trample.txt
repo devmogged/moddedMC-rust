@@ -1,0 +1,27 @@
+# Falling cows trample ordinary farmland but preserve rich soil farmland.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 299 1025
+cmd fill 1024 300 1024 1030 312 1030 minecraft:air
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd setblock 1025 300 1025 minecraft:farmland[moisture=7]
+cmd setblock 1028 300 1025 farmersdelight:rich_soil_farmland[moisture=7]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1027.5 301 1028.5
+cmd summon minecraft:cow 1025.5 307 1025.5 {Tags:["fd_vanilla_fall"],PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:cow 1028.5 307 1025.5 {Tags:["fd_rich_fall"],PersistenceRequired:1b}
+await-cmd 8 Test passed && execute if entity @e[tag=fd_vanilla_fall,nbt={OnGround:1b}] if entity @e[tag=fd_rich_fall,nbt={OnGround:1b}]
+await-cmd 8 Test passed && execute if block 1025 300 1025 minecraft:dirt if block 1028 300 1025 farmersdelight:rich_soil_farmland[moisture=7]
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1025 minecraft:dirt if block 1028 300 1025 farmersdelight:rich_soil_farmland[moisture=7]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
