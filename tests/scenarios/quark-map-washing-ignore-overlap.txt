@@ -1,0 +1,50 @@
+# Quark 4.1-489 MapWashingModule: ignore-overlap, including persisted inventory and water level.
+mods target/mods/quark.mmc target/fixtures/quark-supplementaries-overlap.mmc
+config-file ../fixtures/quark-utility-options/map-washing-ignore-overlap.json quark/map-washing.json
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1027 105 1027 minecraft:water_cauldron[level=3]
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:filled_map[minecraft:map_id=17,minecraft:custom_data={Marker:7}] 4
+wait 0.5
+bot use 1027 105 1027 up
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:water_cauldron[level=2]
+await-cmd 5 Found 4 matching item && clear tester minecraft:map 0
+await-cmd 5 No items were found && clear tester minecraft:filled_map 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:map_id"
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 2
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:water_cauldron[level=2]
+await-cmd 5 Found 4 matching item && clear tester minecraft:map 0
+await-cmd 5 No items were found && clear tester minecraft:filled_map 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:map_id"
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+cmd item replace entity tester hotbar.0 with minecraft:filled_map[minecraft:map_id=17,minecraft:custom_data={Marker:7}] 4
+wait 0.5
+bot use 1027 105 1027 up
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:water_cauldron[level=1]
+await-cmd 5 Found 4 matching item && clear tester minecraft:map 0
+await-cmd 5 No items were found && clear tester minecraft:filled_map 0
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:map_id"
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+reject (?i)panicked|trapped|failed to register|failed to restore original map|\[bot\] error
+bot quit
+stop

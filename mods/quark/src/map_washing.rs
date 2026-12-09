@@ -1,12 +1,14 @@
 //! MapWashingModule: replace the entire filled-map stack with blank maps and
-//! consume one layer of water, including in creative. No Supplementaries port
-//! is active in the target pack. Sneak-use bypasses the cauldron interaction.
+//! consume one layer of water, including in creative. The released overlap
+//! rule disables washing with Supplementaries unless explicitly overridden.
+//! Sneak-use bypasses the cauldron interaction.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{BlockUpdate, UNLOADED_STATE, UPDATE_ALL},
     content::WorldExtension,
+    effects,
     interaction::{self, Interaction, InteractionExtension, UseOnBlock, UseResult},
     resources,
 };
@@ -23,6 +25,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     moddedmc_api::content::require()?.require_extension(WorldExtension::CompareState)?;
+    effects::require()?.require_game_events()?;
+    resources::require()?.require_packaged_mod_presence()?;
     let _ = INTERACTION.set(interaction);
     Ok(())
 }
@@ -32,9 +36,14 @@ pub fn register(
     callback: interaction::Use,
 ) -> Result<(), RegistrationError> {
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let ignore_overlap = std::fs::read_to_string(moddedmc_api::data_dir().join("map-washing.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|config| config.get("ignoreAntiOverlap")?.as_bool())
+        .unwrap_or(false);
     let _ = ENABLED.set(
         crate::module_enabled("map-washing.json")
-            && resources.packaged_mod_present("supplementaries") != Some(true),
+            && (ignore_overlap || resources.packaged_mod_present("supplementaries") != Some(true)),
     );
     INTERACTION
         .get()
