@@ -2,7 +2,7 @@
 use std::sync::OnceLock;
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, block_fire,
+    Pos, RegistrationError, Registry, abi::CollisionBox, block_fire,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE, World},
 };
@@ -13,6 +13,14 @@ const MATS: [&str; 2] = ["quark:bamboo_mat", "quark:bamboo_mat_carpet"];
 const FACINGS: [&str; 5] = ["north", "east", "south", "west", "down"];
 const OFFSETS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 const AIR: [&str; 3] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"];
+const FULL_SHAPE: [CollisionBox; 1] = [CollisionBox {
+    min: [0.0; 3],
+    max: [1.0; 3],
+}];
+const CARPET_SHAPE: [CollisionBox; 1] = [CollisionBox {
+    min: [0.0; 3],
+    max: [1.0, 1.0 / 16.0, 1.0],
+}];
 static STATES: OnceLock<MatStates> = OnceLock::new();
 
 struct MatStates {
@@ -105,9 +113,14 @@ pub(crate) fn register(
         )?;
         physics.set(reg, id, 0.5, 0.5, false, "minecraft:bamboo")?;
         for properties in &properties {
+            let selector = format!("{id}[{properties}]");
+            let shape = if kind == 0 { &FULL_SHAPE } else { &CARPET_SHAPE };
+            // Publish exact collision and outline geometry to the companion. In
+            // particular, a full mat must not inherit a leaf carrier's opacity.
+            content.set_state_shapes(reg, &selector, shape, shape, None)?;
             physics.set_state_predicates(
                 reg,
-                &format!("{id}[{properties}]"),
+                &selector,
                 StatePredicates {
                     piston: Some(PistonReaction::Destroy),
                     opacity: Some(if kind == 0 { 15 } else { 0 }),

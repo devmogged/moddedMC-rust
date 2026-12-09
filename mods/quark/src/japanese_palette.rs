@@ -58,6 +58,7 @@ fn load() -> Settings {
 pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), InterfaceUnavailable> {
     resources::require()?.require_pack_item_filter()?;
     content.require_can_survive()?;
+    content.require_state_shapes()?;
     physics.require_state_predicates()?;
     let _ = SETTINGS.set(load());
     Ok(())
