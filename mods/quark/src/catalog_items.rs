@@ -165,7 +165,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         resources.disable_pack_item(reg, "quark:ancient_fruit")?;
     }
 
-    if module_enabled("trowel.json") {
+    if crate::trowel::enabled() {
         let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         items.add_item(
             reg,

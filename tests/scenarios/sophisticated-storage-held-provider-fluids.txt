@@ -1,0 +1,69 @@
+# Foreign sided handlers use their pure planner and settle the tank hand and block atomically.
+mods target/mods/sophisticated-storage.mmc target/mods/storage-fluid-routing-probe.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+await 15 moddedmc: loaded storage-fluid-routing-probe
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 storage_probe:sided_tank
+cmd setblock 1028 100 1025 storage_probe:sided_tank
+cmd data merge block 1025 100 1025 {water:750}
+cmd data merge block 1028 100 1025 {water:1750}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1027.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid"}]
+bot hotbar 0
+bot use 1025 100 1025 south
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {water:750} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}]
+await-cmd 8 ^Found no elements matching .*pumpkin:portable_block_entity && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {water:0} if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:750}}}}}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"dispense_fluid","pumpkin:portable_block_entity":{id:"sophisticatedstorage:tank",tankFluid:{id:"minecraft:water",amount:1750}}}]
+bot hotbar 1
+cmd tp tester 1028.5 100 1027.5
+await Teleported tester
+bot use 1028 100 1025 south
+await-cmd 8 ^Test passed$ && execute if data block 1028 100 1025 {water:2000} if data entity tester Inventory[{Slot:1b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}]
+bot use 1028 100 1025 south
+await-cmd 8 ^Test passed$ && execute if data block 1028 100 1025 {water:2000} if block 1028 100 1026 minecraft:air if data entity tester Inventory[{Slot:1b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}]
+# A resource whose identity includes a component patch must not be turned into plain water.
+cmd data merge block 1025 100 1025 {water:500,component:1b}
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.2 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid"}]
+bot hotbar 2
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {water:500,component:1b}
+await-cmd 8 ^Found no elements matching .*pumpkin:portable_block_entity && data get entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+# A full inventory produces exactly one filled tank drop, not an uncommitted debit.
+cmd clear tester
+cmd data merge block 1025 100 1025 {water:1500,component:0b}
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid"}] 2
+cmd give tester minecraft:cobblestone 2240
+await 10 Gave 2240
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {water:500} if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100,z=1023.5,distance=..8,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {water:500} if data block 1028 100 1025 {water:2000}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100,z=1023.5,distance=..8,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}}]
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

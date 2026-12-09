@@ -150,8 +150,16 @@ pub(crate) fn register_redstone(reg: &mut Registry<'_>) -> Result<(), Registrati
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_redstone(
             reg,
-            |query| crate::ender_watcher::output(query.state).unwrap_or_else(|| signal(query)),
-            |state, _| state_at(state).is_some() || crate::ender_watcher::output(state).is_some(),
+            |query| {
+                crate::metal_buttons::output(query)
+                    .or_else(|| crate::ender_watcher::output(query.state))
+                    .unwrap_or_else(|| signal(query))
+            },
+            |state, _| {
+                state_at(state).is_some()
+                    || crate::ender_watcher::output(state).is_some()
+                    || crate::metal_buttons::is_button(state)
+            },
         )
 }
 

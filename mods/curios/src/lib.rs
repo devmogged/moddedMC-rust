@@ -1,0 +1,557 @@
+//! The server-side port of Curios API 17.0.2+26.3: accessory slots for players.
+
+mod slots;
+
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::{ByteArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
+    mobs::{self, Mobs},
+    native_screen::{self, Layout, Role, Screens, Slot, State},
+    player_actions::{self, ACTION_PRESSED, PlayerActions},
+    player_death::{self, Death, DeathWithKeptInventory},
+    resources::{self, Resources},
+    saved_data::{self, Key, SavedData},
+    services,
+    stacks::{self, ArchiveSpawn},
+    tags::{self, Tags},
+};
+use serde::{Deserialize, Serialize};
+
+use slots::{DropRule, SlotType};
+
+const OPEN_ACTION: &str = "curios:open_curios";
+const UUID_BYTES: usize = 16;
+const COLUMNS: usize = 9;
+const SLOT_SIZE: u16 = 18;
+/// Vanilla `ChestMenu` geometry, which the stock fallback screen also uses.
+const CONTAINER_TOP: u16 = 18;
+const INVENTORY_GAP: u16 = 13;
+const HOTBAR_OFFSET: u16 = 58;
+const SCREEN_WIDTH: u16 = 176;
+const SCREEN_BOTTOM: u16 = 83;
+
+#[derive(Clone, Copy)]
+struct Runtime {
+    saved: SavedData,
+    key: Key,
+    menus: Managed,
+    menu: MenuKind,
+    screens: Option<Screens>,
+    tags: Tags,
+    resources: Resources,
+    mobs: Mobs,
+    spawn: ArchiveSpawn,
+}
+
+struct Interfaces {
+    saved: SavedData,
+    menus: Managed,
+    screens: Option<Screens>,
+    tags: Tags,
+    resources: Resources,
+    mobs: Mobs,
+    spawn: ArchiveSpawn,
+    actions: Option<PlayerActions>,
+}
+
+static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
+static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+/// Dimensions share one save key, so reads and writes go through this lock.
+static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
+static SLOT_CACHE: Mutex<Option<(u64, Vec<SlotType>)>> = Mutex::new(None);
+
+/// Worn stacks per player (hex UUID), slot type and index. Empty bytes are empty slots.
+#[derive(Default, Serialize, Deserialize)]
+struct Archive {
+    #[serde(default)]
+    players: BTreeMap<String, BTreeMap<String, Vec<ByteArray>>>,
+}
+
+impl Archive {
+    fn stacks(&self, player: &[u8; UUID_BYTES], slot: &str) -> Option<&Vec<ByteArray>> {
+        self.players.get(&hex(player))?.get(slot)
+    }
+
+    fn set(&mut self, player: &[u8; UUID_BYTES], slot: &str, index: usize, stack: Option<&[u8]>) {
+        let slots = self.players.entry(hex(player)).or_default();
+        let stacks = slots.entry(slot.to_owned()).or_default();
+        if stacks.len() <= index {
+            stacks.resize_with(index + 1, || ByteArray::new(Vec::new()));
+        }
+        stacks[index] = ByteArray::new(stack.map(bytes_i8).unwrap_or_default());
+        if stacks.iter().all(|stack| stack.is_empty()) {
+            slots.remove(slot);
+        }
+        if slots.is_empty() {
+            self.players.remove(&hex(player));
+        }
+    }
+}
+
+fn bytes_i8(bytes: &[u8]) -> Vec<i8> {
+    bytes.iter().map(|&b| b.cast_signed()).collect()
+}
+
+fn bytes_u8(bytes: &ByteArray) -> Vec<u8> {
+    bytes.iter().map(|&b| b.cast_unsigned()).collect()
+}
+
+fn hex(uuid: &[u8; UUID_BYTES]) -> String {
+    uuid.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+struct Curios;
+
+impl Mod for Curios {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let menus = inventory_menu::require_managed()?;
+        let _ = INTERFACES.set(Interfaces {
+            saved: saved_data::require()?,
+            menus,
+            screens: native_screen::require().ok(),
+            tags: tags::require()?,
+            resources: resources::require()?,
+            mobs: mobs::require()?,
+            spawn: stacks::require_archive_spawn()?,
+            actions: player_actions::require().ok(),
+        });
+        player_death::require_context()?;
+        player_death::require_kept_inventory()?;
+        services::require_host()?;
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let interfaces = INTERFACES
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let key = interfaces.saved.register(registry, "inventories")?;
+        let menu = interfaces
+            .menus
+            .register(registry, changed, |_| {}, valid, accepts, route)?;
+        player_death::require_context()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_drops(registry, died)?;
+        player_death::require_kept_inventory()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .observe(registry, died_keeping_inventory)?;
+        if let Some(actions) = interfaces.actions {
+            actions.add(
+                registry,
+                OPEN_ACTION,
+                "key.curios.open.desc",
+                "key.keyboard.g",
+                ACTION_PRESSED,
+                open_key,
+            )?;
+        }
+        services::curios::publish(registry, equipped)?;
+        let _ = RUNTIME.set(Runtime {
+            saved: interfaces.saved,
+            key,
+            menus: interfaces.menus,
+            menu,
+            screens: interfaces.screens,
+            tags: interfaces.tags,
+            resources: interfaces.resources,
+            mobs: interfaces.mobs,
+            spawn: interfaces.spawn,
+        });
+        Ok(())
+    }
+}
+
+fn player_slots(runtime: Runtime) -> Vec<SlotType> {
+    let generation = runtime.resources.generation();
+    let mut cache = SLOT_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((cached, slots)) = cache.as_ref()
+        && *cached == generation
+    {
+        return slots.clone();
+    }
+    let Some(files) = slots::read_files(runtime.resources) else {
+        return Vec::new();
+    };
+    let slots = slots::player_slots(&files, |selector| {
+        slots::selects_player(runtime.tags, selector)
+    });
+    *cache = Some((generation, slots.clone()));
+    slots
+}
+
+fn archive<T>(
+    runtime: Runtime,
+    world: World<'_>,
+    visit: impl FnOnce(&mut Archive) -> T,
+) -> Option<T> {
+    let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut current = match runtime.saved.read(&world, runtime.key) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
+        None => Archive::default(),
+    };
+    Some(visit(&mut current))
+}
+
+/// One container slot per worn slot, in screen order.
+fn layout(slots: &[SlotType]) -> Vec<(&str, usize)> {
+    slots
+        .iter()
+        .flat_map(|slot| (0..slot.size as usize).map(move |index| (slot.id.as_str(), index)))
+        .collect()
+}
+
+/// The view context: owner UUID, then one `slot/index` line per container slot.
+fn context(player: &[u8; UUID_BYTES], cells: &[(&str, usize)]) -> Vec<u8> {
+    let mut bytes = player.to_vec();
+    let lines: Vec<_> = cells
+        .iter()
+        .map(|(id, index)| format!("{id}/{index}"))
+        .collect();
+    bytes.extend_from_slice(lines.join("\n").as_bytes());
+    bytes
+}
+
+type Cells = Vec<(String, usize)>;
+
+fn parse_context(context: &[u8]) -> Option<([u8; UUID_BYTES], Cells)> {
+    let (uuid, rest) = context.split_at_checked(UUID_BYTES)?;
+    let cells = std::str::from_utf8(rest)
+        .ok()?
+        .lines()
+        .map(|line| {
+            let (id, index) = line.rsplit_once('/')?;
+            Some((id.to_owned(), index.parse().ok()?))
+        })
+        .collect::<Option<_>>()?;
+    Some((uuid.try_into().ok()?, cells))
+}
+
+fn open_key(world: World<'_>, entity: Entity<'_>, action: &str, phase: u8) {
+    if action != OPEN_ACTION || phase != ACTION_PRESSED {
+        return;
+    }
+    let (Some(&runtime), Some(player)) = (RUNTIME.get(), entity.as_player()) else {
+        return;
+    };
+    if let Some(uuid) = runtime.mobs.uuid(entity) {
+        open(runtime, world, &player, &uuid);
+    }
+}
+
+fn open(runtime: Runtime, world: World<'_>, player: &Player<'_>, uuid: &[u8; UUID_BYTES]) -> bool {
+    let slots = player_slots(runtime);
+    let cells = layout(&slots);
+    if cells.is_empty() {
+        return false;
+    }
+    let rows = cells.len().div_ceil(COLUMNS);
+    let access = vec![
+        Access {
+            take: true,
+            insert: true,
+        };
+        rows * COLUMNS
+    ];
+    // Padding cells past the last worn slot stay closed.
+    let access: Vec<_> = access
+        .into_iter()
+        .enumerate()
+        .map(|(index, open)| {
+            if index < cells.len() {
+                open
+            } else {
+                Access {
+                    take: false,
+                    insert: false,
+                }
+            }
+        })
+        .collect();
+    let inventory = u64::from_be_bytes(uuid[..8].try_into().unwrap_or_default());
+    let opened = runtime.menus.open(
+        player,
+        runtime.menu,
+        inventory,
+        "Curios",
+        ManagedSlots {
+            world,
+            access: &access,
+            controls: &[],
+            context: &context(uuid, &cells),
+        },
+        || {
+            archive(runtime, world, |current| {
+                let mut stacks: Vec<Option<Vec<u8>>> = cells
+                    .iter()
+                    .map(|(id, index)| {
+                        current
+                            .stacks(uuid, id)
+                            .and_then(|stacks| stacks.get(*index))
+                            .filter(|stack| !stack.is_empty())
+                            .map(bytes_u8)
+                    })
+                    .collect();
+                stacks.resize(rows * COLUMNS, None);
+                stacks
+            })
+        },
+    );
+    if opened && let Some(screens) = runtime.screens {
+        show(screens, player, runtime.menu, inventory, cells.len(), rows);
+    }
+    opened
+}
+
+fn show(
+    screens: Screens,
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    count: usize,
+    rows: usize,
+) {
+    let slots: Vec<_> = (0..count)
+        .filter_map(|index| {
+            Some(Slot {
+                index: u8::try_from(index).ok()?,
+                role: Role::Storage,
+                x: 8 + u16::try_from(index % COLUMNS).ok()? * SLOT_SIZE,
+                y: CONTAINER_TOP + u16::try_from(index / COLUMNS).ok()? * SLOT_SIZE,
+            })
+        })
+        .collect();
+    let Ok(rows) = u16::try_from(rows) else {
+        return;
+    };
+    let inventory_y = CONTAINER_TOP + rows * SLOT_SIZE + INVENTORY_GAP;
+    screens.show(
+        player,
+        kind,
+        inventory,
+        Layout {
+            width: SCREEN_WIDTH,
+            height: inventory_y + SCREEN_BOTTOM,
+            inventory: [8, inventory_y, inventory_y + HOTBAR_OFFSET],
+            slots: &slots,
+        },
+        State::default(),
+    );
+}
+
+fn valid(_: Validity<'_>) -> bool {
+    true
+}
+
+fn item_id(stack: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Stack {
+        id: String,
+    }
+    fastnbt::from_bytes::<Stack>(stack)
+        .ok()
+        .map(|stack| stack.id)
+}
+
+fn slot_accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
+    let (Some(&runtime), Some((_, cells)), Some(item)) =
+        (RUNTIME.get(), parse_context(context), item_id(stack))
+    else {
+        return false;
+    };
+    let Some((id, _)) = cells.get(usize::from(slot)) else {
+        return false;
+    };
+    player_slots(runtime)
+        .iter()
+        .find(|slot| &slot.id == id)
+        .is_some_and(|slot| slots::accepts(runtime.tags, slot, &item))
+}
+
+fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
+    slot_accepts(context, slot, stack)
+}
+
+fn route(context: &[u8], stack: &[u8]) -> u64 {
+    let count = parse_context(context).map_or(0, |(_, cells)| cells.len().min(64));
+    (0..count)
+        .filter_map(|slot| u8::try_from(slot).ok())
+        .filter(|&slot| slot_accepts(context, slot, stack))
+        .fold(0, |mask, slot| mask | 1 << slot)
+}
+
+fn changed(mut event: ManagedChange<'_>) {
+    let (Some(&runtime), Some((owner, cells))) = (RUNTIME.get(), parse_context(event.context))
+    else {
+        return;
+    };
+    if event.change.player_uuid != owner || event.change.overflow().len() != 0 {
+        return;
+    }
+    let proposed: Vec<_> = event
+        .change
+        .slots()
+        .map(|stack| stack.map(<[u8]>::to_vec))
+        .collect();
+    if proposed.iter().skip(cells.len()).any(Option::is_some) {
+        return;
+    }
+    let world = event.change.world;
+    let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut current = match runtime.saved.read(&world, runtime.key) {
+        Some(bytes) => match fastnbt::from_bytes::<Archive>(&bytes) {
+            Ok(current) => current,
+            Err(_) => return,
+        },
+        None => Archive::default(),
+    };
+    for ((id, index), stack) in cells.iter().zip(&proposed) {
+        current.set(&owner, id, *index, stack.as_deref());
+    }
+    if let Ok(record) = fastnbt::to_bytes(&current) {
+        let _ = event.change.commit(runtime.key, &record);
+    }
+}
+
+/// `EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP`; vanilla gives it only to Curse of Vanishing.
+fn prevents_drop(stack: &[u8]) -> bool {
+    const VANISHING: &str = "minecraft:vanishing_curse";
+    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
+        return false;
+    };
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return false;
+    };
+    match components.get("minecraft:enchantments") {
+        Some(Value::Compound(levels)) => {
+            levels.contains_key(VANISHING)
+                || matches!(levels.get("levels"), Some(Value::Compound(inner)) if inner.contains_key(VANISHING))
+        }
+        _ => false,
+    }
+}
+
+fn died(death: Death<'_>) {
+    drop_worn(death.world, death.player_uuid, death.position, false);
+}
+
+fn died_keeping_inventory(death: DeathWithKeptInventory<'_>) {
+    drop_worn(death.world, death.player_uuid, death.position, true);
+}
+
+// CuriosCommonEvents.handleDrops: with keepInventory only ALWAYS_DROP and DESTROY slots empty.
+fn drop_worn(world: World<'_>, uuid: [u8; UUID_BYTES], position: [f64; 3], keep_inventory: bool) {
+    let Some(&runtime) = RUNTIME.get() else {
+        return;
+    };
+    let slots = player_slots(runtime);
+    let origin = [
+        position[0],
+        position[1] - 0.3 + PLAYER_EYE_HEIGHT,
+        position[2],
+    ];
+    let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut current) = runtime
+        .saved
+        .read(&world, runtime.key)
+        .and_then(|bytes| fastnbt::from_bytes::<Archive>(&bytes).ok())
+    else {
+        return;
+    };
+    for slot in &slots {
+        if slot.drop_rule == DropRule::AlwaysKeep
+            || (keep_inventory && slot.drop_rule == DropRule::Default)
+        {
+            continue;
+        }
+        let worn: Vec<_> = current
+            .stacks(&uuid, &slot.id)
+            .map(|stacks| stacks.iter().map(bytes_u8).collect())
+            .unwrap_or_default();
+        for (index, stack) in worn
+            .iter()
+            .enumerate()
+            .filter(|(_, stack)| !stack.is_empty())
+        {
+            let (Ok(before), Some(after)) = (fastnbt::to_bytes(&current), {
+                current.set(&uuid, &slot.id, index, None);
+                fastnbt::to_bytes(&current).ok()
+            }) else {
+                return;
+            };
+            if slot.drop_rule == DropRule::Destroy || prevents_drop(stack) {
+                if runtime.saved.write(&world, runtime.key, &after) {
+                    continue;
+                }
+                return;
+            }
+            let speed = f64::from(world.random_float().unwrap_or(0.0) * 0.5);
+            let angle = f64::from(world.random_float().unwrap_or(0.0)) * std::f64::consts::TAU;
+            let motion = [-angle.sin() * speed, 0.2, angle.cos() * speed];
+            if !runtime
+                .spawn
+                .spawn(world, origin, motion, stack, runtime.key, &before, &after)
+            {
+                return;
+            }
+        }
+    }
+}
+
+/// `Player.getEyeHeight()` while standing.
+const PLAYER_EYE_HEIGHT: f64 = 1.62;
+
+fn equipped(
+    world: World<'_>,
+    player: &[u8; UUID_BYTES],
+    slot: &str,
+) -> Option<Vec<(u32, Vec<u8>)>> {
+    let runtime = *RUNTIME.get()?;
+    if !player_slots(runtime).iter().any(|s| s.id == slot) {
+        return None;
+    }
+    archive(runtime, world, |current| {
+        current
+            .stacks(player, slot)
+            .map(|stacks| {
+                stacks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, stack)| !stack.is_empty())
+                    .filter_map(|(index, stack)| {
+                        Some((u32::try_from(index).ok()?, bytes_u8(stack)))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+moddedmc_api::export_mod!(Curios);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archive_round_trips_through_saved_bytes() {
+        let player = [7; UUID_BYTES];
+        let mut archive = Archive::default();
+        archive.set(&player, "charm", 0, Some(&[10, 0, 0, 1, 2, 3]));
+        archive.set(&player, "ring", 1, Some(&[4]));
+        let bytes = fastnbt::to_bytes(&archive).expect("serializes");
+        let read: Archive = fastnbt::from_bytes(&bytes).expect("deserializes");
+        assert_eq!(
+            read.stacks(&player, "charm").map(|s| bytes_u8(&s[0])),
+            Some(vec![10, 0, 0, 1, 2, 3])
+        );
+        assert_eq!(read.stacks(&player, "ring").map(Vec::len), Some(2));
+    }
+}

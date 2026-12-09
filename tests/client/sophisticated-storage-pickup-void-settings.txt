@@ -1,0 +1,152 @@
+# Configure actual contact-pickup and void controls with the survival client.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 3 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_pickup_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Pickup Upgrade"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":73,"button":0}
+# Block -> storage. The filter sample remains saved but cannot be modified.
+client-step 16 slot_click {"slot":39,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client-step 16 slot_click {"slot":15,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{filter_by_storage:1b,filter_items:{"15":{id:"minecraft:diamond",count:1}}}}}}]}
+expect Test passed
+client screenshot {"name":"pickup-storage-filter"}
+client-step 16 slot_click {"slot":42,"button":0}
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client assert_result {"pointer":"/slots/44/count","equals":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{primary_match:"tags",filter_by_storage:0b,is_allow_list:1b}}}}]}
+expect Test passed
+client-step 16 slot_click {"slot":39,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:red_dye"}
+client-step 16 slot_click {"slot":39,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client screenshot {"name":"pickup-tags-filter"}
+# Sample a tagged item independently of the saved item filter.
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:name_tag"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":16,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{match_any_tag:0b,filter_items:{"15":{id:"minecraft:diamond",count:1}}}}}}]}
+expect Test passed
+client-step 16 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:name_tag"}
+client-step 16 slot_click {"slot":18,"button":0}
+client screenshot {"name":"pickup-tag-selection"}
+# Closing loses the temporary sample, not the selected tag or stored item filter.
+client close_screen
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":42,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":41,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+expect Test passed
+client close_screen
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s}
+client-step 50 wait_ticks {"ticks":50}
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
+expect Test passed
+cmd data get block 0 149 0 Items[{id:"minecraft:diamond"}]
+expect Found no elements matching Items
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":41,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:1b}}}}]}
+expect Test passed
+client close_screen
+client-step 50 wait_ticks {"ticks":50}
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}]
+expect Test passed
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone 5
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 3 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":15,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":5}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client screenshot {"name":"advanced-void-settings"}
+cmd execute if data block 3 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",should_work_in_gui:1b,filter_items:{"15":{id:"minecraft:cobblestone",count:1}}}}}}]}
+expect Test passed
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}] if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:1b,primary_match:"item",is_allow_list:1b}}}}]} if data block 3 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",should_work_in_gui:1b,filter_items:{"15":{id:"minecraft:cobblestone",count:1}}}}}}]} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cobblestone",count:5}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:cobblestone"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

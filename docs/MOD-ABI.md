@@ -3558,6 +3558,16 @@ proposal returns the full replacement stack. The SDK checks energy conservation
 and capacity, and the consumer must check the replacement's item identity and
 count and compare the original preimage before committing and debiting its source.
 
+### Curios accessories v1
+
+The Curios port publishes `curios:accessories` version 1. Player slot types come
+from datapack `data/<ns>/curios/slots/` and `entities/` files, as in Curios, so
+an add-on ships the release jar's `curios/entities` file and `curios:<slot>` item
+tag and its items can be worn. Consumers call `services::curios::lookup()` at use
+time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
+the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
+is a snapshot; v1 has no write path, so a consumer must not change a worn stack.
+
 ### Create stationary energy v1 routing suffix
 
 The `create:stationary_energy` v1 table retains its original `Table` prefix.

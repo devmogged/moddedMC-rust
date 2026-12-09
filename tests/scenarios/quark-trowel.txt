@@ -1,0 +1,43 @@
+# Supply quark.mmc with -ModsDirectory.
+config-file ../fixtures/quark-trowel/trowel.json quark/trowel.json
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 123 136 150 132 minecraft:stone
+cmd fill 125 151 123 136 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 128.5 151 125.5 0 20
+cmd item replace entity tester hotbar.0 with quark:trowel
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 3
+cmd item replace entity tester hotbar.2 with minecraft:stone 2
+await-cmd 10 following entity data: "quark:trowel"$ && data get entity tester Inventory[{Slot:0b}].id
+bot expect inventory-within 5 slot 37 minecraft:oak_log 3
+bot expect inventory-within 5 slot 38 minecraft:stone 2
+bot hotbar 0
+wait 1
+bot use 128 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_log[axis=y]
+bot expect inventory-within 5 slot 37 minecraft:oak_log 2
+bot expect inventory-within 5 slot 38 minecraft:stone 2
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: -4962768465676381896L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:placing_seed"
+wait 2
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect inventory-within 5 slot 37 minecraft:oak_log 2
+bot expect inventory-within 5 slot 38 minecraft:stone 2
+bot hotbar 0
+wait 1
+bot use 129 150 128 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_log[axis=y] if block 129 151 128 minecraft:stone
+bot expect inventory-within 5 slot 37 minecraft:oak_log 2
+bot expect inventory-within 5 slot 38 minecraft:stone 1
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+wait 2
+stop
