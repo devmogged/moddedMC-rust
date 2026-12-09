@@ -1,9 +1,9 @@
 //! Validate block-entity data passed into generation and live spawner edits.
 
-use std::ffi::c_void;
+use std::{ffi::c_void, io::Cursor};
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
-use pumpkin_core::{block::entities::mob_spawner::MobSpawnerBlockEntity, world::World};
+use pumpkin_core::world::World;
 use pumpkin_data::entity::EntityType;
 use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
 use pumpkin_util::math::vector3::Vector3;
@@ -33,12 +33,18 @@ unsafe extern "C" fn replace_generated(
         return false;
     };
     // SAFETY: the payload is borrowed, and its size has been checked.
-    let mut bytes = unsafe { payload.bytes() };
-    let Ok(nbt) = Nbt::read(&mut NbtReadHelperJava::new(&mut bytes)) else {
+    let bytes = unsafe { payload.bytes() };
+    let mut reader = Cursor::new(bytes);
+    let Ok(nbt) = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)) else {
         return false;
     };
-    bytes.is_empty()
-        && region.replace_with_block_entity(Vector3::new(pos.x, pos.y, pos.z), expected, state, nbt.root_tag)
+    reader.position() == bytes.len() as u64
+        && region.replace_with_block_entity(
+            Vector3::new(pos.x, pos.y, pos.z),
+            expected,
+            state,
+            nbt.root_tag,
+        )
 }
 
 unsafe extern "C" fn spawner_target(raw: WorldRef, pos: Pos, out: Sink) -> bool {
@@ -46,14 +52,7 @@ unsafe extern "C" fn spawner_target(raw: WorldRef, pos: Pos, out: Sink) -> bool 
     let Some(world) = (unsafe { raw.cast::<World>().as_ref() }) else {
         return false;
     };
-    let Some(entity) = world.get_block_entity(&crate::content::block_pos(pos)) else {
-        return false;
-    };
-    let Some(target) = entity
-        .as_any()
-        .downcast_ref::<MobSpawnerBlockEntity>()
-        .and_then(MobSpawnerBlockEntity::target_id)
-    else {
+    let Some(target) = world.native_spawner_target(&crate::content::block_pos(pos)) else {
         return false;
     };
     // SAFETY: the sink copies the borrowed ID before returning.
@@ -61,28 +60,25 @@ unsafe extern "C" fn spawner_target(raw: WorldRef, pos: Pos, out: Sink) -> bool 
     true
 }
 
-unsafe extern "C" fn replace_spawner_target(raw: WorldRef, pos: Pos, expected: Str, next: Str) -> bool {
+unsafe extern "C" fn replace_spawner_target(
+    raw: WorldRef,
+    pos: Pos,
+    expected: Str,
+    next: Str,
+) -> bool {
     // SAFETY: the world and IDs are borrowed during this call.
-    let Some(world) = (unsafe { raw.cast::<World>().as_ref() }).and_then(crate::content::shared) else {
+    let Some(world) = (unsafe { raw.cast::<World>().as_ref() }) else {
         return false;
     };
     let (expected, next) = unsafe { (expected.str(), next.str()) };
     let replacement = crate::mobs::target_carrier(next)
         .map(|(id, carrier)| (carrier, Some(id)))
-        .or_else(|| EntityType::from_name(next.strip_prefix("minecraft:").unwrap_or(next)).map(|kind| (kind, None)));
+        .or_else(|| {
+            EntityType::from_name(next.strip_prefix("minecraft:").unwrap_or(next))
+                .map(|kind| (kind, None))
+        });
     let Some((kind, native_id)) = replacement else {
         return false;
     };
-    let Some(entity) = world.get_block_entity(&crate::content::block_pos(pos)) else {
-        return false;
-    };
-    if !entity
-        .as_any()
-        .downcast_ref::<MobSpawnerBlockEntity>()
-        .is_some_and(|spawner| spawner.compare_spawn_target(expected, kind, native_id))
-    {
-        return false;
-    }
-    world.update_block_entity(&entity);
-    true
+    world.compare_native_spawner_target(&crate::content::block_pos(pos), expected, kind, native_id)
 }

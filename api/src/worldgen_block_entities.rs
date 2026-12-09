@@ -23,7 +23,9 @@ impl BlockEntities {
         payload: &[u8],
     ) -> bool {
         // SAFETY: the mutable generation region and payload live for the synchronous call.
-        unsafe { (self.0.replace_generated)(region.raw(), pos, expected, state, abi::Str::new(payload)) }
+        unsafe {
+            (self.0.replace_generated)(region.raw(), pos, expected, state, abi::Str::new(payload))
+        }
     }
 
     /// Read the registry ID of a loaded ordinary spawner's current entity target.

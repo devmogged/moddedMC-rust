@@ -1,0 +1,48 @@
+# Generated vanilla block entities and their live target change on the real client.
+seed 12345
+area 0 300 0 15 319 15
+world-file ../fixtures/host-native-worldgen/datapack/pack.mcmeta datapacks/native-worldgen/pack.mcmeta
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/target.json datapacks/native-worldgen/data/abi_worldgen/dimension/target.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/control.json datapacks/native-worldgen/data/abi_worldgen/dimension/control.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/wrong_biome.json datapacks/native-worldgen/data/abi_worldgen/dimension/wrong_biome.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/dimension/vertical.json datapacks/native-worldgen/data/abi_worldgen/dimension/vertical.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/tags/worldgen/biome/marker_generation.json datapacks/native-worldgen/data/abi_worldgen/tags/worldgen/biome/marker_generation.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/biome/marker_biome.json datapacks/native-worldgen/data/abi_worldgen/worldgen/biome/marker_biome.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/biome/vertical_marker.json datapacks/native-worldgen/data/abi_worldgen/worldgen/biome/vertical_marker.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/feature/gold.json datapacks/native-worldgen/data/abi_worldgen/worldgen/feature/gold.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/feature/fluid_probe.json datapacks/native-worldgen/data/abi_worldgen/worldgen/feature/fluid_probe.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/gold_early.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/gold_early.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/gold_late.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/gold_late.json
+world-file ../fixtures/host-native-worldgen/datapack/data/abi_worldgen/worldgen/placed_feature/fluid_probe.json datapacks/native-worldgen/data/abi_worldgen/worldgen/placed_feature/fluid_probe.json
+start
+cmd datapack enable "file/native-worldgen" last
+restart
+cmd execute in abi_worldgen:target run forceload add 0 0 15 15
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd execute in abi_worldgen:target run tp TestClient 8.5 305 4.5 0 0
+client camera {"pos":[8.5,305,4.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute in abi_worldgen:target if block 8 305 8 minecraft:chest if block 8 306 8 minecraft:spawner
+expect ^Test passed
+cmd execute in abi_worldgen:target run data get block 8 306 8 SpawnData.entity.id
+expect minecraft:blaze
+client screenshot {"name":"generated-blaze-spawner"}
+cmd execute in abi_worldgen:target run abi_worldgen_spawner_edit
+expect native worldgen spawner edit verified
+cmd execute in abi_worldgen:target run data get block 8 306 8 SpawnData.entity.id
+expect minecraft:zombie
+client-step 10 wait_ticks {"ticks":20}
+client screenshot {"name":"updated-zombie-spawner"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[8.5,305,4.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute in abi_worldgen:target run abi_worldgen_spawner_check
+expect native worldgen spawner edit verified
+client screenshot {"name":"restored-zombie-spawner"}
+client assert_no_render_errors
+stop
