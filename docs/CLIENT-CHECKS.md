@@ -1318,11 +1318,15 @@ requires #2846 and #2848; the prior support-face fixture is on main (#2733).
 [wrench/shears](../tests/client/createaddition-wire-wrench.txt) 89/89 and
 [held/placed festive wire](../tests/client/createaddition-held-wire.txt) 95/95,
 [horizontal relay](../tests/client/createaddition-relay.txt) 128/128 and
-[wall relay](../tests/client/createaddition-wall-relay.txt) 138/138.
+[wall relay](../tests/client/createaddition-wall-relay.txt) 138/138, and
+[vertical and rising diagonal links](../tests/client/createaddition-wire-vertical-slope.txt) 85/85.
 The integrated 26.3 client verifies the release's 48 strip quads per wire,
 attachment anchors, ordinary daylight and live block-light gradient,
 seven full-bright RGB bulbs, actual survival input, restart, selective
-removal and private preview cleanup. Inspected frames show the copper,
+removal and private preview cleanup. The vertical and diagonal fixture
+also verifies the two crossed strips at steep angles and rising sag,
+with both submitted vertex arrays unchanged across restart and selective
+festive lamp removal. Inspected frames show the copper,
 gold and electrum strips joining the actual connector tips and the seven
 festive bulbs after restart, without render errors. See the [release
 ledger](ws/createaddition-1.7.2.md) for exact artifacts and reports.
