@@ -46,6 +46,7 @@ const MINIMUM_COOKING_TIME: u32 = 60;
 const TICKS_PER_SECOND: u32 = 20;
 const RAW: &str = "farmersdelight:skillet_ingredient";
 const COOKING_TIME: &str = "farmersdelight:cooking_time_length";
+const HELD_PRESENTATION: &str = "moddedmc:held_ingredient";
 const FLIP_TIME: i64 = 12;
 const FLIP_TIMESTAMP: &str = "farmersdelight:skillet_flip_timestamp";
 const FLIPPED: &str = "farmersdelight:skillet_flipped";
@@ -782,6 +783,36 @@ fn tick_held(
     Some(())
 }
 
+fn held_presentation(started_at: i64, ticks: i32) -> Value {
+    Value::Compound(HashMap::from([
+        ("version".into(), Value::Int(1)),
+        (
+            "body_model".into(),
+            Value::String("farmersdelight:moddedmc/parts/skillet_cooking".into()),
+        ),
+        ("ingredient_key".into(), Value::String(RAW.into())),
+        (
+            "flip_timestamp_key".into(),
+            Value::String(FLIP_TIMESTAMP.into()),
+        ),
+        ("flipped_key".into(), Value::String(FLIPPED.into())),
+        ("started_at".into(), Value::Long(started_at)),
+        ("duration".into(), Value::Int(ticks)),
+        ("flip_ticks".into(), Value::Int(FLIP_TIME as i32)),
+        ("ingredient_y".into(), Value::Float(1.0 / 16.0)),
+        ("ingredient_scale".into(), Value::Float(0.5)),
+        ("ingredient_rotation".into(), Value::Float(90.0)),
+        ("flip_degrees".into(), Value::Float(180.0)),
+        ("hop_height".into(), Value::Float(0.4)),
+        ("body_pitch".into(), Value::Float(-15.0)),
+        ("body_pivot_z".into(), Value::Float(1.0)),
+        ("body_depth".into(), Value::Float(-0.2)),
+        ("arm_pitch".into(), Value::Float(-20.0)),
+        ("arm_amplitude".into(), Value::Float(-15.0)),
+        ("bar_color".into(), Value::Int(0xff8b4f)),
+    ]))
+}
+
 pub(super) fn item_use(
     event: &mut ItemUse<'_, ItemUseStagePhase>,
     elapsed: u16,
@@ -825,7 +856,16 @@ pub(super) fn item_use(
                 return Some(ItemUseResult::Pass);
             }
             if let Some(Value::Int(ticks)) = pan.custom_field(COOKING_TIME) {
-                return Some(ItemUseResult::Start(u16::try_from(*ticks).ok()?));
+                let ticks = u16::try_from(*ticks).ok()?;
+                let started_at = event.world.game_time()?;
+                pan.custom_fields_mut()?.insert(
+                    HELD_PRESENTATION.into(),
+                    held_presentation(started_at, i32::from(ticks)),
+                );
+                if event.stack.write(&pan.bytes()?) {
+                    return Some(ItemUseResult::Start(ticks));
+                }
+                return Some(ItemUseResult::Handled);
             }
             let other = event.other_hand.read()?;
             let held = Stack::read(&other)?;
@@ -847,11 +887,16 @@ pub(super) fn item_use(
                 return Some(ItemUseResult::Handled);
             }
             let ticks = cooking_time(recipe.cook_time, fire_aspect(host, &pan));
+            let started_at = event.world.game_time()?;
             let fields = pan.custom_fields_mut()?;
             fields.insert(COOKING_TIME.into(), Value::Int(i32::try_from(ticks).ok()?));
             fields.insert(
                 RAW.into(),
                 fastnbt::to_value(held.clone().with_count(1)).ok()?,
+            );
+            fields.insert(
+                HELD_PRESENTATION.into(),
+                held_presentation(started_at, i32::try_from(ticks).ok()?),
             );
             let pan = pan.bytes()?;
             let leftover = if held.count == 1 {
@@ -887,7 +932,13 @@ pub(super) fn item_use(
                 .and_then(|recipe| Stack::result(&recipe.result));
             let cooked = result.is_some();
             let credited = result.unwrap_or(raw);
-            pan.clear_custom_fields(&[COOKING_TIME, RAW, FLIP_TIMESTAMP, FLIPPED])?;
+            pan.clear_custom_fields(&[
+                COOKING_TIME,
+                RAW,
+                FLIP_TIMESTAMP,
+                FLIPPED,
+                HELD_PRESENTATION,
+            ])?;
             let updated = pan.bytes()?;
             let stack = credited.bytes()?;
             let limit = host.stacks.info(&stack)?.max_count;
