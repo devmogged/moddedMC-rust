@@ -4279,9 +4279,32 @@ pub type UseBlockFn = unsafe extern "C" fn(
 ) -> i32;
 
 pub const EFFECTS: &str = "moddedmc:effects";
+pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
+
+/// Native explosions centered in a world with no source entity.
+#[repr(C)]
+pub struct WorldExplosionV1 {
+    pub size: usize,
+    /// Run a source-free native explosion that preserves blocks.
+    pub explode_keep: unsafe extern "C" fn(WorldRef, Vec3, f32) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn world_explosion_v1_layout() {
+    use std::mem::{align_of, offset_of, size_of};
+
+    assert_eq!(offset_of!(WorldExplosionV1, size), 0);
+    assert_eq!(
+        offset_of!(WorldExplosionV1, explode_keep),
+        size_of::<usize>()
+    );
+    assert_eq!(size_of::<WorldExplosionV1>(), 2 * size_of::<usize>());
+    assert_eq!(align_of::<WorldExplosionV1>(), align_of::<usize>());
+}
 
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
