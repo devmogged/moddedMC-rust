@@ -110,6 +110,24 @@ compound to append native effect attribute modifiers. Malformed declarations
 are ignored; the component is presentational, not authoritative for effects.
 Server-side configuration can omit the declaration entirely.
 
+## Held ingredient presentation
+
+A staged-use item may attach `moddedmc:held_ingredient` (version 1) to its
+`minecraft:custom_data`. `body_model` is the active body item model, normally a
+pack-declared display part with the released active-use display transforms.
+`ingredient_key`, `flip_timestamp_key` and `flipped_key` name the synchronized
+custom-data fields for the serialized ingredient, flip start and flip parity.
+`started_at` and `duration` are world tick values; `flip_ticks` is the flip
+duration and `bar_color` is the RGB progress-bar color.
+
+The companion draws the ingredient as another baked item layer outside GUI
+context, centered at X/Z 0.5 in the body model's uncentered block coordinates.
+The descriptor controls `ingredient_y`, `ingredient_scale`, `ingredient_rotation`,
+`flip_degrees`, `hop_height`, `body_pitch`, `body_pivot_z`, `body_depth`,
+`arm_pitch` and `arm_amplitude`. All values are bounded. Missing models fall
+back to the ordinary item renderer. The server owns ingredient conservation,
+timing and cancellation; the presentation never transfers items.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object
