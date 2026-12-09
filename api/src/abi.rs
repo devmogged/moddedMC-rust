@@ -4312,6 +4312,7 @@ pub const EFFECTS: &str = "moddedmc:effects";
 pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+pub const WORLD_MESH: &str = "moddedmc:world_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
 
 /// Native explosions centered in a world with no source entity.
@@ -4341,6 +4342,58 @@ fn world_explosion_v1_layout() {
 #[derive(Clone, Copy, Debug)]
 pub struct PrivateMeshQuad {
     pub vertices: [[f32; 5]; 4],
+}
+
+/// Public mesh quad, with optional per-vertex interpolation between two light anchors.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldMeshQuad {
+    pub quad: PrivateMeshQuad,
+    pub light_weights: [f32; 4],
+}
+
+pub const WORLD_MESH_FULLBRIGHT: u8 = 0;
+pub const WORLD_MESH_VERTEX_LIGHT: u8 = 1;
+pub const WORLD_MESH_ANCHOR_LIGHT: u8 = 2;
+pub const WORLD_MESH_BLOCK_FULLBRIGHT: u8 = 3;
+
+/// Stable public geometry delivered to players tracking either loaded anchor.
+#[repr(C)]
+pub struct WorldMeshV1 {
+    pub size: usize,
+    /// Replace a world-scoped, namespaced mesh. Both anchors must be loaded.
+    pub publish: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        Pos,
+        u16,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        *const WorldMeshQuad,
+        usize,
+    ) -> bool,
+    /// Remove a named mesh, including when its anchors are no longer loaded.
+    pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn world_mesh_v1_layout() {
+    assert_eq!(size_of::<WorldMeshQuad>(), 96);
+    assert_eq!(std::mem::offset_of!(WorldMeshQuad, light_weights), 80);
+    assert_eq!(std::mem::offset_of!(WorldMeshV1, size), 0);
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, publish),
+        size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, clear),
+        2 * size_of::<usize>()
+    );
+    assert_eq!(size_of::<WorldMeshV1>(), 3 * size_of::<usize>());
 }
 
 #[repr(C)]

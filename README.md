@@ -193,6 +193,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](docs/MOD-ABI.md#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](docs/MOD-ABI.md#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
+| [moddedmc:world_mesh](docs/MOD-ABI.md#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](docs/MOD-ABI.md#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |

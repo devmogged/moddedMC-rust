@@ -267,6 +267,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
+| [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
@@ -406,6 +407,39 @@ when the layout changes, and renewals of identical geometry preserve the
 original interpolation start. V1 is unchanged. SDK:
 `private_mesh::require_v2()`, `PrivateMeshesV2::show/clear`, `WORLD_LIGHT`,
 `STRIP_LIGHT`, `INTERPOLATE`. Both versions share lease keys and expiry.
+
+### Tracked world mesh (`moddedmc:world_mesh` v1)
+
+`publish(world, key, anchor_a, anchor_b, distance, texture, origin, argb,
+lighting, quads, count)` replaces public geometry under a stable mod-namespaced
+key in that world. `clear(world, key)` removes it, even if the anchors have
+unloaded. Both anchors must be loaded when publishing; the host discards a
+descriptor when either anchor unloads. The mod owns gameplay lifetime and must
+clear removed geometry and republish restored geometry after chunk loads.
+No entities, private leases, collision or persistence are created. A descriptor
+is sent to Java viewers within `distance` (1–128 blocks) of either anchor whose
+chunk they track and have received. Identical updates do not resend geometry;
+new viewers receive it and departing viewers receive an explicit clear.
+
+The origin is world-space; anchors are block coordinates within ±256 per axis
+of the origin. Each of at most 128 quads is a 96-byte `WorldMeshQuad`: the
+existing 80-byte four-vertex textured quad plus four floats in [0, 1]. Lighting
+mode 0 is fullbright; 1 samples world light at each vertex; 2 interpolates
+block and sky light independently between the two anchor positions using those
+four weights; mode 3 uses maximum block light without sky light (packed `0xff`).
+Texture IDs, coordinates and winding have the private mesh
+validation limits. No interpolation between descriptor updates is implied.
+SDK: `world_mesh::require()`, `WorldMeshes::publish/clear`, `Mesh`, `Quad`.
+
+The companion channel `moddedmc:world_mesh` uses big-endian fields: u8 version
+(1), u16-length UTF-8 key, u16-length UTF-8 dimension, u8 operation (0 clear,
+1 publish). Clear ends there. Publish appends u16-length UTF-8 texture, u32
+ARGB, three f64 origin coordinates, u8 lighting mode, two anchors (six i32
+coordinates), u16 quad count, then each quad's twenty f32 vertex components
+and four f32 light weights. The receiver must reject invalid/trailing bytes,
+unknown operations/modes and wrong dimensions, and clear public state on level
+change/disconnect. Public keys are independent of private lease keys and do
+not expire with the private lease timer.
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 

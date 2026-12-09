@@ -62,6 +62,7 @@ pub struct Player {
     pub controls: Controls,
     pub entities: Entities,
     pub particles: Observations,
+    pub world_meshes: crate::world_mesh::Meshes,
     pub vehicle: Option<i32>,
     driving: bool,
     ride: Option<Ride>,

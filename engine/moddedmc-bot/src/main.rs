@@ -25,6 +25,7 @@ mod movement;
 mod particles;
 mod terrain;
 mod vehicles;
+mod world_mesh;
 
 use std::{
     sync::Arc,
@@ -258,6 +259,19 @@ async fn main() -> Result<(), String> {
                     println!("[bot] expect entity ok {entity} ({count} visible)");
                 })
             }
+            "expect" if let Some(assertion) = rest.strip_prefix("world-mesh-within ") => {
+                expect_within(assertion, "world-mesh", async |check| {
+                    player.lock().await.world_meshes.check(check)
+                })
+                .await
+                .map(|(check, ())| println!("[bot] expect world mesh ok {check}"))
+            }
+            "expect" if let Some(assertion) = rest.strip_prefix("world-mesh ") => player
+                .lock()
+                .await
+                .world_meshes
+                .check(assertion)
+                .map(|()| println!("[bot] expect world mesh ok {assertion}")),
             "expect"
                 if rest.starts_with("slot ")
                     || rest.starts_with("cursor ")
@@ -540,6 +554,7 @@ async fn pump(
             )
             .await;
         } else if packet.id == RESPAWN.0 {
+            player.lock().await.world_meshes.clear();
             awaiting_load = true;
         } else if packet.id == position_id {
             match CPlayerPosition::read(&mut payload, &CURRENT_MC_VERSION) {
@@ -608,6 +623,12 @@ async fn pump(
                 println!("[bot] entity audio: {audio}");
             } else if channel == Some("moddedmc:private_mesh") {
                 println!("[bot] private mesh for {name} ({} bytes)", payload.len());
+            } else if channel == Some("moddedmc:world_mesh") {
+                println!("[bot] world mesh for {name} ({} bytes)", payload.len());
+                match player.lock().await.world_meshes.observe(payload) {
+                    Ok(message) => println!("[bot] world mesh {name}: {message}"),
+                    Err(error) => println!("[bot] error: bad world mesh packet: {error}"),
+                }
             } else if channel == Some("moddedmc:block_tooltip")
                 && let Ok(tooltip) = serde_json::from_slice::<serde_json::Value>(payload)
             {
