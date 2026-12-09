@@ -563,6 +563,18 @@ pub struct Stack<'a> {
     scope: PhantomData<&'a mut ()>,
 }
 
+impl UseOnBlock<'_> {
+    /// Place a hotbar block using this click and journal the accompanying hand edit.
+    pub(crate) fn place_hotbar_item(
+        &self,
+        table: &abi::HotbarPlacementV1,
+        input: &abi::HotbarPlacementEdit,
+    ) -> bool {
+        // SAFETY: the handles and descriptor are borrowed for this call.
+        unsafe { (table.place)(self.raw_player, self.stack.raw, std::ptr::from_ref(input)) }
+    }
+}
+
 pub type Use = fn(&mut UseOnBlock<'_>) -> UseResult;
 
 static TABLE: OnceLock<InterfacePrefix<abi::InteractionV1>> = OnceLock::new();

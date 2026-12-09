@@ -164,7 +164,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::trade_compost::VANILLA_ITEM_OVERRIDES).cast()
         }
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
-        (abi::NATIVE_BLOCK_RULES, 1) => {
+        (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
+        (abi::NATIVE_BLOCK_RULES, 1 | 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_block_rules::NATIVE_BLOCK_RULES).cast()
         }
@@ -413,6 +414,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_DEATH, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_death::PLAYER_DEATH).cast()
+        }
+        (abi::PLAYER_DEATH_WITH_KEPT_INVENTORY, 1) => {
+            ptr::from_ref(&crate::player_death::PLAYER_DEATH_WITH_KEPT_INVENTORY).cast()
         }
         (abi::PLAYER_DAMAGE, 1) => {
             native::request_pre_world();

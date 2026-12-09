@@ -108,6 +108,12 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     block_use_allowed,
 };
 
+pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
+    size: size_of::<abi::HotbarPlacementV1>(),
+    is_block_item,
+    place: place_hotbar_item,
+};
+
 fn timed_use_matches(
     expected: &ItemStack,
     held: &ItemStack,
@@ -1744,7 +1750,7 @@ impl ItemBehaviour for ItemUse {
             selected,
             &mut stack,
             None,
-            false,
+            None,
             |stack, _| {
                 // SAFETY: the local stack and borrowed world, player and context outlive this call.
                 unsafe {
@@ -1877,7 +1883,7 @@ impl ItemBehaviour for ItemUse {
             selected,
             &mut held,
             Some(&mut other),
-            false,
+            None,
             |held, other| {
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
@@ -2097,10 +2103,20 @@ fn dispatch_use_on_block(
             }
         };
         let result = if let Some((hand, selected)) = hand_slot {
-            let (result, committed) =
-                with_item_hands(player, hand, selected, item, None, true, |stack, _| {
-                    invoke(stack)
-                });
+            let (result, committed) = with_item_hands(
+                player,
+                hand,
+                selected,
+                item,
+                None,
+                Some(ItemPlacementClick {
+                    world: Arc::as_ptr(&world),
+                    position: location,
+                    face,
+                    cursor_pos,
+                }),
+                |stack, _| invoke(stack),
+            );
             if committed {
                 return BlockActionResult::ConsumeWithHandCommit;
             }
@@ -2584,6 +2600,15 @@ pub struct ItemHands {
     player: *const Player,
     held: TransactionHand,
     other: Option<TransactionHand>,
+    placement_click: Option<ItemPlacementClick>,
+}
+
+#[derive(Clone, Copy)]
+struct ItemPlacementClick {
+    world: *const World,
+    position: BlockPos,
+    face: BlockDirection,
+    cursor_pos: Vector3<f32>,
 }
 
 impl ItemHands {
@@ -2629,10 +2654,10 @@ fn with_item_hands<R>(
     selected: usize,
     held: &mut ItemStack,
     other: Option<&mut ItemStack>,
-    item_on_block: bool,
+    placement_click: Option<ItemPlacementClick>,
     callback: impl FnOnce(*mut ItemStack, *mut ItemStack) -> R,
 ) -> (R, bool) {
-    let _guard = if item_on_block {
+    let _guard = if placement_click.is_some() {
         BorrowedHandGuard::item_on_block(player)
     } else {
         BorrowedHandGuard::new(player)
@@ -2657,6 +2682,7 @@ fn with_item_hands<R>(
     let previous = ITEM_HANDS.replace(Some(ItemHands {
         player: ptr::from_ref(player),
         held: transaction(hand, held),
+        placement_click,
         other: other.map(|stack| {
             transaction(
                 match hand {
@@ -3147,6 +3173,60 @@ fn committed_stack(raw: abi::StackRef) -> bool {
         ptr::eq(used.stack, raw.cast::<ItemStack>())
             && used.transaction.is_some_and(TransactionHand::committed)
     })
+}
+
+unsafe extern "C" fn is_block_item(raw: Str) -> bool {
+    // SAFETY: the ABI borrows the item ID for this call.
+    let id = unsafe { raw.str() };
+    Item::from_registry_key(id)
+        .and_then(|item| Block::from_item_id(item.id))
+        .is_some()
+}
+
+unsafe extern "C" fn place_hotbar_item(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    placement: *const abi::HotbarPlacementEdit,
+) -> bool {
+    // SAFETY: the ABI borrows the player and placement descriptor for the call.
+    let (Some(player), Some(placement)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            placement.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(hands) = transaction_item_hands(player) else {
+        return false;
+    };
+    let (Some(click), Some(hand_slot)) = (hands.placement_click, hands.active_slot(stack)) else {
+        return false;
+    };
+    let world = player.world();
+    if !ptr::eq(click.world, world.as_ref()) {
+        return false;
+    }
+    let Some(player) = world.get_player_by_id(player.entity_id()) else {
+        return false;
+    };
+    let hit = SUseItemOn {
+        hand: VarInt(i32::from(hands.held.hand == Hand::Left)),
+        position: click.position,
+        face: VarInt(i32::from(click.face.to_index())),
+        cursor_pos: click.cursor_pos,
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(0),
+    };
+    let placed = crate::player_transactions::place_hotbar_from_click(
+        &player, hands, hand_slot, &hit, click.face, placement,
+    );
+    if placed {
+        // SAFETY: the scoped item hand owns this flag for the active callback.
+        unsafe { (*hands.held.committed).set(true) };
+    }
+    placed
 }
 
 unsafe extern "C" fn place_held_block(raw: abi::EntityRef, clicked: abi::Pos, face: u8) -> bool {

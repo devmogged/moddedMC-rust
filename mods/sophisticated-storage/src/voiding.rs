@@ -63,6 +63,17 @@ fn matches(
     mode: &str,
     gui: bool,
 ) -> bool {
+    matches_where(inventory, storage, stack, mode, gui, |_| true)
+}
+
+fn matches_where(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    mode: &str,
+    gui: bool,
+    condition: impl Fn(&Compound) -> bool,
+) -> bool {
     let Some(id) = filters::item_id(stack) else {
         return false;
     };
@@ -83,6 +94,7 @@ fn matches(
             if settings.get("enabled") == Some(&Value::Byte(0))
                 || filters::string(settings, MODE, default_mode(storage)) != mode
                 || gui && !filters::flag(settings, WORK_IN_GUI)
+                || !condition(settings)
             {
                 return false;
             }
@@ -93,6 +105,27 @@ fn matches(
             settings.insert("is_allow_list".into(), Value::Byte(1));
             filters::matches_filter(slots, &settings, inventory, stack, id)
         })
+}
+
+fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compound) -> bool {
+    let Some(id) = filters::item_id(stack) else {
+        return false;
+    };
+    matches_where(
+        inventory,
+        storage,
+        stack,
+        "slot_overflow",
+        false,
+        |settings| {
+            // The original checks both full and partial stacks of the same item,
+            // independently of the filter's primary match (item, mod or tags).
+            inventory.any_stack(|sample| {
+                filters::item_id(sample) == Some(id)
+                    && filters::matches_sample(settings, stack, id, sample)
+            })
+        },
+    )
 }
 
 pub(crate) fn gui(inventory: &Inventory, storage: &Storage, bytes: &[u8]) -> bool {
@@ -120,6 +153,10 @@ pub(crate) fn insert_slot(
     let storage_overflow = matches(inventory, storage, &stack, "storage_overflow", false);
     if matches(inventory, storage, &stack, "always", false)
         || (slot_overflow && inventory.contains_full(&stack, limit))
+        || (inventory.empty_slot(slot)
+            && crate::locking::reserved(inventory.entity_data(), slot)
+                .is_none_or(|reserved| reserved == id)
+            && slot_overflow_match(inventory, storage, &stack))
         || (storage_overflow
             && inventory.contains_full(&stack, limit)
             && !inventory.has_space(&stack, limit))
@@ -147,14 +184,16 @@ pub(crate) fn insert(
     {
         return Some(Insertion::Voided);
     }
-    match inventory.insert(bytes, limit) {
-        Some(slot) => Some(Insertion::Stored(slot)),
-        None if inventory.contains_full(&stack, limit)
-            && (matches(inventory, storage, &stack, "storage_overflow", false)
-                || matches(inventory, storage, &stack, "slot_overflow", false)) =>
-        {
-            Some(Insertion::Voided)
-        }
-        None => None,
+    let void_empty = slot_overflow_match(inventory, storage, &stack);
+    let (last, remaining) = inventory.insert_with_void(bytes, limit, void_empty)?;
+    if remaining == 0
+        || (inventory.contains_full(&stack, limit)
+            && (matches(inventory, storage, &stack, "slot_overflow", false)
+                || (matches(inventory, storage, &stack, "storage_overflow", false)
+                    && !inventory.has_space(&stack, limit))))
+    {
+        Some(last.map_or(Insertion::Voided, Insertion::Stored))
+    } else {
+        None
     }
 }
