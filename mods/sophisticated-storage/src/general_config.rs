@@ -50,8 +50,34 @@ impl GeneralConfig {
 }
 
 static CONFIG: OnceLock<GeneralConfig> = OnceLock::new();
+static DROP_PACKED: OnceLock<bool> = OnceLock::new();
+
+fn parse_drop_packed(bytes: &[u8]) -> Option<bool> {
+    let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    match json.as_object()?.get("dropPacked") {
+        None => Some(false),
+        Some(value) => value.as_bool(),
+    }
+}
+
+pub(crate) fn drop_packed() -> bool {
+    DROP_PACKED.get().copied().unwrap_or(false)
+}
 
 pub(crate) fn configure() {
+    DROP_PACKED.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("common.json")) {
+            Ok(bytes) => parse_drop_packed(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid common.json; using release defaults");
+                false
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read common.json; using release defaults");
+                false
+            }
+        },
+    );
     CONFIG.get_or_init(
         || match std::fs::read(moddedmc_api::data_dir().join("general.json")) {
             Ok(bytes) => GeneralConfig::parse(&bytes).unwrap_or_else(|| {
@@ -110,5 +136,13 @@ mod tests {
             let bytes = format!(r#"{{"tooManyItemEntityDrops":{value}}}"#);
             assert!(GeneralConfig::parse(bytes.as_bytes()).is_none());
         }
+    }
+
+    #[test]
+    fn automatic_packing_is_opt_in_and_requires_a_boolean() {
+        assert_eq!(parse_drop_packed(b"{}"), Some(false));
+        assert_eq!(parse_drop_packed(br#"{"dropPacked":true}"#), Some(true));
+        assert_eq!(parse_drop_packed(br#"{"dropPacked":false}"#), Some(false));
+        assert_eq!(parse_drop_packed(br#"{"dropPacked":1}"#), None);
     }
 }

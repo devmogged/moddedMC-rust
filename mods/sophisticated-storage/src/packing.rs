@@ -127,6 +127,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         recipes.push(id);
     }
     recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
+    if crate::general_config::drop_packed() {
+        recipes.extend(TAPE.iter().map(|(id, _, _)| *id));
+    }
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
@@ -154,6 +157,9 @@ pub(crate) fn warn_on_attack(event: &BlockAttackStart<'_>) {
 }
 
 fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static str, u64)> {
+    if crate::general_config::drop_packed() {
+        return None;
+    }
     let api = API.get()?;
     let storage = storage(state)?;
     if storage.family == Family::Shulker {
@@ -216,6 +222,9 @@ pub(crate) fn pack(
     if storage.family == Family::Shulker {
         return None;
     }
+    if let Some(result) = disabled_wood_tape(event) {
+        return Some(result);
+    }
     let result = seal(event, snapshot, || {
         if Inventory::read(&snapshot.nbt, storage.slots).is_none() {
             return false;
@@ -233,6 +242,19 @@ pub(crate) fn pack(
         }
     }
     Some(result)
+}
+
+pub(crate) fn disabled_wood_tape(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !crate::general_config::drop_packed() || !event.with_item {
+        return None;
+    }
+    let hand = event.stack.read()?;
+    let stack = crate::inventory::decode_stack(&hand)?;
+    let id = crate::filters::item_id(&stack)?;
+    TAPE.iter().any(|(tape, _, _)| *tape == id).then(|| {
+        event.action_bar("Packing Tape is disabled when automatic packed drops are enabled.");
+        BlockUseResult::Fail
+    })
 }
 
 pub(crate) fn seal(
@@ -301,6 +323,9 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if TAPE.iter().any(|(id, _, _)| *id == recipe.recipe) {
+        return None;
+    }
     if recipe
         .grid
         .iter()
