@@ -32,6 +32,7 @@ pub(super) struct Definition {
 }
 
 static DEFINITION: OnceLock<Definition> = OnceLock::new();
+const PUMP_RIDER_OFFSET: f64 = 1.0;
 
 pub(super) unsafe fn declare(train: &PortableTrain) -> bool {
     let read = |raw: abi::Str| {
@@ -97,13 +98,14 @@ pub(super) fn declare_pump(item: &str, models: [&str; 4]) -> bool {
 }
 
 impl Definition {
-    /// The released pump assembly puts the rider's seat one block from
-    /// the bogey, on the shortened first-person grip side of the handle.
+    /// Signed distance along the carriage's forward axis. The released
+    /// pump assembly has its seat at local +X, one block from the bogey.
+    /// The shortened negative-Z grip maps to +X after the handle rotation.
     pub(super) fn rider_offset(&self) -> f64 {
         if self.pump_models.get().is_some() {
-            1.0
+            PUMP_RIDER_OFFSET
         } else {
-            0.5
+            -0.5
         }
     }
 
@@ -571,5 +573,21 @@ fn pump_links_keep_released_lengths_through_the_crank_cycle() {
         let hinge = pump_hinge(z, y);
         assert!(((hinge[0] - z).hypot(hinge[1] - y) - 18.0 / 16.0).abs() < 1e-9);
         assert!((hinge[0].hypot(hinge[1] - 39.0 / 16.0) - 14.0 / 16.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn shortened_grip_stays_on_the_released_rider_side() {
+    // Bounds of the shortened grip in the release's first-person OBJ.
+    // Its negative model Z becomes positive carriage X after rotation.
+    for degree in 0..360 {
+        let handle = pump_poses(degree as f32)[3];
+        for y in [2.03125, 2.21875] {
+            for z in [-0.78125, -0.65625] {
+                let vertex = rotate_pump_vector(handle.rotation, [0.0, y, z]);
+                let x = handle.position[0] - 0.5 + vertex[0];
+                assert!(x > 0.0 && x < PUMP_RIDER_OFFSET - 0.125);
+            }
+        }
     }
 }
