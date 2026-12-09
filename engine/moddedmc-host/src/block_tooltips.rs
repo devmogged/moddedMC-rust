@@ -25,11 +25,14 @@ const INTERVAL: u64 = 2;
 const REFRESH: u64 = 8;
 const TTL: u8 = 16;
 const CHANNEL: &str = "moddedmc:block_tooltip";
+/// Bounds the wearer list a mod can pass to `update_worn`.
+const MAX_WEARERS: usize = 1024;
 
 pub static TABLE: api::Table = api::Table {
     size: size_of::<api::Table>(),
     register: crate::content::register_tooltip,
     update,
+    update_worn,
 };
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -144,6 +147,9 @@ struct Frame<'a> {
     version: u8,
     dimension: &'a str,
     head_item: &'a str,
+    /// Worn outside the head slot, so the client skips its own head-slot check.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    worn: bool,
     ttl: u8,
     target: [i32; 3],
     state: u32,
@@ -152,11 +158,11 @@ struct Frame<'a> {
     tooltip: Tooltip,
 }
 
-fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
+fn inspect(world: &World, player: &Player, head_item: &str, worn: bool) -> Option<Vec<u8>> {
     if player.is_spectator() || !player.has_client_loaded() || !player.living_entity.is_alive() {
         return None;
     }
-    {
+    if !worn {
         let armor = crate::lock(&player.living_entity.entity_equipment);
         let head = armor.get(&EquipmentSlot::HEAD);
         if head.is_empty() || head.item.registry_key != head_item {
@@ -236,6 +242,7 @@ fn inspect(world: &World, player: &Player, head_item: &str) -> Option<Vec<u8>> {
         version: 1,
         dimension: world.dimension.minecraft_name,
         head_item,
+        worn,
         ttl: TTL,
         target: [hit.block.x, hit.block.y, hit.block.z],
         state: current.as_u32(),
@@ -283,6 +290,29 @@ fn next_packet(
 }
 
 unsafe extern "C" fn update(raw: WorldRef, tick: u64, item: Str) -> bool {
+    // SAFETY: forwarded from the mod's borrowed arguments.
+    unsafe { refresh(raw, tick, item, &[]) }
+}
+
+unsafe extern "C" fn update_worn(raw: WorldRef, tick: u64, item: Str, wearers: Str) -> bool {
+    // SAFETY: the mod lends the wearer list for this call.
+    let bytes = unsafe { wearers.bytes() };
+    if bytes.len() % 16 != 0 || bytes.len() > MAX_WEARERS * 16 {
+        return false;
+    }
+    let worn: Vec<Uuid> = bytes
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .map(|id| Uuid::from_bytes(*id))
+        .collect();
+    // SAFETY: forwarded from the mod's borrowed arguments.
+    unsafe { refresh(raw, tick, item, &worn) }
+}
+
+/// # Safety
+/// `raw` and `item` are the live world and item id lent by the calling mod.
+unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
     if item.len == 0 || item.len > 256 {
         return false;
     }
@@ -299,7 +329,10 @@ unsafe extern "C" fn update(raw: WorldRef, tick: u64, item: Str) -> bool {
     let players = world.players.load();
     let frames: Vec<_> = players
         .iter()
-        .map(|player| (player, inspect(world, player, item)))
+        .map(|player| {
+            let elsewhere = worn.contains(&player.gameprofile.id);
+            (player, inspect(world, player, item, elsewhere))
+        })
         .collect();
     let active: HashSet<_> = players.iter().map(|player| player.entity_id()).collect();
     let key = (world.uuid, item.to_owned());

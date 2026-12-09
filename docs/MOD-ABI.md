@@ -4430,8 +4430,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
@@ -7633,8 +7637,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
