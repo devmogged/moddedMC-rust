@@ -36,7 +36,7 @@ client look_at {"pos":[-3.5,72.5,-285.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-4,72,-286]}
 client screenshot {"name":"generated-ruined-portal-chest"}
 client-step 15 use {"ticks":1}
-client read_screen
+client read_screen {"include_damage":true}
 client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client screenshot {"name":"generated-ruined-portal-loot"}
 client close_screen
@@ -50,9 +50,116 @@ expect ^Test passed
 client look_at {"pos":[-3.5,72.5,-285.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-4,72,-286]}
 client-step 15 use {"ticks":1}
-client read_screen
+client read_screen {"include_damage":true}
 client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client screenshot {"name":"generated-ruined-portal-restart"}
+# Loot remains random per player. Take every chest slot with real shift-clicks.
+# The original fixture already demonstrated the unchanged unopened loot across restart.
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":6,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":7,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":8,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":11,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":12,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":13,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":15,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":16,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":17,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":18,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":19,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":20,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":21,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":22,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":23,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":24,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":25,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":26,"button":0,"mode":"quick_move"}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{Slot:
+client screenshot {"name":"generated-ruined-portal-transferred"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_position {"pos":[-3.5,72,-284.5],"tolerance":0.2}
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{Slot:
+cmd execute if block -4 72 -286 lootr:chest
+expect ^Test passed
+client look_at {"pos":[-3.5,72.5,-285.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,72,-286]}
+client-step 15 use {"ticks":1}
+client read_screen {"include_damage":true}
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/11/count","equals":0}
+client assert_result {"pointer":"/slots/12/count","equals":0}
+client assert_result {"pointer":"/slots/13/count","equals":0}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/15/count","equals":0}
+client assert_result {"pointer":"/slots/16/count","equals":0}
+client assert_result {"pointer":"/slots/17/count","equals":0}
+client assert_result {"pointer":"/slots/18/count","equals":0}
+client assert_result {"pointer":"/slots/19/count","equals":0}
+client assert_result {"pointer":"/slots/20/count","equals":0}
+client assert_result {"pointer":"/slots/21/count","equals":0}
+client assert_result {"pointer":"/slots/22/count","equals":0}
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client assert_result {"pointer":"/slots/24/count","equals":0}
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"generated-ruined-portal-transferred-restart"}
 client close_screen
 client assert_no_render_errors
 stop
