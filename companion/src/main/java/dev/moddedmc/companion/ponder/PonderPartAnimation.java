@@ -19,14 +19,23 @@ final class PonderPartAnimation {
 
     private record Part(String name, Identifier model, @Nullable Identifier activeModel,
                         Vector3f offset, Vector3f travel, Vector3f degrees, Vector3f pivot,
-                        float phase, @Nullable Integer startColor, @Nullable Integer endColor) {}
+                        Quaternionf orientation, boolean kinetic, float phase,
+                        @Nullable Integer startColor, @Nullable Integer endColor) {}
 
     private record Sample(float progress, float extension, float scale, boolean active) {}
 
-    private sealed interface Motion permits Pulse, Chase, Timer {
+    private sealed interface Motion permits Pulse, Chase, Timer, Bearing {
         void update(JsonObject data);
         default void tick() {}
-        Sample sample(float time, float partial, float phase);
+        Sample sample(float time, float partial, float phase, float turns);
+    }
+
+    /** The storyboard already integrates bearing turns; the parts consume that angle separately from the housing. */
+    private static final class Bearing implements Motion {
+        @Override public void update(JsonObject data) {}
+        @Override public Sample sample(float time, float partial, float phase, float turns) {
+            return new Sample(turns, 0, 1, false);
+        }
     }
 
     private static final class Pulse implements Motion {
@@ -52,7 +61,7 @@ final class PonderPartAnimation {
             if (data.has(speedKey)) speed = number(data, speedKey, 0, -4096, 4096);
         }
 
-        @Override public Sample sample(float time, float partial, float phase) {
+        @Override public Sample sample(float time, float partial, float phase, float turns) {
             float scale = enabled ? 1 + amplitude * Mth.sin((time + phase) * rate
                     * Math.max(minimumSpeed, Math.abs(speed)) / divisor) : 1;
             return new Sample(0, 0, scale, enabled);
@@ -80,7 +89,7 @@ final class PonderPartAnimation {
                     : (float)(value + ((double)target - value) * factor);
         }
 
-        @Override public Sample sample(float time, float partial, float phase) {
+        @Override public Sample sample(float time, float partial, float phase, float turns) {
             float progress = Mth.lerp(partial, previous, value) / maximum;
             return new Sample(progress, 0, 1, false);
         }
@@ -114,7 +123,7 @@ final class PonderPartAnimation {
                     ? 1 - (timer - timeout - ramp) / (float)ramp : timer / (float)ramp;
         }
 
-        @Override public Sample sample(float time, float partial, float phase) {
+        @Override public Sample sample(float time, float partial, float phase, float turns) {
             float progress = Mth.lerp(partial, previous, value);
             return new Sample(progress, progress * progress * distance / 2, 1, connected());
         }
@@ -122,12 +131,14 @@ final class PonderPartAnimation {
 
     private final Motion motion;
     private final List<Part> parts;
+    private final boolean staticOverlay;
     private Quaternionf orientation;
 
-    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation) {
+    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation, boolean staticOverlay) {
         this.motion = motion;
         this.parts = parts;
         this.orientation = orientation;
+        this.staticOverlay = staticOverlay;
     }
 
     static PonderPartAnimation parse(JsonObject json) {
@@ -136,6 +147,7 @@ final class PonderPartAnimation {
             case "pulse" -> new Pulse(spec);
             case "chase" -> new Chase(spec);
             case "timer" -> new Timer(spec);
+            case "bearing" -> new Bearing();
             default -> throw new IllegalArgumentException("Unknown part motion");
         };
         var rows = json.getAsJsonArray("parts");
@@ -148,11 +160,13 @@ final class PonderPartAnimation {
             parts.add(new Part(name, Identifier.parse(key(p, "model")),
                     p.has("active_model") ? Identifier.parse(key(p, "active_model")) : null,
                     vector(p, "offset", 16), vector(p, "travel", 16), vector(p, "degrees", 3600),
-                    vector(p, "pivot", 16), number(p, "phase", 0, -12000, 12000),
+                    vector(p, "pivot", 16), rotation(p), p.has("kinetic") && p.get("kinetic").getAsBoolean(),
+                    number(p, "phase", 0, -12000, 12000),
                     p.has("start_color") ? (int)number(p, "start_color", 0, 0, 0xFFFFFF) : null,
                     p.has("end_color") ? (int)number(p, "end_color", 0, 0, 0xFFFFFF) : null));
         }
-        var result = new PonderPartAnimation(motion, List.copyOf(parts), rotation(json));
+        var result = new PonderPartAnimation(motion, List.copyOf(parts), rotation(json),
+                json.has("static_overlay") && json.get("static_overlay").getAsBoolean());
         if (json.has("initial")) result.update(json.getAsJsonObject("initial"));
         return result;
     }
@@ -160,11 +174,17 @@ final class PonderPartAnimation {
     void update(JsonObject data) { motion.update(data); }
     void tick() { motion.tick(); }
     void orient(JsonObject json) { orientation = rotation(json); }
+    boolean staticOverlay() { return staticOverlay; }
 
     List<Pose> poses(float time, float partial) {
+        return poses(time, partial, 0, 0);
+    }
+
+    List<Pose> poses(float time, float partial, float bearingAngle, float kineticAngle) {
         List<Pose> result = new ArrayList<>(parts.size());
         for (Part part : parts) {
-            Sample s = motion.sample(time, partial, part.phase());
+            Sample s = motion.sample(time, partial, part.phase(),
+                    (part.kinetic() ? kineticAngle : bearingAngle) / Mth.TWO_PI);
             var d = new Vector3f(part.degrees()).mul(s.progress() * Mth.DEG_TO_RAD);
             var local = new Quaternionf().rotateXYZ(d.x, d.y, d.z);
             var offset = new Vector3f(part.offset()).fma(s.extension(), part.travel())
@@ -172,7 +192,8 @@ final class PonderPartAnimation {
             Integer tint = part.startColor() == null || part.endColor() == null ? null
                     : mix(part.startColor(), part.endColor(), s.progress());
             result.add(new Pose(part.name(), s.active() && part.activeModel() != null ? part.activeModel() : part.model(),
-                    offset, new Quaternionf(orientation).mul(local), s.scale(), tint, s.progress(), s.extension(), s.active()));
+                    offset, new Quaternionf(orientation).mul(local).mul(part.orientation()),
+                    s.scale(), tint, s.progress(), s.extension(), s.active()));
         }
         return List.copyOf(result);
     }

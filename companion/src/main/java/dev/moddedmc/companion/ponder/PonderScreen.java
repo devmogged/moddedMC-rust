@@ -112,20 +112,23 @@ final class PonderScreen extends Screen {
             }
             float angle = live.previousAngle + (live.angle - live.previousAngle) * partial;
             if (Math.abs(live.angle - live.previousAngle) > Mth.PI) angle = live.angle;
+            float bearingAngle = 0;
             for (var turn : live.turns) {
                 if (time >= turn.start()) {
-                    angle += PonderPlayback.ease((time - turn.start()) / turn.ticks()) * turn.degrees().x * Mth.DEG_TO_RAD;
+                    bearingAngle += PonderPlayback.ease((time - turn.start()) / turn.ticks()) * turn.degrees().x * Mth.DEG_TO_RAD;
                 }
             }
-            parts.add(new PonderRenderer.Part(scene().palette.get(live.palette), position, angle, rotation, pivot));
+            float overlayAngle = live.animation != null && live.animation.staticOverlay() ? 0 : angle + bearingAngle;
+            var base = new PonderRenderer.Part(scene().palette.get(live.palette), position, overlayAngle, rotation, pivot);
+            parts.add(base);
             if (!playback.wires.isEmpty() || live.animation != null) {
                 var placement = new PonderWire.Placement(new Vector3f(live.x, live.y, live.z), position, rotation, pivot);
                 if (!playback.wires.isEmpty()) visible.put(entry.getKey(), placement);
                 if (live.animation != null) {
-                    for (var part : live.animation.poses(animationTime, partial)) {
+                    for (var part : live.animation.poses(animationTime, partial, bearingAngle, angle)) {
                         var center = placement.tip(new Vector3f(live.x + .5f, live.y + .5f, live.z + .5f).add(part.offset()));
                         var orientation = rotation == null ? part.rotation() : new Quaternionf(rotation).mul(part.rotation());
-                        animated.add(new PonderRenderer.Animated(List.of(live.x, live.y, live.z), part, center, orientation));
+                        animated.add(new PonderRenderer.Animated(List.of(live.x, live.y, live.z), part, center, orientation, base));
                     }
                 }
             }
