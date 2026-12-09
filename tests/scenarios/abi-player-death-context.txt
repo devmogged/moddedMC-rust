@@ -59,8 +59,10 @@ cmd tp victim 1026.5 300 1026.5
 cmd gamerule minecraft:keep_inventory true
 cmd item replace entity victim hotbar.0 with minecraft:iron_ingot 2
 cmd damage victim 100 minecraft:player_attack by slayer
-await 15 abi_death_kept victim=victim cause=f09ac4d8870630fda39652c65586b158 damage=minecraft:player_attack
+wait 2
 reject abi_death_context victim=|abi_player_death declined|abi_player_death_observer received
+await 15 abi_death_kept victim=victim cause=f09ac4d8870630fda39652c65586b158 damage=minecraft:player_attack
+reject abi_death_kept victim=|abi_death_context victim=|abi_player_death declined|abi_player_death_observer received
 bot respawn
 wait 3
 await-cmd 10 Found 2 matching item\(s\) && clear victim minecraft:iron_ingot 0
