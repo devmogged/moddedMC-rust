@@ -39,14 +39,26 @@ expect block data: \[I; -2, 0, -2\]
 cmd item replace entity TestClient armor.head with create:goggles
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":1,"display_radius":2,"min_sky_light":8}
 client-step 12 use {"ticks":1,"sneaking":true}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":0,"display_radius":2}
 client screenshot {"name":"switch-left-goggles","hide_hud":false}
+client camera {"pos":[15.5,149,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[14.5,149.2,0.5]}
+client screenshot {"name":"switch-left-overlay"}
+client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
+client look_at {"pos":[16.5,149.35,2.5]}
 cmd setblock 6 149 8 minecraft:air
 tick 40
 cmd railway 14 149 0
 expect Create railway: Graphs=1 .* Curves=0$
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":0,"display_radius":2}
 client disconnect
 restart
 client reconnect
@@ -55,6 +67,9 @@ client wait_chunks
 client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
 cmd setblock 6 149 8 create:track[shape=zo,turn=false,waterlogged=false]
 tick 20
 cmd gamemode creative TestClient
@@ -73,8 +88,16 @@ cmd item replace entity TestClient hotbar.0 with minecraft:air
 client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":0,"display_radius":2}
 client screenshot {"name":"switch-straight-after-restore","hide_hud":false}
 client-step 12 use {"ticks":1,"sneaking":true}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1,"display_radius":2,"min_sky_light":8}
+cmd setblock 16 149 2 minecraft:air
+tick 20
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":0,"display_radius":2}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":0,"display_radius":2}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":0,"display_radius":2}
 client assert_no_render_errors
 stop
