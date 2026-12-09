@@ -25,7 +25,7 @@ const TAPE: &[(&str, &str, i32)] = &[
         32,
     ),
 ];
-const PACKED: &str = "packed";
+pub(crate) const PACKED: &str = "packed";
 const MAX_LOOSE_DROPS: u64 = 200;
 const AVERAGE_DROP_SIZE: u32 = 20;
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
@@ -127,6 +127,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     for id in crate::release_catalog::upgrade_recipes() {
         recipes.push(id);
     }
+    recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
@@ -268,6 +269,15 @@ pub(crate) fn seal(
     })
 }
 
+pub(crate) fn tape_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let stack: Compound = fastnbt::from_bytes(bytes).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
+    wear_tape(stack, durability)
+}
+
 fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
     let Value::Compound(components) = stack
         .entry("components".into())
@@ -291,6 +301,16 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe
+        .grid
+        .iter()
+        .any(|stack| crate::group_packing::has_payload(stack))
+    {
+        return crate::group_packing::finish_upgrade(recipe);
+    }
+    if crate::group_packing::DOUBLE_RECIPES.contains(&recipe.recipe) {
+        return None;
+    }
     if matches!(
         recipe.recipe,
         crate::filters::ADVANCED_FILTER | crate::compacting::ADVANCED

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "mmm",
+    "msm",
+    "mbm"
+  ],
+  "key": {
+    "m": "minecraft:copper_ingot",
+    "b": "minecraft:copper_block",
+    "s": "sophisticatedstorage:chest"
+  },
+  "result": {
+    "id": "sophisticatedstorage:copper_chest",
+    "count": 1
+  }
+}
