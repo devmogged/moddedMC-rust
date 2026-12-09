@@ -45,11 +45,15 @@ expect minecraft:diamond_helmet
 cmd data get entity tester equipment.offhand.id
 wait 0.5
 expect minecraft:shield
+cmd setworldspawn 1025 300 1028
+cmd gamerule minecraft:spawn_radius 0
 botstart witness
 wait 4
 cmd tp witness 1026.5 300 1027.5 180 27
-wait 2
+bot expect entity-within 20 minecraft:interaction near 1025.5 300 1025.5 within 1 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
 bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
 wait 0.5
 bot expect slot 0 minecraft:iron_helmet 1
 wait 0.5

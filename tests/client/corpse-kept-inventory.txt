@@ -40,5 +40,28 @@ client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/5/count","equals":0}
 client assert_result {"pointer":"/slots/36/count","equals":0}
 client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client wait_chunks
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd data get entity TestClient equipment.head.id
+expect following entity data: "minecraft:diamond_helmet"
+cmd data get entity TestClient equipment.offhand.id
+expect following entity data: "minecraft:shield"
+cmd data get entity @e[type=minecraft:mannequin,x=0.5,y=100,z=0.5,distance=..2,limit=1] equipment.mainhand.id
+expect following entity data: "minecraft:diamond"
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,100.2,0.5]}
+client-step 5 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Corpse of TestClient"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client screenshot {"name":"corpse-retained-empty-after-restart"}
+client close_screen
 client assert_no_render_errors
 stop
