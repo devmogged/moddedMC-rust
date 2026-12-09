@@ -1,6 +1,5 @@
 # Focused Ponder animation phase captures for the pinned 1.7.2 release.
-# Baseline diagnostic until the shared player exposes completed-frame part transforms.
-# Screen and screenshot checks alone do not establish animation parity.
+# Assert actual completed-frame baked parts; assert-poses.py independently checks their release formulas.
 seed 12345
 area -4 96 -4 4 104 4
 properties gamemode=survival
@@ -54,22 +53,26 @@ client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":80}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:electric_pump_flow","min_tick":80,"max_tick":100,"parts":[{"block":[2,1,1],"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","active":false,"offset":[0.25,0,0],"scale":1},{"block":[2,1,1],"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","active":false,"offset":[-0.25,0,0],"scale":1}]}
 client screenshot {"name":"pump-inactive","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":154}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:electric_pump_flow","min_tick":154,"max_tick":165,"parts":[{"block":[2,1,1],"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}},{"block":[2,1,1],"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[-0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}}]}
 client screenshot {"name":"pump-active-phase-a","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":166}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:electric_pump_flow","min_tick":166,"max_tick":180,"parts":[{"block":[2,1,1],"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}},{"block":[2,1,1],"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[-0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}}]}
 client screenshot {"name":"pump-active-phase-b","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":160}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:electric_pump_flow","min_tick":340,"max_tick":360,"parts":[{"block":[2,1,1],"name":"lower","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[-0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}},{"block":[2,1,1],"name":"upper","model":"createaddition:moddedmc/parts/electric_pump/pump","active":true,"offset":[0.25,0,0],"ranges":{"scale":[0.8999,1.1001]}}]}
 client screenshot {"name":"pump-reversed","wait_chunks":false}
 client screen_key {"key":"escape"}
 client close_screen
@@ -117,18 +120,21 @@ client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":10}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":190,"max_tick":204,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0]}},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0]}},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0]}}]}
 client screenshot {"name":"servo-before","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":80}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":260,"max_tick":280,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0]}},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0]}},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0.99,1]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0.99,1]}}]}
 client screenshot {"name":"servo-right-lever-full","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":174}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:servo_motor","min_tick":354,"max_tick":364,"parts":[{"block":[1,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0]}},{"block":[1,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0]}},{"block":[3,1,1],"name":"handle","model":"create:moddedmc/parts/analog_lever/handle","scale":1,"ranges":{"progress":[0,0.04]}},{"block":[3,1,1],"name":"indicator","model":"create:moddedmc/parts/analog_lever/indicator","scale":1,"ranges":{"progress":[0,0.04]}}]}
 client screenshot {"name":"servo-right-lever-reset","wait_chunks":false}
 client screen_key {"key":"escape"}
 client close_screen
@@ -176,12 +182,14 @@ client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":113}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:pei_transfer","min_tick":293,"max_tick":302,"parts":[{"block":[2,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle","active":false,"extension":0,"offset":[0.375,0,0],"scale":1},{"block":[2,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":false,"extension":0,"offset":[0,0,0],"scale":1},{"block":[4,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle","active":false,"extension":0,"offset":[-0.375,0,0],"scale":1},{"block":[4,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":false,"extension":0,"offset":[0,0,0],"scale":1}]}
 client screenshot {"name":"pei-transfer-before","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":155}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:pei_transfer","min_tick":335,"max_tick":350,"parts":[{"block":[2,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0.625,0,0],"scale":1},{"block":[2,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0.5,0,0],"scale":1},{"block":[4,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[-0.625,0,0],"scale":1},{"block":[4,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[-0.5,0,0],"scale":1}]}
 client screenshot {"name":"pei-transfer-engaged","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
@@ -189,6 +197,7 @@ client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":143}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:pei_transfer","min_tick":503,"max_tick":520,"parts":[{"block":[2,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0.625,0,0],"scale":1},{"block":[2,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0.5,0,0],"scale":1},{"block":[4,2,2],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[-0.625,0,0],"scale":1},{"block":[4,2,2],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[-0.5,0,0],"scale":1}]}
 client screenshot {"name":"pei-transfer-timer-nine","wait_chunks":false}
 client screen_key {"key":"key.keyboard.right"}
 # PEI redstone starts engaged at tick 0; redstone toggles at 70.
@@ -196,12 +205,14 @@ client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":50}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"createaddition:pei_redstone","min_tick":50,"max_tick":65,"parts":[{"block":[1,1,3],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0,0.625,0],"scale":1},{"block":[1,1,3],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0,0.5,0],"scale":1},{"block":[1,3,3],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0,-0.625,0],"scale":1},{"block":[1,3,3],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0,-0.5,0],"scale":1}]}
 client screenshot {"name":"pei-redstone-engaged","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":100}
 client screen_key {"key":"key.keyboard.space"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
-client screenshot {"name":"pei-redstone-stopped","wait_chunks":false}
+client assert_ponder_parts {"scene":"createaddition:pei_redstone","min_tick":100,"max_tick":115,"parts":[{"block":[1,1,3],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0,0.625,0],"scale":1},{"block":[1,1,3],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0,0.5,0],"scale":1},{"block":[1,3,3],"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","active":true,"extension":0.5,"offset":[0,-0.625,0],"scale":1},{"block":[1,3,3],"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","active":true,"extension":0.5,"offset":[0,-0.5,0],"scale":1}]}
+client screenshot {"name":"pei-redstone-toggled","wait_chunks":false}
 client screen_key {"key":"escape"}
 client close_screen
 
