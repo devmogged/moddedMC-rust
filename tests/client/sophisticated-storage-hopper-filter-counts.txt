@@ -1,0 +1,91 @@
+# The stock menu exposes eight samples per direction without moving side controls.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 10 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-hopper-filter-counts/hopper.json sophisticated-storage/hopper.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 10 156 6 minecraft:air
+cmd fill -6 148 -6 10 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 0 150 0 minecraft:chest
+cmd setblock 0 148 0 minecraft:chest
+cmd setblock 4 150 0 minecraft:chest
+cmd setblock 4 148 0 minecraft:chest
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{input_filter:{is_allow_list:1b},output_filter:{is_allow_list:1b}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 3
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Hopper Upgrade"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":26,"button":0}
+client-step 16 slot_click {"slot":9,"button":0}
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":73,"button":0}
+client screenshot {"name":"eight-pull-one-push"}
+cmd execute if data block 0 149 0 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{input_filter:{filter_items:{"7":{id:"minecraft:diamond"}}},output_filter:{filter_items:{"0":{id:"minecraft:diamond"}}}}}}}]
+expect Test passed
+client close_screen
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{input_filter:{is_allow_list:1b,filter_items:{"6":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot 4
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Hopper Upgrade"}
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":25,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":25,"button":0}
+client-step 16 slot_click {"slot":35,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":73,"button":0}
+client screenshot {"name":"retained-pull-eight-push"}
+client-step 16 slot_click {"slot":25,"button":0}
+client close_screen
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":25,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/25/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":73,"button":0}
+client screenshot {"name":"one-pull-eight-push"}
+client close_screen
+cmd item replace block 0 150 0 container.0 with minecraft:gold_ingot 2
+cmd item replace block 0 150 0 container.1 with minecraft:diamond 3
+cmd item replace block 4 150 0 container.0 with minecraft:diamond 2
+cmd item replace block 4 150 0 container.1 with minecraft:gold_ingot 4
+client-step 100 wait_ticks {"ticks":80}
+cmd execute if data block 0 148 0 Items[{id:"minecraft:diamond",count:3}] if data block 4 148 0 Items[{id:"minecraft:gold_ingot",count:4}] if data block 0 150 0 Items[{id:"minecraft:gold_ingot",count:2}] if data block 4 150 0 Items[{id:"minecraft:diamond",count:2}]
+expect Test passed
+client assert_no_render_errors
+stop

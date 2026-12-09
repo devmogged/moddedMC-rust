@@ -15,10 +15,27 @@ const PULL_SIDE: usize = 18;
 const PUSH_SIDE: usize = 27;
 const ENABLED: usize = 41;
 const FACES: [&str; 6] = ["Down", "Up", "North", "South", "West", "East"];
+// The stock menu keeps its existing mode and sided controls in place.
+// Extra samples occupy the unused right-hand cells beside their direction row.
+const INPUT_SAMPLES: [usize; 8] = [0, 1, 2, 3, 4, 24, 25, 26];
+const OUTPUT_SAMPLES: [usize; 8] = [9, 10, 11, 12, 13, 33, 34, 35];
 
-pub(crate) fn sampling_mask(hopper: Hopper) -> u64 {
-    let samples = (1u64 << hopper.filter_slots()) - 1;
-    samples | (samples << ROW)
+pub(crate) fn sampling_mask() -> u64 {
+    INPUT_SAMPLES
+        .into_iter()
+        .chain(OUTPUT_SAMPLES)
+        .fold(0, |mask, slot| mask | (1 << slot))
+}
+
+pub(crate) fn sample_counts(hopper: Hopper, settings: Option<&Compound>) -> [usize; 2] {
+    [INPUT_FILTER, OUTPUT_FILTER].map(|key| {
+        let push = key == OUTPUT_FILTER;
+        settings
+            .and_then(|data| filters::compound(data, key))
+            .map_or(hopper.filter_slots(push), |filter| {
+                hopper.effective_filter_slots(push, filter)
+            })
+    })
 }
 
 pub(crate) fn render(
@@ -26,16 +43,20 @@ pub(crate) fn render(
     hopper: Hopper,
     direction: Direction,
     slots: &mut [Option<Vec<u8>>],
+    counts: [usize; 2],
 ) -> Option<()> {
     let defaults = Compound::new();
-    for (row, key, title) in [(0, INPUT_FILTER, "Pull"), (ROW, OUTPUT_FILTER, "Push")] {
+    for (row, key, title, sample_slots, count) in [
+        (0, INPUT_FILTER, "Pull", INPUT_SAMPLES, counts[0]),
+        (ROW, OUTPUT_FILTER, "Push", OUTPUT_SAMPLES, counts[1]),
+    ] {
         let filter = filters::compound(settings, key).unwrap_or(&defaults);
         let samples = filters::compound(filter, "filter_items");
-        for slot in 0..hopper.filter_slots() {
+        for (slot, projected) in sample_slots.into_iter().enumerate().take(count) {
             if let Some(sample) =
                 samples.and_then(|samples| filters::compound(samples, &slot.to_string()))
             {
-                slots[row + slot] = Some(fastnbt::to_bytes(sample).ok()?);
+                slots[projected] = Some(fastnbt::to_bytes(sample).ok()?);
             }
         }
         let (item, mode) = if filters::flag(filter, "filter_by_storage") {
@@ -115,12 +136,33 @@ pub(crate) fn change(
     direction: Direction,
     slot: usize,
     cursor: &[u8],
+    counts: [usize; 2],
 ) -> Option<()> {
     let flag = |value: bool| Value::Byte(i8::from(value));
     if slot == ENABLED {
         let was_disabled = settings.get("enabled") == Some(&Value::Byte(0));
         settings.insert("enabled".into(), flag(was_disabled));
         return Some(());
+    }
+    for (sample_slots, key, count) in [
+        (INPUT_SAMPLES, INPUT_FILTER, counts[0]),
+        (OUTPUT_SAMPLES, OUTPUT_FILTER, counts[1]),
+    ] {
+        if let Some(index) = sample_slots.iter().position(|&projected| projected == slot) {
+            let filter = filters::make_compound(settings, key)?;
+            if index >= count {
+                return None;
+            }
+            let items = filters::make_compound(filter, "filter_items")?;
+            if cursor.is_empty() {
+                items.remove(&index.to_string());
+            } else {
+                let mut item = decode_stack(cursor)?;
+                item.insert("count".into(), Value::Int(1));
+                items.insert(index.to_string(), Value::Compound(item));
+            }
+            return Some(());
+        }
     }
     if slot >= PULL_SIDE {
         if !hopper.is_advanced() {
@@ -160,16 +202,6 @@ pub(crate) fn change(
     let filter = filters::make_compound(settings, key)?;
     let index = slot % ROW;
     match index {
-        index if index < hopper.filter_slots() => {
-            let items = filters::make_compound(filter, "filter_items")?;
-            if cursor.is_empty() {
-                items.remove(&index.to_string());
-            } else {
-                let mut item = decode_stack(cursor)?;
-                item.insert("count".into(), Value::Int(1));
-                items.insert(index.to_string(), Value::Compound(item));
-            }
-        }
         5 => {
             let storage = filters::flag(filter, "filter_by_storage");
             let allow = filters::flag(filter, "is_allow_list");
