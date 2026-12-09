@@ -558,6 +558,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_features::TABLE).cast()
         }
+        (abi::WORLDGEN_BLOCK_ENTITIES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_block_entities::TABLE).cast()
+        }
         (abi::WORLDGEN_CONFIGURED_FEATURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_configured_features::TABLE).cast()
