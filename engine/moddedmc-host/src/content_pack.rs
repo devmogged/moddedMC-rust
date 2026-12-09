@@ -2977,6 +2977,7 @@ impl Pack {
             if let Some(bytes) = self.read_asset(namespace, &path) {
                 self.files.insert(path, bytes);
             }
+            self.custom_effect_glow_asset(namespace, effect);
             keys.entry(namespace)
                 .or_default()
                 .push(format!("effect.{namespace}.{}", effect.replace('/', ".")));
@@ -2987,6 +2988,16 @@ impl Pack {
                 &translations.iter().map(String::as_str).collect(),
                 true,
             );
+        }
+    }
+
+    fn custom_effect_glow_asset(&mut self, namespace: &str, effect: &str) {
+        let path = format!("assets/{namespace}/moddedmc/effect_glows/{effect}.json");
+        if let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+            && bytes.len() <= 4096
+            && serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value.is_object())
+        {
+            self.files.insert(path, bytes);
         }
     }
 
@@ -5552,6 +5563,41 @@ mod sound_volume_tests {
         )));
         let profiles: super::Value = serde_json::from_slice(&pack.files[&catalog])?;
         assert_eq!(profiles, serde_json::json!({"breath": {}}));
+        Ok(())
+    }
+
+    #[test]
+    fn custom_effect_glow_assets_are_bounded_json_objects() -> std::io::Result<()> {
+        let namespace = format!("effect_glow_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}/moddedmc/effect_glows");
+        let valid = format!("{prefix}/valid.json");
+        let array = format!("{prefix}/array.json");
+        let oversized = format!("{prefix}/oversized.json");
+        let data = br#"{"high_amplifier":3}"#;
+        fs::create_dir_all(root.join(&prefix))?;
+        fs::write(root.join(&valid), data)?;
+        fs::write(root.join(&array), b"[]")?;
+        let mut large = data.to_vec();
+        large.resize(4097, b' ');
+        fs::write(root.join(&oversized), large)?;
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        for name in ["valid", "array", "oversized", "missing"] {
+            pack.custom_effect_glow_asset(&namespace, name);
+        }
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&root);
+        fs::remove_dir_all(&root)?;
+        assert_eq!(
+            pack.files.get(&valid).map(Vec::as_slice),
+            Some(data.as_slice())
+        );
+        assert!(!pack.files.contains_key(&array));
+        assert!(!pack.files.contains_key(&oversized));
+        assert!(!pack.files.contains_key(&format!("{prefix}/missing.json")));
         Ok(())
     }
 
