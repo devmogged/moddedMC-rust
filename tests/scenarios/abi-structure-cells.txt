@@ -1,0 +1,28 @@
+# Build tests/fixtures/host-block-properties and stage its DLL in target/fixtures.
+mods target/fixtures/host_block_properties_fixture.dll
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3004.5 301 3004.5
+await-cmd 20 Test passed && execute if loaded 3000 300 3000
+cmd fill 3000 299 3000 3002 299 3002 minecraft:stone
+cmd fill 3000 300 3000 3002 300 3002 minecraft:air
+cmd setblock 3000 300 3000 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 3002 300 3000 minecraft:stone
+await-cmd 10 Test passed && execute if block 3000 300 3000 minecraft:oak_stairs[facing=north] if block 3001 300 3000 minecraft:air if block 3002 300 3000 minecraft:stone if block 3000 300 3002 minecraft:air
+bot cmd abi_structure_cells
+await 10 abi structure cells passed=true
+await-cmd 10 Test passed && execute if block 3000 300 3002 minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3004.5 301 3004.5
+# Check the transformed state before calling the fixture again.
+await-cmd 20 Test passed && execute if block 3000 300 3002 minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]
+bot cmd abi_structure_cells
+await 10 abi structure cells passed=true
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
