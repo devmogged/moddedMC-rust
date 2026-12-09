@@ -37,7 +37,7 @@ public final class BlockTooltips {
     private static List<String> drawn = List.of();
     private record Row(int indent, Component text) {}
     private record Frame(Identifier dimension, Identifier item, int ttl, BlockPos target,
-                         boolean sneaking, Identifier icon, List<Row> rows) {}
+                         boolean sneaking, boolean worn, Identifier icon, List<Row> rows) {}
     private record Lease(Frame frame, BlockState state, long deadline, long since) {}
 
     private BlockTooltips() {}
@@ -86,12 +86,20 @@ public final class BlockTooltips {
         }
     }
 
+    private static boolean inHead(Minecraft client, Frame frame) {
+        var head = client.player.getItemBySlot(EquipmentSlot.HEAD);
+        return !head.isEmpty() && frame.item().equals(head.get(DataComponents.ITEM_MODEL));
+    }
+
+    private static boolean wearing(Minecraft client, Frame frame) {
+        return frame.worn() || inHead(client, frame);
+    }
+
     private static boolean eligible(Minecraft client, Lease current) {
         if (!Companion.negotiated() || client.level == null || client.player == null
                 || !client.player.isAlive() || client.player.isSpectator()) return false;
         Frame frame = current.frame();
-        var head = client.player.getItemBySlot(EquipmentSlot.HEAD);
-        return !head.isEmpty() && frame.item().equals(head.get(DataComponents.ITEM_MODEL))
+        return wearing(client, frame)
                 && client.player.isShiftKeyDown() == frame.sneaking()
                 && frame.dimension().equals(client.level.dimension().identifier())
                 && client.level.hasChunkAt(frame.target())
@@ -137,7 +145,7 @@ public final class BlockTooltips {
             var dimension = Identifier.parse(root.get("dimension").getAsString());
             var item = Identifier.parse(root.get("head_item").getAsString());
             int ttl = root.get("ttl").getAsInt();
-            if (ttl == 0) return new Frame(dimension, item, 0, null, false, null, List.of());
+            if (ttl == 0) return new Frame(dimension, item, 0, null, false, false, null, List.of());
             if (ttl < 0 || ttl > 40) return null;
             var pos = root.getAsJsonArray("target");
             if (pos.size() != 3) return null;
@@ -156,8 +164,10 @@ public final class BlockTooltips {
                 for (var value : parts) text.append(part(value.getAsJsonObject()));
                 rows.add(new Row(indent, text));
             }
+            // The server sets worn when the item is in an accessory slot the client cannot see.
+            boolean worn = root.has("worn") && root.get("worn").getAsBoolean();
             return new Frame(dimension, item, ttl, target, root.get("sneaking").getAsBoolean(),
-                    icon, List.copyOf(rows));
+                    worn, icon, List.copyOf(rows));
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -202,9 +212,9 @@ public final class BlockTooltips {
         graphics.fill(x - 3, y - 2, x - 2, y + height - 3, 0xff5000ff);
         graphics.fill(x + width + 2, y - 2, x + width + 3, y + height - 3, 0xff5000ff);
         ItemStack icon = client.player.getItemBySlot(EquipmentSlot.HEAD).copy();
-        if (frame.icon() != null) {
+        if (frame.icon() != null || !inHead(client, frame)) {
             icon = new ItemStack(Items.PAPER);
-            icon.set(DataComponents.ITEM_MODEL, frame.icon());
+            icon.set(DataComponents.ITEM_MODEL, frame.icon() != null ? frame.icon() : frame.item());
         }
         graphics.item(icon, x + 8, y - 19);
         for (int i = 0; i < count; i++) {
