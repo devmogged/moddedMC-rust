@@ -816,7 +816,12 @@ impl Carriage {
         if self.portable.is_some() {
             let [x, y, z] = self.center();
             let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
-            return [x - 0.5 * cos, y - 0.25, z + 0.5 * sin];
+            let offset = self
+                .portable
+                .as_deref()
+                .and_then(super::portable::definition)
+                .map_or(0.5, super::portable::Definition::rider_offset);
+            return [x - offset * cos, y - 0.25, z + offset * sin];
         }
         let local = self
             .blocks

@@ -97,6 +97,16 @@ pub(super) fn declare_pump(item: &str, models: [&str; 4]) -> bool {
 }
 
 impl Definition {
+    /// The released pump assembly puts the rider's seat one block from
+    /// the bogey, on the shortened first-person grip side of the handle.
+    pub(super) fn rider_offset(&self) -> f64 {
+        if self.pump_models.get().is_some() {
+            1.0
+        } else {
+            0.5
+        }
+    }
+
     pub(super) fn pathfinding_gauges(&self) -> u8 {
         1 << self.gauge as u8
     }
