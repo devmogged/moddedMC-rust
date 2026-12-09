@@ -1354,9 +1354,23 @@ parity remain open.
 462/462 steps on integrated and standalone Additions packages (#2837),
 24 captures each. All 13 additional unconditional tutorials opened and
 displayed localized titles/captions; no render errors. The ComputerCraft
-tutorial is conditional. The shared Ponder player currently applies only
-`Speed` from block-entity data, so exact servo and portable-interface
-animation fidelity is not established by this playback scenario.
+tutorial is conditional. That baseline checks scene playback, not exact
+block-entity animation.
+
+**[auto]** Ponder animation and wire candidate (pending reviewed merges):
+[animation phases](../tests/client/ponder-createaddition-animations.txt)
+220/220 steps, 14 completed frames and 63 submitted baked parts checked
+against the release formulas; [connector phases](../tests/client/ponder-createaddition-wires.txt)
+86/86 steps, seven completed frames and eight submitted links with
+exact source-verified geometry. Screenshots show moving collars, lever
+handles, mounted servo observer, interface extension, fixed housings,
+and links appearing and disappearing with the sockets. The same combined
+artifact passes [placed vertical and diagonal wires](../tests/client/createaddition-wire-vertical-slope.txt)
+85/85 including restart. The full tutorial regression on that same
+artifact passes 462/462 with 24 captures and no render errors.
+These are candidate results from integration
+`4e1c963323`, not main acceptance; exact report and artifact hashes
+are in the [release ledger](ws/createaddition-1.7.2.md).
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector

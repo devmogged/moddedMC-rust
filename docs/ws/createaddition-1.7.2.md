@@ -83,9 +83,10 @@ Additions SHA-256 `B2397BB9D058AB343C5F3A7F4A1B1F3037D7A8082C59418915A971D79E82B
 report `cache/w9-67-ponder-main-client/26237824f096fb228cabe9d5e04a3cb3/run-000001a25a169b48-5a4a057db1704be095c40ebcec5619ec/report.json`.
 All 13 additional unconditional tutorials opened with their localized
 titles and captions; the ComputerCraft tutorial remains conditional.
-The shared player applies only `Speed` from `block_entity_data`, so these
-checks do not establish fidelity of servo `State`, pump `Active` or
-portable interface `Distance`/`Timer` animation.
+The merged player at that checkpoint applies only `Speed` from
+`block_entity_data`. Those baseline runs do not establish fidelity of
+servo `State`, pump `Active` or portable interface `Distance`/`Timer`
+animation; the later integrated candidate below exercises those values.
 
 Placed wire candidate #2848 publishes the release's two crossed strips
 over 24 sections (48 quads), attachment offsets, sag, endpoint lighting
@@ -143,6 +144,62 @@ tree as tested integration `19a31c9794`; 114 crate tests and strict
 Clippy passed.
 Both PRs' required Check passed on their recorded heads. The candidate
 is not delivered until #2846 and #2848 land in that order.
+
+### Integrated Ponder and placed-wire candidate (not on main)
+
+The combined candidate `4e1c963323` on
+`cos/createaddition-final-integrated-67` includes the receiver #2846,
+wire consumer #2848, Ponder wire fix #2897 and animation candidate
+`6cfc681d01`. Testkit overlap is resolved by `c4aa737914`; both world
+mesh and completed Ponder frame observations remain active. Engine pin:
+`858d37b470`. All artifacts below are from that combined test, not a
+claim of current-main acceptance.
+
+| Artifact | SHA-256 |
+|---|---|
+| pack-dev | `C412AFB57C6E5606B7F89E9135458787D077069ECF64C153168C6DC9163FE6BC` |
+| Create .mmc | `36116E3D349042BC3A6A77CAE9A5422D0A03E2B3C3238612EF39D49AABDBB29D` |
+| Additions .mmc | `386EF779FF6019D37F7D9C46E2BD72E42F9BDAC3B688FF2AD10D7A5FA7036F97` |
+| Companion jar | `2994207BF6DC7BD02B7F58A701AF0F6D18AA3D636A8B58A166173FEC3BF0FA47` |
+
+Native wire visual and private-preview scenarios passed without cache
+(`run/67nv/scenario.log`, `run/67np/scenario.log`). Additions: 114
+unit tests and strict Clippy pass. Companion: 188 tests and testkit
+compilation pass.
+
+| Real 26.3 client scenario | Steps | Report copy / SHA-256 |
+|---|---:|---|
+| `createaddition-wire-vertical-slope.txt` | 85/85 | `cache/67iv.json` / `0D4825EE871227656A25D930B4193B82541B704ED22BBA5E5DB6E78A67DA7411` |
+| `ponder-createaddition-animations.txt` | 220/220 | `cache/67ia.json` / `BB26D2F99E56E8B319FD0F7AB310AE173F57982F799A7D43E6C4C204AA5C2703` |
+| `ponder-createaddition-wires.txt` | 86/86 | `cache/67iw.json` / `2C28910D218843AE2C449F0C8F0E520F7269C1EAC6E95D75644A8408FA17EBC4` |
+| `ponder-createaddition-all.txt` | 462/462 | `cache/67iall.json` / `469A293E819B74525FEEB9583392D87B7D06F59166CFB603AF64BBF73048785A` |
+
+The animation fixture and independent `assert-poses.py` checker
+verify 14 completed frames and 63 baked parts: pump collar pulses,
+servo lever state and tint, mounted observer reversal and cumulative
+120-degree rotation, stationary housings, bearing input shaft and
+portable interface extension on the moving section. The connector
+fixture checks seven frames, including hidden sockets, reveal motion,
+creation and selective removal. All eight submitted link observations
+(1,536 vertices including UVs) exactly match the independently checked
+source geometry from the earlier wire fixture. The integrated placed-wire
+fixture verifies festive and diagonal copper links, restart and selective
+removal. Relevant screenshots were inspected; all 391 focused combined
+steps passed. A separate full tutorial regression on the same artifacts
+passed 462/462 steps, capturing 24 frames in
+`cache/67iall/26237824f096fb228cabe9d5e04a3cb3/run-000001a25c03dbb0-8773809480324a9ba779c3dfb6e2ba75/`.
+Inspected frames cover alternator shafts, connectors, pump, accumulator,
+both interface scenes, rolling mill, servo, burner and Tesla coil.
+This verifies scene access and playback after the shared changes; the
+focused source-formula and geometry checks provide the exact motion and
+wire evidence. All 853 combined client steps passed.
+See [issue #67 evidence](https://github.com/devmogged/moddedMC-rust/issues/67#issuecomment-7560613661).
+
+The final checklist row remains open pending reviewed merges of the
+receiver, Ponder changes and wire consumer, plus acceptance on main.
+Mounted overflow models and moving wire presentation are a distinct
+open issue (#1575); these stationary-wire and tutorial tests do not
+establish moving-contraption appearance.
 
 ## Historical main checkpoint — 2026-12-06
 
