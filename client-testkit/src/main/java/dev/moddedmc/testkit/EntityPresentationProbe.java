@@ -77,7 +77,8 @@ public final class EntityPresentationProbe {
                     "animation_progress", null, "keyframe_index", null, "keyframe_progress", null,
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
-                    "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick());
+                    "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),
+                    "effect_glow_mask_passes", 0);
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {
@@ -135,6 +136,27 @@ public final class EntityPresentationProbe {
     /** Called after the actual queued model has been posed and rendered. */
     @SuppressWarnings("unchecked")
     public static void prepared(ModelFeatureRenderer.Submit<?> submit) {
+        if (submit.renderType().toString().contains("moddedmc_effect_glow")) {
+            if (pending == null) return;
+            Object state = submit.state();
+            boolean matches = state == extracted;
+            if (!matches && targetFrame != null && state != null && state.getClass() == targetFrame.getClass()) {
+                try {
+                    matches = state == targetFrame || value(state, "baseFrame") == targetFrame;
+                } catch (ReflectiveOperationException e) {
+                    error = "Glow model observation unavailable: " + e.getClass().getSimpleName();
+                }
+            }
+            if (matches) {
+                int color = submit.tintedColor();
+                pending.addProperty("effect_glow_mask_passes", pending.get("effect_glow_mask_passes").getAsInt() + 1);
+                pending.addProperty("effect_glow_mask_alpha", color >>> 24);
+                pending.addProperty("effect_glow_mask_red", (color >>> 16) & 255);
+                pending.addProperty("effect_glow_mask_green", (color >>> 8) & 255);
+                pending.addProperty("effect_glow_mask_blue", color & 255);
+            }
+            return;
+        }
         if (pending != null && submit.state() == extracted
                 && submit.state() instanceof HumanoidRenderState humanoid
                 && submit.model().getClass().getName().equals("dev.moddedmc.companion.EquipmentOverlays$FollowingArmor")) {
