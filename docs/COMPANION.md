@@ -79,6 +79,16 @@ model to select worn geometry. A catalog can also read saved attachments from
 its named custom-data compound and use the native base color and banner
 pattern components to draw heraldry in layer order.
 
+Worn armor meshes can declare up to 32 `armor_motion` entries. Each names a
+nested `part` path (for example `head/filter`) and may set `head_yaw_factor`
+to rotate that child by a fraction of the wrapped head-minus-body yaw.
+An optional `scale_wave` gives `frequency` in radians per wearer tick and
+three-axis `base`, `amplitude`, and `phase` (radians) vectors. Each axis uses
+`base + amplitude * sin(age * frequency + phase)` on its authored scale.
+`static_on_armor_stand: true` leaves the authored scale on armor stands.
+Motion is applied after the wearer pose each frame and starts from the
+authored child pose; it cannot accumulate between renders or modify gameplay.
+
 Standalone item definitions may use `minecraft:special` with a
 `moddedmc:layered_shield` renderer. Its base is an ordinary item model that
 supplies the hand and GUI transforms. The renderer uses the supplied model
