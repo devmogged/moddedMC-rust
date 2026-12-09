@@ -165,6 +165,8 @@ On a ZIP cache miss, the companion requests gzip over HTTP. Minecraft checks the
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+An untargeted pressed-only player action can use `moddedmc:active_use_attack/<item_model>` as its default key. The companion consumes the existing, rebindable Attack click before vanilla input handling only while the player actively uses the specified non-vanilla item model outside a screen. No new key or packet type is introduced. The server callback must independently validate the current using hand, stack, timer, and any action cooldown before applying a change. Bindings are cleared when the catalog changes or the connection closes.
+
 The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
 cases are covered by [PackCacheTest](../companion/src/test/java/dev/moddedmc/companion/PackCacheTest.java)
 and [ActionKeyMappingsTest](../companion/src/test/java/dev/moddedmc/companion/ActionKeyMappingsTest.java).
