@@ -103,7 +103,7 @@ public final class PrivateMeshes {
         }
     }
 
-    private static Identifier identifier(ByteBuffer in) {
+    static Identifier identifier(ByteBuffer in) {
         int length = Short.toUnsignedInt(in.getShort());
         if (length == 0 || length > 256 || length > in.remaining()) throw new IllegalArgumentException("identifier length");
         byte[] bytes = new byte[length];
@@ -118,7 +118,7 @@ public final class PrivateMeshes {
         return id;
     }
 
-    private static double coordinate(double value, double limit) {
+    static double coordinate(double value, double limit) {
         if (!Double.isFinite(value) || Math.abs(value) > limit) throw new IllegalArgumentException("mesh coordinate");
         return value;
     }
