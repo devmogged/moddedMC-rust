@@ -6,9 +6,15 @@ mod use_block;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    equipment::{self, Equipment},
     items::{Item, ItemDefaults},
+    living_knockback::{self, LivingKnockback},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
+
+static KNOCKBACK: OnceLock<(LivingKnockback, Equipment)> = OnceLock::new();
 
 struct Knife {
     path: &'static str,
@@ -99,7 +105,31 @@ fn modifier(attribute: &str, amount: f64) -> Value {
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     backstabbing::start()?;
+    let policy = living_knockback::require()?;
+    let equipment = equipment::require()?;
+    equipment.require_living_hands()?;
+    let _ = KNOCKBACK.set((policy, equipment));
     use_block::start()
+}
+
+fn knockback_strength(
+    _: World<'_>,
+    _: Entity<'_>,
+    credit: Option<Entity<'_>>,
+    original: f64,
+    current: f64,
+) -> f64 {
+    let held = credit.and_then(|credit| KNOCKBACK.get()?.1.living_held_item(credit, true));
+    if held
+        .as_deref()
+        .and_then(|id| id.strip_prefix("farmersdelight:"))
+        .is_some_and(|path| KNIVES.iter().any(|knife| knife.path == path))
+    {
+        // KnifeEvents subtracts 0.1f from LivingKnockBackEvent.getOriginalStrength().
+        f64::from(original as f32 - 0.1)
+    } else {
+        current
+    }
 }
 
 pub fn register(
@@ -107,6 +137,11 @@ pub fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     use_block::register(registry)?;
+    KNOCKBACK
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .0
+        .on_strength(registry, knockback_strength)?;
     const CARRIER: &str = "minecraft:paper";
 
     for knife in KNIVES {
