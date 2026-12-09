@@ -1290,35 +1290,36 @@ connector. Four inspected screenshots show dark connector bodies, floating
 endpoints and floor gaps (#1472/#1370); mode texture parity is still open.
 Sneak-wrench pickup and spool exchange remain covered by the native fixture.
 
-**[review]** Redstone relay: compare input/output tip selection, powered and
+**[auto]** Redstone relay: input/output tip selection, powered and
 unpowered models and visual wire attachment against 1.7.2. The horizontal
 north-facing relay passes a native scenario with wrong-side power rejected,
 5000 FE transferred on correct-side power, and both power and links restored
 through restart. The wall-mounted fixture likewise verifies top/bottom power
 and horizontal power rejection. The horizontal relay's frozen waits,
 two-tick transitions, short-pulse latch and pending-transition restart
-also match the original Java server. Actual appearance and timing of
-rendering remain unverified.
+also match the original Java server.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
 The [relay real-client scenario](../tests/client/createaddition-relay.txt)
-passes 112/112 steps: both actual spool tip selections, no early energy
+passes 128/128 steps on the tracked-wire candidate: both actual spool tip selections, no early energy
 buffering, wrong-side rejection, exact 5000 FE delivery on correct-side
-power, powered/unpowered model IDs and restart. Three inspected frames
-show both wires and retained power, but dark bodies, floating endpoints
-and floor gaps remain (#1472/#1370). The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
-passes 122/122 steps: both actual spool tip selections, horizontal power
+power, powered/unpowered model IDs and restart. The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
+passes 138/138 steps: both actual spool tip selections, horizontal power
 rejection, top/bottom power, exact 5000 FE transfer, and model/link/energy
-persistence. Three frames inspected; the same darkness, floating endpoints,
-oversized outline and floor gaps remain, so visual parity is still open.
-The support-face update (#2733) also passed all 122 wall-mounted checks once
-the fixture aimed at the actual connector shapes.
+persistence. Both scenarios assert the exact separate port mesh keys,
+48 quads, anchor positions, origin, restart persistence and selective
+cleanup; completed-frame vertices confirm the released tip coordinates.
+The inspected restart frames show the attached wires and daylight,
+including the powered wall relay's shadow. The tracked-wire candidate
+requires #2846 and #2848; the prior support-face fixture is on main (#2733).
 
 **[auto]** Stationary wire rendering candidate (#2848, requires #2846):
 [copper link](../tests/client/createaddition-wire-link.txt) 60/60,
 [gold/electrum variants](../tests/client/createaddition-wire-variants.txt) 104/104,
 [wrench/shears](../tests/client/createaddition-wire-wrench.txt) 89/89 and
-[held/placed festive wire](../tests/client/createaddition-held-wire.txt) 95/95.
+[held/placed festive wire](../tests/client/createaddition-held-wire.txt) 95/95,
+[horizontal relay](../tests/client/createaddition-relay.txt) 128/128 and
+[wall relay](../tests/client/createaddition-wall-relay.txt) 138/138.
 The integrated 26.3 client verifies the release's 48 strip quads per wire,
 attachment anchors, ordinary daylight and live block-light gradient,
 seven full-bright RGB bulbs, actual survival input, restart, selective

@@ -99,7 +99,7 @@ Both fresh native wire scenarios passed, including restart, selective
 removal, private preview and no display entity carriers. Logs:
 `run/w9-67-wire-final-visuals/scenario.log` and
 `run/w9-67-wire-final-preview/scenario.log`.
-The four isolated 26.3 client scenarios passed 348/348 steps:
+The six isolated 26.3 client scenarios passed 614/614 steps:
 
 | Scenario | Steps | Report directory under `cache/` |
 |---|---:|---|
@@ -107,15 +107,27 @@ The four isolated 26.3 client scenarios passed 348/348 steps:
 | Gold/electrum variants | 104/104 | `w9-67-lit-createaddition-wire-variants/ed66620d684601fed02b9f856c012c8a/run-000001a25a49b82f-9236b6de8d4841ffa9cde4d681eb44c7/` |
 | Wrench/shears | 89/89 | `w9-67-lit-createaddition-wire-wrench/81170a1b1d777efce5d415dd19fd46ab/run-000001a25a4aa8d7-66a5f904617d4da0931886ebebcef1ec/` |
 | Held/placed festive wire | 95/95 | `w9-67-lit-createaddition-held-wire/fe5801811e73f3cccf8c3d05b6fd2d23/run-000001a25a4b8ea8-aaf16821604a447f8b83463c4ff3c913/` |
+| Horizontal relay | 128/128 | `client-runs/43f28bd99610913579d4632041da6a7d/run-000001a25ac07398-415dc3814e7b4adaa4659428593121a2/` |
+| Wall relay | 138/138 | `client-runs/12449d142c6f9594ced6c843295fbda1/run-000001a25ac56252-1d3451f4a7fc432fb1c8735b8537a5ec/` |
 
 Each directory contains `report.json` and the captured frames. Inspected
 copper, gold, electrum and festive restart frames show the sagging strips
 connecting the actual tips and seven colored bulbs. The completed-frame
 probe measures sky light 15 at ordinary wire anchors before and after
 restart, block light 11–14 beside an added source and 0 after its removal,
-and block 15/sky 0 for festive lamps. No render errors were reported.
-The content branch `e9d4444b5b` has the same Additions tree and scenario
-files as the tested integration; 114 crate tests and strict Clippy passed.
+and block 15/sky 0 for festive lamps. The two relay runs used the same
+artifacts and integration `0f951affe3` (fixture commit `452d791b7a`).
+Both real input paths assert the selected block, separate input/output
+mesh keys and 48 quads per link before and after restart. Averaging the
+submitted strip vertices at the ends confirms the exact north/south
+horizontal relay tips and east/west wall relay tips within 0.000002
+blocks. The horizontal relay samples sky 15 at both links, while the
+powered wall relay samples sky 14–15 with its redstone block above.
+Removing each connector clears only its own mesh. The inspected restart
+frames show the wires attached to the two relay sockets. No render errors
+were reported. The content branch has the same Additions production
+tree as tested integration `19a31c9794`; 114 crate tests and strict
+Clippy passed.
 Both PRs' required Check passed on their recorded heads. The candidate
 is not delivered until #2846 and #2848 land in that order.
 
