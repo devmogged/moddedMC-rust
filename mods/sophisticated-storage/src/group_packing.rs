@@ -507,7 +507,13 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 &edits,
                 None,
             )
-            .then_some(())
+            .then_some(())?;
+        // The restored group already owns its complete contents durably. Joining
+        // adjacent compatible tanks uses the same column CAS as normal placement.
+        if !chest && !ctx.sneaking {
+            tanks::join_placed_group(ctx.world, origin, face == 1);
+        }
+        Some(())
     };
     let _ = apply();
     true

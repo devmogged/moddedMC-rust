@@ -231,6 +231,10 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     columns::placed(event);
 }
 
+pub(crate) fn join_placed_group(world: World<'_>, pos: Pos, allow_below: bool) {
+    columns::join_placed(world, pos, allow_below);
+}
+
 fn tier(id: &str) -> Option<&'static Tier> {
     TIERS.iter().find(|tier| tier.id == id)
 }
