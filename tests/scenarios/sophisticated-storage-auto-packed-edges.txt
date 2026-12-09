@@ -1,0 +1,81 @@
+# Empty chests split normally; creative empty columns return their upgrades.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1047 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1040 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1047 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1047 106 1031 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest 2
+cmd item replace entity alice hotbar.1 with minecraft:netherite_axe
+cmd item replace entity alice hotbar.2 with minecraft:netherite_pickaxe
+bot hotbar 0
+bot look 0 25
+wait 1
+bot place 1025 99 1025 up
+wait 0.5
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left] if block 1026 100 1025 sophisticatedstorage:chest[type=right]
+bot hotbar 1
+wait 1
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air if block 1026 100 1025 sophisticatedstorage:chest[type=single]
+cmd tp alice 1030.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+wait 1
+bot place 1030 99 1025 up
+wait 0.5
+bot place 1030 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 sophisticatedstorage:tank[form=bottom] if block 1030 101 1025 sophisticatedstorage:tank[form=top]
+cmd data merge block 1030 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{creative_probe:17}}}]}
+cmd gamemode creative alice
+bot hotbar 2
+wait 1
+bot dig start 1030 101 1025 north
+wait 1
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 minecraft:air if block 1030 101 1025 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1030,y=100,z=1024,distance=..8,nbt={Item:{id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{creative_probe:17}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1030,y=100,z=1024,distance=..8,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+cmd gamemode survival alice
+cmd tp alice @e[type=minecraft:item,x=1030,y=100,z=1024,distance=..8,limit=1,nbt={Item:{id:"sophisticatedstorage:void_upgrade"}}]
+wait 3
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{creative_probe:17}}}]
+cmd tp alice 1035.5 100 1023.5
+await Teleported alice
+cmd setblock 1035 100 1025 minecraft:crafting_table
+cmd item replace entity alice hotbar.0 with minecraft:slime_ball
+cmd item replace entity alice hotbar.1 with minecraft:paper
+bot hotbar 8
+wait 1
+bot use 1035 100 1025 north
+wait 2
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 38 left
+wait 0.5
+bot inventory-click 2 left
+wait 1
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 No items were found && clear alice sophisticatedstorage:packing_tape 0
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{id:"minecraft:slime_ball",count:1}] if data entity alice Inventory[{id:"minecraft:paper",count:1}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

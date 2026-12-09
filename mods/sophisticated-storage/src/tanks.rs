@@ -1195,6 +1195,44 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
     }
 }
 
+pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<Vec<u8>>> {
+    let tier = tier(id)?;
+    let mut drops = Vec::new();
+    for cell in cells {
+        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.upgrade_slots))?
+            .into_iter()
+            .flatten()
+        {
+            drops.push(fastnbt::to_bytes(&upgrade).ok()?);
+        }
+    }
+    Some(drops)
+}
+
+/// A standalone tank only needs automatic packing when its upgrades would
+/// otherwise be ejected. The present tank inventory has no container slots.
+pub(crate) fn automatic_single_drops(
+    state: u32,
+    saved: &[u8],
+    creative: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    let mut tank = Tank::read(saved)?;
+    if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
+        return None;
+    }
+    let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
+    if upgrades.is_empty() {
+        return Some(None);
+    }
+    if creative && tank.amount == 0 {
+        return Some(Some(upgrades));
+    }
+    let item = stack(tank.tier.id)?;
+    tank.data.remove("controllerPos");
+    tank.data.insert(packing::PACKED.into(), Value::Byte(1));
+    Some(Some(vec![portable(state, &item, &tank.encode()?)?]))
+}
+
 struct TankDisplay {
     shell: i32,
     fluid: Option<(u32, i32)>,
