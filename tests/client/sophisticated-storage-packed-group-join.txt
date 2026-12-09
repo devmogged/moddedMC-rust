@@ -2,6 +2,7 @@
 seed 2091
 area -6 145 -6 6 158 6
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -20,8 +21,9 @@ client-step 20 use {"ticks":1}
 cmd execute if block 0 149 0 sophisticatedstorage:tank
 expect Test passed
 cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:6000}}
-cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:3000}},{id:"sophisticatedstorage:tank",tankJoints:1b}]}}]
-client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:3000}},{id:"sophisticatedstorage:tank",tankJoints:1b}]}}]
+client hotbar_select {"slot":1}
+client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[0.5,149.874,0.5]}
 client-step 20 use {"ticks":1}
 cmd data get block 0 149 0
