@@ -39,6 +39,7 @@ mod semaphores;
 mod server_config;
 mod smokestacks;
 mod special_tracks;
+mod switch_visuals;
 mod track_hardware;
 mod trapdoors;
 mod vent;
@@ -101,6 +102,7 @@ impl Mod for Railways {
         moddedmc_api::multi_entity_cas::require_player()?;
         carts::start()?;
         casing::require()?;
+        switch_visuals::start()?;
         conductor::start()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
@@ -314,6 +316,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);
     }
+    switch_visuals::tick(world, events);
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
