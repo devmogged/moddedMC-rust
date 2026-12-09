@@ -1,5 +1,6 @@
 # Stock client's inventory 2x2 result supports the exact same cycling.
 mods target\mods\polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
 start
 cmd datapack enable "file/conflicts" last
 wait 1

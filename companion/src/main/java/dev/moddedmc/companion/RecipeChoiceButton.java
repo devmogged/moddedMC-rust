@@ -34,6 +34,9 @@ import net.minecraft.world.item.ItemStack;
 public final class RecipeChoiceButton {
     private static final int CHOICE_SIZE = 24;
     private static final int MAX_CHOICES = 64;
+    // Matches the Polymorph port's label suffix for the menu's active recipe.
+    private static final String SELECTED = " (selected)";
+    private static final int SELECTED_OUTLINE = 0xffffffff;
     private static final Pattern RESULT_LABEL = Pattern.compile("(?:(\\d+) x )?([a-z0-9_.-]+:[a-z0-9_./-]+) \\(");
     private static WeakReference<RecipeChoiceButton> pending = new WeakReference<>(null);
 
@@ -181,11 +184,13 @@ public final class RecipeChoiceButton {
         private final ClickEvent.Custom action;
         private final ItemStack stack;
         private final Component number;
+        private final boolean selected;
 
         private Choice(Component label, ClickEvent.Custom action, int index) {
             super(0, 0, CHOICE_SIZE, CHOICE_SIZE, label);
             this.action = action;
             stack = resultStack(label);
+            selected = label.getString().endsWith(SELECTED);
             number = Component.literal(Integer.toString(index));
             setTooltip(Tooltip.create(label));
         }
@@ -207,6 +212,13 @@ public final class RecipeChoiceButton {
             var font = Minecraft.getInstance().font;
             graphics.nextStratum();
             extractDefaultSprite(graphics);
+            if (selected) {
+                int left = getX(), top = getY(), right = left + CHOICE_SIZE, bottom = top + CHOICE_SIZE;
+                graphics.fill(left, top, right, top + 1, SELECTED_OUTLINE);
+                graphics.fill(left, bottom - 1, right, bottom, SELECTED_OUTLINE);
+                graphics.fill(left, top + 1, left + 1, bottom - 1, SELECTED_OUTLINE);
+                graphics.fill(right - 1, top + 1, right, bottom - 1, SELECTED_OUTLINE);
+            }
             if (stack.isEmpty()) {
                 graphics.centeredText(font, number, getX() + CHOICE_SIZE / 2, getY() + 8, 0xffffffff);
             } else {

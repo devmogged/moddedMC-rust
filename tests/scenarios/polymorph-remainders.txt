@@ -2,6 +2,7 @@
 # return its exact bucket remainder without duplicating product/ingredient.
 # An actual grid edit must invalidate the selected result before a further take.
 mods target\mods\polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
 start
 cmd datapack enable "file/conflicts" last
 wait 1

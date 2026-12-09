@@ -1,6 +1,7 @@
 # A selected alternative must not survive removal/replacement of its datapack
 # recipe. Revalidate the output without changing the ingredient stack.
 mods target\mods\polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
 start
 cmd datapack enable "file/conflicts" last
 wait 1
