@@ -1,0 +1,58 @@
+# Hide and restore the metal tier frame on both segments using the actual Storage Tool.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:copper_tank[facing=north]
+cmd setblock 0 150 0 sophisticatedstorage:copper_tank[facing=north]
+cmd data merge block 0 149 0 {tankJoints:2b,tankFluid:{id:"minecraft:water",amount:12000}}
+cmd data merge block 0 150 0 {tankJoints:1b,tankFluid:{id:"minecraft:water",amount:1000}}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":8}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
+client screenshot {"name":"tank-tier-visible"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"TIER_DISPLAY"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.063]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom,show_tier=false] if block 0 150 0 sophisticatedstorage:copper_tank[form=top,show_tier=false] if data block 0 149 0 {showTier:0b,tankFluid:{id:"minecraft:water",amount:12000}} if data block 0 150 0 {showTier:0b,tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/tank_top"}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":8}
+client-step 20 wait_ticks {"ticks":16}
+client screenshot {"name":"tank-tier-hidden"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":8}
+client-step 20 wait_ticks {"ticks":16}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/tank_top"}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.063]}
+client-step 16 use {"ticks":1}
+cmd execute unless block 0 149 0 sophisticatedstorage:copper_tank[show_tier=false] unless block 0 150 0 sophisticatedstorage:copper_tank[show_tier=false] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000}} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":8}
+client screenshot {"name":"tank-tier-restored"}
+client assert_no_render_errors
+stop
