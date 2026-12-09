@@ -27,7 +27,7 @@ use super::{
 use crate::content_walls::WallSelector;
 
 const PREFIX: &str = "resource-pack-snapshot-";
-const MAGIC: &[u8; 8] = b"mmcpack2";
+const MAGIC: &[u8; 8] = b"mmcpack3";
 const MAX_SNAPSHOT: u64 = 256 * 1024 * 1024;
 
 /// What a pack build produced besides the archive bytes.
@@ -309,14 +309,15 @@ fn file_name(key: &str) -> String {
     format!("{PREFIX}{key}.bin")
 }
 
-const BOUNDED: u8 = 1;
-const RESCALED: u8 = 1 << 1;
-const STATIC_DISPLAY: u8 = 1 << 2;
-const POSITION_TINT: u8 = 1 << 3;
-const WALL: u8 = 1 << 4;
-const MULTIPART: u8 = 1 << 5;
-const BODY: u8 = 1 << 6;
-const BODY_RESCALED: u8 = 1 << 7;
+const BOUNDED: u16 = 1;
+const RESCALED: u16 = 1 << 1;
+const STATIC_DISPLAY: u16 = 1 << 2;
+const POSITION_TINT: u16 = 1 << 3;
+const WALL: u16 = 1 << 4;
+const MULTIPART: u16 = 1 << 5;
+const BODY: u16 = 1 << 6;
+const BODY_RESCALED: u16 = 1 << 7;
+const FIXED_CONTEXT: u16 = 1 << 8;
 
 /// Layout: magic, archive index JSON, visibility tag IDs, warnings, then a string table and one fixed-size record per
 /// state. Model ids repeat across states (74k distinct of 244k with BUJA), so records index the
@@ -344,6 +345,7 @@ fn encode(
         for (set, flag) in [
             (model.bounded, BOUNDED),
             (model.rescaled, RESCALED),
+            (model.fixed_context, FIXED_CONTEXT),
             (model.static_display, STATIC_DISPLAY),
             (model.position_tint, POSITION_TINT),
             (model.body.is_some(), BODY),
@@ -368,7 +370,7 @@ fn encode(
             None => 0,
         };
         records.extend_from_slice(&state.to_le_bytes());
-        records.push(flags);
+        records.extend_from_slice(&flags.to_le_bytes());
         records.extend_from_slice(&intern(&mut strings, &mut indexes, &model.id)?.to_le_bytes());
         put_orientation(&mut records, model.orientation);
         records.extend_from_slice(&selector.to_le_bytes());
@@ -403,7 +405,7 @@ fn intern<'a>(
     Ok(index)
 }
 
-const RECORD: usize = 4 + 1 + 4 + 16 + 8 + 4 + 16;
+const RECORD: usize = 4 + 2 + 4 + 16 + 8 + 4 + 16;
 
 /// Decodes what follows the archive index.
 fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<String>)> {
@@ -418,7 +420,7 @@ fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<Strin
     let mut display_models = HashMap::with_capacity(count);
     for _ in 0..count {
         let state = input.u32()?;
-        let flags = input.take(1)?[0];
+        let flags = u16::from_le_bytes(input.take(2)?.try_into().ok()?);
         let id = string(input.u32()?)?;
         let orientation = input.orientation()?;
         let selector = input.u64()?;
@@ -449,6 +451,7 @@ fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<Strin
                 orientation,
                 bounded: flags & BOUNDED != 0,
                 rescaled: flags & RESCALED != 0,
+                fixed_context: flags & FIXED_CONTEXT != 0,
                 static_display: flags & STATIC_DISPLAY != 0,
                 selector,
                 body,
@@ -547,6 +550,7 @@ mod tests {
                     orientation: [0.0, -1.0, -0.0, -4.371_139e-8],
                     bounded: true,
                     rescaled: false,
+                    fixed_context: true,
                     static_display: true,
                     selector: Some(OverlaySelector::Wall(wall)),
                     body: Some(StaticBody {
@@ -564,6 +568,7 @@ mod tests {
                     orientation: [0.0, 0.0, 0.0, 1.0],
                     bounded: false,
                     rescaled: true,
+                    fixed_context: false,
                     static_display: false,
                     selector: Some(OverlaySelector::Multipart(u64::MAX - 3)),
                     body: None,
