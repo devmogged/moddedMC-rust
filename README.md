@@ -32,7 +32,7 @@ Best recorded benchmark results, not a single run or a guarantee for every world
 
 [![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
 
-Each bar is the share of the original mod's blocks, items and mobs that the Rust port registers. Add-ons that only add recipes are counted by recipe. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks. A full bar means all the content is there, not that every mechanic matches yet; a port is only marked done once it plays like the original.
+Each port has two bars. The first is the share of the original mod's blocks, items and mobs that the Rust port registers; add-ons that only add recipes are counted by recipe. The second is the share of the port's mechanics checklist in [docs/MECHANICS.md](docs/MECHANICS.md) that is ticked. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks; a port turns green on its own once both bars are full.
 
 The chart redraws itself on every push to `main` and every hour, from the code on `main` and `docs/BACKLOG.md`. Click it for the full [progress site](https://devmogged.github.io/moddedMC-rust/). To draw it locally, run `python scripts/port-progress.py`.
 

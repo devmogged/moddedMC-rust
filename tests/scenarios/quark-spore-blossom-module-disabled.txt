@@ -1,0 +1,51 @@
+# The module switch takes precedence over a positive bone meal chance.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-spore-blossom/disabled.json quark/renewable-spore-blossoms.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1027 107 1027 minecraft:stone
+cmd setblock 1027 106 1027 minecraft:spore_blossom
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 3
+wait 0.5
+bot use 1027 106 1027 down
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 3 matching item
+cmd execute if block 1027 106 1027 minecraft:spore_blossom unless entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+await 5 Test passed
+cmd setblock 1026 106 1027 minecraft:dispenser[facing=east]
+cmd item replace block 1026 106 1027 container.0 with minecraft:bone_meal 2
+cmd setblock 1025 106 1027 minecraft:redstone_block
+wait 2
+await-cmd 5 block data: 2$ && data get block 1026 106 1027 Items[0].count
+cmd setblock 1025 106 1027 minecraft:air
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+bot use 1027 106 1027 down
+wait 0.75
+cmd clear tester minecraft:bone_meal 0
+await 5 Found 3 matching item
+cmd setblock 1025 106 1027 minecraft:redstone_block
+wait 2
+await-cmd 5 block data: 2$ && data get block 1026 106 1027 Items[0].count
+cmd execute if block 1027 106 1027 minecraft:spore_blossom unless entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+await 5 Test passed
+reject (?i)panicked|trapped|failed to register|invalid renewable-spore|\[bot\] error
+bot quit
+stop

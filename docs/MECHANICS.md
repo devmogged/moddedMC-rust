@@ -1,0 +1,288 @@
+# Mechanics checklist
+
+The mechanics bar on the [progress chart](../README.md#progress) counts the ticked boxes under each port. A port turns green (done) on its own once every box here is ticked and the chart's content bar is full. Tick a box only when the mechanic is on `main` and its scenarios pass; add a box when you find a mechanic the list is missing. Each heading must match the port's name in `docs/BACKLOG.md`.
+
+First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct your port's list.
+
+## Alex's Caves
+- [x] Magnetic Caves generation: Galena strata, Galena Iron Ore, Neodymium deposits, Metal Swarf
+- [x] Magnets: Azure and Scarlet magnet fields and range, Magnetic Activators
+- [x] Galena, Neodymium and Scrap Metal crafting, cooking and storage blocks
+- [x] Cave Maps charting their cave biome
+- [x] Ferrocave location and generation
+- [x] Construction blocks, stairs, slabs and walls for all six caves
+- [ ] Cave Codex acquisition
+- [ ] Primordial Caves generation and creatures
+- [ ] Toxic Caves generation, radiation and nuclear machines
+- [ ] Abyssal Chasm generation and creatures
+- [ ] Forlorn Hollows generation and creatures
+- [ ] Candy Cavity generation and creatures
+- [ ] Magnetic Caves creatures and their AI
+- [ ] Tremorzilla and the other boss creatures
+- [ ] Client parity: models, animations, sounds, particles
+
+## Alex's Mobs
+- [x] Crow, raccoon and mimic octopus
+- [x] Gazelle, roadrunner and rattlesnake: spawning, AI, food, retaliation, loot
+- [x] Void worm summoning, linked segments and splitting
+- [x] Bone serpent segments, swimming and leaps
+- [x] Spawn configuration and biome overrides
+- [ ] Remaining overworld species
+- [ ] Aquatic species
+- [ ] Nether species
+- [ ] End species
+- [ ] Breeding and offspring
+- [ ] Equipment and special items
+- [ ] Animal Dictionary
+- [ ] Client parity: models, animations, sounds
+
+## Chunky
+- [x] Generate a radius of chunks with saved progress and restart
+- [x] Release shapes and patterns
+- [x] Automatic resume and progress display
+- [x] Map export
+- [x] Trimming saved chunks
+
+## Corpse
+- [x] Corpse on death holding the player's inventory
+- [x] Durable expiry, access rules and moderator history
+- [x] Release poses
+- [x] Retained inventory
+- [x] Buoyancy and both void settings
+- [x] Real-client checks
+
+## Create
+- [x] Kinetics: shafts, cogs, gearboxes, motors
+- [x] Belts and item processing (press, mixer, millstone, saw, fans)
+- [x] Contraptions
+- [x] Boilers and steam engines
+- [x] Packages, chain conveyors and mail
+- [x] Displays and redstone controls
+- [x] Interrupted saves keep inputs and outputs
+- [ ] Trains, tracks, stations and schedules
+- [ ] Palettes and doors
+- [ ] Client parity: models, ponder, sounds
+
+## Create More Recipes
+- [x] Snowman cooler, block spout and smithing press
+- [ ] Fan processing integration
+- [ ] All 9 recipes checked against the release
+
+## Create: New Age
+- [x] Energiser, motors and generators (36 blocks, 18 items, 55 recipes)
+- [ ] Remaining machine checks
+- [ ] Presentation and controls
+- [ ] Real-client checks
+
+## Create: Central Kitchen
+- [x] Mechanical Arm deposits onto Farmer's Delight cutting boards
+- [ ] Unpacking planner and other arm points
+- [ ] Deployers and transport interactions
+
+## Create: Copper and Zinc
+- [x] All six mixing, crushing and milling recipes
+- [x] Survival and restart scenarios
+- [x] Real-client material models
+
+## Create: Enchantment Industry
+- [x] Grindstone draining
+- [x] Experience fluids, hatch and basin
+- [x] Experience lantern
+- [ ] Printer
+- [ ] Blaze Enchanter and hyper-enchanting
+- [ ] Recipes
+- [ ] Client parity
+
+## Create Recycle Everything
+- [x] 162 crushing recipes and source tags
+- [x] Reassembly recipes and custom items
+- [x] Restart and real-client scenarios
+
+## Create: Ultimate Factory
+- [x] All 37 recipes and two tags
+- [x] Processing and restart scenarios
+- [x] Real-client processing and collection
+
+## Create Crafts & Additions
+- [x] Electric motor and alternator
+- [x] Wires and energy storage
+- [x] Tesla coil and liquid burner
+- [ ] Native fluids and bioethanol
+- [ ] Food and stuck integration
+- [ ] Advancements
+- [ ] Client parity: effect icons, mechanical crafting
+
+## Curios API
+- [x] Wearing accessories in Curios slots
+- [ ] Curios screen and slot configuration
+- [ ] Accessory effects and the API other ports call
+
+## Easy Villagers
+- [x] Villager pick-up and release
+- [x] Trading station and editable viewer
+- [x] Station presentation
+- [ ] Breeder, farmer, iron farm, converter and auto trader blocks
+- [ ] Integrated survival and replay checks
+- [ ] Real-client checks
+
+## Epic Knights
+- [x] Equipment and dye recipes
+- [ ] Combat mechanics
+- [ ] Shields
+- [ ] Armor visuals
+- [ ] Release checks
+
+## Explorer's Compass
+- [x] Paid structure search
+- [x] Imported structure starts
+- [x] Persistent tracking and worn needle
+- [x] Authorized landing
+
+## Farmer's Delight
+- [x] Cutting board
+- [x] Cooking pot and stove
+- [x] Skillet, placed and handheld
+- [x] Comfort and nourishment effects
+- [x] Rich soil, compost and mushroom colonies
+- [x] Wild crops and their generation
+- [x] Pies, cakes and placed feasts
+- [x] Chest loot
+- [ ] Remaining recipes
+- [ ] Real-client parity
+
+## L_Ender's Cataclysm
+- [x] Equipment
+- [ ] Bosses and their AI
+- [ ] Structures
+- [ ] Client parity
+
+## Legendary Monsters
+- [x] Encounter block, equipment, recipes and tags
+- [x] Chest and creature loot
+- [x] Soul Candle
+- [ ] Encounter behaviour
+- [ ] Missing mobs and their AI
+- [ ] Client parity
+
+## Lootr
+- [x] Per-player loot containers
+- [x] Conversion and its restrictions
+- [x] Durable slot and cursor handling
+- [x] Administrative commands
+- [x] Comparator strength across all variants
+- [ ] Release checks
+- [ ] Real-client checks
+
+## Musket Mod
+- [x] Projectiles and reloading
+- [x] Quick Charge
+- [ ] Release item models and audio
+- [ ] Integrated server and client checks
+
+## Nature's Compass
+- [x] Paid biome search
+- [x] Search history
+- [x] Persistent tracking and worn needle
+- [x] Authorized landing
+
+## Polymorph
+- [x] Crafting and Crafter recipe choices
+- [x] Smithing and furnace recipe choices
+- [x] Live conflict scan
+- [x] Companion recipe chooser
+- [ ] Graphical checklist
+
+## Quark
+- [x] Building blocks: compressed, wood, stone palettes and variants
+- [x] Biome-scoped generation
+- [x] Utility item overrides and recipe unlocks
+- [x] Auto-walk, Back key and elytra indicator
+- [x] Double doors and stacked gates
+- [x] Crabs and Endermosh
+- [ ] Remaining default modules (#2092)
+- [ ] Remaining mobs
+- [ ] Client parity
+
+## Recruits
+- [x] Recruitment
+- [x] Equipment and combat
+- [ ] Full orders and commands
+- [ ] Recruit AI
+- [ ] Configuration
+- [ ] Release and client checks
+
+## Refined Storage
+- [x] Controller, disks and grids
+- [x] Autocrafting
+- [x] Security
+- [x] Fluid disks
+- [x] Network bridge, constructor and exporter
+- [x] Portable Grid
+- [ ] Relay pass-through
+- [ ] Autocrafter Manager menus
+- [ ] Client parity
+
+## Siege Weapons
+- [x] Projectiles and ignition
+- [x] Sounds and inventory
+- [ ] Equipment and impact checks
+- [ ] Cart removal and recovery
+- [ ] Client checks
+
+## Simple Storage Network
+- [x] Content and linked storage
+- [x] Automation
+- [x] Durable requester withdrawal
+- [ ] Release menu flows
+- [ ] Remaining adapters
+
+## Small Ships
+- [x] Helm and zoom
+- [x] Hull breakthrough and destruction
+- [x] Ground carriage physics
+- [x] Ammunition selection
+- [ ] Integrated runtime checks
+- [ ] Client checks
+
+## Sophisticated Backpacks
+- [x] Linked storage
+- [x] Cooking upgrades
+- [x] Anvil, void, compacting and infinity upgrades
+- [x] Loot and dye
+- [ ] Remaining upgrades
+- [ ] Client parity
+
+## Sophisticated Storage
+- [x] Barrels, chests and shulker boxes in all tiers
+- [x] Limited Barrels
+- [x] Controllers and storage I/O
+- [x] Packing Tape and Storage Tool
+- [x] Stack and filter upgrades
+- [x] Tanks and fluid routing
+- [x] Sorting
+- [ ] Tank columns
+- [ ] Remaining upgrades and settings
+- [ ] Full client screens
+
+## Steam 'n' Rails
+- [x] Fifteen track materials with crossings
+- [x] Locometal blocks and recipes
+- [x] Conductor's Cap
+- [ ] Conductor entities
+- [ ] Paint and connected textures
+- [ ] Additional gauges
+- [ ] Rolling stock and schedules
+
+## Waystones
+- [x] Placement and travel
+- [ ] Release port public distribution (#16)
+
+## Saints Dragons
+- [x] Species, riding and combat
+- [x] Rigs and screens
+- [ ] Movement
+- [ ] Perception
+- [ ] Breath and projectiles
+- [ ] Abilities
+- [ ] Family and configuration
+- [ ] Visual parity
