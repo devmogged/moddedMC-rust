@@ -4,6 +4,7 @@ mod compacting;
 mod connectors;
 mod controller;
 mod double_chests;
+mod feeding;
 mod filter_menu;
 mod filters;
 mod general_config;
@@ -111,6 +112,7 @@ impl Mod for SophisticatedStorage {
         limited::require(content, interaction)?;
         hopper_upgrades::require(content)?;
         magnets::require()?;
+        feeding::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
@@ -191,6 +193,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
+    feeding::tick(world, time, events);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -520,6 +523,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         hopper_upgrades::changed(world, container.position);
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
+        feeding::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
