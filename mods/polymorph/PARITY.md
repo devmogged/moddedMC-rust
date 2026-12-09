@@ -165,3 +165,39 @@ in different amounts. Startup requires the full menu-selection ABI tail
 cannot silently register a nonworking chooser.
 
 The asynchronous conflict scan reserves its single worker before reporting command success. The initiating in-game player receives the completion or failure message through a bounded main-thread notification queue; the console receives the log message. No borrowed player handle crosses the worker boundary.
+
+## Conflict scan, cooking progress and chooser scope
+
+The seed-42 server scenarios below passed using the current native mod on
+the engine/host tree from main commit `c7762b875b`.
+
+- `polymorph-conflict-scan.txt` verifies operator start/completion feedback
+  in game and from the console after restart. The accompanying
+  `tests/fixtures/polymorph-conflict-scan/assert-report.ps1` checks the report:
+  all five recipe types, intersecting ingredient alternatives, equal
+  horizontal shapes, exclusion of vertical and unrelated shapes, and
+  a separate list of special recipes. The run reported eight groups.
+  Run with `-Keep`, then invoke the report assertion with `-RunDir`.
+- `polymorph-cooking-progress.txt` freezes time and advances the furnace,
+  blast furnace and smoker deterministically. Changing a live choice after
+  20 ticks resets progress to zero; the selected 40-tick recipe has no
+  result at tick 39 and produces exactly one emerald at tick 40. Changing
+  the input after another 10 ticks resets progress again and yields exactly
+  one matching fallback output, with no previous input or output remaining.
+  All three fallback outputs survive restart. The vanilla fallback recipe
+  durations are 200 ticks in the current generated registry.
+- `polymorph-chooser-scope.txt` checks unused actions across concurrent
+  players, an attempted replay of a consumed action, disconnect/reconnect
+  with the same player and container ID, and a catalog disable/re-enable.
+  Stale actions leave the preview unchanged; fresh choices craft exactly
+  one distinct output per player and survive restart. The existing
+  `polymorph-full-inventory-crash.txt` covers overflow and forced restart
+  after an explicit save.
+
+Artifact SHA-256: shared server
+`DEFC97FCE5368FCD7BD4DE8CA270C2FD6A4B10814DE51D1707C4DF4AC3FD972A`;
+Polymorph MMC
+`262F45702E9EBD86587CEFBDCCC3FB66B6A4BC791626567D51344C42139C306A`.
+Run identifiers: `cos-w4-polymorph-conflict-scan-01`,
+`cos-w4-polymorph-cooking-progress-02`, and
+`cos-w4-polymorph-scope-01`. All returned zero.
