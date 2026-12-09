@@ -9664,6 +9664,7 @@ pub struct PlayerDeathV1Context {
 
 pub const PLAYER_DEATH_WITH_KEPT_INVENTORY: &str = "moddedmc:player_death_with_kept_inventory";
 
+/// Read-only death context for an accepted death with inventory retention enabled.
 #[repr(C)]
 pub struct PlayerDeathWithKeptInventoryContext {
     pub world: WorldRef,
@@ -9678,6 +9679,7 @@ pub struct PlayerDeathWithKeptInventoryContext {
 pub type PlayerDeathWithKeptInventoryCallback =
     unsafe extern "C" fn(*const PlayerDeathWithKeptInventoryContext);
 
+/// Registration table for observing deaths whose inventory is retained.
 #[repr(C)]
 pub struct PlayerDeathWithKeptInventoryV1 {
     pub size: usize,

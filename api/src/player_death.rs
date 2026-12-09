@@ -125,6 +125,7 @@ unsafe extern "C" fn dispatch_kept_inventory(
         else {
             return;
         };
+        // SAFETY: the host lends the optional UUID and damage-type bytes for this callback.
         let (causing_player, damage_type) = unsafe {
             (
                 context.causing_player_uuid.as_ref().copied(),
