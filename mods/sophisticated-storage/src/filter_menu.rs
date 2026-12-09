@@ -71,6 +71,10 @@ struct Editor {
 }
 
 impl Editor {
+    fn contents_filter(self) -> bool {
+        matches!(self.kind, Kind::Filter | Kind::Magnet | Kind::Pickup)
+    }
+
     fn tank_magnet(self) -> bool {
         self.kind == Kind::Magnet && self.view.page == u8::MAX
     }
@@ -369,12 +373,19 @@ fn render(
     } else {
         None
     };
+    if editor.contents_filter() {
+        filters::normalize_contents_mode(&mut settings);
+    }
     let settings = &settings;
     let samples = filters::compound(settings, "filter_items");
 
-    for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
-        if let Some(sample) = samples.and_then(|data| filters::compound(data, &slot.to_string())) {
-            *visible = Some(fastnbt::to_bytes(sample).ok()?);
+    if !editor.contents_filter() || !filters::flag(settings, "filter_by_storage") {
+        for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
+            if let Some(sample) =
+                samples.and_then(|data| filters::compound(data, &slot.to_string()))
+            {
+                *visible = Some(fastnbt::to_bytes(sample).ok()?);
+            }
         }
     }
     let mut button = |slot: usize, item, title: &str| -> Option<()> {
@@ -522,24 +533,26 @@ fn render(
                 _ => "Match Item",
             },
         )?;
-        button(
-            COMPONENTS,
-            "minecraft:paper",
-            if filters::flag(settings, "match_components") {
-                "Match Components"
-            } else {
-                "Ignore Components"
-            },
-        )?;
-        button(
-            DURABILITY,
-            "minecraft:iron_pickaxe",
-            if filters::flag(settings, "match_durability") {
-                "Match Durability"
-            } else {
-                "Ignore Durability"
-            },
-        )?;
+        if primary != "tags" {
+            button(
+                COMPONENTS,
+                "minecraft:paper",
+                if filters::flag(settings, "match_components") {
+                    "Match Components"
+                } else {
+                    "Ignore Components"
+                },
+            )?;
+            button(
+                DURABILITY,
+                "minecraft:iron_pickaxe",
+                if filters::flag(settings, "match_durability") {
+                    "Match Durability"
+                } else {
+                    "Ignore Durability"
+                },
+            )?;
+        }
         if primary == "tags" {
             let candidates = candidate_tags(settings);
             let selected = filters::tag_keys(settings);
@@ -749,6 +762,9 @@ fn change(
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
         return None;
     }
+    if editor.contents_filter() {
+        filters::normalize_contents_mode(settings);
+    }
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
     let mode = filters::string(settings, "direction", "both");
@@ -756,6 +772,9 @@ fn change(
     let all_tags = !filters::any_tag(settings);
     let cycle = match slot {
         s if s < count => {
+            if editor.contents_filter() && filters::flag(settings, "filter_by_storage") {
+                return None;
+            }
             let entries = filters::make_compound(settings, "filter_items")?;
             if cursor.is_empty() {
                 entries.remove(&s.to_string());
@@ -767,16 +786,21 @@ fn change(
             return Some(());
         }
         MODE => {
-            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet | Kind::Pickup);
+            let content_filter = editor.contents_filter();
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
+            let tags = primary == "tags";
             settings.insert(
                 "filter_by_storage".into(),
-                value(content_filter && !allow && !storage),
+                value(content_filter && !tags && !allow && !storage),
             );
             settings.insert(
                 "is_allow_list".into(),
-                value(if content_filter { storage } else { !allow }),
+                value(if content_filter && !tags {
+                    storage
+                } else {
+                    !allow
+                }),
             );
             return Some(());
         }
@@ -837,11 +861,11 @@ fn change(
                 .into(),
             ),
         ),
-        COMPONENTS if count > 9 => (
+        COMPONENTS if count > 9 && primary != "tags" => (
             "match_components",
             value(!filters::flag(settings, "match_components")),
         ),
-        DURABILITY if count > 9 => (
+        DURABILITY if count > 9 && primary != "tags" => (
             "match_durability",
             value(!filters::flag(settings, "match_durability")),
         ),
@@ -861,5 +885,8 @@ fn change(
         _ => return None,
     };
     settings.insert(cycle.0.into(), cycle.1);
+    if editor.contents_filter() {
+        filters::normalize_contents_mode(settings);
+    }
     Some(())
 }
