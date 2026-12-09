@@ -6,6 +6,7 @@ use moddedmc_api::{
     block_tooltips::{self, Context},
     content::{self, Block, BlockMaterial, CollisionBox, Content, Placement, State},
     interaction::{BlockUseResult, UseBlock},
+    mobs::{self, ProjectileImpact},
     services::{
         self,
         create_tracks::{SwitchAction, Tracks},
@@ -139,7 +140,31 @@ pub(super) fn register(
                 tracks.switch_output(world, position)
             }
         },
-    )
+    )?;
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_projectile_impact(registry, projectile_impact)
+}
+
+fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
+    let Some(position) = impact.block.filter(|_| !impact.world_border) else {
+        return false;
+    };
+    let selector = super::hardware::state_at(impact.world, position)
+        .and_then(|state| content::require().ok()?.describe_state(state));
+    if !matches!(
+        selector
+            .as_deref()
+            .and_then(|state| state.split('[').next()),
+        Some(ANDESITE_SWITCH | BRASS_SWITCH)
+    ) {
+        return false;
+    }
+    if let Some(tracks) = super::TRACKS.get() {
+        tracks.cycle_switch(impact.world, position, SwitchAction::Cycle);
+    }
+    // The Java handler discards only Arrow. SpectralArrow and Trident are sibling types.
+    impact.projectile.registry_id() == "minecraft:arrow" && impact.projectile.discard()
 }
 
 unsafe extern "C" fn inspect(context: *const Context, sink: abi::Sink) -> bool {

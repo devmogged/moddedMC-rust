@@ -566,6 +566,25 @@ impl TrainRuntime {
                 }
             }
         }
+        if let Some((_, network)) = &self.network {
+            let removed = super::handcar_collision::collisions(world, network, trains, &moved);
+            occupancy_changed |= !removed.is_empty();
+            for id in &removed {
+                if let Some(mut driver) = self.drivers.remove(id) {
+                    driver.stop_driving(world);
+                }
+                if let Some(carriages) = self.shown.remove(id) {
+                    for mut carriage in carriages {
+                        carriage.clear(world);
+                    }
+                }
+                self.schedules.remove(id);
+            }
+            if !removed.is_empty() {
+                trains.retain(|train| !removed.contains(&train.id));
+                dirty.retain(|id| !removed.contains(id));
+            }
+        }
         for train in trains.iter_mut() {
             let shown = self.shown.entry(train.id).or_default();
             shown.resize_with(train.carriages.len(), CarriageDisplays::default);

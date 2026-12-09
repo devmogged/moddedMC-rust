@@ -45,6 +45,14 @@ cmd setblock 2446 98 2443 minecraft:stone
 cmd setblock 2446 100 2444 minecraft:comparator[facing=north]
 cmd setblock 2446 100 2445 minecraft:redstone_wire
 
+# Block hits cycle the route. A regular arrow is discarded, while a spectral arrow embeds.
+cmd summon minecraft:arrow 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["switch_arrow"]}
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=2] unless entity @e[tag=switch_arrow]
+cmd summon minecraft:snowball 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d]}
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+cmd summon minecraft:spectral_arrow 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["switch_spectral_arrow"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=0] if entity @e[tag=switch_spectral_arrow]
+
 # Relative south selects left. Relative north selects right.
 cmd setblock 2445 100 2442 minecraft:redstone_block
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
@@ -76,8 +84,9 @@ cmd setblock 2445 100 2442 minecraft:air
 cmd setblock 2446 99 2442 minecraft:redstone_block
 await-cmd 8 ^Test passed$ && execute if block 2446 100 2442 railways:track_switch_andesite[locked=true]
 bot use 2446 100 2442 up
+cmd summon minecraft:arrow 2446.5 102 2442.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["locked_switch_arrow"]}
 wait 0.5
-await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1]
+await-cmd 8 ^Test passed$ && execute if block 2446 100 2445 minecraft:redstone_wire[power=1] unless entity @e[tag=locked_switch_arrow]
 cmd save-all flush
 await 15 Saved the game
 bot quit
