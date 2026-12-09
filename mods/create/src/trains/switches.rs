@@ -480,6 +480,40 @@ pub(super) fn output(world: World<'_>, position: Pos) -> Option<u8> {
     Some(switch.current(&switch.exits(&railway::read(&world).ok()?)?) as u8)
 }
 
+/// One read of the graph and switch archive for all presentation consumers in
+/// this dimension. Presentation does not mutate or own any switch state.
+pub(super) fn views(world: World<'_>) -> Option<Vec<services::create_switch_views::View>> {
+    let dimension = world.dimension_id()?;
+    let data = read(world)?;
+    let network = railway::read(&world).ok()?;
+    Some(
+        data.entries
+            .iter()
+            .filter(|switch| switch.target.dimension == dimension)
+            .map(|switch| {
+                let exits = switch.exits(&network);
+                let selected = exits
+                    .as_ref()
+                    .map_or(Exit::Normal, |exits| switch.current(exits));
+                let mask = exits.as_ref().map_or(0, |exits| {
+                    exits.iter().enumerate().fold(0, |mask, (i, exit)| {
+                        mask | if exit.is_some() { 1 << i } else { 0 }
+                    })
+                });
+                services::create_switch_views::View {
+                    position: pos(switch.position),
+                    target: pos(switch.target.target),
+                    axis: switch.axis.map(i32::from),
+                    forward: switch.target.front,
+                    selected: selected as u8,
+                    exits: mask,
+                    valid: exits.is_some(),
+                }
+            })
+            .collect(),
+    )
+}
+
 fn mode_reading(world: World<'_>, ctx: &settings::Context) -> Option<settings::Reading> {
     let snapshot = world.entity_snapshot(ctx.position)?;
     if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
