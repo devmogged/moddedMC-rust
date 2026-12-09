@@ -1,4 +1,11 @@
 {
+    "translations": [
+        "tooltip.farmersdelight.dog_food.when_feeding",
+        "tooltip.farmersdelight.horse_feed.when_feeding",
+        "tooltip.farmersdelight.milk_bottle",
+        "tooltip.farmersdelight.hot_cocoa",
+        "tooltip.farmersdelight.melon_juice"
+    ],
     "textures":  [
                      "textures/block/canvas_sign/hanging/canvas.png",
                      "textures/block/canvas_sign/hanging/canvas_black.png",
