@@ -22,7 +22,7 @@ Compacting Upgrades use reversible 2?2 recipes by default. Advanced Compacting U
 
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, storage settings, decoration, and the original screen behavior.
 
-A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.
+A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis by default, including both halves of a double chest. Set `controllerRange` (integer 4–64) in `config/sophisticated-storage/general.json` to change the range for discovery, links and ports. The same file accepts `limitedBarrelCountDyeingEnabled` (default `true`); setting it to `false` disables ordinary count dyeing, while sneak-use still dyes all occupied compartments, matching the release. These settings are read at server startup.
 
 Use a Storage Tool on the controller and then on a Storage Link or container to include it in the controller's network. A Storage Link connects the blocks behind its mounted face. Use a tool with no selected controller to unlink, or sneak-use the tool in air to clear its selection. Links persist across restart.
 

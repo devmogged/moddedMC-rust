@@ -1,0 +1,86 @@
+//! Server settings shared by the controller and limited barrels.
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy)]
+pub(crate) struct GeneralConfig {
+    pub(crate) controller_range: u32,
+    pub(crate) count_dyeing: bool,
+}
+
+impl Default for GeneralConfig {
+    fn default() -> Self {
+        Self {
+            controller_range: 15,
+            count_dyeing: true,
+        }
+    }
+}
+
+impl GeneralConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let defaults = Self::default();
+        let controller_range = match object.get("controllerRange") {
+            None => defaults.controller_range,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        };
+        if !(4..=64).contains(&controller_range) {
+            return None;
+        }
+        let count_dyeing = match object.get("limitedBarrelCountDyeingEnabled") {
+            None => defaults.count_dyeing,
+            Some(value) => value.as_bool()?,
+        };
+        Some(Self {
+            controller_range,
+            count_dyeing,
+        })
+    }
+}
+
+static CONFIG: OnceLock<GeneralConfig> = OnceLock::new();
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("general.json")) {
+            Ok(bytes) => GeneralConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid general.json; using release defaults");
+                GeneralConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => GeneralConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read general.json; using release defaults");
+                GeneralConfig::default()
+            }
+        },
+    );
+}
+
+pub(crate) fn get() -> GeneralConfig {
+    CONFIG.get().copied().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_defaults_and_configured_bounds() {
+        let defaults = GeneralConfig::parse(b"{}").unwrap();
+        assert_eq!(defaults.controller_range, 15);
+        assert!(defaults.count_dyeing);
+        for range in [4, 64] {
+            let bytes =
+                format!(r#"{{"controllerRange":{range},"limitedBarrelCountDyeingEnabled":false}}"#);
+            let config = GeneralConfig::parse(bytes.as_bytes()).unwrap();
+            assert_eq!(config.controller_range, range);
+            assert!(!config.count_dyeing);
+        }
+        for value in ["3", "65", "-1", "4.5", "null", "\"15\""] {
+            let bytes = format!(r#"{{"controllerRange":{value}}}"#);
+            assert!(GeneralConfig::parse(bytes.as_bytes()).is_none());
+        }
+        assert!(GeneralConfig::parse(br#"{"limitedBarrelCountDyeingEnabled":0}"#).is_none());
+    }
+}
