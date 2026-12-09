@@ -15,7 +15,14 @@ use crate::pot::Stack;
 
 const HORSE_FEED: &str = "farmersdelight:horse_feed";
 const DOG_FOOD: &str = "farmersdelight:dog_food";
-const EFFECT_DURATION: i32 = 6000;
+pub(super) const EFFECT_DURATION: i32 = 6000;
+pub(super) const HORSE_EFFECTS: &[(&str, u8)] =
+    &[("minecraft:speed", 1), ("minecraft:jump_boost", 0)];
+pub(super) const DOG_EFFECTS: &[(&str, u8)] = &[
+    ("minecraft:speed", 0),
+    ("minecraft:strength", 0),
+    ("minecraft:resistance", 0),
+];
 
 struct Host {
     interaction: Interaction,
@@ -51,10 +58,13 @@ pub(super) fn register(
         ("id", Value::String("minecraft:paper".into())),
         (
             "components",
-            Value::Compound(HashMap::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(16),
-            )])),
+            Value::Compound(HashMap::from([
+                ("minecraft:max_stack_size".into(), Value::Int(16)),
+                (
+                    "minecraft:custom_data".into(),
+                    crate::food_tooltips::pet("horse_feed", HORSE_EFFECTS),
+                ),
+            ])),
         ),
     ]))
     .map_err(|_| invalid)?;
@@ -84,17 +94,13 @@ fn feed(args: &mut UseMob<'_>) -> UseResult {
                 "farmersdelight:horse_feed_users",
                 TameFamily::AbstractHorse,
                 "minecraft:entity.horse.eat",
-                &[("minecraft:speed", 1), ("minecraft:jump_boost", 0)],
+                HORSE_EFFECTS,
             ),
             DOG_FOOD => (
                 "farmersdelight:dog_food_users",
                 TameFamily::TamableAnimal,
                 "minecraft:entity.generic.eat",
-                &[
-                    ("minecraft:speed", 0),
-                    ("minecraft:strength", 0),
-                    ("minecraft:resistance", 0),
-                ],
+                DOG_EFFECTS,
             ),
             _ => return UseResult::Pass,
         };

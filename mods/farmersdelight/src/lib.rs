@@ -16,6 +16,7 @@ pub mod cutting;
 mod decor;
 mod drinks;
 mod feasts;
+mod food_tooltips;
 pub mod food_values;
 mod knives;
 mod loot;
@@ -253,9 +254,11 @@ fn register_food(
 ) -> Result<(), RegistrationError> {
     let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
     let carrier = "minecraft:paper";
+    let mut components = food_components(profile, container)?;
+    food_tooltips::food(&mut components, profile);
     let stack = Value::Compound(HashMap::from([
         ("id".into(), Value::String(carrier.into())),
-        ("components".into(), food_components(profile, container)?),
+        ("components".into(), components),
     ]));
     let nbt = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
     let id = format!("farmersdelight:{name}");

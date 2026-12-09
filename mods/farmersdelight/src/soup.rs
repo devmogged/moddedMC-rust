@@ -39,11 +39,11 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         } else {
             continue;
         };
-        overrides.components(
-            registry,
-            item,
-            &saved_patch(item, crate::food_components(profile, None)?)?,
-        )?;
+        let mut components = crate::food_components(profile, None)?;
+        if config.enable_vanilla_soup_extra_effects {
+            crate::food_tooltips::profile_effects(&mut components, base, false);
+        }
+        overrides.components(registry, item, &saved_patch(item, components)?)?;
     }
     Ok(())
 }
