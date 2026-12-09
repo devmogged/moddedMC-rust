@@ -1,0 +1,98 @@
+# All eight release radioactive sources trigger irradiation when carried in an
+# unselected inventory slot, not merely the held/offhand waste drum.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart chemist
+await 25 \[bot\] joined as chemist
+cmd gamemode creative chemist
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1033 104 1033 minecraft:smooth_stone
+cmd fill 1027 105 1027 1033 109 1033 minecraft:air
+cmd gamemode survival chemist
+wait 4
+cmd item replace entity chemist inventory.0 with minecraft:stone 64
+wait 4
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# uranium
+cmd item replace entity chemist inventory.0 with alexscaves:uranium 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:uranium 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# uranium_shard
+cmd item replace entity chemist inventory.0 with alexscaves:uranium_shard 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:uranium_shard 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# fissile_core
+cmd item replace entity chemist inventory.0 with alexscaves:fissile_core 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:fissile_core 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# charred_remnant
+cmd item replace entity chemist inventory.0 with alexscaves:charred_remnant 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:charred_remnant 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# radrock_uranium_ore
+cmd item replace entity chemist inventory.0 with alexscaves:radrock_uranium_ore 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:radrock_uranium_ore 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# block_of_uranium
+cmd item replace entity chemist inventory.0 with alexscaves:block_of_uranium 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:block_of_uranium 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# unrefined_waste
+cmd item replace entity chemist inventory.0 with alexscaves:unrefined_waste 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:unrefined_waste 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# waste_drum
+cmd item replace entity chemist inventory.0 with alexscaves:waste_drum 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:waste_drum 0
+await-cmd 30 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist inventory.0 with minecraft:air
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# High-tier irradiation already present: full Hazmat also prevents its damage.
+cmd item replace entity chemist armor.head with alexscaves:hazmat_mask
+cmd item replace entity chemist armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity chemist armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity chemist armor.feet with alexscaves:hazmat_boots
+cmd effect give chemist alexscaves:irradiated 7 1 true
+await-cmd 5 amplifier: 1b.*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+wait 4
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+# Let the effect expire without an administrator clearing it, then remove the armor.
+await-cmd 15 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+cmd item replace entity chemist armor.head with minecraft:air
+cmd item replace entity chemist armor.chest with minecraft:air
+cmd item replace entity chemist armor.legs with minecraft:air
+cmd item replace entity chemist armor.feet with minecraft:air
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd effect give chemist minecraft:instant_health 1 0 true
+await-cmd 5 following entity data: 14f$ && data get entity chemist Health
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop
