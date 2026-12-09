@@ -42,7 +42,7 @@ cmd execute if block 0 101 0 minecraft:spore_blossom
 expect ^Test passed
 cmd setblock -2 101 0 minecraft:redstone_block
 client-step 20 wait_ticks {"ticks":20}
-client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+client assert_particle {"id":"minecraft:happy_villager"}
 cmd data get block -1 101 0 Items[0].count
 expect block data: 1$
 cmd execute if block 0 101 0 minecraft:spore_blossom if entity @e[type=minecraft:item,x=0.5,y=100,z=0.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
