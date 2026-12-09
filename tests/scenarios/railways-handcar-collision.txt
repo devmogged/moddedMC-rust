@@ -4,8 +4,8 @@ start
 cmd difficulty peaceful
 botstart tester
 await 20 \[bot\] joined as tester
-cmd tp tester 2444.5 101 2452.5 180 25
-await 8 \[bot\] teleported to .*2444\.5.*2452\.5
+cmd tp tester 2448.5 101 2452.5 -146 25
+await 8 \[bot\] teleported to .*2448\.5.*2452\.5
 await-cmd 20 ^Test passed$ && execute if loaded 2436 99 2447 if loaded 2469 104 2453
 cmd fill 2436 100 2447 2469 104 2453 minecraft:air
 cmd fill 2436 99 2447 2469 99 2453 minecraft:stone
@@ -15,19 +15,20 @@ await-cmd 12 Create railway: Graphs=1 && railway 2450 100 2449
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with railways:handcar 2
 await 6 Replaced a slot on tester with \[Handcar\]
-bot look 90 20
-bot use 2444 100 2449 up
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=100.85,z=2449.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
-cmd tp tester 2450.5 101 2452.5 90 25
-await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot look -146 25
 bot use 2450 100 2449 up
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2450.5,y=100.85,z=2449.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2442.5 101 2452.5 -146 25
+await 8 \[bot\] teleported to .*2442\.5.*2452\.5
+bot look -146 25
+bot use 2444 100 2449 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2444.5,y=100.85,z=2449.5,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 await-cmd 8 No items were found && clear tester railways:handcar 0
-cmd tp tester 2450.5 101 2452.5 180 25
-await 8 \[bot\] teleported to .*2450\.5.*2452\.5
+bot look -146 4
 bot use-item main
 await 6 Drive with W/S
 bot expect riding minecraft:item_display
+await 6 \[bot\] expect riding ok minecraft:item_display
 bot input forward
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 bot input none
