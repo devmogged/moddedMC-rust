@@ -3572,7 +3572,9 @@ time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
 the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
 is a snapshot. `Table::replace` (appended in v1; check `size`) writes one worn
 stack only if it still equals the bytes the consumer read, and an empty
-replacement empties the slot. It returns false on a stale read or an older provider.
+replacement empties the slot. It returns false on a stale read or an older provider. `Table::slots` (also appended) lists the player's slot types in screen order, and
+`Table::find_first(world, player, matches)` returns the first worn stack, with its slot
+type and index, that the predicate accepts, like `CuriosApi.findFirstCurio`.
 
 ### Create stationary energy v1 routing suffix
 
