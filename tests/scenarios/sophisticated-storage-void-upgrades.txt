@@ -1,4 +1,5 @@
 # Keep unrelated items, preserve full stacks, and reload both types of Void Upgrade.
+# Reproducible terrain and player approach: -Seed 20261205
 mods target\mods\sophisticated-storage.mmc
 start
 await 15 moddedmc: loaded sophisticated-storage
@@ -48,23 +49,26 @@ bot inventory-click 1 left
 wait 1
 bot expect slot 1 minecraft:air 0
 bot inventory-close
+wait 1
 await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"minecraft:cobblestone"}]
 cmd item replace block 1025 101 1025 container.0 with minecraft:cobblestone 3
-await-cmd 5 ^Found no elements matching Items && data get block 1025 101 1025 Items[{id:"minecraft:cobblestone"}]
+await-cmd 15 ^Test passed$ && execute unless data block 1025 101 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:emerald",count:1}]
 
 # Slot overflow leaves the full stack in place and declines to start a second one.
+cmd tp alice 1027.5 100 1023.5
+await 10 \[bot\] teleported to .*1027\.5.*1023\.5
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}]
 bot hotbar 0
+wait 1
 bot use 1027 100 1025 north
 await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade"}]
 cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:dirt",count:63}]}
 cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
 cmd item replace block 1027 101 1025 container.0 with minecraft:dirt 3
 await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:64}]
-await-cmd 5 ^Found no elements matching Items && data get block 1027 101 1025 Items[{id:"minecraft:dirt"}]
-await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:1b}]
+await-cmd 10 ^Test passed$ && execute unless data block 1027 101 1025 Items[{id:"minecraft:dirt"}] unless data block 1027 100 1025 Items[{Slot:1b}]
 reject \[bot\] error:|panicked
 bot quit
 stop
@@ -78,7 +82,7 @@ await-cmd 5 ^Found no elements matching Items && data get block 1025 101 1025 It
 await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:cobblestone"}]
 await-cmd 5 ^Found no elements matching Items && data get block 1027 101 1025 Items[{id:"minecraft:dirt"}]
 await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:64}]
-await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:1b}]
+await-cmd 10 ^Test passed$ && execute unless data block 1027 100 1025 Items[{Slot:1b}]
 
 # Storage overflow uses free slots before voiding and leaves an unmatched item in the hopper.
 cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",is_allow_list:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}}}]}
@@ -90,5 +94,26 @@ await-cmd 5 ^Found no elements matching Items && data get block 1027 101 1025 It
 cmd item replace block 1027 101 1025 container.0 with minecraft:diamond
 wait 1
 await-cmd 5 ^Test passed$ && execute if data block 1027 101 1025 Items[{id:"minecraft:diamond",count:1}]
+
+# A partial stack with different components is still a slot-overflow match
+# when the upgrade ignores components; strict component matching permits a new slot.
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_name":"Saved Dirt"}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}}}]}
+cmd item replace block 1027 101 1025 container.0 with minecraft:dirt 3
+await-cmd 5 ^Found no elements matching Items && data get block 1027 101 1025 Items[{id:"minecraft:dirt"}]
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_name":"Saved Dirt"}}]
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:1b}]
+cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}}}]}
+cmd item replace block 1027 101 1025 container.0 with minecraft:dirt 3
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:3}]
+reject panicked
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:dirt",count:2,components:{"minecraft:custom_name":"Saved Dirt"}}] if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:3}]
+cmd item replace block 1027 101 1025 container.0 with minecraft:dirt 2
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 Items[{Slot:1b,id:"minecraft:dirt",count:5}]
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[{Slot:2b}]
 reject panicked
 stop

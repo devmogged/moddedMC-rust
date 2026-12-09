@@ -1,5 +1,5 @@
 //! Guarded player inventory edits with an optional custom entity participant.
-use std::sync::{Mutex, MutexGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLockWriteGuard};
 
 use crate::menu_checkpoint::{
     self, DropPlan, Image,
@@ -6702,6 +6702,86 @@ pub unsafe extern "C" fn compare_multi_cells(
     )
 }
 
+pub fn place_hotbar_from_click(
+    player: &Arc<Player>,
+    hands: crate::interaction::ItemHands,
+    hand_slot: usize,
+    hit: &pumpkin_protocol::java::server::play::SUseItemOn,
+    face: pumpkin_data::BlockDirection,
+    placement: &abi::HotbarPlacementEdit,
+) -> bool {
+    let slot = placement.source_slot as usize;
+    if slot == hand_slot
+        || !PlayerInventory::is_valid_hotbar_index(slot)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let (Some(source), Some(hand_expected), Some(hand_replacement)) = (
+        parse_stack(placement.source_expected),
+        parse_stack(placement.hand_expected),
+        parse_stack(placement.hand_replacement),
+    ) else {
+        return false;
+    };
+    if source.is_empty()
+        || hand_expected.is_empty()
+        || (!hand_replacement.is_empty()
+            && hand_replacement.item_count > hand_replacement.get_max_stack_size())
+        || !same(&player.inventory().get_slot(slot), &source)
+        || !hands.matches(player, hand_slot, &hand_expected)
+    {
+        return false;
+    }
+    let mut source_replacement = source.clone();
+    if !player.is_creative() {
+        source_replacement.decrement(1);
+    }
+    let mut edits = Some(vec![
+        Edit {
+            slot,
+            expected: source.clone(),
+            replacement: source_replacement,
+        },
+        Edit {
+            slot: hand_slot,
+            expected: hand_expected,
+            replacement: hand_replacement,
+        },
+    ]);
+    let world = player.world();
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    server
+        .block_registry
+        .place_player_block_journaled(player, &source, hit, face, &mut |cells| {
+            let Some(edits) = edits.take() else {
+                return false;
+            };
+            let plan = cells
+                .iter()
+                .map(
+                    |cell| pumpkin_core::block::registry::JournaledPlacementCell {
+                        position: cell.position,
+                        before: cell.before,
+                        after: cell.after,
+                        entity: cell.entity.clone(),
+                    },
+                )
+                .collect();
+            settle_player_cells_with_access(
+                &world,
+                player,
+                edits,
+                PlayerCellPlan::Placement(plan),
+                None,
+                &crate::interaction::TransactionAccess::Item(hands),
+            )
+        })
+        .is_some()
+}
+
 enum PlayerCellPlan {
     Existing(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
     Placement(Vec<pumpkin_core::block::registry::JournaledPlacementCell>),
@@ -7001,14 +7081,25 @@ fn settle_player_cells(
     plan: PlayerCellPlan,
     archive: Option<&abi::OutputArchiveEdit>,
 ) -> bool {
+    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+        return false;
+    };
+    settle_player_cells_with_access(world, player, edits, plan, archive, &staged)
+}
+
+fn settle_player_cells_with_access(
+    world: &World,
+    player: &Player,
+    edits: Vec<Edit>,
+    plan: PlayerCellPlan,
+    archive: Option<&abi::OutputArchiveEdit>,
+    staged: &crate::interaction::TransactionAccess,
+) -> bool {
     use menu_checkpoint::transfer::block::{
         settle_content_entities_with_player, settle_placement_with_player,
         settle_replacements_with_player,
     };
 
-    let Ok(staged) = crate::interaction::transaction_hand(player) else {
-        return false;
-    };
     let archive = match archive {
         Some(archive) => {
             let Some(edit) = crate::block_output::archive_edit(archive) else {

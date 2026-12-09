@@ -1,0 +1,73 @@
+# Item storage supports item and XP settings; tanks only support XP pickup.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 3 149 0 sophisticatedstorage:tank[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:magnet_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:experience_bottle"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:hopper"}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pickup_items:0b,pickup_xp:0b}}}}]}
+expect Test passed
+client screenshot {"name":"storage-magnet-item-settings"}
+client close_screen
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 16 wait_ticks {"ticks":12}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade
+client look_at {"pos":[3.5,149.5,0.5]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 3 149 0 UpgradeItems[{id:"sophisticatedstorage:magnet_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:experience_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 16 slot_click {"slot":40,"button":0}
+cmd execute if data block 3 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pickup_xp:0b}}}}]}
+expect Test passed
+client screenshot {"name":"storage-magnet-tank-settings"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pickup_items:0b,pickup_xp:0b}}}}]} if data block 3 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pickup_xp:0b}}}}]}
+expect Test passed
+client look_at {"pos":[3.5,149.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 16 slot_click {"slot":40,"button":0}
+cmd execute if data block 3 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pickup_xp:1b}}}}]}
+expect Test passed
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

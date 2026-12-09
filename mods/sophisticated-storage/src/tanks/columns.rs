@@ -13,7 +13,7 @@ use moddedmc_api::{
 
 use super::{
     BUCKET, EMPTY_BUCKET, MB_PER_POINT, Tank, XP, bucket_effects, bucket_fluid, filled_bucket,
-    matching_bucket, refresh_contents, snapshot, stack, tier_at, upgraded_state,
+    matching_bucket, refresh_contents, stack, tier_at, upgraded_state,
 };
 use crate::{
     API, filters,
@@ -53,7 +53,7 @@ pub(super) fn forget(data: &mut Compound) {
     data.remove(JOINTS);
 }
 
-fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32) -> Option<Cell> {
+fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32, packed: bool) -> Option<Cell> {
     let (exit, entry) = if offset < 0 {
         (BELOW, ABOVE)
     } else {
@@ -63,17 +63,21 @@ fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32) -> Option<Cell> {
         return None;
     }
     let pos = at(pos, offset);
-    let (saved, neighbor) = snapshot(world, pos)?;
+    let (saved, neighbor) = super::packing_snapshot(world, pos, packed)?;
     (neighbor.tier.id == tank.tier.id && links(&neighbor.data) & entry != 0)
         .then_some((pos, saved, neighbor))
 }
 
 impl Column {
     pub(super) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let (saved, mut tank) = snapshot(world, pos)?;
+        Self::load_with_packing(world, pos, false)
+    }
+
+    fn load_with_packing(world: World<'_>, pos: Pos, packed: bool) -> Option<Self> {
+        let (saved, mut tank) = super::packing_snapshot(world, pos, packed)?;
         let (mut root, mut primary) = (pos, saved);
         for _ in 1..MAX_HEIGHT {
-            let Some((pos, saved, below)) = next(world, root, &tank, -1) else {
+            let Some((pos, saved, below)) = next(world, root, &tank, -1, packed) else {
                 break;
             };
             (root, primary, tank) = (pos, saved, below);
@@ -81,7 +85,7 @@ impl Column {
         let mut cells = vec![(root, primary, tank)];
         while cells.len() < MAX_HEIGHT {
             let (pos, _, tank) = cells.last()?;
-            let Some(cell) = next(world, *pos, tank, 1) else {
+            let Some(cell) = next(world, *pos, tank, 1, packed) else {
                 break;
             };
             cells.push(cell);
@@ -90,6 +94,32 @@ impl Column {
             .iter()
             .any(|(site, _, _)| *site == pos)
             .then_some(Self(cells))
+    }
+
+    pub(super) fn packing_cells(
+        world: World<'_>,
+        pos: Pos,
+        packed: bool,
+    ) -> Option<Vec<(Pos, EntitySnapshot)>> {
+        let column = Self::load_with_packing(world, pos, packed)?;
+        let height = column.len();
+        if height < 2
+            || column.total().is_none()
+            || column.0.iter().enumerate().any(|(index, (_, _, tank))| {
+                links(&tank.data)
+                    != (if index > 0 { BELOW } else { 0 }
+                        | if index + 1 < height { ABOVE } else { 0 })
+            })
+        {
+            return None;
+        }
+        Some(
+            column
+                .0
+                .into_iter()
+                .map(|(pos, saved, _)| (pos, saved))
+                .collect(),
+        )
     }
 
     pub(super) fn root(&self) -> &Cell {

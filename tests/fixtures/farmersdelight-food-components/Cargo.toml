@@ -1,0 +1,16 @@
+[package]
+name = "farmersdelight-food-components-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api = { path = "../../../api" }
+fastnbt = "2.6.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,106 @@
+# Pack both halves of a chest and all three tank segments as single items.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce]
+cmd data merge block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity alice hotbar.1 with minecraft:netherite_axe
+cmd item replace entity alice hotbar.2 with minecraft:netherite_pickaxe
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {packed:1b} if data block 1026 100 1025 {packed:1b} if data entity alice Inventory[{Slot:0b,components:{"minecraft:damage":1}}]
+cmd tp alice 1029.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.4 with sophisticatedstorage:tank 3
+bot hotbar 4
+bot place 1029 99 1025 up
+bot place 1029 100 1025 up
+bot place 1029 101 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:tank[form=bottom] if block 1029 101 1025 sophisticatedstorage:tank[form=middle] if block 1029 102 1025 sophisticatedstorage:tank[form=top]
+cmd data merge block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+bot hotbar 0
+bot use 1029 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {packed:1b} if data block 1029 101 1025 {packed:1b} if data block 1029 102 1025 {packed:1b} if data entity alice Inventory[{Slot:0b,components:{"minecraft:damage":2}}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {packed:1b} if data block 1026 100 1025 {packed:1b}
+bot hotbar 1
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air if block 1026 100 1025 minecraft:air
+wait 2
+cmd execute if entity @e[type=minecraft:item,x=1025,y=100,z=1024,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:chest"}}] run tp alice @e[type=minecraft:item,x=1025,y=100,z=1024,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:chest"}}]
+wait 2
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{Items:[{id:"minecraft:diamond",count:13}]},{Items:[{id:"minecraft:gold_ingot",count:7}]}]}}}}]
+cmd tp alice 1026.5 100 1023.5
+await Teleported alice
+bot hotbar 3
+bot look 0 40
+cmd setblock 1025 100 1025 minecraft:stone
+bot place 1026 99 1025 up
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone if block 1026 100 1025 minecraft:air if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:chest",count:1}]
+cmd setblock 1025 100 1025 minecraft:air
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 5 No items were found && clear alice sophisticatedstorage:chest 0
+cmd tp alice 1029.5 100 1023.5
+await Teleported alice
+bot hotbar 2
+bot dig start 1029 101 1025 north
+wait 3
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 minecraft:air if block 1029 101 1025 minecraft:air if block 1029 102 1025 minecraft:air
+wait 2
+cmd execute if entity @e[type=minecraft:item,x=1029,y=100,z=1024,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}] run tp alice @e[type=minecraft:item,x=1029,y=100,z=1024,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+wait 2
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:1250}}]}}}}]
+cmd tp alice 1029.5 100 1023.5
+await Teleported alice
+bot hotbar 3
+bot look 0 40
+cmd setblock 1029 102 1025 minecraft:stone
+bot place 1029 99 1025 up
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1029 100 1025 minecraft:air if block 1029 101 1025 minecraft:air if block 1029 102 1025 minecraft:stone if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1}]
+cmd setblock 1029 102 1025 minecraft:air
+bot place 1029 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:tank[form=bottom] if block 1029 101 1025 sophisticatedstorage:tank[form=middle] if block 1029 102 1025 sophisticatedstorage:tank[form=top]
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+await-cmd 5 No items were found && clear alice sophisticatedstorage:tank 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1029 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+stop

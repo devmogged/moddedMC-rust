@@ -10,11 +10,18 @@ pub struct NativeBlockRules(&'static abi::NativeBlockRulesV1);
 pub enum SupportCheck {
     ConcreteHardening = 0,
     FloorCoralMoisture = 1,
+    FloorCoralSurvival = 2,
 }
 
 pub fn require() -> Result<NativeBlockRules, InterfaceUnavailable> {
     // SAFETY: this is the published version-one table.
     unsafe { require_interface(abi::NATIVE_BLOCK_RULES, 1) }.map(NativeBlockRules)
+}
+
+/// Require support for floor coral fan survival rules.
+pub fn require_survival() -> Result<NativeBlockRules, InterfaceUnavailable> {
+    // SAFETY: version two preserves the published table layout.
+    unsafe { require_interface(abi::NATIVE_BLOCK_RULES, 2) }.map(NativeBlockRules)
 }
 
 impl NativeBlockRules {

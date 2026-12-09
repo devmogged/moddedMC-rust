@@ -48,6 +48,8 @@ pub(super) fn game_mode(player: Entity<'_>) -> Option<i32> {
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
+    mobs.require_extension(MobsExtension::Advancements)?;
+    super::handcar_collision::require()?;
     let _ = INPUT.set(mobs);
     Ok(())
 }
@@ -81,9 +83,33 @@ struct Driver {
     carriage: usize,
     speed: f64,
     forward: bool,
+    reversing: bool,
 }
 
 impl Driver {
+    /// Snapshot crash recipients before the explosion or removal can eject them.
+    /// Ordinary passengers qualify; the controlling player only qualifies for
+    /// Blind Spot when driving backwards without countering forward movement.
+    fn crash_awards(&self, world: World<'_>) -> Vec<(i32, &'static str)> {
+        let Some(entities) = ENTITIES.get().filter(|_| self.seat != 0) else {
+            return Vec::new();
+        };
+        let players = entities.players(world);
+        let mut awards = entities
+            .with_entity(world, self.seat, |seat| {
+                players
+                    .into_iter()
+                    .filter(|&player| player != self.player && seat.has_indirect_passenger(player))
+                    .map(|player| (player, "create:train_crash"))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        if self.reversing {
+            awards.push((self.player, "create:train_crash_backwards"));
+        }
+        awards
+    }
+
     fn keys(&self, world: World<'_>) -> Option<i32> {
         let input = *INPUT.get()?;
         ENTITIES.get()?.with_entity(world, self.player, |player| {
@@ -371,6 +397,7 @@ impl TrainRuntime {
             carriage,
             speed: 0.0,
             forward: true,
+            reversing: false,
         };
         if let Some(mut old) = self.drivers.remove(&train.id) {
             old.stop_driving(world);
@@ -566,6 +593,53 @@ impl TrainRuntime {
                 }
             }
         }
+        if let Some((_, network)) = &self.network {
+            let removed = super::handcar_collision::collisions(
+                world,
+                network,
+                trains,
+                &moved,
+                |id| {
+                    self.drivers.get(&id).map_or_else(
+                        || self.schedules.get(&id).map_or(0.0, ScheduleRunner::speed),
+                        |driver| driver.speed,
+                    )
+                },
+                |ids, point, power| {
+                    let awards: Vec<_> = ids
+                        .iter()
+                        .filter_map(|id| self.drivers.get(id))
+                        .flat_map(|driver| driver.crash_awards(world))
+                        .collect();
+                    if let Some(power) = power {
+                        super::handcar_collision::explode(world, point, power);
+                    }
+                    if let (Some(entities), Some(&mobs)) = (ENTITIES.get(), INPUT.get()) {
+                        for (player, advancement) in awards {
+                            entities.with_entity(world, player, |player| {
+                                mobs.award_advancement(player, advancement, "0");
+                            });
+                        }
+                    }
+                },
+            );
+            occupancy_changed |= !removed.is_empty();
+            for id in &removed {
+                if let Some(mut driver) = self.drivers.remove(id) {
+                    driver.stop_driving(world);
+                }
+                if let Some(carriages) = self.shown.remove(id) {
+                    for mut carriage in carriages {
+                        carriage.clear(world);
+                    }
+                }
+                self.schedules.remove(id);
+            }
+            if !removed.is_empty() {
+                trains.retain(|train| !removed.contains(&train.id));
+                dirty.retain(|id| !removed.contains(id));
+            }
+        }
         for train in trains.iter_mut() {
             let shown = self.shown.entry(train.id).or_default();
             shown.resize_with(train.carriages.len(), CarriageDisplays::default);
@@ -715,6 +789,7 @@ fn tick_driver(
     stations: &mut Option<Vec<Selection>>,
     signals: &SignalPlan<'_>,
 ) -> bool {
+    driver.reversing = false;
     let throttle = f64::from(
         i32::from(keys & PLAYER_INPUT_FORWARD != 0) - i32::from(keys & PLAYER_INPUT_BACKWARD != 0),
     );
@@ -766,6 +841,7 @@ fn tick_driver(
     };
     if throttle < 0.0 {
         top_speed *= 0.25;
+        driver.reversing = !jump && driver.seat != 0 && driver.speed <= 0.0;
     }
     let braking_distance = driver.speed.powi(2) / (2.0 * ACCELERATION);
     let stop = if jump {

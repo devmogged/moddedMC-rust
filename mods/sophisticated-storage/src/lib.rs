@@ -6,6 +6,7 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod group_packing;
 mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
@@ -85,6 +86,7 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        group_packing::require()?;
         moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
@@ -130,6 +132,7 @@ impl Mod for SophisticatedStorage {
         shulkers::register(api.content, api.interaction, registry)?;
         release_catalog::register(api.content, registry)?;
         packing::register(registry)?;
+        group_packing::register(registry)?;
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
         filters::register(registry)?;
@@ -303,6 +306,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         } else {
             BlockUseResult::Pass
         };
+    }
+    if let Some(result) = group_packing::seal(event, &snapshot) {
+        return result;
     }
     if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
         && let Some(result) = packing::pack(event, storage, &snapshot)

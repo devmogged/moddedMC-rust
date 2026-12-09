@@ -1495,6 +1495,15 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 464);
         assert_eq!(offset_of!(InteractionV1, block_use_allowed), 472);
         assert_eq!(size_of::<InteractionV1>(), 480);
+        assert_eq!(offset_of!(HotbarPlacementV1, size), 0);
+        assert_eq!(offset_of!(HotbarPlacementV1, is_block_item), 8);
+        assert_eq!(offset_of!(HotbarPlacementV1, place), 16);
+        assert_eq!(size_of::<HotbarPlacementV1>(), 24);
+        assert_eq!(offset_of!(HotbarPlacementEdit, source_slot), 0);
+        assert_eq!(offset_of!(HotbarPlacementEdit, source_expected), 8);
+        assert_eq!(offset_of!(HotbarPlacementEdit, hand_expected), 24);
+        assert_eq!(offset_of!(HotbarPlacementEdit, hand_replacement), 40);
+        assert_eq!(size_of::<HotbarPlacementEdit>(), 56);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -4090,6 +4099,27 @@ pub struct InteractionV1 {
     pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
 }
 
+pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
+
+/// Native block placement from a hotbar slot during an admitted item click.
+#[repr(C)]
+pub struct HotbarPlacementV1 {
+    pub size: usize,
+    /// The item has a native block placement.
+    pub is_block_item: unsafe extern "C" fn(Str) -> bool,
+    /// Use the active item click to place a block from a different hotbar slot.
+    pub place: unsafe extern "C" fn(EntityRef, StackRef, *const HotbarPlacementEdit) -> bool,
+}
+
+/// Exact source and active-hand stack preimages and replacement for placement.
+#[repr(C)]
+pub struct HotbarPlacementEdit {
+    pub source_slot: u32,
+    pub source_expected: Str,
+    pub hand_expected: Str,
+    pub hand_replacement: Str,
+}
+
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
 /// The host initializes consumed counts to zero. Return true only after
@@ -4282,6 +4312,7 @@ pub const EFFECTS: &str = "moddedmc:effects";
 pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+pub const WORLD_MESH: &str = "moddedmc:world_mesh";
 pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
 
 /// Native explosions centered in a world with no source entity.
@@ -4311,6 +4342,58 @@ fn world_explosion_v1_layout() {
 #[derive(Clone, Copy, Debug)]
 pub struct PrivateMeshQuad {
     pub vertices: [[f32; 5]; 4],
+}
+
+/// Public mesh quad, with optional per-vertex interpolation between two light anchors.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldMeshQuad {
+    pub quad: PrivateMeshQuad,
+    pub light_weights: [f32; 4],
+}
+
+pub const WORLD_MESH_FULLBRIGHT: u8 = 0;
+pub const WORLD_MESH_VERTEX_LIGHT: u8 = 1;
+pub const WORLD_MESH_ANCHOR_LIGHT: u8 = 2;
+pub const WORLD_MESH_BLOCK_FULLBRIGHT: u8 = 3;
+
+/// Stable public geometry delivered to players tracking either loaded anchor.
+#[repr(C)]
+pub struct WorldMeshV1 {
+    pub size: usize,
+    /// Replace a world-scoped, namespaced mesh. Both anchors must be loaded.
+    pub publish: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        Pos,
+        u16,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        *const WorldMeshQuad,
+        usize,
+    ) -> bool,
+    /// Remove a named mesh, including when its anchors are no longer loaded.
+    pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn world_mesh_v1_layout() {
+    assert_eq!(size_of::<WorldMeshQuad>(), 96);
+    assert_eq!(std::mem::offset_of!(WorldMeshQuad, light_weights), 80);
+    assert_eq!(std::mem::offset_of!(WorldMeshV1, size), 0);
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, publish),
+        size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(WorldMeshV1, clear),
+        2 * size_of::<usize>()
+    );
+    assert_eq!(size_of::<WorldMeshV1>(), 3 * size_of::<usize>());
 }
 
 #[repr(C)]
@@ -9681,6 +9764,59 @@ pub struct PlayerDeathV1Context {
     pub base: PlayerDeathV1,
     /// Like on_drops, but also observes eligible empty batches. Empty claims fail.
     pub on_drops_with_context: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
+}
+
+pub const PLAYER_DEATH_WITH_KEPT_INVENTORY: &str = "moddedmc:player_death_with_kept_inventory";
+
+/// Read-only death context for an accepted death with inventory retention enabled.
+#[repr(C)]
+pub struct PlayerDeathWithKeptInventoryContext {
+    pub world: WorldRef,
+    pub player: PlayerRef,
+    pub player_uuid: [u8; 16],
+    pub position: [f64; 3],
+    /// Null when the death was not caused by a player.
+    pub causing_player_uuid: *const [u8; 16],
+    pub damage_type: Str,
+}
+
+pub type PlayerDeathWithKeptInventoryCallback =
+    unsafe extern "C" fn(*const PlayerDeathWithKeptInventoryContext);
+
+/// Registration table for observing deaths whose inventory is retained.
+#[repr(C)]
+pub struct PlayerDeathWithKeptInventoryV1 {
+    pub size: usize,
+    /// Register one observation callback per mod for accepted keep-inventory deaths.
+    pub observe: unsafe extern "C" fn(Reg, PlayerDeathWithKeptInventoryCallback) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_death_with_kept_inventory_v1_layout() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, size), 0);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, observe), 8);
+    assert_eq!(size_of::<PlayerDeathWithKeptInventoryV1>(), 16);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, world), 0);
+    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, player), 8);
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, player_uuid),
+        16
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, position),
+        32
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, causing_player_uuid),
+        56
+    );
+    assert_eq!(
+        offset_of!(PlayerDeathWithKeptInventoryContext, damage_type),
+        64
+    );
+    assert_eq!(size_of::<PlayerDeathWithKeptInventoryContext>(), 80);
 }
 
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
