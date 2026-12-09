@@ -1,0 +1,93 @@
+# Exercise the released crossed strips for a vertical link and a rising diagonal,
+# including the festive lamps and selective removal after a real server restart.
+seed 67
+area -6 145 -6 12 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 12 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 12 157 6 minecraft:air
+cmd setblock 0 154 0 minecraft:stone
+cmd setblock 8 153 1 minecraft:stone
+cmd setblock 0 150 0 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+cmd setblock 0 153 0 createaddition:connector[facing=up,mode=none,variant=default,rotation=none]
+cmd setblock 5 150 0 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+cmd setblock 8 152 1 createaddition:connector[facing=up,mode=none,variant=default,rotation=none]
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,150,-1.5],"yaw":45,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with createaddition:festive_spool
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.18,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".y
+expect following entity data: 150$
+client look_at {"pos":[0.5,153.82,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,0]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 0 150 0
+expect nodes=1 healthy=true
+cmd clear TestClient createaddition:spool 0
+expect Found 1 matching item
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/festive.png","quads":48,"anchors":[[0,150,0],[0,153,0]],"origin":[0.5,150.3125,0.5],"lighting":2}}}
+client assert_result {"pointer":"/mesh/vertices/0/0","equals":[-0.015,0.0,-0.015,0.75,0.0]}
+client assert_result {"pointer":"/mesh/vertices/24/0","equals":[-0.015,0.0,0.015,0.75,0.0]}
+client assert_result {"pointer":"/mesh/vertices/23/2","equals":[0.015,3.375,0.015,0.75,1.0]}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/red","count":1,"expected":{"mesh":{"quads":12,"lighting":3},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/green","count":1,"expected":{"mesh":{"quads":18,"lighting":3},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/blue","count":1,"expected":{"mesh":{"quads":12,"lighting":3},"min_block_light":15,"max_sky_light":0}}
+client camera {"pos":[2.5,150,-1.5],"yaw":45,"pitch":0}
+client screenshot {"name":"vertical-festive-linked","hide_hud":true}
+
+client camera {"pos":[6.5,150,-1.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.1 with createaddition:copper_spool
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[5.5,150.18,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".x
+expect following entity data: 5$
+client look_at {"pos":[8.5,152.82,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,1]}
+client-step 8 use {"ticks":1}
+cmd createaddition_wire 5 150 0
+expect nodes=1 healthy=true
+cmd clear TestClient createaddition:spool 0
+expect Found 2 matching item
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/5_150_0_0/8_152_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[5,150,0],[8,152,1]],"origin":[5.5,150.3125,0.5],"lighting":2}}}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":0}
+client screenshot {"name":"diagonal-copper-linked","hide_hud":true}
+
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,150,-1.5],"yaw":45,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/strip","count":1,"expected":{"mesh":{"quads":48,"anchors":[[0,150,0],[0,153,0]],"origin":[0.5,150.3125,0.5],"lighting":2}}}
+client assert_result {"pointer":"/mesh/vertices/24/0","equals":[-0.015,0.0,0.015,0.75,0.0]}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/red","count":1,"expected":{"mesh":{"quads":12,"lighting":3}}}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/green","count":1,"expected":{"mesh":{"quads":18,"lighting":3}}}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/blue","count":1,"expected":{"mesh":{"quads":12,"lighting":3}}}
+client screenshot {"name":"vertical-festive-restarted","hide_hud":true}
+cmd setblock 0 153 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/strip","count":0}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/red","count":0}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/green","count":0}
+client assert_world_mesh {"key":"createaddition:wire/0_150_0_0/0_153_0_0/blue","count":0}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/5_150_0_0/8_152_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[5,150,0],[8,152,1]],"origin":[5.5,150.3125,0.5],"lighting":2}}}
+client screenshot {"name":"diagonal-copper-restarted","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -44,11 +44,13 @@ client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
 # North-facing horizontal relay: north half is the output.
 client look_at {"pos":[0.5,100.4375,1.1875]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".x
 expect following entity data: 0$
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[2.5,100.5,1.5]}
+client look_at {"pos":[2.84375,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,1]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 2 100 1
 expect nodes=1 healthy=true
@@ -57,11 +59,13 @@ client-step 20 wait_ticks {"ticks":20}
 client camera {"pos":[0.5,100,3.5],"yaw":180,"pitch":18}
 # South half is the input.
 client look_at {"pos":[0.5,100.4375,1.8125]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".x
 expect following entity data: 0$
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[-1.5,100.5,1.5]}
+client look_at {"pos":[-1.84375,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,100,1]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire -2 100 1
 expect nodes=1 healthy=true
@@ -72,7 +76,8 @@ expect energy=5000 .*rpm=0
 cmd item replace entity TestClient hotbar.2 with create:wrench
 client hotbar_select {"slot":2}
 client-step 20 wait_ticks {"ticks":20}
-client look_at {"pos":[-1.5,100.5,1.5]}
+client look_at {"pos":[-1.84375,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,100,1]}
 client-step 8 use {"ticks":1}
 cmd execute if block -2 100 1 createaddition:connector[mode=pull]
 expect Test passed
@@ -80,6 +85,8 @@ client-step 20 wait_ticks {"ticks":20}
 cmd data get block 3 100 1 energy
 expect block data: 0$
 client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":18}
+client assert_world_mesh {"key":"createaddition:wire/-2_100_1_0/0_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[-2,100,1],[0,100,1]],"origin":[-1.6875,100.5,1.5],"lighting":2,"color":4294967295}}}
+client assert_world_mesh {"key":"createaddition:wire/0_100_1_4/2_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[0,100,1],[2,100,1]],"origin":[0.5,100.4375,1.1875],"lighting":2,"color":4294967295}}}
 client screenshot {"name":"relay-unpowered","hide_hud":true}
 cmd setblock 0 100 0 minecraft:redstone_block
 client-step 20 wait_ticks {"ticks":20}
@@ -111,11 +118,20 @@ expect block data: 5000$
 cmd createaddition_wire 0 100 1
 expect nodes=2 healthy=true
 client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/1"}
+client assert_world_mesh {"key":"createaddition:wire/-2_100_1_0/0_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[-2,100,1],[0,100,1]],"origin":[-1.6875,100.5,1.5],"lighting":2,"color":4294967295}}}
+client assert_world_mesh {"key":"createaddition:wire/0_100_1_4/2_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[0,100,1],[2,100,1]],"origin":[0.5,100.4375,1.1875],"lighting":2,"color":4294967295}}}
 client screenshot {"name":"relay-restarted","hide_hud":true}
 cmd setblock 1 100 1 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
 cmd execute if block 0 100 1 createaddition:redstone_relay[powered=false]
 expect Test passed
 client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/redstone_relay/0"}
+cmd setblock 2 100 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/0_100_1_4/2_100_1_0/strip","count":0}
+client assert_world_mesh {"key":"createaddition:wire/-2_100_1_0/0_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[-2,100,1],[0,100,1]],"origin":[-1.6875,100.5,1.5],"lighting":2,"color":4294967295}}}
+cmd setblock -2 100 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/-2_100_1_0/0_100_1_0/strip","count":0}
 client assert_no_render_errors
 stop

@@ -22,18 +22,31 @@ client-step 40 wait_ticks {"ticks":40}
 cmd item replace entity TestClient hotbar.0 with createaddition:festive_spool
 cmd item replace entity TestClient hotbar.1 with minecraft:stick
 client hotbar_select {"slot":0}
-client look_at {"pos":[1.5,100.5,1.5]}
+client look_at {"pos":[1.18,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".x
 expect following entity data: 1$
 live 60000
 client wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"createaddition:held_wire","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/festive.png","quads":48}}}
+client assert_private_mesh {"key":"createaddition:held_wire_red","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_red.png","quads":12}}}
+client assert_private_mesh {"key":"createaddition:held_wire_green","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_green.png","quads":18}}}
+client assert_private_mesh {"key":"createaddition:held_wire_blue","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_blue.png","quads":12}}}
 client screenshot {"name":"festive-preview-selected","hide_hud":true,"wait_chunks":false}
 client hotbar_select {"slot":1}
 client wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"createaddition:held_wire","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_red","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_green","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_blue","count":0}
 client screenshot {"name":"festive-preview-deselected","hide_hud":true,"wait_chunks":false}
 client hotbar_select {"slot":0}
 client wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"createaddition:held_wire","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/festive.png","quads":48}}}
+client assert_private_mesh {"key":"createaddition:held_wire_red","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_red.png","quads":12}}}
+client assert_private_mesh {"key":"createaddition:held_wire_green","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_green.png","quads":18}}}
+client assert_private_mesh {"key":"createaddition:held_wire_blue","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_blue.png","quads":12}}}
 client screenshot {"name":"festive-preview-reselected","hide_hud":true,"wait_chunks":false}
 freeze
 cmd createaddition_wire 1 100 1
@@ -42,7 +55,8 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom
 expect following entity data: 1$
 live 60000
 client camera {"pos":[3.5,100,-0.5],"yaw":0,"pitch":18}
-client look_at {"pos":[4.5,100.5,1.5]}
+client look_at {"pos":[4.82,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
 client use {"ticks":1}
 client wait_ticks {"ticks":20}
 freeze
@@ -51,6 +65,14 @@ expect nodes=1 healthy=true
 cmd clear TestClient createaddition:spool 0
 expect Found 1 matching item
 client-step 20 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"createaddition:held_wire","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_red","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_green","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_blue","count":0}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/festive.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/red","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_red.png","quads":12,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/green","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_green.png","quads":18,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/blue","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_blue.png","quads":12,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
 client screenshot {"name":"festive-preview-linked","hide_hud":true}
 client disconnect
 restart
@@ -60,6 +82,21 @@ client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
+client assert_private_mesh {"key":"createaddition:held_wire","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_red","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_green","count":0}
+client assert_private_mesh {"key":"createaddition:held_wire_blue","count":0}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/festive.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/red","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_red.png","quads":12,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/green","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_green.png","quads":18,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/blue","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/light_blue.png","quads":12,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":3,"color":4294967295},"min_block_light":15,"max_sky_light":0}}
 client screenshot {"name":"festive-preview-restarted","hide_hud":true}
+cmd setblock 4 100 1 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":0}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/red","count":0}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/green","count":0}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/blue","count":0}
+client screenshot {"name":"festive-wire-removed","hide_hud":true}
 client assert_no_render_errors
 stop

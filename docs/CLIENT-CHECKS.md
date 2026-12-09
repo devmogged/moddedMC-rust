@@ -1289,44 +1289,48 @@ connector. Four inspected screenshots show dark connector bodies, floating
 endpoints and floor gaps (#1472/#1370); mode texture parity is still open.
 Sneak-wrench pickup and spool exchange remain covered by the native fixture.
 
-**[review]** Redstone relay: compare input/output tip selection, powered and
+**[auto]** Redstone relay: input/output tip selection, powered and
 unpowered models and visual wire attachment against 1.7.2. The horizontal
 north-facing relay passes a native scenario with wrong-side power rejected,
 5000 FE transferred on correct-side power, and both power and links restored
 through restart. The wall-mounted fixture likewise verifies top/bottom power
 and horizontal power rejection. The horizontal relay's frozen waits,
 two-tick transitions, short-pulse latch and pending-transition restart
-also match the original Java server. Actual appearance and timing of
-rendering remain unverified.
+also match the original Java server.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
 The [relay real-client scenario](../tests/client/createaddition-relay.txt)
-passes 112/112 steps: both actual spool tip selections, no early energy
+passes 128/128 steps on the tracked-wire candidate: both actual spool tip selections, no early energy
 buffering, wrong-side rejection, exact 5000 FE delivery on correct-side
-power, powered/unpowered model IDs and restart. Three inspected frames
-show both wires and retained power, but dark bodies, floating endpoints
-and floor gaps remain (#1472/#1370). The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
-passes 122/122 steps: both actual spool tip selections, horizontal power
+power, powered/unpowered model IDs and restart. The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
+passes 138/138 steps: both actual spool tip selections, horizontal power
 rejection, top/bottom power, exact 5000 FE transfer, and model/link/energy
-persistence. Three frames inspected; the same darkness, floating endpoints,
-oversized outline and floor gaps remain, so visual parity is still open.
-The support-face update (#2733) also passed all 122 wall-mounted checks once
-the fixture aimed at the actual connector shapes.
+persistence. Both scenarios assert the exact separate port mesh keys,
+48 quads, anchor positions, origin, restart persistence and selective
+cleanup; completed-frame vertices confirm the released tip coordinates.
+The inspected restart frames show the attached wires and daylight,
+including the powered wall relay's shadow. The tracked-wire candidate
+requires #2846 and #2848; the prior support-face fixture is on main (#2733).
 
-**[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
-between differently oriented connectors and relay ports. Compare the sag,
-endpoint attachment, apparent thickness, colors and seven festive bulbs with
-the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
-model IDs, stable counts and cleanup, not actual graphical appearance.
-The [copper wire real-client scenario](../tests/client/createaddition-wire-link.txt)
-passes 51/51 steps: survival linking, sound event, empty spool, restart and
-display cleanup. Inspected screenshots show the sagging wire and removal,
-but dark connectors, floor holes and visibly floating endpoints remain
-open (#1472, #1370). The [gold/electrum client scenario](../tests/client/createaddition-wire-variants.txt)
-passes 97/97 steps: two actual survival links, six displays per variant,
-two empty spools, restart, four-wire refund and selective electrum removal.
-All five screenshots were inspected; the two wire colors are distinct,
-but connector lighting, floor gaps and endpoint attachment remain open.
+**[auto]** Stationary wire rendering candidate (#2848, requires #2846):
+[copper link](../tests/client/createaddition-wire-link.txt) 60/60,
+[gold/electrum variants](../tests/client/createaddition-wire-variants.txt) 104/104,
+[wrench/shears](../tests/client/createaddition-wire-wrench.txt) 89/89 and
+[held/placed festive wire](../tests/client/createaddition-held-wire.txt) 95/95,
+[horizontal relay](../tests/client/createaddition-relay.txt) 128/128 and
+[wall relay](../tests/client/createaddition-wall-relay.txt) 138/138, and
+[vertical and rising diagonal links](../tests/client/createaddition-wire-vertical-slope.txt) 85/85.
+The integrated 26.3 client verifies the release's 48 strip quads per wire,
+attachment anchors, ordinary daylight and live block-light gradient,
+seven full-bright RGB bulbs, actual survival input, restart, selective
+removal and private preview cleanup. The vertical and diagonal fixture
+also verifies the two crossed strips at steep angles and rising sag,
+with both submitted vertex arrays unchanged across restart and selective
+festive lamp removal. Inspected frames show the copper,
+gold and electrum strips joining the actual connector tips and the seven
+festive bulbs after restart, without render errors. See the [release
+ledger](ws/createaddition-1.7.2.md) for exact artifacts and reports.
+This evidence is against the tested integration, pending both PR merges.
 The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
 passes 56/56 steps with real spool input, quarter-turn settlement and
 restart. Four inspected frames show the wire before and after movement,
@@ -1343,8 +1347,16 @@ parity remain open.
   passes 69/69 with player saves enabled: selection metadata and preview
   survive restart, deselection clears the preview, and the original spool
   completes the link with exactly one empty spool returned. Four frames inspected.
-  Exact frame interpolation, lighting and unloaded-end
-  rendering remain open.
+  The newer 95-step festive fixture above verifies the private mesh and
+  placed-wire lighting; moving and unloaded-end geometry are distinct checks.
+
+**[auto]** [Ponder storyboards](../tests/client/ponder-createaddition-all.txt):
+462/462 steps on integrated and standalone Additions packages (#2837),
+24 captures each. All 13 additional unconditional tutorials opened and
+displayed localized titles/captions; no render errors. The ComputerCraft
+tutorial is conditional. The shared Ponder player currently applies only
+`Speed` from block-entity data, so exact servo and portable-interface
+animation fidelity is not established by this playback scenario.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector

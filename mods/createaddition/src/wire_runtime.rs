@@ -1054,12 +1054,7 @@ fn held_previews(world: World<'_>) {
         ) else {
             continue;
         };
-        let texture = match wire {
-            WireType::Copper => "createaddition:textures/wire/copper.png",
-            WireType::Gold => "createaddition:textures/wire/gold.png",
-            WireType::Electrum => "createaddition:textures/wire/electrum.png",
-            WireType::Festive => "createaddition:textures/wire/festive.png",
-        };
+        let texture = crate::wire_visuals::texture(wire);
         let mesh = |texture, quads| Mesh {
             texture,
             origin: geometry.origin,

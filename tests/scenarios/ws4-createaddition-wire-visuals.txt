@@ -1,4 +1,4 @@
-# Stationary wire model lifecycle and exact per-type display counts.
+# Stationary wire mesh lifecycle: exact strip/light counts, restart and selective removal.
 mods target/mods/create.mmc target/mods/createaddition.mmc
 start
 cmd difficulty peaceful
@@ -23,7 +23,8 @@ bot use 1025 100 1025
 wait 0.5
 bot use 1028 100 1025
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
-await-cmd 8 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip createaddition:textures/wire/copper.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ createaddition:textures/wire/copper\.png\ 48\ 2\ ffffffff$
 cmd setblock 1024 100 1028 minecraft:stone
 cmd setblock 1029 100 1028 minecraft:stone
 cmd setblock 1025 100 1028 createaddition:large_connector[facing=west,mode=none,variant=default,rotation=none]
@@ -37,7 +38,8 @@ bot use 1025 100 1028
 wait 0.5
 bot use 1028 100 1028
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1028
-await-cmd 8 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip createaddition:textures/wire/gold.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ createaddition:textures/wire/gold\.png\ 48\ 2\ ffffffff$
 cmd setblock 1024 100 1031 minecraft:stone
 cmd setblock 1029 100 1031 minecraft:stone
 cmd setblock 1025 100 1031 createaddition:connector[facing=west,mode=none,variant=default,rotation=none]
@@ -51,7 +53,8 @@ bot use 1025 100 1031
 wait 0.5
 bot use 1028 100 1031
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1031
-await-cmd 8 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
 cmd setblock 1024 100 1034 minecraft:stone
 cmd setblock 1029 100 1034 minecraft:stone
 cmd setblock 1025 100 1034 createaddition:small_light_connector[facing=west,mode=none,variant=default,rotation=none,powered=false]
@@ -65,22 +68,47 @@ bot use 1025 100 1034
 wait 0.5
 bot use 1028 100 1034
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1034
-await-cmd 8 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
-await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip createaddition:textures/wire/copper.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ createaddition:textures/wire/copper\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip createaddition:textures/wire/gold.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ createaddition:textures/wire/gold\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/red createaddition:textures/wire/light_red.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/red\ createaddition:textures/wire/light_red\.png\ 12\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/green createaddition:textures/wire/light_green.png 18 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/green\ createaddition:textures/wire/light_green\.png\ 18\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue createaddition:textures/wire/light_blue.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue\ createaddition:textures/wire/light_blue\.png\ 12\ 3\ ffffffff$
 wait 3
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
-await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip createaddition:textures/wire/copper.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ createaddition:textures/wire/copper\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip createaddition:textures/wire/gold.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ createaddition:textures/wire/gold\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/red createaddition:textures/wire/light_red.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/red\ createaddition:textures/wire/light_red\.png\ 12\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/green createaddition:textures/wire/light_green.png 18 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/green\ createaddition:textures/wire/light_green\.png\ 18\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue createaddition:textures/wire/light_blue.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue\ createaddition:textures/wire/light_blue\.png\ 12\ 3\ ffffffff$
+bot expect world-mesh count 7
+await 12 \[bot\] expect world mesh ok count\ 7$
+# Wires no longer use item displays; connector model displays are unrelated.
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
 cmd save-all flush
 bot quit
 stop
@@ -88,47 +116,79 @@ start
 botstart tester
 await 15 \[bot\] joined as tester
 cmd tp tester 1026.5 100 1030.5
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
-await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
-await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip createaddition:textures/wire/copper.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ createaddition:textures/wire/copper\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip createaddition:textures/wire/gold.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ createaddition:textures/wire/gold\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/red createaddition:textures/wire/light_red.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/red\ createaddition:textures/wire/light_red\.png\ 12\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/green createaddition:textures/wire/light_green.png 18 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/green\ createaddition:textures/wire/light_green\.png\ 18\ 3\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue createaddition:textures/wire/light_blue.png 12 3 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue\ createaddition:textures/wire/light_blue\.png\ 12\ 3\ ffffffff$
 cmd setblock 1028 100 1025 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ absent$
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1025 100 1025
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip createaddition:textures/wire/gold.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ createaddition:textures/wire/gold\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
 cmd setblock 1028 100 1028 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ absent$
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1025 100 1028
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip createaddition:textures/wire/electrum.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ createaddition:textures/wire/electrum\.png\ 48\ 2\ ffffffff$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
 cmd setblock 1028 100 1031 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ absent$
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1025 100 1031
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip createaddition:textures/wire/festive.png 48 2 ffffffff
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ createaddition:textures/wire/festive\.png\ 48\ 2\ ffffffff$
 cmd setblock 1028 100 1034 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ absent$
 await-cmd 8 nodes=0 healthy=true && createaddition_wire 1025 100 1034
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/red absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/red\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/green absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/green\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue\ absent$
 cmd save-all flush
 bot quit
 stop
 start
 botstart tester
 await 15 \[bot\] joined as tester
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_red"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_green"}}}]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/light_blue"}}}]
+cmd tp tester 1026.5 100 1030.5
+await-cmd 30 Test passed && execute if loaded 1025 100 1025 if loaded 1028 100 1034
+wait 3
+bot expect world-mesh count 0
+await 12 \[bot\] expect world mesh ok count\ 0$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1025_0/1028_100_1025_0/strip\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1028_0/1028_100_1028_0/strip\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1031_0/1028_100_1031_0/strip\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/strip\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/red absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/red\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/green absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/green\ absent$
+bot expect world-mesh-within 10 createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue absent
+await 12 \[bot\] expect world mesh ok createaddition:wire/1025_100_1034_0/1028_100_1034_0/blue\ absent$
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 bot quit
 stop

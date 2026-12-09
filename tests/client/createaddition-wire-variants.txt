@@ -25,32 +25,36 @@ cmd item replace entity TestClient hotbar.0 with createaddition:gold_spool
 cmd item replace entity TestClient hotbar.1 with createaddition:electrum_spool
 client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
-client look_at {"pos":[1.5,100.5,1.5]}
+client look_at {"pos":[1.18,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".x
 expect following entity data: 1$
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[4.5,100.5,1.5]}
+client look_at {"pos":[4.82,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
 client-step 20 wait_ticks {"ticks":20}
-client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/wire/gold"}
-cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-expect ^Test passed\. Count: 6$
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/gold.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.4375,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
+expect Test passed
 client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
 client screenshot {"name":"gold-wire-linked","hide_hud":false}
 client hotbar_select {"slot":1}
 client-step 20 wait_ticks {"ticks":20}
 client camera {"pos":[2.5,100,2.5],"yaw":0,"pitch":18}
-client look_at {"pos":[1.5,100.5,5.5]}
+client look_at {"pos":[1.18,100.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,5]}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".z
 expect following entity data: 5$
 client-step 10 wait_ticks {"ticks":10}
 client camera {"pos":[3.5,100,3.5],"yaw":0,"pitch":18}
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[4.5,100.5,5.5]}
+client look_at {"pos":[4.82,100.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,5]}
 live 60000
 client use {"ticks":1}
 client wait_ticks {"ticks":20}
@@ -58,9 +62,9 @@ freeze
 cmd createaddition_wire 1 100 5
 expect nodes=1 healthy=true
 client-step 20 wait_ticks {"ticks":20}
-client assert_model {"pos":[2,100,5],"expected":"createaddition:moddedmc/parts/wire/electrum"}
-cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
-expect ^Test passed\. Count: 6$
+client assert_world_mesh {"key":"createaddition:wire/1_100_5_0/4_100_5_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/electrum.png","quads":48,"anchors":[[1,100,5],[4,100,5]],"origin":[1.3125,100.5,5.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
+expect Test passed
 cmd clear TestClient createaddition:spool 0
 expect Found 2 matching item
 client camera {"pos":[2.5,100,2.5],"yaw":0,"pitch":18}
@@ -73,18 +77,19 @@ client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
 client-step 40 wait_ticks {"ticks":40}
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
-client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/wire/gold"}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/gold.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.4375,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client screenshot {"name":"gold-wire-restarted","hide_hud":true}
 client camera {"pos":[2.5,100,2.5],"yaw":0,"pitch":18}
 client-step 20 wait_ticks {"ticks":20}
 cmd createaddition_wire 1 100 5
 expect nodes=1 healthy=true
-client assert_model {"pos":[2,100,5],"expected":"createaddition:moddedmc/parts/wire/electrum"}
+client assert_world_mesh {"key":"createaddition:wire/1_100_5_0/4_100_5_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/electrum.png","quads":48,"anchors":[[1,100,5],[4,100,5]],"origin":[1.3125,100.5,5.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client screenshot {"name":"electrum-wire-restarted","hide_hud":true}
 cmd item replace entity TestClient hotbar.0 with minecraft:shears
 client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
-client look_at {"pos":[1.5,100.5,5.5]}
+client look_at {"pos":[1.18,100.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,5]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 1 100 5
 expect nodes=0 healthy=true
@@ -95,8 +100,10 @@ expect Test passed
 client-step 20 wait_ticks {"ticks":20}
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/electrum"}}}]
 expect Test passed
-cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
-expect ^Test passed\. Count: 6$
+client assert_world_mesh {"key":"createaddition:wire/1_100_5_0/4_100_5_0/strip","count":0}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/gold"}}}]
+expect Test passed
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/gold.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.4375,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client screenshot {"name":"electrum-wire-removed","hide_hud":false}
 client assert_no_render_errors
 stop
