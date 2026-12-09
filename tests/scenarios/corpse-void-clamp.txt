@@ -1,0 +1,28 @@
+# Default fall_into_void=false: a body above an open void shaft stops at world minimum Y.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1027.5 -58 1027.5
+await-cmd 30 ^Test passed$ && execute if loaded 1027 -60 1027
+cmd fill 1024 -64 1024 1031 -57 1031 minecraft:air
+await 15 Successfully filled
+cmd fill 1030 -64 1029 1031 -64 1031 minecraft:quartz_block
+await 15 Successfully filled
+cmd spawnpoint tester 1031 -63 1031
+cmd gamemode survival tester
+cmd tp tester 1027.5 -58 1027.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond 3
+cmd kill tester
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1027.5,y=-64,z=1027.5,distance=..0.2]
+bot respawn
+await 10 \[bot\] did: respawn
+wait 4
+cmd execute if entity @e[type=minecraft:interaction,x=1027.5,y=-64,z=1027.5,distance=..0.2]
+await ^Test passed[.] Count: 1$
+bot quit
+stop
