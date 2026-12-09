@@ -116,7 +116,7 @@ For each deliverable:
 4. Commit with a scoped conventional message, authored by the human maintainer; no agent/model attribution.
 5. Rebase/update against current base, resolve conflicts without overwriting other work, then open/update the PR using `.github/pull_request_template.md`.
 6. Include reproduction, root cause, behavior change, tests/log evidence, artifact identity and residual risks. Link the issue and maintainer approval where required.
-7. CI runs on every PR. When your checks pass on the rebased branch, turn on auto-merge (`gh pr merge --auto --merge`); GitHub merges once the required checks pass. Never merge around a pending or failing check, and never merge a platform PR (engine, `api/`, host, protocol, saves, CI or release) yourself: the coordinator reviews and merges those. A PR that doesn't compile on `main` stays a draft with a clear owner and next step.
+7. When your checks pass on the rebased branch, enable auto-merge (`gh pr merge --auto --merge`); never merge around a pending or failing check. The coordinator merges platform PRs (engine, `api/`, host, protocol, saves, CI, release). A PR that doesn't compile on `main` stays a draft with a clear owner and next step.
 8. Update the issue and acceptance ledger with the commit/PR and exact evidence. A PR being open does not make the feature accepted.
 
 Never commit another worker's changes because they happen to be in the same worktree. If a broad dirty branch cannot be safely split, preserve it and create a path-scoped integration plan; do not force-push or create a giant unreviewable PR.
