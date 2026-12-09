@@ -17,6 +17,184 @@ const WEST: u8 = 4;
 const VESSEL: &str = "storage-fluid-routing-probe:water_vessel";
 const EMPTY_FIRST: &str = "storage-fluid-routing-probe:empty_first";
 const COMPONENT_WATER: &str = "storage-fluid-routing-probe:component_water";
+const SIDED_TANK: &str = "storage_probe:sided_tank";
+const NORTH: u8 = 2;
+const SOUTH: u8 = 3;
+const CAPACITY: u32 = 2_000;
+
+static BLOCK_FLUID: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
+    base: fluid_handlers::Table {
+        size: size_of::<fluid_handlers::ResourceTable>(),
+        query: query_tank,
+        transfer: simulate_tank,
+    },
+    query_resources: query_resources,
+};
+
+static BLOCK_PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable {
+    size: size_of::<fluid_handlers::PlanTable>(),
+    plan: plan_tank,
+};
+
+type Data = HashMap<String, Value>;
+
+fn read_tank(raw: &[u8]) -> Option<(Data, u32)> {
+    let data: Data = fastnbt::from_bytes(raw).ok()?;
+    if data.get("id") != Some(&Value::String(SIDED_TANK.into())) {
+        return None;
+    }
+    let amount = match data.get("water") {
+        None => 0,
+        Some(Value::Int(n)) => u32::try_from(*n).ok()?,
+        _ => return None,
+    };
+    (amount <= CAPACITY).then_some((data, amount))
+}
+
+fn component_patch(data: &Data, amount: u32) -> Vec<u8> {
+    if amount > 0 && data.get("component") == Some(&Value::Byte(1)) {
+        fastnbt::to_bytes(&fastnbt::nbt!({"fixture": 1i32})).unwrap_or_default()
+    } else {
+        Vec::new()
+    }
+}
+
+fn quote(data: &Data, stored: u32, face: u8, requested: u32, insert: bool) -> u32 {
+    if data.get("component") == Some(&Value::Byte(1)) {
+        return 0;
+    }
+    match (face, insert) {
+        (NORTH, false) => stored.min(requested),
+        (SOUTH, true) => (CAPACITY - stored).min(requested),
+        _ => 0,
+    }
+}
+
+unsafe extern "C" fn query_tank(
+    raw: abi::WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut std::ffi::c_void,
+    visit: fluid_handlers::TankVisit,
+) -> bool {
+    // SAFETY: the host borrows world and visitor context for this call.
+    unsafe {
+        services::with_borrowed_world(raw, |world| {
+            let Some((_, amount)) = world
+                .entity_snapshot(pos)
+                .and_then(|snapshot| read_tank(&snapshot.nbt))
+            else {
+                return false;
+            };
+            if !matches!(face, NORTH | SOUTH) {
+                return false;
+            }
+            visit(
+                ctx,
+                if amount == 0 { "".into() } else { WATER.into() },
+                amount,
+                CAPACITY,
+            );
+            true
+        })
+    }
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn query_resources(
+    raw: abi::WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut std::ffi::c_void,
+    visit: item_fluid::Visit,
+) -> bool {
+    // SAFETY: world and visitor data are borrowed for the duration of the call.
+    unsafe {
+        services::with_borrowed_world(raw, |world| {
+            let Some((data, amount)) = world
+                .entity_snapshot(pos)
+                .and_then(|snapshot| read_tank(&snapshot.nbt))
+            else {
+                return false;
+            };
+            if !matches!(face, NORTH | SOUTH) {
+                return false;
+            }
+            let components = component_patch(&data, amount);
+            visit(
+                ctx,
+                if amount == 0 { "".into() } else { WATER.into() },
+                abi::Str::new(&components),
+                amount,
+                CAPACITY,
+            );
+            true
+        })
+    }
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn simulate_tank(
+    raw: abi::WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: abi::Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    // The fixture deliberately permits only the pure planning path for commits.
+    // SAFETY: the host borrows the world and the fluid identifier for this call.
+    if !simulate || unsafe { fluid.str() } != WATER {
+        return 0;
+    }
+    unsafe {
+        services::with_borrowed_world(raw, |world| {
+            world
+                .entity_snapshot(pos)
+                .and_then(|snapshot| read_tank(&snapshot.nbt))
+                .map_or(0, |(data, stored)| {
+                    quote(&data, stored, face, requested, insert)
+                })
+        })
+    }
+    .unwrap_or(0)
+}
+
+unsafe extern "C" fn plan_tank(
+    _: u32,
+    face: u8,
+    entity: abi::Str,
+    fluid: abi::Str,
+    components: abi::Str,
+    amount: u32,
+    insert: bool,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the host borrows the preimage, fluid identity and sink for this call.
+    if amount == 0 || components.len != 0 || unsafe { fluid.str() } != WATER {
+        return false;
+    }
+    let Some((mut data, stored)) = read_tank(unsafe { entity.bytes() }) else {
+        return false;
+    };
+    if quote(&data, stored, face, amount, insert) != amount {
+        return false;
+    }
+    data.insert(
+        "water".into(),
+        Value::Int(if insert {
+            stored + amount
+        } else {
+            stored - amount
+        } as i32),
+    );
+    let Ok(next) = fastnbt::to_bytes(&data) else {
+        return false;
+    };
+    unsafe { (out.put)(out.ctx, 0, abi::Str::new(&next)) };
+    true
+}
 
 static ITEM_FLUID: item_fluid::Table = item_fluid::Table {
     size: size_of::<item_fluid::Table>(),
@@ -103,29 +281,46 @@ impl Mod for Probe {
                 item_fluid::VERSION,
                 (&raw const ITEM_FLUID).cast(),
             )?;
+            services.publish(
+                reg,
+                "storage-fluid-routing-probe:fluid_handlers",
+                fluid_handlers::VERSION,
+                (&raw const BLOCK_FLUID).cast(),
+            )?;
+            services.publish(
+                reg,
+                "storage-fluid-routing-probe:fluid_transfer_plan",
+                fluid_handlers::PLAN_VERSION,
+                (&raw const BLOCK_PLAN).cast(),
+            )?;
         }
         let content = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         const ID: &str = "storage_probe:fluid_routing";
-        content.add_block(
-            reg,
-            &Block {
-                id: ID,
-                display_name: "Storage fluid routing probe",
-                entity: ID,
-                item_model: "minecraft:block/stone",
-                states: &[State {
-                    properties: "opaque=true",
-                    physical: "minecraft:stone",
-                    model: "minecraft:block/stone",
-                    rotating_model: "",
-                    x: 0,
-                    y: 0,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
-                }],
-            },
-            None,
-        )?;
+        for (id, display_name) in [
+            (ID, "Storage fluid routing probe"),
+            (SIDED_TANK, "Sided fluid tank"),
+        ] {
+            content.add_block(
+                reg,
+                &Block {
+                    id,
+                    display_name,
+                    entity: id,
+                    item_model: "minecraft:block/stone",
+                    states: &[State {
+                        properties: "opaque=true",
+                        physical: "minecraft:stone",
+                        model: "minecraft:block/stone",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+        }
         content.on_tick(reg, tick)
     }
 }
