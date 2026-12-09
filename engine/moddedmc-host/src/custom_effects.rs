@@ -10,8 +10,8 @@ use moddedmc_api::abi::{self, Str, code};
 use pumpkin_core::entity::{
     EntityBase,
     effect::{
-        custom_effect_capacity, enable_full_hunger_food_use, register_custom_effect,
-        resolve_status_effect,
+        custom_effect_capacity, enable_consumable_cure_immunity, enable_full_hunger_food_use,
+        register_custom_effect, resolve_status_effect,
     },
     player::Player,
 };
@@ -43,6 +43,7 @@ pub struct Registration {
     modifiers: Vec<Modifier>,
     tick: abi::CustomEffectTickFn,
     allows_full_hunger_food: bool,
+    policy: Option<(abi::CustomEffectHealFn, bool)>,
 }
 
 struct Modifier {
@@ -53,6 +54,8 @@ struct Modifier {
 }
 
 static CALLBACKS: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectTickFn>>> =
+    LazyLock::new(Default::default);
+static HEAL_POLICIES: LazyLock<RwLock<BTreeMap<String, abi::CustomEffectHealFn>>> =
     LazyLock::new(Default::default);
 
 pub unsafe extern "C" fn register(
@@ -129,6 +132,7 @@ pub unsafe extern "C" fn register(
         modifiers: parsed,
         tick,
         allows_full_hunger_food: false,
+        policy: None,
     });
     code::OK
 }
@@ -148,6 +152,89 @@ pub unsafe extern "C" fn allow_full_hunger_food(reg: abi::Reg, id: Str) -> i32 {
     };
     effect.allows_full_hunger_food = true;
     code::OK
+}
+
+pub unsafe extern "C" fn policy(
+    reg: abi::Reg,
+    id: Str,
+    heal: abi::CustomEffectHealFn,
+    cure_immune: bool,
+) -> i32 {
+    if crate::native::SERVER.get().is_some() || id.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for the call.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    let Some(effect) = staging
+        .custom_effects
+        .iter_mut()
+        .find(|effect| effect.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if effect.policy.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    effect.policy = Some((heal, cure_immune));
+    code::OK
+}
+
+pub fn has_heal_policies() -> bool {
+    !crate::read(&HEAL_POLICIES).is_empty()
+}
+
+pub fn allows_heal(entity: &dyn EntityBase, amount: f32) -> bool {
+    let Some(living) = entity.get_living_entity() else {
+        return true;
+    };
+    let callbacks: Vec<_> = {
+        let policies = crate::read(&HEAL_POLICIES);
+        if policies.is_empty() {
+            return true;
+        }
+        let active = crate::lock(&living.active_effects);
+        active
+            .keys()
+            .filter_map(|effect| {
+                let id = effect.minecraft_name;
+                policies.get(id).map(|callback| (id, *callback))
+            })
+            .collect()
+    };
+    let world = entity.get_entity().world.load_full();
+    callbacks.into_iter().all(|(id, callback)| {
+        // SAFETY: the entity, world and effect ID remain live for the synchronous call.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                Str::new(id.as_bytes()),
+                amount,
+            )
+        }
+    })
+}
+
+pub unsafe extern "C" fn set_living_health(raw: abi::EntityRef, health: f32) -> bool {
+    if !health.is_finite() || health <= 0.0 {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    if living.health.load() <= 0.0 {
+        return false;
+    }
+    if let Some(player) = base.get_player() {
+        player.set_health(health);
+    } else {
+        living.set_health(health);
+    }
+    true
 }
 
 pub unsafe extern "C" fn natural_regeneration(raw: abi::EntityRef) -> bool {
@@ -216,6 +303,12 @@ pub fn commit(entries: Vec<Registration>) {
         if let Some(effect) = register_custom_effect(definition) {
             if entry.allows_full_hunger_food {
                 enable_full_hunger_food_use(effect);
+            }
+            if let Some((heal, cure_immune)) = entry.policy {
+                if cure_immune {
+                    enable_consumable_cure_immunity(effect);
+                }
+                crate::write(&HEAL_POLICIES).insert(entry.id.clone(), heal);
             }
             callbacks.insert(entry.id, entry.tick);
         } else {

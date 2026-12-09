@@ -1,0 +1,118 @@
+# Empty the six base entity tables; preserve the released Farmer's Delight bonus.
+# Looting 100 makes the released linear chance certain. The sword proves no knife is required.
+mods target\mods\farmersdelight.mmc
+datapack tests/fixtures/farmersdelight-onions fd-onions
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 299 1025
+cmd fill 1024 300 1024 1030 307 1030 minecraft:air
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 300 1025.5
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:looting":100}]
+
+# zombie: positive player kill and non-player control.
+cmd summon minecraft:zombie 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:zombie 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 1 matching item && clear tester farmersdelight:onion 0
+
+# husk: positive player kill and non-player control.
+cmd summon minecraft:husk 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:husk 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 2 matching item && clear tester farmersdelight:onion 0
+
+# zombie_villager: positive player kill and non-player control.
+cmd summon minecraft:zombie_villager 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 3 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:zombie_villager 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 3 matching item && clear tester farmersdelight:onion 0
+
+# pillager: positive player kill and non-player control.
+cmd summon minecraft:pillager 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 4 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:pillager 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 4 matching item && clear tester farmersdelight:onion 0
+
+# evoker: positive player kill and non-player control.
+cmd summon minecraft:evoker 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 5 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:evoker 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 5 matching item && clear tester farmersdelight:onion 0
+
+# vindicator: positive player kill and non-player control.
+cmd summon minecraft:vindicator 1025.5 300 1025.5 {Tags:["fd_positive"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_positive,limit=1] 100 minecraft:player_attack by tester
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion",count:1}}]
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+wait 1.5
+cmd execute as @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}] run tp @s tester
+await-cmd 8 Found 6 matching item && clear tester farmersdelight:onion 0
+cmd summon minecraft:vindicator 1025.5 300 1025.5 {Tags:["fd_negative"],NoAI:1b,PersistenceRequired:1b}
+cmd damage @e[tag=fd_negative,limit=1] 100 minecraft:generic
+wait 1
+await-cmd 4 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..5,nbt={Item:{id:"farmersdelight:onion"}}]
+await-cmd 4 Found 6 matching item && clear tester farmersdelight:onion 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 6 matching item && clear tester farmersdelight:onion 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
