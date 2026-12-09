@@ -153,7 +153,7 @@ impl Mod for Curios {
                 open_key,
             )?;
         }
-        services::curios::publish(registry, equipped, replace)?;
+        services::curios::publish(registry, equipped, replace, slot_types)?;
         let _ = RUNTIME.set(Runtime {
             saved: interfaces.saved,
             key,
@@ -532,6 +532,17 @@ fn equipped(
             })
             .unwrap_or_default()
     })
+}
+
+/// The service slot list: every slot type the player has, in screen order.
+fn slot_types(_world: World<'_>, _player: &[u8; UUID_BYTES]) -> Option<Vec<String>> {
+    let runtime = *RUNTIME.get()?;
+    Some(
+        player_slots(runtime)
+            .into_iter()
+            .map(|slot| slot.id)
+            .collect(),
+    )
 }
 
 /// The service write: swap one worn stack only if it still holds `expected`, the way Java mods
