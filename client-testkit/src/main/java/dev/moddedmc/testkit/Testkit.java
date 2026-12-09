@@ -205,6 +205,8 @@ public final class Testkit implements FabricClientGameTest {
     }
     private JsonObject assertEvent(Wire.Request r, String kind) {
         requireConnected();
+        int expectedCount = kind.equals("particle") && r.args().has("count")
+            ? Wire.integer(r.args(), "count", 0, Integer.MAX_VALUE) : -1;
         boolean subtitle = kind.equals("subtitle");
         String id = Wire.string(r.args(), subtitle ? "text" : "id");
         if (!subtitle) Identifier.parse(id);
@@ -222,6 +224,13 @@ public final class Testkit implements FabricClientGameTest {
             checkActive(r);
             JsonObject result = Observations.eventStats(kind, id, since);
             if (result == null) throw blocked("PREREQUISITE", "Observation history expired");
+            if (expectedCount >= 0) {
+                long observedCount = result.get("count").getAsLong();
+                if (observedCount != expectedCount) {
+                    throw fail("ASSERTION", kind + " count for " + id + ": expected " + expectedCount + ", observed " + observedCount);
+                }
+                return result;
+            }
             if (result.get("count").getAsLong() > 0) return result;
             if (System.nanoTime() >= r.deadline()) {
                 String observed = kind.equals("item_particle")
