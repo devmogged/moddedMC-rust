@@ -630,6 +630,15 @@ fn filled_bucket(registry: FluidRegistration, fluid: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn fluid_filter_icon(fluid: &str) -> Option<Vec<u8>> {
+    let bucket = fluid_world::require_registration()
+        .ok()
+        .and_then(|registry| filled_bucket(registry, fluid));
+    // The stock menu can project an item but not a fluid sprite. Keep the
+    // resource identity in the tooltip, including fluids without a bucket.
+    crate::pages::control_stack(bucket.as_deref().unwrap_or("minecraft:glass_bottle"), fluid)
+}
+
 fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(id.into())),

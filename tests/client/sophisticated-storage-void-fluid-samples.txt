@@ -1,0 +1,72 @@
+# Saved direct-fluid samples occupy the same ghost slots as item samples.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_fluids:{"0":"minecraft:water","1":"minecraft:lava"}}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lava_bucket"}
+client screenshot {"name":"void-fluid-samples"}
+# Clear water, then replace the lava resource with an item sample.
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lava_bucket"}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 16 slot_click {"slot":82,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{filter_items:{"1":{id:"minecraft:water_bucket",count:1}}}}}}]}
+expect Test passed
+cmd data get block 0 149 0 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_fluids."0"
+expect Found no elements matching
+cmd data get block 0 149 0 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_fluids."1"
+expect Found no elements matching
+client screenshot {"name":"void-fluid-replaced"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}
+client close_screen
+# Water matches the new item sample, but lava no longer matches the old resource.
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket"}]
+expect Test passed
+cmd data get block 0 149 0 tankFluid
+expect Found no elements matching
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:lava",amount:1000}}
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop
