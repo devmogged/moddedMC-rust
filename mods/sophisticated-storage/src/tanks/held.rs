@@ -61,7 +61,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     API.get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .interaction
-        .on_pre_use_ray(registry, |ctx| transfer_world(ctx).is_some())
+        .on_pre_use_ray(registry, |ctx| {
+            crate::group_packing::place(ctx) || transfer_world(ctx).is_some()
+        })
 }
 
 pub(crate) fn cycle(world: World<'_>, entity: Entity<'_>, action: &str) {

@@ -25,7 +25,7 @@ const TAPE: &[(&str, &str, i32)] = &[
         32,
     ),
 ];
-const PACKED: &str = "packed";
+pub(crate) const PACKED: &str = "packed";
 const MAX_LOOSE_DROPS: u64 = 200;
 const AVERAGE_DROP_SIZE: u32 = 20;
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
@@ -266,6 +266,15 @@ pub(crate) fn seal(
     } else {
         BlockUseResult::Fail
     })
+}
+
+pub(crate) fn tape_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let stack: Compound = fastnbt::from_bytes(bytes).ok()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
+    wear_tape(stack, durability)
 }
 
 fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {

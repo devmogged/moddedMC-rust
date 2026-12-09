@@ -117,6 +117,13 @@ pub(crate) fn register(
             &defaults,
         )?;
     interaction.on_pre_use_on_block(registry, |event| {
+        if event
+            .stack
+            .read()
+            .is_some_and(|bytes| crate::group_packing::has_payload(&bytes))
+        {
+            return UseResult::Fail;
+        }
         crate::tanks::held::placement_guard(event).unwrap_or_else(|| tool_on_block(event))
     })?;
     interaction.on_use_item(registry, clear_tool)
