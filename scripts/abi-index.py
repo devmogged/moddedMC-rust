@@ -35,7 +35,7 @@ def index(abi, doc, page=""):
     rows.sort(key=lambda r: re.search(r"moddedmc:[a-z_0-9]+", r)[0])
     return "\n".join([
         START,
-        f"{len(rows)} interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.",
+        "Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.",
         "Calls are the functions in the newest version's table.",
         "",
         "| Interface | Versions | Calls |",
