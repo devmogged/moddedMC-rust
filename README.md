@@ -46,7 +46,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-147 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+149 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -114,6 +114,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu_experience](docs/MOD-ABI.md#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
+| [moddedmc:item_display_alternatives](docs/MOD-ABI.md#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output`, `add_stack_access` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
 | `moddedmc:item_stacks` | v1 | `entity_stack`, `set_entity_stack`, `spawn`, `info`, `component` |
@@ -188,6 +189,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](docs/MOD-ABI.md#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
+| [moddedmc:world_explosion](docs/MOD-ABI.md#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](docs/MOD-ABI.md#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
