@@ -9910,6 +9910,25 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum OverlayItemTransform {
+    Default,
+    Fixed,
+    Rescaled,
+}
+
+impl OverlayItemTransform {
+    const fn from_model(rescaled: bool, fixed_context: bool) -> Self {
+        if rescaled {
+            Self::Rescaled
+        } else if fixed_context {
+            Self::Fixed
+        } else {
+            Self::Default
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
@@ -9917,8 +9936,7 @@ fn overlay_display(
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
-    rescaled: bool,
-    fixed_context: bool,
+    transform: OverlayItemTransform,
     selector: Option<content_pack::OverlaySelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -9970,14 +9988,21 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
-    if rescaled || fixed_context {
+    if matches!(
+        transform,
+        OverlayItemTransform::Fixed | OverlayItemTransform::Rescaled
+    ) {
         // Apply the model's Fixed transform for scale or per-part orientation.
         display.set_item_display_mode(FIXED_DISPLAY_CONTEXT);
     }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        let extent = if rescaled { 6.0 } else { 1.0 };
+        let extent = if matches!(transform, OverlayItemTransform::Rescaled) {
+            6.0
+        } else {
+            1.0
+        };
         display.display.set_display_width(extent);
         display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
@@ -10000,8 +10025,7 @@ fn spawn_overlay(
         &model.id,
         model.orientation,
         model.bounded,
-        model.rescaled,
-        model.fixed_context,
+        OverlayItemTransform::from_model(model.rescaled, model.fixed_context),
         model.selector,
         model.position_tint,
     );
@@ -10012,8 +10036,7 @@ fn spawn_overlay(
             &body.id,
             body.orientation,
             true,
-            body.rescaled,
-            false,
+            OverlayItemTransform::from_model(body.rescaled, false),
             None,
             false,
         );
