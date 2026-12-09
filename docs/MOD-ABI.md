@@ -3565,7 +3565,9 @@ an add-on ships the release jar's `curios/entities` file and `curios:<slot>` ite
 tag and its items can be worn. Consumers call `services::curios::lookup()` at use
 time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
 the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
-is a snapshot; v1 has no write path, so a consumer must not change a worn stack.
+is a snapshot. `Table::replace` (appended in v1; check `size`) writes one worn
+stack only if it still equals the bytes the consumer read, and an empty
+replacement empties the slot. It returns false on a stale read or an older provider.
 
 ### Create stationary energy v1 routing suffix
 
