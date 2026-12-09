@@ -14,6 +14,18 @@ pub struct PlayerDeaths(&'static abi::PlayerDeathV1);
 #[derive(Clone, Copy)]
 pub struct PlayerDeathsWithContext(&'static abi::PlayerDeathV1Context);
 
+#[derive(Clone, Copy)]
+pub struct PlayerDeathsWithKeptInventory(&'static abi::PlayerDeathWithKeptInventoryV1);
+
+pub struct DeathWithKeptInventory<'a> {
+    pub world: World<'a>,
+    pub player: Player<'a>,
+    pub player_uuid: [u8; 16],
+    pub position: [f64; 3],
+    pub causing_player: Option<[u8; 16]>,
+    pub damage_type: &'a str,
+}
+
 pub struct Death<'a> {
     pub world: World<'a>,
     pub player: Player<'a>,
@@ -59,6 +71,7 @@ impl<'a> Death<'a> {
 pub type Claim = fn(Death<'_>);
 
 static CLAIM: OnceLock<Claim> = OnceLock::new();
+static OBSERVE_KEPT_INVENTORY: OnceLock<fn(DeathWithKeptInventory<'_>)> = OnceLock::new();
 
 pub fn require() -> Result<PlayerDeaths, InterfaceUnavailable> {
     content::require()?;
@@ -71,6 +84,63 @@ pub fn require_context() -> Result<PlayerDeathsWithContext, InterfaceUnavailable
     content::require()?;
     // SAFETY: PlayerDeathV1Context is the appended, size-checked table.
     unsafe { require_interface(abi::PLAYER_DEATH, 1) }.map(PlayerDeathsWithContext)
+}
+
+/// Observe accepted deaths with retained inventory without claiming drops.
+pub fn require_kept_inventory() -> Result<PlayerDeathsWithKeptInventory, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published complete table for the named interface.
+    unsafe { require_interface(abi::PLAYER_DEATH_WITH_KEPT_INVENTORY, 1) }
+        .map(PlayerDeathsWithKeptInventory)
+}
+
+impl PlayerDeathsWithKeptInventory {
+    pub fn observe(
+        self,
+        registry: &mut Registry<'_>,
+        observe: fn(DeathWithKeptInventory<'_>),
+    ) -> Result<(), RegistrationError> {
+        OBSERVE_KEPT_INVENTORY
+            .set(observe)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration is live and the trampoline has static lifetime.
+        RegistrationError::from_code(unsafe {
+            (self.0.observe)(registry.reg, dispatch_kept_inventory)
+        })
+    }
+}
+
+unsafe extern "C" fn dispatch_kept_inventory(
+    context: *const abi::PlayerDeathWithKeptInventoryContext,
+) {
+    guard("player death with kept inventory", (), || {
+        // SAFETY: the host lends the context and its fields for this callback.
+        let (Some(context), Some(observe)) =
+            (unsafe { context.as_ref() }, OBSERVE_KEPT_INVENTORY.get())
+        else {
+            return;
+        };
+        let (Some(world), Some(player)) =
+            (World::borrowed(context.world), Player::new(context.player))
+        else {
+            return;
+        };
+        // SAFETY: the host lends the optional UUID and damage-type bytes for this callback.
+        let (causing_player, damage_type) = unsafe {
+            (
+                context.causing_player_uuid.as_ref().copied(),
+                context.damage_type.str(),
+            )
+        };
+        observe(DeathWithKeptInventory {
+            world,
+            player,
+            player_uuid: context.player_uuid,
+            position: context.position,
+            causing_player,
+            damage_type,
+        });
+    });
 }
 
 impl PlayerDeathsWithContext {

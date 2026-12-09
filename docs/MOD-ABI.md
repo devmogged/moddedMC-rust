@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-149 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+150 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -233,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
+| [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
@@ -2340,6 +2341,20 @@ and an earlier claimant's batch is not delivered to later observers.
 
 `tests/scenarios/abi-player-death-context.txt` checks exact fatal attribution,
 empty-batch observation and the legacy claim ordering.
+
+## Player death with retained inventory (`moddedmc:player_death_with_kept_inventory` v1)
+
+Use `player_death::require_kept_inventory()` and
+`PlayerDeathsWithKeptInventory::observe` to stage one observer per mod.
+The host calls each observer after an accepted, non-spectator death with
+`minecraft:keep_inventory` enabled, while the inventory is still available.
+The callback borrows the player, world, player UUID, death position,
+immediate causing player UUID when present, and fatal damage registry key.
+It supplies no drop batch or claim operation. The drop interface still
+excludes these deaths. Callbacks for different players can overlap.
+
+`tests/scenarios/abi-player-death-context.txt` exercises the observer's fatal
+attribution and verifies that the retained inventory remains with the player.
 
 ## Actor projectile contacts (`moddedmc:actor_projectile_contact` v1)
 
