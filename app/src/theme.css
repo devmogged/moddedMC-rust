@@ -302,11 +302,12 @@
     transform: scale(1.05);
   }
 }
-@keyframes launch-indeterminate {
-  from {
-    transform: translateX(-100%);
+@keyframes launch-chase {
+  0%,
+  16% {
+    background-color: var(--primary);
   }
-  to {
-    transform: translateX(300%);
+  17% {
+    background-color: rgb(0 0 0 / 0.45);
   }
 }
