@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use moddedmc_api::{
-    RegistrationError, Registry, block_fire,
+    RegistrationError, Registry, abi::CollisionBox, block_fire,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, Placement, State},
     resources,
@@ -163,6 +163,19 @@ pub(crate) fn register(
                 map_color: Some(color),
             },
         )?;
+        if button {
+            for state in &states {
+                let outline = button_outline(state.properties)
+                    .ok_or(RegistrationError::InvalidDefinition)?;
+                content.set_state_shapes(
+                    reg,
+                    &format!("{id}[{}]", state.properties),
+                    &[],
+                    &[outline],
+                    None,
+                )?;
+            }
+        }
         let (hardness, resistance) = if path == "obsidian_pressure_plate" {
             (2.0, 1200.0)
         } else {
@@ -176,6 +189,48 @@ pub(crate) fn register(
         }
     }
     Ok(())
+}
+
+// Native button shapes have no collision but a thin selectable outline. Publish
+// both explicitly so the companion does not occlude the supporting block.
+fn button_outline(properties: &str) -> Option<CollisionBox> {
+    let mut face = None;
+    let mut facing = None;
+    let mut thickness = None;
+    for property in properties.split(',') {
+        match property.split_once('=')? {
+            ("face", value) => face = Some(value),
+            ("facing", value) => facing = Some(value),
+            ("powered", "true") => thickness = Some(1.0),
+            ("powered", "false") => thickness = Some(2.0),
+            _ => return None,
+        }
+    }
+    let t = thickness?;
+    let facing = facing?;
+    let (min, max) = match face? {
+        "floor" | "ceiling" => {
+            let (x, z) = match facing {
+                "north" | "south" => (5.0, 6.0),
+                "east" | "west" => (6.0, 5.0),
+                _ => return None,
+            };
+            let y = if face == Some("floor") { 0.0 } else { 16.0 - t };
+            ([x, y, z], [16.0 - x, y + t, 16.0 - z])
+        }
+        "wall" => match facing {
+            "north" => ([5.0, 6.0, 16.0 - t], [11.0, 10.0, 16.0]),
+            "south" => ([5.0, 6.0, 0.0], [11.0, 10.0, t]),
+            "east" => ([0.0, 6.0, 5.0], [t, 10.0, 11.0]),
+            "west" => ([16.0 - t, 6.0, 5.0], [16.0, 10.0, 11.0]),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(CollisionBox {
+        min: min.map(|v| v / 16.0),
+        max: max.map(|v| v / 16.0),
+    })
 }
 
 pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
@@ -209,7 +264,7 @@ fn button_orientation(support: u8, yaw: f32) -> Option<(&'static str, &'static s
 
 #[cfg(test)]
 mod tests {
-    use super::button_orientation;
+    use super::{button_orientation, button_outline};
 
     #[test]
     fn button_attachment_faces_away_from_support() {
@@ -220,5 +275,15 @@ mod tests {
         assert_eq!(button_orientation(4, 0.0), Some(("wall", "east")));
         assert_eq!(button_orientation(5, 0.0), Some(("wall", "west")));
         assert_eq!(button_orientation(6, 0.0), None);
+    }
+
+    #[test]
+    fn button_outlines_shrink_towards_support_when_powered() {
+        let floor = button_outline("face=floor,facing=south,powered=false").unwrap();
+        assert_eq!(floor.min, [5.0 / 16.0, 0.0, 6.0 / 16.0]);
+        assert_eq!(floor.max, [11.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0]);
+        let wall = button_outline("face=wall,facing=west,powered=true").unwrap();
+        assert_eq!(wall.min, [15.0 / 16.0, 6.0 / 16.0, 5.0 / 16.0]);
+        assert_eq!(wall.max, [1.0, 10.0 / 16.0, 11.0 / 16.0]);
     }
 }

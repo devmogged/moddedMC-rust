@@ -30,14 +30,20 @@ await-cmd 10 ^Test passed && execute if block 130 151 128 quark:iron_button[face
 cmd setblock 129 151 128 minecraft:redstone_wire
 cmd setblock 132 151 128 minecraft:redstone_wire
 cmd tick freeze
+await 5 The game is frozen
 bot use 128 151 128 up main 0.5 0.125 0.5
 await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true]
 bot use 131 151 128 up main 0.5 0.125 0.5
 await-cmd 10 ^Test passed && execute if block 131 151 128 quark:iron_button[powered=true]
 cmd tick step 3t
+await 5 Stepping 3 tick
+wait 1
 await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=true] if block 129 151 128 minecraft:redstone_wire[power=15] if block 132 151 128 minecraft:redstone_wire[power=15]
 cmd tick step 1t
-await-cmd 10 ^Test passed && execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=true]
+await 5 Stepping 1 tick
+wait 1
+cmd execute if block 128 151 128 quark:gold_button[powered=false] if block 131 151 128 quark:iron_button[powered=true] if block 129 151 128 minecraft:redstone_wire[power=0] if block 132 151 128 minecraft:redstone_wire[power=15]
+await 10 ^Test passed$
 stop
 start
 await-cmd 30 ^Test passed && execute if loaded 128 151 128

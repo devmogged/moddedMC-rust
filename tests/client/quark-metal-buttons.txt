@@ -75,7 +75,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":0}
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":28}
 client wait_chunks {"timeout_ms":60000}
 cmd execute if block 0 100 0 quark:gold_button[powered=false] if block 2 100 0 quark:iron_button[powered=false]
 expect ^Test passed

@@ -24,6 +24,7 @@ bot expect inventory-within 5 slot 37 minecraft:oak_log 2
 bot expect inventory-within 5 slot 38 minecraft:stone 2
 await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
 await-cmd 10 following entity data: -4962768465676381896L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:placing_seed"
+wait 2
 stop
 start
 await-cmd 30 ^Test passed && execute if loaded 128 151 128
@@ -38,4 +39,5 @@ await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:oak_log[axis
 bot expect inventory-within 5 slot 37 minecraft:oak_log 2
 bot expect inventory-within 5 slot 38 minecraft:stone 1
 await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+wait 2
 stop
