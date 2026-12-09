@@ -230,6 +230,10 @@ pub struct Region<'a> {
 }
 
 impl Region<'_> {
+    pub(crate) const fn raw(&mut self) -> *mut c_void {
+        self.raw
+    }
+
     /// Read the noise biome without loading or reading the source chunk.
     ///
     /// The position must be in the dimension and inside the feature's horizontal reach of

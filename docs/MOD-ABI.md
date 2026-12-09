@@ -272,6 +272,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
@@ -646,6 +647,22 @@ jigsaw pool additions. Request it with `Features::require_pool_templates`.
 `Features::add_pool_template` appends a rigid legacy template supplied through
 the mod datapack. The optional preference tries matching templates ahead of
 the ordinary weighted pool until one fits in a structure start.
+
+### Generation block entities (`moddedmc:worldgen_block_entities` v1)
+
+Require the interface with `worldgen_block_entities::require()` at startup.
+`replace_generated` compares the exact old runtime state within the borrowed
+generation region and installs a block entity with its initial named Java NBT
+compound (at most 64 KiB). It accepts only an unoccupied block-entity cell;
+existing block entities and pending records are protected. The new state's
+block-entity type and the actual placement coordinates supply `id`, `x`, `y`
+and `z`, overriding those fields in the payload. Invalid payloads, out-of-region
+coordinates and stale expected states return false without placing a block.
+`spawner_target` reads the current entity registry ID of a loaded ordinary
+spawner. `replace_spawner_target` compares that exact ID and changes it to a
+registered entity type, preserving other spawn parameters and publishing the
+updated block entity through the normal save and client update path. Missing
+or unloaded spawners, unknown replacement types and stale IDs return false.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 

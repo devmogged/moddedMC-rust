@@ -1,8 +1,9 @@
 //! Generic native feature fixture, with a distant source and stage-ordered replacements.
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{self, Block, State},
     worldgen_biomes::{self, BiomeQuery, ClimateSampler, Selector, SurfaceQuery, SurfaceRule},
+    worldgen_block_entities,
     worldgen_configured_features::{self, Context as ConfiguredPlacement},
     worldgen_features::{self, Feature, Placement, Region, Source, Step},
 };
@@ -68,6 +69,7 @@ struct States {
     gold: u32,
     emerald: u32,
     chest: u32,
+    spawner: u32,
     marker: u32,
     water: u32,
 }
@@ -81,6 +83,7 @@ fn states() -> &'static States {
             gold: api.state("minecraft:gold_block").unwrap(),
             emerald: api.state("minecraft:emerald_block").unwrap(),
             chest: api.state("minecraft:chest").unwrap(),
+            spawner: api.state("minecraft:spawner").unwrap(),
             marker: api.state(MARKER).unwrap(),
             water: api.state("minecraft:water[level=0]").unwrap(),
         }
@@ -185,6 +188,45 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
         3 => {
             assert_eq!(region.read(pos(8, 300, 8)), Some(state.emerald));
             assert!(region.replace(anchor, state.gold, state.marker));
+            let entities = worldgen_block_entities::require().unwrap();
+            // Named Java NBT compounds, deliberately omitting coordinates and entity ID.
+            let chest = b"\x0a\0\0\x08\0\x09LootTable\0\x1eminecraft:chests/nether_bridge\0";
+            let spawner = b"\x0a\0\0\x0a\0\x09SpawnData\x0a\0\x06entity\x08\0\x02id\0\x0fminecraft:blaze\0\0\0";
+            let chest_pos = pos(anchor.x, 305, anchor.z);
+            let spawner_pos = pos(anchor.x, 306, anchor.z);
+            assert!(!entities.replace_generated(
+                region,
+                chest_pos,
+                state.air,
+                state.chest,
+                b"invalid"
+            ));
+            assert!(!entities.replace_generated(region, chest_pos, state.gold, state.chest, chest));
+            assert!(!entities.replace_generated(region, chest_pos, state.air, state.gold, chest));
+            assert!(!entities.replace_generated(
+                region,
+                pos(anchor.x + 1, 305, anchor.z),
+                state.air,
+                state.chest,
+                chest
+            ));
+            assert!(entities.replace_generated(region, chest_pos, state.air, state.chest, chest));
+            assert!(!entities.replace_generated(
+                region,
+                chest_pos,
+                state.chest,
+                state.spawner,
+                spawner
+            ));
+            assert!(entities.replace_generated(
+                region,
+                spawner_pos,
+                state.air,
+                state.spawner,
+                spawner
+            ));
+            assert!(!region.replace(spawner_pos, state.spawner, state.air));
+            moddedmc_api::info("native worldgen block entities initialized");
         }
         4 => {
             let old = region.read(anchor).unwrap();
@@ -335,10 +377,21 @@ impl Mod for Fixture {
         features.require_generator_biomes()?;
         worldgen_configured_features::require()?.require_region_queries()?;
         worldgen_biomes::require()?;
+        worldgen_block_entities::require()?;
         Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        reg.add_command(
+            "abi_worldgen_spawner_edit",
+            "Check and replace generated spawner",
+            1,
+        )?;
+        reg.add_command(
+            "abi_worldgen_spawner_check",
+            "Check persisted spawner target",
+            2,
+        )?;
         content::require().unwrap().add_block(
             reg,
             &Block {
@@ -453,6 +506,52 @@ impl Mod for Fixture {
         rejected.biomes = &["minecraft:desert"];
         api.register(reg, &rejected, sources, generate)?;
         Ok(())
+    }
+
+    fn command(&self, tag: u64, cmd: Command<'_>) -> i32 {
+        let Some(world) = content::require().unwrap().command_world(&cmd) else {
+            return 0;
+        };
+        let api = worldgen_block_entities::require().unwrap();
+        let spawner = pos(8, 306, 8);
+        let chest = pos(8, 305, 8);
+        if tag == 1 {
+            assert_eq!(
+                api.spawner_target(world, spawner).as_deref(),
+                Some("minecraft:blaze")
+            );
+            assert_eq!(api.spawner_target(world, chest), None);
+            assert!(!api.replace_spawner_target(
+                world,
+                chest,
+                "minecraft:blaze",
+                "minecraft:zombie"
+            ));
+            assert!(!api.replace_spawner_target(
+                world,
+                spawner,
+                "minecraft:pig",
+                "minecraft:zombie"
+            ));
+            assert!(!api.replace_spawner_target(
+                world,
+                spawner,
+                "minecraft:blaze",
+                "fixture:missing"
+            ));
+            assert!(api.replace_spawner_target(
+                world,
+                spawner,
+                "minecraft:blaze",
+                "minecraft:zombie"
+            ));
+        }
+        assert_eq!(
+            api.spawner_target(world, spawner).as_deref(),
+            Some("minecraft:zombie")
+        );
+        moddedmc_api::info("native worldgen spawner edit verified");
+        1
     }
 }
 
