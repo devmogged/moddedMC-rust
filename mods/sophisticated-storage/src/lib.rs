@@ -112,6 +112,7 @@ impl Mod for SophisticatedStorage {
         hopper_upgrades::require(content)?;
         magnets::require()?;
         limited_visual::require()?;
+        tier_visual::require()?;
         pages::require()?;
         controller::require(content)?;
         links::require(interaction)?;

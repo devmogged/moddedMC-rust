@@ -43,7 +43,6 @@ struct Chest<'a> {
     wood: Option<&'a str>,
     id: &'a str,
     wet: &'a str,
-    hidden_tier: bool,
 }
 
 impl<'a> Chest<'a> {
@@ -63,7 +62,6 @@ impl<'a> Chest<'a> {
             half: get("type")?,
             wet: get("waterlogged")?,
             wood: get("wood"),
-            hidden_tier: get("show_tier") == Some("false"),
         })
     }
 
@@ -72,14 +70,9 @@ impl<'a> Chest<'a> {
         let wood = self
             .wood
             .map_or_else(String::new, |wood| format!(",wood={wood}"));
-        let hidden = if self.hidden_tier {
-            ",show_tier=false"
-        } else {
-            ""
-        };
         API.get()?.content.state(&format!(
-            "{}[facing={face},type={half},waterlogged={}{}{}]",
-            self.id, self.wet, wood, hidden
+            "{}[facing={face},type={half},waterlogged={}{}]",
+            self.id, self.wet, wood
         ))
     }
 

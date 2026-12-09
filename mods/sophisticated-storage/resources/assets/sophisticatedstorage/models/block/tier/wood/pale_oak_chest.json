@@ -1,1 +1,1 @@
-{"parent":"sophisticatedstorage:block/tier/chest","textures":{"wood":"minecraft:block/pale_oak_planks","particle":"minecraft:block/pale_oak_planks","trim":"minecraft:block/stripped_pale_oak_log","tier":"#trim"}}
+{"parent":"sophisticatedstorage:block/tier/chest","textures":{"tier":"minecraft:block/stripped_pale_oak_log"}}

@@ -409,36 +409,6 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                     },
                 }),
         );
-        // Keep the old selectors and state order for visible chests. Hidden
-        // chests have the same geometry and physics, without the tier trim.
-        let tier_models = if storage.family == Family::Chest {
-            states
-                .iter()
-                .map(|state| {
-                    (
-                        format!("{},show_tier=false", state.properties),
-                        crate::tier_visual::model(storage, state.model),
-                    )
-                })
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-        let mut hidden = Vec::with_capacity(tier_models.len());
-        for (state, (properties, visible_model)) in states.iter_mut().zip(&tier_models) {
-            hidden.push(State {
-                properties,
-                physical: state.physical,
-                model: state.model,
-                rotating_model: state.rotating_model,
-                x: state.x,
-                y: state.y,
-                orientation: state.orientation,
-                shape: state.shape,
-            });
-            state.model = visible_model;
-        }
-        states.extend(hidden);
         content.add_block(
             reg,
             &Block {

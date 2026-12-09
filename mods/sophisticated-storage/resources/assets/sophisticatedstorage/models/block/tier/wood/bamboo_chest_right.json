@@ -1,1 +1,1 @@
-{"parent":"sophisticatedstorage:block/tier/chest_right","textures":{"wood":"minecraft:block/bamboo_planks","particle":"minecraft:block/bamboo_planks","trim":"minecraft:block/stripped_bamboo_block","tier":"#trim"}}
+{"parent":"sophisticatedstorage:block/tier/chest_right","textures":{"tier":"minecraft:block/stripped_bamboo_block"}}

@@ -22,7 +22,7 @@ cmd data merge block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",coun
 cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"TIER_DISPLAY"}]
 bot use 1025 100 1025 north
-await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,show_tier=false] if block 1026 100 1025 sophisticatedstorage:chest[type=right,show_tier=false] if data block 1025 100 1025 {showTier:0b} if data block 1026 100 1025 {showTier:0b}
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left] if block 1026 100 1025 sophisticatedstorage:chest[type=right] if data block 1025 100 1025 {showTier:0b} if data block 1026 100 1025 {showTier:0b}
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:gold_ingot"}}]
 await-cmd 5 No items were found && clear alice minecraft:diamond 0
 await-cmd 5 No items were found && clear alice minecraft:gold_ingot 0
@@ -32,20 +32,21 @@ stop
 start
 await 20 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,show_tier=false] if block 1026 100 1025 sophisticatedstorage:chest[type=right,show_tier=false] if data block 1025 100 1025 {showTier:0b} if data block 1026 100 1025 {showTier:0b}
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left] if block 1026 100 1025 sophisticatedstorage:chest[type=right] if data block 1025 100 1025 {showTier:0b} if data block 1026 100 1025 {showTier:0b}
 botstart alice
 await 20 \[bot\] joined as alice
 cmd tp alice 1025.5 100 1023.5
 await Teleported alice
 bot hotbar 0
 bot use 1026 100 1025 north
-await-cmd 10 ^Test passed$ && execute unless block 1025 100 1025 sophisticatedstorage:chest[show_tier=false] unless block 1026 100 1025 sophisticatedstorage:chest[show_tier=false]
+await-cmd 10 ^Found no elements matching showTier$ && data get block 1025 100 1025 showTier
+await-cmd 10 ^Found no elements matching showTier$ && data get block 1026 100 1025 showTier
 cmd setblock 1024 100 1025 sophisticatedstorage:controller[opaque=true]
 bot use 1024 100 1025 north
-await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,show_tier=false] if block 1026 100 1025 sophisticatedstorage:chest[type=right,show_tier=false]
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left] if block 1026 100 1025 sophisticatedstorage:chest[type=right] if data block 1025 100 1025 {showTier:0b} if data block 1026 100 1025 {showTier:0b}
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:basic_to_copper_tier_upgrade 2
 bot use 1025 100 1025 north
-await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[type=left,show_tier=false] if block 1026 100 1025 sophisticatedstorage:copper_chest[type=right,show_tier=false] if data block 1025 100 1025 {showTier:0b,Items:[{Slot:8b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[type=left] if block 1026 100 1025 sophisticatedstorage:copper_chest[type=right] if data block 1025 100 1025 {showTier:0b,Items:[{Slot:8b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..5,nbt={Item:{id:"minecraft:gold_ingot"}}]
 await-cmd 5 No items were found && clear alice minecraft:diamond 0
 await-cmd 5 No items were found && clear alice minecraft:gold_ingot 0
@@ -72,7 +73,7 @@ await Teleported alice
 bot hotbar 2
 bot look 0 40
 bot place 1026 99 1025 up
-await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[type=left,show_tier=false,wood=spruce] if block 1026 100 1025 sophisticatedstorage:copper_chest[type=right,show_tier=false,wood=spruce] if data block 1025 100 1025 {showTier:0b,Items:[{Slot:8b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:copper_chest[type=right,wood=spruce] if data block 1025 100 1025 {showTier:0b,Items:[{Slot:8b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
 await-cmd 5 No items were found && clear alice sophisticatedstorage:copper_chest 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit

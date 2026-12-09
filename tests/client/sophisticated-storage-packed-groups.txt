@@ -59,8 +59,8 @@ client look_at {"pos":[1.5,148.99,0.5]}
 client-step 20 use {"ticks":1}
 cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
 expect Test passed
-client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/tier/wood/spruce_chest_left"}
-client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/tier/wood/spruce_chest_right"}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
 client screenshot {"name":"storage-restored-double-chest"}
 cmd fill 3 150 2 5 150 4 minecraft:smooth_stone
 cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:tank 3
@@ -70,10 +70,12 @@ client look_at {"pos":[4.5,148.999,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 149 0 sophisticatedstorage:tank
 expect Test passed
+client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[4.5,149.874,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 150 0 sophisticatedstorage:tank[form=top]
 expect Test passed
+client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[4.5,150.874,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 4 150 0 sophisticatedstorage:tank[form=middle]
