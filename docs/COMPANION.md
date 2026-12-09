@@ -89,6 +89,26 @@ three-axis `base`, `amplitude`, and `phase` (radians) vectors. Each axis uses
 Motion is applied after the wearer pose each frame and starts from the
 authored child pose; it cannot accumulate between renders or modify gameplay.
 
+An equipment catalog may also map head item model IDs to `head_particles`
+profiles. Each profile has a pack particle ID, up to eight eye-relative
+`offsets` (blocks), a `frequency` in radians per wearer tick, a
+`minimum_cosine` phase gate, per-offset `chance` and uniform per-axis
+`velocity_spread`. The companion emits locally for nearby living players,
+rotating offsets by negative wearer pitch and head yaw. Removing the model
+stops new emissions; armor stands and non-player mobs do not emit them.
+
+The particle catalog's `drifting_puff` mode is a translucent billboard with
+an inverse-uniform lifetime (`lifetime / (floor + (1-floor)*random)`),
+normalized jittered launch, uniform vertical acceleration, drag, and early
+linear growth. Fields are `lifetime_floor`, `velocity_jitter`, `launch_speed`
+(base of a triangular speed distribution), `launch_rise`, `velocity_scale`,
+`rise_min`, `rise_max`, `drag`, `size_jitter`, `grow_rate`, three-axis
+`color_min`/`color_max`, `blue_from` (`red`, `green`, or `independent`), and
+`block_light` (0–15). Size starts between the profile's `start_size` and
+`end_size`, multiplied by a uniformly sampled size factor. The billboard
+grows to that size over the first `1/grow_rate` of its lifetime and keeps
+its opacity until expiry. It cannot combine with the other motion modes.
+
 Standalone item definitions may use `minecraft:special` with a
 `moddedmc:layered_shield` renderer. Its base is an ordinary item model that
 supplies the hand and GUI transforms. The renderer uses the supplied model
