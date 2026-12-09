@@ -74,8 +74,8 @@ fn length(p: Point) -> f64 {
 }
 
 // Release wireVert: parabolic vertical term and sinusoidal hang. Distance is
-// between block centers, not the offset connector tips. Default small limit 16.
-fn point(a: Point, b: Point, distance: f64, t: f64) -> Point {
+// between block centers, not the offset connector tips.
+fn point(a: Point, b: Point, distance: f64, small_length: i32, t: f64) -> Point {
     let [x, y, z]: Point = std::array::from_fn(|i| b[i] - a[i]);
     let vertical = if y > 0. {
         y * t * t
@@ -84,12 +84,13 @@ fn point(a: Point, b: Point, distance: f64, t: f64) -> Point {
     };
     [
         a[0] + x * t,
-        a[1] + vertical - (std::f64::consts::PI * t).sin() * 0.5 * distance / 16.,
+        a[1] + vertical
+            - (std::f64::consts::PI * t).sin() * 0.5 * distance / f64::from(small_length.max(1)),
         a[2] + z * t,
     ]
 }
 
-pub(crate) struct PreviewGeometry {
+pub(crate) struct WireGeometry {
     pub origin: Point,
     pub wire: Vec<Quad>,
     pub lights: [Vec<Quad>; 3],
@@ -130,30 +131,43 @@ fn cube(quads: &mut Vec<Quad>, p: Point) {
     }
 }
 
-/// WireNodeRenderer: two crossed strips, 24 sections, alternating 0.7/1
-/// vertex colors, and seven festive lights. Texture halves contain the
-/// corresponding release colors. The companion's lease is fullbright;
-/// per-vertex lightmap and frame-interpolated player motion are unavailable.
 pub(crate) fn preview_geometry(
     node: BlockPos,
     tip: Point,
     player: Point,
     wire: WireType,
     small_length: i32,
-) -> Option<PreviewGeometry> {
+) -> Option<WireGeometry> {
     let origin = player.map(|v| v + 0.5);
     let distance = length([
         player[0] - f64::from(node.0),
         player[1] - f64::from(node.1),
         player[2] - f64::from(node.2),
     ]);
-    let delta: Point = std::array::from_fn(|i| tip[i] - origin[i]);
     // A private mesh uses finite origin-relative coordinates bounded by 256.
     // Do not load chunks or create entities to extend the preview.
-    if !distance.is_finite() || distance > 128.0 || length(delta) < 1e-6 {
+    if !distance.is_finite() || distance > 128.0 {
         return None;
     }
-    let hang_distance = distance * 16. / f64::from(small_length.max(1));
+    wire_geometry(origin, tip, distance, wire, small_length)
+}
+
+/// WireNodeRenderer: two crossed strips, 24 sections, alternating 0.7/1
+/// vertex colors, and seven festive lights. Texture halves contain the
+/// corresponding release colors. Both preview and placed wires start at a
+/// world-space tip and use the distance between their unoffset block centers.
+/// The renderer must provide the released endpoint light interpolation.
+pub(crate) fn wire_geometry(
+    origin: Point,
+    tip: Point,
+    distance: f64,
+    wire: WireType,
+    small_length: i32,
+) -> Option<WireGeometry> {
+    let delta: Point = std::array::from_fn(|i| tip[i] - origin[i]);
+    if !distance.is_finite() || distance < 0. || length(delta) < 1e-6 {
+        return None;
+    }
     let [x, y, z] = delta;
     let vertical = x.abs() + z.abs() < y.abs();
     let horizontal = x.hypot(z);
@@ -162,7 +176,7 @@ pub(crate) fn preview_geometry(
     } else {
         (0., 0.)
     };
-    let center = |i: usize| point([0.; 3], delta, hang_distance, i as f64 / 24.);
+    let center = |i: usize| point([0.; 3], delta, distance, small_length, i as f64 / 24.);
     let ends = |i: usize, first: bool| {
         let [px, py, pz] = center(i);
         if vertical {
@@ -176,7 +190,7 @@ pub(crate) fn preview_geometry(
             ]
         }
     };
-    let mut geometry = PreviewGeometry {
+    let mut geometry = WireGeometry {
         origin,
         wire: Vec::with_capacity(48),
         lights: std::array::from_fn(|_| Vec::new()),
@@ -282,6 +296,7 @@ impl Visual {
         // Bound entity cost. The Java renderer uses 24 sections; here the
         // geometry is sampled at ~2 sections/m, up to 64 for long wires.
         let count = ((distance * 2.).ceil() as usize).clamp(2, 64);
+        let small_length = crate::config::get().small_connector_wire_length;
         let model = match wire {
             WireType::Copper => "createaddition:moddedmc/parts/wire/copper",
             WireType::Gold => "createaddition:moddedmc/parts/wire/gold",
@@ -292,8 +307,8 @@ impl Visual {
         let mut parts: Vec<_> = (0..count)
             .filter_map(|i| {
                 let transform = segment(
-                    point(a, b, distance, i as f64 / count as f64),
-                    point(a, b, distance, (i + 1) as f64 / count as f64),
+                    point(a, b, distance, small_length, i as f64 / count as f64),
+                    point(a, b, distance, small_length, (i + 1) as f64 / count as f64),
                 )?;
                 Some(Part {
                     transform,
@@ -303,14 +318,15 @@ impl Visual {
             })
             .collect();
         if wire == WireType::Festive {
+            let main = (0..3).map(|axis| b[axis] - a[axis]).sum::<f64>() > 0.;
             for i in 1..8 {
-                let mut position = point(a, b, distance, i as f64 / 8.);
+                let mut position = point(a, b, distance, small_length, i as f64 / 8.);
                 position[1] -= 0.03;
                 let model = [
                     "createaddition:moddedmc/parts/wire/light_red",
                     "createaddition:moddedmc/parts/wire/light_green",
                     "createaddition:moddedmc/parts/wire/light_blue",
-                ][i % 3];
+                ][if main { 2 - i % 3 } else { i % 3 }];
                 parts.push(Part {
                     transform: ItemDisplay {
                         position,
@@ -406,9 +422,10 @@ mod tests {
         assert_eq!(endpoint(p, 3, 2, true, 4), [0.1875, 0.5, 0.4375]);
         assert_eq!(endpoint(p, 3, 2, false, 0), [0.5, 0.4375, 0.8125]);
         assert_eq!(endpoint(p, 3, 2, false, 4), [0.5, 0.4375, 0.1875]);
-        assert_eq!(point([0.; 3], [16., 0., 0.], 16., 0.5), [8., -0.5, 0.]);
-        assert_eq!(point([0.; 3], [0., 4., 0.], 4., 0.5), [0., 0.875, 0.]);
-        assert!((point([0.; 3], [0., 4., 0.], 4., 1.)[1] - 4.).abs() < 1e-9);
+        assert_eq!(point([0.; 3], [16., 0., 0.], 16., 16, 0.5), [8., -0.5, 0.]);
+        assert_eq!(point([0.; 3], [16., 0., 0.], 16., 32, 0.5), [8., -0.25, 0.]);
+        assert_eq!(point([0.; 3], [0., 4., 0.], 4., 16, 0.5), [0., 0.875, 0.]);
+        assert!((point([0.; 3], [0., 4., 0.], 4., 16, 1.)[1] - 4.).abs() < 1e-9);
         assert!(segment([0.; 3], [0.; 3]).is_none());
         let s = segment([0.; 3], [0., 0., -0.5]).unwrap();
         assert_eq!(s.rotation, [0., 1., 0., 0.]);
@@ -454,5 +471,46 @@ mod tests {
         assert!(preview_geometry(node, tip, [f64::NAN, 0., 0.], WireType::Gold, 16).is_none());
         let vertical = preview_geometry(node, tip, [0., 4., 0.], WireType::Gold, 16).unwrap();
         assert_eq!(vertical.wire.len(), 48);
+    }
+
+    #[test]
+    fn placed_strip_geometry_keeps_tip_offsets_and_configured_sag() {
+        let a = endpoint(BlockPos(0, 0, 0), 0, 5, false, 0);
+        let b = endpoint(BlockPos(8, 0, 0), 1, 4, false, 0);
+        let mesh = wire_geometry(a, b, 8., WireType::Copper, 32).unwrap();
+        assert_eq!(mesh.origin, a);
+        assert_eq!(mesh.wire.len(), 48);
+        // Strip 0 starts at the first connector tip, not its block center.
+        assert_eq!(mesh.wire[0].vertices[0][0], 0.);
+        assert_eq!(mesh.wire[23].vertices[2][0], (b[0] - a[0]) as f32);
+        // At t=1/2 the lower side of the crossed strips hangs 0.125 blocks.
+        assert_eq!(mesh.wire[12].vertices[0][1], -0.125);
+        assert_eq!(mesh.wire[12].vertices[1][1], -0.1);
+        assert_eq!(mesh.wire[36].vertices[0][1], -0.1);
+        assert_eq!(mesh.wire[36].vertices[1][1], -0.125);
+        assert_eq!(mesh.wire[12].vertices[0][2], -0.0125);
+        assert_eq!(mesh.wire[12].vertices[1][2], 0.0125);
+    }
+
+    #[test]
+    fn festive_color_order_is_independent_of_which_tip_draws() {
+        let a = [0.5, 10.5, 0.5];
+        let b = [8.5, 14.5, 0.5];
+        let distance = 8_f64.hypot(4.);
+        let forward = wire_geometry(a, b, distance, WireType::Festive, 16).unwrap();
+        let reverse = wire_geometry(b, a, distance, WireType::Festive, 16).unwrap();
+        for color in 0..3 {
+            let mut left = forward.lights[color]
+                .chunks_exact(6)
+                .map(|cube| f64::from(cube[0].vertices[0][0]) + forward.origin[0])
+                .collect::<Vec<_>>();
+            let mut right = reverse.lights[color]
+                .chunks_exact(6)
+                .map(|cube| f64::from(cube[0].vertices[0][0]) + reverse.origin[0])
+                .collect::<Vec<_>>();
+            left.sort_by(f64::total_cmp);
+            right.sort_by(f64::total_cmp);
+            assert_eq!(left, right);
+        }
     }
 }
