@@ -982,7 +982,7 @@ the current port still uses the documented server-menu fallback in
 
 ## Create wrench rotation
 
-- **[review]** Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling) and the Deployer's front half to do nothing. Wrench Andesite Casing and expect nothing to happen and no arm swing.
+- **[review]** Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling). Wrench Andesite Casing and expect nothing to happen and no arm swing. The Deployer front pole switches between Use and Punch instead of rotating the block; the [real-client scenario](../tests/client/create-deployer-native.txt) covers this interaction, native placement and mining, both hand models, redstone locking, absence of a network player, and restart persistence.
 
 ## Create stationary sliding and folding doors (engine `ecd25fd61`)
 

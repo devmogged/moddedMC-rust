@@ -308,6 +308,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Outline)?;
+        content.require_state_shapes()?;
         content.require_extension(WorldExtension::MovementProperties)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;

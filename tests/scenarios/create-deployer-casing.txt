@@ -1,9 +1,10 @@
 # Apply sturdy sheets to placed brass casings and preserve a paused hand and pole through restart.
 mods target\mods\create.mmc
 start
+cmd forceload add 2600 2600
+await-cmd 30 ^Test passed && execute if loaded 2600 100 2600
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 2600.5 100 2598.5 0 30
 wait 5
@@ -13,26 +14,29 @@ cmd setblock 2599 102 2600 create:creative_motor[facing=east]
 cmd setblock 2600 102 2600 create:deployer
 cmd setblock 2600 100 2600 create:brass_casing
 cmd setblock 2600 103 2600 minecraft:redstone_block
-wait 1.5
-bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 3
-wait 0.5
-expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.5 2600.5
+bot expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 3
+await 25 ^\[bot\] did: expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5
 cmd kinetics 2599 102 2600 8
 cmd item replace entity tester weapon.mainhand with create:sturdy_sheet 2
 wait 0.5
 bot use 2600 102 2600 down
+await-cmd 10 following block data: 2$ && data get block 2600 102 2600 Deployer.HeldItem.count
+# Pause at a known simulation tick rather than a wall-clock delay under load.
+cmd tick freeze
+wait 0.5
 cmd setblock 2600 103 2600 minecraft:air
-wait 0.7
+cmd tick step 16
+await-cmd 15 following block data: 760$ && data get block 2600 102 2600 Deployer.Timer
 cmd kinetics 2599 102 2600 0
+cmd tick unfreeze
 wait 0.5
 cmd data get block 2600 102 2600 Deployer.State
 wait 0.5
 expect block data: "EXPANDING"
-bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 1
-bot expect entity minecraft:item_display near 2600.5 102.32 2600.5 within 0.12 count 2
-wait 0.5
-expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.5 2600.5
-expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.32 2600.5
+bot expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 1
+await 25 ^\[bot\] did: expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5
+bot expect entity-within 20 minecraft:item_display near 2600.5 102.32 2600.5 within 0.12 count 2
+await 25 ^\[bot\] did: expect entity-within 20 minecraft:item_display near 2600.5 102.32 2600.5
 cmd data get block 2600 102 2600 Deployer.HeldItem.count
 wait 0.5
 expect block data: 2$
@@ -48,16 +52,14 @@ stop
 
 start
 botstart tester
-wait 4
-expect \[bot\] joined as tester
+await 30 \[bot\] joined as tester
 cmd data get block 2600 102 2600 Deployer.State
 wait 0.5
 expect block data: "EXPANDING"
-bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 1
-bot expect entity minecraft:item_display near 2600.5 102.32 2600.5 within 0.12 count 2
-wait 0.5
-expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.5 2600.5
-expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.32 2600.5
+bot expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 1
+await 25 ^\[bot\] did: expect entity-within 20 minecraft:item_display near 2600.5 102.5 2600.5
+bot expect entity-within 20 minecraft:item_display near 2600.5 102.32 2600.5 within 0.12 count 2
+await 25 ^\[bot\] did: expect entity-within 20 minecraft:item_display near 2600.5 102.32 2600.5
 cmd data get block 2600 102 2600 Deployer.HeldItem.count
 wait 0.5
 expect block data: 2$

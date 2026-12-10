@@ -3,7 +3,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     connectionless_player::{self, Action, Actor, ConnectionlessPlayers, Outcome, Outputs, Pose},
-    content::{Block, Content, Placement, State, World},
+    content::{Block, CollisionBox, Content, Placement, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
     items::Item,
@@ -105,6 +105,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::placed_state),
     )?;
+    // DeployerBlock.getShape uses CASING_12PX plus SIX_VOXEL_POLE,
+    // while getCollisionShape uses only CASING_12PX. The exposed pole
+    // is the front region that switches modes when clicked with a wrench.
+    for (facing, _, properties) in variants() {
+        let collision = interaction_box(facing, 12, 0, 16);
+        let pole = interaction_box(facing, 16, 5, 11);
+        content.set_state_shapes(
+            registry,
+            &format!("{ID}[{properties}]"),
+            &[collision],
+            &[collision, pole],
+            None,
+        )?;
+    }
     let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (id, name, model) in [
         ("create:brass_hand", "Brass Hand", "create:item/brass_hand"),
@@ -135,6 +149,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         )?;
     }
     Ok(())
+}
+
+fn interaction_box(facing: u8, length: i16, min: i16, max: i16) -> CollisionBox {
+    let shape = crate::piston::axial_box(facing, 0, length, min, max);
+    CollisionBox {
+        min: shape.min.map(|pixel| f64::from(pixel) / 16.0),
+        max: shape.max.map(|pixel| f64::from(pixel) / 16.0),
+    }
 }
 
 pub fn add_states(content: Content, states: &mut StateIds) {
