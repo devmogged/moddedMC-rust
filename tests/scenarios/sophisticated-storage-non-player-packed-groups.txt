@@ -1,0 +1,91 @@
+# Native destruction of packed and automatically packed groups; the host fixture
+# supplies explicit no-drop and explosion calls outside ordinary mutation guards.
+mods target/mods/sophisticated-storage.mmc target/fixtures/host_non_player_break_output_fixture.dll
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 31 15
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 24 151 8
+cmd difficulty peaceful
+cmd fill 10 150 4 30 150 12 minecraft:stone
+cmd fill 10 151 4 30 155 12 minecraft:air
+cmd setblock 15 151 8 sophisticatedstorage:chest[facing=north,type=left,waterlogged=true]
+cmd setblock 16 151 8 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 15 151 8 {packed:1b,Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}
+cmd data merge block 16 151 8 {packed:1b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 10 ^Test passed$ && execute if block 15 151 8 sophisticatedstorage:chest[type=left,waterlogged=true] if block 16 151 8 sophisticatedstorage:chest[type=right] if data block 15 151 8 {packed:1b} if data block 16 151 8 {packed:1b}
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 16 151 8
+cmd setblock 16 151 8 minecraft:air destroy
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+start
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 16 151 8
+await-cmd 10 ^Test passed$ && execute if block 15 151 8 sophisticatedstorage:chest[type=left,waterlogged=true] if block 16 151 8 sophisticatedstorage:chest[type=right] if data block 15 151 8 {Items:[{id:"minecraft:diamond",count:13}]} if data block 16 151 8 {Items:[{id:"minecraft:gold_ingot",count:7}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}]
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 16 151 8
+cmd setblock 16 151 8 minecraft:air destroy
+await-crash 40
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 16 151 8
+await-cmd 10 ^Test passed$ && execute if block 15 151 8 minecraft:water[level=0] if block 16 151 8 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{Items:[{id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]},{Items:[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}]}}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 16 151 8
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}]
+cmd setblock 15 151 8 sophisticatedstorage:chest[facing=north,type=left,waterlogged=true]
+cmd setblock 16 151 8 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 15 151 8 {Items:[{Slot:0b,id:"minecraft:emerald",count:9}]}
+cmd data merge block 16 151 8 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:5}]}
+await-cmd 10 ^Test passed$ && execute if block 15 151 8 sophisticatedstorage:chest[type=left] if block 16 151 8 sophisticatedstorage:chest[type=right]
+cmd abi_scopedbreak_nodrop
+await abi scopedbreak tag=0 passed=true
+await-cmd 10 ^Test passed$ && execute if block 15 151 8 minecraft:water[level=0] if block 16 151 8 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}]
+cmd setblock 19 151 8 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 20 151 8 sophisticatedstorage:chest[facing=north,type=right]
+await-cmd 10 ^Test passed$ && execute if block 19 151 8 sophisticatedstorage:chest[type=left] if block 20 151 8 sophisticatedstorage:chest[type=right]
+cmd setblock 19 151 8 minecraft:air destroy
+await-cmd 10 ^Test passed$ && execute if block 19 151 8 minecraft:air if block 20 151 8 sophisticatedstorage:chest[type=single]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 24.5 151 6.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:tank 3
+bot hotbar 0
+bot look 0 25
+bot place 24 150 8 up
+bot place 24 151 8 up
+bot place 24 152 8 up
+await-cmd 10 ^Test passed$ && execute if block 24 151 8 sophisticatedstorage:tank[form=bottom] if block 24 152 8 sophisticatedstorage:tank[form=middle] if block 24 153 8 sophisticatedstorage:tank[form=top]
+cmd data merge block 24 151 8 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 24 152 8 {tankFluid:{id:"minecraft:water",amount:1250}}
+cmd tp alice 10.5 151 5.5
+await Teleported alice
+cmd setblock 25 151 8 minecraft:glass
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 24 151 8 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 24 152 8 {tankFluid:{id:"minecraft:water",amount:1250}} if block 25 151 8 minecraft:glass
+cmd gamerule minecraft:tnt_explosion_drop_decay false
+cmd abi_scopedbreak_blast
+await abi scopedbreak tag=3 passed=true
+await-cmd 10 ^Test passed$ && execute if block 24 151 8 minecraft:air if block 24 152 8 minecraft:air if block 24 153 8 minecraft:air if block 25 151 8 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:1250}}]}}}}}]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 15 151 8 if loaded 24 151 8
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+await-cmd 5 ^Test passed$ && execute if block 24 151 8 minecraft:air if block 24 152 8 minecraft:air if block 24 153 8 minecraft:air
+stop

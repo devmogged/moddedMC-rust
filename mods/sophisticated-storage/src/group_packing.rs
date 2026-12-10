@@ -3,7 +3,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    block_output::{self, BreakDecision, CellEdit, PlayerBreak},
+    block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{EntitySnapshot, World},
     fluid_world,
     interaction::{BlockUseResult, PreUseRay, UseBlock},
@@ -35,16 +35,18 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     multi_entity_cas::require_player_output()?;
     multi_entity_cas::require_player_placement()?;
     multi_entity_cas::require_player_removal()?;
-    block_output::require()?;
+    let output = block_output::require()?;
+    output.require_multi_cell_break()?;
+    output.require_non_player_break()?;
     fluid_world::require()?;
     moddedmc_api::mobs::require()?;
     Ok(())
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    block_output::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_player_break(registry, player_break)
+    let output = block_output::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    output.on_player_break(registry, player_break)?;
+    output.on_non_player_break(registry, non_player_break)
 }
 
 fn is_group(state: u32, bytes: &[u8]) -> bool {
@@ -80,6 +82,14 @@ struct Payload {
 }
 
 impl Payload {
+    fn has_contents(&self) -> bool {
+        self.data.iter().any(|entity| {
+            ["Items", "UpgradeItems"].iter().any(
+                |key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()),
+            ) || entity.contains_key("tankFluid")
+        })
+    }
+
     fn valid(&self) -> bool {
         if let Some(storage) = blocks::STORAGE
             .iter()
@@ -369,12 +379,7 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
         return BreakDecision::Denied;
     };
     let tank = tanks::is_state(event.state);
-    let has_contents = payload.data.iter().any(|entity| {
-        ["Items", "UpgradeItems"]
-            .iter()
-            .any(|key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()))
-            || entity.contains_key("tankFluid")
-    });
+    let has_contents = payload.has_contents();
     // Unlike tank columns, an empty, unpacked double chest still splits normally.
     if !packed && !tank && !has_contents {
         return BreakDecision::Pass;
@@ -404,6 +409,55 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
         vec![item]
     };
     settle_removal(&event, &cells, &drops)
+}
+
+/// Explicit native destruction of a packed group must use the same exact
+/// inventory preimages as player mining. Ordinary unsealed groups still use
+/// the native split path. Unlike player mining there is no hand participant.
+fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
+    let Some(clicked) = event.world.entity_snapshot(event.position) else {
+        return BreakDecision::Pass;
+    };
+    let packed = packing::is_packed_bytes(&clicked.nbt);
+    if !is_group(event.state, &clicked.nbt) || (!packed && !crate::general_config::drop_packed()) {
+        return BreakDecision::Pass;
+    }
+    if clicked.state != event.state {
+        return BreakDecision::Denied;
+    }
+    let Some(cells) = cells(event.world, event.position, event.state, packed) else {
+        return BreakDecision::Denied;
+    };
+    let Some(payload) = Payload::from_cells(&cells) else {
+        return BreakDecision::Denied;
+    };
+    if !packed && !tanks::is_state(event.state) && !payload.has_contents() {
+        return BreakDecision::Pass;
+    }
+    let apply = || {
+        let edits = removal_edits(&cells)?;
+        let drop_cell = cells.iter().position(|(pos, snapshot)| {
+            *pos == event.position
+                && snapshot.state == clicked.state
+                && snapshot.incarnation == clicked.incarnation
+                && snapshot.nbt == clicked.nbt
+        })?;
+        let item = if event.drop_items {
+            Some(payload.encode(&cells.first()?.1)?)
+        } else {
+            None
+        };
+        let drops = item.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        block_output::require()
+            .ok()?
+            .break_cells(event.world, &edits, drop_cell, &drops, None)
+            .then_some(())
+    };
+    if apply().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
 }
 
 fn creative(event: &PlayerBreak<'_>) -> Option<bool> {
@@ -470,26 +524,7 @@ fn settle_removal(
     drops: &[Vec<u8>],
 ) -> BreakDecision {
     let apply = || {
-        let content = API.get()?.content;
-        let edits = cells
-            .iter()
-            .map(|(position, expected)| {
-                let description = content.describe_state(expected.state)?;
-                let replacement = if property(&description, "waterlogged") == Some("true") {
-                    "minecraft:water"
-                } else {
-                    "minecraft:air"
-                };
-                Some(CellEdit {
-                    position: *position,
-                    state: expected.state,
-                    incarnation: expected.incarnation,
-                    expected: Some(&expected.nbt),
-                    replacement_state: content.state(replacement)?,
-                    replacement: None,
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let edits = removal_edits(cells)?;
         let slot = event.player.player_selected_slot()?;
         let hand = event
             .player
@@ -518,6 +553,29 @@ fn settle_removal(
     } else {
         BreakDecision::Denied
     }
+}
+
+fn removal_edits(cells: &[(Pos, EntitySnapshot)]) -> Option<Vec<CellEdit<'_>>> {
+    let content = API.get()?.content;
+    cells
+        .iter()
+        .map(|(position, expected)| {
+            let description = content.describe_state(expected.state)?;
+            let replacement = if property(&description, "waterlogged") == Some("true") {
+                "minecraft:water"
+            } else {
+                "minecraft:air"
+            };
+            Some(CellEdit {
+                position: *position,
+                state: expected.state,
+                incarnation: expected.incarnation,
+                expected: Some(&expected.nbt),
+                replacement_state: content.state(replacement)?,
+                replacement: None,
+            })
+        })
+        .collect()
 }
 
 /// Called before native placement with the exact physical hand and validated
