@@ -79,8 +79,10 @@ client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
 client-step 24 wait_ticks {"ticks":24}
 client hotbar_select {"slot":0}
 tick 500
-cmd execute if data block 0 149 0 Items[{id:"minecraft:iron_ingot",count:2}] if data block 0 149 0 Items[{id:"minecraft:raw_gold",count:3}] if data block 0 149 0 Items[{id:"minecraft:charcoal",count:1}] unless data block 0 149 0 Items[{id:"minecraft:raw_iron"}]
+cmd execute if data block 0 149 0 Items[{id:"minecraft:iron_ingot",count:2}] if data block 0 149 0 Items[{id:"minecraft:raw_gold",count:3}] if data block 0 149 0 Items[{id:"minecraft:charcoal",count:1}]
 expect Test passed
+cmd data get block 0 149 0 Items[{id:"minecraft:raw_iron"}]
+expect Found no elements matching Items
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_iron",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:coal",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:1}]
 expect Test passed
 client-step 16 use {"ticks":1}

@@ -25,8 +25,14 @@ stop
 start
 await 20 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
-await-cmd 35 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:iron_ingot",count:2}] unless data block 1025 100 1025 Items[{id:"minecraft:raw_iron"}]
+await-cmd 35 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:iron_ingot",count:2}]
+cmd data get block 1025 100 1025 Items[{id:"minecraft:raw_iron"}]
+expect Found no elements matching Items
 await-cmd 20 ^Test passed$ && execute if data block 1027 100 1025 Items[{id:"minecraft:cooked_chicken",count:2}] if data block 1027 100 1025 Items[{id:"minecraft:beef",count:3}]
-await-cmd 20 ^Test passed$ && execute if data block 1030 100 1025 Items[{id:"minecraft:gold_ingot",count:2}] if data block 1030 100 1025 Items[{id:"minecraft:bucket",count:1}] if data block 1029 100 1025 Items[{id:"minecraft:diamond",count:5}] unless data block 1029 100 1025 Items[{id:"minecraft:raw_gold"}] unless data block 1029 100 1025 Items[{id:"minecraft:lava_bucket"}]
+await-cmd 20 ^Test passed$ && execute if data block 1030 100 1025 Items[{id:"minecraft:gold_ingot",count:2}] if data block 1030 100 1025 Items[{id:"minecraft:bucket",count:1}] if data block 1029 100 1025 Items[{id:"minecraft:diamond",count:5}]
+cmd data get block 1029 100 1025 Items[{id:"minecraft:raw_gold"}]
+expect Found no elements matching Items
+cmd data get block 1029 100 1025 Items[{id:"minecraft:lava_bucket"}]
+expect Found no elements matching Items
 reject (?i)panicked|trapped|failed to register
 stop
