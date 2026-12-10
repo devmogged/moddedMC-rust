@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -20,7 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +37,10 @@ public final class PonderIndex {
     private static final int HOVER_TICKS = 5;
 
     private static Map<Identifier, List<Identifier>> scenes = Map.of();
+    record Group(Identifier id, String title, int order) {}
+    record Navigation(List<Identifier> tags, Group group) {}
+    record Entry(Identifier item, Group group) {}
+    private static Map<Identifier, Navigation> navigation = Map.of();
     private static ItemStack hovered = ItemStack.EMPTY;
     private static long hoveredAt = Long.MIN_VALUE;
     private static long ticks;
@@ -73,6 +80,41 @@ public final class PonderIndex {
         return found == null ? List.of() : found;
     }
 
+    static List<Identifier> tags(Identifier scene) {
+        Navigation nav = navigation.get(scene);
+        return nav == null ? List.of() : nav.tags();
+    }
+
+    static String tagKey(Identifier tag) {
+        return tag.getNamespace() + ".ponder.tag." + tag.getPath();
+    }
+
+    /** Only indexed items can be opened; an item can be in more than one tag. */
+    static List<Entry> entries(Identifier tag) {
+        Map<Identifier, Entry> found = new LinkedHashMap<>();
+        for (var item : scenes.entrySet()) {
+            for (Identifier scene : item.getValue()) {
+                Navigation nav = navigation.get(scene);
+                if (nav != null && nav.tags().contains(tag)) {
+                    found.putIfAbsent(item.getKey(), new Entry(item.getKey(), nav.group()));
+                }
+            }
+        }
+        return found.values().stream().sorted(Comparator
+                .comparingInt((Entry e) -> e.group() == null ? 0 : e.group().order())
+                .thenComparing(e -> e.item().toString())).toList();
+    }
+
+    static void open(Minecraft minecraft, Screen parent, ItemStack item, Identifier model) {
+        var loaded = new ArrayList<PonderScene>();
+        List<Identifier> ids = model == null ? scenesFor(item) : scenes.getOrDefault(model, List.of());
+        for (Identifier id : ids) {
+            PonderScene scene = PonderScene.load(minecraft.getResourceManager(), id);
+            if (scene != null) loaded.add(scene);
+        }
+        if (!loaded.isEmpty()) minecraft.gui.setScreen(new PonderScreen(parent, item, loaded));
+    }
+
     private static Component hint() {
         if (held <= 0) {
             return Component.literal("Hold [W] to Ponder").withStyle(ChatFormatting.DARK_GRAY);
@@ -93,28 +135,39 @@ public final class PonderIndex {
         }
         if (++held < HOLD_TICKS) return;
         held = 0;
-        List<PonderScene> loaded = new ArrayList<>();
-        for (Identifier id : scenesFor(hovered)) {
-            PonderScene scene = PonderScene.load(minecraft.getResourceManager(), id);
-            if (scene != null) loaded.add(scene);
-        }
-        if (!loaded.isEmpty()) minecraft.gui.setScreen(new PonderScreen(minecraft.gui.screen(), hovered.copy(), loaded));
+        open(minecraft, minecraft.gui.screen(), hovered.copy(), null);
     }
 
     private static void reload(ResourceManager resources) {
         Map<Identifier, List<Identifier>> next = new HashMap<>();
+        Map<Identifier, Navigation> nextNavigation = new HashMap<>();
         resources.getResource(INDEX).ifPresent(resource -> {
             try (var reader = resource.openAsReader()) {
-                JsonObject items = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("items");
+                JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+                JsonObject items = root.getAsJsonObject("items");
                 for (var entry : items.entrySet()) {
                     List<Identifier> ids = new ArrayList<>();
                     for (var id : entry.getValue().getAsJsonArray()) ids.add(Identifier.parse(id.getAsString()));
                     next.put(Identifier.parse(entry.getKey()), List.copyOf(ids));
+                }
+                if (root.get("navigation") instanceof JsonObject metadata) {
+                    for (var entry : metadata.entrySet()) {
+                        var data = entry.getValue().getAsJsonObject();
+                        List<Identifier> tags = new ArrayList<>();
+                        for (var tag : data.getAsJsonArray("tags")) tags.add(Identifier.parse(tag.getAsString()));
+                        Group group = null;
+                        if (data.get("group") instanceof JsonObject g) {
+                            group = new Group(Identifier.parse(g.get("id").getAsString()),
+                                    g.get("title").getAsString(), PonderScene.integer(g, "order", 0));
+                        }
+                        nextNavigation.put(Identifier.parse(entry.getKey()), new Navigation(List.copyOf(tags), group));
+                    }
                 }
             } catch (Exception e) {
                 LOG.warn("Invalid Ponder index {}", INDEX, e);
             }
         });
         scenes = Map.copyOf(next);
+        navigation = Map.copyOf(nextNavigation);
     }
 }

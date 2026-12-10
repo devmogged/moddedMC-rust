@@ -35,6 +35,13 @@ class PonderActorsTest {
         assertEquals(.625f,draws.getLast().scale());
         assertTrue(draws.stream().allMatch(d->d.position().isFinite()&&d.rotation().isFinite()));
         assertEquals(PonderActors.Angles.towards(c,output,false).upper(),arm.current.upper(),1e-5);
+        // Models are centred by the item renderer; recover their original joint origins.
+        var joints=draws.subList(0,4).stream()
+                .map(d->new Vector3f(d.position()).sub(d.rotation().transform(new Vector3f(.5f,.5f,.5f))))
+                .toList();
+        assertTrue(draws.subList(0,4).stream().noneMatch(PonderActors.Draw::halfTurn));
+        assertEquals(14/16f, joints.get(1).distance(joints.get(2)), 1e-5);
+        assertEquals(15/16f, joints.get(2).distance(joints.get(3)), 1e-5);
     }
 
     @Test
@@ -58,6 +65,36 @@ class PonderActorsTest {
         assertEquals(1,PonderActors.Packager.tray(12.5f,false));
         assertEquals(1,PonderActors.Packager.tray(7.5f,true));
         assertEquals(0,PonderActors.Packager.tray(0,true));
+    }
+
+    @Test
+    void stockLinkPulseDecaysAndSpriteAdvancesOnSceneClock() {
+        var pulse=new PonderActors.LinkPulse(new PonderActors.Cell(3,3,5),135,Direction.EAST,"floor");
+        assertEquals(2,PonderActors.LinkPulse.glow(pulse.age(135)),1e-6);
+        assertEquals(1,PonderActors.LinkPulse.glow(pulse.age(136)),1e-6);
+        assertEquals(.125f,PonderActors.LinkPulse.glow(pulse.age(139)),1e-6);
+        assertEquals(14,pulse.sprite(150));
+        assertEquals(200,PonderActors.LinkPulse.color(.75f));
+    }
+
+    @Test
+    void sawUsesConvertedRecipeDurationThenExportsBothOutputs() {
+        var saw=new PonderActors.BeltItem.Saw(2,50,List.of(
+                new PonderActors.BeltItem.Product("farmersdelight:chicken_cuts",2),
+                new PonderActors.BeltItem.Product("minecraft:bone_meal",1)));
+        for(int i=0;i<8;i++) saw.tick(-128);
+        assertFalse(saw.applied);
+        assertTrue(saw.offset(1,-128)<.5f);
+        saw.tick(-128);
+        assertTrue(saw.applied);
+        assertEquals(20,saw.remaining);
+        assertEquals(.5f,saw.offset(1,-128),1e-6f);
+        for(int i=0;i<3;i++) saw.tick(-128);
+        assertFalse(saw.exported);
+        saw.tick(-128);
+        assertTrue(saw.exported);
+        assertEquals(2,saw.products.getFirst().count());
+        assertEquals("minecraft:bone_meal",saw.products.getLast().item());
     }
 
     @Test

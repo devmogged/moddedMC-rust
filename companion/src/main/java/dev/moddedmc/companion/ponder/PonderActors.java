@@ -47,6 +47,7 @@ final class PonderActors {
     private final Map<String, Draw> slots = new LinkedHashMap<>();
     private final Map<String, BeltItem> belts = new LinkedHashMap<>();
     private final List<Dropped> drops = new ArrayList<>();
+    private final Map<Cell, LinkPulse> links = new LinkedHashMap<>();
     private final PonderPanels panels = new PonderPanels();
 
     private static boolean bool(JsonObject j,String key) { return j.has(key) && j.get(key).getAsBoolean(); }
@@ -126,7 +127,9 @@ final class PonderActors {
                             path.add(new Cell(p[0],p[1],p[2]));
                         }
                         if(path.isEmpty() || path.size()>128) throw new IllegalArgumentException("Invalid belt path");
-                        belts.put(id,new BeltItem(id,List.copyOf(path),item(j),PonderScene.integer(j,"count",1),bool(j,"package")));
+                        BeltItem belt=new BeltItem(id,List.copyOf(path),item(j),PonderScene.integer(j,"count",1),bool(j,"package"));
+                        if(j.has("saw")) belt.bindSaw(j.getAsJsonObject("saw"));
+                        belts.put(id,belt);
                     } else {
                         BeltItem b=belts.get(id);
                         if(b==null) throw new IllegalArgumentException("Belt item not bound");
@@ -142,6 +145,10 @@ final class PonderActors {
                 drops.add(new Dropped(item(j),PonderScene.vec(j,"position"),PonderScene.vec(j,"velocity")));
             }
             case "factory_panel" -> panels.apply(j);
+            case "link_effect" -> {
+                Cell c=Cell.read(j,"pos");
+                links.put(c,new LinkPulse(c,tick,facing(j,"facing"),str(j,"face")));
+            }
             default -> { return false; }
         }
         return true;
@@ -162,6 +169,40 @@ final class PonderActors {
         for(Dropped d:drops) d.draw(out,partial);
         panels.draw(out);
         return out;
+    }
+
+    record LinkPulse(Cell cell, int start, Direction facing, String face) {
+        float age(float time) { return time-start; }
+        // LinkWithBulbBlockEntity starts at 2, then chases zero by half each tick.
+        static float glow(float age) {
+            if (age < 0) return 0;
+            int tick=(int)age;
+            float before=(float)Math.scalb(2.0,-tick);
+            return Mth.lerp(age-tick,before,before*.5f);
+        }
+        static int color(float glow) {
+            return (int)(200*Mth.clamp(1-2*(glow-.75f)*(glow-.75f),-1,1));
+        }
+        int sprite(float time) { return Mth.clamp((int)age(time)*15/16,0,15); }
+        Vector3f bulbOffset() {
+            boolean wall=face.equals("wall");
+            Vector3f offset=new Vector3f(wall?11/16f:5/16f,6/16f,wall?5/16f:11/16f).sub(.5f,.5f,.5f);
+            float angle=wall?0:yaw(facing)*(face.equals("ceiling")?-1:1);
+            return offset.rotateY(rad(angle)).add(.5f,.5f,.5f);
+        }
+        Quaternionf bulbRotation() {
+            Direction direction=switch(face) {
+                case "floor" -> Direction.UP;
+                case "ceiling" -> Direction.DOWN;
+                default -> facing;
+            };
+            float pitch=direction==Direction.UP?0:direction==Direction.DOWN?-180:-90;
+            return euler(pitch,yaw(direction)+180,0);
+        }
+    }
+
+    List<LinkPulse> linkPulses(float time) {
+        return links.values().stream().filter(link->link.age(time)>=0&&link.age(time)<16).toList();
     }
 
     record Point(Vector3f position, Direction direction) {}
@@ -244,18 +285,27 @@ final class PonderActors {
             Joint upper=lower.move(0,0,-14/16f).turnX(a.upper-180);
             Joint claw=upper.move(0,0,-15/16f).turnX(a.head-45);
             float grip=held==null?1/16f:blockItem?3/16f:5/64f;
-            part(out,cell,"arm_base",ARM+"base",base,1,progress,0);
-            part(out,cell,"arm_lower",ARM+"lower_body",lower,1,progress,0);
-            part(out,cell,"arm_upper",ARM+"upper_body",upper,1,progress,0);
-            part(out,cell,"arm_claw",ARM+"claw_base",claw,1,progress,0);
-            part(out,cell,"arm_grip_upper",ARM+"upper_claw_grip",claw.move(0,grip,-6/16f),1,progress,0);
-            part(out,cell,"arm_grip_lower",ARM+"lower_claw_grip",claw.move(0,-grip,-6/16f),1,progress,0);
+            armPart(out,cell,"arm_base",ARM+"base",base,progress);
+            armPart(out,cell,"arm_lower",ARM+"lower_body",lower,progress);
+            armPart(out,cell,"arm_upper",ARM+"upper_body",upper,progress);
+            var clawBody=ceiling?new Joint(claw.pos,new Quaternionf(claw.rot).rotateZ(Mth.PI)):claw;
+            armPart(out,cell,"arm_claw",ARM+"claw_base",clawBody,progress);
+            armPart(out,cell,"arm_grip_upper",ARM+"upper_claw_grip",claw.move(0,grip,-6/16f),progress);
+            armPart(out,cell,"arm_grip_lower",ARM+"lower_claw_grip",claw.move(0,-grip,-6/16f),progress);
             if(held!=null) {
                 Joint heldPose=claw.turnX(90).move(0,blockItem?-9/16f:-10/16f,0);
                 out.add(new Draw(cell,"arm_item",held,heldPose.pos,heldPose.rot,blockItem?.5f:.625f,
-                        ItemDisplayContext.FIXED,true,progress,0,true));
+                        ItemDisplayContext.FIXED,false,progress,0,true));
             }
         }
+    }
+
+    /** Create's arm partials are authored around the joint at model coordinate zero.
+     * Item rendering instead subtracts half a block from each model coordinate. Undo
+     * that centering in the joint's own axes before submitting the raw partial. */
+    private static void armPart(List<Draw> out,Cell c,String name,String model,Joint joint,float progress) {
+        var origin=joint.move(.5f,.5f,.5f);
+        out.add(new Draw(c,name,model,origin.pos,origin.rot,1,ItemDisplayContext.NONE,false,progress,0,true));
     }
 
     private static void part(List<Draw> out,Cell c,String name,String model,Joint joint,float scale,float progress,float extension) {
@@ -336,25 +386,93 @@ final class PonderActors {
         int count;
         float previous,progress;
         boolean stalled,finished;
+        Saw saw;
+        record Product(String item,int count) {}
+        static final class Saw {
+            final int index,duration;
+            final List<Product> products;
+            float remaining,previousRemaining;
+            boolean entered,applied,exported;
+            Saw(int index,int duration,List<Product> products) {
+                this.index=index;this.duration=duration;this.products=List.copyOf(products);
+                remaining=previousRemaining=duration;
+            }
+            void tick(float rpm) {
+                previousRemaining=remaining;
+                if(rpm==0) return;
+                remaining-=Mth.clamp(Math.abs(rpm)/24,1,128);
+                if(!applied && remaining<5) {
+                    applied=true;remaining=previousRemaining=20;
+                } else if(applied && remaining<=0) exported=true;
+            }
+            float offset(float partial,float rpm) {
+                if(rpm==0) return .5f;
+                float fraction=Mth.clamp(Mth.lerp(partial,previousRemaining,remaining)/(applied?20:duration),.125f,1);
+                return 1-(fraction+(applied?0:1))/2;
+            }
+        }
         BeltItem(String id,List<Cell> path,String item,int count,boolean box) {
             this.id=id;this.path=path;this.item=item;this.count=count;this.box=box;
         }
+        void bindSaw(JsonObject j) {
+            int index=path.indexOf(Cell.read(j,"pos")),duration=PonderScene.integer(j,"duration",50);
+            if(index<=0||index>=path.size()-1||duration<=0||duration>1200) throw new IllegalArgumentException("Invalid belt saw");
+            List<Product> products=new ArrayList<>();
+            for(var e:j.getAsJsonArray("outputs")) {
+                var p=e.getAsJsonObject();
+                products.add(new Product(str(p,"item"),Mth.clamp(PonderScene.integer(p,"count",1),1,64)));
+            }
+            if(products.isEmpty()||products.size()>8) throw new IllegalArgumentException("Invalid saw outputs");
+            saw=new Saw(index,duration,products);
+        }
         Cell cell() { return path.get(Math.min(path.size()-1,Math.round(progress))); }
+        float sawRpm;
         void tick(Map<Long,PonderPlayback.Live> blocks) {
             previous=progress;
             if(stalled||finished) return;
+            if(saw!=null && !saw.exported) {
+                if(saw.entered) {
+                    sawRpm=path.get(saw.index).speed(blocks);
+                    saw.tick(sawRpm);
+                    if(saw.exported) progress=previous=saw.index+.5f;
+                    return;
+                }
+                if(progress+Math.abs(cell().speed(blocks))/480>=saw.index-.5f) {
+                    saw.entered=true;progress=previous=saw.index-.5f;
+                    sawRpm=path.get(saw.index).speed(blocks);
+                    return;
+                }
+            }
             progress+=Math.abs(cell().speed(blocks))/480;
             if(progress>=path.size()-.5f) finished=true;
         }
         void draw(List<Draw> out,float partial) {
             if(finished||item==null) return;
+            if(saw!=null && saw.entered && !saw.exported) {
+                Cell c=path.get(saw.index);
+                Vector3f direction=path.get(saw.index+1).center().sub(c.center()).normalize();
+                Vector3f center=c.center().fma(saw.offset(partial,sawRpm)-.5f,direction).add(0,.3125f,0);
+                var products=saw.applied?saw.products:List.of(new Product(item,count));
+                Vector3f side=new Vector3f(-direction.z,0,direction.x);
+                for(int i=0;i<products.size();i++) {
+                    float lateral=products.size()==1?0:-.25f+.5f*i/(products.size()-1);
+                    out.add(new Draw(c,"saw_"+id+"_"+i,products.get(i).item,new Vector3f(center).fma(lateral,side),
+                            euler(90,0,0),.5f,ItemDisplayContext.FIXED,false,saw.offset(partial,sawRpm),0,saw.applied));
+                }
+                return;
+            }
             float p=Mth.clamp(Mth.lerp(partial,previous,progress),0,path.size()-1);
             int i=(int)p;
             Vector3f pos=path.get(i).center().lerp(path.get(Math.min(i+1,path.size()-1)).center(),p-i);
             pos.y+=box?.6875f:.34375f;
-            int copies=Math.min(4,Math.max(1,32-Integer.numberOfLeadingZeros(Math.max(1,count))));
-            for(int n=0;n<copies;n++) out.add(new Draw(cell(),"belt_"+id+"_"+n,item,new Vector3f(pos).add(0,n*.035f,0),
-                    euler(box?0:90,0,0),box?1.5f:.5f,ItemDisplayContext.FIXED,false,p,0,stalled));
+            var products=saw!=null&&saw.exported?saw.products:List.of(new Product(item,count));
+            int visual=0;
+            for(int iProduct=0;iProduct<products.size();iProduct++) {
+                Product product=products.get(iProduct);
+                int copies=Math.min(4,1+(31-Integer.numberOfLeadingZeros(Math.max(1,product.count)))/2);
+                for(int n=0;n<copies;n++) out.add(new Draw(cell(),"belt_"+id+"_"+visual++,product.item,new Vector3f(pos).add(iProduct*.2f,n*.035f,0),
+                        euler(box?0:90,0,0),box?1.5f:.5f,ItemDisplayContext.FIXED,false,p,0,stalled));
+            }
         }
     }
 

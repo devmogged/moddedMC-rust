@@ -72,7 +72,7 @@
     {"op":"kinetic_speed","from":[1,0,0],"to":[1,0,2],"rpm":32},
     {"op":"kinetic_speed","from":[1,0,4],"to":[1,0,6],"rpm":32},
     {"op":"kinetic_speed","from":[1,0,3],"to":[1,0,3],"rpm":-128},
-    {"op":"belt_item","action":"create","id":"chicken","pos":[1,0,1],"item":"minecraft:chicken","count":1,"dir":"down","path":[[1,0,1],[1,0,2],[1,0,3],[1,0,4],[1,0,5],[1,0,6]]},
+    {"op":"belt_item","action":"create","id":"chicken","pos":[1,0,1],"item":"minecraft:chicken","count":1,"dir":"down","path":[[1,0,1],[1,0,2],[1,0,3],[1,0,4],[1,0,5],[1,0,6]],"saw":{"pos":[1,0,3],"duration":50,"outputs":[{"item":"farmersdelight:chicken_cuts","count":2},{"item":"minecraft:bone_meal","count":1}]}},
     {"op":"idle","ticks":60}
   ]
 }

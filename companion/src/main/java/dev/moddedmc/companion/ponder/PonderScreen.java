@@ -192,7 +192,18 @@ final class PonderScreen extends Screen {
         }
         int[] size = scene().size;
         Vector3f center = new Vector3f(size[0] / 2f, size[1] / 3f - scene().offsetY, size[2] / 2f);
-        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, DEFAULT_PITCH + dragPitch,
+        List<PonderRenderer.LinkVisual> links = new ArrayList<>();
+        for (var link : playback.actors.linkPulses(time)) {
+            var placement = visible.get(link.cell().key());
+            if (placement == null) continue;
+            var rotation = link.bulbRotation();
+            var bulb = link.cell().center().add(new Vector3f(link.bulbOffset()).sub(.5f,.5f,.5f).rotate(rotation));
+            var sprite = link.cell().center().add(0,1,0);
+            if (placement.rotation() != null) rotation = new Quaternionf(placement.rotation()).mul(rotation);
+            links.add(new PonderRenderer.LinkVisual(link.cell(), placement.tip(bulb), rotation,
+                    placement.tip(sprite), link.sprite(time), PonderActors.LinkPulse.glow(link.age(time))));
+        }
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 
@@ -233,6 +244,8 @@ final class PonderScreen extends Screen {
             String counter = (index + 1) + "/" + scenes.size();
             graphics.text(font, counter, width - 8 - font.width(counter), 8, 0xFF9A9AA6, false);
         }
+        if (!PonderIndex.tags(scene().id).isEmpty())
+            graphics.text(font, "Tags [T]", width - 8 - font.width("Tags [T]"), 18, 0xFFDDC166, false);
 
         for (var text : playback.texts) {
             if (time < text.start() || time >= text.start() + text.ticks()) continue;
@@ -333,6 +346,9 @@ final class PonderScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         switch (event.key()) {
+            case InputConstants.KEY_T -> {
+                if (!openTags()) return super.keyPressed(event);
+            }
             case InputConstants.KEY_SPACE -> paused = !paused;
             case InputConstants.KEY_R -> open(index);
             case InputConstants.KEY_LEFT, InputConstants.KEY_A -> open(index - 1);
@@ -347,6 +363,7 @@ final class PonderScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x(), y = event.y();
+        if (y >= 16 && y <= 28 && x >= width - 12 - font.width("Tags [T]") && openTags()) return true;
         if (Math.abs(y - timelineY()) <= 6 && x >= timelineLeft() && x <= timelineRight()) {
             int length = Math.max(1, scene().length);
             int target = (int) ((x - timelineLeft()) / (timelineRight() - timelineLeft()) * length);
@@ -384,6 +401,13 @@ final class PonderScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.gui.setScreen(parent);
+    }
+
+    private boolean openTags() {
+        var tags = PonderIndex.tags(scene().id);
+        if (tags.isEmpty()) return false;
+        minecraft.gui.setScreen(new PonderCatalogScreen(this, tags));
+        return true;
     }
 
     @Override

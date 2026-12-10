@@ -10,7 +10,7 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, t
 use pumpkin_world::block::BlockStateCodec;
 use serde_json::{Map, Value, json};
 
-use super::{ASSET_ROOTS, OverlayModel, Pack, PoisonError};
+use super::{ASSET_ROOTS, OverlayModel, Pack, PoisonError, valid_model};
 
 pub(super) const INDEX: &str = "assets/moddedmc/moddedmc/ponder_index.json";
 const MAX_SCHEMATIC_BYTES: usize = 4 * 1024 * 1024;
@@ -26,7 +26,24 @@ pub(super) fn compile(
     display_models: &HashMap<u32, OverlayModel>,
 ) -> io::Result<()> {
     let mut index: BTreeMap<String, Vec<(i64, String)>> = BTreeMap::new();
-    for namespace in namespaces {
+    let mut navigation = Map::new();
+    let mut tag_keys: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // An integration mod can contribute scenes to another mod's items
+    // without registering a single block or item in its own namespace.
+    let mut namespaces = namespaces.clone();
+    namespaces.extend(
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .all
+            .iter()
+            .flat_map(|root| std::fs::read_dir(root.join("assets")).into_iter().flatten())
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().join("ponder").is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|namespace| valid_model(&format!("{namespace}:ponder"))),
+    );
+    for namespace in &namespaces {
         let mut keys = BTreeSet::new();
         let mut paths = ASSET_ROOTS
             .lock()
@@ -50,6 +67,25 @@ pub(super) fn compile(
             match storyboard(pack, namespace, &bytes, display_models) {
                 Ok((compiled, items, order)) => {
                     text_keys(&compiled, &mut keys);
+                    if let Some(tags) = compiled["tags"].as_array().filter(|tags| !tags.is_empty())
+                    {
+                        for tag in tags.iter().filter_map(Value::as_str) {
+                            if let Some((ns, name)) = tag.split_once(':') {
+                                let key = format!("{ns}.ponder.tag.{name}");
+                                tag_keys
+                                    .entry(ns.to_owned())
+                                    .or_default()
+                                    .extend([key.clone(), format!("{key}.description")]);
+                            }
+                        }
+                        navigation.insert(
+                            id.clone(),
+                            json!({
+                                "tags": tags,
+                                "group": compiled["group"],
+                            }),
+                        );
+                    }
                     pack.json(
                         &format!("assets/{namespace}/moddedmc/ponder/{scene}.json"),
                         &compiled,
@@ -68,6 +104,9 @@ pub(super) fn compile(
     if index.is_empty() {
         return Ok(());
     }
+    for (namespace, keys) in tag_keys {
+        translations(pack, &namespace, &keys)?;
+    }
     let index: Map<String, Value> = index
         .into_iter()
         .map(|(item, mut scenes)| {
@@ -79,11 +118,16 @@ pub(super) fn compile(
             (item, Value::Array(scenes))
         })
         .collect();
-    pack.json(INDEX, &json!({"version": 1, "items": index}))
+    let mut result = json!({"version": 1, "items": index});
+    if !navigation.is_empty() {
+        result["navigation"] = Value::Object(navigation);
+    }
+    pack.json(INDEX, &result)
 }
 
 fn text_keys(compiled: &Value, keys: &mut BTreeSet<String>) {
     keys.extend(compiled["title"].as_str().map(str::to_owned));
+    keys.extend(compiled["group"]["title"].as_str().map(str::to_owned));
     for step in compiled["steps"].as_array().into_iter().flatten() {
         keys.extend(step.get("key").and_then(Value::as_str).map(str::to_owned));
     }
@@ -213,6 +257,38 @@ fn storyboard(
 
     let steps = compile_steps(&board, &mut palette, &mut cells)?;
     let order = board.get("order").and_then(Value::as_i64).unwrap_or(0);
+    let tags: Vec<_> = board["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|id| id.contains(':') && valid_model(id))
+        .take(32)
+        .collect();
+    let group = board["group"].as_object().and_then(|group| {
+        let id = group.get("id")?.as_str()?;
+        let title = group.get("title")?.as_str()?;
+        if !id.contains(':') || !valid_model(id) || title.is_empty() {
+            return None;
+        }
+        Some(json!({"id": id, "title": title, "order": group.get("order").and_then(Value::as_i64).unwrap_or(0)}))
+    });
+    // A scene can reference release textures used by its local visual effects.
+    // Resolve only bounded, valid PNG paths; original binaries remain in local jars.
+    if let Some(textures) = board["textures"].as_array() {
+        for texture in textures.iter().filter_map(Value::as_str).take(64) {
+            let Some((ns, path)) = texture.split_once(':') else {
+                continue;
+            };
+            if !valid_model(texture) || !path.starts_with("textures/") || !path.ends_with(".png") {
+                continue;
+            }
+            let file = format!("assets/{ns}/{path}");
+            if let Some(bytes) = pack.read_asset(ns, &file) {
+                pack.files.entry(file).or_insert(bytes);
+            }
+        }
+    }
     let compiled = json!({
         "version": 1,
         "title": title,
@@ -223,6 +299,8 @@ fn storyboard(
         "palette": palette.entries,
         "blocks": blocks,
         "steps": steps,
+        "tags": tags,
+        "group": group,
     });
     Ok((compiled, items, order))
 }
@@ -522,11 +600,17 @@ mod tests {
         let lang = root.join(format!("assets/{namespace}/lang"));
         fs::create_dir_all(&ponder)?;
         fs::create_dir_all(&lang)?;
+        let texture = root.join(format!("assets/{namespace}/textures/particle"));
+        fs::create_dir_all(&texture)?;
+        fs::write(texture.join("test.png"), b"asset bytes")?;
         fs::write(ponder.join("base.nbt"), structure())?;
         let board = json!({
             "items": ["minecraft:stone", "minecraft:not_an_item"],
             "title": format!("{namespace}.ponder.base.header"),
             "schematic": format!("{namespace}:base"),
+            "tags": [format!("{namespace}:targets")],
+            "group": {"id": format!("{namespace}:foods"), "title": format!("{namespace}.ponder.group.foods"), "order": -100},
+            "textures": [format!("{namespace}:textures/particle/test.png")],
             "steps": [
                 {"op": "show_section", "from": [0, 0, 0], "to": [2, 0, 2], "dir": "up"},
                 {"op": "set_block", "pos": [1, 1, 1], "state": "minecraft:oak_log[axis=x]"},
@@ -546,6 +630,9 @@ mod tests {
             serde_json::to_vec(&json!({
                 format!("{namespace}.ponder.base.header"): "Basics",
                 format!("{namespace}.ponder.base.text_1"): "First",
+                format!("{namespace}.ponder.tag.targets"): "Targets",
+                format!("{namespace}.ponder.tag.targets.description"): "Target description",
+                format!("{namespace}.ponder.group.foods"): "Foods",
                 "block.unrelated": "Not copied",
             }))?,
         )?;
@@ -554,7 +641,8 @@ mod tests {
         let mut pack = Pack::default();
         let result = super::compile(
             &mut pack,
-            &std::iter::once(namespace.clone()).collect(),
+            // A storyboard-only add-on has no registered namespace of its own.
+            &std::collections::BTreeSet::new(),
             &std::collections::HashMap::new(),
         );
         ASSET_ROOTS
@@ -593,11 +681,19 @@ mod tests {
         let index: Value = serde_json::from_slice(&pack.files[super::INDEX])?;
         assert_eq!(
             index,
-            json!({"version": 1, "items": {"minecraft:stone": [format!("{namespace}:base")]}})
+            json!({"version": 1, "items": {"minecraft:stone": [format!("{namespace}:base")]},
+            "navigation": {format!("{namespace}:base"): {
+                "tags": [format!("{namespace}:targets")],
+                "group": {"id": format!("{namespace}:foods"), "title": format!("{namespace}.ponder.group.foods"), "order": -100}
+            }}})
         );
         let text: Value =
             serde_json::from_slice(&pack.files[&format!("assets/{namespace}/lang/en_us.json")])?;
-        assert_eq!(text.as_object().map(serde_json::Map::len), Some(2));
+        assert_eq!(text.as_object().map(serde_json::Map::len), Some(5));
+        assert_eq!(
+            pack.files[&format!("assets/{namespace}/textures/particle/test.png")],
+            b"asset bytes"
+        );
         Ok(())
     }
 }
