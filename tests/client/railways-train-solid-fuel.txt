@@ -1,0 +1,105 @@
+# #3103: operate a fuelled train with a real client, then recover its cargo after restart.
+seed 20261210
+area -6 150 -6 19 159 8
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/railways-realistic-trains/railways-server.toml railways-server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 151 -6 19 159 8 minecraft:air
+cmd fill -6 150 -6 19 150 8 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client-step 8 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[10.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 11 152 1 minecraft:barrel
+cmd setblock 11 153 1 minecraft:stone
+cmd item replace block 11 152 1 container.0 with minecraft:iron_ingot 5
+cmd item replace block 11 152 1 container.1 with minecraft:lava_bucket
+cmd item replace block 11 152 1 container.8 with minecraft:coal 3
+tick 10
+cmd execute if data block 11 152 1 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[11.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=11,y=152,z=1.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if block 11 152 1 minecraft:air
+expect ^Test passed
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+client-step 8 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 5 key_press {"mapping":"key.jump","phase":"hold"}
+client-step 240 wait_ticks {"ticks":230}
+client-step 3 key_press {"mapping":"key.forward","phase":"release"}
+client-step 3 key_press {"mapping":"key.jump","phase":"release"}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+client-step 8 key_press {"mapping":"key.sneak","ticks":2}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd execute if block 1 152 1 minecraft:barrel
+expect ^Test passed
+cmd execute if data block 1 152 1 Items[{id:"minecraft:bucket",count:1}] unless data block 1 152 1 Items[{id:"minecraft:lava_bucket"}] if data block 1 152 1 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 1 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+expect ^Test passed
+client camera {"pos":[1.5,151,4.5],"yaw":180,"pitch":-5}
+client look_at {"pos":[1.5,152.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,152,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client screenshot {"name":"train-solid-fuel-returned-bucket"}
+client close_screen
+client assert_no_render_errors
+stop

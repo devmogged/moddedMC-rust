@@ -46,6 +46,22 @@ schedule is dropped. When both trains have schedules and the front one has
 completed, that front schedule is dropped. Decoupling keeps the schedule on
 the carriage that held it, including after saving and reloading the world.
 
+### Train fuel and realism
+
+Liquid fuel tanks and portable fuel interfaces supply the assembled train's
+burn counter. Create also burns one solid furnace fuel item at a time from
+eligible mounted cargo, in carriage travel order, even without Railways. The
+liquid-fuel pass runs before the solid-fuel scan. Non-fuel cargo is untouched;
+empty buckets return to the fuel inventory, and item vaults and internal
+dispensers are excluded. Set
+`realisticTrains = true` under `[realism]` in `config/railways-server.toml` to
+enable the released empty-fuel speed and acceleration reduction; the default
+is false. The train's remaining fuel and cargo persist on restart. The
+[solid-fuel scenario](../../tests/scenarios/railways-train-solid-fuel.txt)
+exercises this configuration with a mounted barrel and vault. The
+[client scenario](../../tests/client/railways-train-solid-fuel.txt) checks
+player driving and the returned barrel contents after reload.
+
 ### Wireless conductor train controls
 
 Equip a conductor with a Redstone Link and copy the six frequencies from a
