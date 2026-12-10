@@ -3232,6 +3232,8 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
     {
         return code::INVALID_DEFINITION;
     }
+    let index = staging.content.len();
+    staging.content_index.insert(id.into(), index);
     staging.content.push(Registration {
         id: id.into(),
         name: name.into(),
@@ -3587,7 +3589,9 @@ unsafe extern "C" fn register_copper_family(reg: Reg, ids: *const [Str; 8]) -> i
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the caller lends all eight initialized IDs and a registration handle.
-    let (ids, staged) = unsafe { (&*ids, &mut native::staging(reg).content) };
+    let (ids, staging) = unsafe { (&*ids, native::staging(reg)) };
+    let staged = &mut staging.content;
+    let content_index = &staging.content_index;
     let mut names = [""; 8];
     let mut indices = [0; 8];
     for (index, id) in ids.iter().enumerate() {
@@ -3596,7 +3600,7 @@ unsafe extern "C" fn register_copper_family(reg: Reg, ids: *const [Str; 8]) -> i
         }
         // SAFETY: the caller loans the name bytes for this call.
         let name = unsafe { id.str() };
-        let Some(found) = staged.iter().position(|block| block.id == name) else {
+        let Some(&found) = content_index.get(name) else {
             return code::INVALID_DEFINITION;
         };
         if indices[..index].contains(&found) || staged[found].copper_stage.is_some() {
@@ -4392,7 +4396,11 @@ unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
     }
     // SAFETY: staging and both IDs are borrowed for this call.
     let (staging, sign, wall) = unsafe { (native::staging(reg), sign.str(), wall.str()) };
-    let Some(wall_block) = staging.content.iter().find(|block| block.id == wall) else {
+    let Some(wall_block) = staging
+        .content_index
+        .get(wall)
+        .and_then(|&index| staging.content.get(index))
+    else {
         return code::INVALID_DEFINITION;
     };
     let (entity, standing, wall_template) = match wall_block.entity.as_str() {

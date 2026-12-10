@@ -241,6 +241,7 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     active.retain(|(world_id, _), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -250,7 +251,7 @@ pub fn tick(server: &Server) {
             .as_ref()
             .filter(|d| loaded(world, &d.anchors));
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
         for player in players.iter().filter(|p| p.as_java().is_some()) {
             let id = player.entity_id();
             let visible = descriptor.is_some_and(|d| {
@@ -282,7 +283,7 @@ pub fn tick(server: &Server) {
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
-        entry.viewers = current;
+        std::mem::swap(&mut entry.viewers, &mut current);
         entry.dirty = false;
         descriptor.is_some()
     });

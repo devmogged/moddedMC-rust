@@ -58,6 +58,7 @@ pub fn tick(server: &Server, time: u64) {
         return;
     }
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     active.retain(|(world_id, uuid), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -72,8 +73,8 @@ pub fn tick(server: &Server, time: u64) {
         }
         let tracked = world.entity_tracker.get_tracked_entity(entry.id);
         let players = world.players.load();
-        let mut current = HashSet::new();
-        let bytes = payload(entry.id, *uuid);
+        current.clear();
+        let mut bytes = None;
         for player in players.iter() {
             let id = player.gameprofile.id;
             if !tracked
@@ -84,10 +85,11 @@ pub fn tick(server: &Server, time: u64) {
             }
             current.insert(id);
             if time.is_multiple_of(REFRESH_TICKS) || !entry.viewers.contains(&id) {
-                player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+                let bytes = bytes.get_or_insert_with(|| payload(entry.id, *uuid));
+                player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
-        entry.viewers = current;
+        std::mem::swap(&mut entry.viewers, &mut current);
         true
     });
 }

@@ -307,6 +307,7 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
+    let mut current = HashMap::new();
     active.retain(|(world_id, pos), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -316,7 +317,7 @@ pub fn tick(server: &Server) {
                 .is_some_and(|entity| Weak::ptr_eq(&entry.entity, &Arc::downgrade(&entity)));
         let chunk = pos.chunk_position();
         let players = world.players.load();
-        let mut current = HashMap::new();
+        current.clear();
         let mut update = None;
         let mut alternate = None;
         let mut clear = None;
@@ -358,7 +359,7 @@ pub fn tick(server: &Server) {
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
-        entry.viewers = current;
+        std::mem::swap(&mut entry.viewers, &mut current);
         entry.dirty = false;
         live
     });
