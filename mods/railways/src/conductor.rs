@@ -284,21 +284,28 @@ fn remote_direction([forward, backward, left, right, jump, sneak]: [u8; 6]) -> (
 }
 
 fn remote_walk(world: World<'_>, mob: Entity<'_>, state: &State) {
-    // Seated conductors use train controls, not the walking movement controller.
-    if mob.vehicle().is_some() {
-        return;
-    }
-    let (Some(bindings), Some(view), Ok(wireless), Ok(ai)) = (
+    let (Some(bindings), Some(view), Ok(wireless)) = (
         state.wireless_bindings.as_ref(),
         mob.view(),
         create_wireless_inputs::require(),
-        mob_ai::require(),
     ) else {
         return;
     };
     let bytes: Vec<u8> = bindings.iter().map(|&b| b as u8).collect();
     let [x, y, z] = view.position.map(|n| n.floor() as i32);
     let Some(strengths) = wireless.strengths(world, Pos { x, y, z }, &bytes) else {
+        return;
+    };
+    if mob.vehicle().is_some() {
+        if let (Some(tracks), Some(uuid)) = (
+            super::TRACKS.get(),
+            mobs::require().ok().and_then(|mobs| mobs.uuid(mob)),
+        ) {
+            tracks.submit_seated_controls(world, uuid, strengths);
+        }
+        return;
+    }
+    let Ok(ai) = mob_ai::require() else {
         return;
     };
     let (direction, mean) = remote_direction(strengths);
