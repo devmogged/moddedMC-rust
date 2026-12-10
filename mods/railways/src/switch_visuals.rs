@@ -338,6 +338,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if events.is_empty() && !worlds.contains_key(&world.id()) {
+        return;
+    }
     let loaded = worlds.entry(world.id()).or_default();
     for event in events {
         if !matches!(

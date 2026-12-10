@@ -58,23 +58,34 @@ fn egg_site(world: World<'_>, pos: Pos) -> Option<bool> {
 
 /// Frogspawn inherits a 3600..12000 tick placement delay. The SDK has no
 /// scheduled block callback, so persist the absolute due time in the egg.
+static EGG_AIR_STATES: std::sync::OnceLock<(Option<u32>, Option<u32>)> = std::sync::OnceLock::new();
+
 pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
+    let mut timers = {
+        let mut map = EGGS.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     let (Ok(c), Ok(m), Ok(es), Some(now)) = (
         content::require(),
         mobs::require(),
         entities::require(),
         world.game_time(),
     ) else {
+        if !timers.is_empty() {
+            EGGS.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(world.id(), timers);
+        }
         return;
     };
-    let (Some(egg), Some(air)) = (c.state(EGG), c.state("minecraft:air")) else {
+    let &(Some(egg), Some(air)) =
+        EGG_AIR_STATES.get_or_init(|| (c.state(EGG), c.state("minecraft:air")))
+    else {
         return;
     };
-    let mut timers = EGGS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
     for event in events {
         let p = event.position;
         if event.reason == content::UNLOADED || event.state != egg {

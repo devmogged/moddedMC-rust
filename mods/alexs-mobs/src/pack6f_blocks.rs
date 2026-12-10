@@ -473,11 +473,13 @@ static BEAKS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Beak>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
-    let mut beaks = BEAKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
+    let mut beaks = {
+        let mut map = BEAKS.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, BEAK) {
             beaks.entry(event.position).or_default();
@@ -744,11 +746,13 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
     tick_decay(world, c);
-    let mut positions = LOADED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
+    let mut positions = {
+        let mut map = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
             positions.insert(event.position);

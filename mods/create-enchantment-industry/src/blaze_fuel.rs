@@ -32,15 +32,24 @@ static LOADED: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::de
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
 }
+static STATE_GRID: OnceLock<[[[Option<u32>; 4]; 4]; 3]> = OnceLock::new();
+
 pub(super) fn state(machine: Machine, face: usize, heat: usize) -> Option<u32> {
-    let id = match machine {
-        Machine::Enchanter => ID,
-        Machine::Forger => FORGER,
-        Machine::Classic => CLASSIC,
+    let content = CONTENT.get()?;
+    let grid = STATE_GRID.get_or_init(|| {
+        let ids = [ID, FORGER, CLASSIC];
+        std::array::from_fn(|m| {
+            std::array::from_fn(|f| {
+                std::array::from_fn(|h| content.state(&format!("{}[{}]", ids[m], properties(f, h))))
+            })
+        })
+    });
+    let idx = match machine {
+        Machine::Enchanter => 0,
+        Machine::Forger => 1,
+        Machine::Classic => 2,
     };
-    CONTENT
-        .get()?
-        .state(&format!("{id}[{}]", properties(face, heat)))
+    *grid.get(idx)?.get(face)?.get(heat)?
 }
 pub(super) fn kind(id: u32) -> Option<(Machine, usize, usize)> {
     STATES

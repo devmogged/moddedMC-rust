@@ -225,30 +225,50 @@ fn absorb(w: World<'_>, c: content::Content, start: Pos) {
     }
 }
 
+static SLIME_AND_MUCUS: std::sync::OnceLock<(
+    Option<u32>,
+    std::collections::HashMap<u32, (u8, bool)>,
+)> = std::sync::OnceLock::new();
+
 pub fn tick(w: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(c) = content::require() else {
         return;
     };
+    let (slime_id, mucus_ids) = SLIME_AND_MUCUS.get_or_init(|| {
+        let slime = c.state(SLIME);
+        let mut map = std::collections::HashMap::with_capacity(14);
+        for d in 1..=7u8 {
+            for persistent in [false, true] {
+                if let Some(id) = c.state(&selector(d, persistent)) {
+                    map.insert(id, (d, persistent));
+                }
+            }
+        }
+        (slime, map)
+    });
     for event in events {
         if event.reason == content::UNLOADED {
             continue;
         }
-        for p in std::iter::once(event.position).chain(neighbors(event.position)) {
-            let mut state = [0];
-            if !w.read(&[p], &mut state) {
+        let n = neighbors(event.position);
+        let positions = [event.position, n[0], n[1], n[2], n[3], n[4], n[5]];
+        let mut states = [content::UNLOADED_STATE; 7];
+        let _ = w.read(&positions, &mut states);
+        for (p, state) in positions.into_iter().zip(states) {
+            if state == content::UNLOADED_STATE {
                 continue;
             }
-            let Some(name) = c.describe_state(state[0]) else {
-                continue;
-            };
-            if name == SLIME {
+            if Some(state) == *slime_id {
                 absorb(w, c, p);
-            } else if let Some((d, persistent)) = props(&name)
+            } else if let Some(&(d, persistent)) = mucus_ids.get(&state)
                 && let Some(next) = nearby_distance(w, c, p)
                 && next != d
                 && let Some(id) = c.state(&selector(next, persistent))
             {
-                w.compare_state(p, state[0], id);
+                w.compare_state(p, state, id);
             }
         }
     }
