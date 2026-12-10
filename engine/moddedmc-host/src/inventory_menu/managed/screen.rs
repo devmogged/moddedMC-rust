@@ -31,8 +31,8 @@ use pumpkin_protocol::java::server::play::SlotActionType;
 use crate::inventory_menu::presentation::{Layout, Presentation, Status};
 use crate::lock;
 
-mod wide;
 mod recipe_book;
+mod wide;
 
 #[derive(Clone)]
 pub(super) struct WideState {
