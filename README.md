@@ -210,7 +210,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](docs/MOD-ABI.md#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](docs/MOD-ABI.md#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
-| [moddedmc:world_mesh](docs/MOD-ABI.md#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
+| [moddedmc:world_mesh](docs/MOD-ABI.md#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_block_entities](docs/MOD-ABI.md#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |

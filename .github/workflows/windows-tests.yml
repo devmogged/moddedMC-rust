@@ -1,94 +1,92 @@
-# Run Rust tests and Clippy on a hosted Windows runner to reproduce Windows-only failures.
-# Manual only; select a root crate, the root workspace, or the engine workspace.
-#   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs
-#   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs -f test=some_test
-#   gh workflow run windows-tests.yml --ref <branch> -f engine=true
-#   gh run watch
-#   gh run view --log-failed
+# Validation-only branch for #576/#2770; do not merge this workflow.
 name: Windows Tests
-
 on:
   workflow_dispatch:
-    inputs:
-      crate:
-        description: "Root workspace package name (empty runs the whole workspace)"
-        type: string
-        default: ""
-      test:
-        description: "Optional test name filter"
-        type: string
-        default: ""
-      engine:
-        description: "Test the engine workspace instead (leave crate empty)"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
 jobs:
   test:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.3'
       CARGO_INCREMENTAL: '0'
-      CRATE_NAME: ${{ inputs.crate }}
-      TEST_FILTER: ${{ inputs.test }}
-      ENGINE: ${{ inputs.engine }}
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Validate inputs
-        run: |
-          if ($env:ENGINE -eq 'true' -and $env:CRATE_NAME) {
-            throw 'Leave crate empty when selecting the engine workspace.'
-          }
-          if ($env:CRATE_NAME -and $env:CRATE_NAME -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_-]*$') {
-            throw 'crate must be a Cargo package name.'
-          }
-          if ($env:TEST_FILTER -like '-*') {
-            throw 'test must be a test name, not a command-line flag.'
-          }
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          submodules: recursive
           persist-credentials: false
-          submodules: ${{ inputs.engine && 'recursive' || 'false' }}
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6
         with:
-          workspaces: ${{ inputs.engine && 'engine' || '.' }}
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: inputs.engine
+          workspaces: |
+            . -> target
+            engine -> target
+          save-if: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
       - name: Fetch Minecraft server jar
-        if: inputs.engine
         run: |
           $jar = Join-Path $env:GITHUB_WORKSPACE "cache/mc-$env:MC_VERSION/server.jar"
           if (!(Test-Path $jar)) {
             New-Item -ItemType Directory -Force (Split-Path $jar) | Out-Null
             $manifest = Invoke-RestMethod https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
             $version = @($manifest.versions | Where-Object id -eq $env:MC_VERSION)
-            if ($version.Count -ne 1) { throw "Minecraft version $env:MC_VERSION not found" }
+            if ($version.Count -ne 1) { throw 'Minecraft release missing' }
             $server = (Invoke-RestMethod $version[0].url).downloads.server
             Invoke-WebRequest $server.url -OutFile $jar
-            if ((Get-FileHash $jar -Algorithm SHA1).Hash -ne $server.sha1) {
-              throw 'Minecraft server jar checksum mismatch'
-            }
+            if ((Get-FileHash $jar -Algorithm SHA1).Hash -ne $server.sha1) { throw 'Minecraft server jar checksum mismatch' }
           }
           "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> $env:GITHUB_ENV
-      - name: Clippy and tests
-        working-directory: ${{ inputs.engine && 'engine' || '.' }}
+      - name: Verify New Age
         run: |
-          $scope = @('--workspace')
-          if ($env:CRATE_NAME) { $scope = @('-p', $env:CRATE_NAME) }
-          cargo clippy @scope --all-targets -- -D warnings
-          if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
-          if ($env:TEST_FILTER) {
-            cargo test @scope $env:TEST_FILTER
-          } else {
-            cargo test @scope
+          cargo clippy -p create-new-age --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'New Age Clippy failed' }
+          cargo test -p create-new-age
+          if ($LASTEXITCODE) { throw 'New Age tests failed' }
+      - name: Compile standalone public mesh fixture
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'w9-new-age-preview'
+          $fixture = 'tests/fixtures/host-filtered-outline'
+          $target = Join-Path $env:RUNNER_TEMP 'world-mesh-fixture-target'
+          cargo clippy --locked --manifest-path "$fixture/Cargo.toml" --target-dir $target --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'Fixture Clippy failed' }
+          cargo build --locked --release --manifest-path "$fixture/Cargo.toml" --target-dir $target
+          if ($LASTEXITCODE) { throw 'Fixture build failed' }
+          New-Item -ItemType Directory -Force "$out/fixtures" | Out-Null
+          Copy-Item "$target/release/host_filtered_outline_fixture.dll" "$out/fixtures/"
+          & "$fixture/pack.ps1" -Library "$target/release/host_filtered_outline_fixture.dll" -OutDir "$out/fixtures"
+      - name: Build integrated server and bot
+        working-directory: engine
+        run: |
+          cargo build --profile pack -p pack-dev -p moddedmc-bot
+          if ($LASTEXITCODE) { throw 'Server or bot build failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'w9-new-age-preview'
+          New-Item -ItemType Directory -Force "$out/mods" | Out-Null
+          Copy-Item target/pack/pack-dev.exe "$out/moddedmc-server.exe"
+          Copy-Item target/pack/moddedmc-bot.exe "$out/moddedmc-bot.exe"
+          cargo clean
+          if ($LASTEXITCODE) { throw 'Engine target cleanup failed' }
+      - name: Pack and fingerprint
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'w9-new-age-preview'
+          & ./scripts/pack-mod.ps1 -Crate create -OutDir "$out/mods"
+          & ./scripts/pack-mod.ps1 -Crate create-new-age -OutDir "$out/mods"
+          $source = git rev-parse HEAD
+          $tree = git rev-parse 'HEAD^{tree}'
+          $engine = git -C engine/pumpkin rev-parse HEAD
+          $files = @('moddedmc-server.exe','moddedmc-bot.exe','mods/create.mmc','mods/create-new-age.mmc','fixtures/host_filtered_outline_fixture.dll','fixtures/abi_outline.mmc') | ForEach-Object {
+            $file = Get-Item -LiteralPath (Join-Path $out $_)
+            @{ path = $_; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
           }
-          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          @{ source = $source; tree = $tree; engine = $engine; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: w9-new-age-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/w9-new-age-preview
+          retention-days: 5
+          if-no-files-found: error
