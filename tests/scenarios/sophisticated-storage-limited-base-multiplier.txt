@@ -1,0 +1,85 @@
+# Independently configured drawer capacities apply to front input, hoppers and saved contents.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-limited-base-multiplier/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 1027 100 1025 sophisticatedstorage:limited_copper_barrel_1[facing=north,vertical_facing=no]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={capacity_probe:1}] 64
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_probe:1}}}]}
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={capacity_probe:1}] 32
+wait 1
+bot use 1025 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:diamond[minecraft:custom_data={capacity_probe:1}]
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data block 1025 101 1025 Items[{id:"minecraft:diamond",count:1}]
+cmd tp tester 1027.5 100 1023.5
+await Teleported tester
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:100}]}
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 64
+wait 1
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:128}]} if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:36}]
+# A save made under a larger previous limit retains its excess items.
+cmd setblock 1029 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_probe:1}}}]} if data block 1025 101 1025 Items[{id:"minecraft:diamond",count:1}] if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:128}]}
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:emerald 4
+bot hotbar 0
+wait 1
+bot use 1029 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:4}]
+# A full extraction hopper with exactly one free space drains one excess item.
+cmd setblock 1030 99 1025 minecraft:redstone_block
+cmd setblock 1029 99 1025 minecraft:hopper[facing=down,enabled=false]
+cmd data merge block 1029 99 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:63},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1030 99 1025 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:95}]} if data block 1029 99 1025 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+# Direct front extraction also works above the new limit, with no menu open.
+bot look 0 32.9
+wait 1
+bot dig start 1029 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:5}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1029 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data block 1029 99 1025 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+# Destruction of a drawer saved above the new capacity must conserve every item.
+cmd setblock 1026 100 1029 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1026 100 1029 {Items:[{Slot:0b,id:"minecraft:diamond",count:96,components:{"minecraft:custom_data":{capacity_break:7}}}]}
+cmd setblock 1026 100 1029 minecraft:air destroy
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_break:7}}}}] if entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{capacity_break:7}}}}]
+reject (?i)panicked|trapped|failed to register
+stop

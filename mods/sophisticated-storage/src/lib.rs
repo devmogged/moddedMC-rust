@@ -16,6 +16,7 @@ mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
 mod limited;
+mod limited_config;
 mod limited_visual;
 mod links;
 mod lock_visual;
@@ -77,6 +78,7 @@ struct SophisticatedStorage;
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
+        limited_config::configure();
         upgrade_limits::configure();
         shulkers::configure();
         filters::configure();
@@ -112,6 +114,7 @@ impl Mod for SophisticatedStorage {
         menus.require_open_view()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
+        menus.require_recovery()?;
         automation::require()?;
         compacting::require()?;
         limited::require(content, interaction)?;
@@ -425,7 +428,19 @@ fn open_view(
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if view.upgrade_slots != 0 {
+    if storage.is_limited() && view.upgrade_slots != 0 {
+        api.menus.open_recovery(
+            player,
+            menu,
+            view.menu_id(),
+            &title,
+            slots,
+            &view.limits(page),
+            Some(menu_capacity),
+            Some(stack_upgrades::convert),
+            load,
+        )
+    } else if view.upgrade_slots != 0 {
         api.menus.open_conversion(
             player,
             menu,
@@ -433,15 +448,7 @@ fn open_view(
             &title,
             slots,
             &view.limits(page),
-            |context, slot, stack, native| {
-                View::decode(context).map_or(native, |view| {
-                    if view.upgrade_range().contains(&usize::from(slot)) {
-                        1
-                    } else {
-                        stack_limit(view.base_limit, stack, native)
-                    }
-                })
-            },
+            menu_capacity,
             stack_upgrades::convert,
             load,
         )
@@ -449,6 +456,16 @@ fn open_view(
         api.menus
             .open(player, menu, view.menu_id(), &title, slots, load)
     }
+}
+
+fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
+    View::decode(context).map_or(native, |view| {
+        if view.upgrade_range().contains(&usize::from(slot)) {
+            1
+        } else {
+            stack_limit(view.base_limit, stack, native)
+        }
+    })
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
@@ -630,8 +647,11 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    // A surviving chest half can still hold stacks sized by the former pair.
-    let base_limit = (before.family != Family::Chest)
+    // A surviving chest half or a drawer saved before a config reduction can
+    // legitimately hold more than its current insertion limit. Drop every
+    // saved item in native-sized batches rather than treating the excess as
+    // invalid inventory data.
+    let base_limit = (before.family != Family::Chest && !before.is_limited())
         .then(|| stack_upgrades::base_limit(before, inventory.entity_data()));
     drop_batches(world, origin, &inventory, base_limit);
     stack_upgrades::drop_installed(world, origin, before, &inventory);

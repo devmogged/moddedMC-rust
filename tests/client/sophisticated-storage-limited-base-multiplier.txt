@@ -1,0 +1,120 @@
+# A one-times drawer still has its front compartment and the configured maximum in its menu.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-limited-base-multiplier/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 3 149 3 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 64
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]}
+expect Test passed
+client-step 20 wait_ticks {"ticks":16}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 32
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+client screenshot {"name":"configured-limited-barrel-face"}
+client camera {"pos":[-2.5,149,0.5],"yaw":-90,"pitch":28}
+client look_at {"pos":[0.01,149.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel I"}
+client-step 16 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+client screenshot {"name":"configured-limited-barrel-menu"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 20 wait_ticks {"ticks":16}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:32}]
+expect Test passed
+# Recover a saved 96-stack under the new limit of 64.
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald 1
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,149,0.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[3.5,149.5,3.01]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1}]
+expect Test passed
+client-step 16 attack {"ticks":1}
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:95}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2}]
+expect Test passed
+client camera {"pos":[0.5,149,3.5],"yaw":-90,"pitch":28}
+client look_at {"pos":[3.01,149.5,3.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel I"}
+client screenshot {"name":"over-limit-drawer-open"}
+client-step 16 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:95}]} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2}]
+expect Test passed
+# A hopper with exactly one empty space updates the open menu without losing the other 94 items.
+cmd setblock 4 148 3 minecraft:redstone_block
+cmd setblock 3 148 3 minecraft:hopper[facing=down,enabled=false]
+cmd data merge block 3 148 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:63},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 4 148 3 minecraft:smooth_stone
+tick 24
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data block 3 148 3 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+expect Test passed
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel I"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/slots/0/count","equals":30}
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:30}]}
+expect Test passed
+client-step 16 slot_click {"slot":37,"button":0}
+client-step 16 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":32}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client assert_result {"pointer":"/slots/37/count","equals":64}
+client screenshot {"name":"drawer-drained-and-refilled"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,149,0.5],"yaw":0,"pitch":24.13}
+client-step 20 wait_ticks {"ticks":16}
+cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:32}]} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64}] if data block 3 148 3 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+expect Test passed
+# Survival mining from the side releases both exact tagged stacks above the new limit.
+cmd setblock 4 149 -1 sophisticatedstorage:limited_barrel_1[facing=east,vertical_facing=no]
+cmd data merge block 4 149 -1 {Items:[{Slot:0b,id:"minecraft:diamond",count:96,components:{"minecraft:custom_data":{capacity_break:7}}}]}
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_axe
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,149,-3.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[4.5,149.5,-0.99]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 149 -1 minecraft:air if entity @e[type=minecraft:item,x=4.5,y=149.5,z=-0.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_break:7}}}}] if entity @e[type=minecraft:item,x=4.5,y=149.5,z=-0.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{capacity_break:7}}}}]
+expect Test passed
+client screenshot {"name":"over-limit-drawer-mined"}
+client assert_no_render_errors
+stop
