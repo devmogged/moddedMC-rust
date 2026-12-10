@@ -2,10 +2,10 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, block_fire,
+    InterfaceUnavailable, RegistrationError, Registry, block_fire, block_physics,
     block_physics::BlockPhysics,
     content::{self, Block, BlockMaterial, Content, ShapeBox, State, placement},
-    items, weathering_copper,
+    items, resources, weathering_copper,
 };
 
 use crate::{BlockSpec, IDENTITY, configure_block};
@@ -24,6 +24,9 @@ const TYPES: [&str; 5] = ["north", "south", "west", "east", "double"];
 const FACES: [u8; 4] = [2, 3, 4, 5];
 const ROTATIONS: [i16; 5] = [0, 180, 270, 90, 0];
 const SUPPORT: [u8; 5] = [1 << 3, 1 << 2, 1 << 5, 1 << 4, 255];
+// Quark's pane/wall rule adds connections perpendicular to the slab type's axis.
+// The other sides retain native full-face support, including for double slabs.
+const SIDE_CONNECTIONS: [u8; 5] = [0b1100, 0b1100, 0b0011, 0b0011, 0];
 const SHAPES: [ShapeBox; 5] = [
     ShapeBox {
         min: [0, 0, 8],
@@ -63,6 +66,17 @@ static STATE_IDS: OnceLock<HashMap<u32, [u32; 10]>> = OnceLock::new();
 fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| crate::module_enabled("vertical-slabs.json"))
+}
+
+fn allow_side_connections() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::fs::read_to_string(moddedmc_api::data_dir().join("vertical-slabs.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|config| config.get("allowSideConnections")?.as_bool())
+            .unwrap_or(true)
+    })
 }
 
 fn selector(id: &str, index: usize) -> String {
@@ -157,11 +171,18 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     placement::require()?;
     weathering_copper::require()?;
     items::require_block_defaults()?;
+    if enabled() && allow_side_connections() {
+        block_physics::require()?.require_connection_overrides()?;
+    }
     Ok(())
 }
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     if !enabled() {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for spec in VANILLA.iter().chain(CUSTOM) {
+            resources.disable_pack_item(reg, &format!("quark:{}_vertical_slab", spec.parent))?;
+        }
         return Ok(());
     }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -277,11 +298,22 @@ fn register_geometry(
         None,
     )?;
     placement.set(reg, &id, select, replace, true)?;
+    let connections = if allow_side_connections() {
+        Some(block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?)
+    } else {
+        None
+    };
     for (ty, support) in SUPPORT.into_iter().enumerate() {
         for wet in [false, true] {
             let state = selector(&id, ty * 2 + usize::from(wet));
             placement.set_face_support(reg, &state, support)?;
             placement.set_water_fill(reg, &state, ty != 4 && !wet)?;
+            if let Some(physics) = connections {
+                let mask = SIDE_CONNECTIONS[ty];
+                if mask != 0 {
+                    physics.set_connection_overrides(reg, &state, mask, mask, mask, mask)?;
+                }
+            }
         }
     }
     Ok(id)

@@ -1,0 +1,65 @@
+# Build the host-filtered-outline fixture DLL (see host-world-mesh-tracking.txt)
+# and supply it as the subject mod. Observe submitted public geometry, not packets.
+seed 12345
+area -6 145 -8 56 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 16 0
+cmd fill -5 149 -7 21 149 7 minecraft:smooth_stone
+cmd fill -5 150 -7 21 157 7 minecraft:air
+cmd setblock 0 150 0 minecraft:light[level=15]
+client join
+client wait_resource_pack {"required":false}
+client camera {"pos":[8.5,150,-4.5],"yaw":0,"pitch":12}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"abi_outline:world","count":0}
+cmd abi_world_mesh_show
+expect world mesh command 11 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/white_wool.png","quads":1,"lighting":2,"anchors":[[0,150,0],[16,150,0]],"origin":[0.5,150.62,0.5],"color":4294902015,"light_weights":[[0,0,1,1]]},"min_block_light":0,"max_block_light":15,"min_sky_light":15,"varying_light":true}}
+client screenshot {"name":"tracked-mesh-gradient","hide_hud":true}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_world_mesh {"key":"abi_outline:world","count":1}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+cmd abi_world_mesh_change
+expect world mesh command 12 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"color":4278255615,"lighting":2,"quads":1}}}
+cmd abi_world_mesh_invalid
+expect world mesh command 14 passed=true
+client-step 10 wait_ticks {"ticks":10}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"color":4278255615,"lighting":2,"quads":1}}}
+client screenshot {"name":"tracked-mesh-replacement","hide_hud":true}
+cmd gamemode spectator TestClient
+client-step 20 wait_ticks {"ticks":20}
+client camera {"pos":[52.5,150,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"abi_outline:world","count":0}
+client camera {"pos":[8.5,150,-4.5],"yaw":0,"pitch":12}
+cmd gamemode creative TestClient
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"color":4278255615}}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client camera {"pos":[8.5,150,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"abi_outline:world","count":0}
+cmd abi_world_mesh_change
+expect world mesh command 12 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"color":4278255615}}}
+cmd abi_world_mesh_clear
+expect world mesh command 13 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":0}
+client screenshot {"name":"tracked-mesh-cleared","hide_hud":true}
+client assert_no_render_errors
+stop

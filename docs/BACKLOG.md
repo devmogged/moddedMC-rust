@@ -98,7 +98,7 @@ the issue, that pin governs.
 | Create Recycle Everything | W6 | done (#1211) | Pinned 1.0.2: 162 crushing recipes, three reassembly recipes, 45 source tags and three custom items; crushing/reassembly restart scenarios and 64-step real-client inventory/crafting scenario pass. Base Create diagnostics tracked by #1173. |
 | Create: Ultimate Factory | W6 | done (#1210) | Pinned 2.2.4; all 37 recipes and two tags, five processing/restart scenarios, Recycle overlap regression and 153-step real-client processing/collection pass with #1173 candidate. Core Create presentation defects separately tracked by #1394 and #1405. |
 | Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. Pending client work includes registered effect HUD icons [#2189](https://github.com/devmogged/moddedMC-rust/pull/2189), the complete mechanical crafting run [#2084](https://github.com/devmogged/moddedMC-rust/pull/2084) and current-head bioethanol acceptance [#1955](https://github.com/devmogged/moddedMC-rust/pull/1955). |
-| Curios API | Noel-Alex | doing (#2852) | 17.0.2+26.3 (NeoForge). Accessories can be worn in Curios slots. |
+| Curios API | Noel-Alex | on main (#2852) | 17.0.2+26.3 (NeoForge). Accessories can be worn in Curios slots. Other mods read and swap worn stacks through the `curios:accessories` service (#2900). Storage Network uses it; Sophisticated Backpacks (#204), Create goggles and the Quark Totem of Holding still need wiring. |
 | Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant, editable Viewer, optional release screen art and station presentation are implemented. Integrated survival, replay and real-client acceptance remain. |
 | Epic Knights | sting-raider | doing (sting-raider, #193) | Equipment and component-preserving dye recipes 2a28e3f1; remaining combat, shields, armor visuals and exact release checks. |
 | Explorer's Compass | Noel-Alex | #34 closed | Paid structure search, imported structure starts, persistent tracking, worn needle and authorized landing. |
@@ -108,12 +108,12 @@ the issue, that pin governs.
 | Lootr | W9 | doing (W9, #36) | Exact preimages #482, #512 four forced-crash boundaries and two-player fence, world-drop #522; #580 conversion restrictions and durable slot/cursor throws pass (7 diamonds + 3 gold ingots recovered); #583 conversion disable, #587 administrative selector clear, and configurable comparator strength across all seven registered variants tested across restart; remaining release/client checks. |
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native projectile/reload and #249 Quick Charge fixes on main; release item models and audio staged on `ws/m-musket-5`. Integrated server/client acceptance pending. |
 | Nature's Compass | Noel-Alex | #34 closed | Paid biome search, full configured search history, persistent tracking, worn needle and authorized landing. |
-| Polymorph | Noel-Alex (#63) | branch pushed | Persistent crafting, Crafter, smithing and furnace choices, a live conflict scan, and a companion recipe chooser. Protocol fixtures and the graphical checklist are in [PARITY.md](../mods/polymorph/PARITY.md). |
+| Polymorph | Noel-Alex (#63) | on main; client check | Persistent crafting, Crafter, smithing and furnace choices, a live conflict scan, and a companion recipe chooser that marks the active recipe (#2909). A real-client look at the chooser outline remains. Protocol fixtures and the graphical checklist are in [PARITY.md](../mods/polymorph/PARITY.md). |
 | Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides, recipe unlocks and eleven variant ladders have survival and restart coverage. Endermosh acquisition also passes survival, restart and real-client scenarios. Journeyman mason offers provide limestone, jasper and shale in survival. Ten vanilla-leaf carpets pass survival and Java 26.3 restart checks. Auto-walk passed Java 26.3 movement, cancellation and reconnect checks. Elytra indicator passed Java 26.3 armor-bar, durability and restart checks. Double doors and stacked gates pass survival, restart and client sound checks. The Back key passed Java 26.3 mouse, keyboard and reconnect checks. Survival and restart checks cover 14 Myalite variants, 36 Corundum blocks, sheets and clusters, and 21 Ashen, Azalea and Trumpet planks, slabs, stairs, bookshelves and ladders. Raw and cooked crab legs round-trip through cooking, saves and consumption. The Java 26.3 client verified the crystal models, position tint and crab items. Remaining default modules tracked in #2092. |
 | Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
 | Refined Storage | Sol storage | doing (#46) | Fabric v3.2.1 grids/autocrafting, controller #556, security #559, mixed fluid disks #562, network bridge, automation, Constructor #542 and #540/#541, and Exporter journaling #2086. The Relay and Autocrafter Manager ship in all 16 colors alongside the Portable Grid and Creative Portable Grid with their release recipes, drops and placement states. Relay pass-through, Manager menus and Portable Grid disk and energy behavior are open. |
 | Siege Weapons | sting-raider | doing (sting-raider, #202) | Native projectiles/ignition 39ca697b and release sound/inventory; complete equipment/impact/restart/client verification. Large SavedData archives [#2176](https://github.com/devmogged/moddedMC-rust/pull/2176) need the integrated cart removal and recovery scenario. |
-| Simple Storage Network | Noel-Alex | doing (#47) | Native 26.1.2-1.13.2 content, linked storage and automation. Durable requester withdrawal (#2043), the released menu flows and remaining adapters are in progress. |
+| Simple Storage Network | Noel-Alex | doing (#47) | Native 26.1.2-1.13.2 content, linked storage and automation. Remotes work from the Curios charm slot, including the remote and collector keybinds (#2900). Durable requester withdrawal (#2043), the released menu flows and remaining adapters are in progress. |
 | Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom, pack assets, exact hull breakthrough, ground carriage physics and journaled destruction, live ammunition selection; integrated runtime and client verification remain. |
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
 | Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels and single chests in twelve wood variants and six tiers, portable shulker boxes in all six tiers, tier recipes including copper to iron, dyed vanilla shulker conversion, comparator output and hopper transfers. Packing Tape seals barrels and chests and preserves their inventories through crafting-table upgrades. All six normal barrel tiers can switch between standard and flat lids. Limited Barrels I through IV have all six tiers, with front transfers, count displays, count dye, hopper support and tier upgrades. Adjacent matching chests join, split and upgrade together. Controllers deposit matching items into adjacent or tool-linked storage. Hoppers insert and extract through controllers. Storage I/O, Input, and Output route items through adjacent or explicitly linked controllers. Dense storage asks players to pack or sneak before spilling its contents. Barrels, Limited Barrels and shulker boxes support stack upgrades through Omega, downgrades and installed-tier conversions. Limited Barrels can use all of their tier's upgrade slots for stack upgrades. The Storage Tool locks network inventories, remembers the item type in locked drawers, and toggles lock and count visibility. Six individual tank tiers support bucket exchanges, sided fluid automation, comparator output, portable fluid contents and tier upgrades. Controllers and storage ports route fluids through adjacent or linked tanks, including through wooden Storage Connectors. The Storage Tool locks tanks directly or through a controller. The stock menus sort across inventory pages by name, mod, count, or item tags and retain the selection through restart. Basic and Advanced Filter Upgrades support saved samples and input/output filters. Tank columns, remaining storage upgrades, settings and full client screens are open. |
@@ -127,60 +127,9 @@ Saints Dragons (outside the 33 BUJA rows): sting-raider, doing (#188-#201, #145,
 
 Free workers take the first unclaimed, dependency-ready host request, then continue in the listed order. Check live issues and branches before claiming. W7 and W2 own separate host claims. Host and API behavior must remain generic.
 
-1. **Host API requests blocking ports — W7 and W2.** #543 remains with the engine worker; #563/#309 remain with Create. Skip issues with an active owner or PR.
-   - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels — doing (KaustuvMohapatra); idea still needs triage.
-   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — done (W2, #1249); generic seeded position tint and contextual item fallback, 38/38 real-client steps including restart.
-   - [#332](https://github.com/devmogged/moddedMC-rust/issues/332) Expose cancellable player block-attack start for native items — unclaimed; awaiting maintainer acceptance.
-   - [#347](https://github.com/devmogged/moddedMC-rust/issues/347) Opt native blocks into sneak-use with occupied hands — doing (sting-raider; PR #1181).
-   - [#349](https://github.com/devmogged/moddedMC-rust/issues/349) Expose dynamic native comparator output from world state — doing (sting-raider; PR #1182).
-   - [#385](https://github.com/devmogged/moddedMC-rust/issues/385) Include language assets for custom sound subtitles — doing (sting-raider; PR #1180).
-   - [#388](https://github.com/devmogged/moddedMC-rust/issues/388) Expose independent native block-state physics predicates — #1117 merged; issue remains open for acceptance/closure.
-   - [#389](https://github.com/devmogged/moddedMC-rust/issues/389) Expose native placement survival and synchronous neighbor-shape callbacks — doing (sting-raider; PR #1184).
-   - [#394](https://github.com/devmogged/moddedMC-rust/issues/394) Host: private transient wire preview with exact player outline hit — unclaimed; New Age blocker.
-   - [#397](https://github.com/devmogged/moddedMC-rust/issues/397) Expose conditional native block transitions and game-event emission — doing (sting-raider; PR #1183).
-   - [#406](https://github.com/devmogged/moddedMC-rust/issues/406) Expose native registered source/flowing fluids and bucket identities — doing (sting-raider; PR #1176).
-   - [#409](https://github.com/devmogged/moddedMC-rust/issues/409) Expose native beacon beam color for custom blocks and panes — unclaimed.
-   - [#418](https://github.com/devmogged/moddedMC-rust/issues/418) Expose native actor hand, damage and item-spawn conversion hooks — doing (sting-raider; PR #1179).
-   - [#425](https://github.com/devmogged/moddedMC-rust/issues/425) Expose successful content item placement with the live held stack — doing (sting-raider; PR #1175).
-   - [#430](https://github.com/devmogged/moddedMC-rust/issues/430) Expose live recipe ingredient alternatives for native crafting — unclaimed.
-   - [#432](https://github.com/devmogged/moddedMC-rust/issues/432) Expose complete worldgen registry metadata and safe locator landing queries — doing (sting-raider; PR #1163).
-   - [#470](https://github.com/devmogged/moddedMC-rust/issues/470) API: support composite stationary FE routing across owners — unclaimed.
-   - [#480](https://github.com/devmogged/moddedMC-rust/issues/480) Allow pre-use content items to skip block interaction and continue placement — doing (sting-raider; PR #1165).
-   - [#497](https://github.com/devmogged/moddedMC-rust/issues/497) Expose safe live lectern book snapshot and update for native mods — doing (sting-raider; PR #1185 batch).
-   - [#542](https://github.com/devmogged/moddedMC-rust/issues/542) Expose playerless native block placement with survival and item context — unclaimed.
-   - [#548](https://github.com/devmogged/moddedMC-rust/issues/548) Host: guarded experience-orb debit for fluid XP collection — unclaimed.
-   - [#563](https://github.com/devmogged/moddedMC-rust/issues/563) Create shared goggles tooltip provider — reserved for Create (Noel-Alex).
-   - [#568](https://github.com/devmogged/moddedMC-rust/issues/568) Support fractional and entity-context native block shapes — doing (sting-raider; PR #1185 batch).
-   - [#582](https://github.com/devmogged/moddedMC-rust/issues/582) Expose read-only entity display names to native mods — unclaimed.
-   - [#593](https://github.com/devmogged/moddedMC-rust/issues/593) Expose persistent native block entity metadata and guarded sign text updates — unclaimed.
-   - [#594](https://github.com/devmogged/moddedMC-rust/issues/594) Expose bounded server-side text component localization for native mods — unclaimed.
-   - [#606](https://github.com/devmogged/moddedMC-rust/issues/606) Expose generic native add-on contraption state and NBT transform hooks — unclaimed.
-   - [#616](https://github.com/devmogged/moddedMC-rust/issues/616) Expose native spawn-placement position predicate to mods — unclaimed.
-   - [#622](https://github.com/devmogged/moddedMC-rust/issues/622) Expose opt-in pre-use ray interaction for empty and foreign item hands — unclaimed.
-   - [#626](https://github.com/devmogged/moddedMC-rust/issues/626) Expose bounded saved-chunk block and block-entity snapshots without loading chunks — unclaimed.
-   - [#629](https://github.com/devmogged/moddedMC-rust/issues/629) Expose generic mechanical arm interaction points for native add-ons — unclaimed.
-   - [#630](https://github.com/devmogged/moddedMC-rust/issues/630) Expose generic train schedule condition registration for native add-ons — unclaimed.
-   - [#632](https://github.com/devmogged/moddedMC-rust/issues/632) Expose held-item ghost inventory click policies and owner-slot locking — unclaimed.
-   - [#642](https://github.com/devmogged/moddedMC-rust/issues/642) Expose effective enchantment registry metadata and compatibility to native mods — unclaimed.
-   - [#647](https://github.com/devmogged/moddedMC-rust/issues/647) Expose opt-in pre-entity-use hook for foreign living targets — unclaimed.
-   - [#835](https://github.com/devmogged/moddedMC-rust/issues/835) Expose scoped structure-generation block replacement for native mods — unclaimed.
-   - [#842](https://github.com/devmogged/moddedMC-rust/issues/842) Expose native scoreboard objective rows and player death statistics for display sources — unclaimed.
-   - [#883](https://github.com/devmogged/moddedMC-rust/issues/883) Host: expose real lightning strikes and generic rod lookup — unclaimed.
-   - [#897](https://github.com/devmogged/moddedMC-rust/issues/897) Expose opt-in vanilla item compost, fuel and crafting remainder overrides — unclaimed.
-   - [#899](https://github.com/devmogged/moddedMC-rust/issues/899) Expose real train names and arrival predictions for Create Display Links — unclaimed.
-   - [#943](https://github.com/devmogged/moddedMC-rust/issues/943) Support independent directional pane and wall connection overrides — doing (sting-raider; PR #1185 batch).
-   - [#969](https://github.com/devmogged/moddedMC-rust/issues/969) Expose full native item-handler capacity with bounded enumeration — doing (sting-raider; PR #1185 batch).
-   - [#974](https://github.com/devmogged/moddedMC-rust/issues/974) Expose loaded structure start and piece bounds by structure ID — doing (sting-raider; PR #1185 batch).
-   - [#977](https://github.com/devmogged/moddedMC-rust/issues/977) Resolve block entity type datapack tags through native tags — doing (sting-raider; PR #1168).
-   - [#991](https://github.com/devmogged/moddedMC-rust/issues/991) Expose additive weighted entries in existing native loot pools — doing (sting-raider; PR #1185 batch).
-   - [#994](https://github.com/devmogged/moddedMC-rust/issues/994) Host: item-owner interaction with vanilla living entities — doing (sting-raider; #1159 merged, issue remains open).
-   - [#995](https://github.com/devmogged/moddedMC-rust/issues/995) Expose transient native text displays with fullbright transforms — doing (sting-raider; PR #1185 batch).
-   - [#999](https://github.com/devmogged/moddedMC-rust/issues/999) Expose canonical fluid registry numeric IDs to native mods — doing (sting-raider; PR #1169).
-   - [#1012](https://github.com/devmogged/moddedMC-rust/issues/1012) Support NeoForge tag subtraction for release datapacks — doing (sting-raider; PR #1156 / #1185 batch).
-   - [#1017](https://github.com/devmogged/moddedMC-rust/issues/1017) Host: discover live crafting recipe by output and candidate ingredient stacks — unclaimed.
-   - [#1026](https://github.com/devmogged/moddedMC-rust/issues/1026) Expose stock-client live Abacus measurement presentation — unclaimed.
-   - [#1042](https://github.com/devmogged/moddedMC-rust/issues/1042) Allow native blocks without generated block items — doing (sting-raider; PR #1149).
-   - [#1078](https://github.com/devmogged/moddedMC-rust/issues/1078) Host: spawn a mob from an exact runtime spawn-egg stack — doing (sting-raider; PR #1185 batch).
+1. **Host API requests.** Post new requests on [#2770](https://github.com/devmogged/moddedMC-rust/issues/2770). Still open:
+   - [#418](https://github.com/devmogged/moddedMC-rust/issues/418) Expose native actor hand, damage and item-spawn conversion hooks — doing (sting-raider).
+   - [#883](https://github.com/devmogged/moddedMC-rust/issues/883) Host: expose real lightning strikes and generic rod lookup — Noel-Alex, sting-raider.
 
 2. **Playable survival engine parity**, BUJA order: E2 datapack worldgen, E5 mob
    AI/spawning/loot (follow Pumpkin's planned mob AI design), E6 villagers/trading/
@@ -188,10 +137,8 @@ Free workers take the first unclaimed, dependency-ready host request, then conti
    E9 enchanting/brewing/anvils/smithing, E10 advancements/stats/commands, E4
    lighting.
 
-3. **Unported BUJA mods, smallest first**: Create Copper and Zinc, Create Recycle
-   Everything, Create Ultimate Factory, Simple Storage Network, Waystones,
-   Sophisticated Storage, Steam 'n' Rails after Create trains, L_Ender's Cataclysm,
-   Alex's Caves. Skip sting-raider issues/branches and honor all live claims.
+3. **Finish the BUJA ports.** Every BUJA port now has a crate; what remains per mod
+   is in the Ports table above. Skip sting-raider issues/branches and honor all live claims.
 
 4. **Companion client**: C5 data-driven renderers and C6 GUIs for correct official
    client appearance and interaction.

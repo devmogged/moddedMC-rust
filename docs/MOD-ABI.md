@@ -150,6 +150,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
+| [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
@@ -201,10 +202,12 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -230,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -245,6 +249,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
+| [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -252,6 +257,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -270,6 +276,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
@@ -644,6 +651,32 @@ jigsaw pool additions. Request it with `Features::require_pool_templates`.
 `Features::add_pool_template` appends a rigid legacy template supplied through
 the mod datapack. The optional preference tries matching templates ahead of
 the ordinary weighted pool until one fits in a structure start.
+
+### Generation block entities (`moddedmc:worldgen_block_entities` v1)
+
+Require the interface with `worldgen_block_entities::require()` at startup.
+`replace_generated` compares the exact old runtime state within the borrowed
+generation region and installs a block entity with its initial named Java NBT
+compound (at most 64 KiB). It accepts only an unoccupied block-entity cell;
+existing block entities and pending records are protected. The new state's
+block-entity type and the actual placement coordinates supply `id`, `x`, `y`
+and `z`, overriding those fields in the payload. Invalid payloads, out-of-region
+coordinates and stale expected states return false without placing a block.
+`spawner_target` reads the current entity registry ID of a loaded ordinary
+spawner. `replace_spawner_target` compares that exact ID and changes it to a
+registered entity type, preserving other spawn parameters and publishing the
+updated block entity through the normal save and client update path. Missing
+or unloaded spawners, unknown replacement types and stale IDs return false.
+
+### Ordinary spawner ticks (`moddedmc:spawner_ticks` v1)
+
+Require `spawner_ticks::require()` before registration and subscribe once per
+mod. The host calls observers synchronously, in registration order, before
+the native tick of a loaded ordinary block spawner. Different spawners may
+tick concurrently. The borrowed world and position can be passed to
+`worldgen_block_entities::spawner_target` and `replace_spawner_target`; no
+chunk scans or loads are needed. Minecart and trial spawners do not emit this
+event. The engine does not install a hook when no mod subscribes.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 
@@ -1281,6 +1314,10 @@ and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
 
+### Recipe selection (`moddedmc:recipe_selection` v1)
+
+`selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
+
 ### Global mob target veto
 
 `moddedmc:mob_target_veto` v1 is a named table (16 bytes on 64-bit hosts;
@@ -1567,6 +1604,20 @@ the local release jar. Audio and event references can use a different namespace.
   native movement multiplier and native immunity checks; true means the
   request was accepted, not that an immune entity was slowed. The native move
   consumes the multiplier, rather than installing a persistent status effect.
+
+## Placed consumables (`moddedmc:placed_consumable`)
+
+`interaction::require_placed_consumable()?.finish` consumes one detached
+stack for a live noncreative player on the serial world tick. Pass a complete
+registered content block entity preimage and its replacement, including the
+source debit and any remainder. Use `require_durable_consumable()?.describe`
+to read the native use time and remainder. The caller owns the use schedule
+and any handling of the remainder.
+
+The host compares the loaded cell state, incarnation and saved NBT and journals
+its replacement with the native player result. Queued native actions and
+projectiles are published after the source commits. This operation rejects stale
+cells, unsupported consumables and active player or menu checkpoints.
 
 ## Compostability and wandering trader pools
 
@@ -2355,6 +2406,44 @@ The callback is independent of equipped items and applies to unarmored players.
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming
 key; a veto does not replace it.
+
+## Living knockback (`moddedmc:living_knockback` v1)
+
+Require `living_knockback::require()` in `Mod::start`. The independent 64-bit
+table is 16 bytes, with `size` at byte 0 and `on_strength` at byte 8. Register
+one synchronous, read-only strength policy per mod during `Mod::register`.
+Each callback borrows the world, living victim and optional native credited
+attacker (kill credit at the time of the hit), plus the original and current
+knockback strengths as `f64`. It returns the adjusted strength, or the current
+strength to leave it unchanged. Policies compose in registration order;
+non-finite results and SDK callback panics leave the current strength unchanged.
+Handles are valid only for the call. The native calculation applies ordinary
+knockback resistance, direction, velocity and player synchronization after the
+policy. Raw entity pushes, explosions and mob-specific overrides that bypass
+the ordinary living knockback calculation are unaffected.
+
+## Managed recipe book (`moddedmc:managed_recipe_book` v1)
+
+Require `managed_recipe_book::require()` during startup. The 16-byte table
+contains `size` and `attach` (byte 8). Attach to the exact currently open
+managed menu kind and inventory key after a successful open. The borrowed
+layout names one to nine distinct writable input slots, a separate result
+display slot and an optional serving-container slot. No existing menu or ABI
+table changes. Wide, infinite or control slots cannot be recipe inputs.
+
+The catalog callback is read-only and receives the original opening context.
+Emit one UTF-8 JSON array (sink key zero); each object contains `id`, `group`
+(optional string), `category`, `shaped` (optional boolean), `always` (optional
+boolean), `ingredients` (ordered arrays of canonical item IDs), `result` (saved
+ItemStack NBT byte array), and `container` (optional saved ItemStack NBT byte
+array). The host resolves alternatives and rejects malformed catalogs. Unless
+`always` is explicitly set, a recipe appears only after a completed advancement
+awards its ID. Reload invalidates cached catalog generations. The negotiated
+client receives display stacks and per-menu identities; selection is validated
+against the active view, token, sequence, generation and recipe visibility.
+Placement uses the managed menu's existing durable transaction, preserves
+components and non-input slots, and rejects insufficient inventory space
+without changing any stacks. A rejected placement may be rendered as a ghost.
 
 ## Player death drops (`moddedmc:player_death` v1)
 
@@ -3565,7 +3654,11 @@ an add-on ships the release jar's `curios/entities` file and `curios:<slot>` ite
 tag and its items can be worn. Consumers call `services::curios::lookup()` at use
 time (no package dependency) and `Table::equipped(world, player_uuid, slot)` for
 the occupied slots of one slot type, keyed by index, as saved stack NBT. The read
-is a snapshot; v1 has no write path, so a consumer must not change a worn stack.
+is a snapshot. `Table::replace` (appended in v1; check `size`) writes one worn
+stack only if it still equals the bytes the consumer read, and an empty
+replacement empties the slot. It returns false on a stale read or an older provider. `Table::slots` (also appended) lists the player's slot types in screen order, and
+`Table::find_first(world, player, matches)` returns the first worn stack, with its slot
+type and index, that the predicate accepts, like `CuriosApi.findFirstCurio`.
 
 ### Create stationary energy v1 routing suffix
 
@@ -4423,8 +4516,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with
@@ -4774,6 +4871,13 @@ released-style tie and individually transformed rail partials along each
 Bezier interval using the full item display transform. Registration requires
 that host extension; absent or duplicate materials are rejected. The displays
 remain anchored at the primary endpoint and are removed with the curve.
+
+`declare_portable_pump(item, models)` selects the articulated pump profile for
+a registered portable train. The four model IDs are the first-person handle,
+coupling rod, large cog and small cog. The three existing portable model IDs
+provide the frame, wheel and normal handle geometry. The provider copies the
+identifiers at registration; duplicate or invalid declarations are rejected.
+The original portable-train declaration and table prefix are unchanged.
 
 `declare_switch(block, placement_range)` registers an add-on block item for
 straight-track targeting. Its block must expose `facing` and `locked` states.
@@ -5998,6 +6102,16 @@ inspect the stack through the existing stack API and discard the whole entity
 through `Entity::discard`. Item and world handles are borrowed for one call.
 The observer runs without the stack lock, and a discarded item skips the rest
 of its native tick. This is a live hook with no crash-atomic guarantees.
+
+### Carried item ticks (`moddedmc:carried_item_ticks` v1)
+
+`carried_item_ticks::require()` negotiates `moddedmc:carried_item_ticks` v1.
+Register a handler for an item or block item staged by the same mod. Each
+player inventory tick snapshots matching occupied slots in inventory order.
+The callback receives the borrowed world and player, the item ID, the slot
+index and the stack count. Slots 0–35 are the main inventory, 36–39 are feet
+through head, and 40 is offhand. Inventory locks are released before dispatch.
+The callback observes the snapshot and has no direct mutable stack handle.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved
@@ -7626,8 +7740,12 @@ the optional snapshot field `item_model`, a resource-pack item model ID
 ## Equipped block tooltips (`moddedmc:block_tooltips` v1)
 
 The size-prefixed table exposes `register(reg, block, read) -> i32` and
-`update(world, tick, head_item) -> bool` (offsets 8 and 16, size 24 on
-64-bit hosts). Require it during mod startup with
+`update(world, tick, head_item) -> bool` (offsets 8 and 16), and the appended
+`update_worn(world, tick, head_item, wearers) -> bool` (offset 24, size 32 on
+64-bit hosts). `wearers` holds concatenated 16-byte UUIDs of players wearing the
+item outside the head slot, such as a Curios head slot; their frames carry
+`"worn": true` so the companion skips its own head-slot check. The SDK falls
+back to `update` on older hosts. Require it during mod startup with
 `moddedmc_api::block_tooltips::require()`. Register each provider after
 staging its block; an empty block ID registers the callback for all blocks
 staged by that mod. Registrations are owner-scoped and committed only with

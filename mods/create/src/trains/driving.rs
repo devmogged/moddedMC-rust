@@ -290,6 +290,24 @@ impl TrainRuntime {
             .is_some_and(|driver| driver.keys(world).is_some())
     }
 
+    /// The persisted cart has been exchanged for an item (or discarded in
+    /// Creative). Release its controller before removing the visible parts.
+    pub(super) fn recovered_portable(&mut self, world: World<'_>, id: i32) {
+        if let Some(mut driver) = self.drivers.remove(&id) {
+            driver.stop_driving(world);
+        }
+        if let Some(carriages) = self.shown.remove(&id) {
+            for mut carriage in carriages {
+                carriage.clear(world);
+            }
+        }
+        self.schedules.remove(&id);
+        if let Some(trains) = &mut self.trains {
+            trains.retain(|train| train.id != id);
+        }
+        self.refresh(world);
+    }
+
     pub(super) fn coupler_split(&mut self, world: World<'_>, front: i32, back: i32, split: usize) {
         if let Some(displays) = self
             .shown
@@ -368,6 +386,31 @@ impl TrainRuntime {
         {
             return false;
         }
+        self.mount_driver(world, train, player)
+    }
+
+    /// The portable controls inherit Create's click-to-release and
+    /// controller transfer behavior. Keep ordinary train boarding unchanged.
+    pub(super) fn operate_portable(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) {
+        if game_mode(player) == Some(3) {
+            return;
+        }
+        if let Some(driver) = self.drivers.get_mut(&train.id)
+            && driver.seat != 0
+            && driver.player == player.id()
+            && player.vehicle() == Some(driver.seat)
+        {
+            driver.stop_driving(world);
+            return;
+        }
+        // Mount the new controller before releasing the old one. This keeps
+        // the current controller and speed intact if the new mount fails.
+        if self.mount_driver(world, train, player) {
+            message(player, "Drive with W/S and steer with A/D");
+        }
+    }
+
+    fn mount_driver(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
         if self
             .schedules
             .get(&train.id)
@@ -745,17 +788,28 @@ impl TrainRuntime {
                 .any(|event| matches!(event.reason, content::LOADED | content::UNLOADED));
         for train in trains {
             let moving = moved.contains(&train.id);
+            let mount = self
+                .drivers
+                .get(&train.id)
+                .map(|driver| driver.seat)
+                .filter(|&seat| seat != 0);
+            let mount_changed = train.portable_definition().is_some()
+                && self
+                    .shown
+                    .get(&train.id)
+                    .and_then(|shown| shown.first())
+                    .is_some_and(|shown| shown.mount_changed(mount));
             let mut dock_changed = false;
             for carriage in &mut train.carriages {
                 dock_changed |= carriage.tick_docks(world);
             }
-            if refresh || moving || dock_changed {
+            if refresh || moving || dock_changed || mount_changed {
                 let shown = self.shown.entry(train.id).or_default();
                 shown.resize_with(train.carriages.len(), CarriageDisplays::default);
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
-                        display.show(world, carriage, moving);
+                        display.show(world, carriage, moving, mount);
                     } else {
                         display.clear(world);
                     }

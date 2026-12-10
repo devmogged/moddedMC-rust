@@ -1,9 +1,13 @@
+mod auto_cooking;
 mod automation;
 mod blocks;
 mod compacting;
 mod connectors;
 mod controller;
+mod cooking;
+mod cooking_menu;
 mod double_chests;
+mod feeding;
 mod filter_menu;
 mod filters;
 mod general_config;
@@ -25,10 +29,12 @@ mod release_catalog;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
+mod stonecutter;
 mod storage_io;
 mod storage_tool;
 mod tanks;
 mod tape_visual;
+mod tier_visual;
 mod tiers;
 mod upgrade_limits;
 mod upgrade_visual;
@@ -112,7 +118,11 @@ impl Mod for SophisticatedStorage {
         limited::require(content, interaction)?;
         hopper_upgrades::require(content)?;
         magnets::require()?;
+        feeding::require()?;
+        cooking::require()?;
+        stonecutter::require()?;
         limited_visual::require()?;
+        tier_visual::require()?;
         pages::require()?;
         controller::require(content)?;
         links::require(interaction)?;
@@ -146,6 +156,7 @@ impl Mod for SophisticatedStorage {
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
         filters::register(registry)?;
+        stonecutter::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
             names::placed(event);
             wood::placed(event);
@@ -178,8 +189,16 @@ impl Mod for SophisticatedStorage {
             change_inventory,
             pages::action,
             valid_menu,
-            shulkers::allows_menu,
-            |_, _| (1 << pages::MAX_MENU_SLOTS) - 1,
+            |context, slot, stack| {
+                stonecutter::accepts(context, slot)
+                    .or_else(|| cooking_menu::accepts(context, slot, stack))
+                    .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
+            },
+            |context, stack| {
+                stonecutter::route(context)
+                    .or_else(|| cooking_menu::route(context, stack))
+                    .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
+            },
         )?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
@@ -191,11 +210,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
+    feeding::tick(world, time, events);
+    cooking::tick(world, time, events);
+    cooking_menu::tick(world, time);
+    stonecutter::tick(world, time);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
+    tier_visual::tick(world, events);
     tanks::tick(world, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
@@ -429,6 +453,12 @@ fn open_view(
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if stonecutter::is_editor(event.inventory) {
+        return stonecutter::valid(&event);
+    }
+    if cooking_menu::is_editor(event.inventory) {
+        return cooking_menu::valid(&event);
+    }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
     }
@@ -444,6 +474,14 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if stonecutter::is_editor(event.change.inventory) {
+        stonecutter::change(event);
+        return;
+    }
+    if cooking_menu::is_editor(event.change.inventory) {
+        cooking_menu::change(event);
+        return;
+    }
     let Some(view) = View::decode(event.context) else {
         return;
     };
@@ -519,6 +557,8 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         hopper_upgrades::changed(world, container.position);
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
+        feeding::changed(world, container.position);
+        cooking::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
@@ -579,6 +619,12 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     let Some(inventory) = Inventory::read(&saved, before.slots) else {
         return;
     };
+    // Journaled replacements publish their new entity before notifying content
+    // listeners. Only the replaced entity owns the drops, never its successor.
+    if !matches!(inventory.entity_data().get("id"), Some(fastnbt::Value::String(id)) if id == before.id)
+    {
+        return;
+    }
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,

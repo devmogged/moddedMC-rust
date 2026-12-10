@@ -1,0 +1,32 @@
+# Azalea wood can be disabled without disabling either vanilla azalea hedge.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-wood-building/disabled.json quark/azalea-wood.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 150 128 139 154 139 minecraft:air
+cmd fill 128 149 128 139 149 139 minecraft:stone
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5 0 0
+wait 1
+cmd recipe give tester quark:building/crafting/hedges/azalea_hedge_oak
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/hedges/flowering_azalea_hedge_oak
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:azalea_hedge 2
+await 5 Replaced a slot on tester
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:azalea_hedge[extend=false]
+cmd item replace entity tester hotbar.0 with quark:flowering_azalea_hedge 2
+await 5 Replaced a slot on tester
+bot place 133 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:azalea_hedge[east=true] if block 133 150 132 quark:flowering_azalea_hedge[west=true]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:azalea_hedge[east=true] if block 133 150 132 quark:flowering_azalea_hedge[west=true]
+stop

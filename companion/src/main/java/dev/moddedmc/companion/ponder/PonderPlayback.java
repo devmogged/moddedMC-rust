@@ -64,8 +64,8 @@ final class PonderPlayback {
     /** Create's rotation indicator: particles orbiting a kinetic block, colored by its speed level. */
     record Indicator(int start, Vector3f center, char axis, float speed) {}
 
-    /** A wire between two connector points, in one of the mod's wire part models. */
-    record Wire(int start, Vector3f from, Vector3f to, float distance, Identifier model) {}
+    /** A saved wire; the frame resolves its endpoints from the visible scene blocks. */
+    record Wire(int start, PonderWire.Link link) {}
 
     record Controls(int start, int ticks, Vector3f point, Direction pointing, String action, ItemStack item, boolean sneak) {}
 
@@ -201,8 +201,11 @@ final class PonderPlayback {
                     float distance = (float) Math.sqrt(Math.pow(b[0] - a[0], 2) + Math.pow(b[1] - a[1], 2) + Math.pow(b[2] - a[2], 2));
                     String material = json.has("material") ? json.get("material").getAsString() : "copper";
                     String namespace = scene.id.getNamespace();
-                    wires.put(id, new Wire(start, from, to, distance,
-                            Identifier.fromNamespaceAndPath(namespace, "moddedmc/parts/wire/" + material)));
+                    Identifier texture = json.has("texture") ? Identifier.parse(json.get("texture").getAsString())
+                            : Identifier.fromNamespaceAndPath(namespace, "textures/wire/" + material + ".png");
+                    wires.put(id, new Wire(start, new PonderWire.Link(
+                            new PonderWire.Endpoint(key(a[0], a[1], a[2]), from),
+                            new PonderWire.Endpoint(key(b[0], b[1], b[2]), to), distance, texture)));
                 }
             }
             case "move_section", "rotate_section" -> {

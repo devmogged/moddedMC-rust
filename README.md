@@ -83,6 +83,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell` |
 | [moddedmc:boat_physics](docs/MOD-ABI.md#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](docs/MOD-ABI.md#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
+| [moddedmc:carried_item_ticks](docs/MOD-ABI.md#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](docs/MOD-ABI.md#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
@@ -134,10 +135,12 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](docs/MOD-ABI.md#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_knockback](docs/MOD-ABI.md#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](docs/MOD-ABI.md#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_recipe_book](docs/MOD-ABI.md#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](docs/MOD-ABI.md#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](docs/MOD-ABI.md#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](docs/MOD-ABI.md#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -163,6 +166,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](docs/MOD-ABI.md#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](docs/MOD-ABI.md#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](docs/MOD-ABI.md#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](docs/MOD-ABI.md#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -178,6 +182,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](docs/MOD-ABI.md#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](docs/MOD-ABI.md#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
+| [moddedmc:recipe_selection](docs/MOD-ABI.md#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:remote_view](docs/MOD-ABI.md#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -185,6 +190,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](docs/MOD-ABI.md#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](docs/MOD-ABI.md#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](docs/MOD-ABI.md#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:spawner_ticks](docs/MOD-ABI.md#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](docs/MOD-ABI.md#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -203,6 +209,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](docs/MOD-ABI.md#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](docs/MOD-ABI.md#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](docs/MOD-ABI.md#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |

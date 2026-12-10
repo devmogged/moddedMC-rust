@@ -259,6 +259,8 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
                 world.update_comparator_output(other_pos);
                 crate::upgrade_visual::refresh(world, left_pos);
                 crate::upgrade_visual::refresh(world, right_pos);
+                crate::tier_visual::refresh(world, left_pos);
+                crate::tier_visual::refresh(world, right_pos);
                 return;
             }
             world.compare_state(other_pos, next_other, neighbor.state);
@@ -286,7 +288,12 @@ fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u
         return None;
     }
     let synchronized = locking::sync_upgrade_visibility(&mut left, &right);
-    if !moved && !synchronized {
+    let tier = locking::shows_tier(&right);
+    let tier_changed = locking::shows_tier(&left) != tier;
+    if tier_changed {
+        locking::set_tier(&mut left, tier);
+    }
+    if !moved && !synchronized && !tier_changed {
         return Some((Vec::new(), Vec::new()));
     }
     if moved {

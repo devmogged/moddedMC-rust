@@ -1,0 +1,129 @@
+# The selector is hidden for zero or one matching recipe and shown for conflicts.
+seed 42
+area -7 98 -7 7 105 7
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/conflicts/pack.mcmeta
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/01_diamond.json datapacks/conflicts/data/polymorph_test/recipe/01_diamond.json
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/02_emerald.json datapacks/conflicts/data/polymorph_test/recipe/02_emerald.json
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/smelting_1.json datapacks/conflicts/data/polymorph_test/recipe/smelting_1.json
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/smelting_2.json datapacks/conflicts/data/polymorph_test/recipe/smelting_2.json
+start
+cmd datapack enable "file/conflicts" last
+restart
+cmd fill -7 99 -7 7 99 7 minecraft:smooth_stone
+cmd fill -7 100 -7 7 105 7 minecraft:air
+cmd setblock 0 100 0 minecraft:crafting_table
+cmd setblock 2 100 0 minecraft:furnace
+client join
+client wait_resource_pack {"required":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log
+cmd item replace entity TestClient hotbar.1 with minecraft:stone
+client open_screen {"screen":"inventory"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"polymorph-inventory-single"}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"polymorph-inventory-conflict"}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:02_emerald)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screen_key {"key":"escape"}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+
+# A 3x3 menu has the same rule, including an empty grid after switching menus.
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,100.5,0.5]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"polymorph-table-conflict"}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client close_screen
+
+# Cooking has no result yet, but the input's matching recipe identities still control the button.
+cmd item replace entity TestClient hotbar.2 with minecraft:raw_iron
+cmd item replace entity TestClient hotbar.3 with minecraft:cobblestone
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[2.5,100.5,0.5]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":33,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"polymorph-furnace-conflict"}
+client close_screen
+
+# An outstanding machine probe must not display the selector in the new empty inventory.
+client open_screen {"screen":"inventory"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client open_screen {"screen":"inventory"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen {"button_label":"↔"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

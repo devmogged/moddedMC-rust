@@ -180,10 +180,33 @@ pub(super) fn register_foods(
     Ok(())
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RecipeBookTab {
+    Meals,
+    Drinks,
+    #[default]
+    Misc,
+}
+
+impl RecipeBookTab {
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Meals => "meals",
+            Self::Drinks => "drinks",
+            Self::Misc => "misc",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct CookingRecipe {
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub recipe_book_tab: RecipeBookTab,
     ingredients: Vec<Ingredient>,
     pub result: ResultItem,
     pub container: Option<ResultItem>,

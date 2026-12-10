@@ -4,7 +4,10 @@ use moddedmc_api::{
     block_tooltips::{self, BlockTooltips, Context},
     content::World,
     items::{self, Item},
+    mobs,
+    services::curios,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
@@ -12,6 +15,10 @@ use std::{
 };
 
 pub(crate) const ID: &str = "create:goggles";
+/// The Curios slot type the release tags goggles for.
+const CURIOS_SLOT: &str = "head";
+/// The host inspects goggle hovers every other tick; reading worn slots on the others is waste.
+const INSPECT_INTERVAL: u64 = 2;
 static TOOLTIPS: OnceLock<BlockTooltips> = OnceLock::new();
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
@@ -27,9 +34,47 @@ pub(crate) fn register_providers(registry: &mut Registry<'_>) -> Result<(), Regi
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64) {
-    if let Some(tooltips) = TOOLTIPS.get() {
-        tooltips.update(world, time, ID);
-    }
+    let Some(tooltips) = TOOLTIPS.get() else {
+        return;
+    };
+    let wearers = if time.is_multiple_of(INSPECT_INTERVAL) {
+        curios_wearers(world)
+    } else {
+        Vec::new()
+    };
+    tooltips.update_worn(world, time, ID, &wearers);
+}
+
+#[derive(Deserialize)]
+struct StackId {
+    id: String,
+}
+
+/// GogglesItem.isWearingGoggles also accepts goggles worn through Curios (CuriosCompat); the
+/// release tags them for the head slot.
+fn curios_wearers(world: World<'_>) -> Vec<[u8; 16]> {
+    let (Some(table), Some(entities), Ok(mobs)) =
+        (curios::lookup(), crate::ENTITIES.get(), mobs::require())
+    else {
+        return Vec::new();
+    };
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| mobs.uuid(player))
+                .flatten()
+        })
+        .filter(|uuid| {
+            table
+                .equipped(world, uuid, CURIOS_SLOT)
+                .iter()
+                .any(|(_, stack)| {
+                    fastnbt::from_bytes::<StackId>(stack).is_ok_and(|stack| stack.id == ID)
+                })
+        })
+        .collect()
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

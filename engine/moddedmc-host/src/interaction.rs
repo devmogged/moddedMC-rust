@@ -1196,6 +1196,11 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
 
 mod potion_checkpoint;
 
+pub static PLACED_CONSUMABLE: abi::PlacedConsumableV1 = abi::PlacedConsumableV1 {
+    size: std::mem::size_of::<abi::PlacedConsumableV1>(),
+    finish: potion_checkpoint::finish_placed,
+};
+
 pub static PLAYER_FOOD: abi::PlayerFoodV5 = abi::PlayerFoodV5 {
     base: abi::PlayerFoodV4 {
         base: abi::PlayerFoodV3 {

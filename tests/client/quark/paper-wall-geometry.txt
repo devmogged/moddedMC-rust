@@ -1,0 +1,80 @@
+# A pane display must reach its connected cell edges, even without a local vanilla client asset jar.
+seed 42
+area -8 145 -8 8 161 8
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 150 -8 8 158 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock -2 150 0 quark:paper_wall
+cmd setblock -1 150 0 quark:paper_wall_big
+cmd setblock 0 150 0 quark:paper_wall_sakura
+cmd setblock 4 150 0 quark:paper_wall
+cmd setblock 4 150 1 quark:paper_wall_big
+cmd setblock 4 150 2 quark:paper_wall_sakura
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-5.5],"yaw":0,"pitch":7}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-2,150,0],"expected":"quark:moddedmc/pane/paper_wall/2","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_result {"pointer":"/display_edges/south","equals":false}
+client assert_result {"pointer":"/display_edges/up","equals":true}
+client assert_result {"pointer":"/display_edges/down","equals":true}
+client assert_model {"pos":[-1,150,0],"expected":"quark:moddedmc/pane/paper_wall_big/10","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":true}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_result {"pointer":"/display_edges/south","equals":false}
+client assert_model {"pos":[0,150,0],"expected":"quark:moddedmc/pane/paper_wall_sakura/8","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":false}
+client assert_result {"pointer":"/display_edges/west","equals":true}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_result {"pointer":"/display_edges/south","equals":false}
+client assert_model {"pos":[4,150,0],"expected":"quark:moddedmc/pane/paper_wall/4","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_result {"pointer":"/display_edges/south","equals":true}
+client assert_result {"pointer":"/display_edges/east","equals":false}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[4,150,1],"expected":"quark:moddedmc/pane/paper_wall_big/5","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":true}
+client assert_result {"pointer":"/display_edges/east","equals":false}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[4,150,2],"expected":"quark:moddedmc/pane/paper_wall_sakura/1","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":false}
+client screenshot {"name":"paper-wall-connected-geometry","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-5.5],"yaw":0,"pitch":7}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-2,150,0],"expected":"quark:moddedmc/pane/paper_wall/2","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[-1,150,0],"expected":"quark:moddedmc/pane/paper_wall_big/10","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":true}
+client assert_model {"pos":[0,150,0],"expected":"quark:moddedmc/pane/paper_wall_sakura/8","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":false}
+client assert_result {"pointer":"/display_edges/west","equals":true}
+client assert_model {"pos":[4,150,0],"expected":"quark:moddedmc/pane/paper_wall/4","display_edges":true}
+client assert_result {"pointer":"/display_edges/south","equals":true}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_model {"pos":[4,150,2],"expected":"quark:moddedmc/pane/paper_wall_sakura/1","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":false}
+client screenshot {"name":"paper-wall-connected-geometry-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

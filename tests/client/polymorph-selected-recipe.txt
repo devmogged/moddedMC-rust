@@ -1,0 +1,80 @@
+# Distinguish recipe identities even when two choices produce identical emeralds.
+seed 42
+area -7 98 -7 7 105 7
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/conflicts/pack.mcmeta
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/01_diamond.json datapacks/conflicts/data/polymorph_test/recipe/01_diamond.json
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/02_emerald.json datapacks/conflicts/data/polymorph_test/recipe/02_emerald.json
+world-file fixtures/polymorph/03_emerald_copy.json datapacks/conflicts/data/polymorph_test/recipe/03_emerald_copy.json
+start
+cmd datapack enable "file/conflicts" last
+restart
+cmd time set noon
+cmd fill -7 99 -7 7 99 7 minecraft:smooth_stone
+cmd fill -7 100 -7 7 105 7 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone
+client open_screen {"screen":"inventory"}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client screenshot {"name":"polymorph-default-highlight"}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:02_emerald)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:03_emerald_copy)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:03_emerald_copy)"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:03_emerald_copy) (selected)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:02_emerald) (selected)"}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"polymorph-highlight-emerald-copy"}
+client-step 8 screen_click {"label":"minecraft:emerald (polymorph_test:02_emerald)"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:02_emerald) (selected)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:03_emerald_copy) (selected)"}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"polymorph-highlight-emerald"}
+client screen_key {"key":"escape"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 1 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone
+client open_screen {"screen":"inventory"}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:02_emerald) (selected)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"minecraft:emerald (polymorph_test:03_emerald_copy) (selected)"}
+client assert_result {"pointer":"/button","equals":null}
+client screenshot {"name":"polymorph-highlight-restart"}
+client assert_no_render_errors
+client screen_key {"key":"escape"}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 2 matching item
+client disconnect
+stop

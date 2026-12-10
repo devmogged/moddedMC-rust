@@ -1,0 +1,58 @@
+# Grow the two released soil-preserving trunk families through real bonemeal input.
+seed 12345
+area -16 148 -16 16 192 16
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -12 149 -8 12 190 8 minecraft:air
+cmd fill -12 148 -8 12 148 8 minecraft:smooth_stone
+cmd setblock -5 149 0 farmersdelight:rich_soil
+cmd setblock -5 150 0 minecraft:oak_sapling[stage=1]
+cmd fill 2 149 0 3 149 1 farmersdelight:rich_soil
+cmd setblock 3 149 1 minecraft:grass_block
+cmd fill 2 150 0 3 150 1 minecraft:spruce_sapling[stage=1]
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal 64
+client look_at {"pos":[-4.5,150.35,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-5,150,0]}}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+cmd execute if block -5 150 0 minecraft:oak_log if block -5 149 0 farmersdelight:rich_soil
+expect Test passed
+client assert_model {"pos":[-5,149,0],"expected":"farmersdelight:block/rich_soil"}
+client look_at {"pos":[-4.5,149.8,0.5]}
+client screenshot {"name":"oak-on-rich-soil","hide_hud":true}
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[2.5,150.35,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[2,150,0]}}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 150 0 minecraft:spruce_log if block 3 150 0 minecraft:spruce_log if block 2 150 1 minecraft:spruce_log if block 3 150 1 minecraft:spruce_log
+expect Test passed
+cmd execute if block 2 149 0 farmersdelight:rich_soil if block 3 149 0 farmersdelight:rich_soil if block 2 149 1 farmersdelight:rich_soil if block 3 149 1 minecraft:podzol
+expect Test passed
+client assert_model {"pos":[2,149,0],"expected":"farmersdelight:block/rich_soil"}
+client assert_model {"pos":[3,149,0],"expected":"farmersdelight:block/rich_soil"}
+client assert_model {"pos":[2,149,1],"expected":"farmersdelight:block/rich_soil"}
+client look_at {"pos":[3.0,149.8,0.5]}
+client screenshot {"name":"giant-spruce-on-rich-soil","hide_hud":true}
+client assert_no_render_errors
+stop

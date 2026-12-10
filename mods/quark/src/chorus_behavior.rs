@@ -6,7 +6,7 @@ use moddedmc_api::{
     block_ticks::{self, BlockTicks, ScheduledBlock},
     content::{BlockUpdate, Content, UPDATE_ALL, World, WorldExtension},
     effects::{self, Effects, SOUND_BLOCKS},
-    entities::{self, ENTITY_LIVING, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
+    entities::{self, ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity},
     mobs::{self, Mobs},
 };
 
@@ -26,7 +26,6 @@ const NEIGHBORS: [[i32; 3]; 6] = [
 
 struct Host {
     ticks: BlockTicks,
-    entities: Entities,
     mobs: Mobs,
     effects: Effects,
     passive_teleport_chance: f64,
@@ -91,7 +90,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         };
         let _ = HOST.set(Host {
             ticks,
-            entities,
             mobs: mobs::require()?,
             effects: effects::require()?,
             passive_teleport_chance: chance("passiveTeleportChance", 0.2),
@@ -112,8 +110,7 @@ pub(crate) fn register(
     for id in [WEEDS, TWIST] {
         host.ticks.register::<ChorusBlock>(registry, id)?;
     }
-    content.on_random_tick(registry, &[WEEDS, TWIST], random_tick)?;
-    host.entities.on_entity_inside(registry, entity_inside)
+    content.on_random_tick(registry, &[WEEDS, TWIST], random_tick)
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
@@ -249,7 +246,7 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
 }
 
-fn entity_inside(world: World<'_>, pos: Pos, state: u32, actor: Entity<'_>) {
+pub(crate) fn entity_inside(world: World<'_>, pos: Pos, state: u32, actor: Entity<'_>) {
     if let Some((host, states)) = HOST.get().zip(States::get())
         && state == states.weeds
         && !matches!(

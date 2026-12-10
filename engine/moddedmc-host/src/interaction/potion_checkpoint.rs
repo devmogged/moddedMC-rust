@@ -1,4 +1,4 @@
-//! Compare a vanilla potion's durable living postimage with its source archive.
+//! Journal vanilla consumption with the exact source record.
 use crate::{
     block_output::archive_edit,
     content,
@@ -6,7 +6,7 @@ use crate::{
         self, DropPlan,
         transfer::{
             Edit, Storage, Target, Transfer,
-            block::wait,
+            block::{ContentEntitySettlement, decode_participant, wait, with_fenced_content},
             entity::{self, LiveEntityStorage},
             player::{
                 PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image,
@@ -35,6 +35,11 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
+enum Source {
+    Archive(Option<Edit>),
+    Placed(ContentEntitySettlement),
+}
+
 pub unsafe extern "C" fn finish(
     raw_world: WorldRef,
     raw: EntityRef,
@@ -55,6 +60,40 @@ pub unsafe extern "C" fn finish_consumable(
 ) -> bool {
     // SAFETY: this entry point forwards the original call's borrowed inputs.
     unsafe { finish_inner(raw_world, raw, stack, creative, archive, false) }
+}
+
+pub unsafe extern "C" fn finish_placed(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    source: *const abi::ContentEntityEdit,
+) -> bool {
+    if !content::in_world_tick(raw_world) || saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    // SAFETY: the world, player and source descriptor are borrowed for this call.
+    let (Some(world), Some(base), Some(source), Some(stack)) = (
+        unsafe { content::world(raw_world) },
+        unsafe { content::entity(raw) },
+        unsafe { source.as_ref() }.and_then(decode_participant),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    let Some(player) = base.get_player() else {
+        return false;
+    };
+    if stack.item_count != 1
+        || player.is_creative()
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return false;
+    }
+    finish_source(world, base, stack, false, Source::Placed(source), false)
 }
 
 pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -> bool {
@@ -132,13 +171,31 @@ unsafe fn finish_inner(
         };
         Some(edit)
     };
+    finish_source(
+        world,
+        base,
+        stack,
+        creative,
+        Source::Archive(archive),
+        potion_only,
+    )
+}
+
+fn finish_source(
+    world: &World,
+    base: &dyn EntityBase,
+    stack: ItemStack,
+    creative: bool,
+    source: Source,
+    potion_only: bool,
+) -> bool {
     if !potion_only && stack.item == &Item::SPLASH_POTION {
         return commit_native_use(
             world,
             base,
             stack,
             creative,
-            archive,
+            source,
             SplashPotionEntity::fixed_impact_record,
         )
         .is_some();
@@ -153,7 +210,7 @@ unsafe fn finish_inner(
                 base,
                 stack,
                 creative,
-                archive,
+                source,
                 |world, target, item| {
                     InteractionEntity::queued_consumption_record(world, target, &item)
                 },
@@ -174,14 +231,14 @@ unsafe fn finish_inner(
             base,
             stack,
             creative,
-            archive,
+            source,
             |world, target, item| {
                 InteractionEntity::queued_consumption_record(world, target, &item)
             },
         )
         .is_some();
     }
-    let Some(feedback) = commit_potion(world, base, &stack, creative, archive, potion_only) else {
+    let Some(feedback) = commit_potion(world, base, &stack, creative, source, potion_only) else {
         return false;
     };
     if let Some(living) = base.get_living_entity() {
@@ -213,7 +270,7 @@ fn commit_native_use(
     base: &dyn EntityBase,
     stack: ItemStack,
     creative: bool,
-    archive: Option<Edit>,
+    source: Source,
     prepare: impl FnOnce(&std::sync::Arc<World>, &dyn EntityBase, ItemStack) -> Option<NbtCompound>,
 ) -> Option<()> {
     if creative
@@ -234,15 +291,22 @@ fn commit_native_use(
         dimension: menu_checkpoint::dimension_key(&world)?,
         record,
     };
-    crate::block_output::commit_archive_drop(&world, archive?, &plan)
+    match source {
+        Source::Archive(archive) => {
+            crate::block_output::commit_archive_drop(&world, archive?, &plan)
+        }
+        Source::Placed(source) => {
+            let publication = crate::player_transactions::publication(&plan)?;
+            settle_placed(&world, source, Some(publication)).then_some(())
+        }
+    }
 }
 
-fn settle(
-    world: &World,
-    archive: Option<Edit>,
-    actor: Option<Edit>,
-    storage: &mut impl Storage,
-) -> bool {
+fn settle(world: &World, source: Source, actor: Option<Edit>, storage: &mut impl Storage) -> bool {
+    let archive = match source {
+        Source::Archive(archive) => archive,
+        Source::Placed(source) => return settle_placed(world, source, actor),
+    };
     let edits: Vec<_> = archive.into_iter().chain(actor).collect();
     if edits.is_empty() {
         return true;
@@ -264,6 +328,35 @@ fn settle(
     }
 }
 
+fn settle_placed(world: &World, source: ContentEntitySettlement, output: Option<Edit>) -> bool {
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    with_fenced_content(
+        world,
+        &gate,
+        &[],
+        &[source],
+        |server, _, _, _, mut edits, storage| {
+            edits.extend(output);
+            let transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits,
+            };
+            let path = saved_data::world_save_path(world);
+            match crate::player_transactions::commit_with_publications(
+                &path, &transfer, world, server, storage,
+            ) {
+                TransferOutcome::Rejected(_) => false,
+                TransferOutcome::Applied => true,
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("placed consumable requires recovery")
+                }
+            }
+        },
+    )
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "keep both settlement paths with the prepared potion"
@@ -273,7 +366,7 @@ fn commit_potion(
     base: &dyn EntityBase,
     stack: &ItemStack,
     creative: bool,
-    archive: Option<Edit>,
+    source: Source,
     potion_only: bool,
 ) -> Option<ConsumptionFeedback> {
     let server = world.server.upgrade()?;
@@ -337,7 +430,7 @@ fn commit_potion(
                         after: Some(after.to_vec()),
                     })
                 };
-                settle(world, archive, actor, &mut PlayerStorage(data))
+                settle(world, source, actor, &mut PlayerStorage(data))
             })
         });
     }
@@ -381,7 +474,7 @@ fn commit_potion(
                 before: Some(entity::encode(&storage.dimension, id, &record)?),
                 after: Some(entity::encode(&storage.dimension, id, &next)?),
             });
-            Some(settle(world, archive, actor, &mut storage))
+            Some(settle(world, source, actor, &mut storage))
         };
         attempt().unwrap_or(false)
     })

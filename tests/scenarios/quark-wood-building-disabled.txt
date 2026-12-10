@@ -30,6 +30,14 @@ cmd recipe give tester quark:world/crafting/woodsets/blossom/stripped_blossom_po
 await 5 Unknown recipe
 cmd recipe give tester quark:building/crafting/hedges/oak_hedge
 await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/hedges/azalea_hedge_oak
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/hedges/flowering_azalea_hedge_oak
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_hedge
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/flowering_azalea_hedge
+await 5 Unknown recipe
 cmd recipe give tester quark:world/crafting/woodsets/blossom/red_blossom_hedge
 await 5 Unknown recipe
 cmd recipe give tester quark:building/crafting/leafcarpet/oak_leaf_carpet

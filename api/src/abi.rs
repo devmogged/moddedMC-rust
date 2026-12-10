@@ -1789,6 +1789,22 @@ pub struct PlayerFoodV5 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
+pub const PLACED_CONSUMABLE: &str = "moddedmc:placed_consumable";
+
+/// Settle detached player consumption with the exact placed source record.
+#[repr(C)]
+pub struct PlacedConsumableV1 {
+    pub size: usize,
+    /// Consume one item and journal the supplied exact content entity edit.
+    pub finish: unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlacedConsumableV1, size) == 0);
+    assert!(std::mem::offset_of!(PlacedConsumableV1, finish) == size_of::<usize>());
+    assert!(size_of::<PlacedConsumableV1>() == 2 * size_of::<usize>());
+};
+
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
 #[repr(C)]
 pub struct StuckMovementV1 {
@@ -5087,6 +5103,27 @@ pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
 /// Live world and item, item registry key, position and nullable thrower UUID.
 pub type GroundItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Vec3, *const [u8; 16]);
+
+pub const CARRIED_ITEM_TICKS: &str = "moddedmc:carried_item_ticks";
+
+/// Observe a registered item during the server-side player inventory tick.
+#[repr(C)]
+pub struct CarriedItemTicksV1 {
+    pub register: unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32,
+}
+
+/// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
+pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
+
+#[cfg(test)]
+#[test]
+fn carried_item_ticks_v1_layout() {
+    use std::mem::{align_of, offset_of, size_of};
+    type Register = unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32;
+    assert_eq!(offset_of!(CarriedItemTicksV1, register), 0);
+    assert_eq!(align_of::<CarriedItemTicksV1>(), align_of::<Register>());
+    assert_eq!(size_of::<CarriedItemTicksV1>(), size_of::<Register>());
+}
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
@@ -9841,6 +9878,69 @@ fn player_damage_v1_layout() {
     assert_eq!(size_of::<PlayerDamageSource>(), 40);
 }
 
+pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
+
+/// Borrowed world, living victim, optional credited attacker, original and current strength.
+/// Return the adjusted strength before native knockback resistance is applied.
+pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, f64, f64) -> f64;
+
+/// Independent living knockback strength policy interface.
+#[repr(C)]
+pub struct LivingKnockbackV1 {
+    pub size: usize,
+    pub on_strength: unsafe extern "C" fn(Reg, LivingKnockbackFn) -> i32,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn living_knockback_v1_layout() {
+    assert_eq!(std::mem::offset_of!(LivingKnockbackV1, on_strength), 8);
+    assert_eq!(size_of::<LivingKnockbackV1>(), 16);
+}
+
+pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";
+
+/// Read-only catalog provider for a borrowed managed opening context.
+/// Writes a single JSON catalog to sink key zero.
+pub type ManagedRecipeCatalogFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+/// Managed slot indices for recipe ingredients, result and optional serving container.
+#[repr(C)]
+pub struct ManagedRecipeBookLayout {
+    pub inputs: *const u8,
+    pub input_count: usize,
+    pub result: u8,
+    /// -1 for no serving container; otherwise a managed slot index.
+    pub container: i16,
+}
+
+/// Attaches a read-only recipe catalog to a specific managed menu opening.
+#[repr(C)]
+pub struct ManagedRecipeBookV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const ManagedRecipeBookLayout,
+        ManagedRecipeCatalogFn,
+    ) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn managed_recipe_book_v1_layout() {
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookV1, attach), 8);
+    assert_eq!(size_of::<ManagedRecipeBookV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(ManagedRecipeBookLayout, input_count),
+        8
+    );
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, result), 16);
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, container), 18);
+    assert_eq!(size_of::<ManagedRecipeBookLayout>(), 24);
+}
+
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
 pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
 
@@ -11009,6 +11109,46 @@ const _: () = {
             == std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
                 + std::mem::size_of::<usize>()
     );
+};
+
+/// Block-entity initialization during generation and checked edits to live spawners.
+pub const WORLDGEN_BLOCK_ENTITIES: &str = "moddedmc:worldgen_block_entities";
+
+/// Initialize fresh block entities in a feature region and compare live spawner targets.
+#[repr(C)]
+pub struct WorldgenBlockEntitiesV1 {
+    pub size: usize,
+    pub replace_generated: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, u32, u32, Str) -> bool,
+    pub spawner_target: unsafe extern "C" fn(WorldRef, Pos, Sink) -> bool,
+    pub replace_spawner_target: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_generated) == word);
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, spawner_target) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_spawner_target) == 3 * word);
+    assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
+};
+
+/// Observe ordinary block spawners immediately before their native server tick.
+pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
+/// A synchronous pre-tick observer of a loaded ordinary block spawner.
+pub type SpawnerTickObserver = unsafe extern "C" fn(WorldRef, Pos);
+
+/// Optional v1 table for ordinary block spawner tick observation.
+#[repr(C)]
+pub struct SpawnerTicksV1 {
+    /// Size of this interface table in bytes.
+    pub size: usize,
+    /// Subscribe once during staged registration; callbacks may run concurrently.
+    pub subscribe: unsafe extern "C" fn(Reg, SpawnerTickObserver) -> i32,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(SpawnerTicksV1, subscribe) == word);
+    assert!(std::mem::size_of::<SpawnerTicksV1>() == 2 * word);
 };
 
 /// Native procedural starts and bounded pieces in datapack structure sets.
@@ -12202,3 +12342,19 @@ pub struct DimensionDestinationInfo {
     /// West, north, east and south in block coordinates.
     pub border: [f64; 4],
 }
+
+pub const RECIPE_SELECTION: &str = "moddedmc:recipe_selection";
+
+/// Read the effective recipe identity of the player's active supported menu.
+#[repr(C)]
+pub struct RecipeSelectionV1 {
+    pub size: usize,
+    /// Emits the selected recipe ID at key zero; false for no live identified match.
+    pub selected_recipe: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+}
+
+#[cfg(test)]
+const _: () = {
+    assert!(std::mem::offset_of!(RecipeSelectionV1, selected_recipe) == size_of::<usize>());
+    assert!(size_of::<RecipeSelectionV1>() == 2 * size_of::<usize>());
+};

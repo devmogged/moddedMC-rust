@@ -9,7 +9,7 @@ use moddedmc_api::{
     block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
-    items, villager_trades,
+    items, resources, villager_trades,
 };
 
 use crate::{
@@ -778,6 +778,15 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let options = new_stone_options();
+    let [variants, bricks, chiseled, pillar] = read_flags(
+        "more-stone-variants.json",
+        [
+            "enabled",
+            "enableBricks",
+            "enableChiseledBricks",
+            "enablePillar",
+        ],
+    );
     if crate::module_enabled("spiral-spires.json") {
         let dusky = BlockSpec {
             path: "dusky_myalite",
@@ -806,10 +815,8 @@ pub(crate) fn register(
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .set_emission(registry, id, 14)?;
     }
-    for family in FAMILIES
-        .iter()
-        .chain(options.enable_myalite.then_some(&MYALITE_BRICKS))
-    {
+    for family in FAMILIES.iter().chain(std::iter::once(&MYALITE_BRICKS)) {
+        let enabled = variants && options.allows(family.name);
         let name = format!("{} Brick", family.name);
         let double_model = format!("quark:block/{}", family.bricks.path);
         let shape = ShapeBase {
@@ -817,24 +824,58 @@ pub(crate) fn register(
             name: &name,
             double_model: &double_model,
         };
-        register_solid(content, physics, registry, &family.bricks)?;
-        register_wall(content, physics, registry, &shape)?;
-        register_slab(content, physics, registry, &shape)?;
-        register_stairs(content, physics, registry, &shape)?;
-        register_solid(content, physics, registry, &family.chiseled)?;
-        register_pillar(content, physics, registry, &family.pillar)?;
+        if enabled && bricks {
+            register_solid(content, physics, registry, &family.bricks)?;
+            register_wall(content, physics, registry, &shape)?;
+            register_slab(content, physics, registry, &shape)?;
+            register_stairs(content, physics, registry, &shape)?;
+        } else {
+            disable_items(
+                registry,
+                family.bricks.path,
+                &["", "_wall", "_slab", "_stairs", "_vertical_slab"],
+            )?;
+        }
+        if enabled && bricks && chiseled {
+            register_solid(content, physics, registry, &family.chiseled)?;
+        } else {
+            disable_items(registry, family.chiseled.path, &[""])?;
+        }
+        if enabled && pillar {
+            register_pillar(content, physics, registry, &family.pillar)?;
+        } else {
+            disable_items(registry, family.pillar.path, &[""])?;
+        }
     }
-    for (raw, _, _) in &NATIVE_EXPANSIONS {
-        register_solid(content, physics, registry, raw)?;
-    }
-    if options.enable_myalite {
-        register_solid(content, physics, registry, &MYALITE.0)?;
+    for (raw, _, _) in NATIVE_EXPANSIONS.iter().chain(std::iter::once(&MYALITE)) {
+        if options.allows(raw.display_name) {
+            register_solid(content, physics, registry, raw)?;
+        } else {
+            disable_items(registry, raw.path, &[""])?;
+        }
     }
     for (raw, polished, raw_model) in EXPANSIONS
         .iter()
         .chain(&NATIVE_EXPANSIONS)
-        .chain(options.enable_myalite.then_some(&MYALITE))
+        .chain(std::iter::once(&MYALITE))
     {
+        let enabled = match raw.path {
+            "calcite" | "dripstone_block" => variants,
+            _ => options.allows(raw.display_name),
+        };
+        if !enabled {
+            disable_items(
+                registry,
+                raw.path,
+                &["_slab", "_stairs", "_wall", "_vertical_slab"],
+            )?;
+            disable_items(
+                registry,
+                polished.path,
+                &["", "_slab", "_stairs", "_vertical_slab"],
+            )?;
+            continue;
+        }
         let shape = ShapeBase {
             material: raw,
             name: raw.display_name,
@@ -954,28 +995,30 @@ pub(crate) fn register(
     };
     register_slab(content, physics, registry, &shape)?;
     register_stairs(content, physics, registry, &shape)?;
-    register_solid(content, physics, registry, &THATCH)?;
-    let shape = ShapeBase {
-        material: &THATCH,
-        name: "Thatch",
-        double_model: "quark:block/thatch",
-    };
-    register_slab(content, physics, registry, &shape)?;
-    register_stairs(content, physics, registry, &shape)?;
-    // ThatchBlock overrides Zeta burn odds to 300; OldMaterials.grass() and
-    // GRASS sound supply neither lava ignition nor spread odds. Zeta's slab
-    // and stair overrides delegate burn odds to the parent.
-    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for id in ["quark:thatch", "quark:thatch_slab", "quark:thatch_stairs"] {
-        fire.set(registry, id, 0, 300, false, false)?;
+    if crate::thatch_landing::register_enabled(registry)? {
+        register_solid(content, physics, registry, &THATCH)?;
+        let shape = ShapeBase {
+            material: &THATCH,
+            name: "Thatch",
+            double_model: "quark:block/thatch",
+        };
+        register_slab(content, physics, registry, &shape)?;
+        register_stairs(content, physics, registry, &shape)?;
+        // ThatchBlock overrides Zeta burn odds to 300; OldMaterials.grass() and
+        // GRASS sound supply neither lava ignition nor spread odds. Zeta's slab
+        // and stair overrides delegate burn odds to the parent.
+        let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for id in ["quark:thatch", "quark:thatch_slab", "quark:thatch_stairs"] {
+            fire.set(registry, id, 0, 300, false, false)?;
+        }
+        items::require_compostability()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register(registry, "quark:thatch", 0.65)?;
     }
-    items::require_compostability()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register(registry, "quark:thatch", 0.65)?;
     register_solid(content, physics, registry, &STURDY_STONE)?;
     register_wood_planks(content, physics, registry)?;
-    if options.add_mason_trades {
-        register_mason_trades(registry)?;
+    if options.enabled && options.add_mason_trades {
+        register_mason_trades(registry, &options)?;
     }
     Ok(())
 }
@@ -1044,51 +1087,103 @@ fn register_wood_planks(
 }
 
 struct NewStoneOptions {
+    enabled: bool,
+    enable_limestone: bool,
+    enable_jasper: bool,
+    enable_shale: bool,
     enable_myalite: bool,
     add_mason_trades: bool,
 }
 
-impl Default for NewStoneOptions {
-    fn default() -> Self {
-        Self {
-            enable_myalite: true,
-            add_mason_trades: true,
+impl NewStoneOptions {
+    fn allows(&self, name: &str) -> bool {
+        match name {
+            "Limestone" => self.enabled && self.enable_limestone,
+            "Jasper" => self.enabled && self.enable_jasper,
+            "Shale" => self.enabled && self.enable_shale,
+            "Myalite" => self.enabled && self.enable_myalite,
+            _ => true,
         }
     }
 }
 
 fn new_stone_options() -> NewStoneOptions {
-    match fs::read_to_string(moddedmc_api::data_dir().join("new-stone-types.json")) {
+    let [
+        enabled,
+        enable_limestone,
+        enable_jasper,
+        enable_shale,
+        enable_myalite,
+        add_mason_trades,
+    ] = read_flags(
+        "new-stone-types.json",
+        [
+            "enabled",
+            "enableLimestone",
+            "enableJasper",
+            "enableShale",
+            "enableMyalite",
+            "addNewStonesToMasonTrades",
+        ],
+    );
+    NewStoneOptions {
+        enabled,
+        enable_limestone,
+        enable_jasper,
+        enable_shale,
+        enable_myalite,
+        add_mason_trades,
+    }
+}
+
+fn read_flags<const N: usize>(file: &str, names: [&str; N]) -> [bool; N] {
+    match fs::read_to_string(moddedmc_api::data_dir().join(file)) {
         Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .and_then(|value| {
                 let options = value.as_object()?;
-                let flag = |name| {
-                    options
+                let mut flags = [true; N];
+                for (flag, name) in flags.iter_mut().zip(names) {
+                    *flag = options
                         .get(name)
-                        .map_or(Some(true), serde_json::Value::as_bool)
-                };
-                Some(NewStoneOptions {
-                    enable_myalite: flag("enableMyalite")?,
-                    add_mason_trades: flag("addNewStonesToMasonTrades")?,
-                })
+                        .map_or(Some(true), serde_json::Value::as_bool)?;
+                }
+                Some(flags)
             })
             .unwrap_or_else(|| {
-                moddedmc_api::error("quark: invalid new-stone-types.json");
-                NewStoneOptions::default()
+                moddedmc_api::error(&format!("quark: invalid {file}"));
+                [true; N]
             }),
-        Err(error) if error.kind() == ErrorKind::NotFound => NewStoneOptions::default(),
+        Err(error) if error.kind() == ErrorKind::NotFound => [true; N],
         Err(error) => {
-            moddedmc_api::error(&format!("quark: cannot read new-stone-types.json: {error}"));
-            NewStoneOptions::default()
+            moddedmc_api::error(&format!("quark: cannot read {file}: {error}"));
+            [true; N]
         }
     }
 }
 
-fn register_mason_trades(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+fn disable_items(
+    registry: &mut Registry<'_>,
+    path: &str,
+    suffixes: &[&str],
+) -> Result<(), RegistrationError> {
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for suffix in suffixes {
+        resources.disable_pack_item(registry, &format!("quark:{path}{suffix}"))?;
+    }
+    Ok(())
+}
+
+fn register_mason_trades(
+    registry: &mut Registry<'_>,
+    options: &NewStoneOptions,
+) -> Result<(), RegistrationError> {
     const EMERALD: &str = "minecraft:emerald";
     let trades = villager_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (raw, polished, _) in &NATIVE_EXPANSIONS {
+        if !options.allows(raw.display_name) {
+            continue;
+        }
         let raw = format!("quark:{}", raw.path);
         let polished = format!("quark:{}", polished.path);
         for (cost, cost_count, result, result_count, xp) in [

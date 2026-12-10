@@ -2,6 +2,7 @@
 # The machine consumes one real ingredient on redstone activation and emits
 # the selected datapack result, without a fabricated item grant.
 mods target\mods\polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
 start
 expect moddedmc: loaded polymorph
 cmd datapack enable "file/conflicts" last

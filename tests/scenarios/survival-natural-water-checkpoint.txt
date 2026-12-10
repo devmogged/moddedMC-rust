@@ -1,0 +1,32 @@
+# Replay a copy of the stopped seed-12345 survivor after the natural shore trip.
+# Run with -Keep -NoCache -Compression, without -Fresh. No grants or world edits.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned -3.63 72 -284.53 if entity @a[name=survivor,distance=..0.7]
+await-cmd 15 Found 1 matching item && clear survivor minecraft:water_bucket 0
+await-cmd 15 No items were found && clear survivor minecraft:bucket 0
+await-cmd 15 following entity data: 15$ && data get entity survivor Inventory[{Slot:6b}].components."minecraft:damage"
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:water_bucket"\}, \{Slot: 1b, components: \{\}, count: 4, id: "minecraft:dark_oak_log"\}, \{Slot: 2b, components: \{\}, count: 12, id: "minecraft:dirt"\}, \{Slot: 3b, components: \{\}, count: 22, id: "minecraft:cobblestone"\}, \{Slot: 4b, components: \{\}, count: 1, id: "minecraft:lodestone"\}, \{Slot: 5b, components: \{\}, count: 2, id: "minecraft:golden_apple"\}, \{Slot: 6b, components: \{minecraft:damage: 15\}, count: 1, id: "minecraft:iron_pickaxe"\}, \{Slot: 7b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:wooden_pickaxe"\}, \{Slot: 8b, components: \{minecraft:damage: 49\}, count: 1, id: "minecraft:stone_pickaxe"\}, \{Slot: 13b, components: \{\}, count: 1, id: "minecraft:oak_planks"\}, \{Slot: 17b, components: \{\}, count: 2, id: "minecraft:stick"\}, \{Slot: 32b, components: \{\}, count: 25, id: "minecraft:leaf_litter"\}, \{Slot: 33b, components: \{\}, count: 1, id: "minecraft:fire_charge"\}, \{Slot: 34b, components: \{\}, count: 1, id: "minecraft:clock"\}, \{Slot: 35b, components: \{\}, count: 7, id: "minecraft:iron_nugget"\}\]$ && data get entity survivor Inventory
+await-cmd 15 ^Test passed && execute if block -7 72 -285 minecraft:crafting_table if block -5 73 -286 minecraft:obsidian if block -4 72 -286 lootr:chest
+await-cmd 15 block data: "minecraft:chests/ruined_portal" && data get block -4 72 -286 LootTable
+# The original stone excavation and the surface step persisted.
+await-cmd 15 ^Test passed && execute if block -5 72 -284 minecraft:air if block -5 73 -284 minecraft:air if block -6 72 -284 minecraft:air if block -6 73 -284 minecraft:air if block -7 72 -284 minecraft:air if block -7 73 -284 minecraft:air if block -8 72 -284 minecraft:air if block -8 73 -284 minecraft:air if block -10 74 -289 minecraft:air
+bot expect inventory-within 30 slot 36 minecraft:water_bucket 1
+reject \[bot\] error:|panicked
+bot quit
+stop
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+await-cmd 30 ^Test passed && execute positioned -3.63 72 -284.53 if entity @a[name=survivor,distance=..0.7]
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:water_bucket"\}, \{Slot: 1b, components: \{\}, count: 4, id: "minecraft:dark_oak_log"\}, \{Slot: 2b, components: \{\}, count: 12, id: "minecraft:dirt"\}, \{Slot: 3b, components: \{\}, count: 22, id: "minecraft:cobblestone"\}, \{Slot: 4b, components: \{\}, count: 1, id: "minecraft:lodestone"\}, \{Slot: 5b, components: \{\}, count: 2, id: "minecraft:golden_apple"\}, \{Slot: 6b, components: \{minecraft:damage: 15\}, count: 1, id: "minecraft:iron_pickaxe"\}, \{Slot: 7b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:wooden_pickaxe"\}, \{Slot: 8b, components: \{minecraft:damage: 49\}, count: 1, id: "minecraft:stone_pickaxe"\}, \{Slot: 13b, components: \{\}, count: 1, id: "minecraft:oak_planks"\}, \{Slot: 17b, components: \{\}, count: 2, id: "minecraft:stick"\}, \{Slot: 32b, components: \{\}, count: 25, id: "minecraft:leaf_litter"\}, \{Slot: 33b, components: \{\}, count: 1, id: "minecraft:fire_charge"\}, \{Slot: 34b, components: \{\}, count: 1, id: "minecraft:clock"\}, \{Slot: 35b, components: \{\}, count: 7, id: "minecraft:iron_nugget"\}\]$ && data get entity survivor Inventory
+await-cmd 15 ^Test passed && execute if block -7 72 -285 minecraft:crafting_table if block -5 73 -286 minecraft:obsidian if block -4 72 -286 lootr:chest
+await-cmd 15 ^Test passed && execute if block -5 72 -284 minecraft:air if block -5 73 -284 minecraft:air if block -6 72 -284 minecraft:air if block -6 73 -284 minecraft:air if block -7 72 -284 minecraft:air if block -7 73 -284 minecraft:air if block -8 72 -284 minecraft:air if block -8 73 -284 minecraft:air if block -10 74 -289 minecraft:air
+bot expect inventory-within 30 slot 36 minecraft:water_bucket 1
+reject \[bot\] error:|panicked
+bot quit
+stop

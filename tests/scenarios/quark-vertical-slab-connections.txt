@@ -1,0 +1,121 @@
+# Quark 4.1-489: perpendicular pane/wall connections, separate from sturdy faces.
+mods target/mods/quark.mmc
+start
+reject (?i)failed to register|carrier slots exhausted
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1035.5 105 1032.5
+await-cmd 30 ^Test passed && execute if loaded 1044 105 1034
+cmd fill 1025 105 1027 1045 109 1038 minecraft:air
+cmd fill 1025 104 1027 1045 104 1038 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1027 105 1029 minecraft:glass_pane
+cmd setblock 1027 105 1031 minecraft:glass_pane
+cmd setblock 1026 105 1030 minecraft:glass_pane
+cmd setblock 1028 105 1030 minecraft:glass_pane
+cmd setblock 1027 105 1030 quark:stone_vertical_slab[type=north,waterlogged=false]
+cmd setblock 1031 105 1029 minecraft:glass_pane
+cmd setblock 1031 105 1031 minecraft:glass_pane
+cmd setblock 1030 105 1030 minecraft:glass_pane
+cmd setblock 1032 105 1030 minecraft:glass_pane
+cmd setblock 1031 105 1030 quark:stone_vertical_slab[type=south,waterlogged=true]
+cmd setblock 1035 105 1029 minecraft:glass_pane
+cmd setblock 1035 105 1031 minecraft:glass_pane
+cmd setblock 1034 105 1030 minecraft:glass_pane
+cmd setblock 1036 105 1030 minecraft:glass_pane
+cmd setblock 1035 105 1030 quark:stone_vertical_slab[type=west,waterlogged=false]
+cmd setblock 1039 105 1029 minecraft:glass_pane
+cmd setblock 1039 105 1031 minecraft:glass_pane
+cmd setblock 1038 105 1030 minecraft:glass_pane
+cmd setblock 1040 105 1030 minecraft:glass_pane
+cmd setblock 1039 105 1030 quark:granite_bricks_vertical_slab[type=east,waterlogged=true]
+cmd setblock 1043 105 1029 minecraft:glass_pane
+cmd setblock 1043 105 1031 minecraft:glass_pane
+cmd setblock 1042 105 1030 minecraft:glass_pane
+cmd setblock 1044 105 1030 minecraft:glass_pane
+cmd setblock 1043 105 1030 quark:stone_vertical_slab[type=double,waterlogged=false]
+cmd setblock 1027 105 1033 minecraft:cobblestone_wall
+cmd setblock 1027 105 1035 minecraft:cobblestone_wall
+cmd setblock 1026 105 1034 minecraft:cobblestone_wall
+cmd setblock 1028 105 1034 minecraft:cobblestone_wall
+cmd setblock 1027 105 1034 quark:stone_vertical_slab[type=north,waterlogged=false]
+cmd setblock 1031 105 1033 minecraft:cobblestone_wall
+cmd setblock 1031 105 1035 minecraft:cobblestone_wall
+cmd setblock 1030 105 1034 minecraft:cobblestone_wall
+cmd setblock 1032 105 1034 minecraft:cobblestone_wall
+cmd setblock 1031 105 1034 quark:stone_vertical_slab[type=south,waterlogged=true]
+cmd setblock 1035 105 1033 minecraft:cobblestone_wall
+cmd setblock 1035 105 1035 minecraft:cobblestone_wall
+cmd setblock 1034 105 1034 minecraft:cobblestone_wall
+cmd setblock 1036 105 1034 minecraft:cobblestone_wall
+cmd setblock 1035 105 1034 quark:stone_vertical_slab[type=west,waterlogged=false]
+cmd setblock 1039 105 1033 minecraft:cobblestone_wall
+cmd setblock 1039 105 1035 minecraft:cobblestone_wall
+cmd setblock 1038 105 1034 minecraft:cobblestone_wall
+cmd setblock 1040 105 1034 minecraft:cobblestone_wall
+cmd setblock 1039 105 1034 quark:granite_bricks_vertical_slab[type=east,waterlogged=true]
+cmd setblock 1043 105 1033 minecraft:cobblestone_wall
+cmd setblock 1043 105 1035 minecraft:cobblestone_wall
+cmd setblock 1042 105 1034 minecraft:cobblestone_wall
+cmd setblock 1044 105 1034 minecraft:cobblestone_wall
+cmd setblock 1043 105 1034 quark:stone_vertical_slab[type=double,waterlogged=false]
+await-cmd 10 ^Test passed && execute if block 1027 105 1029 minecraft:glass_pane[south=false] if block 1027 105 1031 minecraft:glass_pane[north=true] if block 1026 105 1030 minecraft:glass_pane[east=true] if block 1028 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1031 105 1029 minecraft:glass_pane[south=true] if block 1031 105 1031 minecraft:glass_pane[north=false] if block 1030 105 1030 minecraft:glass_pane[east=true] if block 1032 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1035 105 1029 minecraft:glass_pane[south=true] if block 1035 105 1031 minecraft:glass_pane[north=true] if block 1034 105 1030 minecraft:glass_pane[east=false] if block 1036 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1039 105 1029 minecraft:glass_pane[south=true] if block 1039 105 1031 minecraft:glass_pane[north=true] if block 1038 105 1030 minecraft:glass_pane[east=true] if block 1040 105 1030 minecraft:glass_pane[west=false]
+await-cmd 10 ^Test passed && execute if block 1043 105 1029 minecraft:glass_pane[south=true] if block 1043 105 1031 minecraft:glass_pane[north=true] if block 1042 105 1030 minecraft:glass_pane[east=true] if block 1044 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1027 105 1033 minecraft:cobblestone_wall[south=none] if block 1027 105 1035 minecraft:cobblestone_wall[north=low] if block 1026 105 1034 minecraft:cobblestone_wall[east=low] if block 1028 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1031 105 1033 minecraft:cobblestone_wall[south=low] if block 1031 105 1035 minecraft:cobblestone_wall[north=none] if block 1030 105 1034 minecraft:cobblestone_wall[east=low] if block 1032 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1035 105 1033 minecraft:cobblestone_wall[south=low] if block 1035 105 1035 minecraft:cobblestone_wall[north=low] if block 1034 105 1034 minecraft:cobblestone_wall[east=none] if block 1036 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1039 105 1033 minecraft:cobblestone_wall[south=low] if block 1039 105 1035 minecraft:cobblestone_wall[north=low] if block 1038 105 1034 minecraft:cobblestone_wall[east=low] if block 1040 105 1034 minecraft:cobblestone_wall[west=none]
+await-cmd 10 ^Test passed && execute if block 1043 105 1033 minecraft:cobblestone_wall[south=low] if block 1043 105 1035 minecraft:cobblestone_wall[north=low] if block 1042 105 1034 minecraft:cobblestone_wall[east=low] if block 1044 105 1034 minecraft:cobblestone_wall[west=low]
+# Side connection must not allow a torch on the slab's non-sturdy east face.
+cmd tp tester 1029.5 105 1030.5
+cmd setblock 1028 105 1030 minecraft:air
+cmd setblock 1027 105 1031 minecraft:air
+# Remove floor support so a failed wall attachment cannot fall back to a standing torch.
+cmd setblock 1028 104 1030 minecraft:air
+cmd setblock 1027 104 1031 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:torch 2
+bot expect inventory-within 5 slot 36 minecraft:torch 2
+bot place 1027 105 1030 east main 1.0 0.5 0.5
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 1028 105 1030 minecraft:air
+bot expect inventory-within 5 slot 36 minecraft:torch 2
+cmd tp tester 1027.5 105 1032.5
+bot place 1027 105 1030 south main 0.5 0.5 1.0
+await-cmd 5 ^Test passed && execute if block 1027 105 1031 minecraft:wall_torch[facing=south]
+bot expect inventory-within 5 slot 36 minecraft:torch 1
+cmd setblock 1028 104 1030 minecraft:stone
+cmd setblock 1027 104 1031 minecraft:stone
+cmd setblock 1028 105 1030 minecraft:glass_pane
+cmd setblock 1027 105 1031 minecraft:glass_pane
+await-cmd 5 ^Test passed && execute if block 1027 105 1029 minecraft:glass_pane[south=false] if block 1027 105 1031 minecraft:glass_pane[north=true] if block 1026 105 1030 minecraft:glass_pane[east=true] if block 1028 105 1030 minecraft:glass_pane[west=true]
+cmd setblock 1027 105 1030 minecraft:air
+await-cmd 5 ^Test passed && execute if block 1028 105 1030 minecraft:glass_pane[west=false]
+cmd setblock 1027 105 1030 quark:stone_vertical_slab[type=north,waterlogged=false]
+await-cmd 5 ^Test passed && execute if block 1027 105 1029 minecraft:glass_pane[south=false] if block 1027 105 1031 minecraft:glass_pane[north=true] if block 1026 105 1030 minecraft:glass_pane[east=true] if block 1028 105 1030 minecraft:glass_pane[west=true]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1035.5 105 1032.5
+await-cmd 30 ^Test passed && execute if loaded 1044 105 1034
+await-cmd 10 ^Test passed && execute if block 1027 105 1029 minecraft:glass_pane[south=false] if block 1027 105 1031 minecraft:glass_pane[north=true] if block 1026 105 1030 minecraft:glass_pane[east=true] if block 1028 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1031 105 1029 minecraft:glass_pane[south=true] if block 1031 105 1031 minecraft:glass_pane[north=false] if block 1030 105 1030 minecraft:glass_pane[east=true] if block 1032 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1035 105 1029 minecraft:glass_pane[south=true] if block 1035 105 1031 minecraft:glass_pane[north=true] if block 1034 105 1030 minecraft:glass_pane[east=false] if block 1036 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1039 105 1029 minecraft:glass_pane[south=true] if block 1039 105 1031 minecraft:glass_pane[north=true] if block 1038 105 1030 minecraft:glass_pane[east=true] if block 1040 105 1030 minecraft:glass_pane[west=false]
+await-cmd 10 ^Test passed && execute if block 1043 105 1029 minecraft:glass_pane[south=true] if block 1043 105 1031 minecraft:glass_pane[north=true] if block 1042 105 1030 minecraft:glass_pane[east=true] if block 1044 105 1030 minecraft:glass_pane[west=true]
+await-cmd 10 ^Test passed && execute if block 1027 105 1033 minecraft:cobblestone_wall[south=none] if block 1027 105 1035 minecraft:cobblestone_wall[north=low] if block 1026 105 1034 minecraft:cobblestone_wall[east=low] if block 1028 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1031 105 1033 minecraft:cobblestone_wall[south=low] if block 1031 105 1035 minecraft:cobblestone_wall[north=none] if block 1030 105 1034 minecraft:cobblestone_wall[east=low] if block 1032 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1035 105 1033 minecraft:cobblestone_wall[south=low] if block 1035 105 1035 minecraft:cobblestone_wall[north=low] if block 1034 105 1034 minecraft:cobblestone_wall[east=none] if block 1036 105 1034 minecraft:cobblestone_wall[west=low]
+await-cmd 10 ^Test passed && execute if block 1039 105 1033 minecraft:cobblestone_wall[south=low] if block 1039 105 1035 minecraft:cobblestone_wall[north=low] if block 1038 105 1034 minecraft:cobblestone_wall[east=low] if block 1040 105 1034 minecraft:cobblestone_wall[west=none]
+await-cmd 10 ^Test passed && execute if block 1043 105 1033 minecraft:cobblestone_wall[south=low] if block 1043 105 1035 minecraft:cobblestone_wall[north=low] if block 1042 105 1034 minecraft:cobblestone_wall[east=low] if block 1044 105 1034 minecraft:cobblestone_wall[west=low]
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

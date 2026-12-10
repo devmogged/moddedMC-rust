@@ -34,25 +34,36 @@ import net.minecraft.world.item.ItemStack;
 public final class RecipeChoiceButton {
     private static final int CHOICE_SIZE = 24;
     private static final int MAX_CHOICES = 64;
+    // Matches the Polymorph port's label suffix for the menu's active recipe.
+    private static final String SELECTED = " (selected)";
+    private static final int SELECTED_OUTLINE = 0xffffffff;
     private static final Pattern RESULT_LABEL = Pattern.compile("(?:(\\d+) x )?([a-z0-9_.-]+:[a-z0-9_./-]+) \\(");
+    // The server's conflict reply to "polymorph probe": two actions mean more than one recipe matches.
+    private static final String PROBE_TITLE = "Polymorph recipe probe";
     private static WeakReference<RecipeChoiceButton> pending = new WeakReference<>(null);
+    private static WeakReference<RecipeChoiceButton> probing = new WeakReference<>(null);
+    private static int unansweredProbes;
 
     private final AbstractContainerScreen<?> screen;
     private final Slot result;
     private final Button button;
     private final boolean inline;
+    private final boolean probes;
     private final Consumer<AbstractWidget> add;
     private final Consumer<AbstractWidget> remove;
     private List<Choice> choices = List.of();
     private boolean removeChoices;
+    private int probedState = -1;
+    private boolean conflict;
 
-    private RecipeChoiceButton(AbstractContainerScreen<?> screen, Slot result,
-                               Consumer<AbstractWidget> add, Consumer<AbstractWidget> remove, boolean inline) {
+    private RecipeChoiceButton(AbstractContainerScreen<?> screen, Slot result, Consumer<AbstractWidget> add,
+                               Consumer<AbstractWidget> remove, boolean inline, boolean probes) {
         this.screen = screen;
         this.result = result;
         this.add = add;
         this.remove = remove;
         this.inline = inline;
+        this.probes = probes;
         button = Button.builder(Component.literal("\u2194"), ignored -> toggle()).size(16, 15).build();
         button.setTooltip(Tooltip.create(Component.literal("Choose recipe")));
         updatePosition();
@@ -77,7 +88,8 @@ public final class RecipeChoiceButton {
             default -> null;
         };
         return result == null ? null
-                : new RecipeChoiceButton(container, result, add, remove, command.getChild("inline") != null);
+                : new RecipeChoiceButton(container, result, add, remove, command.getChild("inline") != null,
+                        command.getChild("probe") != null);
     }
 
     private boolean current() {
@@ -96,6 +108,15 @@ public final class RecipeChoiceButton {
     }
 
     public static boolean showInline(Dialog dialog, Screen screen) {
+        if (dialog instanceof MultiActionDialog menu && menu.common().title().getString().equals(PROBE_TITLE)) {
+            unansweredProbes = Math.max(0, unansweredProbes - 1);
+            var destination = probing.get();
+            // Only the reply to the latest probe describes the current inputs.
+            if (unansweredProbes == 0 && destination != null && destination.screen == screen) {
+                destination.conflict = menu.actions().size() >= 2;
+            }
+            return true;
+        }
         if (!(dialog instanceof MultiActionDialog menu)
                 || !menu.common().title().getString().equals("Polymorph inline recipes")
                 || menu.actions().size() < 2 || menu.actions().size() > MAX_CHOICES) {
@@ -145,8 +166,17 @@ public final class RecipeChoiceButton {
         var origin = (InventoryWidgetPosition) screen;
         button.setX(origin.moddedmc$left() + result.x);
         button.setY(origin.moddedmc$top() + result.y - 17);
-        button.visible = !result.getItem().isEmpty()
+        boolean filled = !result.getItem().isEmpty()
                 || screen.getMenu() instanceof AbstractFurnaceMenu furnace && furnace.getSlot(0).hasItem();
+        if (probes) {
+            if (!filled) {
+                probedState = -1;
+                conflict = false;
+            } else if (probedState != screen.getMenu().getStateId()) {
+                probe();
+            }
+        }
+        button.visible = filled && (!probes || conflict);
         if (!button.visible) clearChoices();
         if (choices.isEmpty()) return;
 
@@ -161,6 +191,17 @@ public final class RecipeChoiceButton {
             choice.setX(x + (index % columns) * CHOICE_SIZE);
             choice.setY(y + (index / columns) * CHOICE_SIZE);
         }
+    }
+
+    // Each confirmed server state change re-asks whether the inputs have conflicting recipes.
+    private void probe() {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !current()) return;
+        probedState = screen.getMenu().getStateId();
+        conflict = false;
+        probing = new WeakReference<>(this);
+        unansweredProbes++;
+        connection.sendCommand("polymorph probe");
     }
 
     private static ItemStack resultStack(Component label) {
@@ -181,11 +222,13 @@ public final class RecipeChoiceButton {
         private final ClickEvent.Custom action;
         private final ItemStack stack;
         private final Component number;
+        private final boolean selected;
 
         private Choice(Component label, ClickEvent.Custom action, int index) {
             super(0, 0, CHOICE_SIZE, CHOICE_SIZE, label);
             this.action = action;
             stack = resultStack(label);
+            selected = label.getString().endsWith(SELECTED);
             number = Component.literal(Integer.toString(index));
             setTooltip(Tooltip.create(label));
         }
@@ -207,6 +250,13 @@ public final class RecipeChoiceButton {
             var font = Minecraft.getInstance().font;
             graphics.nextStratum();
             extractDefaultSprite(graphics);
+            if (selected) {
+                int left = getX(), top = getY(), right = left + CHOICE_SIZE, bottom = top + CHOICE_SIZE;
+                graphics.fill(left, top, right, top + 1, SELECTED_OUTLINE);
+                graphics.fill(left, bottom - 1, right, bottom, SELECTED_OUTLINE);
+                graphics.fill(left, top + 1, left + 1, bottom - 1, SELECTED_OUTLINE);
+                graphics.fill(right - 1, top + 1, right, bottom - 1, SELECTED_OUTLINE);
+            }
             if (stack.isEmpty()) {
                 graphics.centeredText(font, number, getX() + CHOICE_SIZE / 2, getY() + 8, 0xffffffff);
             } else {

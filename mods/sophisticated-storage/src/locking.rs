@@ -19,6 +19,7 @@ const SHOW_LOCK: &str = "showLock";
 const SHOW_COUNTS: &str = "showCounts";
 const SHOW_FILL_LEVELS: &str = "showFillLevels";
 const SHOW_UPGRADES: &str = "showUpgrades";
+const SHOW_TIER: &str = "showTier";
 
 pub(crate) fn is_locked(data: &Compound) -> bool {
     matches!(data.get(LOCKED), Some(Value::Byte(value)) if *value != 0)
@@ -29,7 +30,7 @@ pub(crate) fn shows_lock(data: &Compound) -> bool {
 }
 
 pub(crate) fn preserves_settings(data: &Compound) -> bool {
-    is_locked(data) || matches!(data.get(SHOW_LOCK), Some(Value::Byte(0)))
+    is_locked(data) || matches!(data.get(SHOW_LOCK), Some(Value::Byte(0))) || !shows_tier(data)
 }
 
 pub(crate) fn reserves_slots(data: &Compound) -> bool {
@@ -46,6 +47,18 @@ pub(crate) fn shows_fill_levels(data: &Compound) -> bool {
 
 pub(crate) fn shows_upgrades(data: &Compound) -> bool {
     matches!(data.get(SHOW_UPGRADES), Some(Value::Byte(value)) if *value != 0)
+}
+
+pub(crate) fn shows_tier(data: &Compound) -> bool {
+    !matches!(data.get(SHOW_TIER), Some(Value::Byte(0)))
+}
+
+pub(crate) fn set_tier(data: &mut Compound, visible: bool) {
+    if visible {
+        data.remove(SHOW_TIER);
+    } else {
+        data.insert(SHOW_TIER.into(), Value::Byte(0));
+    }
 }
 
 pub(crate) fn sync_upgrade_visibility(target: &mut Compound, primary: &Compound) -> bool {
@@ -114,6 +127,7 @@ pub(crate) fn apply(
             | Mode::CountDisplay
             | Mode::FillLevelDisplay
             | Mode::UpgradesDisplay
+            | Mode::TierDisplay
     ) {
         return None;
     }
@@ -163,6 +177,17 @@ impl LockTarget {
     }
 
     fn value(&self, mode: Mode, network: bool) -> Option<bool> {
+        if mode == Mode::TierDisplay {
+            return match self {
+                Self::Tank(_, _, data) => Some(shows_tier(data)),
+                Self::Items(container, inventory)
+                    if crate::tier_visual::supports(container.storage) =>
+                {
+                    Some(shows_tier(inventory.entity_data()))
+                }
+                Self::Items(..) => None,
+            };
+        }
         if mode == Mode::UpgradesDisplay {
             return match self {
                 Self::Items(_, inventory) => Some(shows_upgrades(inventory.entity_data())),
@@ -182,6 +207,9 @@ impl LockTarget {
         match self {
             Self::Items(container, inventory) => update(world, &container, inventory, mode, next),
             Self::Tank(position, snapshot, mut data) => {
+                if mode == Mode::TierDisplay {
+                    return tanks::set_tier_visibility(world, position, next);
+                }
                 flag(&mut data, mode, next)?;
                 let saved = fastnbt::to_bytes(&data).ok()?;
                 let success = world.compare_entity(position, &snapshot, &saved);
@@ -210,6 +238,10 @@ fn value(data: &Compound, limited: bool, mode: Mode, network: bool) -> Option<bo
 }
 
 fn flag(data: &mut Compound, mode: Mode, next: bool) -> Option<()> {
+    if mode == Mode::TierDisplay {
+        set_tier(data, next);
+        return Some(());
+    }
     let key = match mode {
         Mode::Lock => LOCKED,
         Mode::CountDisplay => SHOW_COUNTS,
@@ -271,6 +303,12 @@ fn update(
         world.compare_entity(container.position, &container.snapshot, &bytes)
     };
     if success {
+        if mode == Mode::TierDisplay {
+            crate::tier_visual::refresh(world, container.position);
+            if let Some((other, _)) = &container.other {
+                crate::tier_visual::refresh(world, *other);
+            }
+        }
         crate::lock_visual::refresh(world, container.position);
         if mode == Mode::UpgradesDisplay {
             crate::upgrade_visual::refresh(world, container.position);

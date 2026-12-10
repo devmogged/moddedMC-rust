@@ -91,7 +91,8 @@ SHA-256 `19D53FCACD1739D51A8FF7100E8D52864C1FA99D9D4CE786D95EED6C80F2F4DC`.
 ## Farmer's Delight canvas signs and food effects
 
 - **[auto]** The [canvas signs client scenario](../tests/client/farmersdelight-canvas-signs.txt) passed 43/43 on Java 26.3. It opens both native sign editors, types on both signs, and checks front text colors, the hanging sign's back color and render diagnostics. The Survival scenarios cover all four mounts, a custom dark-background list, waxing and restart.
-- **[review]** Run the [food effect client scenario](../tests/client/farmersdelight-nourishment.txt). It passed 39/39 and captured both HUD states. Check the gilded Nourishment hunger icons, their healing tint when natural regeneration is active, and Comfort's moving sheen at zero saturation while injured. Restart the client with each setting disabled separately and verify the corresponding overlay disappears. The captures ran against the preceding host build, so the synchronized game-rule field and both disabled settings still need a visual pass.
+- **[auto]** The [food effect client scenario](../tests/client/farmersdelight-nourishment.txt) passed 39/39. The [Comfort cycle](../tests/client/farmersdelight-comfort-overlay.txt) passed 50/50 and captured the sheen on filled and empty hearts. [Disable Nourishment](../tests/client/farmersdelight-nourishment-disabled.txt) and [disable Comfort](../tests/client/farmersdelight-comfort-disabled.txt) each passed 58/58 in a fresh isolated client with both effects active: framebuffer assertions require the enabled overlay's released pixel color and zero pixels of the disabled overlay, with effect-free baseline and cleared controls.
+- **[auto]** The [Nourishment healing tint scenario](../tests/client/farmersdelight-nourishment-healing-tint.txt) passed 37/37. An injured and saturated player receives the normal gilded-pink icons with natural regeneration disabled, the red healing tint after enabling it, and the normal icons again when disabled. The pixel counts assert both presence and absence across the live game-rule changes.
 - **[review]** Open a Cooking Pot and compare the released recipe book's toggle, recipe selection, ingredient slots and result tooltip. The port's cooking and serving scenarios cover menu contents and persistence. The release recipe book and the food effect tooltips remain open on [#18](https://github.com/devmogged/moddedMC-rust/issues/18).
 
 - **[auto]** The Cooking Pot run received bubble pops, the released steam sprites and the boiling sound while cooking rice. The Survival pot and skillet scenarios passed through restart. A separate drink and custard scenario verified effects and retained servings and containers through restart.
@@ -1289,44 +1290,49 @@ connector. Four inspected screenshots show dark connector bodies, floating
 endpoints and floor gaps (#1472/#1370); mode texture parity is still open.
 Sneak-wrench pickup and spool exchange remain covered by the native fixture.
 
-**[review]** Redstone relay: compare input/output tip selection, powered and
+**[auto]** Redstone relay: input/output tip selection, powered and
 unpowered models and visual wire attachment against 1.7.2. The horizontal
 north-facing relay passes a native scenario with wrong-side power rejected,
 5000 FE transferred on correct-side power, and both power and links restored
 through restart. The wall-mounted fixture likewise verifies top/bottom power
 and horizontal power rejection. The horizontal relay's frozen waits,
 two-tick transitions, short-pulse latch and pending-transition restart
-also match the original Java server. Actual appearance and timing of
-rendering remain unverified.
+also match the original Java server.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
 The [relay real-client scenario](../tests/client/createaddition-relay.txt)
-passes 112/112 steps: both actual spool tip selections, no early energy
+passes 128/128 steps on the tracked-wire candidate: both actual spool tip selections, no early energy
 buffering, wrong-side rejection, exact 5000 FE delivery on correct-side
-power, powered/unpowered model IDs and restart. Three inspected frames
-show both wires and retained power, but dark bodies, floating endpoints
-and floor gaps remain (#1472/#1370). The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
-passes 122/122 steps: both actual spool tip selections, horizontal power
+power, powered/unpowered model IDs and restart. The [wall-mounted client fixture](../tests/client/createaddition-wall-relay.txt)
+passes 138/138 steps: both actual spool tip selections, horizontal power
 rejection, top/bottom power, exact 5000 FE transfer, and model/link/energy
-persistence. Three frames inspected; the same darkness, floating endpoints,
-oversized outline and floor gaps remain, so visual parity is still open.
-The support-face update (#2733) also passed all 122 wall-mounted checks once
-the fixture aimed at the actual connector shapes.
+persistence. Both scenarios assert the exact separate port mesh keys,
+48 quads, anchor positions, origin, restart persistence and selective
+cleanup; completed-frame vertices confirm the released tip coordinates.
+The inspected restart frames show the attached wires and daylight,
+including the powered wall relay's shadow. The tracked-wire receiver and
+consumer are merged (#2846, #2848); the prior support-face fixture is on
+main (#2733).
 
-**[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
-between differently oriented connectors and relay ports. Compare the sag,
-endpoint attachment, apparent thickness, colors and seven festive bulbs with
-the 1.7.2 renderer. Restart, then cut and remove links. Headless checks verify
-model IDs, stable counts and cleanup, not actual graphical appearance.
-The [copper wire real-client scenario](../tests/client/createaddition-wire-link.txt)
-passes 51/51 steps: survival linking, sound event, empty spool, restart and
-display cleanup. Inspected screenshots show the sagging wire and removal,
-but dark connectors, floor holes and visibly floating endpoints remain
-open (#1472, #1370). The [gold/electrum client scenario](../tests/client/createaddition-wire-variants.txt)
-passes 97/97 steps: two actual survival links, six displays per variant,
-two empty spools, restart, four-wire refund and selective electrum removal.
-All five screenshots were inspected; the two wire colors are distinct,
-but connector lighting, floor gaps and endpoint attachment remain open.
+**[auto]** Stationary wire rendering (#2848, #2846):
+[copper link](../tests/client/createaddition-wire-link.txt) 60/60,
+[gold/electrum variants](../tests/client/createaddition-wire-variants.txt) 104/104,
+[wrench/shears](../tests/client/createaddition-wire-wrench.txt) 89/89 and
+[held/placed festive wire](../tests/client/createaddition-held-wire.txt) 95/95,
+[horizontal relay](../tests/client/createaddition-relay.txt) 128/128 and
+[wall relay](../tests/client/createaddition-wall-relay.txt) 138/138, and
+[vertical and rising diagonal links](../tests/client/createaddition-wire-vertical-slope.txt) 85/85.
+The integrated 26.3 client verifies the release's 48 strip quads per wire,
+attachment anchors, ordinary daylight and live block-light gradient,
+seven full-bright RGB bulbs, actual survival input, restart, selective
+removal and private preview cleanup. The vertical and diagonal fixture
+also verifies the two crossed strips at steep angles and rising sag,
+with both submitted vertex arrays unchanged across restart and selective
+festive lamp removal. Inspected frames show the copper,
+gold and electrum strips joining the actual connector tips and the seven
+festive bulbs after restart, without render errors. See the [release
+ledger](ws/createaddition-1.7.2.md) for exact artifacts and reports.
+This evidence is against the tested integration; both PRs are now merged.
 The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
 passes 56/56 steps with real spool input, quarter-turn settlement and
 restart. Four inspected frames show the wire before and after movement,
@@ -1343,8 +1349,30 @@ parity remain open.
   passes 69/69 with player saves enabled: selection metadata and preview
   survive restart, deselection clears the preview, and the original spool
   completes the link with exactly one empty spool returned. Four frames inspected.
-  Exact frame interpolation, lighting and unloaded-end
-  rendering remain open.
+  The newer 95-step festive fixture above verifies the private mesh and
+  placed-wire lighting; moving and unloaded-end geometry are distinct checks.
+
+**[auto]** [Ponder storyboards](../tests/client/ponder-createaddition-all.txt):
+462/462 steps on integrated and standalone Additions packages (#2837),
+24 captures each. All 13 additional unconditional tutorials opened and
+displayed localized titles/captions; no render errors. The ComputerCraft
+tutorial is conditional. This baseline checks scene playback, not exact
+block-entity animation.
+
+**[auto]** [Ponder connector phases](../tests/client/ponder-createaddition-wires.txt)
+pass 86/86 on the refreshed integration, with seven completed frames and
+eight source-verified link meshes; the Ponder wire fix is merged (#2897).
+[Animation phases](../tests/client/ponder-createaddition-animations.txt)
+pass 220/220 on #2934 head `ab24404c74`, with 14 completed frames and
+14 captures. The independent checker verifies the submitted poses against
+the release formulas for pump collars, servo levers and rotation, bearing
+shafts and portable interface extension. The earlier full integration
+`70c30e7608` passed 1,467/1,467 steps across all ten fixtures, including
+all ten render-diagnostic assertions and all 53 placed-world mesh
+observations. Exact artifact/report hashes and the resolved wait-deadline
+failure are recorded in the [release ledger](ws/createaddition-1.7.2.md).
+The animation PR is pending coordinator review; these results do not yet
+establish final-main acceptance.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector
@@ -1966,3 +1994,12 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ### Sophisticated Storage barrel upgrade row (#2091)
 
 - **[review]** Put a Filter Upgrade in a barrel and use the Storage Tool in Upgrades Display mode on the front. Verify that the installed upgrade appears along the bottom edge, persists after restart, and disappears after toggling it off. The survival scenario verified the saved setting and display entity after restart. Both Java runs stopped in the installation setup before reaching the toggle. The client fixture now starts with an installed upgrade so the readout can be checked independently.
+
+## Polymorph selected recipe (issue #63)
+
+- **[review]** With the companion, put two stone in a crafting table with the `polymorph-fixtures/conflicts` datapack and open the recipe button. The stone button tile has a 1px white outline. Choose emerald, reopen the chooser: the emerald tile is outlined and no other tile is. On a stock client the dialog shows `(selected)` after the same recipe. Capture a screenshot of both chooser states.
+- **[review]** With the companion, put one plank in the crafting table (a single matching recipe): no recipe button appears above the result. Put two stone in: the button appears within a moment. Empty the grid: it disappears. Capture a screenshot of the plank and stone states.
+
+## Create goggles in the Curios head slot
+
+- **[review]** With Create, Curios and the companion, wear Engineer's Goggles in the Curios head slot with an empty helmet slot and look at a kinetic machine. The goggle overlay appears with the goggles icon, as with goggles in the helmet slot. Take them off: the overlay disappears. Capture a screenshot of the overlay.

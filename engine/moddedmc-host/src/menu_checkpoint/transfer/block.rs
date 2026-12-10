@@ -614,7 +614,11 @@ impl Storage for MultiCellStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if matches!(
             target,
-            Target::Player(_) | Target::PlayerArrival(_) | Target::PlayerArrivalVitals(_)
+            Target::Player(_)
+                | Target::PlayerArrival(_)
+                | Target::PlayerArrivalVitals(_)
+                | Target::PlayerConsumption(_)
+                | Target::PlayerVitals(_)
         ) {
             return super::player::PlayerStorage(&self.server.player_data_storage).read(target);
         }
@@ -636,7 +640,11 @@ impl Storage for MultiCellStorage<'_, '_> {
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         if matches!(
             edit.target,
-            Target::Player(_) | Target::PlayerArrival(_) | Target::PlayerArrivalVitals(_)
+            Target::Player(_)
+                | Target::PlayerArrival(_)
+                | Target::PlayerArrivalVitals(_)
+                | Target::PlayerConsumption(_)
+                | Target::PlayerVitals(_)
         ) {
             return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
         }

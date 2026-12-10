@@ -40,6 +40,7 @@ import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
+import dev.moddedmc.testkit.mixin.MousePositionAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -51,11 +52,11 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
-        "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "assert_held_model_animation", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
+        "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
+        "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
+        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_world_text", "assert_ponder_wires", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -664,6 +665,46 @@ public final class Testkit implements FabricClientGameTest {
             });
         }
     }
+    private JsonObject assertScreenshotPixels(Wire.Request r) throws IOException {
+        JsonObject a = r.args();
+        var input = a.get("names");
+        if (input == null || !input.isJsonArray() || input.getAsJsonArray().isEmpty()
+                || input.getAsJsonArray().size() > 16) {
+            throw new IllegalArgumentException("Expected 1 to 16 screenshot names");
+        }
+        int x = Wire.integer(a, "x", 0, 1279), y = Wire.integer(a, "y", 0, 719);
+        int width = Wire.integer(a, "width", 1, 1280 - x);
+        int height = Wire.integer(a, "height", 1, 720 - y);
+        String color = Wire.string(a, "rgb");
+        if (!color.matches("[0-9A-Fa-f]{6}")) throw new IllegalArgumentException("Expected six RGB hex digits");
+        int rgb = Integer.parseInt(color, 16);
+        int capacity = width * height * input.getAsJsonArray().size();
+        int min = Wire.integer(a, "min", 0, capacity);
+        int max = Wire.integer(a, "max", min, capacity);
+        Path dir = runDir.resolve("screenshots");
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        int total = 0;
+        for (var value : input.getAsJsonArray()) {
+            check(r);
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+                throw new IllegalArgumentException("Expected screenshot name string");
+            String name = value.getAsString();
+            if (!name.matches("[A-Za-z0-9_-]{1,80}") || counts.containsKey(name))
+                throw new IllegalArgumentException("Invalid or repeated screenshot name");
+            Path path = dir.resolve(name + ".png");
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || !path.toRealPath().equals(path))
+                throw blocked("PREREQUISITE", "Missing or unsafe captured screenshot: " + name);
+            var png = ImageIO.read(path.toFile());
+            if (png == null || png.getWidth() != 1280 || png.getHeight() != 720)
+                throw fail("ASSERTION", "Invalid screenshot dimensions or PNG: " + name);
+            int count = ScreenshotPixels.count(png, x, y, width, height, rgb);
+            counts.put(name, count);
+            total += count;
+        }
+        if (total < min || total > max)
+            throw fail("ASSERTION", "RGB " + color + " count " + total + " outside [" + min + "," + max + "]: " + counts);
+        return Wire.object("rgb", color, "count", total, "frames", counts);
+    }
     private JsonObject model(JsonObject a) {
         requireConnected();
         Vec3 v = position(a);
@@ -883,6 +924,8 @@ public final class Testkit implements FabricClientGameTest {
             throw new IllegalArgumentException("Block coordinates must be integers");
         BlockPos pos = BlockPos.containing(v);
         Identifier model = Identifier.parse(Wire.string(a, "model"));
+        Identifier carrierModel = a.has("carrier_model") ? Identifier.parse(Wire.string(a, "carrier_model")) : model;
+        int displayRadius = integer(a, "display_radius", 0, 8, 0);
         int count = Wire.integer(a, "count", 0, 512);
         int carriers = integer(a, "carriers", count, 512, count);
         int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
@@ -903,7 +946,7 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             if (!DisplayMeshProbe.installed()) throw blocked("UNSUPPORTED", "Companion mesh submission probe unavailable");
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            DisplayMeshProbe.start(pos, model);
+            DisplayMeshProbe.start(pos, model, carrierModel, displayRadius);
         });
         try {
             JsonObject before = null, observed = null;
@@ -1039,6 +1082,54 @@ public final class Testkit implements FabricClientGameTest {
             }
         } finally {
             ctx.runOnClient(mc -> PrivateMeshProbe.stop());
+        }
+    }
+
+    private JsonObject assertWorldMesh(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        Identifier key = Identifier.parse(Wire.string(a, "key"));
+        int count = Wire.integer(a, "count", 0, 1);
+        JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
+        ctx.runOnClient(mc -> {
+            if (!WorldMeshProbe.installed()) throw blocked("UNSUPPORTED", "World mesh submission probe unavailable");
+            WorldMeshProbe.start(key);
+        });
+        try {
+            JsonObject observed;
+            while (true) {
+                checkActive(r);
+                observed = ctx.computeOnClient(mc -> WorldMeshProbe.sample());
+                if (observed != null && observed.get("count").getAsInt() == count
+                        && containsFields(observed, expected)) return observed;
+                if (System.nanoTime() >= r.deadline())
+                    throw fail("ASSERTION", "Expected world mesh " + key + " count " + count
+                            + " and fields " + expected + "; observed " + observed);
+                tick();
+            }
+        } finally {
+            ctx.runOnClient(mc -> WorldMeshProbe.stop());
+        }
+    }
+
+    private JsonObject assertPonderWires(Wire.Request r) {
+        requireConnected();
+        var expected = r.args();
+        ctx.runOnClient(mc -> {
+            if (!PonderWireProbe.installed()) throw blocked("UNSUPPORTED", "Ponder wire submission probe unavailable");
+            PonderWireProbe.start();
+        });
+        try {
+            while (true) {
+                checkActive(r);
+                JsonObject observed = ctx.computeOnClient(mc -> PonderWireProbe.sample());
+                if (PonderWireProbe.matches(observed, expected)) return observed;
+                if (System.nanoTime() >= r.deadline())
+                    throw fail("ASSERTION", "Expected Ponder wires " + expected + "; observed " + observed);
+                tick();
+            }
+        } finally {
+            ctx.runOnClient(mc -> PonderWireProbe.stop());
         }
     }
 
@@ -1178,20 +1269,25 @@ public final class Testkit implements FabricClientGameTest {
         int layers = Wire.integer(request.args(), "layers", 2, 16);
         int ticks = Wire.integer(request.args(), "ticks", 2, 60);
         int minRotationStep = integer(request.args(), "min_rotation_step", 0, 180, 0);
+        String axis = request.args().has("axis") ? Wire.string(request.args(), "axis") : "z";
+        if (!Set.of("x", "y", "z").contains(axis)) throw new IllegalArgumentException("Invalid rotation axis");
+        boolean offhand = bool(request.args(), "offhand", false);
         Set<List<Float>> rotations = new HashSet<>();
         List<Float> previous = null;
         double largestStep = 0;
         for (int i = 0; i < ticks; i++) {
             waitTicks(request, 1);
             var rotation = ctx.computeOnClient(mc -> {
-                var stack = mc.player.getMainHandItem();
+                var stack = offhand ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
                 if (!id.equals(stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL)))
                     throw fail("ASSERTION", "Expected held model " + id);
                 var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                var right = mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
                 mc.getItemModelResolver().updateForLiving(state, stack,
-                        net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, mc.player);
+                        right != offhand ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                                : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, mc.player);
                 try {
-                    return RenderProbes.lastItemLayerRotation(state, layers);
+                    return RenderProbes.lastItemLayerRotation(state, layers, axis);
                 } catch (ReflectiveOperationException error) {
                     throw blocked("UNSUPPORTED", "Held item layer transform unavailable");
                 }
@@ -1208,6 +1304,34 @@ public final class Testkit implements FabricClientGameTest {
         if (largestStep < minRotationStep)
             throw fail("ASSERTION", "Held item layer rotated only " + largestStep + " degrees per tick");
         return Wire.object("layers", layers, "distinct_rotations", rotations.size(), "largest_step", largestStep);
+    }
+
+    private JsonObject heldItemState(JsonObject args) {
+        requireConnected();
+        boolean offhand = bool(args, "offhand", false);
+        int minWidth = integer(args, "min_bar_width", 0, 13, 0);
+        int maxWidth = integer(args, "max_bar_width", 0, 13, 13);
+        return ctx.computeOnClient(mc -> {
+            var stack = offhand ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
+            var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            var right = mc.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
+            mc.getItemModelResolver().updateForLiving(state, stack,
+                    right != offhand ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                            : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, mc.player);
+            var gui = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            mc.getItemModelResolver().updateForLiving(gui, stack, net.minecraft.world.item.ItemDisplayContext.GUI, mc.player);
+            int width = stack.getBarWidth();
+            if (width < minWidth || width > maxWidth) {
+                throw fail("ASSERTION", "Held item bar width " + width + " outside [" + minWidth + ", " + maxWidth + "]");
+            }
+            try {
+                return Wire.object("layers", RenderProbes.itemLayerCount(state), "gui_layers", RenderProbes.itemLayerCount(gui),
+                        "body_rotation", RenderProbes.bodyRotation(state), "attachment_center_px", RenderProbes.attachmentCenter(state),
+                        "bar_visible", stack.isBarVisible(), "bar_width", width, "bar_color", stack.getBarColor());
+            } catch (ReflectiveOperationException error) {
+                throw blocked("UNSUPPORTED", "Held item render state unavailable");
+            }
+        });
     }
 
     private JsonObject assertItemContext(JsonObject args) {
@@ -1653,8 +1777,14 @@ public final class Testkit implements FabricClientGameTest {
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
-                    // The native mouse handler discards movement in an unfocused window.
-                    // Deliver the same GUI event without focusing or moving the OS pointer.
+                    // Explicitly opt into the pointer the renderer reads for hover
+                    // captures; legacy moves still dispatch only the screen event.
+                    if (bool(a, "rendered", false)) {
+                        var window = mc.getWindow();
+                        var mouse = (MousePositionAccess) mc.mouseHandler;
+                        mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
+                        mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
+                    }
                     screen.mouseMoved(x, y);
                 });
                 waitTicks(r, 1);
@@ -1738,7 +1868,12 @@ public final class Testkit implements FabricClientGameTest {
                         x = widget.getX() + widget.getWidth() / 2;
                         y = widget.getY() + widget.getHeight() / 2;
                     }
-                    var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                    // Harness buttons are logical left/right, independent of the SDL
+                    // button codes used by Minecraft's screen events.
+                    int button = integer(a, "button", 0, 1, 0) == 0
+                        ? InputConstants.MOUSE_BUTTON_LEFT : InputConstants.MOUSE_BUTTON_RIGHT;
+                    int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
+                    var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
                     boolean accepted = screen.mouseClicked(event, false);
                     screen.mouseReleased(event);
                     return accepted;
@@ -1767,6 +1902,7 @@ public final class Testkit implements FabricClientGameTest {
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }
             case "screenshot" -> screenshot(r);
+            case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_world_text" -> assertWorldText(r);
@@ -1776,11 +1912,14 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
+            case "assert_world_mesh" -> assertWorldMesh(r);
+            case "assert_ponder_wires" -> assertPonderWires(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_item_context" -> assertItemContext(a);
             case "assert_held_model_animation" -> assertHeldModelAnimation(r);
+            case "held_item_state" -> heldItemState(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
             case "entity_bounds" -> entityBounds(r);

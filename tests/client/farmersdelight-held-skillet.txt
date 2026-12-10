@@ -1,0 +1,60 @@
+# Real-client Survival handheld cooking, cancellation and inventory conservation.
+# Presentation captures accompany the server assertions; the flip/arm/bar checks
+# need the shared held-item presentation capability requested on #2770.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 1 99 0 minecraft:magma_block
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:skillet
+cmd item replace entity TestClient weapon.offhand with minecraft:salmon 2
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"held-skillet-idle"}
+client-step 10 use {"phase":"hold","ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."farmersdelight:skillet_ingredient".id
+expect has the following entity data: "minecraft:salmon"$
+cmd clear TestClient minecraft:salmon 0
+expect Found 1 matching item
+client screenshot {"name":"held-skillet-cooking"}
+client-step 10 use {"phase":"release"}
+cmd clear TestClient minecraft:salmon 0
+expect Found 2 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."farmersdelight:skillet_ingredient"
+expect Found no elements matching Inventory
+client screenshot {"name":"held-skillet-released"}
+client-step 10 use {"phase":"hold","ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."farmersdelight:skillet_ingredient".id
+expect has the following entity data: "minecraft:salmon"$
+client-step 130 wait_ticks {"ticks":125,"timeout_ms":45000}
+client-step 10 use {"phase":"release"}
+cmd clear TestClient minecraft:cooked_salmon 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:salmon 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:skillet 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."farmersdelight:skillet_ingredient"
+expect Found no elements matching Inventory
+client screenshot {"name":"held-skillet-finished"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd clear TestClient minecraft:cooked_salmon 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:salmon 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:skillet 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
