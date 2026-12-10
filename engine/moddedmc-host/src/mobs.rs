@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
     ptr,
-    sync::{Arc, Mutex, OnceLock, PoisonError, atomic::Ordering},
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
@@ -2753,7 +2753,7 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
 
 fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     use pumpkin_core::entity::mob::carrier_behavior as native_flags;
-    let mut types = types();
+    let mut types = types_mut();
     let config = types.get_mut(kind)?.lifecycle.as_mut()?;
     // Native fluids exist only once the runtime is installed, so resolve on first use.
     let standing_fluids = *config.standing_resolved.get_or_insert_with(|| {
@@ -3355,10 +3355,14 @@ struct NaturalSpawn {
 }
 
 /// Registered mob types by id. Ids are leaked once at registration so `kind` can return them.
-static TYPES: Mutex<BTreeMap<&'static str, Registration>> = Mutex::new(BTreeMap::new());
+static TYPES: RwLock<BTreeMap<&'static str, Registration>> = RwLock::new(BTreeMap::new());
 
-fn types() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, Registration>> {
-    TYPES.lock().unwrap_or_else(PoisonError::into_inner)
+fn types() -> std::sync::RwLockReadGuard<'static, BTreeMap<&'static str, Registration>> {
+    TYPES.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn types_mut() -> std::sync::RwLockWriteGuard<'static, BTreeMap<&'static str, Registration>> {
+    TYPES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn registered_kinds() -> Vec<&'static str> {
@@ -3458,7 +3462,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
 
 /// Commit a mod's staged mob types after its registration succeeded.
 pub fn register(owner: &'static str, mobs: Vec<Registration>) {
-    let mut types = types();
+    let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
         if mob.spawn_context.is_some() {

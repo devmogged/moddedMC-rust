@@ -51,6 +51,7 @@ struct Save {
     values: HashMap<String, Vec<u8>>,
     dirty: bool,
     revision: u64,
+    has_drops: bool,
 }
 
 enum Loaded {
@@ -595,10 +596,14 @@ fn read_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
 fn load(path: &Path) -> Loaded {
     match read_bounded(path) {
         Ok(bytes) => match decode(&bytes) {
-            Ok(values) => Loaded::Ready(Save {
-                values,
-                ..Save::default()
-            }),
+            Ok(values) => {
+                let has_drops = values.keys().any(|key| key.starts_with(DROP_PREFIX));
+                Loaded::Ready(Save {
+                    values,
+                    has_drops,
+                    ..Save::default()
+                })
+            }
             Err(error) => {
                 tracing::error!("moddedmc: {}: {error}", path.display());
                 Loaded::Failed
@@ -777,6 +782,9 @@ unsafe fn write_value(
             return false;
         }
     } else {
+        if key.stored.starts_with(DROP_PREFIX) {
+            save.has_drops = true;
+        }
         save.values.insert(key.stored, value.to_vec());
     }
     save.dirty = !committed;
@@ -1292,6 +1300,9 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
             let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
                 continue;
             };
+            if !save.has_drops {
+                continue;
+            }
             pending_drops(&save.values, &dimension)
         };
         for (key, bytes, drop) in pending {
@@ -1338,6 +1349,7 @@ fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>
         tracing::error!("moddedmc: cannot commit {}: {error}", path.display());
         return false;
     }
+    save.has_drops = values.keys().any(|key| key.starts_with(DROP_PREFIX));
     save.values = values;
     save.dirty = false;
     save.revision = save.revision.wrapping_add(1);

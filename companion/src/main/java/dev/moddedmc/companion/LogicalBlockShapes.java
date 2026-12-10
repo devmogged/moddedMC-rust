@@ -81,12 +81,12 @@ public final class LogicalBlockShapes {
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world == level) {
-                SECTIONS.keySet().removeIf(key -> key.x == chunk.getPos().x() && key.z == chunk.getPos().z());
+                clearColumn(world, chunk.getPos().x(), chunk.getPos().z());
             }
         });
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
             if (world == level) {
-                SECTIONS.keySet().removeIf(key -> key.x == chunk.getPos().x() && key.z == chunk.getPos().z());
+                clearColumn(world, chunk.getPos().x(), chunk.getPos().z());
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
@@ -99,6 +99,15 @@ public final class LogicalBlockShapes {
                 level = client.level;
             }
         });
+    }
+
+    private static void clearColumn(ClientLevel world, int chunkX, int chunkZ) {
+        if (SECTIONS.isEmpty()) return;
+        int minY = world.getMinSectionY();
+        int maxY = world.getMaxSectionY();
+        for (int y = minY; y <= maxY; y++) {
+            SECTIONS.remove(new Section(chunkX, y, chunkZ));
+        }
     }
 
     static Update decode(byte[] bytes) {

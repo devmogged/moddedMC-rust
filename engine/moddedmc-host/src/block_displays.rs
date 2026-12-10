@@ -35,8 +35,26 @@ const MAX_PENDING_CLICKS: usize = 16;
 static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClickWithPlayer>>>> =
     LazyLock::new(Mutex::default);
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<BlockDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+struct TrackedDisplay {
+    entity: Arc<BlockDisplayEntity>,
+    last: abi::BlockDisplay,
+}
+
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedDisplay>>> = LazyLock::new(Mutex::default);
+
+#[inline]
+fn f32_slice_eq<const N: usize>(a: [f32; N], b: [f32; N]) -> bool {
+    a.into_iter()
+        .zip(b)
+        .all(|(lhs, rhs)| lhs.to_bits() == rhs.to_bits())
+}
+
+#[inline]
+fn f64_slice_eq<const N: usize>(a: [f64; N], b: [f64; N]) -> bool {
+    a.into_iter()
+        .zip(b)
+        .all(|(lhs, rhs)| lhs.to_bits() == rhs.to_bits())
+}
 
 fn finite<const N: usize, T: Into<f64> + Copy>(values: [T; N]) -> bool {
     values.iter().all(|value| (*value).into().is_finite())
@@ -82,9 +100,41 @@ fn apply(entity: &BlockDisplayEntity, display: &abi::BlockDisplay) {
     shown.set_interpolation_start_delta_ticks(0);
 }
 
+fn apply_diff(entity: &BlockDisplayEntity, prev: &abi::BlockDisplay, next: &abi::BlockDisplay) {
+    let shown = &entity.display;
+    if prev.position_interpolation != next.position_interpolation {
+        shown.set_teleport_duration(next.position_interpolation);
+    }
+    let mut transform_changed = false;
+    if prev.transform_interpolation != next.transform_interpolation {
+        shown.set_interpolation_duration(next.transform_interpolation);
+        transform_changed = true;
+    }
+    if !f32_slice_eq(prev.translation, next.translation) {
+        let [x, y, z] = next.translation;
+        shown.set_translation(Vector3::new(x, y, z));
+        transform_changed = true;
+    }
+    if !f32_slice_eq(prev.rotation, next.rotation) {
+        shown.set_left_rotation(next.rotation);
+        transform_changed = true;
+    }
+    if !f32_slice_eq(prev.scale, next.scale) {
+        let [sx, sy, sz] = next.scale;
+        shown.set_scale(Vector3::new(sx, sy, sz));
+        transform_changed = true;
+    }
+    if prev.brightness != next.brightness {
+        shown.set_brightness(next.brightness);
+    }
+    if transform_changed {
+        shown.set_interpolation_start_delta_ticks(0);
+    }
+}
+
 fn live(id: i32) -> Option<Arc<BlockDisplayEntity>> {
     let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
+    let entity = displays.get(&id)?.entity.clone();
     if entity.display.entity.removed.load(Ordering::Relaxed) {
         displays.remove(&id);
         lock(&CLICKABLE).remove(&id);
@@ -113,19 +163,38 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
     DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+        .insert(
+            id,
+            TrackedDisplay {
+                entity: display,
+                last: shown,
+            },
+        );
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisplay) -> bool {
     // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(_), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    let (entity, previous) = {
+        let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(entry) = displays.get_mut(&id) else {
+            return false;
+        };
+        if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+            displays.remove(&id);
+            lock(&CLICKABLE).remove(&id);
+            return false;
+        }
+        let previous = std::mem::replace(&mut entry.last, shown);
+        (entry.entity.clone(), previous)
+    };
+    apply_diff(&entity, &previous, &shown);
+    if !f64_slice_eq(previous.position, shown.position) {
+        entity.display.entity.set_pos(position);
+    }
     true
 }
 
@@ -265,8 +334,8 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
     lock(&CLICKABLE).remove(&id);
-    if let Some(entity) = entity {
-        world.remove_entity(entity.as_ref());
+    if let Some(tracked) = entity {
+        world.remove_entity(tracked.entity.as_ref());
     }
 }
 
