@@ -5,6 +5,7 @@ import dev.moddedmc.testkit.EntityPresentationProbe;
 import dev.moddedmc.testkit.DisplayMeshProbe;
 import dev.moddedmc.testkit.PrivateMeshProbe;
 import dev.moddedmc.testkit.WorldMeshProbe;
+import dev.moddedmc.testkit.TimedBlockModelProbe;
 import dev.moddedmc.testkit.PonderWireProbe;
 import dev.moddedmc.testkit.SpatialProbes;
 import dev.moddedmc.testkit.WorldTextProbe;
@@ -32,6 +33,7 @@ abstract class ClientObservationMixin {
             DisplayMeshProbe.frameCompleted(renderLevel);
             PrivateMeshProbe.frameCompleted(renderLevel);
             WorldMeshProbe.frameCompleted(renderLevel);
+            TimedBlockModelProbe.frameCompleted(renderLevel);
             PonderWireProbe.frameCompleted();
             WorldTextProbe.frameCompleted(renderLevel);
         }
