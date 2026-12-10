@@ -82,6 +82,7 @@ public final class Companion implements ClientModInitializer {
         PlayerActions.register();
         BlockDisplayUse.register();
         PackScreens.register();
+        ManagedRecipeBook.register();
         ExploredTerrain.register();
         NamedStatistics.register();
         NativeScreens.register();

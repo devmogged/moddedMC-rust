@@ -9898,6 +9898,40 @@ fn living_knockback_v1_layout() {
     assert_eq!(size_of::<LivingKnockbackV1>(), 16);
 }
 
+pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";
+
+/// Read-only catalog provider for a borrowed managed opening context.
+/// Writes a single JSON catalog to sink key zero.
+pub type ManagedRecipeCatalogFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+/// Managed slot indices for recipe ingredients, result and optional serving container.
+#[repr(C)]
+pub struct ManagedRecipeBookLayout {
+    pub inputs: *const u8,
+    pub input_count: usize,
+    pub result: u8,
+    /// -1 for no serving container; otherwise a managed slot index.
+    pub container: i16,
+}
+
+/// Attaches a read-only recipe catalog to a specific managed menu opening.
+#[repr(C)]
+pub struct ManagedRecipeBookV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, *const ManagedRecipeBookLayout, ManagedRecipeCatalogFn) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn managed_recipe_book_v1_layout() {
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookV1, attach), 8);
+    assert_eq!(size_of::<ManagedRecipeBookV1>(), 16);
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, input_count), 8);
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, result), 16);
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, container), 18);
+    assert_eq!(size_of::<ManagedRecipeBookLayout>(), 24);
+}
+
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
 pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
 

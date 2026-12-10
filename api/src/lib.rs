@@ -55,6 +55,7 @@ pub mod lifecycle;
 pub mod lightning;
 pub mod living_knockback;
 pub mod loaded_volume;
+pub mod managed_recipe_book;
 pub mod mob_ai;
 pub mod mob_replacement;
 pub mod mobs;

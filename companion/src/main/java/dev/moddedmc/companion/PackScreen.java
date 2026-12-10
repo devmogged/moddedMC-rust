@@ -15,6 +15,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -46,6 +47,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private DisplayRigs.Preview preview;
     private DisplayRigs.Preview rotatingPreview;
     private boolean rotatingPreviewShown;
+    private ManagedRecipeBook.Panel recipeBook;
+    private boolean recipeClick;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
         var manager = client.getResourceManager();
@@ -90,7 +93,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             final boolean hidden = i < count && position == null;
             var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
                 @Override public boolean isActive() {
-                    return !hidden && (position == null || !flag(position.hideWhen()))
+                    return !hidden && (recipeBook == null || !recipeBook.hideMenu())
+                            && (position == null || !flag(position.hideWhen()))
                             && !(rotatingPreviewShown && layout.rotatingPreview() != null
                             && index == layout.rotatingPreview().slot());
                 }
@@ -134,11 +138,66 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void init() {
         super.init();
-        for (var button : layout.buttons()) addRenderableWidget(new TextureButton(button));
+        if (recipeBook == null && layout.recipeBook() != null)
+            recipeBook = new ManagedRecipeBook.Panel(layout.recipeBook(), menu, font, this::rebuildWidgets);
+        if (recipeBook != null) leftPos = recipeBook.left(width, imageWidth);
+        if (recipeBook == null || !recipeBook.hideMenu()) {
+            for (var button : layout.buttons()) addRenderableWidget(new TextureButton(button));
+        }
+        if (recipeBook != null) recipeBook.init(width, height, leftPos, topPos, this::addRenderableWidget);
+    }
+
+    void recipeBookData(ManagedRecipeBook.Data data) {
+        if (recipeBook != null && flag(layout.recipeBook().enabledWhen())) recipeBook.accept(data);
+    }
+
+    void recipeBookReply(ManagedRecipeBook.Reply reply) {
+        if (recipeBook != null) recipeBook.reply(reply);
+    }
+
+    @Override protected void containerTick() {
+        super.containerTick();
+        if (recipeBook != null) recipeBook.tick(state());
+    }
+
+    @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
+        if (recipeBook == null || !recipeBook.hideMenu()) super.extractTooltip(graphics, mx, my);
+        if (recipeBook != null) recipeBook.ghostAndTooltips(graphics, mx, my, state());
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        recipeClick = recipeBook != null && recipeBook.click(event);
+        return recipeClick || super.mouseClicked(event, doubleClick);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if (recipeClick) { recipeClick = false; return true; }
+        return super.mouseReleased(event);
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        return recipeClick || super.mouseDragged(event, dx, dy);
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        return recipeBook != null && recipeBook.escape(event) || super.keyPressed(event);
+    }
+
+    @Override protected boolean hasClickedOutside(double mx, double my, int left, int top) {
+        return (recipeBook == null || !recipeBook.contains(mx, my)) && super.hasClickedOutside(mx, my, left, top);
+    }
+
+    @Override protected void slotClicked(Slot slot, int index, int button, ContainerInput action) {
+        super.slotClicked(slot, index, button, action);
+        if (recipeBook != null) recipeBook.clearGhost(index);
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
         super.extractBackground(graphics, mx, my, partialTick);
+        if (recipeBook != null) {
+            recipeBook.background(graphics, mx, my);
+            if (recipeBook.hideMenu()) return;
+        }
         blit(graphics, leftPos, topPos, 0, 0, layout.width(), layout.height(), 0xffffffff);
         var state = state();
         for (var layer : layout.layers()) {
@@ -282,6 +341,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
+        if (recipeBook != null && recipeBook.hideMenu()) return;
         if (namedTitle != null) {
             var style = layout.titleStyle();
             int x = style == null ? 12 : style.x(), y = style == null ? 8 : style.y();

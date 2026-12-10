@@ -27,6 +27,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 pub mod managed;
 pub mod openers;
 pub mod presentation;
+pub mod recipe_book;
 pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen

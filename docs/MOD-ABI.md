@@ -207,6 +207,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -2409,6 +2410,29 @@ Handles are valid only for the call. The native calculation applies ordinary
 knockback resistance, direction, velocity and player synchronization after the
 policy. Raw entity pushes, explosions and mob-specific overrides that bypass
 the ordinary living knockback calculation are unaffected.
+
+## Managed recipe book (`moddedmc:managed_recipe_book` v1)
+
+Require `managed_recipe_book::require()` during startup. The 16-byte table
+contains `size` and `attach` (byte 8). Attach to the exact currently open
+managed menu kind and inventory key after a successful open. The borrowed
+layout names one to nine distinct writable input slots, a separate result
+display slot and an optional serving-container slot. No existing menu or ABI
+table changes. Wide, infinite or control slots cannot be recipe inputs.
+
+The catalog callback is read-only and receives the original opening context.
+Emit one UTF-8 JSON array (sink key zero); each object contains `id`, `group`
+(optional string), `category`, `shaped` (optional boolean), `always` (optional
+boolean), `ingredients` (ordered arrays of canonical item IDs), `result` (saved
+ItemStack NBT byte array), and `container` (optional saved ItemStack NBT byte
+array). The host resolves alternatives and rejects malformed catalogs. Unless
+`always` is explicitly set, a recipe appears only after a completed advancement
+awards its ID. Reload invalidates cached catalog generations. The negotiated
+client receives display stacks and per-menu identities; selection is validated
+against the active view, token, sequence, generation and recipe visibility.
+Placement uses the managed menu's existing durable transaction, preserves
+components and non-input slots, and rejects insufficient inventory space
+without changing any stacks. A rejected placement may be rendered as a ghost.
 
 ## Player death drops (`moddedmc:player_death` v1)
 
