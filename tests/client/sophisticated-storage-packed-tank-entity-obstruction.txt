@@ -1,0 +1,51 @@
+# Actual client: the upper-segment entity collision must retain the complete carried column.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd scoreboard objectives add w7_probe dummy
+cmd scoreboard players set #w7-client-column-blocked w7_probe 1
+cmd scoreboard players set #w7-client-column-loose w7_probe 1
+cmd scoreboard players set #w7-client-column-restored w7_probe 1
+cmd scoreboard players set #w7-client-column-restarted w7_probe 1
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_tank[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:copper_tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]},{id:"sophisticatedstorage:copper_tank",tankJoints:1b,tankFluid:{id:"minecraft:water",amount:1250}}]}}]
+cmd summon minecraft:pig 0.5 150.2 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["w7_column_obstacle"]}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client screenshot {"name":"packed-tank-upper-entity-obstruction"}
+cmd execute if block 0 149 0 minecraft:air if block 0 150 0 minecraft:air if entity @e[type=minecraft:pig,tag=w7_column_obstacle,x=0.5,y=150.2,z=0.5,distance=..0.2] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:copper_tank",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]},{id:"sophisticatedstorage:copper_tank",tankJoints:1b,tankFluid:{id:"minecraft:water",amount:1250}}]}}}}] run scoreboard players get #w7-client-column-blocked w7_probe
+expect #w7-client-column-blocked has 1 w7_probe
+cmd tp @e[type=minecraft:pig,tag=w7_column_obstacle] 4.5 149 0.5
+cmd summon minecraft:item 0.5 150.2 0.5 {NoGravity:1b,PickupDelay:32767s,Tags:["w7_column_loose"],Item:{id:"minecraft:gold_ingot",count:3}}
+cmd execute if entity @e[type=minecraft:item,tag=w7_column_loose,x=0.5,y=150.2,z=0.5,distance=..0.2,nbt={Item:{id:"minecraft:gold_ingot",count:3}}] run scoreboard players get #w7-client-column-loose w7_probe
+expect #w7-client-column-loose has 1 w7_probe
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}] if entity @e[type=minecraft:item,tag=w7_column_loose,nbt={Item:{id:"minecraft:gold_ingot",count:3}}] run scoreboard players get #w7-client-column-restored w7_probe
+expect #w7-client-column-restored has 1 w7_probe
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
+client screenshot {"name":"packed-tank-upper-entity-clear"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}] run scoreboard players get #w7-client-column-restarted w7_probe
+expect #w7-client-column-restarted has 1 w7_probe
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
+client assert_no_render_errors
+stop
