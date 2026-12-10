@@ -77,7 +77,14 @@ client-step 16 slot_click {"slot":56,"button":0,"mode":"quick_move"}
 tick 130
 client read_screen
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:cooked_chicken"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+# The release's 200-tick recipe with the 0.5 smoker modifier takes 100 ticks per item.
+tick 100
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:cooked_chicken"}
 client assert_result {"pointer":"/slots/14/count","equals":2}
+client assert_result {"pointer":"/slots/10/count","equals":0}
 client screenshot {"name":"smoking-output"}
 client close_screen
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:blasting_upgrade
@@ -95,7 +102,13 @@ client-step 16 slot_click {"slot":56,"button":0,"mode":"quick_move"}
 tick 130
 client read_screen
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+tick 100
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/14/count","equals":2}
+client assert_result {"pointer":"/slots/10/count","equals":0}
 client screenshot {"name":"blasting-output"}
 client close_screen
 client assert_no_render_errors
