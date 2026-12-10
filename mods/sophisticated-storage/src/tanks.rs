@@ -435,6 +435,20 @@ impl Tank {
         })
     }
 
+    fn retier(&mut self, target: &'static Tier) -> Option<()> {
+        if !fits_upgrade_slots(&self.data, self.tier, target) {
+            return None;
+        }
+        self.tier = target;
+        self.data
+            .insert("id".into(), Value::String(target.id.into()));
+        self.data.insert(
+            UPGRADE_SLOTS.into(),
+            Value::Byte(target.config().upgrade_slots as i8),
+        );
+        Some(())
+    }
+
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
         self.exchange_with_capacity(fluid, request, insert, self.tier.capacity(1))
     }
@@ -751,6 +765,17 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
     true
 }
 
+/// A single carried tank retains its exact fluid and settings but gains the
+/// destination tier's upgrade slots, just like a carried column.
+pub(crate) fn retier_portable(data: &Compound, target: &str) -> Option<Compound> {
+    let mut tank = Tank::read(&fastnbt::to_bytes(data).ok()?)?;
+    if columns::grouped(&tank.data) {
+        return None;
+    }
+    tank.retier(tier(target)?)?;
+    fastnbt::from_bytes(&tank.encode()?).ok()
+}
+
 /// The carried column owns one fluid volume. When its tier changes, restore
 /// the target tier's slot count and partition that same volume into its cells.
 pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compound>> {
@@ -759,12 +784,6 @@ pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compou
         .iter()
         .map(|cell| Tank::read(&fastnbt::to_bytes(cell).ok()?))
         .collect::<Option<Vec<_>>>()?;
-    if tanks
-        .iter()
-        .any(|tank| !fits_upgrade_slots(&tank.data, tank.tier, tier))
-    {
-        return None;
-    }
     let amount = tanks.iter().try_fold(0u32, |amount, tank| {
         amount
             .checked_add(tank.amount)
@@ -784,12 +803,7 @@ pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compou
         .into_iter()
         .zip(portions)
         .map(|(mut tank, portion)| {
-            tank.tier = tier;
-            tank.data.insert("id".into(), Value::String(target.into()));
-            tank.data.insert(
-                UPGRADE_SLOTS.into(),
-                Value::Byte(tier.config().upgrade_slots as i8),
-            );
+            tank.retier(tier)?;
             tank.fluid.clone_from(&fluid);
             tank.amount = portion;
             fastnbt::from_bytes(&tank.encode()?).ok()
