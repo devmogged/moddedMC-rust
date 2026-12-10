@@ -157,6 +157,8 @@ cmd execute if block 11 153 1 minecraft:air if block 10 155 1 minecraft:air
 expect ^Test passed
 cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed
+client camera {"pos":[11.5,151,6.5],"yaw":180,"pitch":-10}
+tick 20
 client screenshot {"name":"wireless-conductor-assembled","hide_hud":true}
 # Equal nonzero forward/back signals must cancel.
 cmd fill 8 151 6 10 151 6 minecraft:redstone_block
@@ -173,6 +175,7 @@ cmd setblock 14 151 6 minecraft:air
 tick 20
 client-step 15 assert_sound {"id":"create:whistle_train_manual_end","since_tick":0}
 # A mounted player keeps exclusive control even if the wireless conductor requests throttle.
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[11.5,151.5,2.5]}
 client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
@@ -197,7 +200,8 @@ cmd station 0 151 2
 expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed
-client camera {"pos":[1.5,151,4.5],"yaw":180,"pitch":-10}
+client camera {"pos":[1.5,151,6.5],"yaw":180,"pitch":-10}
+tick 20
 client screenshot {"name":"wireless-conductor-west-station","hide_hud":true}
 # Back selects the opposite cab; it should travel east and dock again.
 cmd setblock 10 151 6 minecraft:redstone_block
@@ -222,6 +226,7 @@ cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=mine
 expect ^Test passed
 cmd station 13 151 2
 expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+client screenshot {"name":"wireless-conductor-reloaded","hide_hud":true}
 cmd setblock 14 151 6 minecraft:redstone_block
 tick 20
 client-step 15 assert_sound {"id":"create:whistle_train_manual","since_tick":0}
@@ -241,7 +246,7 @@ expect No items were found
 cmd setblock 10 151 6 minecraft:redstone_block
 tick 40
 cmd station 13 151 2
-expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2 .*Schedule
+expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2 One-way schedule$
 cmd setblock 10 151 6 minecraft:air
 tick 300
 cmd station 0 151 2

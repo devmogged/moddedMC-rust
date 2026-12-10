@@ -172,43 +172,6 @@ impl RemoteInput {
     }
 }
 
-#[cfg(test)]
-mod remote_tests {
-    use super::*;
-
-    #[test]
-    fn opposing_throttle_cancels_and_horn_is_independent() {
-        let neutral = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 0]);
-        assert_eq!(neutral.keys, 0);
-        assert!(!neutral.active());
-        let horn = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 1]);
-        assert_eq!(horn.keys, 0);
-        assert!(horn.horn && horn.active());
-    }
-
-    #[test]
-    fn reverse_cab_changes_throttle_steering_and_speed_limit() {
-        let front = RemoteInput::new([true, false], [9, 1, 1, 0, 1, 0]);
-        assert_eq!(
-            front.keys,
-            PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT | PLAYER_INPUT_JUMP
-        );
-        assert!(front.cab_forward && !front.slow);
-        let slow_reverse = RemoteInput::new([true, false], [1, 9, 1, 0, 0, 0]);
-        assert_eq!(slow_reverse.keys, PLAYER_INPUT_BACKWARD | PLAYER_INPUT_LEFT);
-        assert!(slow_reverse.cab_forward && slow_reverse.slow);
-        let fast_reverse = RemoteInput::new([true, true], [1, 9, 1, 0, 0, 0]);
-        assert_eq!(
-            fast_reverse.keys,
-            PLAYER_INPUT_BACKWARD | PLAYER_INPUT_RIGHT
-        );
-        assert!(!fast_reverse.cab_forward && !fast_reverse.slow);
-        let rear = RemoteInput::new([false, true], [0, 9, 0, 1, 0, 0]);
-        assert_eq!(rear.keys, PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT);
-        assert!(!rear.cab_forward && rear.slow);
-    }
-}
-
 impl Driver {
     fn update_horn(&mut self, world: World<'_>, train: &Train) {
         let Some((low, semitones)) = self
@@ -1448,4 +1411,41 @@ fn scan_ahead<T: Copy>(
         start = if forward { 0.0 } else { edge.length() };
     }
     None
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+
+    #[test]
+    fn opposing_throttle_cancels_and_horn_is_independent() {
+        let neutral = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 0]);
+        assert_eq!(neutral.keys, 0);
+        assert!(!neutral.active());
+        let horn = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 1]);
+        assert_eq!(horn.keys, 0);
+        assert!(horn.horn && horn.active());
+    }
+
+    #[test]
+    fn reverse_cab_changes_throttle_steering_and_speed_limit() {
+        let front = RemoteInput::new([true, false], [9, 1, 1, 0, 1, 0]);
+        assert_eq!(
+            front.keys,
+            PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT | PLAYER_INPUT_JUMP
+        );
+        assert!(front.cab_forward && !front.slow);
+        let slow_reverse = RemoteInput::new([true, false], [1, 9, 1, 0, 0, 0]);
+        assert_eq!(slow_reverse.keys, PLAYER_INPUT_BACKWARD | PLAYER_INPUT_LEFT);
+        assert!(slow_reverse.cab_forward && slow_reverse.slow);
+        let fast_reverse = RemoteInput::new([true, true], [1, 9, 1, 0, 0, 0]);
+        assert_eq!(
+            fast_reverse.keys,
+            PLAYER_INPUT_BACKWARD | PLAYER_INPUT_RIGHT
+        );
+        assert!(!fast_reverse.cab_forward && !fast_reverse.slow);
+        let rear = RemoteInput::new([false, true], [0, 9, 0, 1, 0, 0]);
+        assert_eq!(rear.keys, PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT);
+        assert!(!rear.cab_forward && rear.slow);
+    }
 }
