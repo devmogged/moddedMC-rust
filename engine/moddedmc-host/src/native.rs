@@ -105,13 +105,25 @@ pub fn load_all(
     };
     let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     files.sort();
-    let mut pending = Vec::new();
-    for path in files.into_iter().filter(|p| p.is_file()) {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if !matches!(ext, "mmc" | "jar") && ext != EXT {
-            continue;
-        }
-        match crate::load_order::inspect(path.clone()) {
+    let candidates: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| matches!(ext, "mmc" | "jar") || ext == EXT)
+        })
+        .collect();
+    let inspected: Vec<(PathBuf, Result<crate::load_order::Candidate, String>)> = candidates
+        .into_par_iter()
+        .map(|path| {
+            let result = crate::load_order::inspect(path.clone());
+            (path, result)
+        })
+        .collect();
+    let mut pending = Vec::with_capacity(inspected.len());
+    for (path, result) in inspected {
+        match result {
             Ok(candidate) => pending.push(candidate),
             Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
         }
@@ -129,7 +141,7 @@ pub fn load_all(
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
     let cache = dir.join(".cache");
-    let mut package_keys = package_keys(&pending);
+    let mut extracted_packages = extract_packages(&pending, &cache);
     let mut loaded = 0usize;
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
@@ -146,10 +158,9 @@ pub fn load_all(
         let path = &candidate.path;
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let extracted = match ext {
-            "mmc" => package_keys
+            "mmc" => extracted_packages
                 .remove(path)
-                .unwrap_or_else(|| Err("package was not hashed".to_owned()))
-                .and_then(|key| extract(path, &cache, &key)),
+                .unwrap_or_else(|| Err("package was not extracted".to_owned())),
             "jar" => convert(path, &cache).map(|lib| (lib, None)),
             e if e == EXT => Ok((path.clone(), None)),
             _ => continue,
@@ -215,20 +226,21 @@ fn stem(path: &Path) -> String {
         .map_or_else(|| "mod".into(), |s| s.to_string_lossy().into_owned())
 }
 
-/// Extracts this platform's library and the `data/` and `assets/` folders from a `.mmc` file,
-/// once per file content. Returns the library and the folder holding the other two.
-/// Hashing every package is most of a warm start's extraction time, so it runs in parallel.
-fn package_keys(
+/// Extracts this platform's library and the `data/` and `assets/` folders from every `.mmc` file
+/// in parallel, once per file content. Returns the library and the folder holding the other two.
+fn extract_packages(
     pending: &[crate::load_order::Candidate],
-) -> HashMap<PathBuf, Result<String, String>> {
+    cache: &Path,
+) -> HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>> {
     pending
         .par_iter()
         .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
         .map(|candidate| {
-            let key = hash_file(&candidate.path)
+            let result = hash_file(&candidate.path)
                 .map(|digest| package_key(&candidate.path, &digest))
-                .map_err(|e| e.to_string());
-            (candidate.path.clone(), key)
+                .map_err(|e| e.to_string())
+                .and_then(|key| extract(&candidate.path, cache, &key));
+            (candidate.path.clone(), result)
         })
         .collect()
 }
