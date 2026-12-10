@@ -1,0 +1,77 @@
+# Installed furnace upgrades use native recipes and fuel, preserving their own slots.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd experience set alice 0 levels
+cmd experience set alice 0 points
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:smelting_upgrade
+cmd item replace entity alice hotbar.1 with minecraft:raw_iron 2
+cmd item replace entity alice hotbar.2 with minecraft:coal
+cmd item replace entity alice hotbar.3 with minecraft:diamond
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:smelting_upgrade"}]
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 18 minecraft:lime_dye 1
+bot inventory-click 18 left
+wait 1
+bot expect slot 18 minecraft:red_dye 1
+bot inventory-click 55 shift-left
+wait 1
+bot inventory-click 56 shift-left
+wait 1
+bot inventory-click 57 shift-left
+wait 1
+bot expect slot 10 minecraft:raw_iron 2
+bot expect slot 19 minecraft:coal 1
+bot expect slot 57 minecraft:diamond 1
+bot expect slot 14 minecraft:air 0
+bot inventory-click 18 left
+wait 1
+bot inventory-close
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1029 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:smoking_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:chicken",count:2},{Slot:1b,id:"minecraft:coal",count:1}]}}}}]}
+cmd data merge block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:blasting_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:cooking":{Items:[{Slot:0b,id:"minecraft:raw_gold",count:2},{Slot:1b,id:"minecraft:coal",count:1}]}}}}]}
+await-cmd 35 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}]
+await-cmd 15 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:cooked_chicken",count:2}]
+await-cmd 15 ^Test passed$ && execute if data block 1029 100 1025 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:2b,id:"minecraft:gold_ingot",count:2}]
+botstart alice
+await 20 \[bot\] joined as alice
+bot hotbar 0
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 14 minecraft:iron_ingot 2
+bot inventory-click 14 shift-left
+wait 1
+bot expect slot 14 minecraft:air 0
+bot inventory-click 23 left
+wait 1
+await-cmd 5 alice has 1 experience points && experience query alice points
+await-cmd 5 Found 2 matching item && clear alice minecraft:iron_ingot 0
+bot inventory-close
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
