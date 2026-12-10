@@ -8237,6 +8237,20 @@ before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
 
+`BlockOutputV1MultiCellBreak::break_cells` appends an optional operation to
+`moddedmc:block_output` v1. SDK `BlockOutputs::require_multi_cell_break`
+checks availability. The call takes 1–8 distinct loaded custom cells, exact
+state/incarnation/NBT preimages, their air or water replacements, a member
+index for the drop position, up to 64 complete saved item stacks, and an
+optional registered archive CAS (including absent preimages). Entity-less
+cells use incarnation zero and no NBT. Zero stacks honor no-drop destruction.
+All preimages are validated and flushed under the same checkpoint; one
+durable decision commits the replacements and archive and defers the item
+batch through the existing publication journal. No player is synthesized.
+Call outside native mutation locks, such as the protected-break or completed
+player-break hook, and honor the supplied drop policy. Invalid, stale or
+duplicate cells, invalid stacks or a stale archive reject the entire call.
+
 ## Small Ships helm services
 
 Small Ships publishes `smallships:operator` v1 for hull identity, heading,
