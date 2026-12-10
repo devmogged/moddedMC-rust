@@ -1160,3 +1160,36 @@ This establishes headless entry onto an actual generated fortress floor.
 Natural blaze rods, pearls, the stronghold, dragon and End ship remain open.
 The separate real-client lighting check could not start because the shared
 graphical client slot was occupied; no new graphical acceptance is claimed.
+
+### Generated blaze spawner approach
+
+On separate diagnostic copies of the immutable fortress entry, an observed
+three-wide nether-brick passage contained 105 walkable Y79 floor cells (and
+one Y80 brick landing). The survivor traversed 33 waypoints on that passage
+without health or inventory loss; the server observed seven blazes within
+24 blocks at the entry and two wither skeletons further along. A clientbound
+packet capture independently observed seven native blaze spawn anchors and
+two native wither skeletons. Read-only terrain sampling located the actual
+generated spawner at (-843, 76, -590), beneath the rock roof, with a group of
+four blazes in its chamber. The exploratory walk was diagnostic only; the
+accepted continuous branch resumes the unchanged fortress entry save.
+
+On that branch the survivor walked and mined a protected approach with 19
+ordinary waypoints and 32 basalt excavations, reaching (-840.49242, 80,
+-589.58709) above the generated spawner. The worn stone pick broke naturally;
+131 stone mining uses remain. Health 16.64 and food 16 are unchanged. The
+stopped NBT confirms the exact live inventory except for one basalt picked up
+between the final live observation (six in slot 28) and shutdown (seven).
+The original observation is retained alongside the stopped-state result.
+
+The [spawner approach checkpoint](../tests/scenarios/survival-natural-fortress-spawner-approach-checkpoint.txt)
+passed two cold boots with the exact stopped inventory, health, food, armor,
+position, all 32 cleared cells, untouched generated spawner and intact staging
+floor. All 33 corrected packages loaded in 358.2824 ms and 316.6548 ms, using
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `271B095E715CEF251AE755766022D80A38744975B628F11853A828E5C6377968`.
+The stopped save, 55 world hashes, 33 archive hashes, surveys, packet-derived
+spawn observations and replay log are retained at
+`cache/handoffs/cos-2683-fortress-spawner-approach-save/`.
+Combat, loot, the remainder of E8 and new graphical acceptance remain open.
