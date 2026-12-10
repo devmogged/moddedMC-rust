@@ -436,7 +436,7 @@ pub(crate) fn tick(
         }
     }
 
-    let setters = kinetics.positions(|kind| matches!(kind, Kind::PoweredShaft(_)));
+    let setters = kinetics.positions_of(crate::kinetics::KindBucket::PoweredShaft);
     for pos in setters {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;

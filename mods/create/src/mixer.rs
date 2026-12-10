@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     BLOCK_DISPLAYS, CONTENT, ITEMS, STONE, StateIds, basin,
-    kinetics::{Kind, Kinetics, offset},
+    kinetics::{Kinetics, offset},
     processing_recipes::{BasinProcess, RecipeBook},
 };
 
@@ -202,7 +202,7 @@ impl Mixer {
 }
 
 pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions(|kind| kind == Kind::Mixer);
+    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Mixer);
     if positions.is_empty() {
         return;
     }

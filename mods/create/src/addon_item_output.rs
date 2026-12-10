@@ -201,7 +201,7 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let Some(handlers) = handlers().filter(|handlers| !handlers.is_empty()) else {
         return;
     };
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Addon { .. })) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Addon) {
         let rpm = kinetics.get(pos).map_or(0.0, |be| be.get_speed());
         if rpm == 0.0 {
             continue;
