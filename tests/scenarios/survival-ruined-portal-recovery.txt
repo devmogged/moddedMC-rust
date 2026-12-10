@@ -1,0 +1,95 @@
+# Controlled death and direct Corpse recovery on a disposable COPY of the original ruined-portal checkpoint.
+# Original 33 packages with the verified release Corpse archive from #31; use -Keep -NoCache -Compression, never -Fresh.
+# This fixture prepares a platform and a respawn point; it does not replay the historical natural walk.
+# The corpse and its contents must survive a cold restart before the normal carrier interaction.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned -3.68 72 -284.5 if entity @a[name=survivor,distance=..0.7]
+# Pin the complete original inventory before death, including empty component maps.
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{\}, count: 25, id: "minecraft:leaf_litter"\}, \{Slot: 1b, components: \{\}, count: 4, id: "minecraft:dark_oak_log"\}, \{Slot: 2b, components: \{\}, count: 11, id: "minecraft:dirt"\}, \{Slot: 3b, components: \{\}, count: 14, id: "minecraft:cobblestone"\}, \{Slot: 4b, components: \{\}, count: 1, id: "minecraft:lodestone"\}, \{Slot: 5b, components: \{\}, count: 2, id: "minecraft:golden_apple"\}, \{Slot: 6b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:iron_pickaxe"\}, \{Slot: 7b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:wooden_pickaxe"\}, \{Slot: 8b, components: \{minecraft:damage: 49\}, count: 1, id: "minecraft:stone_pickaxe"\}, \{Slot: 13b, components: \{\}, count: 5, id: "minecraft:oak_planks"\}, \{Slot: 17b, components: \{\}, count: 2, id: "minecraft:stick"\}, \{Slot: 18b, components: \{\}, count: 2, id: "minecraft:iron_ingot"\}, \{Slot: 33b, components: \{\}, count: 1, id: "minecraft:fire_charge"\}, \{Slot: 34b, components: \{\}, count: 1, id: "minecraft:clock"\}, \{Slot: 35b, components: \{\}, count: 16, id: "minecraft:iron_nugget"\}\]$ && data get entity survivor Inventory
+cmd data get entity survivor Health
+await 10 following entity data:
+cmd forceload add -8 -289 -1 -282
+cmd fill -8 149 -289 -1 149 -282 minecraft:stone
+cmd fill -8 150 -289 -1 153 -282 minecraft:air
+await-cmd 20 ^Test passed && execute if block -4 149 -287 minecraft:stone if block -4 150 -287 minecraft:air if block -4 151 -287 minecraft:air
+cmd gamerule minecraft:keep_inventory false
+cmd spawnpoint survivor -4 150 -284
+cmd tp survivor -3.5 150 -286.5
+await-cmd 15 ^Test passed && execute positioned -3.5 150 -286.5 if entity @a[name=survivor,distance=..0.2]
+cmd data get entity survivor Health
+await 10 following entity data:
+wait 2
+cmd kill survivor
+await 10 Killed survivor
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=-3.5,y=150,z=-286.5,distance=..0.5]
+await-cmd 15 following entity data: 0f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\]$ && data get entity survivor Inventory
+await-cmd 10 ^Test passed$ && execute positioned -3.5 150 -286.5 unless entity @e[type=minecraft:item,distance=..4]
+bot quit
+stop
+
+# Reopen the same stopped save, respawn, and select the actual visible body.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 20 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=-3.5,y=150,z=-286.5,distance=..0.5]
+await-cmd 15 following entity data: \[\]$ && data get entity survivor Inventory
+bot respawn
+await 15 \[bot\] did: respawn
+await-cmd 20 following entity data: 20f$ && data get entity survivor Health
+cmd tp survivor -3.5 150 -283.5 180 25
+await-cmd 15 ^Test passed && execute positioned -3.5 150 -283.5 if entity @a[name=survivor,distance=..0.2]
+wait 2
+bot quit
+await 15 survivor left the game
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+bot expect entity-within 20 minecraft:interaction near -3.5 150 -286.5 within 0.5 count 1
+await 25 \[bot\] expect entity ok minecraft:interaction
+bot use-entity interaction -3.5 150 -286.5 main
+await 10 ^\[bot\] did: use-entity interaction
+bot expect inventory-within 10 slot 8 minecraft:hopper 1
+bot expect slot 42 minecraft:iron_pickaxe 1
+bot expect slot 43 minecraft:wooden_pickaxe 1
+bot expect slot 44 minecraft:stone_pickaxe 1
+bot expect slot 36 minecraft:leaf_litter 25
+bot expect slot 35 minecraft:iron_nugget 16
+await 15 \[bot\] did: expect slot 35 minecraft:iron_nugget 16
+bot inventory-click 8 left
+await 10 ^\[bot\] did: inventory-click 8 left
+wait 0.5
+bot inventory-close
+await 15 \[bot\] did: inventory-close
+await-cmd 15 Found 25 matching item && clear survivor minecraft:leaf_litter 0
+await-cmd 15 Found 4 matching item && clear survivor minecraft:dark_oak_log 0
+await-cmd 15 Found 11 matching item && clear survivor minecraft:dirt 0
+await-cmd 15 Found 14 matching item && clear survivor minecraft:cobblestone 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:stick 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:iron_pickaxe 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:wooden_pickaxe 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:stone_pickaxe 0
+await-cmd 15 following entity data: 6$ && data get entity survivor Inventory[{id:"minecraft:iron_pickaxe"}].components."minecraft:damage"
+await-cmd 15 following entity data: 6$ && data get entity survivor Inventory[{id:"minecraft:wooden_pickaxe"}].components."minecraft:damage"
+await-cmd 15 following entity data: 49$ && data get entity survivor Inventory[{id:"minecraft:stone_pickaxe"}].components."minecraft:damage"
+await-cmd 15 Found 5 matching item && clear survivor minecraft:oak_planks 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:iron_ingot 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:golden_apple 0
+await-cmd 15 Found 16 matching item && clear survivor minecraft:iron_nugget 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:fire_charge 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:lodestone 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:clock 0
+# Require the identical saved inventory, not only the listed item totals.
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{\}, count: 25, id: "minecraft:leaf_litter"\}, \{Slot: 1b, components: \{\}, count: 4, id: "minecraft:dark_oak_log"\}, \{Slot: 2b, components: \{\}, count: 11, id: "minecraft:dirt"\}, \{Slot: 3b, components: \{\}, count: 14, id: "minecraft:cobblestone"\}, \{Slot: 4b, components: \{\}, count: 1, id: "minecraft:lodestone"\}, \{Slot: 5b, components: \{\}, count: 2, id: "minecraft:golden_apple"\}, \{Slot: 6b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:iron_pickaxe"\}, \{Slot: 7b, components: \{minecraft:damage: 6\}, count: 1, id: "minecraft:wooden_pickaxe"\}, \{Slot: 8b, components: \{minecraft:damage: 49\}, count: 1, id: "minecraft:stone_pickaxe"\}, \{Slot: 13b, components: \{\}, count: 5, id: "minecraft:oak_planks"\}, \{Slot: 17b, components: \{\}, count: 2, id: "minecraft:stick"\}, \{Slot: 18b, components: \{\}, count: 2, id: "minecraft:iron_ingot"\}, \{Slot: 33b, components: \{\}, count: 1, id: "minecraft:fire_charge"\}, \{Slot: 34b, components: \{\}, count: 1, id: "minecraft:clock"\}, \{Slot: 35b, components: \{\}, count: 16, id: "minecraft:iron_nugget"\}\]$ && data get entity survivor Inventory
+await-cmd 10 ^Test passed$ && execute positioned -3.5 150 -286.5 unless entity @e[type=minecraft:item,distance=..4]
+cmd tp survivor -3.684317166020156 72 -284.4999458413622
+await-cmd 15 ^Test passed && execute positioned -3.68 72 -284.5 if entity @a[name=survivor,distance=..0.7]
+reject \[bot\] error:|panicked
+bot quit
+stop
