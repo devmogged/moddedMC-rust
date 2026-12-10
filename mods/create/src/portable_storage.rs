@@ -156,6 +156,60 @@ fn take_slot(
     }
 }
 
+/// The exposed mounted-storage fuel wrapper excludes vaults (fuel blacklist)
+/// and internal dispensers. Internal stores have no portable slots here.
+fn fuel_storage(entry: &PaletteEntry) -> bool {
+    entry.name != crate::item_vault::ID && slot_count(entry) != 0
+}
+
+type Fuel = (u32, Option<(Value, i32)>);
+
+/// Consume at most one furnace fuel item from this carriage, returning its
+/// crafting remainder to the same eligible mounted inventories.
+pub(crate) fn burn_fuel(body: &mut Blocks) -> u32 {
+    let Some(stacks) = STACKS.get() else { return 0 };
+    consume_fuel(body, |item| {
+        let (ticks, remainder) = stacks.fuel(&fastnbt::to_bytes(item).ok()?)?;
+        let remainder = if remainder.is_empty() {
+            None
+        } else {
+            let max = stacks.info(&remainder)?.max_count as i32;
+            Some((fastnbt::from_bytes(&remainder).ok()?, max))
+        };
+        Some((ticks, remainder))
+    })
+}
+
+fn consume_fuel(body: &mut Blocks, lookup: impl Fn(&Value) -> Option<Fuel>) -> u32 {
+    let fuel = body.block_list.iter_mut().find_map(|block| {
+        let entry = body.palette.get(block.palette_index())?;
+        if !fuel_storage(entry) {
+            return None;
+        }
+        let tag = block.nbt.as_mut()?;
+        for slot in 0..slot_count(entry) {
+            let Some(sample) = take_slot(entry, tag, slot, 1, true, |_| true) else {
+                continue;
+            };
+            let Some((ticks, remainder)) = lookup(&sample).filter(|(ticks, _)| *ticks > 0) else {
+                continue;
+            };
+            if take_slot(entry, tag, slot, 1, false, |_| true).is_some() {
+                return Some((ticks, remainder));
+            }
+        }
+        None
+    });
+    let Some((ticks, remainder)) = fuel else {
+        return 0;
+    };
+    if let Some((item, max)) = remainder {
+        // Create inserts the crafting remainder in the same fuel wrapper.
+        body.insert_mounted_items_where(&item, max, false, fuel_storage);
+    }
+    ticks
+}
+
 pub(crate) fn extract(
     world: World<'_>,
     kinetics: &mut Kinetics,
@@ -289,4 +343,75 @@ pub(crate) fn output_candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32
         }
         Some(())
     });
+}
+
+#[cfg(test)]
+mod fuel_tests {
+    use super::*;
+    use fastnbt::nbt;
+
+    fn lookup(stack: &Value) -> Option<Fuel> {
+        assert_eq!(count(stack), 1);
+        match crate::processing_recipes::item_id(stack)? {
+            "minecraft:coal" => Some((1600, None)),
+            "minecraft:lava_bucket" => Some((
+                20000,
+                Some((nbt!({"id": "minecraft:bucket", "count": 1i32}), 16)),
+            )),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn fuel_uses_physical_slot_order_and_excludes_internal_and_blacklisted_storage() {
+        let mut body: Blocks = fastnbt::from_value(&nbt!({
+            "Palette": [{"Name": "create:item_vault"}, {"Name": "minecraft:barrel"}, {"Name": "minecraft:dispenser"}],
+            "BlockList": [
+                {"Pos": 0i64, "State": 0i32, "Data": {"Inventory": {"Size": 20i32, "Items": [
+                    {"Slot": 0i32, "id": "minecraft:coal", "count": 7i32},
+                    {"Slot": 1i32, "id": "minecraft:bucket", "count": 2i32}
+                ]}}},
+                {"Pos": 1i64, "State": 2i32, "Data": {"Items": [
+                    {"Slot": 0i8, "id": "minecraft:coal", "count": 9i32}
+                ]}},
+                {"Pos": 2i64, "State": 1i32, "Data": {"Items": [
+                    {"Slot": 8i8, "id": "minecraft:coal", "count": 3i32},
+                    {"Slot": 1i8, "id": "minecraft:iron_ingot", "count": 5i32},
+                    {"Slot": 3i8, "id": "minecraft:lava_bucket", "count": 1i32}
+                ]}}
+            ]
+        }))
+        .unwrap();
+        let vault_before = body.block_list[0].nbt.clone();
+        let dispenser_before = body.block_list[1].nbt.clone();
+        assert_eq!(consume_fuel(&mut body, lookup), 20000);
+        let tag = body.block_list[2].nbt.as_mut().unwrap();
+        let entry = &body.palette[1];
+        let bucket = take_slot(entry, tag, 0, 1, true, |_| true).unwrap();
+        assert_eq!(
+            crate::processing_recipes::item_id(&bucket),
+            Some("minecraft:bucket")
+        );
+        assert!(take_slot(entry, tag, 3, 1, true, |_| true).is_none());
+        assert_eq!(
+            count(&take_slot(entry, tag, 8, 64, true, |_| true).unwrap()),
+            3
+        );
+        assert_eq!(consume_fuel(&mut body, lookup), 1600);
+        let tag = body.block_list[2].nbt.as_mut().unwrap();
+        let entry = &body.palette[1];
+        assert_eq!(
+            count(&take_slot(entry, tag, 8, 64, true, |_| true).unwrap()),
+            2
+        );
+        assert_eq!(
+            count(&take_slot(entry, tag, 1, 64, true, |_| true).unwrap()),
+            5
+        );
+        assert_eq!(consume_fuel(&mut body, lookup), 1600);
+        assert_eq!(consume_fuel(&mut body, lookup), 1600);
+        assert_eq!(consume_fuel(&mut body, lookup), 0);
+        assert_eq!(body.block_list[0].nbt, vault_before);
+        assert_eq!(body.block_list[1].nbt, dispenser_before);
+    }
 }
