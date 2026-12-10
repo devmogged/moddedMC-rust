@@ -392,15 +392,18 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         if !matches!(event.reason, LOADED | NEIGHBOR_CHANGED) {
             continue;
         }
+        let Some(kind) = variant(event.state) else {
+            continue;
+        };
         if at(world, event.position) != Some(event.state) {
             continue;
         }
-        match variant(event.state) {
-            Some(Variant::Fence(bits)) if bits & WET != 0 => {
+        match kind {
+            Variant::Fence(bits) if bits & WET != 0 => {
                 host.fluids
                     .schedule_default_tick(world, event.position, WATER);
             }
-            Some(Variant::Gate(bits)) => {
+            Variant::Gate(bits) => {
                 let powered = world.has_neighbor_signal(event.position);
                 if powered == (bits & POWERED != 0) {
                     continue;

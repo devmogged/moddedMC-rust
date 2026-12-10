@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeSet, HashMap, hash_map::Entry},
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::{LazyLock, OnceLock, RwLock},
+    sync::{
+        LazyLock, OnceLock, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -19,6 +22,7 @@ use super::{
     math::Vec3,
     railway, runtime,
     save::RailwayData,
+    sections::Cut,
     targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
 
@@ -33,6 +37,15 @@ const EAST: u8 = 5;
 static BLOCKS: LazyLock<RwLock<HashMap<String, (u16, bool)>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
+static SIGNAL_REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn signal_topology_changed() {
+    SIGNAL_REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn view_revision() -> u64 {
+    railway::revision().wrapping_add(SIGNAL_REVISION.load(Ordering::Relaxed))
+}
 
 pub(super) fn declare(id: &str, range: u16) -> bool {
     let Ok(mut blocks) = BLOCKS.write() else {
@@ -480,6 +493,57 @@ pub(super) fn output(world: World<'_>, position: Pos) -> Option<u8> {
     Some(switch.current(&switch.exits(&railway::read(&world).ok()?)?) as u8)
 }
 
+fn overlays_overlap(approach: &TrackEdge, offset: f64, signals: &[Cut<'_>]) -> bool {
+    signals.iter().any(|signal| {
+        let distance = if std::ptr::eq(approach, signal.edge) {
+            signal.distance
+        } else if approach.from == signal.edge.to && approach.to == signal.edge.from {
+            approach.length() - signal.distance
+        } else {
+            return false;
+        };
+        (distance - offset).abs() < 0.75
+    })
+}
+
+/// One read of the graph and switch archive for all presentation consumers in
+/// this dimension. Presentation does not mutate or own any switch state.
+pub(super) fn views(world: World<'_>) -> Option<Vec<services::create_switch_views::View>> {
+    let dimension = world.dimension_id()?;
+    let data = read(world)?;
+    let network = railway::read(&world).ok()?;
+    let signals = super::signal::overlay_points(world, &network)?;
+    Some(
+        data.entries
+            .iter()
+            .filter(|switch| switch.target.dimension == dimension)
+            .map(|switch| {
+                let exits = switch.exits(&network);
+                let selected = exits
+                    .as_ref()
+                    .map_or(Exit::Normal, |exits| switch.current(exits));
+                let mask = exits.as_ref().map_or(0, |exits| {
+                    exits.iter().enumerate().fold(0, |mask, (i, exit)| {
+                        mask | if exit.is_some() { 1 << i } else { 0 }
+                    })
+                });
+                services::create_switch_views::View {
+                    position: pos(switch.position),
+                    target: pos(switch.target.target),
+                    axis: switch.axis.map(i32::from),
+                    forward: switch.target.front,
+                    selected: selected as u8,
+                    exits: mask,
+                    valid: exits.is_some(),
+                    overlap: switch
+                        .approach(&network)
+                        .is_some_and(|(edge, offset)| overlays_overlap(edge, offset, &signals)),
+                }
+            })
+            .collect(),
+    )
+}
+
 fn mode_reading(world: World<'_>, ctx: &settings::Context) -> Option<settings::Reading> {
     let snapshot = world.entity_snapshot(ctx.position)?;
     if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
@@ -783,6 +847,40 @@ mod tests {
             graph.connect_nodes(&junction, exit, "create:andesite");
         }
         let approach = graph.edge(&origin, &junction).unwrap();
+        let reverse = graph.edge(&junction, &origin).unwrap();
+        let other = graph.edge(&junction, &straight).unwrap();
+        assert!(overlays_overlap(
+            approach,
+            7.5,
+            &[Cut {
+                edge: reverse,
+                distance: 0.5
+            }]
+        ));
+        assert!(overlays_overlap(
+            approach,
+            7.5,
+            &[Cut {
+                edge: approach,
+                distance: 7.0
+            }]
+        ));
+        assert!(!overlays_overlap(
+            approach,
+            7.5,
+            &[Cut {
+                edge: approach,
+                distance: 6.75
+            }]
+        ));
+        assert!(!overlays_overlap(
+            approach,
+            7.5,
+            &[Cut {
+                edge: other,
+                distance: 0.5
+            }]
+        ));
         assert_eq!(
             classify_exits(&graph, approach, 7.5),
             [

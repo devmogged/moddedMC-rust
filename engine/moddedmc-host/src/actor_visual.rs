@@ -2,7 +2,10 @@ use std::{
     any::Any,
     collections::HashMap,
     io::Cursor,
-    sync::{Arc, LazyLock, Mutex, Weak, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, Str};
@@ -40,7 +43,8 @@ struct Proxy {
     face_down: Option<bool>,
 }
 
-static VISUALS: LazyLock<Mutex<HashMap<i32, Arc<Proxy>>>> = LazyLock::new(Mutex::default);
+static HAS_VISUALS: AtomicBool = AtomicBool::new(false);
+static VISUALS: LazyLock<Mutex<HashMap<i32, Weak<Proxy>>>> = LazyLock::new(Mutex::default);
 
 impl EntityBase for Proxy {
     fn get_entity(&self) -> &Entity {
@@ -151,8 +155,22 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseVisual {
 }
 
 pub fn follow(owner: &Entity) {
-    let Some(proxy) = lock(&VISUALS).get(&owner.entity_id).cloned() else {
+    if !HAS_VISUALS.load(Ordering::Relaxed) {
         return;
+    }
+    let proxy = {
+        let mut visuals = lock(&VISUALS);
+        let Some(weak) = visuals.get(&owner.entity_id) else {
+            return;
+        };
+        let Some(proxy) = weak.upgrade() else {
+            visuals.remove(&owner.entity_id);
+            if visuals.is_empty() {
+                HAS_VISUALS.store(false, Ordering::Relaxed);
+            }
+            return;
+        };
+        proxy
     };
     let next = owner.pos.load() + proxy.offset;
     if proxy.inner.get_entity().pos.load() != next {
@@ -161,7 +179,20 @@ pub fn follow(owner: &Entity) {
 }
 
 pub fn remove(owner: &Entity) {
-    let Some(proxy) = lock(&VISUALS).remove(&owner.entity_id) else {
+    if !HAS_VISUALS.load(Ordering::Relaxed) {
+        return;
+    }
+    let proxy = {
+        let mut visuals = lock(&VISUALS);
+        let removed = visuals
+            .remove(&owner.entity_id)
+            .and_then(|weak| weak.upgrade());
+        if visuals.is_empty() {
+            HAS_VISUALS.store(false, Ordering::Relaxed);
+        }
+        removed
+    };
+    let Some(proxy) = proxy else {
         return;
     };
     let world = owner.world.load();
@@ -359,6 +390,11 @@ unsafe fn show_visual(
     if let Some(pose) = horizontal_pose(proxy.as_ref()) {
         crate::mob_presentation::set_actor_visual(&world, proxy.as_ref(), pose);
     }
-    lock(&VISUALS).insert(owner.entity_id, proxy);
+    let mut visuals = lock(&VISUALS);
+    if visuals.len() >= 64 && visuals.len() == visuals.capacity() {
+        visuals.retain(|_, weak| weak.strong_count() != 0);
+    }
+    visuals.insert(owner.entity_id, Arc::downgrade(&proxy));
+    HAS_VISUALS.store(true, Ordering::Relaxed);
     true
 }

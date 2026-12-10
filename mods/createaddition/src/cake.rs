@@ -225,13 +225,17 @@ pub fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Some(api) = CONTENT.get() else {
         return;
     };
-    let (Some(vanilla), Some(air)) = (
-        api.state("minecraft:cake[bites=0]"),
-        api.state("minecraft:air"),
-    ) else {
+    static CAKE_STATES: std::sync::OnceLock<Option<(u32, u32)>> = std::sync::OnceLock::new();
+    let Some((vanilla, air)) = *CAKE_STATES.get_or_init(|| {
+        api.state("minecraft:cake[bites=0]")
+            .zip(api.state("minecraft:air"))
+    }) else {
         return;
     };
     for event in events {

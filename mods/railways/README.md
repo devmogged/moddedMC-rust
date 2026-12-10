@@ -14,3 +14,34 @@ Apply two nuggets with a Deployer, then finish the selected sleeper with a
 Mechanical Press. Crimson, warped and blackstone tracks use gold nuggets.
 The other ordinary materials use iron or zinc. Bamboo track starts with a
 piece of bamboo, and stripped bamboo track starts with a bamboo slab.
+
+### Track switches
+
+Bind an andesite or brass switch to a track before placing it beside the
+rail. Normal and sneak use select the available routes; projectile hits and
+redstone cycle or select routes, and a powered lock prevents changes. Brass
+switches also support manual and automatic train routing through the wrench
+setting. The selected exit and mode survive reload, and the route falls back
+when its branch is removed.
+
+The animated switch flags, handles, route indicators and goggles show the
+resolved graph state through `create:switch_views` v1. Indicators account for
+signal overlap, track slope and casing; on Phantom Track they use the same
+effective held-item reveal tag as the track. The full sloped and curved track
+casing mesh is a separate remaining port item tracked in #2224.
+
+### Train couplers
+
+Bind a Train Coupler to the first track and place it alongside the rails. Set
+the distance to the second targeting point with the wrench's Edge spacing
+board (3–15 blocks). Wrench the side outside the board to cycle Both,
+Coupling and Decoupling. A redstone rising edge performs the allowed operation
+only when the appropriate carriage ends align; holding the signal cannot
+repeat it. Goggles and the comparator report which ends are occupied and the
+available operation.
+
+Coupling appends the rear carriages to the front train. A rear schedule is
+adopted if the front has no schedule or has completed it; otherwise the rear
+schedule is dropped. When both trains have schedules and the front one has
+completed, that front schedule is dropped. Decoupling keeps the schedule on
+the carriage that held it, including after saving and reloading the world.

@@ -178,7 +178,7 @@ fn is_pulley(state: u32) -> bool {
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::HosePulley(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::HosePulley) {
         if let Some(be) = kinetics.get(pos) {
             let rpm = be.get_speed();
             if let Some(pulley) = kinetics.hose_pulleys.blocks.get_mut(&pos)

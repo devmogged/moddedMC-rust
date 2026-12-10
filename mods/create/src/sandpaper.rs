@@ -208,7 +208,13 @@ fn select(context: &mut ItemUse<'_>) -> bool {
     let world = context.world;
     let min = context.hit.map(|coordinate| coordinate - 1.0);
     let max = context.hit.map(|coordinate| coordinate + 1.0);
-    for id in entities.entities_matching(world, min, max, 0, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let changed = entities.with_entity(world, id, |entity| {
             let Some(position) = entity.view().map(|view| view.position) else {
                 return false;

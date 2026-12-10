@@ -5,8 +5,10 @@ name: Merge Lane
 # CI, agent instructions) need the coordinator's `reviewed` label on their current head; any push
 # removes the label. The classifier runs from the base commit, so a PR cannot loosen its own lane.
 # It never runs PR code. Enforcement starts when the repository variable MERGE_LANE_ENFORCE is true.
+# pull_request_target so outside contributors' PRs get this without waiting for approval. It runs
+# this file from main with a write token; the repo's Actions policy allows the event for this file.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions:

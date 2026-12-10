@@ -1566,7 +1566,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     // Destruction invokes replacement and disconnect callbacks, so do this
     // before taking the wire graph lock.
     for event in events {
-        if event.reason != content::NEIGHBOR_CHANGED {
+        if event.reason != content::NEIGHBOR_CHANGED || !states().contains_key(&event.state) {
             continue;
         }
         if let Some(state) = actual(world, event.position)
@@ -1597,6 +1597,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
             if event.reason == content::NEIGHBOR_CHANGED {
                 if let Some(now) = game_time
+                    && states().contains_key(&event.state)
                     && let Some(spec) = actual(world, event.position)
                         .and_then(|state| states().get(&state).copied())
                     && spec.block == 3

@@ -1,0 +1,83 @@
+# Brass flag animation and both route overlays at a fork without a straight exit.
+seed 20261126
+area 0 147 -12 31 157 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 -12 31 156 15 minecraft:air
+cmd fill 0 148 -12 31 148 15 minecraft:smooth_stone
+cmd fill 6 149 0 21 149 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 6 149 8 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 6 149 -8 create:track[shape=zo,turn=false,waterlogged=false]
+tick 30
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:track 32
+client hotbar_select {"slot":0}
+client camera {"pos":[16.5,149,1.5],"yaw":90,"pitch":35}
+client look_at {"pos":[14.5,149.08,0.5]}
+client-step 8 use {}
+client camera {"pos":[6.5,149,6.5],"yaw":0,"pitch":35}
+client look_at {"pos":[6.5,149.08,8.5]}
+client-step 20 use {}
+client camera {"pos":[16.5,149,1.5],"yaw":90,"pitch":35}
+client look_at {"pos":[14.5,149.08,0.5]}
+client-step 8 use {}
+client camera {"pos":[6.5,149,-5.5],"yaw":180,"pitch":35}
+client look_at {"pos":[6.5,149.08,-7.5]}
+client-step 20 use {}
+cmd railway 14 149 0
+expect Create railway: Graphs=1 .* Curves=2$
+cmd setblock 13 149 0 minecraft:air
+tick 40
+cmd railway 14 149 0
+expect Create railway: Graphs=[1-9].* Curves=2$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:track_switch_brass
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[16.5,149,1.5],"yaw":90,"pitch":35}
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 8 use {}
+client look_at {"pos":[16.5,148.99,2.5]}
+client-step 8 use {}
+cmd execute if block 16 149 2 railways:track_switch_brass[facing=south,locked=false]
+expect ^Test passed$
+cmd data get block 16 149 2 TargetTrack
+expect block data: \[I; -2, 0, -2\]
+client look_at {"pos":[16.5,149.35,2.5]}
+client-step 35 wait_ticks {"ticks":30}
+client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/2way_left","count":1}
+client assert_item_displays {"pos":[16,149,2],"display_radius":2,"model":"railways:moddedmc/parts/switch/brass_flag","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[0.14048,0.693012,0.14048,0.693012]}
+client screenshot {"name":"brass-fork-left"}
+client-step 1 use {"ticks":1}
+client-step 12 assert_item_display_interpolation {"models":["railways:moddedmc/parts/switch/brass_flag"],"ticks":12}
+client-step 35 wait_ticks {"ticks":30}
+client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Right"]}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/2way_right","count":1}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/2way_left","count":0}
+client assert_item_displays {"pos":[16,149,2],"display_radius":2,"model":"railways:moddedmc/parts/switch/brass_flag","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/rotation","equals":[-0.14048,0.693012,-0.14048,0.693012]}
+client screenshot {"name":"brass-fork-right"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
+client look_at {"pos":[16.5,149.35,2.5]}
+client-step 35 wait_ticks {"ticks":30}
+client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Right"]}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/2way_right","count":1}
+client-step 12 use {"ticks":1,"sneaking":true}
+client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/2way_left","count":1}
+client assert_no_render_errors
+stop

@@ -154,11 +154,13 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
+            if !player.age().is_some_and(|age| age % TRAIL_CADENCE == 0) {
+                return;
+            }
             let head = player.player_inventory_item(39);
             let chest = player.player_inventory_item(38);
             let feet = player.player_inventory_item(36);
             if feet.as_deref() == Some(FIERY_BOOTS)
-                && player.age().is_some_and(|age| age % TRAIL_CADENCE == 0)
                 && BOOT_TRAILS.with(player, |until| moddedmc_api::tick_count() < *until)
                     == Some(true)
             {

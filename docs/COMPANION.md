@@ -943,6 +943,10 @@ tool before the offhand tool, renders the inclusive distance and the joined
 X/Y/Z outline, and locally substitutes the model for the capped raw distance.
 Air, misses, entities and unbound items fall back to their normal presentation.
 The capped label has a plus suffix; the outline still spans the actual endpoints.
+Players can set `<item>.highlightColor=r,g,b,a` in their local
+`config/<namespace>-client.properties`, using four values between zero and one.
+The default is the normal black outline at 40 percent opacity. Invalid values
+fall back to the default, and non-measurement block outlines are unaffected.
 The calculation uses the current dimension and stack on every frame. No packets,
 inventory mutation, world entities or mod ABI extensions are needed; the
 nonlocal item model remains unchanged.

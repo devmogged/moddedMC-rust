@@ -438,6 +438,9 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(content) = content::require() else {
         return;
     };
@@ -446,10 +449,16 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         if matches!(event.reason, content::UNLOADED | content::NEIGHBOR_CHANGED) {
             continue;
         }
-        let before = content.describe_state(event.previous);
-        let after = content.describe_state(event.state);
-        let before = before.as_deref().and_then(describe);
-        let after = after.as_deref().and_then(describe);
+        let after_raw = content.describe_state(event.state);
+        let after = after_raw.as_deref().and_then(describe);
+        let before_raw = (event.previous != event.state)
+            .then(|| content.describe_state(event.previous))
+            .flatten();
+        let before = if event.previous == event.state {
+            after
+        } else {
+            before_raw.as_deref().and_then(describe)
+        };
         if event.reason != content::LOADED && before.zip(after).is_some_and(|(a, b)| a.matches(b)) {
             continue;
         }
