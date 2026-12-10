@@ -700,13 +700,10 @@ mod tests {
         assert_eq!(rear.offset(), 4.0);
         let (partial, complete) = probe_partial(&graph, rear, &[2.0, 7.0], |_| true).unwrap();
         assert!(!complete);
-        assert_eq!(
-            partial
-                .iter()
-                .map(|p| p.location(&graph).unwrap().x)
-                .collect::<Vec<_>>(),
-            [4.0, 6.0, 12.0]
-        );
+        assert_eq!(partial.len(), 3);
+        for (point, expected) in partial.iter().zip([4.0, 6.0, 12.0]) {
+            assert!((point.location(&graph).unwrap().x - expected).abs() < EPSILON);
+        }
     }
 
     #[test]
