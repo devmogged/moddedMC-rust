@@ -42,6 +42,7 @@ static TABLE: Table = Table {
     coupler_output,
     inspect_coupler,
     declare_portable_pump,
+    submit_seated_controls,
 };
 
 static SWITCH_VIEWS: services::create_switch_views::Table = services::create_switch_views::Table {
@@ -363,6 +364,31 @@ unsafe extern "C" fn dispatch_train(raw: abi::WorldRef, request: *const TrainDis
             };
             services::with_borrowed_world(raw, |world| {
                 super::station::dispatch_train(world, request).is_some()
+            })
+            .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn submit_seated_controls(
+    raw: abi::WorldRef,
+    rider: *const [u8; 16],
+    strengths: *const [u8; 6],
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the caller borrows the world and both arrays for this synchronous call.
+        unsafe {
+            let (Some(rider), Some(strengths)) = (rider.as_ref(), strengths.as_ref()) else {
+                return false;
+            };
+            services::with_borrowed_world(raw, |world| {
+                crate::with_world(world, |kinetics| {
+                    kinetics
+                        .train_runtime
+                        .submit_seated_controls(world, *rider, *strengths)
+                        .is_some()
+                })
             })
             .unwrap_or(false)
         }

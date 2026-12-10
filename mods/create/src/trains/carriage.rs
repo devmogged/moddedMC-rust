@@ -66,8 +66,36 @@ pub(super) struct Carriage {
     assembly_direction: Option<u8>,
     #[serde(default)]
     flywheel_angle: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    seats: Vec<TrainSeat>,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
+}
+
+/// The saved physical seat carrier follows its carriage through movement and coupling.
+#[derive(Deserialize, Serialize)]
+struct TrainSeat {
+    local: [i32; 3],
+    carrier: [i8; 16],
+}
+
+impl TrainSeat {
+    fn carrier_id(&self, world: World<'_>) -> Option<i32> {
+        moddedmc_api::mobs::require()
+            .ok()?
+            .by_uuid(world, &self.carrier.map(i8::cast_unsigned))
+    }
+
+    fn mark(&self, world: World<'_>, active: bool) -> bool {
+        let Some(id) = self.carrier_id(world) else {
+            return !active;
+        };
+        crate::ENTITIES.get().is_some_and(|entities| {
+            entities.with_entity(world, id, |entity| {
+                crate::seat::mark_train_carrier(entity, active)
+            }) == Some(true)
+        })
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
@@ -92,6 +120,27 @@ fn block_pathfinding_gauges(blocks: &Blocks) -> Option<u8> {
 }
 
 impl Train {
+    /// Match the released horn's whistle size and semitone offset.
+    pub(super) fn horn(&self) -> Option<(bool, i32)> {
+        self.carriages.iter().find_map(|carriage| {
+            carriage.blocks.block_list.iter().find_map(|block| {
+                let entry = carriage.blocks.palette.get(block.palette_index())?;
+                if entry.name != crate::steam_whistle::ID {
+                    return None;
+                }
+                let size = entry.properties.get("size")?.as_str();
+                let pitch = match block.nbt.as_ref().and_then(|data| data.get("Pitch")) {
+                    Some(fastnbt::Value::Int(pitch)) => *pitch,
+                    _ => 0,
+                };
+                Some((
+                    size == "large",
+                    if size == "small" { 12 - pitch } else { -pitch },
+                ))
+            })
+        })
+    }
+
     pub(super) fn pathfinding_gauges(&self) -> u8 {
         if self.carriages.is_empty() {
             return 0;
@@ -218,6 +267,17 @@ impl Train {
                 }
             }
             let next = index + 1 + usize::from(second_bogey);
+            let seats = blocks
+                .seats()
+                .filter_map(|local| {
+                    let local = coords(local);
+                    let (_, carrier) = crate::seat::mounted_mob(world, offset(anchor, local))?;
+                    Some(TrainSeat {
+                        local,
+                        carrier: carrier.map(u8::cast_signed),
+                    })
+                })
+                .collect();
             carriages.push(Carriage {
                 anchor: coords(anchor),
                 blocks,
@@ -226,6 +286,7 @@ impl Train {
                 frame: None,
                 assembly_direction: Some(direction),
                 flywheel_angle: 0.0,
+                seats,
                 previous_dock_frame: None,
             });
             index = next;
@@ -313,6 +374,7 @@ impl Train {
                 frame: Some(CarriageFrame { center, yaw }),
                 assembly_direction: None,
                 flywheel_angle: 0.0,
+                seats: Vec::new(),
                 previous_dock_frame: None,
             }],
             schedule: None,
@@ -342,8 +404,29 @@ impl Train {
         };
         if let Some(entities) = crate::ENTITIES.get() {
             entities.with_entity(world, id, |entity| {
+                // A real carriage seat is authoritative over the legacy whistle operator position.
+                if entity.vehicle().is_some_and(|vehicle| {
+                    entities.with_entity(world, vehicle, crate::seat::is_train_carrier)
+                        == Some(true)
+                }) {
+                    return;
+                }
                 entity.set_position(self.carriages[cab].driver_position());
             });
+        }
+    }
+
+    pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {
+        let mut ok = true;
+        for seat in self.carriages.iter().flat_map(|carriage| &carriage.seats) {
+            ok &= seat.mark(world, active);
+        }
+        ok
+    }
+
+    pub(super) fn restore_seat_positions(&self, world: World<'_>) {
+        for carriage in &self.carriages {
+            carriage.move_train_seats(world);
         }
     }
 
@@ -643,6 +726,7 @@ impl Train {
         for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(frames) {
             carriage.wheels = wheels;
             carriage.frame = Some(frame);
+            carriage.move_train_seats(world);
             carriage.flywheel_angle = if let Some(definition) = portable {
                 definition.wheel_angle(carriage.flywheel_angle, travelled)
             } else {
@@ -741,6 +825,49 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    fn seat_position(&self, local: [i32; 3]) -> [f64; 3] {
+        let (transform, translation) = self.transform();
+        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+            .with_offset(translation.map(f64::from))
+            .to_world(crate::seat::position(pos(local)))
+    }
+
+    fn move_train_seats(&self, world: World<'_>) {
+        let Some(entities) = crate::ENTITIES.get() else {
+            return;
+        };
+        for seat in &self.seats {
+            if let Some(carrier) = seat.carrier_id(world) {
+                entities.with_entity(world, carrier, |entity| {
+                    if crate::seat::is_train_carrier(entity) {
+                        entity.set_position(self.seat_position(seat.local));
+                    }
+                });
+            }
+        }
+    }
+
+    /// The rider must actually be mounted on this carriage's saved carrier,
+    /// whose transformed position must still coincide with a captured seat.
+    pub(super) fn seated_cabs(&self, world: World<'_>, carrier: i32) -> Option<[bool; 2]> {
+        let entities = crate::ENTITIES.get()?;
+        let seat = self
+            .seats
+            .iter()
+            .find(|seat| seat.carrier_id(world) == Some(carrier))?;
+        let position = self.seat_position(seat.local);
+        if entities.with_entity(world, carrier, |entity| {
+            crate::seat::is_train_carrier(entity)
+                && entity.view().is_some_and(|view| {
+                    (0..3).all(|i| (view.position[i] - position[i]).abs() <= 0.25)
+                })
+        }) != Some(true)
+        {
+            return None;
+        }
+        control_cabs(&self.blocks, seat.local, self.assembly_direction?)
+    }
+
     pub(super) fn center(&self) -> [f64; 3] {
         self.frame.map_or_else(
             || self.anchor.map(|i| f64::from(i) + 0.5),
@@ -849,6 +976,30 @@ impl Carriage {
         let anchor = coords(transform.anchor);
         std::array::from_fn(|i| f64::from(anchor[i]) + 0.5 + f64::from(shift[i]) + offset[i])
     }
+}
+
+/// CarriageContraption.inControl: the controls must face the seat and lie on
+/// the assembly axis. The first flag denotes the forward cab.
+fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
+    if !(2..=5).contains(&direction) {
+        return None;
+    }
+    let at = |local| {
+        blocks.block_list.iter().find_map(|block| {
+            (block.local_pos() == local)
+                .then(|| blocks.palette.get(block.palette_index()))
+                .flatten()
+        })
+    };
+    if !at(seat).is_some_and(|entry| crate::seat::is_seat(&entry.name)) {
+        return None;
+    }
+    let sides = [direction ^ 1, direction].map(|side| {
+        let adjacent = std::array::from_fn(|i| seat[i] + FACES[usize::from(side)][i]);
+        at(adjacent)
+            .is_some_and(|entry| entry.name == controls::ID && entry.facing() == Some(side ^ 1))
+    });
+    (sides[0] || sides[1]).then_some(sides)
 }
 
 #[derive(Default)]
@@ -1032,6 +1183,35 @@ mod gauge_tests {
         }))
         .unwrap();
         assert_eq!(block_pathfinding_gauges(&blocks), None);
+    }
+
+    #[test]
+    fn seated_cabs_require_adjacent_controls_facing_the_seat() {
+        // Assembly direction east. The west controls face east and vice versa.
+        let mut blocks: Blocks = serde_json::from_value(serde_json::json!({
+            "Palette": [
+                {"Name":"create:red_seat"},
+                {"Name":"create:controls", "Properties":{"facing":"east"}},
+                {"Name":"create:controls", "Properties":{"facing":"west"}}
+            ],
+            "BlockList": [
+                {"Pos":0, "State":0},
+                {"Pos":-(1i64 << 38), "State":1},
+                {"Pos":1i64 << 38, "State":2}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(control_cabs(&blocks, [0; 3], 5), Some([true, true]));
+        assert_eq!(control_cabs(&blocks, [0; 3], 4), Some([true, true]));
+        assert_eq!(control_cabs(&blocks, [0; 3], 2), None);
+        assert_eq!(control_cabs(&blocks, [0, 1, 0], 5), None);
+        blocks.block_list.pop();
+        assert_eq!(control_cabs(&blocks, [0; 3], 5), Some([true, false]));
+        assert_eq!(control_cabs(&blocks, [0; 3], 4), Some([false, true]));
+        blocks.palette[1]
+            .properties
+            .insert("facing".into(), "west".into());
+        assert_eq!(control_cabs(&blocks, [0; 3], 5), None);
     }
 
     #[test]

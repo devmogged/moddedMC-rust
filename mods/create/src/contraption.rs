@@ -1045,6 +1045,9 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if tank_runtime::is_tank_id(&entry.name) {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::steam_whistle::ID {
+                block.nbt =
+                    Some(crate::advancements::block_data(world, position).unwrap_or_default());
             } else if entry.name == crate::depot::ID {
                 block.nbt = Some(kinetics.depots.get(&position)?.capture_mounted()?);
             } else if entry.name == crate::item_vault::ID {
@@ -1382,6 +1385,9 @@ impl Blocks {
                 if state.name == crate::redstone_link::ID {
                     state.properties.insert("powered".into(), "false".into());
                 }
+                if state.name == crate::steam_whistle::ID {
+                    state.properties.insert("powered".into(), "false".into());
+                }
                 if waterlog {
                     let wet = !air && world.fluid_id(position)? == "minecraft:water";
                     state
@@ -1485,6 +1491,7 @@ impl Blocks {
                     }
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
                     crate::contraption_controls::ID => world.set_entity(update.position, &saved),
+                    crate::steam_whistle::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -2800,6 +2807,20 @@ impl PaletteEntry {
     }
 
     fn brittle_attachment_face(&self) -> Option<u8> {
+        if self.name == crate::steam_whistle::ID {
+            return if self
+                .properties
+                .get("wall")
+                .is_some_and(|wall| wall == "true")
+            {
+                self.facing().map(|face| face ^ 1)
+            } else {
+                Some(1)
+            };
+        }
+        if self.name == crate::steam_whistle::EXTENSION {
+            return Some(1);
+        }
         if self.name == crate::redstone_link::ID {
             return self.facing();
         }

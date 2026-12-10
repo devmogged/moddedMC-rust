@@ -1,0 +1,313 @@
+# #2594: actual seat, six inputs, both cabs, steering, horn and restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd op tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 2451.5 101 2447.5 90 35
+await-cmd 25 ^Test passed && execute if loaded 2433 99 2438 if loaded 2459 108 2461
+cmd fill 2433 100 2438 2459 108 2461 minecraft:air
+cmd fill 2433 99 2438 2459 99 2461 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 15 Create railway: Graphs=1 && railway 2448 100 2449
+# Provide both branches of a junction, using real track-item selection and placement.
+cmd setblock 2436 100 2457 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=3 && railway 2444 100 2449
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with create:track 32
+cmd tp tester 2444.5 101 2447.5 90 35
+wait 0.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2455.5 0 35
+wait 0.5
+bot use 2436 100 2457 up
+await-cmd 10 Create railway: Graphs=2 .* Curves=1$ && railway 2444 100 2449
+cmd tp tester 2444.5 101 2447.5 90 35
+wait 0.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+wait 0.5
+bot use 2436 100 2441 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=2$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd tp tester 2440.5 101 2447.5 90 35
+cmd item replace entity tester weapon.mainhand with create:track_station 3
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+await-cmd 10 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+wait 0.5
+# Station targets are directional. A separate east-facing station is the
+# reverse journey's destination; both initial stations face west.
+cmd tp tester 2452.5 101 2447.5 -90 35
+wait 0.5
+bot use 2452 100 2449
+wait 0.5
+bot use 2453 99 2450
+await-cmd 10 Track Station targets 2452 100 2449 Connected && station 2453 100 2450
+cmd tp tester 2451.5 101 2447.5 90 35
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Track Station targets 2449 100 2449 Connected .* Assembling$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+wait 0.5
+await-cmd 8 ^Test passed && execute if block 2450 101 2449 create:small_bogey[axis=x]
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 102 2449 create:red_seat
+cmd setblock 2452 102 2449 create:controls[facing=west,open=false,waterlogged=false]
+cmd setblock 2450 103 2449 create:fluid_tank
+cmd setblock 2450 104 2449 create:steam_whistle[facing=east,powered=false,size=medium,wall=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2452 102 2449 south
+wait 0.5
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:marker,x=2451.5,y=101,z=2449.5,distance=..2]
+bot use 2450 102 2449 south
+wait 0.5
+bot use 2450 103 2449 south
+wait 0.5
+cmd item replace entity tester hotbar.1 with create:linked_controller
+cmd setblock 2448 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2448.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+bot hotbar 0
+wait 0.5
+bot use 2448 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:iron_ingot" && data get block 2448 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2448 100 2453 north
+wait 0.5
+bot click-label Forward
+wait 0.5
+cmd setblock 2450 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2450.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot
+bot hotbar 0
+wait 0.5
+bot use 2450 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:gold_ingot" && data get block 2450 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2450 100 2453 north
+wait 0.5
+bot click-label Back
+wait 0.5
+cmd setblock 2452 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2452.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot hotbar 0
+wait 0.5
+bot use 2452 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:emerald" && data get block 2452 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2452 100 2453 north
+wait 0.5
+bot click-label Jump
+wait 0.5
+cmd setblock 2454 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2454.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot
+bot hotbar 0
+wait 0.5
+bot use 2454 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:copper_ingot" && data get block 2454 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2454 100 2453 north
+wait 0.5
+bot click-label Sneak
+wait 0.5
+cmd setblock 2444 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2444.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+bot hotbar 0
+wait 0.5
+bot use 2444 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:diamond" && data get block 2444 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2444 100 2453 north
+wait 0.5
+bot click-label Left
+wait 0.5
+cmd setblock 2446 100 2453 create:redstone_link[receiver=false,powered=false,facing=up]
+cmd tp tester 2446.5 100 2455.5 180 25
+cmd item replace entity tester hotbar.0 with minecraft:lapis_lazuli
+bot hotbar 0
+wait 0.5
+bot use 2446 100 2453 up main 0.5 1 0.656
+await-cmd 8 block data: "minecraft:lapis_lazuli" && data get block 2446 100 2453 FrequencyFirst.id
+bot hotbar 1
+wait 0.5
+bot use 2446 100 2453 north
+wait 0.5
+bot click-label Right
+wait 0.5
+# Assign equipment on the ground; mounted durable payload edits are tracked in #3079.
+cmd summon minecraft:iron_golem 2451.5 100 2447.5 {PersistenceRequired:1b,Tags:["wireless_driver"],UUID:[I;0,0,0,2594],data:{moddedmc:{mob:"railways:conductor"}}}
+cmd tp tester 2451.5 100 2445.5 0 15
+await-cmd 10 ^Test passed && execute if entity @e[tag=wireless_driver,x=2451.5,y=100,z=2447.5,distance=..1]
+cmd item replace entity tester hotbar.2 with create:redstone_link
+bot hotbar 2
+wait 0.5
+bot use-entity minecraft:iron_golem 2451.5 100 2447.5 main
+await-cmd 8 No items were found on player tester && clear tester create:redstone_link 0
+bot hotbar 1
+wait 1.0
+bot use-entity minecraft:iron_golem 2451.5 100 2447.5 main
+await-cmd 8 ^Found 1 matching item && clear tester create:linked_controller 0
+await-cmd 8 119b, 105b, 114b, 101b, 108b, 101b, 115b, 115b, 95b, 98b, 105b, 110b, 100b, 105b, 110b, 103b, 115b && data get entity @e[tag=wireless_driver,limit=1] data.moddedmc.state
+wait 0.5
+cmd tp @e[tag=wireless_driver,limit=1] 2451.5 104.5 2449.5
+await-cmd 10 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+bot hotbar 2
+cmd item replace entity tester hotbar.2 with minecraft:air
+cmd tp tester 2451.5 101 2452.5 180 35
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+bot input none
+await-cmd 8 ^Test passed && execute if block 2451 102 2449 minecraft:air if block 2450 104 2449 minecraft:air
+await-cmd 8 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+# Opposing signals cancel, horn-only leaves the train docked.
+cmd fill 2448 100 2454 2450 100 2454 minecraft:redstone_block
+wait 2
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd fill 2448 100 2454 2450 100 2454 minecraft:air
+cmd setblock 2454 100 2454 minecraft:redstone_block
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"loop":true
+cmd setblock 2454 100 2454 minecraft:air
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"stop":true
+await 10 \[bot\] entity sound: create:whistle_train_manual_end \(entity [0-9]+\)
+# A real player mount excludes the wireless driver.
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 5 \[bot\] expect riding ok minecraft:item_display
+cmd setblock 2448 100 2454 minecraft:redstone_block
+wait 2
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd setblock 2448 100 2454 minecraft:air
+bot input sneak
+wait 0.5
+bot input none
+wait 0.5
+bot expect riding none
+await 5 \[bot\] expect riding ok none
+# Forward drive and station brake, then reverse cab and station brake.
+cmd setblock 2448 100 2454 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if entity @e[tag=wireless_driver,x=2442,y=100,z=2448,dx=7,dy=5,dz=3]
+cmd setblock 2448 100 2454 minecraft:air
+cmd setblock 2452 100 2454 minecraft:redstone_block
+await-cmd 20 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
+cmd setblock 2452 100 2454 minecraft:air
+await-cmd 8 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+cmd setblock 2450 100 2454 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if entity @e[tag=wireless_driver,x=2443,y=100,z=2448,dx=6,dy=5,dz=3]
+cmd setblock 2452 100 2454 minecraft:redstone_block
+await-cmd 20 Docked Carriages=1 WheelPoints=2$ && station 2453 100 2450
+cmd setblock 2450 100 2454 minecraft:air
+cmd setblock 2452 100 2454 minecraft:air
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2453.5 101 2452.5 180 35
+await-cmd 15 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2453 100 2450
+cmd setblock 2454 100 2454 minecraft:redstone_block
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"loop":true
+cmd setblock 2454 100 2454 minecraft:air
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"stop":true
+await 10 \[bot\] entity sound: create:whistle_train_manual_end \(entity [0-9]+\)
+# The forward cab approaches the junction from the east. Left selects the
+# southern curve, rather than continuing straight or taking the north curve.
+cmd setblock 2444 100 2454 minecraft:redstone_block
+cmd setblock 2448 100 2454 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if entity @e[tag=wireless_driver,x=2435,y=100,z=2451,dx=10,dy=6,dz=9]
+cmd setblock 2448 100 2454 minecraft:air
+cmd setblock 2444 100 2454 minecraft:air
+wait 2
+await-cmd 8 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+# Reverse cab returns from the southern curve to the east-facing station.
+cmd setblock 2450 100 2454 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if entity @e[tag=wireless_driver,x=2445,y=100,z=2448,dx=6,dy=5,dz=3]
+cmd setblock 2452 100 2454 minecraft:redstone_block
+await-cmd 20 Docked Carriages=1 WheelPoints=2$ && station 2453 100 2450
+cmd setblock 2450 100 2454 minecraft:air
+cmd setblock 2452 100 2454 minecraft:air
+# Right selects the opposite branch on the next westbound approach.
+cmd setblock 2446 100 2454 minecraft:redstone_block
+cmd setblock 2448 100 2454 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if entity @e[tag=wireless_driver,x=2435,y=100,z=2438,dx=10,dy=6,dz=9]
+cmd setblock 2448 100 2454 minecraft:air
+cmd setblock 2446 100 2454 minecraft:air
+wait 2
+await-cmd 8 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+# Return from the northern curve to the same east-facing station.
+cmd setblock 2450 100 2454 minecraft:redstone_block
+await-cmd 15 ^Test passed && execute if entity @e[tag=wireless_driver,x=2445,y=100,z=2448,dx=6,dy=5,dz=3]
+cmd setblock 2452 100 2454 minecraft:redstone_block
+await-cmd 20 Docked Carriages=1 WheelPoints=2$ && station 2453 100 2450
+cmd setblock 2450 100 2454 minecraft:air
+cmd setblock 2452 100 2454 minecraft:air
+# Active schedule excludes the remote request during its station delay.
+cmd item replace entity tester weapon.mainhand with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+wait 0.5
+bot use 2440 100 2450
+await 5 Destination selected
+cmd tp tester 2453.5 101 2452.5 180 35
+wait 0.5
+bot use 2453 100 2450
+await 5 One-way schedule
+cmd setblock 2450 100 2454 minecraft:redstone_block
+wait 1
+await-cmd 8 Docked Carriages=1 WheelPoints=2 .*Schedule && station 2453 100 2450
+cmd setblock 2450 100 2454 minecraft:air
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed && execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+# Dismount while the horn is still held; the control lease must expire.
+cmd setblock 2454 100 2454 minecraft:redstone_block
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"loop":true
+cmd ride @e[tag=wireless_driver,limit=1] dismount
+await 10 \[bot\] entity audio: .*"key":"create:whistle_train_manual".*"stop":true
+cmd setblock 2454 100 2454 minecraft:air
+cmd tp @e[tag=wireless_driver,limit=1] 2441.5 100 2452.5
+cmd tp tester 2441.5 100 2455.5 180 15
+cmd item replace entity tester hotbar.2 with minecraft:air
+bot hotbar 2
+wait 0.5
+bot input sneak
+bot use-entity minecraft:iron_golem 2441.5 100 2452.5 main
+await-cmd 8 ^Found 1 matching item && clear tester create:redstone_link 0
+bot input none
+cmd setblock 2450 100 2454 minecraft:redstone_block
+wait 3
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd setblock 2450 100 2454 minecraft:air
+reject (?i)panicked|trapped|failed to register|could not save|carrier slots exhausted|\[bot\] error
+bot quit
+stop
