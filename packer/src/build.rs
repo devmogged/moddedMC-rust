@@ -144,6 +144,7 @@ pub fn build(options: &Options) -> Result<(), String> {
         fs::create_dir_all(&mods_dir)
             .map_err(|e| format!("can't create {}: {e}", mods_dir.display()))?;
 
+        let abi = read_abi_version(&repo)?;
         for m in &mods {
             match &m.kind {
                 Kind::DropIn {
@@ -151,9 +152,10 @@ pub fn build(options: &Options) -> Result<(), String> {
                     lib,
                     dependencies,
                 } => {
-                    let library = build_drop_in(&m.path, &host, &platform, package, lib)?;
+                    let library =
+                        build_drop_in(&m.path, &host, &platform, &options.profile, package, lib)?;
                     write_mmc(
-                        &repo,
+                        abi,
                         &mods_dir.join(format!("{}.mmc", m.id)),
                         m,
                         &platform,
@@ -319,13 +321,15 @@ fn build_drop_in(
     dir: &Path,
     host: &str,
     platform: &Platform,
+    profile: &str,
     package: &str,
     lib: &str,
 ) -> Result<PathBuf, String> {
     let mut command = cargo(dir, host, platform);
     command
         .args([
-            "--release",
+            "--profile",
+            profile,
             "--message-format=json-render-diagnostics",
             "--manifest-path",
         ])
@@ -353,34 +357,49 @@ fn build_drop_in(
 /// Folders under a mod crate's `resources/` that ship in its `.mmc` under the same name.
 const RESOURCE_FOLDERS: [&str; 2] = ["data", "assets"];
 
+fn read_abi_version(repo: &Path) -> Result<u32, String> {
+    let abi_source = fs::read_to_string(repo.join("api").join("src").join("abi.rs"))
+        .map_err(|e| e.to_string())?;
+    abi_source
+        .split("ABI_VERSION: u32 = ")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .and_then(|n| n.trim().parse().ok())
+        .ok_or_else(|| "can't find ABI_VERSION in api/src/abi.rs".to_string())
+}
+
+fn is_precompressed(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "png" | "ogg" | "jpg" | "jpeg" | "zip" | "gz" | "nbt"
+            )
+        })
+}
+
 /// A `.mmc` like `scripts/pack-mod.ps1` makes: `mod.json`, the library for this platform and the
 /// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`, with optional
 /// license and notice files at the archive root.
 fn write_mmc(
-    repo: &Path,
+    abi: u32,
     out: &Path,
     m: &Resolved,
     platform: &Platform,
     library: &Path,
     dependencies: &[String],
 ) -> Result<(), String> {
-    let abi_source = fs::read_to_string(repo.join("api").join("src").join("abi.rs"))
-        .map_err(|e| e.to_string())?;
-    let abi: u32 = abi_source
-        .split("ABI_VERSION: u32 = ")
-        .nth(1)
-        .and_then(|rest| rest.split(';').next())
-        .and_then(|n| n.trim().parse().ok())
-        .ok_or("can't find ABI_VERSION in api/src/abi.rs")?;
     let mut manifest = serde_json::json!({ "id": m.id, "version": m.version, "abi": abi });
     if !dependencies.is_empty() {
         manifest["dependencies"] = serde_json::json!(dependencies);
     }
     let file = fs::File::create(out).map_err(|e| format!("can't write {}: {e}", out.display()))?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
+    let mut zip = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let deflated = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
-    let library_bytes = fs::read(library).map_err(|e| e.to_string())?;
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let entry = platform.mmc_entry();
     let mut resources = Vec::new();
     for folder in RESOURCE_FOLDERS {
@@ -397,14 +416,15 @@ fn write_mmc(
         }
     }
     let written = (|| -> zip::result::ZipResult<()> {
-        zip.start_file("mod.json", options)?;
+        zip.start_file("mod.json", deflated)?;
         zip.write_all(manifest.to_string().as_bytes())?;
-        zip.start_file(entry, options)?;
-        zip.write_all(&library_bytes)?;
+        zip.start_file(entry, deflated)?;
+        let mut lib_file = fs::File::open(library)?;
+        std::io::copy(&mut lib_file, &mut zip)?;
         for name in ["LICENSE.md", "NOTICE.md"] {
             match fs::read(m.path.join(name)) {
                 Ok(contents) => {
-                    zip.start_file(name, options)?;
+                    zip.start_file(name, deflated)?;
                     zip.write_all(&contents)?;
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -412,8 +432,14 @@ fn write_mmc(
             }
         }
         for (folder, source, relative) in &resources {
-            zip.start_file(format!("{folder}/{relative}"), options)?;
-            zip.write_all(&fs::read(source)?)?;
+            let opts = if is_precompressed(source) {
+                stored
+            } else {
+                deflated
+            };
+            zip.start_file(format!("{folder}/{relative}"), opts)?;
+            let mut res_file = fs::File::open(source)?;
+            std::io::copy(&mut res_file, &mut zip)?;
         }
         zip.finish()?;
         Ok(())
