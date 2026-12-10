@@ -60,6 +60,26 @@ Players are carried differently from Create, which moves them on its own client:
 
 Items on belts (`src/belt_inventory.rs`, from `BeltInventory`, `TransportedItemStack` and `ItemHandlerBeltSegment`) are saved in the controller's `Inventory` like Create. They are drawn with item displays: the port can't tell which items Create draws upright (fluid containers and the `create:upright_on_belt` tag), so all of them lie flat or, for block items, stand; stacks aren't drawn as piles, and items don't tilt on slopes.
 
+### Deployer
+
+A powered stationary Deployer can apply recipes to depots, belts and blocks,
+or perform native survival actions two blocks in front of its hand. Use the
+front to exchange its held stack; wrench the front pole to switch between Use
+and Punch. Use can place blocks, plant and fertilize crops, shear sheep and
+interact with blocks. Punch can attack mobs and progressively mine blocks with
+native tool wear and loot. Redstone locks new strokes; lost shaft power pauses
+an active stroke. Mode, held stack and overflow persist across restart. The
+machine uses the connectionless player v1 interface and never appears as a
+network player. Stock Create suppresses the captured experience drops.
+
+The [Use](../../tests/scenarios/create-deployer-native-use.txt),
+[Punch](../../tests/scenarios/create-deployer-native-punch.txt) and
+[real-client](../../tests/client/create-deployer-native.txt) scenarios exercise
+these actions, the wrench hit shape, holding and punching models, overflow
+and restart. See [processing](../../docs/ws/create-processing.md) for recipe,
+belt, casing and polishing regressions. Mounted Deployers and filter parity
+remain separate work; display lighting is tracked in [#3042](https://github.com/devmogged/moddedMC-rust/issues/3042).
+
 ### Water Wheel
 
 Craft a Water Wheel with eight planks around a Shaft. Mount it on an axle with space for the paddles, then run water down one side. It drives the shaft at 8 RPM and provides 256 SU. Take the water away to stop it, or put the water on the other side to reverse rotation. The stock pack uses a spruce rotor built from vanilla textures.
