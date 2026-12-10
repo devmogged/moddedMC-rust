@@ -815,7 +815,7 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
-    let zip_path_for_assets = Arc::new(zip_path.clone());
+    let asset_zip = zip_path.clone();
     let mut app = Router::new().route(
         &path,
         download::route(zip_path, resource.size, resource.sha256),
@@ -825,34 +825,12 @@ pub fn configure(
     let offered_manifest = if let Some((manifest, blob_paths)) = catalog {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
-        let blob_paths = Arc::new(blob_paths);
         app = app
             .route(
                 &format!("/manifest-{}.json", hex(&manifest_hash)),
                 get(move || async move { ([("content-type", "application/json")], manifest) }),
             )
-            .route(
-                "/assets/{hash}",
-                get(move |Path(hash): Path<String>| {
-                    let blob_paths = Arc::clone(&blob_paths);
-                    let zip_path = Arc::clone(&zip_path_for_assets);
-                    async move {
-                        let entry_path = blob_paths
-                            .get(hash.as_str())
-                            .cloned()
-                            .ok_or(StatusCode::NOT_FOUND)?;
-                        tokio::task::spawn_blocking(move || read_zip_asset(&zip_path, &entry_path))
-                            .await
-                            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                            .map_err(|error| {
-                                tracing::warn!(
-                                    "moddedmc: cannot read resource pack asset {hash}: {error}"
-                                );
-                                StatusCode::INTERNAL_SERVER_ERROR
-                            })
-                    }
-                }),
-            );
+            .route("/assets/{hash}", asset_route(asset_zip, blob_paths));
         Some(manifest_hash)
     } else {
         None
@@ -890,6 +868,31 @@ pub fn configure(
         .unwrap_or_else(PoisonError::into_inner)
         .by_namespace = BTreeMap::new();
     Ok(display_models)
+}
+
+fn asset_route(
+    zip_path: PathBuf,
+    blob_paths: HashMap<Box<str>, Box<str>>,
+) -> axum::routing::MethodRouter {
+    let zip_path = Arc::new(zip_path);
+    let blob_paths = Arc::new(blob_paths);
+    get(move |Path(hash): Path<String>| {
+        let blob_paths = Arc::clone(&blob_paths);
+        let zip_path = Arc::clone(&zip_path);
+        async move {
+            let entry_path = blob_paths
+                .get(hash.as_str())
+                .cloned()
+                .ok_or(StatusCode::NOT_FOUND)?;
+            tokio::task::spawn_blocking(move || read_zip_asset(&zip_path, &entry_path))
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot read resource pack asset {hash}: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })
+        }
+    })
 }
 
 fn read_zip_asset(zip_path: &FilePath, entry_path: &str) -> io::Result<Bytes> {
