@@ -127,6 +127,27 @@ All six executions passed on 2026-12-10. Sums of three population snapshots:
 
 All five positive aggregate checks and strict absence checks passed in each run. The individual warm-ocean dolphin and nautilus counts are small, and the Java snapshots do not establish their absence as a rule. Tick endpoints advanced 2,400 per subject window and 2,401 per Java window. Both full-pack runs loaded all 33 packages (warm 4.026287 s, cold 4.2070617 s), with all archive and binary hashes unchanged. The runtime manifest, server, bot, Java jar and archive hashes match the preceding ordinary-ocean control. Tracked scenario SHA-256: warm `C154D4EDD750876C0BF7AB0D7031D8234DFD141F2BF7E4C17C46D1F71C2A30CD`, cold `9BF507B49C52C0D2A92C417838094CBFC3C2E25E2626B9058408ED2EEEAB6F88`. Raw scenario and console logs, fixture copies and the official biome pool summary are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`warm-ocean-*`, `cold-ocean-*`, `ocean-temperature-results.jsonl`). This extends server-side eligibility coverage on the recorded build, not exact spawn-rate or graphical parity. Frozen oceans, other biome/dimension pools, structures and mob behaviors remain open.
 
+### Nether Wastes and Warped Forest spawn pools
+
+The [Nether Wastes](../tests/scenarios/survival-nether-wastes-spawn-distribution.txt) and [Warped Forest](../tests/scenarios/survival-warped-forest-spawn-distribution.txt) scenarios use the vanilla Nether noise settings with fixed biome sources and seed 12345. Four cardinal biome checks and a dimension-aware creative observer check precede the native counter control. Only the small glass observation chamber at (0.5, 64, 0.5) is constructed; the sampled terrain is generated. Commands explicitly target the Nether, and three independent 2,400-tick windows count native and custom entities separately within 128 blocks. Run the three commands above with either scenario and fresh distinct run directories.
+
+The Java 26.3 biome pools include zombified piglins and piglins in Nether Wastes and endermen as the ordinary Warped Forest monster. Both include striders. The fixtures require the common native monster groups in aggregate, exclude hoglins and sampled overworld species, and additionally exclude piglins and ghasts in Warped Forest. Other Nether mobs are recorded rather than rejected because structures and secondary spawns can contribute to the population.
+
+All six runs passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Zombified piglin | Piglin | Enderman | Ghast | Magma cube | Strider | Custom entities |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wastes / Java | 182 | 30 | 0 | 0 | 2 | 32 | 0 |
+| Wastes / native subject | 175 | 33 | 2 | 1 | 0 | 34 | 0 |
+| Wastes / 33-mod subject | 193 | 10 | 0 | 2 | 0 | 21 | 7 |
+| Warped / Java | 1 | 0 | 124 | 0 | 0 | 32 | 0 |
+| Warped / native subject | 1 | 0 | 100 | 0 | 0 | 35 | 0 |
+| Warped / 33-mod subject | 0 | 0 | 85 | 0 | 0 | 16 | 1,710 |
+
+All native positive and absence assertions passed. Native striders were observed in every window on all three runtimes. No sampled hoglins, skeletons, blazes, wither skeletons, zombies, creepers, spiders, cows or bats occurred. The single native zombified piglin in Warped Forest occurred in both Java and native subject samples. The full-pack Warped Forest custom-entity counts (579, 572, 559) include 521/514/506 Alex's Mobs bone serpent body segments, 51/53/50 serpent heads, 7/5/2 warped toads and one laviathan in the third window. Thus the total is not a population of 1,710 independent mobs. The mod's source registers bone serpents in Nether biomes as monsters with a separate body chain; this does not establish Java-mod spawn-rate parity.
+
+Both full-pack boots loaded all 33 archives (Wastes 4.2795317 s, Warped 4.6297781 s), with every source archive hash unchanged. Tick endpoints advanced 2,400 on the subject and 2,401 on Java. The subject manifest `51aee3f0db6e8165`, source, binary and Java jar hashes match the ordinary-ocean control. Tracked scenario SHA-256: Wastes `CFBF9E9E04A93E3EF1DF82A7A19621BEA02F660C5ADC4104C26C8562988BCCBF`, Warped `87E0DAE832B03A691D4722323C53F3904043F58CDA7DFE14585CD01D30A85E13`. Exact scenario, fixture, official biome pool summary, raw logs and logical custom-entity breakdown are retained at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`nether-wastes-*`, `warped-forest-*`, `nether-distribution-results.jsonl`, `nether-java-pools.txt`). This is server-side population evidence on the recorded published build; the remaining Nether biomes, End, structure pools, broader behaviors and current-main runtime validation remain open.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
