@@ -1,0 +1,121 @@
+# Quark 4.1-489: initial native jukebox playback for all eight ambient discs.
+# Looping, configured volume and resume-on-load still require companion support.
+seed 12345
+area -3 145 -4 3 156 2
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -3 149 -4 3 149 2 minecraft:stone
+cmd fill -3 150 -4 3 153 2 minecraft:air
+cmd setblock 0 150 0 minecraft:jukebox
+cmd setblock 0 150 1 minecraft:comparator[facing=south]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.01]}
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_drips
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_drips","context":"gui","expected":"quark:music_disc_drips","different":"quark:music_disc_ocean"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_drips"$
+client assert_sound {"id":"quark:ambient.drips","since_tick":0}
+cmd clear TestClient quark:music_disc_drips 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_ocean
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_ocean","context":"gui","expected":"quark:music_disc_ocean","different":"quark:music_disc_rain"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_ocean"$
+client assert_sound {"id":"quark:ambient.ocean","since_tick":0}
+cmd clear TestClient quark:music_disc_ocean 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_rain
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_rain","context":"gui","expected":"quark:music_disc_rain","different":"quark:music_disc_wind"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_rain"$
+client assert_sound {"id":"quark:ambient.rain","since_tick":0}
+cmd clear TestClient quark:music_disc_rain 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_wind
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_wind","context":"gui","expected":"quark:music_disc_wind","different":"quark:music_disc_fire"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_wind"$
+client assert_sound {"id":"quark:ambient.wind","since_tick":0}
+cmd clear TestClient quark:music_disc_wind 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_fire
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_fire","context":"gui","expected":"quark:music_disc_fire","different":"quark:music_disc_clock"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_fire"$
+client assert_sound {"id":"quark:ambient.fire","since_tick":0}
+cmd clear TestClient quark:music_disc_fire 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_clock
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_clock","context":"gui","expected":"quark:music_disc_clock","different":"quark:music_disc_crickets"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_clock"$
+client assert_sound {"id":"quark:ambient.clock","since_tick":0}
+cmd clear TestClient quark:music_disc_clock 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_crickets
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_crickets","context":"gui","expected":"quark:music_disc_crickets","different":"quark:music_disc_chatter"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_crickets"$
+client assert_sound {"id":"quark:ambient.crickets","since_tick":0}
+cmd clear TestClient quark:music_disc_crickets 0
+expect No matching items|No items were found|No items found
+client-step 20 use {"ticks":4}
+cmd execute if block 0 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_chatter
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"quark:music_disc_chatter","context":"gui","expected":"quark:music_disc_chatter","different":"quark:music_disc_drips"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_chatter"$
+client assert_sound {"id":"quark:ambient.chatter","since_tick":0}
+cmd clear TestClient quark:music_disc_chatter 0
+expect No matching items|No items were found|No items found
+client screenshot {"name":"ambient-chatter-playing"}
+client disconnect
+restart
+client reconnect
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "quark:music_disc_chatter"$
+client assert_no_render_errors
+stop
