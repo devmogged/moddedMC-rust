@@ -56,9 +56,19 @@ in rain; the carrier remains selectable without collision or a second static mod
 Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
 server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
 Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
-66 Quark unit tests passed and strict Clippy passed. All eight headless
+66 Quark unit tests passed and strict Clippy passed. All eleven headless
 scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
-replacement, physical) passed. The acquisition fixture verifies exact server-side boundary
+replacement, physical, placement crash, replacement crash, contended recollection)
+passed. The two crash scenarios terminate the process before and after the
+durable transfer commit and twice before journal retirement. Recovered placement
+keeps the marked offhand stack with one debit, the complete cloud lifetime,
+and exactly one overflow glass bottle; expiry creates no second drop. Recovered
+replacement preserves both input stack counts before commit and exactly one
+debit from each afterward, one chest entity and one overflow cloud. A normal
+chest inventory write persists across another restart. Two connected survival
+players clicking the same cloud leave exactly one cloud and one glass bottle in
+different inventories, with no drop or cell remaining across restart.
+The acquisition fixture verifies exact server-side boundary
 heights with manual bot physics and fences each rejected use on the same connection.
 The three real Java 26.3
 client scenarios passed using the existing verified ZIP transport: interaction
