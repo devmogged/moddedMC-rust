@@ -24,6 +24,7 @@ import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 
 /** Draws a Ponder scene's blocks, kinetic overlays and outlines into the GUI. */
 final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State> {
@@ -36,7 +37,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
-    record Frame(List<Part> parts, List<Box> outlines, List<Held> items, List<PonderPlayback.Wire> wires,
+    record Frame(String scene, float time, List<Part> parts, List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires,
                  float pitch, float yaw, Vector3f center) {}
 
     record State(Frame frame, int x0, int y0, int x1, int y1, float scale,
@@ -45,6 +46,12 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
         State(Frame frame, int x0, int y0, int x1, int y1, float scale, @Nullable ScreenRectangle scissorArea) {
             this(frame, x0, y0, x1, y1, scale, scissorArea,
                     PictureInPictureRenderState.getBounds(x0, y0, x1, y1, scissorArea));
+        }
+
+        /** Optional test adapter reads this after the actual picture-in-picture submission. */
+        public Map<String, Object> wireObservation() {
+            return Map.of("scene", frame.scene(), "tick", frame.time(),
+                    "links", frame.wires().stream().map(PonderWire.Draw::observation).toList());
         }
     }
 
@@ -91,21 +98,17 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             submitItem(minecraft, pose, collector, held.item(), ItemDisplayContext.FIXED, light);
             pose.popPose();
         }
-        for (PonderPlayback.Wire wire : frame.wires()) {
-            var stack = PonderPlayback.stack(wire.model().toString());
-            int count = Mth.clamp((int) Math.ceil(wire.distance() * 2), 2, 64);
-            for (int i = 0; i < count; i++) {
-                Vector3f a = sag(wire, i / (float) count), b = sag(wire, (i + 1) / (float) count);
-                Vector3f delta = new Vector3f(b).sub(a);
-                float length = delta.length();
-                if (length < 1e-6f) continue;
-                pose.pushPose();
-                pose.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-                pose.rotate(new Quaternionf().rotationTo(0, 0, 1, delta.x, delta.y, delta.z));
-                pose.scale(length * 2, length * 2, length * 2);
-                submitItem(minecraft, pose, collector, stack, ItemDisplayContext.NONE, light);
-                pose.popPose();
-            }
+        for (PonderWire.Draw wire : frame.wires()) {
+            collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(wire.mesh().texture()), (matrix, out) -> {
+                for (var quad : wire.quads()) {
+                    for (var vertex : quad.vertices()) {
+                        var point = vertex.position();
+                        out.addVertex(matrix, point.x, point.y, point.z).setColor(255, 255, 255, 255)
+                                .setUv(vertex.u(), vertex.v()).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                                .setNormal(matrix, quad.normal().x, quad.normal().y, quad.normal().z);
+                    }
+                }
+            });
         }
         for (Box outline : frame.outlines()) {
             AABB b = outline.box();
@@ -132,15 +135,6 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
         var item = new ItemStackRenderState();
         minecraft.getItemModelResolver().updateForTopItem(item, stack, context, minecraft.level, null, 0);
         item.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
-    }
-
-    /** Release `wireVert`: a parabolic rise between the ends and a sine hang scaled by length. */
-    private static Vector3f sag(PonderPlayback.Wire wire, float t) {
-        Vector3f a = wire.from(), b = wire.to();
-        float x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
-        float vertical = y > 0 ? y * t * t : y - y * (1 - t) * (1 - t);
-        return new Vector3f(a.x + x * t,
-                a.y + vertical - Mth.sin(Mth.PI * t) * 0.5f * wire.distance() / 16, a.z + z * t);
     }
 
     /**
