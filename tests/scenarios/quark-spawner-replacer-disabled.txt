@@ -1,0 +1,17 @@
+# The experimental module defaults to disabled even when replacement entries exist.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-spawner-replacer/disabled.json quark/spawner-replacer.json
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 Test passed && execute if block 1024 300 1024 minecraft:air
+cmd setblock 1026 300 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:spider"}},Delay:1234s,RequiredPlayerRange:0s}
+wait 3
+await-cmd 10 minecraft:spider && data get block 1026 300 1026 SpawnData.entity.id
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 minecraft:spider && data get block 1026 300 1026 SpawnData.entity.id
+reject (?i)panicked|failed to register
+stop
