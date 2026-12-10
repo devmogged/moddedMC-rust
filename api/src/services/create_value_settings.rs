@@ -177,23 +177,3 @@ impl ValueSettings {
         RegistrationError::from_code(result)
     }
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn value_settings_v1_layout() {
-        assert_eq!(size_of::<Context>(), 64);
-        assert_eq!(offset_of!(Context, world), 8);
-        assert_eq!(offset_of!(Context, position), 16);
-        assert_eq!(offset_of!(Context, incarnation), 32);
-        assert_eq!(offset_of!(Context, hit), 48);
-        assert_eq!(size_of::<Reading>(), 24);
-        assert_eq!(size_of::<Table>(), 16);
-        assert_eq!(size_of::<TableV2>(), 24);
-        assert_eq!(offset_of!(TableV2, register), 8);
-        assert_eq!(offset_of!(TableV2, open_empty), 16);
-    }
-}

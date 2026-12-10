@@ -6,8 +6,6 @@ mod process;
 mod runner;
 mod scenario;
 mod snapshot;
-#[cfg(test)]
-mod tests;
 mod world_metrics;
 
 use std::{

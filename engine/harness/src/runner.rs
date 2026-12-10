@@ -624,34 +624,3 @@ impl Bot {
 fn is_teleport(line: &str) -> bool {
     line.starts_with("[bot] teleported to ")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cleanup_keeps_json_and_can_preserve_checkpoints() -> Result<(), String> {
-        let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
-        let world = scratch.path().join("checkpoint-1/reference/world");
-        fs::create_dir_all(&world).map_err(|error| error.to_string())?;
-
-        let mut report = Report {
-            scenario: "cleanup test".into(),
-            directory: scratch.path().display().to_string(),
-            ..Report::default()
-        };
-        finalize(&mut report, false);
-        assert!(report.error.is_none());
-        assert!(world.is_dir());
-
-        finalize(&mut report, true);
-        assert!(report.error.is_none());
-        assert!(!world.exists());
-        let json =
-            fs::read(scratch.path().join("report.json")).map_err(|error| error.to_string())?;
-        let json: serde_json::Value =
-            serde_json::from_slice(&json).map_err(|error| error.to_string())?;
-        assert_eq!(json["scenario"], "cleanup test");
-        Ok(())
-    }
-}

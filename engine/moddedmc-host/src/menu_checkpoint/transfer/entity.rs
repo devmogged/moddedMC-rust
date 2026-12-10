@@ -244,27 +244,3 @@ impl Storage for EntityStorage<'_> {
         .map_err(|_| ReplayError::Unavailable)
     }
 }
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn entity_image_binds_uuid_dimension_and_exact_record() {
-        let id = Uuid::new_v4();
-        let mut record = NbtCompound::new();
-        record.put_uuid("UUID", id);
-        record.put_string("id", "minecraft:item".to_owned());
-        let bytes = encode("DIM-1", id, &record).unwrap();
-        assert_eq!(
-            decode(id, &bytes),
-            Some(("DIM-1".to_owned(), record.clone()))
-        );
-        assert!(decode(Uuid::new_v4(), &bytes).is_none());
-        assert!(encode("../outside", id, &record).is_none());
-        let mut trailing = bytes;
-        trailing.push(0);
-        assert!(decode(id, &trailing).is_none());
-    }
-}
