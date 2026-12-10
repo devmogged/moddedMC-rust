@@ -1,0 +1,92 @@
+# Compare the cost of 64 actively cooking pots with identical inputs and server.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart bench
+await 30 \[bot\] joined as bench
+cmd gamemode creative bench
+cmd tp bench 1021.5 107 1021.5
+await-cmd 30 Test passed && execute if loaded 1024 105 1024 if loaded 1031 106 1031
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1024 105 1024 1031 105 1031 minecraft:magma_block
+cmd fill 1024 106 1024 1031 106 1031 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd data merge block 1024 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1024 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1025 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1026 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1027 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1028 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1029 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1030 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1024 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1025 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1026 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1027 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1028 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1029 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1030 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+cmd data merge block 1031 106 1031 {CookTime:0,CookTimeTotal:100,Inventory:{Size:9L,Items:[{Slot:0L,id:"farmersdelight:rice",count:64}]}}
+await-cmd 10 block data: 64$ && data get block 1024 106 1024 Inventory.Items[{Slot:0L}].count
+await-cmd 10 block data: 64$ && data get block 1031 106 1031 Inventory.Items[{Slot:0L}].count
+cmd tick sprint 200t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+await-cmd 10 block data: "farmersdelight:cooked_rice"$ && data get block 1024 106 1024 Inventory.Items[{Slot:6L}].id
+await-cmd 10 block data: "farmersdelight:cooked_rice"$ && data get block 1031 106 1031 Inventory.Items[{Slot:6L}].id
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop
