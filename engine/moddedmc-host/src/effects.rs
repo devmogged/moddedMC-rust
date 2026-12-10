@@ -2692,7 +2692,8 @@ unsafe extern "C" fn spawn_lightning(raw: WorldRef, position: abi::Vec3, marker:
     bolt.set_origin(marker) && world.spawn_entity(lightning)
 }
 
-static STRIKE_CALLBACKS: Mutex<Vec<abi::FirstStrikeFn>> = Mutex::new(Vec::new());
+static STRIKE_CALLBACKS: crate::native::HookList<abi::FirstStrikeFn> =
+    crate::native::HookList::new();
 
 unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn) -> i32 {
     // SAFETY: live staging for this registration.
@@ -2705,18 +2706,14 @@ unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn
 }
 
 pub fn register_first_strike(callback: abi::FirstStrikeFn) {
-    STRIKE_CALLBACKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(callback);
+    STRIKE_CALLBACKS.push(callback);
 }
 
 pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
-    let callbacks = STRIKE_CALLBACKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for callback in callbacks {
+    let Some(callbacks) = STRIKE_CALLBACKS.snapshot() else {
+        return;
+    };
+    for &callback in callbacks.iter() {
         // SAFETY: the world lives throughout the synchronous callback; the mod stays loaded.
         unsafe {
             callback(

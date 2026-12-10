@@ -1116,6 +1116,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
             lock(&BONES).retain(|_, sample| sample.reporter != event.player.gameprofile.id);
+            lock(&MOD_GLIDE).remove(&event.player.entity_id());
             set_glide(event.player.entity_id(), false);
         })
     }
