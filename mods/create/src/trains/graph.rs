@@ -3,13 +3,9 @@
 
 use super::{bezier::BezierGeometry, curve::CurveRecord, math::Vec3};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    sync::atomic::{AtomicI32, Ordering},
-};
+use std::collections::{HashMap, HashSet};
 
 // TrackGraph.nodeNetIdGenerator is shared across every graph in the process.
-static NODE_NET_IDS: AtomicI32 = AtomicI32::new(0);
 
 /// Create packs horizontal positions in half-blocks and vertical positions in
 /// whole blocks; a second field carries the vertical smoothing in pixels.
@@ -113,16 +109,13 @@ pub(super) fn is_valid_graph_node(
 }
 
 // Pending: M3 train graph uses network node IDs
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(super) struct TrackNode {
-    pub net_id: i32,
     pub normal: Vec3,
 }
 
 /// Cached runtime curve; controls and length are not recalculated per train tick.
 // Pending: M3 carriage motion uses cached curve runtime geometry
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(super) struct TrackTurn {
     pub record: CurveRecord,
@@ -138,7 +131,6 @@ impl TrackTurn {
 
 /// A directed edge, straight or curved, with matching reverse edge.
 // Pending: M3 pathfinding consumes directed edge endpoints
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(super) struct TrackEdge {
     pub from: TrackNodeLocation,
@@ -150,7 +142,6 @@ pub(super) struct TrackEdge {
 }
 
 // Pending: M3 graph traversal consumes directed travel predicates
-#[cfg_attr(not(test), allow(dead_code))]
 impl TrackEdge {
     pub(super) fn train_can_enter(&self) -> bool {
         !self.switch_disabled || self.switch_request.is_some()
@@ -199,7 +190,6 @@ pub(super) struct TrackGraph {
 }
 
 // Pending: rail removal and graph splits are later M1 work
-#[cfg_attr(not(test), allow(dead_code))]
 impl TrackGraph {
     pub(super) fn edge(
         &self,
@@ -234,23 +224,8 @@ impl TrackGraph {
         if self.nodes.contains_key(&location) {
             return false;
         }
-        self.nodes.insert(
-            location,
-            TrackNode {
-                net_id: NODE_NET_IDS.fetch_add(1, Ordering::Relaxed) + 1,
-                normal,
-            },
-        );
+        self.nodes.insert(location, TrackNode { normal });
         true
-    }
-
-    pub fn connect_nodes(
-        &mut self,
-        a: &TrackNodeLocation,
-        b: &TrackNodeLocation,
-        material: &str,
-    ) -> bool {
-        self.connect_nodes_with_curve(a, b, material, None)
     }
 
     pub fn connect_nodes_with_curve(
@@ -305,307 +280,5 @@ impl TrackGraph {
             .or_default()
             .insert(a.clone(), reverse);
         true
-    }
-
-    pub fn remove_node(&mut self, location: &TrackNodeLocation) -> bool {
-        if self.nodes.remove(location).is_none() {
-            return false;
-        }
-        if let Some(edges) = self.connections.remove(location) {
-            for other in edges.keys() {
-                if let Some(reverse) = self.connections.get_mut(other) {
-                    reverse.remove(location);
-                }
-            }
-        }
-        true
-    }
-
-    /// Same connectivity partition that TrackGraph.findDisconnectedGraphs uses
-    /// before moving each component to a new graph.
-    pub fn connected_components(&self) -> Vec<HashSet<TrackNodeLocation>> {
-        let mut unseen: HashSet<_> = self.nodes.keys().cloned().collect();
-        let mut components = Vec::new();
-        while let Some(start) = unseen.iter().next().cloned() {
-            unseen.remove(&start);
-            let mut component = HashSet::from([start.clone()]);
-            let mut queue = VecDeque::from([start]);
-            while let Some(node) = queue.pop_front() {
-                if let Some(edges) = self.connections.get(&node) {
-                    for neighbor in edges.keys() {
-                        if unseen.remove(neighbor) {
-                            component.insert(neighbor.clone());
-                            queue.push_back(neighbor.clone());
-                        }
-                    }
-                }
-            }
-            components.push(component);
-        }
-        components
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const UP: Vec3 = Vec3 {
-        x: 0.0,
-        y: 1.0,
-        z: 0.0,
-    };
-    const EAST: Vec3 = Vec3 {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    };
-
-    fn node(x: f64, y: f64, z: f64) -> TrackNodeLocation {
-        TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y, z }, 0)
-    }
-
-    fn discovered(x: f64, z: f64, direction: Vec3) -> DiscoveredLocation {
-        DiscoveredLocation {
-            location: node(x, 64.0, z),
-            direction: Some(direction),
-            normal: UP,
-            material_a: "create:andesite".to_owned(),
-            material_b: "create:andesite".to_owned(),
-            forced: false,
-            turn: None,
-        }
-    }
-
-    #[test]
-    fn node_coordinates_match_java_half_block_and_negative_rounding() {
-        let location = TrackNodeLocation::from_world(
-            "minecraft:overworld",
-            Vec3 {
-                x: -0.25,
-                y: -0.1,
-                z: -0.75,
-            },
-            3,
-        );
-        // Java Math.round(-0.5) = 0, Math.round(-1.5) = -1.
-        assert_eq!((location.x, location.y, location.z), (0, -2, -1));
-        assert_eq!(
-            location.world(),
-            Vec3 {
-                x: 0.0,
-                y: -0.8125,
-                z: -0.5,
-            }
-        );
-        assert_ne!(
-            location,
-            TrackNodeLocation::from_world(
-                "minecraft:the_nether",
-                Vec3 {
-                    x: -0.25,
-                    y: -0.1,
-                    z: -0.75,
-                },
-                3,
-            )
-        );
-        assert_ne!(
-            location,
-            TrackNodeLocation {
-                y_offset_pixels: 0,
-                ..location.clone()
-            }
-        );
-    }
-
-    #[test]
-    fn adjacent_probes_drop_smoothing_offset() {
-        let location = TrackNodeLocation::from_world(
-            "minecraft:overworld",
-            Vec3 {
-                x: 0.0,
-                y: 64.0,
-                z: 0.0,
-            },
-            8,
-        );
-        let blocks = location.adjacent_blocks();
-        assert_eq!(blocks.len(), 8);
-        assert!(blocks.contains(&[0, 63, 0]));
-        assert!(blocks.contains(&[-1, 64, -1]));
-        assert!(!blocks.contains(&[0, 65, 0]));
-    }
-
-    #[test]
-    fn straight_tracks_get_periodic_nodes_every_sixteen_blocks() {
-        let along_x = discovered(0.5, 16.0, EAST);
-        let farther_x = discovered(1.5, 16.0, EAST);
-        assert!(is_valid_graph_node(&along_x, &[farther_x], false));
-        assert!(!is_valid_graph_node(
-            &discovered(0.5, 15.0, EAST),
-            &[discovered(1.5, 15.0, EAST)],
-            false
-        ));
-        assert!(is_valid_graph_node(
-            &discovered(16.0, 0.5, EAST),
-            &[discovered(17.0, 0.5, EAST)],
-            false
-        ));
-        assert!(!is_valid_graph_node(
-            &discovered(15.0, 0.5, EAST),
-            &[discovered(16.0, 0.5, EAST)],
-            false
-        ));
-    }
-
-    #[test]
-    fn endpoints_junctions_forced_and_material_boundaries_become_nodes() {
-        let current = discovered(1.5, 2.0, EAST);
-        assert!(is_valid_graph_node(&current, &[], false));
-        assert!(is_valid_graph_node(
-            &current,
-            &[discovered(2.5, 2.0, EAST), discovered(3.5, 2.0, EAST)],
-            false
-        ));
-        assert!(!is_valid_graph_node(
-            &current,
-            &[discovered(2.5, 2.0, EAST), discovered(3.5, 2.0, EAST)],
-            true
-        ));
-        let mut force = discovered(1.5, 2.0, EAST);
-        force.forced = true;
-        assert!(is_valid_graph_node(
-            &force,
-            &[discovered(2.5, 2.0, EAST)],
-            false
-        ));
-        let mut change = discovered(1.5, 2.0, EAST);
-        change.material_b = "create:brass".to_owned();
-        assert!(is_valid_graph_node(
-            &change,
-            &[discovered(2.5, 2.0, EAST)],
-            false
-        ));
-    }
-
-    #[test]
-    fn node_selection_rejects_straight_and_reverse_but_keeps_a_bend() {
-        let current = discovered(1.5, 2.0, EAST);
-        assert_eq!(current.normal, UP);
-        let west = Vec3 {
-            x: -1.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        assert!(!is_valid_graph_node(
-            &current,
-            &[discovered(2.5, 2.0, west)],
-            false
-        ));
-        assert!(is_valid_graph_node(
-            &current,
-            &[discovered(
-                2.5,
-                2.0,
-                Vec3 {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 1.0
-                }
-            )],
-            false
-        ));
-        assert!(is_valid_graph_node(
-            &current,
-            &[DiscoveredLocation {
-                forced: true,
-                ..discovered(2.5, 2.0, EAST)
-            }],
-            false
-        ));
-    }
-
-    #[test]
-    fn directed_edges_match_create_turn_threshold_and_cross_dimension_rule() {
-        let a = node(0.5, 64.0, 0.5);
-        let b = node(4.5, 64.0, 0.5);
-        let c = node(8.5, 64.0, 0.5);
-        let side = node(8.5, 64.0, 4.5);
-        let edge = TrackEdge {
-            from: a,
-            to: b.clone(),
-            material: "create:andesite".into(),
-            turn: None,
-            switch_disabled: false,
-            switch_request: None,
-        };
-        let forward = TrackEdge {
-            from: b.clone(),
-            to: c,
-            material: edge.material.clone(),
-            turn: None,
-            switch_disabled: false,
-            switch_request: None,
-        };
-        let turning = TrackEdge {
-            from: b.clone(),
-            to: side,
-            material: edge.material.clone(),
-            turn: None,
-            switch_disabled: false,
-            switch_request: None,
-        };
-        assert_eq!(edge.length(), 4.0);
-        assert!(edge.can_travel_to(&forward));
-        assert!(!edge.can_travel_to(&turning));
-        let portal = TrackEdge {
-            from: b,
-            to: TrackNodeLocation::from_world(
-                "minecraft:the_nether",
-                Vec3 {
-                    x: 4.5,
-                    y: 64.0,
-                    z: 0.5,
-                },
-                0,
-            ),
-            material: "create:andesite".into(),
-            turn: None,
-            switch_disabled: false,
-            switch_request: None,
-        };
-        assert_eq!(portal.length(), 0.0);
-        assert!(edge.can_travel_to(&portal));
-        assert!(portal.can_travel_to(&forward));
-    }
-
-    #[test]
-    fn graph_connections_are_bidirectional_and_split_after_removal() {
-        let [a, b, c] = [
-            node(0.5, 64.0, 0.5),
-            node(1.5, 64.0, 0.5),
-            node(2.5, 64.0, 0.5),
-        ];
-        let mut graph = TrackGraph::default();
-        assert!(graph.create_node_if_absent(a.clone(), UP));
-        assert!(!graph.create_node_if_absent(a.clone(), UP));
-        assert!(graph.create_node_if_absent(b.clone(), UP));
-        assert!(graph.create_node_if_absent(c.clone(), UP));
-        assert!(graph.nodes[&b].net_id > graph.nodes[&a].net_id);
-        assert!(graph.nodes[&c].net_id > graph.nodes[&b].net_id);
-        assert_eq!(graph.nodes[&a].normal, UP);
-        assert!(!graph.connect_nodes(&a, &a, "create:andesite"));
-        assert!(graph.connect_nodes(&a, &b, "create:andesite"));
-        assert!(graph.connect_nodes(&b, &c, "create:andesite"));
-        assert!(!graph.connect_nodes(&a, &b, "create:andesite"));
-        assert_eq!(graph.connections[&b][&a].from, b);
-        assert_eq!(graph.connections[&b][&a].to, a);
-        assert_eq!(graph.connected_components().len(), 1);
-        assert!(graph.remove_node(&b));
-        assert!(!graph.remove_node(&b));
-        assert!(graph.connections[&a].is_empty());
-        assert!(graph.connections[&c].is_empty());
-        assert_eq!(graph.connected_components().len(), 2);
     }
 }

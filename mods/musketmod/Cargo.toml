@@ -7,11 +7,9 @@ publish = false
 description = "Native server port of Musket Mod 1.5.4 (NeoForge 1.21.1), based on ewewukek/mc-musketmod MIT source; release assets are staged at pack time."
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"
 
-[dev-dependencies]
-serde_json = "1"

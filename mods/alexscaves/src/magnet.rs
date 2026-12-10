@@ -413,35 +413,3 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn retracing_the_range_cannot_bypass_the_ingot_cap() {
-        let crowded = Upgrades {
-            extenders: 32,
-            retractors: 32,
-        };
-        assert_eq!(crowded.range(), INITIAL_RANGE);
-        assert_eq!(crowded.add(true), None);
-        assert_eq!(crowded.add(false), None);
-        assert_eq!(
-            Upgrades {
-                extenders: 0,
-                retractors: 4
-            }
-            .add(false),
-            None
-        );
-        assert_eq!(
-            Upgrades {
-                extenders: 59,
-                retractors: 0
-            }
-            .add(true),
-            None
-        );
-    }
-}

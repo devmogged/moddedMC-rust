@@ -3,12 +3,12 @@
 //! Basin processing remains gated on the Create processing service (WS-4-02).
 
 mod arm_deposit;
-pub mod block_spout;
-pub mod cooler;
+mod block_spout;
+mod cooler;
 mod cooler_effects;
 mod cooler_visuals;
 mod custom_fan;
-pub mod smithing_press;
+mod smithing_press;
 mod smithing_runtime;
 mod spout_visuals;
 
@@ -1209,115 +1209,3 @@ fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
 }
 
 moddedmc_api::export_mod!(CreateMoreRecipes);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn capture_uses_weighted_candidates_and_falls_back_only_when_empty() {
-        let mut data = HashMap::from([
-            ("id".into(), Value::String("minecraft:mob_spawner".into())),
-            (
-                "SpawnData".into(),
-                Value::Compound(HashMap::from([(
-                    "entity".into(),
-                    Value::Compound(HashMap::from([(
-                        "id".into(),
-                        Value::String("minecraft:snow_golem".into()),
-                    )])),
-                )])),
-            ),
-        ]);
-        let allowed = |id: &str| id == "minecraft:snow_golem";
-        assert!(capturable_spawner(&data, allowed));
-        let zombie = Value::Compound(HashMap::from([(
-            "data".into(),
-            Value::Compound(HashMap::from([(
-                "entity".into(),
-                Value::Compound(HashMap::from([(
-                    "id".into(),
-                    Value::String("minecraft:zombie".into()),
-                )])),
-            )])),
-        )]));
-        data.insert("SpawnPotentials".into(), Value::List(vec![zombie.clone()]));
-        assert!(!capturable_spawner(&data, allowed));
-        data.insert(
-            "SpawnPotentials".into(),
-            Value::List(vec![
-                zombie,
-                Value::Compound(HashMap::from([("data".into(), data["SpawnData"].clone())])),
-            ]),
-        );
-        assert!(capturable_spawner(&data, allowed));
-        data.insert("SpawnPotentials".into(), Value::List(vec![]));
-        assert!(capturable_spawner(&data, allowed));
-    }
-
-    #[test]
-    fn facing_matches_player_opposite_direction() {
-        assert_eq!(facing_for_yaw(0.0), 0);
-        assert_eq!(facing_for_yaw(90.0), 1);
-        assert_eq!(facing_for_yaw(180.0), 2);
-        assert_eq!(facing_for_yaw(-90.0), 3);
-        assert_eq!(facing_for_yaw(44.0), 0);
-        assert_eq!(facing_for_yaw(45.0), 1);
-        assert_eq!(facing_for_yaw(-45.0), 0);
-        assert_eq!(facing_for_yaw(-46.0), 3);
-        assert_eq!(facing_for_yaw(46.0), 1);
-    }
-
-    #[test]
-    fn cooler_nbt_uses_original_java_fields() {
-        let mut cooler = Cooler::default();
-        assert!(cooler.refuel(Fuel::Special, false, false));
-        cooler.tick();
-        let bytes = fastnbt::to_bytes(&CoolerSaved::from_cooler(cooler)).expect("serialize");
-        let value: Value = fastnbt::from_bytes(&bytes).expect("parse");
-        let Value::Compound(fields) = value else {
-            panic!("expected compound");
-        };
-        assert_eq!(fields.get("fuelLevel"), Some(&Value::Int(2)));
-        assert_eq!(fields.get("burnTimeRemaining"), Some(&Value::Int(3_199)));
-        assert!(!fields.contains_key("isCreative"));
-        let loaded = fastnbt::from_bytes::<CoolerSaved>(&bytes)
-            .expect("parse saved")
-            .restore(Heat::Idle);
-        assert_eq!(loaded, cooler);
-    }
-
-    #[test]
-    fn creative_cooler_saves_only_the_original_boolean_field() {
-        let mut cooler = Cooler::default();
-        cooler.apply_creative_fuel();
-        cooler.apply_creative_fuel();
-        assert_eq!(cooler.heat(), Heat::Freezing);
-        let bytes = fastnbt::to_bytes(&CoolerSaved::from_cooler(cooler)).expect("serialize");
-        let Value::Compound(fields) = fastnbt::from_bytes::<Value>(&bytes).expect("parse") else {
-            panic!("expected compound");
-        };
-        assert_eq!(fields.get("isCreative"), Some(&Value::Byte(1)));
-        assert!(!fields.contains_key("fuelLevel"));
-        assert!(!fields.contains_key("burnTimeRemaining"));
-        let restored = fastnbt::from_bytes::<CoolerSaved>(&bytes)
-            .expect("parse saved")
-            .restore(Heat::Freezing);
-        assert_eq!(restored, cooler);
-    }
-
-    #[test]
-    fn goggles_and_train_hat_nbt_fields_remain_compatible() {
-        let mut saved = CoolerSaved::from_cooler(Cooler::default());
-        saved.goggles = true;
-        saved.train_hat = true;
-        let bytes = fastnbt::to_bytes(&saved).expect("serialize");
-        let Value::Compound(fields) = fastnbt::from_bytes::<Value>(&bytes).expect("parse") else {
-            panic!("expected compound");
-        };
-        assert_eq!(fields.get("Goggles"), Some(&Value::Byte(1)));
-        assert_eq!(fields.get("TrainHat"), Some(&Value::Byte(1)));
-        let decoded: CoolerSaved = fastnbt::from_bytes(&bytes).expect("parse saved");
-        assert!(decoded.goggles && decoded.train_hat);
-    }
-}

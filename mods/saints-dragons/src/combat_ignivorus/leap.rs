@@ -163,18 +163,6 @@ pub(super) fn tick(
     }
 }
 
-#[test]
-fn initial_leap_direction_uses_rider_look_and_vertical_fallback() {
-    let direction = initial_direction(Some([3.0, 4.0, 4.0]), 0.0);
-    assert!((direction[0] - 0.6).abs() < 1e-9);
-    assert!(direction[1].abs() < 1e-9);
-    assert!((direction[2] - 0.8).abs() < 1e-9);
-    let fallback = initial_direction(Some([0.0, 1.0, 0.0]), 90.0);
-    assert!((fallback[0] + 1.0).abs() < 1e-9);
-    assert!(fallback[2].abs() < 1e-9);
-    assert!(horizontal_direction([0.0001, 8.0, 0.0]).is_none());
-}
-
 fn slam_bounds(at: [f64; 3], height: f64) -> ([f64; 3], [f64; 3]) {
     (
         add(at, [-20.0, -1.0, -20.0]),

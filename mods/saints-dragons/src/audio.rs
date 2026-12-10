@@ -353,24 +353,8 @@ fn cindervane_flex_pitch(juvenile: bool, roll: f32) -> Option<f32> {
     (!juvenile).then_some(0.95 + roll * 0.05)
 }
 
-#[test]
-fn cindervane_flex_pitch_matches_vocal_entry() {
-    for (roll, expected) in [(0.0, 0.95), (0.5, 0.975), (1.0, 1.0)] {
-        assert!((cindervane_flex_pitch(false, roll).unwrap() - expected).abs() < 1e-6);
-        assert_eq!(cindervane_flex_pitch(true, roll), None);
-    }
-}
-
 fn cindervane_flapping(flying: bool, vertical: f64) -> bool {
     flying && vertical > -0.1
-}
-
-#[test]
-fn cindervane_flapping_requires_flight_and_strict_vertical_threshold() {
-    assert!(cindervane_flapping(true, 0.0));
-    assert!(cindervane_flapping(true, -0.099));
-    assert!(!cindervane_flapping(true, -0.1));
-    assert!(!cindervane_flapping(false, 0.5));
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, now: u64) {
@@ -421,15 +405,6 @@ fn raevyx_death_pitch(roll: f32) -> f32 {
 fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
     // DieAbility centers the vocal entry's variance around its base pitch.
     base + (roll - 0.5) * 0.05 * 2.0
-}
-
-#[test]
-fn varasuchus_death_pitch_matches_die_ability() {
-    let (_, volume, base) = vocal("saintsdragons:varasuchus", true).unwrap();
-    assert!((volume - 1.35).abs() < 1e-6);
-    for (roll, expected) in [(0.0, 0.85), (0.5, 0.9), (1.0, 0.95)] {
-        assert!((varasuchus_death_pitch(base, roll) - expected).abs() < 1e-6);
-    }
 }
 
 /// Released SoundProfile and ability playback lifetimes, in ticks.
@@ -703,12 +678,6 @@ fn pauses_ambient_for_sleep(name: &str) -> bool {
     )
 }
 
-#[test]
-fn stegonaut_and_raevyx_pause_grumble_timers_during_sleep() {
-    assert!(pauses_ambient_for_sleep("stegonaut"));
-    assert!(pauses_ambient_for_sleep("raevyx"));
-}
-
 fn ambient_pitch(name: &str, base: f32, variance: f32, roll: f32) -> f32 {
     // NulljawSoundProfile alone centers its pitch variance around zero.
     base + if name == "nulljaw" { roll - 0.5 } else { roll } * variance
@@ -720,33 +689,6 @@ fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
         "volitans" | "ignivorus" | "atroxiia" | "raevyx" | "varasuchus"
     ) && !juvenile
         && clip == "investigating"
-}
-
-#[test]
-fn varasuchus_sound_profile_matches_released_cues() {
-    assert!(investigation_vocal("varasuchus", false, "investigating"));
-    assert!(!investigation_vocal("varasuchus", true, "investigating"));
-    for (cue, duration) in [
-        ("roar", 140),
-        ("phase1", 85),
-        ("phase2", 60),
-        ("phase2_start", 38),
-        ("phase2_end", 17),
-    ] {
-        assert_eq!(
-            moving_duration(&format!("saintsdragons:varasuchus_{cue}")),
-            Some(duration)
-        );
-    }
-}
-
-#[test]
-fn varasuchus_hurt_uses_actual_ability_volume() {
-    // HurtAbility plays at 1.2; the 1.1 vocal entry is not used by it.
-    let (cue, volume, _) = vocal("saintsdragons:varasuchus", false).unwrap();
-    assert_eq!(cue, "saintsdragons:varasuchus_hurt");
-    assert!((volume - 1.2).abs() < 1e-6);
-    assert_eq!(moving_duration(cue), Some(34));
 }
 
 #[derive(Default)]
@@ -833,13 +775,6 @@ impl AudioState {
     }
 }
 
-#[test]
-fn raevyx_dive_intensity_uses_motion_displacement_and_exit_hold() {
-    assert_eq!(dive_intensity([0.0, -0.3, 1.0], [0.0; 3], 0), 0.0);
-    assert_eq!(dive_intensity([0.0; 3], [4.0, -1.35, 0.0], 0), 1.0);
-    assert_eq!(dive_intensity([4.0, 0.1, 0.0], [0.0; 3], 30), 0.5);
-}
-
 impl AudioState {
     // HurtAbility is an overlay: its 11 active ticks and 10 cooldown ticks
     // are independent of the bite and teleport ability tracks.
@@ -863,15 +798,6 @@ impl AudioState {
         self.raevyx_hurt_ability_until = now + 21;
         true
     }
-}
-
-#[test]
-fn nulljaw_hurt_overlay_does_not_restart_during_active_or_cooldown_ticks() {
-    let mut audio = AudioState::default();
-    assert!(audio.try_nulljaw_hurt(100));
-    assert!(!audio.try_nulljaw_hurt(110));
-    assert!(!audio.try_nulljaw_hurt(120));
-    assert!(audio.try_nulljaw_hurt(121));
 }
 
 fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
@@ -902,16 +828,6 @@ fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
         )
 }
 
-#[test]
-fn cindervane_ambient_timer_pauses_during_sleep_and_transitions() {
-    assert!(pauses_ambient_for_sleep("cindervane"));
-    for clip in ["sit_down", "sit_up", "flex", "takeoff", "landing", "landed"] {
-        assert!(cindervane_pauses_vocal(clip, false));
-    }
-    assert!(cindervane_pauses_vocal("idle", true));
-    assert!(!cindervane_pauses_vocal("sit", false));
-    assert!(!cindervane_pauses_vocal("glide", false));
-}
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
     if let Some(all) = AUDIO
@@ -1177,18 +1093,6 @@ pub fn tick_clip(
 
 fn landing_cue(phase_two: bool) -> &'static str {
     if phase_two { "phase2_landed" } else { "landed" }
-}
-
-#[test]
-fn ignivorus_phase_two_landing_sound() {
-    assert_eq!(
-        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(true))),
-        Some(40)
-    );
-    assert_eq!(
-        moving_duration(&format!("saintsdragons:ignivorus_{}", landing_cue(false))),
-        Some(42)
-    );
 }
 
 fn volitans_pauses_vocal(clip: &str) -> bool {

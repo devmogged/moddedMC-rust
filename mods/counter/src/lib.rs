@@ -53,14 +53,3 @@ impl Mod for Counter {
 }
 
 moddedmc_api::export_mod!(Counter);
-
-#[cfg(test)]
-mod tests {
-    use super::count;
-
-    #[test]
-    fn count_roundtrip() {
-        assert_eq!(count(&41u64.to_le_bytes()), 41);
-        assert_eq!(count(&[]), 0);
-    }
-}

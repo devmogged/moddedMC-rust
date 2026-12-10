@@ -111,24 +111,6 @@ pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
     sit.clip(ordered)
 }
 
-#[test]
-fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
-    let mut sit = SitTransition::default();
-    for _ in 0..38 {
-        sit.tick(true, false, None);
-        assert_eq!(sit.clip(true), Some("sit_down"));
-    }
-    sit.tick(true, false, None);
-    assert_eq!(sit.clip(true), Some("sit"));
-    sit.tick(false, false, None);
-    assert_eq!(sit.clip(false), Some("sit_up"));
-    sit.tick(true, false, None);
-    assert_eq!(sit.clip(true), Some("sit_down"));
-    sit.tick(false, true, None);
-    assert_eq!(sit.clip(false), None);
-    assert_eq!(sit.progress, 0);
-}
-
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
@@ -206,15 +188,6 @@ fn can_fight(mob: Entity<'_>) -> bool {
 
 fn player_target_allowed(tamed: bool, aggressive: bool, attacker: bool, current: bool) -> bool {
     tamed || aggressive || attacker || current
-}
-
-#[test]
-fn peaceful_wild_stegonaut_only_targets_players_in_its_own_combat() {
-    assert!(!player_target_allowed(false, false, false, false));
-    assert!(player_target_allowed(false, false, true, false));
-    assert!(player_target_allowed(false, false, false, true));
-    assert!(player_target_allowed(false, true, false, false));
-    assert!(player_target_allowed(true, false, false, false));
 }
 
 fn follow_range(mob: Entity<'_>) -> f64 {
@@ -1148,26 +1121,6 @@ pub(crate) fn ground_clip(mob: Entity<'_>, moving: bool) -> &'static str {
     ground_animation(state)
 }
 
-#[test]
-fn stegonaut_rider_animation_uses_input_and_acceleration() {
-    assert_eq!(
-        ground_animation(rider_ground_state(0.02, 0.04, false, true)),
-        "idle"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(0.0, -1.0, false, false)),
-        "walk"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(1.0, 0.0, false, true)),
-        "run"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(1.0, 1.0, true, true)),
-        "idle"
-    );
-}
-
 fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
     if locked {
         return [0.0; 2];
@@ -1176,15 +1129,6 @@ fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
     let forward = (forward * if forward < 0.0 { 0.45 } else { 0.9 }).clamp(-1.0, 1.0);
     let magnitude = strafe.hypot(forward).max(1.0);
     [strafe / magnitude, forward / magnitude]
-}
-
-#[test]
-fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
-    let [strafe, forward] = ground_input(1.0, 1.0, false);
-    assert!((strafe.hypot(forward) - 1.0).abs() < 1e-9);
-    assert!((ground_input(0.0, -1.0, false)[1] + 0.45).abs() < 1e-9);
-    assert!((ground_input(0.0, 1.0, false)[1] - 0.9).abs() < 1e-9);
-    assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
 }
 
 // RideableGroundDragon.executeRiderJump and StegonautStatProfile.

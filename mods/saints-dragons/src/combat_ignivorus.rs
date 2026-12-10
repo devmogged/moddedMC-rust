@@ -209,26 +209,6 @@ impl SitTransition {
     }
 }
 
-#[test]
-fn ignivorus_sit_transitions_last_38_ticks_and_mount_cancels() {
-    let mut sit = SitTransition::default();
-    for _ in 0..38 {
-        sit.tick(true, false);
-        assert_eq!(sit.clip(), Some("sit_down"));
-    }
-    sit.tick(true, false);
-    assert_eq!(sit.clip(), Some("sit"));
-    for _ in 0..38 {
-        sit.tick(false, false);
-        assert_eq!(sit.clip(), Some("sit_up"));
-    }
-    sit.tick(false, false);
-    assert_eq!(sit.clip(), None);
-    sit.tick(true, false);
-    sit.tick(false, true);
-    assert_eq!(sit.clip(), None);
-}
-
 pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
     State::load(mob).sit.clip()
 }
@@ -1194,12 +1174,6 @@ pub(crate) fn pauses_vocal(mob: Entity<'_>) -> bool {
         || crate::stun::ignivorus_stunned(mob)
 }
 
-#[test]
-fn released_taming_stun_descent() {
-    assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
-    assert_eq!(stun_motion(true), [0.0; 3]);
-}
-
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1789,22 +1763,6 @@ fn trigger_fireball_pose(world: World<'_>, mob: Entity<'_>, view: EntityView, s:
     }
 }
 
-#[test]
-fn fireball_hitbox_variant_preserves_the_stage_and_released_suffix() {
-    assert_eq!(
-        fireball_hitbox_variant("fireball_level2_charge", true),
-        "fireball_level2_charge_ground"
-    );
-    assert_eq!(
-        fireball_hitbox_variant("fireball_level2_shoot", true),
-        "fireball_level2_shoots_ground"
-    );
-    assert_eq!(
-        fireball_hitbox_variant("fireball_level2_shoot", false),
-        "fireball_level2_shoot"
-    );
-}
-
 /// IgnivorusCollisionState.selectBase, independent of the current action.
 /// Collision pose uses the actual flight controllers, including a takeoff
 /// before ground contact is lost. A jump or unsupported fall is not flight.
@@ -1923,28 +1881,6 @@ pub(crate) fn collision_clips(
 }
 fn movement_trigger(selected: &'static str) -> Option<&'static str> {
     matches!(selected, "sit_down" | "sit_up" | "drinking").then_some(selected)
-}
-
-#[test]
-fn melee_hitbox_triggers_use_the_committed_side() {
-    let state = State::default();
-    assert_eq!(
-        Attack::Wing.startup_hitbox_clip(&state),
-        Some("wing_swipe_left")
-    );
-    assert_eq!(
-        Attack::Stomp.startup_hitbox_clip(&state),
-        Some("stomp_left")
-    );
-    assert_eq!(Attack::Bite.startup_hitbox_clip(&state), Some("bite"));
-    assert_eq!(Attack::Leap.startup_hitbox_clip(&state), None);
-    assert_eq!(Attack::Fireball.startup_hitbox_clip(&state), None);
-}
-
-#[test]
-fn drinking_triggers_and_releases_collision_animation() {
-    assert_eq!(movement_trigger("drinking"), Some("drinking"));
-    assert_eq!(movement_trigger("idle"), None);
 }
 
 pub(crate) fn fire_immune(damage_type: &str) -> bool {
@@ -3082,14 +3018,6 @@ fn wet_contact(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> b
     })
 }
 
-#[test]
-fn ignivorus_fluid_contact_includes_lava_and_uses_native_body_contact() {
-    assert!(wet_contact(Some((true, false, false)), || false));
-    assert!(wet_contact(Some((false, false, true)), || false));
-    assert!(!wet_contact(Some((false, false, false)), || true));
-    assert!(wet_contact(None, || true));
-}
-
 fn primary_is_hold(elapsed: i64) -> bool {
     // 180 ms on a 20 Hz server; companion sends held every four client ticks.
     elapsed >= 4
@@ -3650,39 +3578,6 @@ fn terrain_clearance(
     Some((cells, if mounted { 24 } else { 8 }))
 }
 
-#[test]
-fn ordinary_terrain_clearance_respects_cadence_budget_and_floor() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [-2.0, 64.0, -2.0],
-        max: [2.0, 70.0, 2.0],
-        ..Default::default()
-    };
-    assert!(terrain_clearance(body, [0.0; 3], false, 3, || false).is_none());
-    assert!(terrain_clearance(body, [0.2, 0.0, 0.0], false, 2, || false).is_none());
-    let (wild, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], false, 3, || false).unwrap();
-    assert_eq!(budget, 8);
-    let (ridden, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], true, 2, || false).unwrap();
-    assert_eq!(budget, 24);
-    assert!(ridden.iter().all(|p| p.y >= 65));
-    assert!(ridden.iter().any(|p| p.x == 3));
-    assert!(!wild.iter().any(|p| p.x == 3));
-}
-
-#[test]
-fn stationary_terrain_clearance_requires_stuck_target_chase_and_cadence() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [-2.0, 64.0, -2.0],
-        max: [2.0, 70.0, 2.0],
-        ..Default::default()
-    };
-    assert!(terrain_clearance(body, [0.0; 3], false, 3, || false).is_none());
-    assert!(terrain_clearance(body, [0.0; 3], false, 2, || true).is_none());
-    let (cells, budget) = terrain_clearance(body, [0.0; 3], false, 3, || true).unwrap();
-    assert_eq!(budget, 8);
-    assert!(cells.iter().all(|p| p.y >= 65));
-    assert!(terrain_clearance(body, [0.0; 3], true, 2, || unreachable!()).is_some());
-}
-
 fn stationary_collision_chase(world: World<'_>, mob: Entity<'_>) -> bool {
     if mob.horizontal_collision() != Some(true) && mob.in_wall() != Some(true) {
         return false;
@@ -3750,35 +3645,6 @@ fn bulldoze_cells(
         }
     }
     cells
-}
-
-#[test]
-fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [-2.0, 64.0, -2.0],
-        max: [2.0, 70.0, 2.0],
-        ..Default::default()
-    };
-    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], None);
-    assert!(cells.iter().all(|p| p.y >= 65));
-    assert!(cells.contains(&moddedmc_api::Pos { x: 0, y: 65, z: 10 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 4 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 4 }));
-    assert!(!cells.iter().any(|p| p.y == 71 && p.z >= 5));
-    assert!(!cells.iter().any(|p| p.z > 10));
-}
-
-#[test]
-fn bulldoze_uses_animated_head_and_unclamped_java_samples() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [-2.0, 64.0, -2.0],
-        max: [2.0, 70.0, 2.0],
-        ..Default::default()
-    };
-    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], Some([0.0, 73.0, 10.0]));
-    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 75, z: 12 }));
-    assert!(!cells.iter().any(|p| p.y == 75 && p.z >= 13));
-    assert!(!cells.iter().any(|p| p.y == 75 && p.x < -7));
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {

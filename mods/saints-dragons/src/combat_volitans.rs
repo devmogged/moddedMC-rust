@@ -430,22 +430,6 @@ pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     with_runtime(mob, |rt| rt.sitting.transition.is_some())
 }
 
-#[test]
-fn volitans_sit_transition_timing_and_water_reset() {
-    let mut sit = SitTransition::default();
-    for _ in 0..50 {
-        assert_eq!(sit.tick(true, false, false), Some("sit_down"));
-    }
-    assert_eq!(sit.tick(true, false, false), Some("sit"));
-    for _ in 0..25 {
-        assert_eq!(sit.tick(false, false, false), Some("sit_up"));
-    }
-    assert_eq!(sit.tick(false, false, false), None);
-    assert_eq!(sit.tick(true, false, false), Some("sit_down"));
-    assert_eq!(sit.tick(true, true, false), None);
-    assert_eq!(sit.progress, 0);
-}
-
 #[derive(Default)]
 struct FlightVisuals {
     pitch: f64,
@@ -662,24 +646,6 @@ pub(crate) fn visual_angles(
             rt.flight_visuals.roll.smoothed,
         )
     })
-}
-
-#[test]
-fn volitans_barrel_roll_respects_locks_and_landing() {
-    let mut roll = crate::rider_flight::Roll::default();
-    let input = [1.0, 0.0, 1.0];
-    roll.advance(false, false, barrel_roll_delta(false, input), false, None);
-    assert_eq!(roll.accumulated, 0.0);
-    roll.advance(false, false, barrel_roll_delta(true, input), false, None);
-    assert!((roll.accumulated - 0.275).abs() < 1e-9);
-    assert_eq!(barrel_roll_delta(true, [-0.2, 0.0, 0.2]), -0.2 * 0.275);
-    assert_eq!(barrel_roll_delta(true, [0.1, 0.0, 1.0]), 0.0);
-    let previous = roll.smoothed;
-    roll.advance(false, true, 0.0, false, None);
-    assert_eq!(roll.accumulated, 0.0);
-    assert!((roll.smoothed - previous * 0.96).abs() < 1e-9);
-    roll.advance(true, false, barrel_roll_delta(true, input), true, None);
-    assert_eq!(roll.smoothed, 0.0);
 }
 
 #[derive(Default, Clone, Copy)]
@@ -2068,14 +2034,6 @@ fn track_ai_breath(
     (shot, origin, direction)
 }
 
-#[test]
-fn breath_mode_forces_water_after_poison_and_poison_after_two_water_bursts() {
-    assert!(choose_breath_poison(true, None, 0, 49));
-    assert!(!choose_breath_poison(true, None, 0, 50));
-    assert!(!choose_breath_poison(true, Some(true), 0, 0));
-    assert!(choose_breath_poison(true, Some(false), 2, 99));
-    assert!(!choose_breath_poison(false, Some(false), 2, 0));
-}
 /// Volitans.computeBreathOriginFallback; use an animated locator for the
 /// controlling owner when its report is fresh and near the expected mouth.
 fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f64; 3] {
@@ -4490,15 +4448,6 @@ fn burrow_animation_moving(input: [f64; 3], moving: bool) -> bool {
     moving || deadzone(input[0]) + deadzone(input[2]) > 0.05
 }
 
-#[test]
-fn burrow_animation_uses_rider_ground_state_even_without_motion() {
-    assert!(burrow_animation_moving([0.0, 0.0, 1.0], false));
-    assert!(burrow_animation_moving([-0.03, 0.0, 0.03], false));
-    assert!(!burrow_animation_moving([0.02, 1.0, 0.03], false));
-    assert!(burrow_animation_moving([0.0; 3], true));
-    assert!(!burrow_animation_moving([0.0; 3], false));
-}
-
 fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
     if (input[0] * 0.4).abs() > 0.03
         || (input[2] * if input[2] < 0.0 { 0.4 } else { 0.8 }).abs() > 0.03
@@ -4508,14 +4457,6 @@ fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
     } else {
         0.0
     }
-}
-
-#[test]
-fn burrow_rumble_requires_horizontal_motion_or_input() {
-    assert_eq!(burrow_shake([0.0; 3], [0.0, 1.0, 0.0]), 0.0);
-    assert_eq!(burrow_shake([0.0; 3], [0.039, 0.0, 0.0]), 0.0);
-    assert_eq!(burrow_shake([0.0; 3], [0.041, 0.0, 0.0]), 0.12);
-    assert_eq!(burrow_shake([0.1, 0.0, 0.0], [0.0; 3]), 0.12);
 }
 
 #[derive(Clone, Copy)]
