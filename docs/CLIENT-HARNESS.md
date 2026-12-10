@@ -42,6 +42,16 @@ PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
+Graphical scenarios can opt into headless peers with `bot join <name>` and
+`bot <name> <action>` (the same actions and acknowledgement fences as the
+comparison runner). `--bot <exe>` overrides the sibling `moddedmc-bot`
+executable. Peers connect only to the isolated server's loopback address and
+use the bot's normal companion handshake. They do not acquire another graphical
+slot. `TestClient` is reserved, and peer names are unique ignoring case.
+The harness stops all peers before a server restart or stop, also on failure;
+rejoin each required peer explicitly after `restart`. The report retains peer
+logs as `server/bot-<name>-<restart-index>.log`. See `tests/client/harness-peer.txt`.
+
 Use `config-file <source> <dest>` before `start` to give the isolated server a
 configuration fixture. The source resolves under `tests/`, and the destination
 is relative to the run's `server/config/`. Restarts reuse that copy. See

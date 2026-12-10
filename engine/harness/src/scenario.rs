@@ -238,7 +238,10 @@ impl Parser {
                     .ok_or("client-step requires 1 to 10000 server ticks")?;
                 Action::Client(client_action(action, count)?)
             }
-            "restart" if self.client_mode && rest.is_empty() => Action::Restart,
+            "restart" if self.client_mode && rest.is_empty() => {
+                self.bots.clear();
+                Action::Restart
+            }
             _ => return Err(format!("invalid step '{code}'")),
         };
         self.steps.push(Step { line, action });
@@ -335,6 +338,7 @@ impl Parser {
             if !identifier(input)
                 || input.contains('-')
                 || input.len() > 16
+                || (self.client_mode && input.eq_ignore_ascii_case("TestClient"))
                 || !self.bots.insert(input.to_ascii_lowercase())
             {
                 return Err("bot join requires a unique Java name of up to 16 characters".into());
@@ -826,6 +830,27 @@ mod client_tests {
     fn client_scenarios_accept_utf8_bom() {
         let source = "\u{feff}area 0 -64 0 0 319 0\nstart\ncmd setblock 0 64 0 minecraft:stone\nclient join\nclient assert_model {\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}\nstop\n";
         assert!(parse_client(source).is_ok());
+    }
+
+    #[test]
+    fn client_peer_names_are_reserved_until_restart() {
+        let scenario = |steps: &str| {
+            format!("area 0 150 0 4 152 4\nstart\n{steps}\nexpect Test passed\nstop\n")
+        };
+        assert!(
+            parse_client(&scenario(
+                "bot join Peer\nbot peer hotbar 0\nrestart\nbot join Peer\nbot Peer hotbar 0"
+            ))
+            .is_ok()
+        );
+        for steps in [
+            "bot join testclient",
+            "bot join Peer\nbot join peer",
+            "bot join Peer\nrestart\nbot Peer hotbar 0",
+        ] {
+            assert!(parse_client(&scenario(steps)).is_err(), "{steps}");
+        }
+        assert!(parse(&scenario("bot join TestClient")).is_ok());
     }
 
     #[test]

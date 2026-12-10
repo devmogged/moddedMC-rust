@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::{
     oracle,
     process::{Server, ServerProgram},
-    runner::{expect, rejection},
+    runner::{Bot, expect, rejection},
     scenario::{self, Action, ClientAction, Scenario},
 };
 
@@ -30,6 +30,7 @@ pub struct Options {
     pub subject: ServerProgram,
     pub mods: Option<PathBuf>,
     pub launcher: PathBuf,
+    pub bot: PathBuf,
     pub target: PathBuf,
     pub cache: PathBuf,
     pub port: u16,
@@ -163,6 +164,8 @@ struct Run<'a> {
     artifacts: &'a RunArtifacts,
     server: Option<Server>,
     client: Option<Client>,
+    peers: BTreeMap<String, Bot>,
+    peer_logs: Vec<PathBuf>,
     elapsed: u64,
     restarts: usize,
     last: Option<Value>,
@@ -194,6 +197,7 @@ impl Run<'_> {
                 None
             }
             Action::Stop => {
+                self.stop_peers()?;
                 if let Some(mut client) = self.client.take() {
                     client.stop(metrics)?;
                     self.connected = false;
@@ -210,6 +214,7 @@ impl Run<'_> {
                         "disconnect the graphical client before restarting the server".into(),
                     );
                 }
+                self.stop_peers()?;
                 let server = self.server.take().ok_or("server is not running")?;
                 self.restarts += 1;
                 self.server = Some(server.restart_client(&self.options.subject, self.restarts)?);
@@ -252,10 +257,12 @@ impl Run<'_> {
                 advance(server, &mut self.elapsed, *count)?;
                 None
             }
+            Action::Join(name) => Some(self.join_peer(name)?),
+            Action::Bot { name, input } => Some(self.peer_action(name, input)?),
             Action::Live(timeout_ms) => Some(self.begin_live(*timeout_ms)?),
             Action::Freeze => Some(self.freeze_live()?),
             Action::Client(action) => return self.client_step(action, metrics),
-            _ => {
+            Action::Snapshot { .. } => {
                 return Ok((
                     Status::Blocked,
                     None,
@@ -264,6 +271,49 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn join_peer(&mut self, name: &str) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        if self.live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
+        let key = name.to_ascii_lowercase();
+        if name.eq_ignore_ascii_case(USERNAME) || self.peers.contains_key(&key) {
+            return Err(format!("peer name already in use: {name}"));
+        }
+        let log = format!("bot-{name}-{}", self.restarts);
+        self.peer_logs
+            .push(PathBuf::from(format!("server/{log}.log")));
+        let peer = Bot::join(&self.options.bot, server, name, false, &log)?;
+        self.peers.insert(key, peer);
+        if self.live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
+        Ok(json!({"peer":name}))
+    }
+
+    fn peer_action(&mut self, name: &str, input: &str) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        if self.live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
+        self.peers
+            .get_mut(&name.to_ascii_lowercase())
+            .ok_or_else(|| format!("unknown peer {name}"))?
+            .action(input)?;
+        if self.live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
+        Ok(json!({"peer":name,"action":input}))
+    }
+
+    fn stop_peers(&mut self) -> Result<(), String> {
+        let mut result = Ok(());
+        for (_, peer) in std::mem::take(&mut self.peers) {
+            result = result.and(peer.stop());
+        }
+        result
     }
 
     fn begin_live(&mut self, timeout_ms: u64) -> Result<Value, String> {
@@ -557,6 +607,8 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         artifacts: &artifacts,
         server: None,
         client: None,
+        peers: BTreeMap::new(),
+        peer_logs: Vec::new(),
         elapsed: 0,
         restarts: 0,
         last: None,
@@ -641,6 +693,9 @@ fn finish_run(
     {
         report.error = Some(error);
     }
+    if let Err(error) = state.stop_peers() {
+        report.error = Some(error);
+    }
     let client_stopped = if let Some(mut client) = state.client.take() {
         match client.stop(&mut report.metrics) {
             Ok(()) => true,
@@ -679,6 +734,7 @@ fn finish_run(
     for path in std::iter::once(PathBuf::from("launcher.log"))
         .chain(std::iter::once(PathBuf::from("server/console.log")))
         .chain((1..=state.restarts).map(|n| PathBuf::from(format!("server/console-{n}.log"))))
+        .chain(state.peer_logs.iter().cloned())
     {
         if artifacts.directory.join(&path).is_file() {
             report.artifacts.push(path);
