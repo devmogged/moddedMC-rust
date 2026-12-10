@@ -4923,6 +4923,13 @@ expires after six ticks without renewal; a neutral input releases it without
 ejecting the passenger. The host borrows both arrays only for the call. No
 input lease is persisted across a restart.
 
+`Tracks::require_railways_relocation` requires the appended
+`configure_railways_relocation` entry. Steam 'n' Rails registers its
+server-side relocation policy once at startup. The boolean allows Creative
+players to exceed the ordinary source-carriage range; it never expands
+Survival range or bypasses destination validation. Registering the policy
+also enables nearby-station parking after ordinary train relocation.
+
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
 callback returning running ticks for one measure of a fluid. Create consumes

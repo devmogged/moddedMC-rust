@@ -43,7 +43,12 @@ static TABLE: Table = Table {
     inspect_coupler,
     declare_portable_pump,
     submit_seated_controls,
+    configure_railways_relocation,
 };
+
+extern "C" fn configure_railways_relocation(unlimited_creative: bool) -> bool {
+    super::relocation::configure_railways(unlimited_creative)
+}
 
 static SWITCH_VIEWS: services::create_switch_views::Table = services::create_switch_views::Table {
     size: std::mem::size_of::<services::create_switch_views::Table>(),

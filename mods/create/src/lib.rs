@@ -702,7 +702,9 @@ impl Mod for Create {
         interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
-            logistics_chain::pre_use_ray(context) || trains::portable::pre_use_ray(context)
+            logistics_chain::pre_use_ray(context)
+                || trains::relocation::pre_use_ray(context)
+                || trains::portable::pre_use_ray(context)
         })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;

@@ -62,6 +62,13 @@ exercises this configuration with a mounted barrel and vault. The
 [client scenario](../../tests/client/railways-train-solid-fuel.txt) checks
 player driving and the returned barrel contents after reload.
 
+Ordinary train relocation uses a wrench on a stationary carriage, followed by
+a click on the destination track. The server checks the full wheel path before
+committing the new positions. Set the top-level `unlimitedCreativeRelocation = true`
+in `config/railways-server.toml` to waive the source distance limit in Creative;
+the default is false and Survival retains its normal range. Railways also tries
+to park a relocated non-handcar train at an available station within 1.25 blocks.
+
 ### Wireless conductor train controls
 
 Equip a conductor with a Redstone Link and copy the six frequencies from a

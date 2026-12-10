@@ -71,6 +71,8 @@ pub struct Table {
     /// Refresh (or release with zero inputs) a non-player carriage-seat control lease.
     pub submit_seated_controls:
         unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 6]) -> bool,
+    /// Enable Railways' nearby-station parking and optional Creative origin range waiver.
+    pub configure_railways_relocation: extern "C" fn(bool) -> bool,
 }
 
 #[repr(C)]
@@ -463,6 +465,27 @@ impl Tracks {
                 name: "create:tracks.submit_seated_controls",
                 version: VERSION,
             })
+    }
+
+    pub fn require_railways_relocation(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, configure_railways_relocation))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.configure_railways_relocation",
+                version: VERSION,
+            })
+    }
+
+    pub fn configure_railways_relocation(self, unlimited_creative: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(Table, configure_railways_relocation))
+        else {
+            return false;
+        };
+        // SAFETY: the appended member is present in the checked service prefix.
+        unsafe { ((*api).configure_railways_relocation)(unlimited_creative) }
     }
 
     /// Forward, backward, left, right, brake, horn strengths (each 0–15).

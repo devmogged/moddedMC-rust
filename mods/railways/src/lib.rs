@@ -111,6 +111,7 @@ impl Mod for Railways {
         tracks.require_bogey_sizes()?;
         tracks.require_signal_aspect()?;
         tracks.require_seated_controls()?;
+        tracks.require_railways_relocation()?;
         moddedmc_api::services::create_signal_displays::require()?;
         moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
@@ -147,6 +148,11 @@ impl Mod for Railways {
         paint_projectile::publish(registry)?;
         carts::register(registry)?;
         handcar::register(*tracks)?;
+        if !tracks
+            .configure_railways_relocation(server_config::CONFIG.unlimited_creative_relocation)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
