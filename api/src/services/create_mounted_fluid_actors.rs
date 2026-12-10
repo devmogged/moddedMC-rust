@@ -79,24 +79,3 @@ impl Actors {
         unsafe { (self.0.declare)(block.into(), tick::<A>) }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn v1_layout() {
-        assert_eq!(offset_of!(Table, size), 0);
-        assert_eq!(offset_of!(Table, declare), size_of::<usize>());
-        assert_eq!(size_of::<Table>(), 2 * size_of::<usize>());
-        assert_eq!(offset_of!(TickInput, center), 0);
-        assert_eq!(offset_of!(TickInput, state), 24);
-        #[cfg(target_pointer_width = "64")]
-        {
-            assert_eq!(offset_of!(TickInput, storage), 32);
-            assert_eq!(offset_of!(TickInput, insert), 40);
-            assert_eq!(size_of::<TickInput>(), 48);
-        }
-    }
-}

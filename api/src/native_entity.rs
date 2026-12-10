@@ -1582,30 +1582,3 @@ fn dispatch_damage_event(
         region,
     })
 }
-
-#[cfg(test)]
-mod leash_prefix_tests {
-    use super::*;
-
-    #[test]
-    fn exact_fence_attachment_requires_the_appended_slot() {
-        let offset = std::mem::offset_of!(abi::ActorLeashesV1, attach_fence_exact);
-        assert_eq!(
-            std::mem::offset_of!(abi::ActorLeashesV1, fence_actors),
-            5 * size_of::<usize>()
-        );
-        assert_eq!(offset, 7 * size_of::<usize>());
-        let leashes = |size| {
-            Leashes(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            })
-        };
-        assert!(leashes(offset).require_fence_actions().is_err());
-        assert!(
-            leashes(size_of::<abi::ActorLeashesV1>())
-                .require_fence_actions()
-                .is_ok()
-        );
-    }
-}

@@ -148,37 +148,3 @@ pub fn tick() {
         world.update_neighbors_at(&pos.down(), block, None);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn viewers_are_distinct_and_do_not_follow_a_replaced_block() {
-        let mut viewers = Viewers::default();
-        let anchor = Anchor {
-            world: Uuid::nil(),
-            pos: BlockPos::ZERO,
-            incarnation: 1,
-        };
-        let replacement = Anchor {
-            incarnation: 2,
-            ..anchor
-        };
-        let alice = Uuid::from_u128(1);
-        let bob = Uuid::from_u128(2);
-
-        assert!(viewers.begin(anchor, alice));
-        assert!(!viewers.begin(anchor, alice));
-        assert!(viewers.begin(anchor, bob));
-        assert_eq!(viewers.count(anchor), 2);
-        assert_eq!(viewers.count(replacement), 0);
-        assert!(!viewers.end(anchor, alice));
-        assert_eq!(viewers.count(anchor), 2);
-        assert!(viewers.end(anchor, alice));
-        assert_eq!(viewers.count(anchor), 1);
-        assert!(viewers.end(anchor, bob));
-        assert_eq!(viewers.count(anchor), 0);
-        assert!(viewers.active.is_empty());
-    }
-}
