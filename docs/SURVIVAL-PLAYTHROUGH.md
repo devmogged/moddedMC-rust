@@ -366,3 +366,52 @@ The earlier cast-only run and its flooded screenshot are retained at
 `cache/handoffs/cos-2683-client-attempt4/`. This accepts the controlled real-client casting,
 ignition and dimension interaction slice. The natural fortress, stronghold, dragon and
 End-ship journey and the separate health-transfer discrepancy #2968 remain open.
+
+### Natural gold armor and first Nether exploration
+
+An unarmored continuation of the saved Nether arrival traversed 73 surveyed waypoints to
+(-55.543968, 51, -53.500001). Health fell from 20 to 10 during the last segment; piglin anger
+and hurt sounds were present in the transcript. A disposable copy of that injured checkpoint
+was killed by a piglin before the golden apple finished. Neither death nor the injured branch
+is used as the accepted continuation. Both runs and the intact earlier checkpoint are retained.
+
+The alternate continuation of the same original survivor starts at the preserved lit portal
+before entering the Nether. The survivor excavated the naturally generated gold block at
+(-4, 69, -285), picked up the block, and climbed back via a revised staircase after the first
+excavation removed its return support. It crafted nine gold ingots and a spare crafting table
+from retained materials. After rejected placements, it used the original table at (-7, 72, -285)
+to craft golden boots and a helmet. A premature menu close left the first helmet's five ingots
+unspent; explicit slot acknowledgments and pickup completed the helmet on reconnect. The
+authoritative inventory contains both equipped armor pieces (slots 100 and 103) and no gold
+block or ingots. The survivor remained at 14.333332 health, retained two golden apples and
+the original tools, and had iron pickaxe damage 141. No grants, teleport commands, world edits
+or difficulty changes were used on this successful lineage.
+
+The armored survivor walked into the original lit frame from the west side and arrived in
+the Nether at (0.500068502412887, 63, -35.58606454935258), retaining all 23 exact inventory and
+equipment stacks. Health again rose to 20 on transfer (#2968); this is not treated as accepted
+health parity. The survivor then followed 90 live-surveyed waypoints using ordinary movement,
+including the earlier injured waypoint and 16 additional cells. It arrived at
+(-59.32940696857618, 49, -61.49864369397699) with unchanged inventory, armor and 20 health.
+The path planner found no further open, solid-floor route making progress toward the fortress
+at (-832, -608) within its local search radius; mining or a bridge is needed for the next leg.
+
+The live equip, entry and walk boots used manifest `46f225197900ae81`, all 33 original archives
+in 8.2708806 s, 7.4701499 s and 6.0715741 s. Preserved saves with world and archive SHA-256
+manifests and live logs are `cache/handoffs/cos-2683-portal-gold-armor-save/` (42 world files),
+`cos-2683-armored-nether-arrival-save/` and `cos-2683-armored-nether-walk-save/` (46 each).
+The previous lit, arrival and armed arrival checkpoint bytes were verified unchanged.
+
+The [armored entry scenario](../tests/scenarios/survival-natural-armored-nether-entry.txt)
+walked through the lit portal and restarted on a verified copy of the armored Overworld save.
+The [walk checkpoint scenario](../tests/scenarios/survival-natural-armored-nether-walk-checkpoint.txt)
+verified the 90-waypoint endpoint across two independent cold boots. Both passed on refreshed
+shared manifest `29e25968635ad221` (build `abf9da2692bd3bf27dc75316032f841cffbe1e4f`, server
+SHA-256 `936A30F0706CC6E885AD9B77B8C05B1FE1CC58CFCEF822427231EA04AD40AB72`), with all four
+build-input identities matching main. The entry boots loaded 33 archives in 3.6523415 s and
+347.592 ms; the walk checkpoint boots in 4.0465468 s and 400.44 ms. Exact slots, item IDs,
+counts, components including tool damage and both armor slots passed, as did the consumed
+gold checks, position and dimension predicates. Logs: `run/cos-2683-armored-{entry,walk}-replay/scenario.log`.
+Use the earlier replay flags and separate copies of the preserved saves. This is server-side
+natural exploration evidence; the controlled graphical portal check has separately landed in
+#2975. No new graphical armor or fortress acceptance is claimed.
