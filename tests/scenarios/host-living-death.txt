@@ -1,0 +1,57 @@
+# Native death attribution, independent drops, invalid batch and persistence.
+mods target/fixtures/host_living_death_fixture.dll
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd gamemode creative tester
+cmd tp tester 1026.5 151 1026.5
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed && execute if loaded 1038 150 1038
+cmd fill 1024 150 1024 1047 150 1047 minecraft:stone
+cmd fill 1024 151 1024 1047 157 1047 minecraft:air
+cmd tick freeze
+cmd summon minecraft:skeleton 1044.5 151 1044.5 {Tags:["killer"],NoAI:1b,Silent:1b}
+cmd summon minecraft:arrow 1044.5 154 1044.5 {Tags:["direct"],NoGravity:1b}
+cmd summon minecraft:cow 1034.5 151 1034.5 {Tags:["positive"],NoAI:1b}
+cmd damage @e[tag=positive,limit=1] 1 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=killer,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item]
+cmd summon minecraft:cow 1034.5 151 1037.5 {Tags:["fatal"],NoAI:1b}
+cmd damage @e[tag=fatal,limit=1] 100 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=killer,limit=1]
+await 10 living death fixture arrow and causing skeleton
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1034.5,y=151,z=1037.5,distance=..1,nbt={Item:{id:"minecraft:diamond",count:2}}]
+await-cmd 5 following entity data: 10s$ && data get entity @e[type=minecraft:item,limit=1] PickupDelay
+# A direct arrow alone, even with the same damage type, has no responsible skeleton.
+cmd summon minecraft:cow 1037.5 151 1034.5 {Tags:["wrong"],NoAI:1b}
+cmd damage @e[tag=wrong,limit=1] 100 minecraft:arrow by @e[tag=direct,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1037.5,y=151,z=1034.5,distance=..1]
+cmd summon minecraft:pig 1038.5 151 1038.5 {Tags:["sourcefree"],NoAI:1b}
+cmd damage @e[tag=sourcefree,limit=1] 100 minecraft:generic
+await 10 living death fixture source-free
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,x=1038.5,y=151,z=1038.5,distance=..1,nbt={Item:{id:"minecraft:emerald",count:1}}]
+cmd summon minecraft:sheep 1038.5 151 1042.5 {Tags:["invalid"],NoAI:1b}
+cmd damage @e[tag=invalid,limit=1] 100 minecraft:generic
+await 10 rejected invalid living-death drop batch
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1038.5,y=151,z=1042.5,distance=..1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}]
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] add diamond_drop
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}},limit=1] add emerald_drop
+cmd tick unfreeze
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 30 ^Test passed && execute if entity @e[tag=diamond_drop,nbt={Item:{id:"minecraft:diamond",count:2}}] if entity @e[tag=emerald_drop,nbt={Item:{id:"minecraft:emerald",count:1}}]
+cmd gamemode survival tester
+cmd tp tester @e[tag=diamond_drop,limit=1]
+await-cmd 10 Found 2 matching item && clear tester minecraft:diamond 0
+cmd tp tester @e[tag=emerald_drop,limit=1]
+await-cmd 10 Found 1 matching item && clear tester minecraft:emerald 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

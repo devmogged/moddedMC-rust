@@ -11195,6 +11195,29 @@ const _: () = {
     assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
 };
 
+/// Observe the native lethal damage event before ordinary death loot.
+pub const LIVING_DEATH: &str = "moddedmc:living_death";
+
+/// The victim, direct attacker, causing attacker, damage ID and extra-drop sink.
+/// Missing attackers are null, and an unavailable damage ID is empty.
+/// Each drop is a complete saved stack, keyed by its zero-based output index.
+pub type LivingDeathObserver =
+    unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef, Str, Sink);
+
+/// Optional v1 table for native living-death observers.
+#[repr(C)]
+pub struct LivingDeathV1 {
+    pub size: usize,
+    /// Subscribe once during staged registration, before native death loot.
+    pub subscribe: unsafe extern "C" fn(Reg, LivingDeathObserver) -> i32,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(LivingDeathV1, subscribe) == word);
+    assert!(std::mem::size_of::<LivingDeathV1>() == 2 * word);
+};
+
 /// Observe ordinary block spawners immediately before their native server tick.
 pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
 /// A synchronous pre-tick observer of a loaded ordinary block spawner.
