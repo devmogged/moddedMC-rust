@@ -16,6 +16,12 @@ green foliage and red fruit are visible on the port's block carrier.
   `Block.Properties.ofFullCopy(Blocks.OAK_PLANKS).strength(2, 3).sound(WOOD)`.
   The matching `ModItems.java` entries are ordinary `BlockItem` instances.
 - Rice bag, a plain block with `Block.Properties.ofFullCopy(Blocks.WHITE_WOOL)`.
+- Cooking Pot progress writes use the managed inventory transaction guard,
+  including ticks that do not advance the displayed progress arrow. Serving
+  containers can be supplied while a recipe is running; the regression cases
+  `tests/client/farmersdelight-pot-live-container.txt` and
+  `tests/client/farmersdelight-pot-live-container-phases.txt` check transfer,
+  serving counts and inventory conservation without reopening the pot.
 - Straw, canvas, tree bark, rice panicles and raw rice.
 - Raw cabbage, tomato and onion can be eaten with their original hunger,
   saturation and consumption timing.

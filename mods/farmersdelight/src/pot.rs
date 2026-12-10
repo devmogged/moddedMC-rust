@@ -1018,7 +1018,6 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     };
     let facing = variant(before.state)?.0;
     let mut pot = Pot::load(&before.nbt)?;
-    let previous_width = pot.progress_width();
     let previous_progress = pot.data.progress;
     let previous_total = pot.data.total;
     let slots_before = pot.slots.clone();
@@ -1030,12 +1029,11 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     portion(host, &mut pot);
     if pot.slots != slots_before {
         update_inventory(world, pos, &before, &mut pot)?;
-    } else if pot.progress_width() != previous_width {
+    } else if pot.data.progress != previous_progress || pot.data.total != previous_total {
+        // Even an unchanged progress pixel changes the block-entity preimage.
+        // Serialize that write with managed clicks just like inventory changes,
+        // so a click cannot lose its guarded commit to an unrelated cooking tick.
         update_menu(world, pos, &before, &mut pot, true)?;
-    } else if (pot.data.progress != previous_progress || pot.data.total != previous_total)
-        && !world.compare_entity(pos, &before, &pot.bytes()?)
-    {
-        return None;
     }
     if !pot.active() {
         mark_active(world, pos, false);
