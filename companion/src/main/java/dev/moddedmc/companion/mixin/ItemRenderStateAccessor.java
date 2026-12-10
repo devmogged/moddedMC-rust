@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(ItemStackRenderState.class)
-interface ItemRenderStateAccessor {
+public interface ItemRenderStateAccessor {
     @Accessor("activeLayerCount")
     int moddedmc$layerCount();
 
