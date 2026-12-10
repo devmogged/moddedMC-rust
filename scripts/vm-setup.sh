@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Prepares a fresh Linux machine (a cloud agent VM or CI box) to build, run and benchmark the server.
+# Sized for small VMs (2 cores, 8 GB RAM, ~8 GB free disk): one target dir under cache/, no
+# incremental cache, two build jobs. A pack build of pack-dev and the bot fits in that budget.
 #   scripts/vm-setup.sh            # tools, submodules, the 26.3 server jar
 #   scripts/vm-setup.sh --build    # also builds pack-dev and moddedmc-bot (--profile pack)
 # Then: source cache/vm-env.sh
@@ -22,9 +24,9 @@ apt_install() {
 for tool in curl jq git unzip; do need "$tool" || apt_install "$tool"; done
 need cc || apt_install build-essential
 need node || apt_install nodejs
-need perf || apt_install linux-tools-common linux-tools-generic || true
+need perf || apt_install linux-perf || apt_install linux-tools-generic || true  # Debian, Ubuntu
 if ! need cargo; then
-  curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+  curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
   # shellcheck disable=SC1091
   source "$HOME/.cargo/env"
 fi
@@ -53,11 +55,16 @@ fi
 cat > cache/vm-env.sh <<EOF
 export PATH="\$HOME/.local/bin:\$HOME/.cargo/bin:\$PATH"
 export PUMPKIN_MINECRAFT_SERVER_JAR="$jar"
+export CARGO_TARGET_DIR="$root/cache/target"
+export CARGO_INCREMENTAL=0
+export CARGO_PROFILE_PACK_INCREMENTAL=false
+export CARGO_BUILD_JOBS=\${CARGO_BUILD_JOBS:-2}
 EOF
 # shellcheck disable=SC1091
 source cache/vm-env.sh
 
 if [[ ${1:-} == --build ]]; then
   cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
+  du -sh "$CARGO_TARGET_DIR"; df -h "$root" | tail -n1
 fi
 echo "ready: source cache/vm-env.sh"

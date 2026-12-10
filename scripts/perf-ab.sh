@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Interleaved A/B benchmark of the working tree against a base revision, on this machine (Linux).
+# Interleaved A/B benchmark of HEAD against a base revision, on this machine (Linux).
 #   scripts/perf-ab.sh <base-rev> <scenario> [pairs=3] [mod crates...]
 #   scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
-# Builds both sides with --profile pack, packs the listed mods for each side, alternates base and
-# head runs through scripts/perf.ps1, and prints the perf-gate.mjs comparison of the medians.
+# Builds base, then HEAD, in this checkout and one target dir (only changed crates rebuild, so it
+# fits a small VM), packs the listed mods for each side, alternates base and head runs through
+# scripts/perf.ps1, and prints the perf-gate.mjs comparison. Commit your work first.
 # Run scripts/vm-setup.sh once first.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -11,29 +12,33 @@ cd "$root"
 [[ -f cache/vm-env.sh ]] && source cache/vm-env.sh
 base_rev=${1:?base revision}; scenario=${2:?scenario}; pairs=${3:-3}; shift $(( $# < 3 ? $# : 3 ))
 mods=("$@")
-out="$root/cache/perf-ab/$(date +%Y%m%d-%H%M%S)"
-base_tree="$root/cache/perf-ab-base"
-mkdir -p "$out/base/bin" "$out/head/bin" "$out/base/mods" "$out/head/mods"
-
-build_side() {  # <tree> <side>
-  local tree=$1 side=$2
-  (cd "$tree" && CARGO_TARGET_DIR="$root/cache/target-$side" \
-    cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot)
-  cp "$root/cache/target-$side/pack/pack-dev" "$root/cache/target-$side/pack/moddedmc-bot" "$out/$side/bin/"
-  for crate in "${mods[@]}"; do
-    # The working tree's packer runs against either tree, so old revisions pack on Linux too.
-    [[ $tree == "$root" ]] || cp "$root/scripts/pack-mod.ps1" "$tree/scripts/pack-mod.ps1"
-    (cd "$tree" && CARGO_TARGET_DIR="$root/cache/target-$side" pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$crate" -OutDir "$out/$side/mods")
-  done
-  [[ $tree == "$root" ]] || git -C "$tree" checkout -q -- scripts/pack-mod.ps1
-}
-
-rm -rf "$base_tree"; git worktree prune
-git worktree add -q --detach "$base_tree" "$base_rev"
-git -C "$base_tree" submodule update -q --init --recursive
-build_side "$base_tree" base
-build_side "$root" head
+if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+  echo "commit or stash your changes first: perf-ab.sh checks out the base revision" >&2; exit 1
+fi
+head_ref=$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)
 base_commit=$(git rev-parse --short "$base_rev"); head_commit=$(git rev-parse --short HEAD)
+out="$root/cache/perf-ab/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$out"
+packer="$out/pack-mod.ps1"
+cp scripts/pack-mod.ps1 "$packer"  # HEAD's packer also packs older revisions on Linux.
+
+build_side() {  # <side>
+  git submodule update -q --init --recursive
+  cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
+  local target=${CARGO_TARGET_DIR:-engine/target}
+  mkdir -p "$out/$1/bin" "$out/$1/mods"
+  cp "$target/pack/pack-dev" "$target/pack/moddedmc-bot" "$out/$1/bin/"
+  for crate in "${mods[@]}"; do
+    cp "$packer" scripts/pack-mod.ps1
+    pwsh -NoProfile -File scripts/pack-mod.ps1 -Crate "$crate" -OutDir "$out/$1/mods"
+    git checkout -q -- scripts/pack-mod.ps1
+  done
+}
+trap 'git checkout -q "$head_ref" && git submodule update -q --init --recursive' EXIT
+git -c advice.detachedHead=false checkout -q "$base_rev"
+build_side base
+git checkout -q "$head_ref"
+build_side head
 
 run() {  # <side> <commit> <port>
   local args=(-Scenario "$scenario" -Port "$3" -Server "$out/$1/bin/pack-dev" -ServerCommit "$2"
@@ -49,5 +54,4 @@ for ((i = 0; i < pairs; i++)); do
 done
 node scripts/perf-gate.mjs --base "${bases[@]}" --head "${heads[@]}" --report-only --summary-out "$out/summary.md"
 cat "$out/summary.md"
-git worktree remove --force "$base_tree"
 echo "summaries: ${bases[*]} ${heads[*]}"
