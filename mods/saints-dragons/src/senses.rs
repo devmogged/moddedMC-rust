@@ -223,7 +223,7 @@ struct ProjectilePressure {
     started: Option<u64>,
     last: Option<u64>,
     impacts: u32,
-    recent: Vec<([u8; 16], u64)>,
+    recent: std::collections::VecDeque<([u8; 16], u64)>,
 }
 
 impl ProjectilePressure {
@@ -234,9 +234,9 @@ impl ProjectilePressure {
             if self.recent.iter().any(|(other, _)| *other == id) {
                 return false;
             }
-            self.recent.push((id, now));
+            self.recent.push_back((id, now));
             if self.recent.len() > 8 {
-                self.recent.remove(0);
+                self.recent.pop_front();
             }
         } else if self.last.is_some_and(|at| now.saturating_sub(at) <= 3) {
             return false;

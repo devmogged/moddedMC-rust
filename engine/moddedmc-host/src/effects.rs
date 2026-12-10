@@ -203,6 +203,7 @@ fn tick_shakes(time: u64) {
         return;
     };
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     shakes.retain(|(world_id, uuid), shake| {
         shake.advance(time);
         if shake.amount <= 0.0 {
@@ -219,7 +220,7 @@ fn tick_shakes(time: u64) {
         }
         let tracked = world.entity_tracker.get_tracked_entity(shake.entity);
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
         for player in players.iter() {
             let id = player.entity_id();
             if id != shake.entity
@@ -240,7 +241,7 @@ fn tick_shakes(time: u64) {
             }
             current.insert(id);
         }
-        shake.viewers = current;
+        std::mem::swap(&mut shake.viewers, &mut current);
         true
     });
 }
@@ -256,6 +257,7 @@ fn tick_audio_loops(time: u64) {
         return;
     };
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     loops.retain(|(world_id, uuid, key), audio| {
         if time >= audio.until {
             return false;
@@ -271,7 +273,8 @@ fn tick_audio_loops(time: u64) {
         }
         let tracked = world.entity_tracker.get_tracked_entity(audio.entity);
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
+        let mut payload = None;
         for player in players.iter() {
             let id = player.entity_id();
             if id != audio.entity
@@ -285,15 +288,21 @@ fn tick_audio_loops(time: u64) {
             if audio.viewers.contains(&id) {
                 continue;
             }
-            let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
-            let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-                "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
-                "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
-                "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
-            })) else {
+            let Some(payload) = payload
+                .get_or_insert_with(|| {
+                    let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
+                    serde_json::to_vec(&serde_json::json!({
+                        "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
+                        "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
+                        "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
+                    }))
+                    .ok()
+                })
+                .as_deref()
+            else {
                 continue;
             };
-            player.try_send_client_packet(&CCustomPayload::new("moddedmc:entity_audio", &payload));
+            player.try_send_client_packet(&CCustomPayload::new("moddedmc:entity_audio", payload));
             player.try_send_client_packet(&CEntitySoundEffect::new(
                 data_to_proto_sound(&sound_event(key)),
                 SOURCES[usize::from(audio.source)],
@@ -303,7 +312,7 @@ fn tick_audio_loops(time: u64) {
                 get_seed() as i64,
             ));
         }
-        audio.viewers = current;
+        std::mem::swap(&mut audio.viewers, &mut current);
         true
     });
 }

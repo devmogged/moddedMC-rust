@@ -107,10 +107,16 @@ pub(crate) fn apply(
     };
     let destination = upgrade_state(snapshot.state, storage, next_storage)?;
     let mut inventory = container.inventory()?;
+    if crate::upgrade_slots::retier(storage, next_storage, inventory.entity_data_mut()).is_none() {
+        return Some(BlockUseResult::Fail);
+    }
     let committed = if let Some((other_pos, other)) = &container.other {
         // Keep the Java menu's slot indices across the capacity increase.
         inventory.grow(next_storage.slots * 2);
         let mut left = Inventory::read(&other.nbt, storage.slots)?;
+        if crate::upgrade_slots::retier(storage, next_storage, left.entity_data_mut()).is_none() {
+            return Some(BlockUseResult::Fail);
+        }
         left.take_tail(&mut inventory, next_storage.slots);
         let left_saved = left.encode_at(next_storage.id, *other_pos)?;
         let right_saved = inventory.encode_at(next_storage.id, container.position)?;

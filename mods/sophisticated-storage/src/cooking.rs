@@ -412,8 +412,10 @@ impl State {
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
     let active = Container::load(world, pos).and_then(|container| {
         let inventory = container.inventory()?;
-        let slots =
-            stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+        let slots = stack_upgrades::read_slots(
+            inventory.entity_data(),
+            crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+        )?;
         Some((
             container.position,
             slots.iter().flatten().any(|upgrade| {
@@ -480,8 +482,10 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
     let container = Container::load(world, pos)?;
     let mut inventory = container.inventory()?;
-    let mut upgrades =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    let mut upgrades = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )?;
     let craft = crafting::require().ok()?;
     let stacks = API.get()?.stacks;
     let mut updated = false;

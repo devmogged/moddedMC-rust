@@ -1,0 +1,48 @@
+# Observe real companion state on the exact tracked living entity, including clears,
+# finite expiry and reconnect. This transport test does not claim shader parity.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 300 0 true
+cmd summon minecraft:zombie 0.5 100 2.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,20932],Tags:["radiation_probe"]}
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":-1}
+cmd effect give @e[tag=radiation_probe,limit=1] alexscaves:irradiated 120 3 true
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":3}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+cmd effect clear @e[tag=radiation_probe,limit=1] alexscaves:irradiated
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":-1}
+cmd effect give @e[tag=radiation_probe,limit=1] alexscaves:irradiated 4 1 true
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":1}
+client-step 80 wait_ticks {"ticks":80}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":-1}
+cmd effect give @e[tag=radiation_probe,limit=1] alexscaves:irradiated 120 0 true
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":0}
+cmd effect clear @e[tag=radiation_probe,limit=1] alexscaves:irradiated
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c4","effect":"alexscaves:irradiated","amplifier":-1}
+client assert_no_render_errors
+stop

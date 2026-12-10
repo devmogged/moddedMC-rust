@@ -225,9 +225,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     let Some(inventory) = container.inventory() else {
         return;
     };
-    let Some(slots) =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)
-    else {
+    let Some(slots) = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    ) else {
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
@@ -303,10 +304,11 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     let Some(inventory) = container.inventory() else {
         return false;
     };
-    let Some(stack) =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)
-            .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten())
-    else {
+    let Some(stack) = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )
+    .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten()) else {
         return false;
     };
     if installed(&stack) != Some(upgrade.hopper) {

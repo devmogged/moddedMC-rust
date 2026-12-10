@@ -1,0 +1,6 @@
+{
+  "sophisticatedstorage:tank": {"capacity": 3000, "upgradeSlotCount": 2},
+  "sophisticatedstorage:copper_tank": {"capacity": 1500, "upgradeSlotCount": 1},
+  "sophisticatedstorage:iron_tank": {"upgradeSlotCount": 0},
+  "sophisticatedstorage:gold_tank": {"capacity": 2147483647}
+}
