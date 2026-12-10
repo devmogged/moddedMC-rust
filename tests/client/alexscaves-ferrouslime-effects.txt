@@ -72,6 +72,20 @@ client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-restart","hide_hud":true}
 client assert_particle {"id":"alexscaves:ferrouslime"}
+# A second live colony has an independent size and target. Removing it must
+# not disable the first colony's emitter or transfer its state to that actor.
+cmd summon minecraft:slime 5.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2599],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
+cmd attribute 00000000-0000-0000-0000-000000000a27 minecraft:scale base set 1.2
+cmd data modify entity 00000000-0000-0000-0000-000000000a27 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
+client camera {"pos":[5.5,150,-3.5],"yaw":0,"pitch":0}
+client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a27","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"ambient_particle_count":2,"model_pass.base.part_count":1,"model_pass.spikes.part_count":0}}
+client screenshot {"name":"ferrouslime-concurrent-1-heads","hide_hud":true}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
+cmd kill 00000000-0000-0000-0000-000000000a27
+client-step 80 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
+client screenshot {"name":"ferrouslime-100-heads-after-neighbor-death","hide_hud":true}
+client assert_particle {"id":"alexscaves:ferrouslime"}
 # Reduce to one head before the terminal death check.
 cmd attribute 00000000-0000-0000-0000-000000000a26 minecraft:scale base set 1.2
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
