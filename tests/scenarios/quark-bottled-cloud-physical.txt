@@ -1,0 +1,38 @@
+# Release CloudBlock: immovable, zero hardness, no dropped bottle when broken.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd tick freeze
+# Ordinary stone control proves the powered piston actually extends.
+cmd setblock 129 150 132 minecraft:piston[facing=east]
+cmd setblock 129 150 134 minecraft:piston[facing=east]
+cmd setblock 130 150 132 quark:cloud
+cmd setblock 130 150 134 minecraft:stone
+cmd setblock 128 150 132 minecraft:redstone_block
+cmd setblock 128 150 134 minecraft:redstone_block
+cmd tick step 20
+await-cmd 10 ^Test passed$ && execute if block 129 150 134 minecraft:piston[extended=true] if block 131 150 134 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 129 150 132 minecraft:piston[extended=false] if block 130 150 132 quark:cloud if block 131 150 132 minecraft:air
+# A normal bare-hand survival dig breaks the cloud without recollecting it.
+cmd setblock 132 151 132 quark:cloud
+bot dig start 132 151 132 north
+cmd tick step 5
+await-cmd 10 ^Test passed$ && execute if block 132 151 132 minecraft:air
+await-cmd 5 ^Test passed$ && execute positioned 132 151 132 unless entity @e[type=minecraft:item,distance=..4]
+await-cmd 5 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 5 No items were found && clear tester minecraft:glass_bottle 0
+bot quit
+reject (?i)panicked|trapped|\[bot\] error
+stop

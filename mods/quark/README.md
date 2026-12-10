@@ -15,7 +15,12 @@ in survival and creative and inserts one cloud or drops the overflow.
 `cloudLevelTop`. The module gate also controls the original Cloud Storage
 advancement. Acquisition uses the ordinary native item-use platform.
 The `quark:cloud` block has no collision, a full selection
-outline, zero hardness, powder-snow sounds, and blocks pistons. Its block
+outline, zero hardness, powder-snow sounds, and blocks pistons. Creative
+pick-block returns a bottled cloud. The physical scenario verifies piston
+immovability against a powered stone control and bare-hand breaking without
+drops or inventory changes. The corresponding real-client physical scenario
+covers collision, hidden static geometry, pick-block and survival breaking.
+Its block
 entity decrements the saved `liveTime` field from 200 to zero on active
 simulation ticks, then removes itself without drops on the next tick. The
 lifetime scenario checks freezing, expiry and restart. Glass-bottle recollection scans from the selected hotbar slot through
@@ -51,9 +56,9 @@ in rain; the carrier remains selectable without collision or a second static mod
 Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
 server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
 Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
-66 Quark unit tests passed and strict Clippy passed. All seven headless
+66 Quark unit tests passed and strict Clippy passed. All eight headless
 scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
-replacement) passed. The acquisition fixture verifies exact server-side boundary
+replacement, physical) passed. The acquisition fixture verifies exact server-side boundary
 heights with manual bot physics and fences each rejected use on the same connection.
 The three real Java 26.3
 client scenarios passed using the existing verified ZIP transport: interaction
@@ -63,8 +68,10 @@ particles, saved lifetime, placement sound and disappearance on recollection,
 replacement or expiry. The diagnostic client temporarily omitted the hashed-assets
 capability; normal negotiation was restored and the companion build and 201
 unit tests passed. Cold hashed-asset joins regress independently of Quark
-(#3067); acceptance with normal negotiation and integration into main remain
-pending. The engine and host platform changes are not yet merged.
+(#3067); acceptance with normal negotiation (including the new physical client
+scenario) and integration into main remain pending. The opt-in engine item-use
+hook merged in mmc-engine #179; the default-image replay admission change
+in #180 and the host platform remain pending.
 
 ## Compressed blocks
 
