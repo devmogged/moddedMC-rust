@@ -1,6 +1,6 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ENTITY_SNEAKING,
     content::World,
     entities::Entity,
@@ -70,26 +70,35 @@ pub(crate) fn mode(data: &Compound) -> Mode {
 }
 
 pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
-    if !event.main_hand {
+    apply_on_placement(event.world, event.player, event.position, event.main_hand);
+}
+
+pub(crate) fn apply_on_placement(
+    world: World<'_>,
+    player: Entity<'_>,
+    position: Pos,
+    main_hand: bool,
+) {
+    if !main_hand {
         return;
     }
     let place = || {
         const OFF_HAND: u32 = 40;
-        let offhand = event.player.player_inventory_stack(OFF_HAND)?;
+        let offhand = player.player_inventory_stack(OFF_HAND)?;
         let mut stack = decode_stack(&offhand)?;
         if !matches!(stack.get("id"), Some(Value::String(id)) if id == ID) {
             return None;
         }
         let data = crate::links::tool_data(&mut stack)?;
-        let snapshot = event.world.entity_snapshot(event.position)?;
+        let snapshot = world.entity_snapshot(position)?;
         if crate::blocks::storage(snapshot.state).is_none()
             && !crate::tanks::is_state(snapshot.state)
         {
             return None;
         }
         match mode(data) {
-            Mode::Lock => crate::locking::apply(event.world, event.position, &snapshot, Mode::Lock),
-            Mode::Link => crate::links::link_placed(event.world, event.position, data),
+            Mode::Lock => crate::locking::apply(world, position, &snapshot, Mode::Lock),
+            Mode::Link => crate::links::link_placed(world, position, data),
             _ => None,
         }
     };

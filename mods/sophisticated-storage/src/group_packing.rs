@@ -629,9 +629,12 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 None,
             )
             .then_some(())?;
-        // The restored group already owns its complete contents durably. Joining
-        // adjacent compatible tanks uses the same column CAS as normal placement.
-        if !chest && !ctx.sneaking {
+        // Packed placement bypasses the normal block-item placement callback.
+        // Apply the offhand tool to the restored chest pair once.
+        if chest {
+            crate::storage_tool::apply_on_placement(ctx.world, ctx.player, origin, ctx.main_hand);
+        } else if !ctx.sneaking {
+            // Join adjacent compatible tanks after the group owns its contents.
             tanks::join_placed_group(ctx.world, origin, face == 1);
         }
         Some(())
