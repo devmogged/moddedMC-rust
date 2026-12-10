@@ -2614,6 +2614,10 @@ struct ItemPlacementClick {
 }
 
 impl ItemHands {
+    pub fn held_slot(self) -> usize {
+        self.held.slot
+    }
+
     pub fn active_slot(self, stack: abi::StackRef) -> Option<usize> {
         ptr::eq(self.held.stack, stack.cast::<ItemStack>()).then_some(self.held.slot)
     }
@@ -2718,6 +2722,12 @@ pub fn transaction_item_hands(player: &Player) -> Option<ItemHands> {
         return None;
     }
     Some(hands)
+}
+
+/// Ordinary item use has no clicked-block placement context. Its active hand
+/// must be included in the exact cell transaction, even in creative mode.
+pub fn transaction_ordinary_item_hands(player: &Player) -> Option<ItemHands> {
+    transaction_item_hands(player).filter(|hands| hands.placement_click.is_none())
 }
 
 /// Resolve the exact borrowed stack to a physical slot, never a caller-selected

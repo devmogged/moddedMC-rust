@@ -8,7 +8,10 @@ use moddedmc_api::{
         self, Block, ContentEvent, EntitySnapshot, State, World, WorldExtension, loaded_worlds,
     },
     entities::{self, EntitiesExtension, Entity},
-    interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
+    interaction::{
+        self, BlockUseResult, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+        UseBlock, UseOnBlock, UseResult,
+    },
     items::{self, Item},
     multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
@@ -103,6 +106,25 @@ impl Mod for Fixture {
             }
         })?;
         interaction.on_use_on_block(reg, |args| disjoint_use(args, "post"))?;
+        items::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: "abi_player_tx:cell_probe",
+                    display_name: "Cell Transaction Probe",
+                    carrier: "minecraft:stick",
+                    model: "minecraft:item/stick",
+                },
+            )?;
+        interaction.on_item_use_stages(reg, |args, _| {
+            if args.item != "abi_player_tx:cell_probe" || args.phase != ItemUseStagePhase::Start {
+                return ItemUseResult::Pass;
+            }
+            let passed = run_staged_cells(args).unwrap_or(false);
+            moddedmc_api::info(&format!("abi staged cells passed={passed}"));
+            ItemUseResult::Handled
+        })?;
         reg.add_command("abi_atomic_give_run", "Test all-or-nothing insertion", 2)?;
         reg.add_command("abi_player_pair_run", "Test paired player slots", 3)?;
         reg.add_command("abi_player_output_run", "Test durable cell output", 4)?;
@@ -199,6 +221,101 @@ fn consume_once(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     }
     moddedmc_api::info("abi placed consume: stale source left the ledger intact");
     Some(attempt(&source))
+}
+
+fn run_staged_cells(args: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
+    let player = args.player?;
+    let selected = player.player_selected_slot()?;
+    let (slot, other) = if args.main_hand {
+        (selected, 40)
+    } else {
+        (40, selected)
+    };
+    let stack = args.stack.read()?;
+    let other_stack = player.player_inventory_stack(other).unwrap_or_default();
+    let fields = read(&stack)?;
+    if fields.get("count") != Some(&Value::Int(2)) {
+        return Some(false);
+    }
+    let remainder = if args.creative {
+        stack.clone()
+    } else {
+        encode(&with_count(&fields, 1))?
+    };
+    let stale = encode(&with_count(&fields, 3))?;
+    let output = multi_entity_cas::require_player_cells().ok()?;
+    let content = content::require().ok()?;
+    let air = content.state("minecraft:air")?;
+    let glass = content.state("minecraft:glass")?;
+    let cell = |position, state| CellEdit {
+        position,
+        state,
+        incarnation: 0,
+        expected: None,
+        replacement_state: glass,
+        replacement: None,
+    };
+    let edit = |expected| SlotEdit {
+        slot,
+        expected,
+        replacement: &remainder,
+    };
+    let diamond =
+        fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:diamond","count":1i32})).ok()?;
+    let drops = [diamond.as_slice()];
+    let drops: &[&[u8]] = if args.main_hand || args.creative {
+        &[]
+    } else {
+        &drops
+    };
+    let attempt = |slots: &[SlotEdit<'_>], cells: &[CellEdit<'_>]| {
+        output.compare(args.world, player, slots, cells, drops)
+    };
+    if multi_entity_cas::require_player_output().ok()?.compare(
+        args.world,
+        player,
+        &[edit(&stack)],
+        &[cell(DESTINATION, air)],
+        &[],
+    ) || attempt(
+        &[SlotEdit {
+            slot: other,
+            expected: &other_stack,
+            replacement: &other_stack,
+        }],
+        &[cell(DESTINATION, air)],
+    ) || attempt(&[edit(&stale)], &[cell(DESTINATION, air)])
+        || attempt(
+            &[edit(&stack)],
+            &[cell(DESTINATION, content.state("minecraft:stone")?)],
+        )
+    {
+        return Some(false);
+    }
+    let mut states = [0; 2];
+    if !args.world.read(&[DESTINATION, SOURCE], &mut states)
+        || states != [air; 2]
+        || args.stack.count() != 2
+        || player.player_inventory_stack(slot)? != stack
+    {
+        return Some(false);
+    }
+    moddedmc_api::info("abi staged cells: legacy, missing-hand, and stale preimages rejected");
+    if !attempt(&[edit(&stack)], &[cell(DESTINATION, air)]) {
+        return Some(false);
+    }
+    // Even an unchanged creative hand is consumed as a callback guard.
+    let duplicate = SlotEdit {
+        slot,
+        expected: &remainder,
+        replacement: &remainder,
+    };
+    Some(
+        !attempt(&[duplicate], &[cell(SOURCE, air)])
+            && args.world.read(&[DESTINATION, SOURCE], &mut states)
+            && states == [glass, air]
+            && args.stack.count() == if args.creative { 2 } else { 1 },
+    )
 }
 
 fn run_output(world: World<'_>, player: Entity<'_>) -> Option<bool> {
