@@ -16,6 +16,8 @@ cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
 bot hotbar 0
 bot look 0 -45
 bot use-item main
+bot cmd say CLOUD_DISABLED_ACK
+await 15 executed command /say CLOUD_DISABLED_ACK
 await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
 cmd tp tester 126.5 193 126.5 0 50
 await 10 \[bot\] teleported to

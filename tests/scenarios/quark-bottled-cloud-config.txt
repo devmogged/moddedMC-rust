@@ -17,6 +17,9 @@ cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
 bot hotbar 0
 bot look 0 -45
 bot use-item main
+# The negative count alone can pass before the use packet is handled.
+bot cmd say CLOUD_CUSTOM_BAND_NEGATIVE_ACK
+await 15 executed command /say CLOUD_CUSTOM_BAND_NEGATIVE_ACK
 await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
 await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
 cmd tp tester 130.5 200 126.5 0 -45
