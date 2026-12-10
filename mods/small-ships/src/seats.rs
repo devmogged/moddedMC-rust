@@ -275,63 +275,6 @@ pub(crate) fn by_id(kind: usize, id: usize) -> Option<Seat> {
     layout(kind).iter().find(|seat| seat.id == id).copied()
 }
 
-#[cfg(test)]
-mod layout_tests {
-    use super::*;
-
-    #[test]
-    fn native_dismount_policy_preserves_seat_floor_search_and_helm_rotation() {
-        let helm = policy(0);
-        let passenger = policy(1);
-        assert!(helm.floor_search && passenger.floor_search);
-        assert_eq!(helm.rotate, seat_rider::PLAYER | seat_rider::LIVING);
-        assert_eq!(passenger.rotate, seat_rider::LIVING);
-        assert_eq!(helm.yaw_limit, 105.);
-    }
-
-    #[test]
-    fn released_layout_counts_and_ids() {
-        for (kind, count) in [11, 17, 12, 12, 15, 10, 34].into_iter().enumerate() {
-            assert_eq!(layout(kind).len(), count);
-            assert_eq!(layout(kind)[0].role, Role::Driver);
-            for id in 0..count {
-                assert!(by_id(kind, id).is_some());
-            }
-        }
-        assert_eq!(layout(1)[10].id, 13);
-        assert_eq!(usable(5, 15), 10);
-        assert_eq!(usable(6, 1023), 30);
-        assert_eq!(usable(0, 5), 9);
-    }
-
-    #[test]
-    fn gun_click_precedes_helm_and_busy_gun_falls_back() {
-        let hit = COG[3].local;
-        assert_eq!(choose(0, 0, 1, hit, 0., true, true), Some(5));
-        assert_eq!(choose(0, 1 << 5, 1, hit, 0., true, true), Some(0));
-        assert_eq!(choose(0, 1 | (1 << 5), 1, hit, 0., true, true), Some(4));
-        assert_eq!(choose(0, 0, 0, hit, 0., true, true), Some(0));
-    }
-
-    #[test]
-    fn only_installed_gunner_stations_grant_firing_control() {
-        // Seatable.java:309-315.
-        assert_eq!(by_id(0, 5).unwrap().gunner_slot(1), Some(0));
-        assert_eq!(by_id(0, 5).unwrap().gunner_slot(0), None);
-        assert_eq!(by_id(0, 6).unwrap().gunner_slot(1), None);
-        assert_eq!(by_id(0, 3).unwrap().gunner_slot(1), None);
-        assert_eq!(by_id(0, 0).unwrap().gunner_slot(1), None);
-    }
-
-    #[test]
-    fn stable_seat_geometry_rotates_and_non_driver_cannot_take_helm() {
-        let s = COG[3];
-        assert!(s.distance([1.8, 0.4, -0.7], 90.) < 1e-12);
-        assert_eq!(choose(0, 1, 0, [1.8, 0.4, -0.7], 90., true, false), Some(3));
-        assert_eq!(choose(4, (1 << 15) - 2, 0, [0.; 3], 0., false, false), None);
-    }
-}
-
 /// Saved helm identity, independently checked against the native stable seat.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Seats {

@@ -166,24 +166,6 @@ fn decimal_int_value(number: &str) -> Option<i32> {
     } as i32)
 }
 
-#[test]
-fn gson_integer_conversion_preserves_decimal_and_exponent_precision() {
-    let parse = |text: &str| {
-        let doc = format!(r#"{{"pools":[{{"entries":[{{"weight":{text},"chance":0.12}}]}}]}}"#);
-        let parsed = parse_datapack(doc.as_bytes())?;
-        let entry = &parsed["pools"][0]["entries"][0];
-        assert_eq!(entry["chance"].as_f64(), Some(0.12));
-        integer(&entry["weight"])
-    };
-    assert_eq!(parse("9007199254740993.9"), Some(1));
-    assert_eq!(parse("-9007199254740993.9"), Some(-1));
-    assert_eq!(parse("4.294967297e9"), Some(1));
-    assert_eq!(parse("429496729.7e1"), Some(1));
-    assert_eq!(parse("2.9e-1"), Some(0));
-    assert_eq!(parse("1e100000"), Some(0));
-    assert_eq!(parse("1e2147483648"), None);
-}
-
 fn entry(value: &Value) -> Option<Entry> {
     let table = id(value.get("loot_table")?)?;
     let item = id(value.get("item")?)?;

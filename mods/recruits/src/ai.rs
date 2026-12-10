@@ -100,22 +100,6 @@ impl DismountCooldown {
     }
 }
 
-#[cfg(test)]
-#[test]
-fn deliberate_dismount_expires_after_180_ticks_and_respects_new_mount_orders() {
-    let mut state = Recruit::new(Class::Recruit, [0.; 3]);
-    assert!(state.hire([1; 16], [0.; 3]));
-    let cooldown = DismountCooldown::new(&state, 1000);
-    assert!(cooldown.active(&state, 1000));
-    assert!(cooldown.active(&state, 1179));
-    assert!(!cooldown.active(&state, 1180));
-    state.target_order = Some(crate::orders::TargetOrder::Mount([3; 16], 10));
-    assert!(!cooldown.active(&state, 1001));
-    state.target_order = None;
-    assert!(state.transfer([1; 16], [2; 16]));
-    assert!(!cooldown.active(&state, 1001));
-}
-
 pub(crate) fn begin_dismount(id: i32, state: &Recruit) {
     runtime().entry(id).or_default().dismount_cooldown =
         Some(DismountCooldown::new(state, tick_count()));

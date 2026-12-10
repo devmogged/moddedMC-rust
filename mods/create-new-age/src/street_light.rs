@@ -1,9 +1,6 @@
 //! Released street-light storage and tick behaviour.
 use crate::energy_storage::SimpleNetworkEnergyStorage;
 
-pub const CAPACITY: i64 = 10_000;
-pub const EXTRACTION: i64 = 1;
-
 #[derive(Clone)]
 pub struct StreetLight {
     pub storage: SimpleNetworkEnergyStorage,

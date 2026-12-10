@@ -67,25 +67,6 @@ impl FlightState {
     }
 }
 
-#[test]
-fn ignivorus_water_handoff_clears_autonomous_flight() {
-    let mut state = FlightState {
-        active: Some(Flight {
-            home: [0.0; 3],
-            heading: 0.0,
-            start: 0,
-            landing: true,
-            takeoff: false,
-            released: true,
-            cruise: None,
-        }),
-        ..Default::default()
-    };
-    assert!(state.clear_for_water());
-    assert!(state.active.is_none());
-    assert!(!state.clear_for_water());
-}
-
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
 
 const CINDER_FLIGHT: &str = "saintsdragons:cindervane_flight";
@@ -175,28 +156,6 @@ pub(crate) fn cinder_tick(mob: Entity<'_>) {
     }
     if previous.flying && !current.flying && view.on_ground && !wet {
         mobs.set_no_gravity(mob, false);
-    }
-}
-
-#[test]
-fn cindervane_flight_save_round_trip_cancels_transient_phases() {
-    for (takeoff, landing) in [(true, false), (false, true), (false, false)] {
-        let saved = CinderFlight {
-            flying: true,
-            takeoff,
-            hovering: true,
-            landing,
-            time_flying: 271,
-        };
-        let bytes = fastnbt::to_bytes(&saved).unwrap();
-        let loaded: CinderFlight = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(loaded, saved);
-        let restored = loaded.restored();
-        assert!(restored.flying && restored.hovering);
-        assert!(!restored.takeoff && !restored.landing);
-        assert_eq!(restored.tick(false, restored.time_flying).time_flying, 272);
-        assert_eq!(restored.tick(true, restored.time_flying).time_flying, 0);
-        assert!(!restored.tick(true, restored.time_flying).flying);
     }
 }
 

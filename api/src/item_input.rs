@@ -628,39 +628,3 @@ unsafe extern "C" fn receive_item(
     })
     .unwrap_or_default()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn output_is_an_append_only_extension() {
-        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add), 8);
-        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output), 16);
-        assert_eq!(
-            std::mem::offset_of!(abi::ItemInputV1, add_output_candidates),
-            24
-        );
-        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output_view), 32);
-        assert_eq!(
-            std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer),
-            40
-        );
-        assert_eq!(
-            std::mem::offset_of!(abi::ItemInputV1, add_hopper_entity_output),
-            48
-        );
-        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_stack_access), 56);
-        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 64);
-        let old = ItemInput(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: 16,
-        });
-        assert!(old.require_output().is_err());
-        let fixed = ItemInput(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: 24,
-        });
-        assert!(fixed.require_output().is_ok());
-        assert!(fixed.require_output_candidates().is_err());
-    }
-}

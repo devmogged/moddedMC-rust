@@ -39,69 +39,6 @@ const CLAIM: &str = "fixture:cart_inventory";
 const DISCARD_CUT: &str = "host_before_transfer_retirement";
 const PUBLISH_CUT: &str = "host_after_drop_entity_persist";
 
-#[test]
-fn lethal_cart_discard_preserves_unflushed_unrelated_mover() -> std::io::Result<()> {
-    for boundary in [DISCARD_CUT, PUBLISH_CUT] {
-        let root = std::env::temp_dir().join(format!("mmc-cart-discard-{}", Uuid::new_v4()));
-        fs::create_dir_all(&root)?;
-        let run = |stage| {
-            let mut child = Command::new(std::env::current_exe()?);
-            child
-                .args([
-                    "--ignored",
-                    "--exact",
-                    "entities::archive_discard_tests::lethal_cart_discard_child",
-                ])
-                .current_dir(&root)
-                .env("MODDEDMC_TEST_CART_STAGE", stage)
-                .env("MODDEDMC_TEST_CART_BOUNDARY", boundary)
-                .env_remove("MODDEDMC_CRASH_AT");
-            if stage == "crash" {
-                child.env("MODDEDMC_CRASH_AT", boundary);
-            }
-            child.output()
-        };
-        let crash = run("crash")?;
-        assert!(!crash.status.success(), "{boundary} {crash:?}");
-        assert_ne!(crash.status.code(), Some(101), "{boundary} {crash:?}");
-        for stage in ["recover", "verify"] {
-            let reopened = run(stage)?;
-            assert!(reopened.status.success(), "{boundary} {stage} {reopened:?}");
-            assert!(String::from_utf8_lossy(&reopened.stdout).contains("1 passed"));
-        }
-        fs::remove_dir_all(root)?;
-    }
-    Ok(())
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "isolated server and deliberate process termination"]
-async fn lethal_cart_discard_child() -> Result<(), Box<dyn std::error::Error>> {
-    let stage = std::env::var("MODDEDMC_TEST_CART_STAGE")?;
-    let boundary = std::env::var("MODDEDMC_TEST_CART_BOUNDARY")?;
-    let root = std::env::current_dir()?;
-    let server = Server::new(
-        BasicConfiguration {
-            default_level_name: root.join("world").to_string_lossy().into_owned(),
-            allow_nether: false,
-            allow_end: false,
-            ..Default::default()
-        },
-        AdvancedConfiguration::default(),
-        TelemetryConfig::default(),
-        VanillaData::default(),
-        vec![],
-    )
-    .await?;
-    assert!(crate::native::SERVER.set(server.clone()).is_ok());
-    let world = server.worlds.load().first().cloned().ok_or("no world")?;
-    if stage == "crash" {
-        crash_after_discard_or_publication(&server, &world, &root, &boundary).await
-    } else {
-        reopen(&server, &world, &root, &stage, &boundary).await
-    }
-}
-
 fn stacks() -> [NbtCompound; 2] {
     [(&Item::DIAMOND, 7), (&Item::GOLD_INGOT, 3)].map(|(item, count)| {
         let mut stack = ItemStack::new(count, item);

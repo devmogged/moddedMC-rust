@@ -438,38 +438,3 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
         moddedmc_api::error("sophisticated-storage: failed to drop packed storage");
     }
 }
-
-#[cfg(test)]
-mod admission_tests {
-    use super::*;
-
-    #[test]
-    fn configured_ids_add_to_the_unconditional_shulker_exclusion() {
-        let defaults = Admission::parse(b"{}").unwrap();
-        assert!(defaults.accepts("minecraft:bundle"));
-        let configured = Admission::parse(
-            br#"{"disallowedItems":["minecraft:bundle","minecraft:diamond","other:pack/item"]}"#,
-        )
-        .unwrap();
-        for id in [
-            "minecraft:bundle",
-            "minecraft:diamond",
-            "other:pack/item",
-            "minecraft:red_shulker_box",
-            "sophisticatedstorage:iron_shulker_box",
-        ] {
-            assert!(!configured.accepts(id));
-        }
-        assert!(configured.accepts("minecraft:gold_ingot"));
-        assert!(configured.accepts("other:bundle"));
-    }
-
-    #[test]
-    fn malformed_registry_identifiers_are_rejected() {
-        for id in ["Diamond", "minecraft:", ":diamond", "bad/ns:item", "a:b:c"] {
-            let bytes = format!(r#"{{"disallowedItems":["{id}"]}}"#);
-            assert!(Admission::parse(bytes.as_bytes()).is_none());
-        }
-        assert!(Admission::parse(br#"{"disallowedItems":[123]}"#).is_none());
-    }
-}

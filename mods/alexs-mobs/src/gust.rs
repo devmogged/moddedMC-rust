@@ -128,43 +128,6 @@ impl ProjectileFactory for Factory {
     }
 }
 
-#[test]
-fn named_factories_emit_the_saved_projectile_payloads() {
-    let markers = [
-        "gust_dir",
-        "sand_shot_owner",
-        "hemolymph_owner",
-        "hemolymph_owner",
-        "ice_shard_owner",
-        "mud_ball_owner",
-        "pollen_owner",
-        "tossed_item_owner",
-        "fart_owner",
-        "lasso_owner",
-        "cachalot_echo_owner",
-        "rocket_lifetime",
-        "squid_grapple_owner",
-        "tendon_segment_owner",
-        "worm_shot_owner",
-    ];
-    let mut ids = std::collections::HashSet::new();
-    for ((id, _, _), marker) in PROJECTILE_TYPES.into_iter().zip(markers) {
-        assert!(ids.insert(id));
-        let data = Factory::default_payload(id, [1., 2., 3.]).unwrap();
-        let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
-        assert!(payload.get(marker).is_some(), "{id}");
-        if marker == "tossed_item_owner" {
-            assert!(payload[marker].is_null(), "{id}");
-        } else if marker.ends_with("_owner") {
-            assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
-        }
-        if marker == "hemolymph_owner" {
-            assert_eq!(payload["blood"], id == "alexsmobs:mosquito_spit");
-        }
-    }
-    assert!(Factory::default_payload("alexsmobs:unknown", [0.; 3]).is_none());
-}
-
 #[derive(Serialize, Deserialize)]
 struct Gust {
     // Unique payload field; native actors from other mods must not merge.

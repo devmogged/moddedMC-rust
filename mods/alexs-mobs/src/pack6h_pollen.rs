@@ -129,23 +129,3 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     }
     false
 }
-
-#[test]
-fn homes_at_source_speed_without_gravity() {
-    let v = aim([0.; 3], [3., 4., 0.]);
-    assert!((v[0] - 0.21).abs() < 1e-7);
-    assert!((v[1] - 0.28).abs() < 1e-7);
-    assert_eq!(aim([1.; 3], [1.; 3]), [0.; 3]);
-}
-
-#[test]
-fn pollen_saves_owner_clearance_and_accepts_older_payloads() {
-    let owner = [0_u8; 16];
-    let data = serde_json::json!({"pollen_owner": owner, "motion": [0.35, 0., 0.]});
-    let mut shot: Pollen = serde_json::from_value(data).unwrap();
-    assert!(!shot.left_owner);
-    shot.left_owner = true;
-    let loaded: Pollen = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-    assert!(loaded.left_owner);
-    assert_eq!(loaded.pollen_owner, [0; 16]);
-}

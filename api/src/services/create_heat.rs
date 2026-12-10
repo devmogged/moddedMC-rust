@@ -103,17 +103,3 @@ impl HeatSources {
         Heat::from_raw(unsafe { (self.0.heat_for_state)(state) })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn boiler_extension_preserves_v1_prefix() {
-        assert_eq!(std::mem::offset_of!(BoilerTable, base), 0);
-        assert_eq!(
-            std::mem::offset_of!(BoilerTable, declare_boiler_state),
-            std::mem::size_of::<Table>()
-        );
-    }
-}

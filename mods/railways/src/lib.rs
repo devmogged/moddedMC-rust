@@ -110,6 +110,7 @@ impl Mod for Railways {
         tracks.require_gauges()?;
         tracks.require_bogey_sizes()?;
         tracks.require_signal_aspect()?;
+        tracks.require_seated_controls()?;
         moddedmc_api::services::create_signal_displays::require()?;
         moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);

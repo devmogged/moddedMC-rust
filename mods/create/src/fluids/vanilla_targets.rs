@@ -2,7 +2,6 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    Other,
     EmptyCauldron,
     LavaCauldron,
     WaterCauldron {
@@ -26,18 +25,6 @@ pub struct Drain {
     pub fluid: Fluid,
     pub amount: u32,
     pub resulting_block: Target,
-}
-
-/// VanillaFluidTargets.canProvideFluidWithoutCapability includes containers
-/// which are empty or not full: the later drain check decides their output.
-pub fn can_provide_without_capability(target: Target) -> bool {
-    matches!(
-        target,
-        Target::EmptyCauldron
-            | Target::LavaCauldron
-            | Target::WaterCauldron { .. }
-            | Target::Honey { .. }
-    )
 }
 
 /// A draining plan, preserving SIMULATE semantics. The caller resolves the

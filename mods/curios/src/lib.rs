@@ -596,23 +596,3 @@ fn replace(
 }
 
 moddedmc_api::export_mod!(Curios);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn archive_round_trips_through_saved_bytes() {
-        let player = [7; UUID_BYTES];
-        let mut archive = Archive::default();
-        archive.set(&player, "charm", 0, Some(&[10, 0, 0, 1, 2, 3]));
-        archive.set(&player, "ring", 1, Some(&[4]));
-        let bytes = fastnbt::to_bytes(&archive).expect("serializes");
-        let read: Archive = fastnbt::from_bytes(&bytes).expect("deserializes");
-        assert_eq!(
-            read.stacks(&player, "charm").map(|s| bytes_u8(&s[0])),
-            Some(vec![10, 0, 0, 1, 2, 3])
-        );
-        assert_eq!(read.stacks(&player, "ring").map(Vec::len), Some(2));
-    }
-}

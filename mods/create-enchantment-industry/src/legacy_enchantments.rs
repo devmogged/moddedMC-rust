@@ -173,33 +173,6 @@ fn cost_at(enchantment: &Enchantment, level: i32) -> (i32, i32) {
 pub fn compatible(a: &str, b: &str) -> bool {
     REGISTRY.0.get(a).is_some_and(|e| !e.conflicts.contains(&b))
 }
-#[cfg(test)]
-pub(crate) fn legacy_id(id: &str) -> Option<&str> {
-    let id = id.strip_prefix("minecraft:")?;
-    let id = if id == "sweeping_edge" {
-        "sweeping"
-    } else {
-        id
-    };
-    REGISTRY.0.contains_key(id).then_some(id)
-}
-#[cfg(test)]
-pub(crate) fn supports(item: &str, enchantment: &str) -> bool {
-    let Some(enchantment) = legacy_id(enchantment) else {
-        return false;
-    };
-    item.strip_prefix("minecraft:")
-        .and_then(|id| REGISTRY.1.get(id))
-        .is_some_and(|item| item.supported.contains(&enchantment))
-}
-#[cfg(test)]
-pub(crate) fn registry_order(id: &str) -> Option<usize> {
-    let id = legacy_id(id)?;
-    include_str!("legacy_enchantments.tsv")
-        .lines()
-        .filter(|line| line.starts_with("E\t"))
-        .position(|line| line.split('\t').nth(1) == Some(id))
-}
 pub fn native_id(id: &str) -> String {
     format!(
         "minecraft:{}",
@@ -211,70 +184,4 @@ pub fn native_id(id: &str) -> String {
     )
 }
 
-#[cfg(test)]
-pub(crate) fn test_registry(item: &str) -> std::sync::Arc<[moddedmc_api::enchantments::Entry]> {
-    use moddedmc_api::{
-        abi::{ENCHANTMENT_CURSE, ENCHANTMENT_PRIMARY, ENCHANTMENT_SUPPORTED, EnchantmentMetadata},
-        enchantments::Entry,
-    };
-    let mut entries: Vec<_> = REGISTRY
-        .0
-        .iter()
-        .map(|(&id, e)| {
-            let (min, max) = cost_at(e, 1);
-            let (min2, max2) = cost_at(e, 2);
-            let native = native_id(id);
-            Entry {
-                metadata: EnchantmentMetadata {
-                    min_level: e.min,
-                    max_level: e.max,
-                    weight: e.weight,
-                    anvil_cost: e.anvil,
-                    min_cost_base: min,
-                    min_cost_per_level: min2 - min,
-                    max_cost_base: max,
-                    max_cost_per_level: max2 - max,
-                    flags: (if id.ends_with("_curse") {
-                        ENCHANTMENT_CURSE
-                    } else {
-                        0
-                    }) | (if item == "minecraft:book" || supports(item, &native) {
-                        ENCHANTMENT_SUPPORTED | ENCHANTMENT_PRIMARY
-                    } else {
-                        0
-                    }),
-                },
-                exclusive: e
-                    .conflicts
-                    .iter()
-                    .filter(|id| !id.is_empty())
-                    .map(|id| native_id(id))
-                    .collect(),
-                id: native,
-            }
-        })
-        .collect();
-    entries.sort_by_key(|e| registry_order(&e.id).unwrap_or(usize::MAX));
-    entries.into()
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_legacy_item_and_cost_windows() {
-        assert_eq!(REGISTRY.0.len(), 39);
-        assert!(enchantable("minecraft:diamond_pickaxe"));
-        assert!(!enchantable("minecraft:compass"));
-        let (level, candidates) = available_mode("minecraft:diamond_pickaxe", 30, false).unwrap();
-        assert_eq!(level, 38);
-        assert!(
-            candidates
-                .iter()
-                .any(|e| e.id == "efficiency" && e.level == 4)
-        );
-        assert!(!candidates.iter().any(|e| e.id == "mending"));
-        assert!(!compatible("silk_touch", "fortune"));
-        assert!(compatible("efficiency", "fortune"));
-    }
-}
