@@ -1006,7 +1006,6 @@ fn build_and_snapshot(
     let (catalog, catalog_warnings) =
         snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
     let catalog = catalog?;
-    drop(pack);
     warnings.extend(catalog_warnings);
     // A pack small enough for the companion catalog rebuilds quickly and needs its files, so
     // only larger packs are snapshotted.
