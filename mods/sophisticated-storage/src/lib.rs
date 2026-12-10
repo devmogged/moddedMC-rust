@@ -429,7 +429,7 @@ fn open_view(
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if storage.is_limited() && view.upgrade_slots != 0 {
+    if view.upgrade_slots != 0 {
         api.menus.open_recovery(
             player,
             menu,
@@ -439,18 +439,6 @@ fn open_view(
             &view.limits(page),
             Some(menu_capacity),
             Some(stack_upgrades::convert),
-            load,
-        )
-    } else if view.upgrade_slots != 0 {
-        api.menus.open_conversion(
-            player,
-            menu,
-            view.menu_id(),
-            &title,
-            slots,
-            &view.limits(page),
-            menu_capacity,
-            stack_upgrades::convert,
             load,
         )
     } else {
@@ -648,22 +636,14 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    // A surviving chest half or a drawer saved before a config reduction can
-    // legitimately hold more than its current insertion limit. Drop every
-    // saved item in native-sized batches rather than treating the excess as
-    // invalid inventory data.
-    let base_limit = (before.family != Family::Chest && !before.is_limited())
-        .then(|| stack_upgrades::base_limit(before, inventory.entity_data()));
-    drop_batches(world, origin, &inventory, base_limit);
+    // A saved stack can legitimately exceed today's insertion limit after
+    // changing configuration or splitting a chest. Its exact contents must
+    // still be conserved when the block is destroyed.
+    drop_batches(world, origin, &inventory);
     stack_upgrades::drop_installed(world, origin, before, &inventory);
 }
 
-fn drop_batches(
-    world: World<'_>,
-    origin: [f64; 3],
-    inventory: &Inventory,
-    base_limit: Option<u32>,
-) {
+fn drop_batches(world: World<'_>, origin: [f64; 3], inventory: &Inventory) {
     let Some(api) = API.get() else {
         return;
     };
@@ -671,9 +651,7 @@ fn drop_batches(
         let Some(info) = api.stacks.info(&template) else {
             continue;
         };
-        if info.max_count == 0
-            || base_limit.is_some_and(|limit| count > stack_limit(limit, &template, info.max_count))
-        {
+        if info.max_count == 0 {
             moddedmc_api::error("sophisticated-storage: invalid stored item count");
             continue;
         }
