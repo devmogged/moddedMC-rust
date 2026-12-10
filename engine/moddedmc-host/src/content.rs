@@ -6550,9 +6550,15 @@ unsafe extern "C" fn on_clone_item(reg: Reg, callback: abi::ContentCloneItem) ->
     code::OK
 }
 
+static STATE_SELECTOR_CACHE: LazyLock<std::sync::RwLock<HashMap<Box<str>, u32>>> =
+    LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
+    if let Some(&cached) = crate::read(&STATE_SELECTOR_CACHE).get(text) {
+        return cached;
+    }
     let Some((id, props)) = selector(text) else {
         return abi::UNLOADED_STATE;
     };
@@ -6567,7 +6573,11 @@ unsafe extern "C" fn state(text: Str) -> u32 {
     } else {
         physical(text).map(|state| state.id)
     };
-    state.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32)
+    let Some(resolved) = state.map(BlockStateId::as_u32) else {
+        return abi::UNLOADED_STATE;
+    };
+    crate::write(&STATE_SELECTOR_CACHE).insert(Box::from(text), resolved);
+    resolved
 }
 
 pub fn register(
@@ -10263,12 +10273,83 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    for i in 0..count {
-        // SAFETY: i is in bounds of both caller-provided arrays.
+    if count == 0 {
+        return true;
+    }
+    if count == 1 {
+        // SAFETY: index 0 is in bounds of both caller-provided arrays.
         unsafe {
-            *out.add(i) = world
-                .get_block_state_id_if_loaded(&block_pos(*pos.add(i)))
+            *out = world
+                .get_block_state_id_if_loaded(&block_pos(*pos))
                 .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        }
+        return true;
+    }
+    // Batch contiguous same-chunk reads under one chunk lookup and one section read lock.
+    let mut i = 0;
+    while i < count {
+        // SAFETY: i is in bounds of pos.
+        let p = block_pos(unsafe { *pos.add(i) });
+        if !world.is_in_build_limit(p) {
+            // SAFETY: i is in bounds of out.
+            unsafe {
+                *out.add(i) = abi::UNLOADED_STATE;
+            }
+            i += 1;
+            continue;
+        }
+        let (chunk_coord, _) = p.chunk_and_chunk_relative_position();
+        let Some(chunk) = world.level.read_chunk_sync(&chunk_coord, Arc::clone) else {
+            // SAFETY: i is in bounds of out.
+            unsafe {
+                *out.add(i) = abi::UNLOADED_STATE;
+            }
+            i += 1;
+            while i < count {
+                // SAFETY: i is in bounds of pos.
+                let next_p = block_pos(unsafe { *pos.add(i) });
+                let (next_coord, _) = next_p.chunk_and_chunk_relative_position();
+                if next_coord != chunk_coord {
+                    break;
+                }
+                // SAFETY: i is in bounds of out.
+                unsafe {
+                    *out.add(i) = abi::UNLOADED_STATE;
+                }
+                i += 1;
+            }
+            continue;
+        };
+        let min_y = chunk.section.min_y;
+        let sections = chunk
+            .section
+            .block_sections
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        while i < count {
+            // SAFETY: i is in bounds of pos.
+            let next_p = block_pos(unsafe { *pos.add(i) });
+            let (next_coord, rel) = next_p.chunk_and_chunk_relative_position();
+            if next_coord != chunk_coord {
+                break;
+            }
+            let state_id = if world.is_in_build_limit(next_p) && rel.y >= min_y {
+                let ry = (rel.y - min_y) as usize;
+                sections
+                    .get(ry >> 4)
+                    .map_or(abi::UNLOADED_STATE, |section| {
+                        section
+                            .get(rel.x as usize, ry & 15, rel.z as usize)
+                            .as_u32()
+                    })
+            } else {
+                abi::UNLOADED_STATE
+            };
+            // SAFETY: i is in bounds of out.
+            unsafe {
+                *out.add(i) = state_id;
+            }
+            i += 1;
         }
     }
     true
