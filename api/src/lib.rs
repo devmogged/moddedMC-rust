@@ -77,6 +77,7 @@ pub mod resources;
 pub mod saved_data;
 pub mod scoreboard;
 pub mod services;
+pub mod spawner_ticks;
 pub mod stacks;
 pub mod tags;
 pub mod text_localization;

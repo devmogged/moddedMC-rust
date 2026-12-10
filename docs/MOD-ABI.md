@@ -256,6 +256,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -665,6 +666,16 @@ spawner. `replace_spawner_target` compares that exact ID and changes it to a
 registered entity type, preserving other spawn parameters and publishing the
 updated block entity through the normal save and client update path. Missing
 or unloaded spawners, unknown replacement types and stale IDs return false.
+
+### Ordinary spawner ticks (`moddedmc:spawner_ticks` v1)
+
+Require `spawner_ticks::require()` before registration and subscribe once per
+mod. The host calls observers synchronously, in registration order, before
+the native tick of a loaded ordinary block spawner. Different spawners may
+tick concurrently. The borrowed world and position can be passed to
+`worldgen_block_entities::spawner_target` and `replace_spawner_target`; no
+chunk scans or loads are needed. Minecart and trial spawners do not emit this
+event. The engine does not install a hook when no mod subscribes.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 

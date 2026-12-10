@@ -1,0 +1,24 @@
+# Ordinary spawner ticks edit only the matching target; preserve parameters and reload.
+mods target/fixtures/host_spawner_ticks_fixture.dll
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 Test passed && execute if block 1024 300 1024 minecraft:air
+cmd setblock 1026 300 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:pig"}},Delay:1234s,MinSpawnDelay:900s,MaxSpawnDelay:1400s,SpawnCount:2s,RequiredPlayerRange:0s}
+cmd setblock 1028 300 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:chicken"}},Delay:1234s,RequiredPlayerRange:0s}
+await 20 spawner tick fixture replaced pig with cow
+await-cmd 10 minecraft:cow && data get block 1026 300 1026 SpawnData.entity.id
+await-cmd 10 minecraft:chicken && data get block 1028 300 1026 SpawnData.entity.id
+await-cmd 10 1234s && data get block 1026 300 1026 Delay
+await-cmd 10 900s && data get block 1026 300 1026 MinSpawnDelay
+await-cmd 10 1400s && data get block 1026 300 1026 MaxSpawnDelay
+await-cmd 10 2s && data get block 1026 300 1026 SpawnCount
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+cmd forceload add 1024 1024 1039 1039
+await-cmd 60 minecraft:cow && data get block 1026 300 1026 SpawnData.entity.id
+await-cmd 10 minecraft:chicken && data get block 1028 300 1026 SpawnData.entity.id
+await-cmd 10 1234s && data get block 1026 300 1026 Delay
+reject (?i)panicked|fixture assertion|trapped|failed to register
+stop
