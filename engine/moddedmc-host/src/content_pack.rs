@@ -3341,10 +3341,12 @@ impl Pack {
             return self.json(path, &compass_item_definition());
         }
         let model = self.model(id);
-        self.json(
-            path,
-            &json!({"model": {"type": "minecraft:model", "model": model}}),
-        )
+        let mut bytes = Vec::with_capacity(48 + model.len());
+        bytes.extend_from_slice(br#"{"model":{"model":"#);
+        serde_json::to_writer(&mut bytes, &model)?;
+        bytes.extend_from_slice(br#","type":"minecraft:model"}}"#);
+        self.files.insert(path.to_owned(), bytes);
+        Ok(())
     }
 
     fn oriented_stair_item(
@@ -4474,10 +4476,9 @@ impl Pack {
                 let options = SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated);
                 for (name, bytes) in files {
-                    let options = if std::path::Path::new(name)
-                        .extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("ogg"))
-                    {
+                    let options = if std::path::Path::new(name).extension().is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("ogg") || ext.eq_ignore_ascii_case("png")
+                    }) {
                         options.compression_method(zip::CompressionMethod::Stored)
                     } else {
                         options

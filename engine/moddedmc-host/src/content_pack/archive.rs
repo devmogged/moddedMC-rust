@@ -27,7 +27,7 @@ impl Archive {
     pub fn prepare(pack: &Pack, cache: &Path) -> io::Result<(Self, bool)> {
         let mut digest = Sha256::new();
         // Bump when changing ZIP options. Frame both fields so file boundaries affect the key.
-        digest.update(b"moddedmc-resource-zip-v1");
+        digest.update(b"moddedmc-resource-zip-v2");
         for (name, bytes) in &pack.files {
             digest.update((name.len() as u64).to_le_bytes());
             digest.update(name.as_bytes());

@@ -195,11 +195,12 @@ struct BlockType {
 struct Registry {
     entity_types: Vec<EntityType>,
     blocks: Vec<BlockType>,
+    block_index: HashMap<String, usize>,
 }
 
 impl Registry {
     fn block(&self, id: &str) -> Option<usize> {
-        self.blocks.iter().position(|b| b.id == id)
+        self.block_index.get(id).copied()
     }
 }
 
@@ -1034,7 +1035,11 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         );
     }
     registry.entity_types.extend(entity_types);
+    let base = registry.blocks.len();
     registry.blocks.extend(blocks);
+    for (offset, block) in registry.blocks[base..].iter().enumerate() {
+        registry.block_index.insert(block.id.clone(), base + offset);
+    }
     drop(registry);
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
