@@ -10277,10 +10277,10 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
         return true;
     }
     if count == 1 {
-        // SAFETY: index 0 is in bounds of both caller-provided arrays.
         let state_id = world
             .get_block_state_id_if_loaded(&block_pos(*pos))
             .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        // SAFETY: index 0 is in bounds of caller-provided `out`.
         unsafe { *out = state_id };
         return true;
     }
