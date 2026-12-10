@@ -1,0 +1,44 @@
+# Joining an occupied portable tank group retains the incoming upgrade inventory's full slot count.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd scoreboard objectives add w7_probe dummy
+cmd scoreboard players set #w7-tank-join-slots w7_probe 1
+cmd scoreboard players set #w7-tank-join-inserted w7_probe 1
+cmd scoreboard players set #w7-tank-join-restarted w7_probe 1
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:tank
+bot hotbar 0
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank
+cmd data merge block 1025 100 1025 {tankUpgradeSlots:1b,tankFluid:{id:"minecraft:water",amount:6000}}
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:tank[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:tank",tankJoints:2b,tankUpgradeSlots:4b,tankFluid:{id:"minecraft:water",amount:3000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{join_probe:7}}}]},{id:"sophisticatedstorage:tank",tankJoints:1b}]}}]
+bot place 1025 100 1025 up
+cmd data get block 1025 100 1025
+cmd data get block 1025 101 1025
+await-cmd 10 ^#w7-tank-join-slots has 1 w7_probe$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=middle] if block 1025 102 1025 sophisticatedstorage:tank[form=top] if data block 1025 100 1025 {tankUpgradeSlots:4b,tankFluid:{id:"minecraft:water",amount:8000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{join_probe:7}}}]} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1000}} run scoreboard players get #w7-tank-join-slots w7_probe
+await-cmd 5 ^Found no elements matching UpgradeItems && data get block 1025 101 1025 UpgradeItems[{id:"sophisticatedstorage:xp_pump_upgrade"}]
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:magnet_upgrade
+bot use 1025 100 1025 north
+await-cmd 10 ^#w7-tank-join-inserted has 1 w7_probe$ && execute if data block 1025 100 1025 {tankUpgradeSlots:4b,UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade"},{Slot:1b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} unless data entity alice Inventory[{id:"sophisticatedstorage:magnet_upgrade"}] run scoreboard players get #w7-tank-join-inserted w7_probe
+bot quit
+stop
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd data get block 1025 100 1025
+cmd data get block 1025 101 1025
+await-cmd 10 ^#w7-tank-join-restarted has 1 w7_probe$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=middle] if block 1025 102 1025 sophisticatedstorage:tank[form=top] if data block 1025 100 1025 {tankUpgradeSlots:4b,tankFluid:{id:"minecraft:water",amount:8000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{join_probe:7}}},{Slot:1b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1000}} run scoreboard players get #w7-tank-join-restarted w7_probe
+await-cmd 5 ^Found no elements matching UpgradeItems && data get block 1025 101 1025 UpgradeItems[{id:"sophisticatedstorage:xp_pump_upgrade"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
