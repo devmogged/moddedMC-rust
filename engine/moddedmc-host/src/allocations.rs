@@ -1,7 +1,7 @@
 //! Count heap traffic routed through the server executable's Rust allocator.
 
 use std::{
-    alloc::{GlobalAlloc, Layout},
+    alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicU64, Ordering::Relaxed},
 };
 
@@ -18,7 +18,7 @@ struct CountingAllocator;
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: The caller supplies a valid layout for the allocation.
-        let ptr = unsafe { mimalloc::MiMalloc.alloc(layout) };
+        let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
             record(layout.size(), 0);
         }
@@ -27,7 +27,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         // SAFETY: The caller supplies a valid layout for the allocation.
-        let ptr = unsafe { mimalloc::MiMalloc.alloc_zeroed(layout) };
+        let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
             record(layout.size(), 0);
         }
@@ -37,12 +37,12 @@ unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         LIVE_BYTES.fetch_sub(layout.size() as u64, Relaxed);
         // SAFETY: The caller supplies a live pointer and the layout used to allocate it.
-        unsafe { mimalloc::MiMalloc.dealloc(ptr, layout) };
+        unsafe { System.dealloc(ptr, layout) };
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // SAFETY: The caller supplies a live pointer, its layout and a valid new size.
-        let resized = unsafe { mimalloc::MiMalloc.realloc(ptr, layout, new_size) };
+        let resized = unsafe { System.realloc(ptr, layout, new_size) };
         if !resized.is_null() {
             record(new_size, layout.size());
         }
