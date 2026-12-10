@@ -878,3 +878,42 @@ The migration client's strict report is in
 The migration resource check was real-client verified; the six-pick and
 portable-table crafting sequence was headless. This is intermediate
 natural progression, not fortress or End arrival.
+
+### Crimson forest recovery and sheltered weapon
+
+From the verified portable-tools checkpoint, a broader supported-terrain
+search admitted lower ledges and ordinary vegetation clearing. The survivor
+advanced to `(-154.55296, 70, -244.22967)` without bridge placement, but took
+four hits in the crimson forest, reducing health to 12.639999 and adding
+four damage points to each equipped gold armor piece. The client log also
+recorded Crimson Mosquito sounds; the individual damage sources were not
+independently established. The injured save was stopped and preserved.
+One remaining crimson-roots drop was picked up on the next join, then a
+separate continuation consumed one of the two retained golden apples.
+Five supported descending steps and nine ordinary excavations reached a
+two-block-high rock shelter with three solid sides and a roof. Health
+settled at 16.64 and food at 16; the other apple remained in inventory.
+
+From that recovered save, two additional netherrack blocks were mined
+to make a roofed crafting alcove. A normal hotbar swap, top-face click,
+wire and authoritative block/inventory checks placed the portable table.
+The acquired warped stem became four planks and eight sticks; two
+cobblestone and one stick made a stone sword. The table was broken,
+collected and returned to slot 27, the water bucket restored to slot 0,
+and seven sticks retained. The resulting inventory exactly matched the
+expected 37 entries, including all seven fresh picks, the worn stone pick,
+one dictionary, the sword and the remaining apple. Health remained 16.64.
+A read-only locate from this sheltered position confirmed the nearest
+Nether fortress at `[-832, ~, -608]`, 768 blocks away.
+
+The [sheltered weapon checkpoint](../tests/scenarios/survival-natural-nether-sheltered-weapon-checkpoint.txt)
+passed two cold boots on manifest `d8932ebf049d17de` with the corrected
+33 archive hashes, exact inventory and health, armor, position, and
+the intact roofed alcove. The two boots loaded all 33 in 3.1156201 s and
+329.8333 ms. Fixture SHA-256:
+`EA805DCA2D8DE0DB31459531B1A48956E3FCA2C3654AC0DB6D96ADD238212240`.
+The stopped save, 51 world-file hashes, archive hashes, live script,
+result, server manifest and replay are preserved in
+`cache/handoffs/cos-2683-nether-sheltered-weapon-save/`. The earlier
+injured, pickup and recovered checkpoints remain unchanged. These
+headless survival actions do not yet establish fortress or End arrival.
