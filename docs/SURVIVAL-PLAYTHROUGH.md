@@ -457,3 +457,42 @@ replay flags and port 28388. Log:
 `run/cos-2683-nether-ridge-paced-replay/scenario.log`.
 This accepts the server-side detour, not graphical armor/bridge parity or arrival
 at the fortress. Continue from a copy of the new ridge checkpoint.
+
+### Northern ridge continuation
+
+The direct westward continuation of the high checkpoint looped back to the
+original lower ledge after 33 waypoints. All equipment survived, but that
+disposable branch is not used as the accepted continuation.
+
+From the preserved high checkpoint, the next route deliberately avoided the
+lower ledge and explored north along supported natural terrain. The original
+survivor traversed 42 waypoints to (-31.500002163378024, 57,
+-92.73241912526606). Health remained 20 and all 23 exact inventory/equipment
+stacks were unchanged, including the acquired gold armor and all three pickaxe
+damage values. No blocks were mined or placed, and no grants, teleport commands
+or world edits were used. The live boot loaded all 33 packages in 621.2359 ms.
+The northern corridor ended at another local search boundary; the fortress
+has not yet been reached.
+
+The [northern corridor scenario](../tests/scenarios/survival-natural-nether-north-route.txt)
+replays the actual movement from a verified copy of
+`cos-2683-nether-high-route-save/`, then restarts at the exact new endpoint.
+The first replay reproduced the endpoint and inventory on both boots but
+failed a redundant server join announcement check because that announcement
+preceded the bot join log on the second boot. The corrected fixture requires
+the bot's join acknowledgment and authoritative player position, dimension,
+health and inventory directly, independent of log arrival order.
+All assertions then passed: both bots, exact endpoint, unchanged inventory,
+equipped armor, 20 health, endpoint support and headroom, and cold restart.
+
+Live and passing replay used shared manifest `490ea8dc4d3dceb0` (build
+`679afe114161bccdb26738bc83bffbaebf532374`, server SHA-256
+`CA252E7B64B21800CE504F50235AAB17CF49D381CA258BE894187D961B2F902D`,
+bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`).
+The replay boots loaded all 33 packages in 760.6409 ms and 592.7595 ms.
+Use port 28388 and the earlier replay flags. The prior ridge scenario also
+passed on this same build (6.6269217 s and 384.7872 ms for its two boots).
+The new stopped checkpoint, 46 world hashes, 33 unchanged archive hashes,
+all three live surveys, route plans, scripts and both replay logs are retained
+at `cache/handoffs/cos-2683-nether-ridge-north-save/`. No new graphical
+acceptance is claimed; continue from a copy of this northern checkpoint.
