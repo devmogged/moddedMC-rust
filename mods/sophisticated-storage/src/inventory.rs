@@ -521,8 +521,7 @@ pub(crate) fn stack_limit(base_limit: u32, template: &[u8], native: u32) -> u32 
         return native;
     }
     let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
-        matches!(item.get("id"), Some(Value::String(id))
-            if id == "minecraft:bundle" || (id.starts_with("minecraft:") && id.ends_with("shulker_box")))
+        matches!(item.get("id"), Some(Value::String(id)) if crate::stack_upgrades::excluded(id))
     });
     if unstackable {
         native

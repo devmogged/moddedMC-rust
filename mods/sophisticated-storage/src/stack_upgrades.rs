@@ -1,3 +1,5 @@
+use std::{collections::HashSet, sync::OnceLock};
+
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -20,6 +22,82 @@ use crate::{
 const INSTALLED: &str = "UpgradeItems";
 const OMEGA_ITEM: &str = "sophisticatedstorage:stack_upgrade_omega_tier";
 const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
+
+/// Absent configuration preserves the release's vanilla bundle and shulker
+/// exclusions. A configured list replaces those defaults, as in Core.
+#[derive(Default)]
+struct StackConfig {
+    excluded: Option<HashSet<String>>,
+}
+
+impl StackConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let Some(entries) = json.as_object()?.get("nonStackableItems") else {
+            return Some(Self::default());
+        };
+        let entries = entries.as_array()?;
+        if entries.is_empty() {
+            return None;
+        }
+        let mut excluded = HashSet::new();
+        for entry in entries {
+            let id = entry.as_str()?;
+            let (namespace, path) = id.split_once(':')?;
+            let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+            if namespace.is_empty()
+                || path.is_empty()
+                || !namespace.bytes().all(valid)
+                || !path.bytes().all(|b| valid(b) || b == b'/')
+            {
+                return None;
+            }
+            excluded.insert(id.to_owned());
+        }
+        Some(Self {
+            excluded: Some(excluded),
+        })
+    }
+
+    fn excludes(&self, id: &str) -> bool {
+        self.excluded
+            .as_ref()
+            .map_or_else(|| default_excluded(id), |excluded| excluded.contains(id))
+    }
+}
+
+fn default_excluded(id: &str) -> bool {
+    matches!(id, "minecraft:bundle" | "minecraft:shulker_box")
+        || id
+            .strip_prefix("minecraft:")
+            .and_then(|path| path.strip_suffix("_shulker_box"))
+            .is_some_and(|color| crate::shulkers::COLORS.contains(&color))
+}
+
+static CONFIG: OnceLock<StackConfig> = OnceLock::new();
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("stack.json")) {
+            Ok(bytes) => StackConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid stack.json; using release defaults");
+                StackConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => StackConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read stack.json; using release defaults");
+                StackConfig::default()
+            }
+        },
+    );
+}
+
+pub(crate) fn excluded(id: &str) -> bool {
+    CONFIG
+        .get()
+        .map_or_else(|| default_excluded(id), |config| config.excludes(id))
+}
+
 type Upgrade = (&'static str, &'static str, &'static str, f64);
 const STACK_TIERS: &[Upgrade] = &[
     (
@@ -471,6 +549,48 @@ pub(crate) fn drop_installed(
                 .is_none()
         {
             moddedmc_api::error("sophisticated-storage: failed to drop an installed upgrade");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_stack_exclusions_match_release_items() {
+        let config = StackConfig::parse(b"{}").unwrap();
+        assert!(config.excludes("minecraft:bundle"));
+        assert!(config.excludes("minecraft:shulker_box"));
+        for color in crate::shulkers::COLORS {
+            assert!(config.excludes(&format!("minecraft:{color}_shulker_box")));
+        }
+        assert!(!config.excludes("minecraft:red_bundle"));
+        assert!(!config.excludes("example:shulker_box"));
+        assert!(!config.excludes("minecraft:diamond"));
+    }
+
+    #[test]
+    fn configured_exclusions_replace_defaults_and_validate_registry_ids() {
+        let config = StackConfig::parse(
+            br#"{"nonStackableItems":["minecraft:diamond","example:tools/hammer"]}"#,
+        )
+        .unwrap();
+        assert!(config.excludes("minecraft:diamond"));
+        assert!(config.excludes("example:tools/hammer"));
+        assert!(!config.excludes("minecraft:bundle"));
+        assert!(!config.excludes("minecraft:shulker_box"));
+        for invalid in [
+            r#"{"nonStackableItems":[]}"#,
+            r#"{"nonStackableItems":["Diamond"]}"#,
+            r#"{"nonStackableItems":["minecraft:Diamond"]}"#,
+            r#"{"nonStackableItems":["minecraft:"]}"#,
+            r#"{"nonStackableItems":[1]}"#,
+        ] {
+            assert!(
+                StackConfig::parse(invalid.as_bytes()).is_none(),
+                "{invalid}"
+            );
         }
     }
 }
