@@ -420,20 +420,23 @@ mod tests {
     #[test]
     fn sampled_packet_has_exact_double_precision_coordinates() {
         let sample = [1.0 + f64::EPSILON, -0.2, 0.3];
-        let packet = encode(&mesh(Geometry::Sampled(&[QUAD], &[sample]))).unwrap();
+        let Some(packet) = encode(&mesh(Geometry::Sampled(&[QUAD], &[sample]))) else {
+            panic!("valid sampled packet");
+        };
         assert_eq!(packet[0], 2);
         let suffix = &packet[packet.len() - 24..];
-        for (encoded, value) in suffix.chunks_exact(8).zip(sample) {
-            assert_eq!(encoded, value.to_be_bytes());
+        for (encoded, value) in suffix.as_chunks::<8>().0.iter().zip(sample) {
+            assert_eq!(*encoded, value.to_be_bytes());
         }
-        let weighted = encode(&mesh(Geometry::Weighted(
+        let Some(weighted) = encode(&mesh(Geometry::Weighted(
             abi::WORLD_MESH_ANCHOR_LIGHT,
             &[WorldMeshQuad {
                 quad: QUAD,
                 light_weights: [0., 0., 1., 1.],
             }],
-        )))
-        .unwrap();
+        ))) else {
+            panic!("valid weighted packet");
+        };
         assert_eq!(weighted[0], 1);
         assert_eq!(packet.len(), weighted.len() + 8);
     }
