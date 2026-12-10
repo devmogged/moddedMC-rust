@@ -167,6 +167,12 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMen
     action_quick_move,
 };
 
+pub static RECOVERY: abi::InventoryMenuRecoveryV1 = abi::InventoryMenuRecoveryV1 {
+    size: size_of::<abi::InventoryMenuRecoveryV1>(),
+    open: managed::open_recovery,
+    mutate: managed::mutate_recovery,
+};
+
 fn menu_title(title: &str) -> TextComponent {
     const SCREEN: &str = "moddedmc:screen/";
     if let Some((layout, label)) = title

@@ -188,6 +188,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
+| [moddedmc:inventory_menu_recovery](#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
 | [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | [moddedmc:item_display_alternatives](#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
@@ -8215,6 +8216,27 @@ archive and native XP orb outputs as one journal decision. The host assigns
 orb UUIDs from the player UUID and menu revision. Recovery publishes the
 saved orbs only after the player's inventory acknowledges the click. A zero
 amount uses the ordinary archive commit.
+
+### Managed wide capacity recovery (`moddedmc:inventory_menu_recovery` v1)
+
+The independent opt-in v1 table (24 bytes on 64-bit hosts) opens exact saved
+wide slots after a capacity reduction, permitting an over-limit stack only in
+a takeable slot. The configured insertion limit is unchanged. Optional pure
+candidate capacity and conversion callbacks follow the ordinary wide menu
+contracts. Existing wide menu entrypoints keep strict capacity admission.
+
+`Managed::mutate_wide_recovery` requires a full exact count-bearing slot
+preimage alongside the replacement and new limits. A replacement exceeding its
+capacity is admitted only if it retains the same item and components and does
+not increase that slot's saved count. Any open view must match the preimage;
+the synchronous persistence callback must compare the corresponding backing
+record and commit atomically, including when no view is open. Only success
+publishes the replacement. Use `Managed::require_recovery` before relying on
+this interface. `Managed::refresh_wide_recovery` is the read-only projection
+path: its callback must only verify the backing snapshot. With an open view
+the host compares over-limit slots against the current logical contents;
+without one it validates the saved descriptors. Regular player/cursor stacks
+remain native-size.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 
