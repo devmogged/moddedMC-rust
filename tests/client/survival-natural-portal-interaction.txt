@@ -1,0 +1,116 @@
+# Controlled reconstruction of the seed-12345 survivor's successful casting geometry.
+# The natural ruin, material acquisition and five casts are proven by the separate live save.
+# Do not treat this prepared frame as a fresh generation-parity test.
+seed 12345
+area -11 70 -289 -1 79 -281
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+# Reconstruct the five intact and four earlier cast frame blocks, leaving only
+# the final top-block casting cavity empty. The live save had those nine blocks.
+cmd fill -7 71 -287 -1 79 -282 minecraft:air
+cmd fill -7 71 -287 -1 71 -282 minecraft:stone
+cmd fill -5 71 -285 -5 71 -284 minecraft:obsidian
+cmd fill -5 72 -286 -5 74 -286 minecraft:obsidian
+cmd fill -5 72 -283 -5 74 -283 minecraft:obsidian
+cmd setblock -5 75 -284 minecraft:obsidian
+cmd setblock -2 75 -285 minecraft:stone
+cmd setblock -6 76 -285 minecraft:stone
+cmd setblock -5 74 -285 minecraft:stone
+cmd setblock -3 74 -284 minecraft:light[level=15]
+cmd execute if block -5 71 -285 minecraft:obsidian if block -5 71 -284 minecraft:obsidian if block -5 72 -286 minecraft:obsidian if block -5 73 -286 minecraft:obsidian if block -5 74 -286 minecraft:obsidian if block -5 72 -283 minecraft:obsidian if block -5 73 -283 minecraft:obsidian if block -5 74 -283 minecraft:obsidian if block -5 75 -284 minecraft:obsidian if block -5 75 -285 minecraft:air
+expect ^Test passed
+cmd fill -8 149 -289 -1 149 -282 minecraft:stone
+cmd fill -8 150 -289 -1 152 -282 minecraft:air
+cmd setworldspawn -4 150 -285
+client join
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:fire_charge
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_pickaxe
+client camera {"pos":[-1.5,76,-284.5],"yaw":90,"pitch":16}
+client-step 40 wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[-5.01,76.5,-284.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,76,-285]}
+client-step 20 use {"ticks":1}
+cmd execute if block -5 76 -285 minecraft:water[level=0]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect minecraft:bucket
+client-step 30 wait_ticks {"ticks":25}
+client hotbar_select {"slot":1}
+client look_at {"pos":[-4.5,74.99,-284.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block -5 75 -285 minecraft:obsidian
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect minecraft:bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[-4.5,76.5,-284.5]}
+client-step 20 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect minecraft:water_bucket
+cmd execute if block -5 76 -285 minecraft:air
+expect ^Test passed
+# The recovered source leaves flowing water. Advance the simulation until the
+# entire lower approach is dry before moving the client down to the portal.
+tick 200
+cmd execute if block -4 72 -285 minecraft:air if block -4 73 -285 minecraft:air if block -4 74 -285 minecraft:air if block -5 72 -285 minecraft:air if block -5 73 -285 minecraft:air if block -5 72 -284 minecraft:air if block -5 73 -284 minecraft:air if block -5 74 -284 minecraft:air
+expect ^Test passed
+client look_at {"pos":[-4.5,75.5,-284.5]}
+client screenshot {"name":"natural-portal-final-cast"}
+# Remove the last stone interior obstruction by normal Survival mining.
+client camera {"pos":[-3.5,72,-284.5],"yaw":90,"pitch":-28}
+client-step 40 wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[-4.5,74.5,-284.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-5,74,-285]}
+client-step 40 attack {"ticks":30}
+cmd execute if block -5 74 -285 minecraft:air
+expect ^Test passed
+client hotbar_select {"slot":2}
+client look_at {"pos":[-4.5,71.99,-284.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-5,71,-285]}
+client-step 20 use {"ticks":1}
+cmd execute if block -5 72 -285 minecraft:nether_portal[axis=z] if block -5 73 -285 minecraft:nether_portal[axis=z] if block -5 74 -285 minecraft:nether_portal[axis=z] if block -5 72 -284 minecraft:nether_portal[axis=z] if block -5 73 -284 minecraft:nether_portal[axis=z] if block -5 74 -284 minecraft:nether_portal[axis=z]
+expect ^Test passed
+cmd clear TestClient minecraft:fire_charge 0
+expect No items were found
+client look_at {"pos":[-4.5,73.5,-284.5]}
+client screenshot {"name":"natural-portal-lit"}
+client look_at {"yaw":90,"pitch":0}
+client-step 20 move {"direction":"forward","ticks":8}
+client-step 140 wait_ticks {"ticks":120,"timeout_ms":30000}
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client-step 100 wait_chunks
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,distance=0..]
+expect ^Test passed
+cmd execute if entity @a[name=TestClient,advancements={minecraft:story/enter_the_nether=true}]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect minecraft:water_bucket
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect minecraft:bucket
+cmd data get entity TestClient Inventory[{Slot:3b}].id
+expect minecraft:iron_pickaxe
+client screenshot {"name":"natural-portal-nether-arrival"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect minecraft:water_bucket
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect minecraft:bucket
+cmd data get entity TestClient Inventory[{Slot:3b}].id
+expect minecraft:iron_pickaxe
+client assert_no_render_errors
+stop

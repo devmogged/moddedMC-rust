@@ -328,3 +328,41 @@ the replay does not make that refill an acceptance requirement. The evidence est
 portal construction, ignition, transfer, advancement and inventory persistence, not full health
 parity or new real-client visual acceptance. Continue from a copy of the preserved arrival save
 for natural Nether exploration and the remaining #2683 route.
+
+### Real-client portal casting and travel
+
+The separate [portal interaction scenario](../tests/client/survival-natural-portal-interaction.txt)
+reconstructs the successful nine-block frame and final casting cavity at the same coordinates
+in an isolated client fixture. It gives the fixture player the two filled buckets, fire charge
+and iron pickaxe; the acquisition and five casts on the continuous survivor are proven by
+the live saves above, not by these setup commands. The fixture clears its volume before
+building the frame, so it makes no fresh generated-structure parity claim.
+
+Real 26.3 client use input places the water source, casts the final obsidian block with the
+lava bucket and recovers the water. The source disappeared immediately, but flowing water
+remained in the lower approach; the first otherwise successful cast run failed to settle
+the lower camera while the fluid was still draining. The fixture now advances 200 ticks and
+asserts the dry approach before the lower camera move. The player mines the last stone
+obstruction, consumes the fire charge, verifies all six portal blocks, walks through the
+portal, earns the Nether advancement and reconnects in the Nether. The water bucket, empty
+bucket and iron pickaxe remain in their original hotbar slots across travel and reconnect.
+
+Both the revised fixture on manifest `2f170a892718afdd` and the refreshed run on current-main
+manifest `46f225197900ae81` passed **103/103**. The refreshed server was built from
+`dda1f06b733ebd87d610a43029029098da6decdd`, SHA-256
+`ADFD9D0EE8CB4DD87D2B6C776DBC2EF2C20D20D4FF1E6E0A73DE8E6F989D467E`, with all four
+build-input identities matching main. Harness SHA-256
+`53FB1C6C42AAA1EB16BC6D340CBF71C133397EE39217D842B9EBED83A3932FFA`. The same verified
+33 original archives loaded on both refreshed boots in 7.8717528 s and 455.1611 ms; both
+resource-pack reloads completed and the final strict renderer/reload diagnostic was empty
+since tick zero. Run ID `run-000001a25e7869cf-b14ea82b27ef449782162172d9f9b033`.
+
+All three refreshed 1280x720 screenshots were inspected: the dry completed obsidian frame
+and recovered water bucket; the purple lit portal with portal particles and consumed charge
+slot; the Nether portal view and green We Need to Go Deeper advancement with retained
+buckets and pickaxe. Complete report, both console logs, three screenshots, scenario and
+input manifests are preserved at `cache/handoffs/cos-2683-client-current-main-pass/`.
+The earlier cast-only run and its flooded screenshot are retained at
+`cache/handoffs/cos-2683-client-attempt4/`. This accepts the controlled real-client casting,
+ignition and dimension interaction slice. The natural fortress, stronghold, dragon and
+End-ship journey and the separate health-transfer discrepancy #2968 remain open.
