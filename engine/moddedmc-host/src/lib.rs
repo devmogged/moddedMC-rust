@@ -1035,10 +1035,15 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         );
     }
     registry.entity_types.extend(entity_types);
-    let base = registry.blocks.len();
-    registry.blocks.extend(blocks);
-    for (offset, block) in registry.blocks[base..].iter().enumerate() {
-        registry.block_index.insert(block.id.clone(), base + offset);
+    let Registry {
+        blocks: reg_blocks,
+        block_index,
+        ..
+    } = &mut *registry;
+    let base = reg_blocks.len();
+    reg_blocks.extend(blocks);
+    for (offset, block) in reg_blocks[base..].iter().enumerate() {
+        block_index.insert(block.id.clone(), base + offset);
     }
     drop(registry);
     if let Some(callback) = on_stopping {
