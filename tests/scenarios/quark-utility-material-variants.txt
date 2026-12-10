@@ -1,0 +1,815 @@
+# Remaining material variants for the Quark 4.1-489 utility recipes.
+# Supply the verified archive with -ModsDirectory; exact output and consumption.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 2710 105 2707
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+
+# direct acacia chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:acacia_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:acacia_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:acacia_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:acacia_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct bamboo chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bamboo_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:bamboo_chest_raft 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:bamboo_chest_raft 0
+await-cmd 10 No items were found && clear tester minecraft:bamboo_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct birch chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:birch_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:birch_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:birch_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct cherry chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:cherry_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:cherry_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:cherry_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:cherry_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct dark_oak chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:dark_oak_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:dark_oak_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:dark_oak_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:dark_oak_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct jungle chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:jungle_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:jungle_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:jungle_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:jungle_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct mangrove chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mangrove_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:mangrove_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:mangrove_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:mangrove_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# direct spruce chest vessel
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:spruce_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:spruce_chest_boat 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:spruce_chest_boat 0
+await-cmd 10 No items were found && clear tester minecraft:spruce_planks 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# brain coral to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:brain_coral 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:pink_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:pink_dye 0
+await-cmd 10 No items were found && clear tester minecraft:brain_coral 0
+
+# bubble coral to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bubble_coral 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:magenta_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:magenta_dye 0
+await-cmd 10 No items were found && clear tester minecraft:bubble_coral 0
+
+# bubble coral_fan to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bubble_coral_fan 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:magenta_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:magenta_dye 0
+await-cmd 10 No items were found && clear tester minecraft:bubble_coral_fan 0
+
+# fire coral to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:fire_coral 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:red_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:red_dye 0
+await-cmd 10 No items were found && clear tester minecraft:fire_coral 0
+
+# fire coral_fan to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:fire_coral_fan 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:red_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:red_dye 0
+await-cmd 10 No items were found && clear tester minecraft:fire_coral_fan 0
+
+# horn coral to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:horn_coral 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:yellow_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:yellow_dye 0
+await-cmd 10 No items were found && clear tester minecraft:horn_coral 0
+
+# horn coral_fan to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:horn_coral_fan 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:yellow_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:yellow_dye 0
+await-cmd 10 No items were found && clear tester minecraft:horn_coral_fan 0
+
+# tube coral to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:tube_coral 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:blue_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:blue_dye 0
+await-cmd 10 No items were found && clear tester minecraft:tube_coral 0
+
+# tube coral_fan to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:tube_coral_fan 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:blue_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:blue_dye 0
+await-cmd 10 No items were found && clear tester minecraft:tube_coral_fan 0
+
+# acacia logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:acacia_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:acacia_chest 0
+await-cmd 10 No items were found && clear tester minecraft:acacia_log 0
+
+# birch logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:birch_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:birch_chest 0
+await-cmd 10 No items were found && clear tester minecraft:birch_log 0
+
+# cherry logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:cherry_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:cherry_chest 0
+await-cmd 10 No items were found && clear tester minecraft:cherry_log 0
+
+# crimson logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:crimson_stem 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:crimson_chest 0
+await-cmd 10 No items were found && clear tester minecraft:crimson_stem 0
+
+# dark_oak logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:dark_oak_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:dark_oak_chest 0
+await-cmd 10 No items were found && clear tester minecraft:dark_oak_log 0
+
+# jungle logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:jungle_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:jungle_chest 0
+await-cmd 10 No items were found && clear tester minecraft:jungle_log 0
+
+# mangrove logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mangrove_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:mangrove_chest 0
+await-cmd 10 No items were found && clear tester minecraft:mangrove_log 0
+
+# spruce logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:spruce_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:spruce_chest 0
+await-cmd 10 No items were found && clear tester minecraft:spruce_log 0
+
+# warped logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:warped_stem 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:warped_chest 0
+await-cmd 10 No items were found && clear tester minecraft:warped_stem 0
+
+# ancient logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:ancient_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:ancient_chest 0
+await-cmd 10 No items were found && clear tester quark:ancient_log 0
+
+# azalea logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:azalea_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:azalea_chest 0
+await-cmd 10 No items were found && clear tester quark:azalea_log 0
+
+# blossom logs to chests
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:blossom_log 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.15
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 4 matching item && clear tester quark:blossom_chest 0
+await-cmd 10 No items were found && clear tester quark:blossom_log 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 4 matching item && clear tester quark:blossom_chest 0
+await-cmd 10 No items were found && clear tester quark:blossom_log 0
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
