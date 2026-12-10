@@ -149,6 +149,7 @@ public final class BlockEntityPresentation {
                         state.marker() != null && state.marker().claimed());
             }
             GroupedBlockAudio.update(pos, loaded ? state.nativeData() : null);
+            TimedBlockModels.update(level, pos, loaded ? state.nativeData() : null);
             if (loaded && state.marker() != null) {
                 MARKERS.put(pos, state.marker());
                 if (brushable(state.kind())) BRUSH_TARGETS.put(pos, level.getBlockState(pos));
@@ -210,6 +211,7 @@ public final class BlockEntityPresentation {
             SIGNS.keySet().removeIf(pos -> pos.getX() >> 4 == chunk.getPos().x() && pos.getZ() >> 4 == chunk.getPos().z());
             NativeContainerPresentation.unload(chunk.getPos().x(), chunk.getPos().z());
             GroupedBlockAudio.unload(chunk.getPos().x(), chunk.getPos().z());
+            TimedBlockModels.unload(chunk.getPos().x(), chunk.getPos().z());
             MARKERS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
             BRUSH_TARGETS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
             BRUSHING.entrySet().removeIf(entry -> {
@@ -229,6 +231,7 @@ public final class BlockEntityPresentation {
             if (level != null && Companion.negotiated()) {
                 tickOverlays();
                 GroupedBlockAudio.tick(client);
+                TimedBlockModels.tick(client);
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear());
@@ -256,6 +259,7 @@ public final class BlockEntityPresentation {
         SIGNS.clear();
         NativeContainerPresentation.clear();
         GroupedBlockAudio.clear(Minecraft.getInstance());
+        TimedBlockModels.clear();
         MARKERS.clear();
         BRUSH_TARGETS.clear();
         BRUSHING.values().forEach(view -> view.displays().forEach(Entity::discard));
@@ -640,7 +644,7 @@ public final class BlockEntityPresentation {
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
                     optionalBool(fields.get("curing")), optionalBool(fields.get("golem")),
-                    marker, null, null, fields.has("facing") || fields.has("ambient_loop") ? fields : null);
+                    marker, null, null, fields.has("facing") || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null);
         } catch (RuntimeException ignored) {
             return null;
         }
