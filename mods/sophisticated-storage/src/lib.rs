@@ -80,6 +80,7 @@ impl Mod for SophisticatedStorage {
         general_config::configure();
         limited_config::configure();
         upgrade_limits::configure();
+        stack_upgrades::configure();
         shulkers::configure();
         filters::configure();
         compacting::configure();
