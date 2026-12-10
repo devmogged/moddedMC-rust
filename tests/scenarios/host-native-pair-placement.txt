@@ -9,6 +9,7 @@ wait 2
 cmd fill 1023 105 1028 1035 109 1034 minecraft:air
 cmd fill 1023 104 1028 1035 104 1034 minecraft:stone
 bot cmd abi_native_pair_seed
+await 5 executed command /abi_native_pair_seed
 bot cmd abi_native_pair_read
 await 5 native pair archive=0
 cmd gamemode survival tester
