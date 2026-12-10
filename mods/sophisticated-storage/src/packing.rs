@@ -292,7 +292,7 @@ pub(crate) fn seal(
         if event.creative {
             return Some(event.world.compare_entity(event.position, snapshot, &saved));
         }
-        let next = wear_tape(stack, durability)?;
+        let next = wear_tape(stack, durability, false)?;
         Some(event.compare_hand_block(&hand, &next, snapshot, &saved))
     };
     Some(if success() == Some(true) {
@@ -302,16 +302,16 @@ pub(crate) fn seal(
     })
 }
 
-pub(crate) fn tape_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn tape_remainder(bytes: &[u8], double_chest: bool) -> Option<Vec<u8>> {
     let stack: Compound = fastnbt::from_bytes(bytes).ok()?;
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
     let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
-    wear_tape(stack, durability)
+    wear_tape(stack, durability, double_chest)
 }
 
-fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
+fn wear_tape(mut stack: Compound, durability: i32, double_chest: bool) -> Option<Vec<u8>> {
     let Value::Compound(components) = stack
         .entry("components".into())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -329,6 +329,15 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
     if damage >= limit {
         return Some(Vec::new());
     }
+    // ChestBlock.packStorage invokes the wooden packing routine twice on
+    // the same held stack, but returns the first half's transformation.
+    // A second-half exhaustion therefore leaves a fully worn tape until
+    // its next successful use. A tank column invokes its packing routine once.
+    let damage = if double_chest {
+        damage.saturating_add(1).min(limit)
+    } else {
+        damage
+    };
     components.insert("minecraft:damage".into(), Value::Int(damage));
     fastnbt::to_bytes(&stack).ok()
 }
@@ -401,6 +410,8 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
                     crate::upgrade_slots::retier(source_storage, target, entity)?;
                     crate::upgrade_slots::retier_inventory(target, entity)?;
                 }
+            } else if tank {
+                *entity = crate::tanks::retier_portable(entity, id)?;
             }
             entity.insert("id".into(), Value::String(id.clone()));
             if shulker
@@ -420,4 +431,131 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
         result,
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tape_tests {
+    use super::*;
+
+    #[test]
+    fn double_chests_wear_both_halves_and_keep_the_first_exhaustion_decision() {
+        for &(id, _, max) in TAPE {
+            let remainder = |damage, paired| {
+                let stack = Compound::from([
+                    ("id".into(), Value::String(id.into())),
+                    ("count".into(), Value::Int(1)),
+                    (
+                        "components".into(),
+                        Value::Compound(Compound::from([
+                            ("minecraft:damage".into(), Value::Int(damage)),
+                            ("minecraft:max_damage".into(), Value::Int(max)),
+                            (
+                                "minecraft:custom_data".into(),
+                                Value::Compound(Compound::from([("probe".into(), Value::Int(7))])),
+                            ),
+                        ])),
+                    ),
+                ]);
+                let bytes = fastnbt::to_bytes(&stack).unwrap();
+                let result = tape_remainder(&bytes, paired).unwrap();
+                if result.is_empty() {
+                    return None;
+                }
+                let result: Compound = fastnbt::from_bytes(&result).unwrap();
+                let components = crate::filters::compound(&result, "components").unwrap();
+                assert_eq!(
+                    crate::filters::compound(components, "minecraft:custom_data")
+                        .unwrap()
+                        .get("probe"),
+                    Some(&Value::Int(7))
+                );
+                components.get("minecraft:damage").cloned()
+            };
+            assert_eq!(remainder(0, false), Some(Value::Int(1)));
+            assert_eq!(remainder(0, true), Some(Value::Int(2)));
+            assert_eq!(remainder(max - 2, true), Some(Value::Int(max)));
+            assert_eq!(remainder(max - 1, true), None);
+            assert_eq!(remainder(max, false), None);
+            assert_eq!(remainder(max - 1, false), None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn carried_tank_upgrade(slot: i8, saved_slots: i8) -> Option<Compound> {
+        let source = "sophisticatedstorage:copper_tank";
+        let target = "sophisticatedstorage:iron_tank";
+        let upgrade = Value::Compound(Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:xp_pump_upgrade".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            ("Slot".into(), Value::Byte(slot)),
+        ]));
+        let entity = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("tankUpgradeSlots".into(), Value::Byte(saved_slots)),
+            ("UpgradeItems".into(), Value::List(vec![upgrade])),
+            ("showTier".into(), Value::Byte(0)),
+            (
+                "tankFluid".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:water".into())),
+                    ("amount".into(), Value::Int(9_250)),
+                ])),
+            ),
+        ]);
+        let mut item = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        crate::links::tool_data(&mut item)?
+            .insert(PORTABLE_PAYLOAD.into(), Value::Compound(entity));
+        let source_bytes = fastnbt::to_bytes(&item).ok()?;
+        let target_bytes = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(target.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .ok()?;
+        let result = finish_conversion(&Finish {
+            recipe: "sophisticatedstorage:iron_tank_from_copper_tank",
+            grid: vec![&source_bytes],
+            result: &target_bytes,
+        })?;
+        let result: Compound = fastnbt::from_bytes(&result.result).ok()?;
+        let data = crate::filters::compound(
+            crate::filters::compound(&result, "components")?,
+            "minecraft:custom_data",
+        )?;
+        crate::filters::compound(data, PORTABLE_PAYLOAD).cloned()
+    }
+
+    #[test]
+    fn carried_single_tank_uses_target_slots_without_losing_contents() {
+        for saved in [1, 3] {
+            let entity = carried_tank_upgrade(0, saved).expect("craft occupied tank");
+            assert_eq!(
+                crate::filters::item_id(&entity),
+                Some("sophisticatedstorage:iron_tank")
+            );
+            assert_eq!(entity.get("tankUpgradeSlots"), Some(&Value::Byte(2)));
+            assert_eq!(entity.get("showTier"), Some(&Value::Byte(0)));
+            assert_eq!(
+                crate::filters::compound(&entity, "tankFluid")
+                    .unwrap()
+                    .get("amount"),
+                Some(&Value::Int(9_250))
+            );
+            assert_eq!(crate::stack_upgrades::installed(&entity).len(), 1);
+        }
+    }
+
+    #[test]
+    fn carried_single_tank_refuses_unrepresentable_upgrade_slot() {
+        assert!(carried_tank_upgrade(2, 3).is_none());
+    }
 }

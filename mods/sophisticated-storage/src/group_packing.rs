@@ -229,10 +229,11 @@ pub(crate) fn finish_upgrade(
         {
             return None;
         }
-    } else if !DOUBLE_RECIPES.contains(&recipe.recipe) {
-        return None;
-    }
-    if !tanks::is_id(&payload.id) {
+        payload.data = tanks::retier_group(&payload.data, id)?;
+    } else {
+        if !DOUBLE_RECIPES.contains(&recipe.recipe) {
+            return None;
+        }
         let source = blocks::STORAGE
             .iter()
             .find(|storage| storage.id == payload.id)?;
@@ -240,12 +241,10 @@ pub(crate) fn finish_upgrade(
         for cell in &mut payload.data {
             crate::upgrade_slots::retier(source, target, cell)?;
             crate::upgrade_slots::retier_inventory(target, cell)?;
+            cell.insert("id".into(), Value::String(id.to_owned()));
         }
     }
     payload.id = id.to_owned();
-    for cell in &mut payload.data {
-        cell.insert("id".into(), Value::String(payload.id.clone()));
-    }
     if !payload.valid() {
         return None;
     }
@@ -278,7 +277,7 @@ pub(crate) fn seal(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Option<Blo
         return Some(result);
     }
     let before = event.stack.read()?;
-    let worn = packing::tape_remainder(&before)?;
+    let worn = packing::tape_remainder(&before, !tanks::is_state(clicked.state))?;
     let apply = || {
         let cells = cells(event.world, event.position, clicked.state, false)?;
         let payload = Payload::from_cells(&cells)?;
@@ -536,7 +535,11 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         if !ctx.may_build {
             return None;
         }
-        let payload = Payload::decode(&decode_stack(ctx.stack_nbt)?)?;
+        let stack = decode_stack(ctx.stack_nbt)?;
+        let mut payload = Payload::decode(&stack)?;
+        // As in ordinary placement, the current item name wins over the
+        // stored one. Restore it on the primary cell in the same transaction.
+        crate::names::restore_item_name(&stack, payload.data.first_mut()?);
         let (clicked, face) = ctx.block?;
         let fluids = fluid_world::require().ok()?;
         let origin = if fluids.inspect(ctx.world, clicked)?.replaceable {
@@ -629,13 +632,94 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 None,
             )
             .then_some(())?;
-        // The restored group already owns its complete contents durably. Joining
-        // adjacent compatible tanks uses the same column CAS as normal placement.
-        if !chest && !ctx.sneaking {
+        // Packed placement bypasses the normal block-item placement callback.
+        // Apply the offhand tool to the restored chest pair once.
+        if chest {
+            crate::storage_tool::apply_on_placement(ctx.world, ctx.player, origin, ctx.main_hand);
+        } else if !ctx.sneaking {
+            // Join adjacent compatible tanks after the group owns its contents.
             tanks::join_placed_group(ctx.world, origin, face == 1);
         }
         Some(())
     };
     let _ = apply();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crafted_tank_column_uses_target_tier_slots_and_fluid_partitions() {
+        let source = "sophisticatedstorage:copper_tank";
+        let target = "sophisticatedstorage:iron_tank";
+        let cell = |joints, amount| {
+            Compound::from([
+                ("id".into(), Value::String(source.into())),
+                ("tankJoints".into(), Value::Byte(joints)),
+                ("tankUpgradeSlots".into(), Value::Byte(1)),
+                (
+                    "tankFluid".into(),
+                    Value::Compound(Compound::from([
+                        ("id".into(), Value::String("minecraft:water".into())),
+                        ("amount".into(), Value::Int(amount)),
+                    ])),
+                ),
+            ])
+        };
+        let mut lower = cell(2, 12_000);
+        let upgrade = Value::List(vec![Value::Compound(Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:xp_pump_upgrade".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            ("Slot".into(), Value::Byte(0)),
+        ]))]);
+        lower.insert("UpgradeItems".into(), upgrade.clone());
+        lower.insert("probe".into(), Value::Int(7));
+        let mut item = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        links::tool_data(&mut item).unwrap().insert(
+            GROUP.into(),
+            Value::Compound(Compound::from([(
+                "cells".into(),
+                Value::List(vec![
+                    Value::Compound(lower),
+                    Value::Compound(cell(1, 1_250)),
+                ]),
+            )])),
+        );
+        let source_bytes = fastnbt::to_bytes(&item).unwrap();
+        let target_bytes = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(target.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .unwrap();
+        let result = finish_upgrade(&moddedmc_api::crafting::Finish {
+            recipe: "sophisticatedstorage:iron_tank_from_copper_tank",
+            grid: vec![&source_bytes],
+            result: &target_bytes,
+        })
+        .unwrap();
+        let result = decode_stack(&result.result).unwrap();
+        let cells = tank_cells(&result).unwrap();
+        assert_eq!(cells.len(), 2);
+        for cell in &cells {
+            assert_eq!(filters::item_id(cell), Some(target));
+            assert_eq!(cell.get("tankUpgradeSlots"), Some(&Value::Byte(2)));
+        }
+        assert_eq!(cells[0].get("UpgradeItems"), Some(&upgrade));
+        assert_eq!(cells[0].get("probe"), Some(&Value::Int(7)));
+        assert_eq!(
+            filters::compound(&cells[0], "tankFluid")
+                .unwrap()
+                .get("amount"),
+            Some(&Value::Int(13_250))
+        );
+        assert!(!cells[1].contains_key("tankFluid"));
+    }
 }

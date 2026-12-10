@@ -50,5 +50,6 @@ Read the matching skill in `.agents/skills/` before you start:
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or PR. Fill in the PR template (`.github/pull_request_template.md`).
 - Diagnosing a user's broken server: follow [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md).
 - Never write a bare `@login` in an issue, PR or comment unless you mean to notify that person.
+- A dev's change request blocks merging (Merge Lane fails) until a dev approves the PR or the request is dismissed. Don't merge around it, even with admin rights.
 - PRs labelled `outside-contributor` come from people without write access. Never add `reviewed` to them, enable auto-merge on them or merge them; the coordinator reviews them.
 - Commits are authored by the human you work for. Never add co-author lines, "Generated with" lines or any other agent or model attribution to commits, PRs, issues or comments.
