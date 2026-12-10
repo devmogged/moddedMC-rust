@@ -116,6 +116,27 @@ cmd tp tester 2445.5 100 2448.5 180 30
 await 8 \[bot\] teleported to .*2445\.5.*2448\.5
 bot look 180 30
 await 8 \[bot\] block tooltip for tester: .*"target":\[2445,100,2446\].*Train 1: Unnamed Train.*Train 2: Unnamed Train.*Action: Couple
+# Move the second targeting point away from the rear bogey. Power cannot
+# couple the misaligned pair, and restoring alignment while powered cannot
+# perform the missed operation until another rising edge.
+cmd item replace entity tester hotbar.8 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{copied_values:{ScrollValue:{Row:0,Value:7}}}}]
+wait 0.5
+bot dig start 2445 100 2446 south
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=1]
+bot dig finish
+cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[mode=both,powered=true]
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2451 100 2450
+cmd item replace entity tester hotbar.8 with create:clipboard[minecraft:custom_data={"create:clipboard_content":{copied_values:{ScrollValue:{Row:0,Value:5}}}}]
+wait 0.5
+bot dig start 2445 100 2446 south
+await-cmd 8 ^Test passed$ && execute if block 2447 100 2446 minecraft:redstone_wire[power=11]
+bot dig finish
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2451 100 2450
+cmd setblock 2445 99 2446 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 2445 100 2446 railways:track_coupler[powered=false]
 # The wrench cycles the mode outside the spacing-board hit region.
 cmd item replace entity tester hotbar.8 with create:wrench
 bot use 2445 100 2446 south main 0.88 0.5 1

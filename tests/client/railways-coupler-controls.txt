@@ -29,6 +29,7 @@ expect ^Test passed
 cmd item replace entity TestClient armor.head with create:goggles
 client look_at {"pos":[5.5,151.5,2.001]}
 client-step 20 assert_block_tooltip {"rows":["Train Coupler","Allowed mode","Both","Train 1: None","Train 2: None","Action: None","Missing train"]}
+client screenshot {"name":"coupler-goggles-both","hide_hud":false}
 cmd item replace entity TestClient hotbar.0 with create:wrench
 client look_at {"pos":[5.88,151.5,2.001]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,2]}
@@ -42,6 +43,7 @@ client look_at {"pos":[5.5,151.5,2.001]}
 client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Edge spacing"}
+client screenshot {"name":"coupler-edge-spacing","hide_hud":false}
 client screen_move {"dx":180,"dy":0}
 client-step 8 use {"phase":"release"}
 client read_screen {"expected_class":null}
@@ -59,6 +61,8 @@ expect ^Test passed
 cmd item replace entity TestClient hotbar.0 with create:clipboard
 client hotbar_select {"slot":0}
 client look_at {"pos":[5.5,151.5,2.001]}
+client-step 20 assert_block_tooltip {"rows":["Train Coupler","Allowed mode","Decoupling","Train 1: None","Train 2: None","Action: None","Invalid track targets"]}
+client screenshot {"name":"coupler-decoupling-reloaded","hide_hud":false}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.ScrollValue.Value
 expect following entity data: 15$
