@@ -74,6 +74,7 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
         effects::require()?.require_game_events()?;
         stacks::require()?.require_extension(StacksExtension::Match)?;
         multi_entity_cas::require_player_cells()?;
+        interaction::require_block_replacement_selection()?;
         let config = std::fs::read_to_string(moddedmc_api::data_dir().join(CONFIG))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok());
@@ -485,17 +486,30 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
     let Some(held) = event.stack.read() else {
         return BlockUseResult::Fail;
     };
-    if !stack_is(&held, BOTTLE) {
-        return BlockUseResult::Fail;
-    }
-    if recollect(event, held).unwrap_or(false) {
+    let replacement = if stack_is(&held, BOTTLE) {
+        None
+    } else {
+        let Some(selection) = adjacent(event.position, event.face).and_then(|pos| {
+            interaction::require_block_replacement_selection()
+                .ok()?
+                .select(event, pos, [0.5, 1.0, 0.5])
+        }) else {
+            return BlockUseResult::Fail;
+        };
+        Some(selection)
+    };
+    if exchange_cloud(event, held, replacement).unwrap_or(false) {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
     }
 }
 
-fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
+fn exchange_cloud(
+    event: &UseBlock<'_>,
+    held: Vec<u8>,
+    replacement: Option<interaction::SelectedBlockReplacement>,
+) -> Option<bool> {
     let player = event.player?;
     let selected = usize::try_from(player.player_selected_slot()?).ok()?;
     if selected >= 9 {
@@ -515,15 +529,20 @@ fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
     let mut after = before.clone();
     let output = fastnbt::to_bytes(&fastnbt::nbt!({"id": CLOUD, "count": 1i32})).ok()?;
     let stacks = stacks::require().ok()?;
-    let mut overflow = false;
-    if debit_bottle(&mut after, selected)? {
-        overflow = !insert_item(&mut after, selected, CLOUD, &output, |existing, output| {
+    let overflow = exchange_inventory(
+        &mut after,
+        selected,
+        hand,
+        replacement.is_some(),
+        event.creative,
+        &output,
+        |existing, output| {
             stacks
                 .info(existing)
                 .is_some_and(|info| info.count < info.max_count)
                 && stacks.matches_components(existing, output, true, true) == Some(true)
-        })?;
-    }
+        },
+    )?;
     let edits: Vec<_> = before
         .iter()
         .zip(&after)
@@ -540,17 +559,61 @@ fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
         state: cloud,
         incarnation: snapshot.incarnation,
         expected: Some(&snapshot.nbt),
-        replacement_state: air,
-        replacement: None,
+        replacement_state: replacement.as_ref().map_or(air, |selected| selected.state),
+        replacement: replacement
+            .as_ref()
+            .and_then(|selected| selected.entity.as_deref()),
     };
     let drops = [output.as_slice()];
-    Some(multi_entity_cas::require_player_cells().ok()?.compare(
+    let committed = multi_entity_cas::require_player_cells().ok()?.compare(
         event.world,
         player,
         &edits,
         &[cell],
         if overflow { &drops } else { &[] },
-    ))
+    );
+    if committed
+        && let Some(replacement) = replacement
+        && let Ok(effects) = effects::require()
+    {
+        let pos = event.position;
+        effects.play_sound(
+            event.world,
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y) + 0.5,
+                f64::from(pos.z) + 0.5,
+            ],
+            &format!("minecraft:{}", replacement.place_sound),
+            SOUND_BLOCKS,
+            1.0,
+            1.0,
+        );
+    }
+    Some(committed)
+}
+
+fn exchange_inventory(
+    slots: &mut [Vec<u8>],
+    selected: usize,
+    hand: usize,
+    replacing: bool,
+    creative: bool,
+    cloud: &[u8],
+    can_merge: impl Fn(&[u8], &[u8]) -> bool,
+) -> Option<bool> {
+    if replacing {
+        if creative {
+            return Some(false);
+        }
+        let held = slots.get_mut(hand)?;
+        *held = change_count(held, -1)?;
+    }
+    let start = if replacing { 0 } else { selected };
+    if !debit_bottle(slots, start)? {
+        return Some(false);
+    }
+    insert_item(slots, selected, CLOUD, cloud, can_merge).map(|inserted| !inserted)
 }
 
 #[cfg(test)]
@@ -676,5 +739,39 @@ mod tests {
         );
         assert_eq!(slots[7], bottle);
         assert_eq!(stack_fields(&slots[4]).unwrap()["count"], Value::Int(1));
+    }
+
+    #[test]
+    fn replacing_cloud_debits_block_and_first_bottle_except_in_creative() {
+        let cloud = item(CLOUD, 1);
+        let mut slots = vec![Vec::new(); 41];
+        slots[0] = item(BOTTLE, 2);
+        slots[5] = item(BOTTLE, 3);
+        slots[6] = item("minecraft:oak_log", 2);
+        let before = slots.clone();
+        assert_eq!(
+            exchange_inventory(&mut slots, 6, 6, true, true, &cloud, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(slots, before);
+        assert_eq!(
+            exchange_inventory(&mut slots, 6, 6, true, false, &cloud, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(stack_fields(&slots[0]).unwrap()["count"], Value::Int(1));
+        assert_eq!(stack_fields(&slots[5]).unwrap()["count"], Value::Int(3));
+        assert_eq!(stack_fields(&slots[6]).unwrap()["count"], Value::Int(1));
+        assert_eq!(slots[1], cloud);
+        let mut no_bottle = vec![Vec::new(); 41];
+        no_bottle[40] = item("minecraft:stone", 2);
+        assert_eq!(
+            exchange_inventory(&mut no_bottle, 6, 40, true, false, &cloud, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(
+            stack_fields(&no_bottle[40]).unwrap()["count"],
+            Value::Int(1)
+        );
+        assert!(no_bottle[..40].iter().all(Vec::is_empty));
     }
 }

@@ -34,7 +34,7 @@ bot use-item main
 await-cmd 10 ^Test passed$ && execute if block 130 151 131 quark:cloud
 await-cmd 10 ^Test passed$ && execute if block 130 151 132 minecraft:stone
 await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
-await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
 cmd setblock 130 151 131 minecraft:air
 cmd setblock 130 151 132 minecraft:water
 cmd tick step 11
@@ -55,7 +55,7 @@ cmd gamemode creative tester
 bot use-item main
 await-cmd 10 ^Test passed$ && execute if block 130 151 131 quark:cloud
 await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
-await-cmd 10 Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
 cmd tick step 11
 wait 1
 # A target outside world height cannot consume the item.
@@ -64,7 +64,7 @@ await 10 \[bot\] teleported to
 bot look 0 -90
 bot use-item main
 await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
-await-cmd 10 Found 3 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
 cmd tick unfreeze
 bot quit
 reject (?i)panicked|trapped|failed to register
