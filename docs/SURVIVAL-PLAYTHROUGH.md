@@ -1025,3 +1025,107 @@ route, surveys, tool transitions and replay log are preserved at
 `cache/handoffs/cos-2683-nether-upper-corridor-save/`. The source save
 rehashes unchanged. This remains headless intermediate progression;
 no fortress arrival, new graphical acceptance or End completion is claimed.
+
+### Retool away from loose Nether drops
+
+Two earlier retool attempts hit an unexpected netherrack cursor stack while
+the crafting menu was open beside loose drops ([#3111](https://github.com/devmogged/moddedMC-rust/issues/3111)).
+Read-only inspection of the stopped player NBT showed both had actually
+crafted two valid picks, with six cobblestone and four sticks consumed;
+the cursor error alone does not establish an item loss or duplication.
+These failed attempts were not adopted as the continuation.
+
+The survivor resumed the immutable corridor save, remained in shelter until
+the 22 nearby item entities expired naturally, discarded seven full
+netherrack stacks using ordinary inventory actions, and walked 12 previous
+corridor waypoints to a clean crafting site. Seven stone picks were crafted
+from 21 acquired cobblestone and 14 sticks. The portable crafting table was
+placed, reclaimed and returned to its original inventory slot. The survivor
+walked back to (-590.41292, 111, -365.49244), with exactly 1,191 stone-pick
+uses remaining (274 + 7 × 131), unchanged health 16.64 and food 16. All
+unrelated inventory and equipment remained intact.
+
+The [retool checkpoint](../tests/scenarios/survival-natural-nether-retool-after-expiry-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries, the
+Nether position, health and the air cell left by the reclaimed crafting
+table. The 33 corrected archives loaded in 3.8278303 s and 379.8211 ms on
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new build of main).
+Fixture SHA-256:
+`3BEEF00AC70E041BAA3F31D9D4AC75C8D1C04031FB6C39B5F6C023FCD98ED9F2`.
+The stopped save, 52 world hashes, 33 archive hashes, action logs and
+replay log are preserved at
+`cache/handoffs/cos-2683-nether-retool-after-expiry-save/`. The expiry-only
+intermediate save and original corridor save are preserved separately;
+both position and exact inventory were unchanged during the natural expiry.
+No grants, teleports, world edits, tick-rate changes or difficulty changes
+were used. This is headless intermediate progression, not a claim of
+fortress arrival or new graphical acceptance.
+
+### Covered approach to the located fortress
+
+The same survivor continued from the preserved retool save through ten
+roofed corridor segments, with 260 waypoints and 520 ordinary excavations.
+Four stone pickaxes broke naturally at cumulative excavations 12, 143,
+274 and 405. The survivor selected acquired replacements through the
+inventory and retained 671 stone-pick uses (1,191 minus 520). Health and
+food remained 16.64 and 16. The endpoint (-719.41291, 112, -494.49242)
+is another 182.43 horizontal blocks closer to the located fortress.
+
+The [fortress approach checkpoint](../tests/scenarios/survival-natural-nether-fortress-approach-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries,
+position, health and all 520 excavated cells. The 33 corrected archives
+loaded in 31.8089109 s and 431.9938 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a new build of main). Fixture SHA-256
+`6D2D1A1973F4F3AD572F68C9A884D646EA2EDB9A150CCF242DDF0393D7517BFA`.
+The stopped save, 55 world hashes, 33 archive hashes, route, surveys,
+tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-fortress-approach-save/`. The source save
+rehashes unchanged. No grants, teleports, world edits or difficulty
+changes were used. Fortress arrival and End progression remain open.
+
+### Natural corridor beside the fortress start
+
+Seven more roofed segments from the approach save produced 189 waypoints
+and 378 excavations. Three picks broke at excavations 16, 147 and 278;
+293 stone-pick uses remain. The survivor reached
+(-813.49230, 112, -589.41232), 26.23 horizontal blocks from the located
+fortress start, a gain of 133.64 blocks. Health 16.64 and food 16 remained
+unchanged. This is a position above the structure, not fortress entry.
+
+The initial exact-inventory replay failed on slot 25 because a loose
+blackstone item was naturally collected on rejoin (42 became 43). A separate
+survey copy and the stopped two-boot replay independently showed this exact
+one-item increase in saved player NBT; all other inventory entries,
+position, health and food were unchanged. Both failed inventory assertions
+and the original save are retained. The stopped replay with the acquired
+item is the next continuous save; no inventory edits were made.
+
+The [stabilized checkpoint](../tests/scenarios/survival-natural-nether-fortress-nearby-stable-checkpoint.txt)
+passed both cold boots, with all 38 exact inventory/equipment entries and
+all 378 excavated cells. The 33 corrected archives loaded in 3.2710646 s
+and 362.136 ms on published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a fresh build of main).
+Fixture SHA-256 `54E7D2C83A9256B5CC2146BE71FB19B153238B685670F2BCB43A04DC3F6EFD88`.
+The stopped stable save, 55 world hashes, 33 archive hashes, route and
+replay log are in `cache/handoffs/cos-2683-nether-fortress-nearby-stable-save/`.
+
+A read-only survey from the same stopped player position sampled 220
+loaded blocks and confirmed five nether-brick floors with two clear cells
+above: (-821, 67, -597), (-829, 79, -597), (-813, 67, -597),
+(-821, 67, -605) and (-821, 67, -589). The survey report and logs are
+preserved with the stable save. No movement, grants, teleports, world edits
+or difficulty changes were used in the survey; the stable source rehashes
+unchanged. Descent and entry into the generated fortress remain open.
+
+On a separate real-client diagnostic copy of the earlier retool save,
+both inventory observations matched all ten picks and their durability,
+armor, position and server inventory. The unlit terrain screenshot failed
+the framebuffer brightness threshold. A later inventory screen rendered
+the four-torch recipe; stopped NBT confirmed the naturally crafted torches
+and one loose netherrack stack picked up, with unrelated equipment intact.
+The diagnostic source was not adopted into the natural continuation.
+Screenshots and reports are in
+`cache/handoffs/cos-2683-nether-retool-client-evidence/`. Illuminated terrain
+acceptance remains open; the shared graphical client slot was occupied.

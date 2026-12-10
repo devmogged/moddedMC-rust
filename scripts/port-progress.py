@@ -26,7 +26,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 # BACKLOG name, Modrinth slug (None when not on Modrinth),
-# release number or Modrinth version ID from docs/BUJA.md (None: latest), mod id, crate
+# ported release number or Modrinth version ID (None: latest), mod id, crate
 PORTS = [
     ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
@@ -48,7 +48,7 @@ PORTS = [
     ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),
     ("L_Ender's Cataclysm", "l_enders-cataclysm", "3.33", "cataclysm", None),
     ("Legendary Monsters", "legendary-monsters", "2.2.4", "legendary_monsters", "legendary-monsters"),
-    ("Lootr", "lootr", "1.24.41.124", "lootr", "lootr"),
+    ("Lootr", "lootr", "1.25.42.124", "lootr", "lootr"),
     ("Musket Mod", "musket-mod", "1.5.4", "musketmod", "musketmod"),
     ("Nature's Compass", "natures-compass", "26.3-3.3.1-neoforge", "naturescompass", "compasses"),
     ("Polymorph", "polymorph", "1.1.0+1.21.1", "polymorph", "polymorph"),
@@ -58,7 +58,7 @@ PORTS = [
     ("Siege Weapons", "siegeweapons", "0.2.5", "siegeweapons", "siege-weapons"),
     ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", "storagenetwork"),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
-    ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
+    ("Sophisticated Backpacks", "sophisticated-backpacks", "26.3-3.26.23.2266", "sophisticatedbackpacks", "sophisticated-backpacks"),
     ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", "railways"),
     ("Waystones", "waystones", "26.3.0.4+neoforge-26.3", "waystones", None),

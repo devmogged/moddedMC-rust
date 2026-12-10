@@ -65,6 +65,6 @@ for ((i = 0; i < pairs; i++)); do
   heads+=("$(run head "$head_bin" "$head_commit" $((port + 2)))")
   port=$((port + 4))
 done
-node scripts/perf-gate.mjs --base "${bases[@]}" --head "${heads[@]}" --report-only --summary-out "$out/summary.md"
+node scripts/perf-gate.mjs --base "${bases[@]}" --head "${heads[@]}" --report-only --partial --summary-out "$out/summary.md"
 cat "$out/summary.md"
 echo "summaries: ${bases[*]} ${heads[*]}"
