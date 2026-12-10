@@ -1129,3 +1129,34 @@ The diagnostic source was not adopted into the natural continuation.
 Screenshots and reports are in
 `cache/handoffs/cos-2683-nether-retool-client-evidence/`. Illuminated terrain
 acceptance remains open; the shared graphical client slot was occupied.
+
+### Natural descent onto the generated fortress floor
+
+The original survivor descended from Y112 to the previously surveyed fortress
+floor at (-829, 79, -597) using 50 ordinary movement waypoints and 130 block
+excavations through basalt, blackstone and netherrack. The first trial stopped
+after two steps when its planned roof overlapped an earlier excavation; the
+immutable starting save was unchanged. The corrected planner excludes prior
+excavations from subsequent roof, floor and side support checks. The final
+step entered the pre-existing air cells above the generated nether bricks at
+(-829, 78, -597), rather than creating a substitute floor. The final position
+is (-828.42372, 79, -596.50119). Health 16.64 and food 16 remain unchanged;
+one worn stone pick broke naturally and 163 stone-pick uses remain. No grants,
+teleports, world edits or difficulty changes were used.
+
+The stopped player NBT independently matches the live result's entire 38-entry
+inventory, position, health and food. The [fortress descent checkpoint](../tests/scenarios/survival-natural-nether-fortress-descent-v2-checkpoint.txt)
+passed two cold boots, including the original generated brick floor and clear
+standing/head cells, all 130 excavated cells, the complete inventory and armor.
+All 33 corrected packages loaded in 1.0782544 s and 403.8212 ms using published
+manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a fresh main build).
+Fixture SHA-256 `7F5C72350673029942EA41C4E864075332BFC144107F88E292C5742373590B58`.
+The stopped save, 55 verified world hashes, 33 archive hashes, full route,
+failed initial experiment and replay log are preserved in
+`cache/handoffs/cos-2683-nether-fortress-descent-v2-save/`.
+
+This establishes headless entry onto an actual generated fortress floor.
+Natural blaze rods, pearls, the stronghold, dragon and End ship remain open.
+The separate real-client lighting check could not start because the shared
+graphical client slot was occupied; no new graphical acceptance is claimed.
