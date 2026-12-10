@@ -3,7 +3,7 @@
 //! `TaskImpl` with its internal and external task patterns. Resources are a
 //! generic key so the engine stays free of world access.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ingredient<K> {
@@ -590,7 +590,7 @@ pub struct External<K> {
     pub intercepted_iteration: bool,
     pub last_sink_result: Option<SinkResult>,
     pub last_sink_details: Option<SinkDetails<K>>,
-    pub pending_sinks: Vec<u64>,
+    pub pending_sinks: VecDeque<u64>,
     pub sink_index: usize,
     /// One iteration's inputs, fixed when the task starts, for its status.
     pub simulated_inputs: List<K>,
@@ -626,7 +626,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 intercepted_iteration: false,
                 last_sink_result: None,
                 last_sink_details: None,
-                pending_sinks: Vec::new(),
+                pending_sinks: VecDeque::new(),
                 sink_index: 0,
                 simulated_inputs: List::default(),
             })
@@ -806,8 +806,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         };
         if state.intercepted_iteration {
             state.intercepted_iteration = false;
-            if !state.pending_sinks.is_empty() {
-                let sink = state.pending_sinks.remove(0);
+            if let Some(sink) = state.pending_sinks.pop_front() {
                 sinks.received(&self.layout, sink);
             }
         }
@@ -884,7 +883,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         }
         let id = sinks.id(&self.layout, sink);
         if let Progress::External(state) = &mut self.progress {
-            state.pending_sinks.push(id);
+            state.pending_sinks.push_back(id);
         }
         true
     }
