@@ -1,0 +1,12 @@
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-obsidian-plate/disabled.json quark/obsidian-plate.json
+start
+expect moddedmc: loaded quark
+cmd setblock 0 100 0 quark:obsidian_pressure_plate
+await 5 Unknown block type 'quark:obsidian_pressure_plate'
+botstart tester
+await 20 \[bot\] joined as tester
+cmd recipe give tester quark:automation/crafting/obsidian_plate
+await 5 (?i)unknown recipe|could not find recipe|no recipe
+bot quit
+stop

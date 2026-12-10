@@ -1,0 +1,73 @@
+# Additional activation, support and correct-tool checks for the released plate.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 100 0 quark:obsidian_pressure_plate
+cmd setblock 1 99 0 minecraft:redstone_lamp
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":90}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false] if block 1 99 0 minecraft:redstone_lamp[lit=false]
+expect ^Test passed
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":0}
+client-step 12 move {"direction":"forward","ticks":12}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=true] if block 1 99 0 minecraft:redstone_lamp[lit=true]
+expect ^Test passed
+client look_at {"pos":[0.5,100.025,0.5]}
+client screenshot {"name":"obsidian-plate-down"}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false] if block 1 99 0 minecraft:redstone_lamp[lit=false]
+expect ^Test passed
+# An unsupported plate drops when its supporting block is removed.
+cmd setblock 0 99 0 minecraft:air
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:obsidian_pressure_plate"}}]
+expect ^Test passed
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"quark:obsidian_pressure_plate"}}]
+cmd setblock 0 99 0 minecraft:stone
+# Iron is below the released diamond tool tier. A fast diamond pickaxe harvests the block.
+cmd setblock 0 100 0 quark:obsidian_pressure_plate
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_pickaxe
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.03125,0.5]}
+client-step 50 attack {"ticks":45}
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:obsidian_pressure_plate"}}]
+expect ^Test passed
+cmd setblock 0 99 0 minecraft:stone
+cmd setblock 0 100 0 quark:obsidian_pressure_plate
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,100.03125,0.5]}
+client-step 30 attack {"ticks":25}
+cmd execute if block 0 100 0 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"quark:obsidian_pressure_plate"}}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 0 100 0 minecraft:air
+expect ^Test passed
+client assert_no_render_errors
+stop

@@ -102,6 +102,16 @@ pub(crate) fn register(
         let id = format!("quark:{path}");
         if !enabled {
             resources.disable_pack_item(reg, &id)?;
+            if id == crate::obsidian_plate::ID {
+                resources.disable_pack_resource(
+                    reg,
+                    "quark:recipe/automation/crafting/obsidian_plate.json",
+                )?;
+                resources.disable_pack_resource(
+                    reg,
+                    "quark:advancement/recipes/redstone/automation/crafting/obsidian_plate.json",
+                )?;
+            }
             continue;
         }
         let options = models
@@ -160,7 +170,11 @@ pub(crate) fn register(
             reg,
             &id,
             &BlockMaterial {
-                template,
+                template: if id == crate::obsidian_plate::ID {
+                    "minecraft:obsidian"
+                } else {
+                    template
+                },
                 hardness: None,
                 map_color: Some(color),
             },
@@ -178,13 +192,46 @@ pub(crate) fn register(
                 )?;
             }
         }
+        if id == crate::obsidian_plate::ID {
+            for state in &states {
+                let outline = CollisionBox {
+                    min: [1.0 / 16.0, 0.0, 1.0 / 16.0],
+                    max: [
+                        15.0 / 16.0,
+                        if state.properties == "powered=true" {
+                            0.5 / 16.0
+                        } else {
+                            1.0 / 16.0
+                        },
+                        15.0 / 16.0,
+                    ],
+                };
+                content.set_state_shapes(
+                    reg,
+                    &format!("{id}[{}]", state.properties),
+                    &[],
+                    &[outline],
+                    None,
+                )?;
+            }
+        }
         let (hardness, resistance) = if path == "obsidian_pressure_plate" {
             (2.0, 1200.0)
         } else {
             (0.5, 0.5)
         };
-        physics.set(reg, &id, hardness, resistance, false, sound)?;
+        physics.set(
+            reg,
+            &id,
+            hardness,
+            resistance,
+            id == crate::obsidian_plate::ID,
+            sound,
+        )?;
         crate::metal_buttons::register(reg, &id)?;
+        if id == crate::obsidian_plate::ID {
+            crate::obsidian_plate::register(reg)?;
+        }
         if template.starts_with("minecraft:oak_") {
             fire.set(reg, &id, 0, 0, true, false)?;
             crate::vertical_planks::wood_fuel(reg, &id, if button { 100 } else { 300 })?;
