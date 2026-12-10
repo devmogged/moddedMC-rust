@@ -40,6 +40,7 @@ import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
+import dev.moddedmc.testkit.mixin.MousePositionAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -1776,8 +1777,12 @@ public final class Testkit implements FabricClientGameTest {
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
-                    // The native mouse handler discards movement in an unfocused window.
-                    // Deliver the same GUI event without focusing or moving the OS pointer.
+                    // Match the actual position the renderer reads, while retaining
+                    // the non-activating isolated test window and its GUI event.
+                    var window = mc.getWindow();
+                    var mouse = (MousePositionAccess) mc.mouseHandler;
+                    mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
+                    mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
                     screen.mouseMoved(x, y);
                 });
                 waitTicks(r, 1);
@@ -1861,7 +1866,9 @@ public final class Testkit implements FabricClientGameTest {
                         x = widget.getX() + widget.getWidth() / 2;
                         y = widget.getY() + widget.getHeight() / 2;
                     }
-                    var event = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                    int button = integer(a, "button", 0, 1, 0);
+                    int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
+                    var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
                     boolean accepted = screen.mouseClicked(event, false);
                     screen.mouseReleased(event);
                     return accepted;
