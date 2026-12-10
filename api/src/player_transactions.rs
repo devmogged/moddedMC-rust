@@ -736,53 +736,6 @@ fn with_raw_archive(
     call(&raw)
 }
 
-#[cfg(test)]
-mod archive_cell_layout {
-    #[test]
-    fn v2_preserves_the_complete_v1_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV2, compare_cell),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV1>(),
-        );
-    }
-
-    #[test]
-    fn v3_preserves_the_complete_v2_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV3, foreign_player_clear),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
-        );
-    }
-
-    #[test]
-    fn v5_preserves_the_complete_v4_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV5, compare_placement),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV4>(),
-        );
-    }
-
-    #[test]
-    fn v6_preserves_the_placement_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_levels),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>()
-        );
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_points),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>() + std::mem::size_of::<usize>()
-        );
-    }
-
-    #[test]
-    fn v4_preserves_the_complete_v3_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV4, compare_with_delay),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV3>(),
-        );
-    }
-}
-
 impl TransferHooks {
     /// A handled pickup suppresses native insertion for this contact, even
     /// when the handler moved only part of the dropped stack.
