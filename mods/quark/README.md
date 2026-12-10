@@ -56,11 +56,11 @@ in rain; the carrier remains selectable without collision or a second static mod
 Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
 server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
 Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
-66 Quark unit tests passed and strict Clippy passed. All fourteen headless
+66 Quark unit tests passed and strict Clippy passed. All fifteen headless
 scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
 replacement, physical, placement crash, replacement crash, contended recollection,
-modded replacement, acquisition crash, use rules)
-passed. The three crash scenarios terminate the process before and after the
+modded replacement, acquisition crash, use rules, recollection crash)
+passed. The four crash scenarios terminate the process before and after the
 durable transfer commit and twice before journal retirement. Recovered placement
 keeps the marked offhand stack with one debit, the complete cloud lifetime,
 and exactly one overflow glass bottle; expiry creates no second drop. Recovered
@@ -79,6 +79,12 @@ before commit both marked bottles remain and no cloud drops; after commit and
 two interrupted recoveries, one marked bottle and all 2304 cobblestone remain,
 with exactly one dropped bottled cloud. Another restart preserves the same
 inventory and single output entity.
+The recollection crash scenario verifies the distinct cell-to-air settlement:
+the offhand sends the click, but the marked slot-five bottle is the first
+eligible input. Recovery retains that stack's marker with one debit, leaves
+all three marked offhand bottles and 2240 cobblestone intact, removes the
+cloud, and produces exactly one overflow cloud. Retrying the stale click
+and restarting again cannot create another output or debit another bottle.
 The use-rules scenario verifies ordinary water-bottle collection outside the
 altitude band, cloud collection instead of water within the band, and rejection
 of a second placement at a different cell during the ten-tick cooldown. After
