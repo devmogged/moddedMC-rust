@@ -276,3 +276,55 @@ Log: `run/cos-2683-cast-first-replay/scenario.log`. Use the earlier replay flags
 Four frame casts, removal of temporary mold blocks and buried interior obstructions, ignition,
 Nether entry and real-client acceptance remain open. This is server-side gameplay and persistence
 evidence, not acceptance of the complete portal or broader E8 journey.
+
+## Natural portal completion and Nether arrival
+
+The original survivor made four more trips to the generated lava pool using the existing
+staircase. After removing the temporary first-cast wall, the survivor cast the other side
+pillar at (-5, 73, -283) and (-5, 74, -283), then the two top blocks at (-5, 75, -284)
+and (-5, 75, -285). Each successful cast used collected source lava and falling water from
+an excavated ledge, with the water recovered using the original bucket. The additional lava
+sources were (-9, 52, -272), (-10, 52, -272), (-11, 52, -272) and (-10, 52, -271).
+The survivor repaired the excavated stair landing with acquired cobblestone before climbing
+back. Earlier approach/placement probes and ray misses are preserved in the handoff logs;
+the successful route used no item grants, teleport commands, world-edit commands or difficulty changes.
+
+The four stopped cast checkpoints (`cache/handoffs/cos-2683-cast-{second,third,fourth,fifth}-save/`)
+retain all 33 original archives and 36 world-file hashes each. Successful finishing boots loaded
+the 33 packages in 5.1633354 s, 4.4743965 s, 4.5398796 s and 4.2660776 s, respectively.
+All four casts and the completed ten-block minimum frame were verified with the original
+survivor at 14.333332 health.
+
+The survivor then mined two stone blocks obstructing the portal interior, verified all ten
+required obsidian blocks, selected the fire charge looted from the generated ruined-portal chest,
+and used it on the original bottom obsidian. All six z-axis Nether portal blocks formed at
+x=-5, y=72..74, z=-285/-284. The original Lootr chest remained intact. The lit checkpoint
+(`cache/handoffs/cos-2683-portal-lit-save/`, 42 world files) retains exactly 20 inventory stacks,
+including water and empty buckets, 104 cobblestone, both golden apples and iron pickaxe damage 128.
+The fire charge was consumed by the ignition. Its boot loaded all 33 original packages in
+4.9271974 s. Health remained 14.333332.
+
+From the lit checkpoint the bot walked into the portal using movement and collision physics;
+the server transferred the same survivor to (-0.47791050048613215, 63, -35.27648988331307) in
+the Nether and awarded `minecraft:story/enter_the_nether`. All 20 authoritative inventory stacks
+were unchanged, including the three tool damage values. No direct teleport or inventory grant was
+used. The arrival boot loaded all 33 packages in 4.1377101 s. The stopped arrival is preserved in
+`cache/handoffs/cos-2683-nether-arrival-save/` with 46 world-file hashes, 33 original archive hashes,
+the server manifest and live logs. The lit and prior cast checkpoints were reverified unchanged.
+
+The [Nether entry checkpoint scenario](../tests/scenarios/survival-natural-nether-entry-checkpoint.txt)
+repeated the movement and natural dimension transfer on an independent copy of the lit save,
+then cold-restarted in the Nether. It passed every assertion, including all ten frame blocks,
+all six portal blocks, original chest, pre-entry health and inventory, exact post-entry/restart
+inventory, both buckets and Nether position. The two boots loaded all 33 packages in 3.0916467 s
+and 348.3742 ms. The same shared binary manifest `2f170a892718afdd` was used; its build inputs
+matched current main. Run with the earlier replay flags, port 28388, and the independent copy
+of the lit save. Log: `run/cos-2683-natural-nether-replay/scenario.log`.
+
+Health unexpectedly rose to 20 during both independent transfers. Saved player NBT confirmed
+14 food and zero saturation before and after travel, and the live save retained the same food
+exhaustion and tick timer. This is tracked separately in [#2968](https://github.com/devmogged/moddedMC-rust/issues/2968);
+the replay does not make that refill an acceptance requirement. The evidence establishes natural
+portal construction, ignition, transfer, advancement and inventory persistence, not full health
+parity or new real-client visual acceptance. Continue from a copy of the preserved arrival save
+for natural Nether exploration and the remaining #2683 route.
