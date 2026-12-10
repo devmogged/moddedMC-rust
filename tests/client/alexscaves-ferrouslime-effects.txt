@@ -94,12 +94,16 @@ client screenshot {"name":"ferrouslime-1-heads-before-death","hide_hud":true}
 client assert_particle {"id":"alexscaves:ferrouslime"}
 cmd kill 00000000-0000-0000-0000-000000000a26
 client-step 80 wait_ticks {"ticks":80}
-client-step 10 assert_particle {"id":"alexscaves:ferrouslime","count":0}
+# assert_particle defaults to the previous command's START tick. Observe a
+# separate settled window so the removal tick cannot contribute emissions.
+client-step 10 wait_ticks {"ticks":10}
+client assert_particle {"id":"alexscaves:ferrouslime","count":0}
 # Reuse the removed actor's UUID on an ordinary carrier. A stale presentation
 # must neither turn it into a Ferrouslime nor restart its local emitter.
 cmd summon minecraft:slime 0.5 151 0.5 {Size:0,NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2598]}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
 client-step 10 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":false}}
-client-step 10 assert_particle {"id":"alexscaves:ferrouslime","count":0}
+client-step 10 wait_ticks {"ticks":10}
+client assert_particle {"id":"alexscaves:ferrouslime","count":0}
 client assert_no_render_errors
 stop
