@@ -21,7 +21,7 @@ cargo test -p create-central-kitchen
 cargo clippy -p create-central-kitchen --all-targets -- -D warnings
 ```
 
-Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Mechanical arms can deposit recipe-eligible stacks onto cutting boards. The board retains exact stack components and rejects deposits while it displays a carved tool. Create's burners supply heat to cooking pots and skillets, including through tagged conductors. The unpacking planner has nine tests. Live packager, deployer, saw, and the other arm integrations are tracked in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).
+Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Packagers deliver ingredients to the Cooking Pot's six ingredient slots. Mechanical Arms handle Cutting Boards, Stoves, Skillets, Cooking Pots, pies and feasts; Cutting Boards retain exact stack components and reject deposits while displaying a carved tool. Cutting recipes can be used by Deployers and Mechanical Saws. Saws return bark and straw from applicable stripping recipes. Blaze Burners supply direct or conducted heat and accelerate active cooking. Survival, restart and real-client evidence for these mechanics and the release presentation controls is recorded in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).
 
 ## Recipe switches
 
