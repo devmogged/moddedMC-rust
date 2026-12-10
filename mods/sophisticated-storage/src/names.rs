@@ -6,16 +6,27 @@ use crate::{blocks::storage, inventory::Compound};
 const ITEM_NAME: &str = "minecraft:custom_name";
 const STORAGE_NAME: &str = "displayName";
 
+fn item_name(item: &Compound) -> Option<&Value> {
+    let Value::Compound(components) = item.get("components")? else {
+        return None;
+    };
+    components.get(ITEM_NAME)
+}
+
+/// A packed item's current custom name overrides its previously saved name.
+pub(crate) fn restore_item_name(item: &Compound, saved: &mut Compound) {
+    if let Some(name) = item_name(item) {
+        saved.insert(STORAGE_NAME.into(), name.clone());
+    }
+}
+
 pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     if storage(event.state).is_none() {
         return;
     }
     let name = || {
         let item: Compound = fastnbt::from_bytes(event.original).ok()?;
-        let Value::Compound(components) = item.get("components")? else {
-            return None;
-        };
-        components.get(ITEM_NAME).cloned()
+        item_name(&item).cloned()
     };
     let (Some(name), Some(snapshot)) = (name(), event.world.entity_snapshot(event.position)) else {
         return;
