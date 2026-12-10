@@ -293,6 +293,46 @@ pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCus
 #[derive(Clone, Copy)]
 pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundContact(&'static abi::JournaledGroundTakeV1Contact);
+
+pub fn require_journaled_ground_contact() -> Result<JournaledGroundContact, InterfaceUnavailable> {
+    // SAFETY: require the complete appended placed-contact table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundContact)
+}
+
+impl JournaledGroundContact {
+    /// Like placed collection, but also admits items with the never-pickup delay.
+    /// Call only after establishing physical contact, not for remote pickup.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cell: crate::player_transactions::BlockEntityEdit<'_>,
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let cell = JournaledGroundPlaced::cell(cell);
+        // SAFETY: handles, cell descriptor and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_contact_item)(
+                world.raw(),
+                entity.raw(),
+                &raw const cell,
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
 pub fn require_journaled_ground_placed() -> Result<JournaledGroundPlaced, InterfaceUnavailable> {
     // SAFETY: require the full append-only placed storage table.
     unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundPlaced)

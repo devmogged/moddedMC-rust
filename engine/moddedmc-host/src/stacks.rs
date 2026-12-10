@@ -42,7 +42,7 @@ use crate::{
             entity as records,
         },
     },
-    player_transactions::publication,
+    player_transactions::{PickupDelayPolicy, publication},
     saved_data::{self, TransferOutcome},
 };
 
@@ -724,6 +724,31 @@ pub fn ground_archive_transfer(
     archive: (&[u8], &[u8]),
     custody: Option<Edit>,
 ) -> Option<(Transfer, ItemStack)> {
+    ground_archive_transfer_with_policy(
+        dimension,
+        id,
+        record,
+        owner,
+        expected,
+        count,
+        archive,
+        custody,
+        PickupDelayPolicy::Finite,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn ground_archive_transfer_with_policy(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    count: u32,
+    archive: (&[u8], &[u8]),
+    custody: Option<Edit>,
+    policy: PickupDelayPolicy,
+) -> Option<(Transfer, ItemStack)> {
     let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
     let count = u8::try_from(count).ok()?;
     if count == 0 || count > before.item_count || stack_image(&before)?.as_slice() != expected {
@@ -731,8 +756,10 @@ pub fn ground_archive_transfer(
     }
     let mut remaining = before.clone();
     remaining.decrement(count);
-    let after_record =
-        crate::player_transactions::debit_record(record, id, &before, &remaining, true).ok()?;
+    let after_record = crate::player_transactions::debit_record_with_policy(
+        record, id, &before, &remaining, policy,
+    )
+    .ok()?;
     let entity_after = match after_record.as_ref() {
         Some(record) => Some(records::encode(dimension, id, record)?),
         None => None,
@@ -1521,6 +1548,60 @@ unsafe extern "C" fn compare_placed_item(
     expected: Str,
     replacement: Str,
 ) -> bool {
+    // SAFETY: the ABI caller borrows the world, entity, descriptor and bytes.
+    unsafe {
+        compare_placed_item_with_policy(
+            raw_world,
+            raw,
+            cell,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+            PickupDelayPolicy::Finite,
+        )
+    }
+}
+
+unsafe extern "C" fn compare_contact_item(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cell: *const abi::ContentEntityEdit,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the ABI caller borrows the world, entity, descriptor and bytes.
+    unsafe {
+        compare_placed_item_with_policy(
+            raw_world,
+            raw,
+            cell,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+            PickupDelayPolicy::Contact,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn compare_placed_item_with_policy(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cell: *const abi::ContentEntityEdit,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+    policy: PickupDelayPolicy,
+) -> bool {
     if count == 0
         || stack.len == 0
         || stack.len > abi::MAX_STACK_BYTES
@@ -1547,7 +1628,7 @@ unsafe extern "C" fn compare_placed_item(
         None,
         Some(PlacedGround { world, cell }),
         |dimension, id, record, owner| {
-            ground_archive_transfer(
+            ground_archive_transfer_with_policy(
                 dimension,
                 id,
                 record,
@@ -1556,6 +1637,7 @@ unsafe extern "C" fn compare_placed_item(
                 count,
                 (expected, replacement),
                 None,
+                policy,
             )
         },
     )
@@ -1598,26 +1680,29 @@ unsafe extern "C" fn compare_placed_experience(
     .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Placed = abi::JournaledGroundTakeV1Placed {
-    base: abi::JournaledGroundTakeV1ItemCustody {
-        base: abi::JournaledGroundTakeV1Custody {
-            base: abi::JournaledGroundTakeV1Experience {
-                base: abi::JournaledGroundTakeV1Archive {
-                    base: abi::JournaledGroundTakeV1 {
-                        size: size_of::<abi::JournaledGroundTakeV1Placed>(),
-                        take_one: take_one_journaled,
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Contact = abi::JournaledGroundTakeV1Contact {
+    base: abi::JournaledGroundTakeV1Placed {
+        base: abi::JournaledGroundTakeV1ItemCustody {
+            base: abi::JournaledGroundTakeV1Custody {
+                base: abi::JournaledGroundTakeV1Experience {
+                    base: abi::JournaledGroundTakeV1Archive {
+                        base: abi::JournaledGroundTakeV1 {
+                            size: size_of::<abi::JournaledGroundTakeV1Contact>(),
+                            take_one: take_one_journaled,
+                        },
+                        compare_archive: compare_ground_archive,
                     },
-                    compare_archive: compare_ground_archive,
+                    compare_experience: compare_ground_experience,
                 },
-                compare_experience: compare_ground_experience,
+                snapshot_custody: crate::player_transactions::custody::snapshot,
+                compare_guarded_experience,
             },
-            snapshot_custody: crate::player_transactions::custody::snapshot,
-            compare_guarded_experience,
+            compare_guarded_item,
         },
-        compare_guarded_item,
+        compare_placed_item,
+        compare_placed_experience,
     },
-    compare_placed_item,
-    compare_placed_experience,
+    compare_contact_item,
 };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {

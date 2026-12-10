@@ -428,13 +428,50 @@ pub fn debit_record(
     replacement: &ItemStack,
     allow_finite_delay: bool,
 ) -> Result<Option<NbtCompound>, ()> {
+    debit_record_with_policy(
+        record,
+        id,
+        before,
+        replacement,
+        if allow_finite_delay {
+            PickupDelayPolicy::Finite
+        } else {
+            PickupDelayPolicy::Ready
+        },
+    )
+}
+
+#[derive(Clone, Copy)]
+pub enum PickupDelayPolicy {
+    Ready,
+    Finite,
+    Contact,
+}
+
+impl PickupDelayPolicy {
+    const fn accepts(self, delay: i16) -> bool {
+        match self {
+            Self::Ready => pickup_delay_allowed(delay, false),
+            Self::Finite => pickup_delay_allowed(delay, true),
+            Self::Contact => true,
+        }
+    }
+}
+
+pub fn debit_record_with_policy(
+    record: &NbtCompound,
+    id: Uuid,
+    before: &ItemStack,
+    replacement: &ItemStack,
+    policy: PickupDelayPolicy,
+) -> Result<Option<NbtCompound>, ()> {
     if !valid_debit(before, replacement)
         || record.get_uuid("UUID") != Some(id)
         || record.get_string("id") != Some("minecraft:item")
         || record.get_compound("Item") != before.to_nbt().as_ref()
         || !record
             .get_numeric_short("PickupDelay")
-            .is_some_and(|delay| pickup_delay_allowed(delay, allow_finite_delay))
+            .is_some_and(|delay| policy.accepts(delay))
         || record
             .get_list("Passengers")
             .is_some_and(|list| !list.is_empty())
@@ -7379,6 +7416,42 @@ mod tests {
                 assert_eq!(after.get_compound("Item"), stack(2).to_nbt().as_ref());
             }
         }
+    }
+
+    #[test]
+    fn contact_debit_keeps_exact_never_pickup_record_and_rejects_stale_input() {
+        let id = Uuid::new_v4();
+        let before = stack(5);
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", id);
+        record.put_string("id", "minecraft:item".to_owned());
+        record.put_short("PickupDelay", i16::MAX);
+        record.put_int("Age", 37);
+        record.put_compound("Item", before.to_nbt().unwrap());
+        let debit = |expected: &ItemStack, remaining: &ItemStack| {
+            debit_record_with_policy(&record, id, expected, remaining, PickupDelayPolicy::Contact)
+        };
+        let mut expected = record.clone();
+        expected.put_compound("Item", stack(2).to_nbt().unwrap());
+        assert_eq!(debit(&before, &stack(2)), Ok(Some(expected)));
+        assert_eq!(debit(&before, ItemStack::EMPTY), Ok(None));
+        assert!(debit(&stack(4), &stack(2)).is_err());
+        assert!(debit(&before, &stack(6)).is_err());
+        assert!(
+            debit_record_with_policy(
+                &record,
+                Uuid::new_v4(),
+                &before,
+                &stack(2),
+                PickupDelayPolicy::Contact,
+            )
+            .is_err()
+        );
+        record.child_tags.remove("PickupDelay");
+        assert!(
+            debit_record_with_policy(&record, id, &before, &stack(2), PickupDelayPolicy::Contact,)
+                .is_err()
+        );
     }
 
     #[test]

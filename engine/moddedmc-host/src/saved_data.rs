@@ -5942,7 +5942,12 @@ mod tests {
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
     fn placed_ground_collection_recovers_exact_cell_and_archive() -> std::io::Result<()> {
-        for experience in [false, true] {
+        for (experience, delay, source_count) in [
+            (false, 10, 5),
+            (false, i16::MAX, 5),
+            (false, i16::MAX, 7),
+            (true, 0, 0),
+        ] {
             let root = std::env::temp_dir().join(format!("mmc-placed-ground-{}", Uuid::new_v4()));
             let path = root.join("data.nbt");
             let owner = "fixture:placed_storage";
@@ -5970,11 +5975,13 @@ mod tests {
                 .0
             } else {
                 record.put_string("id", "minecraft:item".into());
-                record.put_short("PickupDelay", 10);
-                let stack = ItemStack::new(5, &Item::DIAMOND).to_nbt().unwrap();
+                record.put_short("PickupDelay", delay);
+                let stack = ItemStack::new(source_count, &Item::DIAMOND)
+                    .to_nbt()
+                    .unwrap();
                 let image = Nbt::from(stack.clone()).write_canonical().to_vec();
                 record.put_compound("Item", stack);
-                let (transfer, remainder) = crate::stacks::ground_archive_transfer(
+                let legacy = crate::stacks::ground_archive_transfer(
                     "world",
                     id,
                     &record,
@@ -5983,9 +5990,25 @@ mod tests {
                     5,
                     (b"0", b"5"),
                     None,
-                )
-                .unwrap();
-                assert!(remainder.is_empty());
+                );
+                let (transfer, remainder) = if delay == i16::MAX {
+                    assert!(legacy.is_none());
+                    crate::stacks::ground_archive_transfer_with_policy(
+                        "world",
+                        id,
+                        &record,
+                        owner.into(),
+                        &image,
+                        5,
+                        (b"0", b"5"),
+                        None,
+                        crate::player_transactions::PickupDelayPolicy::Contact,
+                    )
+                    .unwrap()
+                } else {
+                    legacy.unwrap()
+                };
+                assert_eq!(remainder.item_count, source_count - 5);
                 transfer
             };
             let cell_image = |revision| {
