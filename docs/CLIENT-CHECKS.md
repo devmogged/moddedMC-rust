@@ -1371,6 +1371,13 @@ shafts and portable interface extension. The earlier full integration
 all ten render-diagnostic assertions and all 53 placed-world mesh
 observations. Exact artifact/report hashes and the resolved wait-deadline
 failure are recorded in the [release ledger](ws/createaddition-1.7.2.md).
+After the recipe-book and testkit platform changes, integration `730f37a269`
+plus test-only `122a4d7dbf` passed a fresh 853/853 steps: 220 animations,
+86 connector phases, 85 placed vertical/diagonal wire and 462 full playback.
+All four render-diagnostic assertions passed; the seven completed Ponder wire
+and 14 placed mesh observations reproduce the earlier reports exactly. Both
+native wire scenarios passed. Long waits in the remaining Ponder fixtures
+now use explicit deadlines, without changing their tick counts or assertions.
 The animation PR is pending coordinator review; these results do not yet
 establish final-main acceptance.
 
