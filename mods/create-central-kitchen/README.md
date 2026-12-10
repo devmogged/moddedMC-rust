@@ -54,3 +54,13 @@ render_deployer_using_item_with_custom_transform=false
 
 This preference changes only the local rendering of eligible deployer tools.
 It does not change the server inventory, item components or processing.
+
+## Ponder guides
+
+With the companion installed, hold W over the Cutting Board, Cooking Pot,
+Stove, Skillet or a supported pie or feast in the inventory. The five release
+storyboards demonstrate arm transfers, food portioning, cutting, heat sources
+and automated cooking logistics. Press T in a tagged scene to browse related
+guides, including the Feasts and Pies group and High Logistics category.
+JEI is not included in the BUJA distribution. The scene assets come from the
+locally supplied release JARs; original asset binaries are not bundled.

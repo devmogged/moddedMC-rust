@@ -234,6 +234,11 @@ client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen
 client screenshot {"name":"cck-pot-logistics","wait_chunks":false}
 client screen_key {"key":"key.keyboard.t"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screen_click {"label":"High Logistics"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screenshot {"name":"cck-high-logistics","wait_chunks":false}
+client screen_key {"key":"escape"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
 client screen_click {"label":"Targets for Mechanical Arms"}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
 client screenshot {"name":"cck-arm-targets","wait_chunks":false}
@@ -245,6 +250,7 @@ client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen
 client wait_ticks {"ticks":118,"timeout_ms":60000}
 client screen_key {"key":"key.keyboard.space"}
 client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/portionable_foods","min_tick":118,"max_tick":139,"contains_parts":[{"block":[1,1,2],"name":"arm_item","model":"farmersdelight:roast_chicken"}]}
+client screenshot {"name":"cck-food-guide-from-catalog","wait_chunks":false}
 client screen_key {"key":"escape"}
 client screen_key {"key":"escape"}
 client screen_key {"key":"escape"}
