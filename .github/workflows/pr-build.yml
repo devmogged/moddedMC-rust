@@ -108,6 +108,9 @@ jobs:
           $result = & ./scripts/boot-measure.ps1 -RunDir target/pr-boot -Exe $exe -IdleSeconds 1
           if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing PR boot measurement' }
           "PR_BOOT_MS=$([int]($result.startup_s * 1000))" >> $env:GITHUB_ENV
+          # Preview is uploaded; free root mod build outputs before compiling main on the same runner.
+          cargo clean
+          if ($LASTEXITCODE) { throw 'Root target cleanup failed' }
       - name: Checkout main baseline
         if: contains(github.event.pull_request.labels.*.name, 'perf')
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -129,7 +132,7 @@ jobs:
             cargo build --profile pack -p pack-dev
             if ($LASTEXITCODE) { throw 'Main server build failed' }
           } finally { Pop-Location }
-          $result = & ./scripts/boot-measure.ps1 -RunDir target/main-boot -Exe "$env:GITHUB_WORKSPACE\engine	arget\pack\pack-dev.exe" -IdleSeconds 1
+          $result = & ./scripts/boot-measure.ps1 -RunDir target/main-boot -Exe "$env:GITHUB_WORKSPACE\engine\target\pack\pack-dev.exe" -IdleSeconds 1
           if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing main boot measurement' }
           $main = [int]($result.startup_s * 1000)
           $pr = [int]$env:PR_BOOT_MS
