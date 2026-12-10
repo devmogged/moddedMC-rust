@@ -253,6 +253,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
 | [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
+| [moddedmc:connectionless_player](#connectionless-player-moddedmcconnectionless_player-v1) | v1 | `perform` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -1332,6 +1333,37 @@ Stable seat occupants are at byte 776 and the native controlling passenger is at
 and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
+
+### Connectionless player (`moddedmc:connectionless_player` v1)
+
+A mod can create an owned survival action context for a loaded world, giving it
+a stable, non-player UUID and display name. The context never joins the player
+list, acquires a chunk ticket, creates a tracked player entity or writes player
+data. The SDK `connectionless_player::Actor` releases the context on drop.
+Keep its handle only while the corresponding machine is loaded; recreate it
+with the same persisted identity after loading. An identity cannot be leased
+twice concurrently or match an online player.
+
+`perform` borrows the current main-hand stack (canonical saved stack NBT, or
+empty bytes), finite eye position and rotation, and a typed action: block use
+with face and local hit cursor, item use, entity interaction or attack by
+runtime ID, native block destroy progress with explicit elapsed ticks (zero
+dispatches a left click without destroy progress), or
+cancel. Native actions fire their existing events, use survival restrictions,
+and retain the native tool, enchantment and damage calculations. The caller
+chooses its target, cadence and XP policy. A cancel or handle release clears any
+outstanding break animation. The actor opens no menus.
+
+Return zero means validation or acquisition failed before dispatch. A dispatched
+action returns rejected, pass or applied, emits the resulting main hand at sink
+key zero (including an empty hand), exact non-hand remainder and captured
+synchronous native item drops at positive keys, and the captured native XP
+amount. The caller must commit these outputs to its own inventory/world and
+save the inventory independently. Outputs are scoped to the calling simulation
+thread and world; unrelated background drops remain in the world. The table
+does not model delayed, asynchronous effects as captured synchronous outputs.
+For item-use callbacks that return no native result, applied means the use was
+dispatched without cancellation, not a guarantee that a block or item changed.
 
 ### Recipe selection (`moddedmc:recipe_selection` v1)
 

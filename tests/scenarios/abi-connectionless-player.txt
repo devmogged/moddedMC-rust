@@ -1,0 +1,64 @@
+﻿# Independent native actor fixture. Stage the built DLL in target/fixtures.
+mods target/fixtures/abi_connectionless_player.dll
+start
+await 20 abi_connectionless_player ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set midnight
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 125 132 150 132 minecraft:stone
+cmd fill 125 151 125 132 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 131.5 151 131.5
+wait 2
+cmd setblock 128 151 128 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 2
+bot cmd actor_probe_place
+await 10 connectionless fixture action 0 passed
+await-cmd 10 ^Test passed && execute if block 128 152 128 minecraft:oak_planks
+cmd setblock 128 152 128 minecraft:air
+cmd setblock 128 151 128 minecraft:farmland[moisture=7]
+cmd item replace entity tester hotbar.0 with minecraft:wheat_seeds 2
+bot cmd actor_probe_plant
+await 10 connectionless fixture action 1 passed
+await-cmd 10 ^Test passed && execute if block 128 152 128 minecraft:wheat[age=0]
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 2
+bot cmd actor_probe_bonemeal
+await 10 connectionless fixture action 2 passed
+await-cmd 10 ^Test passed && execute if block 128 152 128 minecraft:wheat unless block 128 152 128 minecraft:wheat[age=0]
+cmd setblock 128 152 128 minecraft:air
+cmd setblock 128 151 128 minecraft:stone
+cmd summon minecraft:sheep 128.5 152 128.5 {NoAI:1b,Color:0b}
+cmd item replace entity tester hotbar.0 with minecraft:shears
+bot cmd actor_probe_shear
+await 10 connectionless fixture action 3 passed
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=minecraft:sheep,limit=1] Sheared
+cmd kill @e[type=minecraft:sheep]
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+bot cmd actor_probe_mine
+await 10 connectionless fixture action 4 passed
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
+cmd summon minecraft:zombie 128.5 151 128.5 {NoAI:1b,Health:1.0f,IsBaby:0b,equipment:{offhand:{id:"minecraft:diamond",count:1}},drop_chances:{offhand:2.0f}}
+cmd item replace entity tester hotbar.0 with minecraft:iron_sword
+bot cmd actor_probe_attack
+await 10 connectionless fixture action 5 passed, xp [1-9]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:zombie]
+cmd setblock 128 151 128 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+bot cmd actor_probe_bucket
+await 10 connectionless fixture action 6 passed
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
+cmd setblock 128 151 128 minecraft:lever[face=floor,facing=north,powered=false]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot cmd actor_probe_lever
+await 10 connectionless fixture action 7 passed
+await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:lever[powered=true]
+await-cmd 10 (?i)There are 1 of a max of .* players online: tester && list
+reject connectionless fixture action .* failed|(?i)panicked|failed to register
+bot quit
+stop
