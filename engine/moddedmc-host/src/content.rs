@@ -2704,11 +2704,11 @@ struct WorldState {
     // retain their existing ordering and have no incarnation guard.
     events: Vec<(usize, ContentEvent, Option<u64>)>,
     blocks: HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
-    overlay_blocks: HashMap<BlockPos, BlockStateId>,
+    overlay_blocks: Arc<HashMap<BlockPos, BlockStateId>>,
     displays: HashMap<BlockPos, Overlay>,
     static_offsets: Arc<HashMap<BlockPos, f32>>,
-    rotation: HashMap<BlockPos, (u8, f32)>,
-    animations: HashMap<BlockPos, String>,
+    rotation: Arc<HashMap<BlockPos, (u8, f32)>>,
+    animations: Arc<HashMap<BlockPos, String>>,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
@@ -2773,9 +2773,11 @@ impl WorldState {
             .or_default()
             .insert(ChunkBlockPos::from_world(pos), state);
         if has_overlay {
-            self.overlay_blocks.insert(pos, state);
-        } else {
-            self.overlay_blocks.remove(&pos);
+            if self.overlay_blocks.get(&pos) != Some(&state) {
+                Arc::make_mut(&mut self.overlay_blocks).insert(pos, state);
+            }
+        } else if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
         }
     }
 
@@ -2787,15 +2789,23 @@ impl WorldState {
         if chunk.get().is_empty() {
             chunk.remove();
         }
-        self.overlay_blocks.remove(&pos);
+        if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
+        }
         previous
     }
 
     fn unload_block(&mut self, pos: BlockPos, previous: BlockStateId) {
-        self.overlay_blocks.remove(&pos);
+        if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
+        }
         self.clear_static_offset(pos);
-        self.rotation.remove(&pos);
-        self.animations.remove(&pos);
+        if self.rotation.contains_key(&pos) {
+            Arc::make_mut(&mut self.rotation).remove(&pos);
+        }
+        if self.animations.contains_key(&pos) {
+            Arc::make_mut(&mut self.animations).remove(&pos);
+        }
         self.door_motions.remove(&pos);
         if let Some(owner) = owner(previous) {
             self.events.push((
@@ -9498,7 +9508,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     }) else {
         return;
     };
-    for (pos, state) in blocks {
+    for (&pos, &state) in blocks.iter() {
         if lock(&WORLDS)
             .get(&world.uuid)
             .is_some_and(|world| WorldState::block(&world.blocks, pos) == Some(state))
@@ -9735,8 +9745,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .get()
             .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()));
         w.track_block(pos, state, has_overlay);
-        if Block::from_state_id(old) != Block::from_state_id(state) {
-            w.animations.remove(&pos);
+        if Block::from_state_id(old) != Block::from_state_id(state)
+            && w.animations.contains_key(&pos)
+        {
+            Arc::make_mut(&mut w.animations).remove(&pos);
         }
         if old != state || reason == abi::MOVED_STATE_CHANGED {
             w.clear_static_offset(pos);
@@ -9744,8 +9756,12 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     } else {
         w.remove_block(pos);
         w.clear_static_offset(pos);
-        w.rotation.remove(&pos);
-        w.animations.remove(&pos);
+        if w.rotation.contains_key(&pos) {
+            Arc::make_mut(&mut w.rotation).remove(&pos);
+        }
+        if w.animations.contains_key(&pos) {
+            Arc::make_mut(&mut w.animations).remove(&pos);
+        }
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
         w.events.push((before, event, None));
@@ -9804,38 +9820,44 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             });
         }
         let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
-        for (event_owner, mut event, incarnation) in queued {
-            if let Some(incarnation) = incarnation {
-                // No world access while holding WORLDS. A later edit, unload or
-                // replacement may have superseded the committed record.
-                let Some((state, current, _)) =
-                    world.content_entity_snapshot(&block_pos(event.position))
-                else {
-                    continue;
-                };
-                if current != incarnation || owner(state) != Some(event_owner) {
-                    continue;
+        if !queued.is_empty() {
+            for (event_owner, mut event, incarnation) in queued {
+                if let Some(incarnation) = incarnation {
+                    // No world access while holding WORLDS. A later edit, unload or
+                    // replacement may have superseded the committed record.
+                    let Some((state, current, _)) =
+                        world.content_entity_snapshot(&block_pos(event.position))
+                    else {
+                        continue;
+                    };
+                    if current != incarnation || owner(state) != Some(event_owner) {
+                        continue;
+                    }
+                    event.state = state.as_u32();
+                    event.previous = event.state;
                 }
-                event.state = state.as_u32();
-                event.previous = event.state;
+                events.entry(event_owner).or_default().push(event);
             }
-            events.entry(event_owner).or_default().push(event);
         }
         for (pos, state) in closed_doors {
             content_doors::finish_close(world, pos, state);
         }
+        let raw = ptr::from_ref(world.as_ref()).cast();
+        TICK_WORLD.with(|current| current.set(raw));
         for (owner, callback) in &runtime.ticks {
-            let events = events.get(owner).map_or(&[][..], Vec::as_slice);
-            let raw = ptr::from_ref(world.as_ref()).cast();
-            TICK_WORLD.with(|current| current.set(raw));
+            let events = if events.is_empty() {
+                &[][..]
+            } else {
+                events.get(owner).map_or(&[][..], Vec::as_slice)
+            };
             TICK_OWNER.with(|current| current.set(Some(*owner)));
             // SAFETY: the world and event array are live for this synchronous callback.
             unsafe {
                 callback(raw, time, events.as_ptr(), events.len());
             };
-            TICK_WORLD.with(|current| current.set(ptr::null()));
-            TICK_OWNER.with(|current| current.set(None));
         }
+        TICK_OWNER.with(|current| current.set(None));
+        TICK_WORLD.with(|current| current.set(ptr::null()));
         render(world, runtime, time);
     }
 }
@@ -10174,14 +10196,17 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         return;
     }
     let Some((blocks, rotation, animations, static_offsets, mut displays)) = ({
-        lock(&WORLDS).get_mut(&world.uuid).map(|w| {
-            (
-                w.overlay_blocks.clone(),
-                w.rotation.clone(),
-                w.animations.clone(),
+        lock(&WORLDS).get_mut(&world.uuid).and_then(|w| {
+            if w.overlay_blocks.is_empty() && w.displays.is_empty() {
+                return None;
+            }
+            Some((
+                Arc::clone(&w.overlay_blocks),
+                Arc::clone(&w.rotation),
+                Arc::clone(&w.animations),
                 Arc::clone(&w.static_offsets),
                 std::mem::take(&mut w.displays),
-            )
+            ))
         })
     }) else {
         return;
@@ -11411,7 +11436,9 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     }) {
         return false;
     }
-    w.rotation.insert(pos, (axis, rpm));
+    if w.rotation.get(&pos) != Some(&(axis, rpm)) {
+        Arc::make_mut(&mut w.rotation).insert(pos, (axis, rpm));
+    }
     true
 }
 
@@ -11432,9 +11459,11 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
         return false;
     }
     if clip.is_empty() {
-        w.animations.remove(&pos);
+        if w.animations.contains_key(&pos) {
+            Arc::make_mut(&mut w.animations).remove(&pos);
+        }
     } else if w.animations.get(&pos).is_none_or(|old| old != clip) {
-        w.animations.insert(pos, clip.to_owned());
+        Arc::make_mut(&mut w.animations).insert(pos, clip.to_owned());
     }
     true
 }
@@ -12930,8 +12959,8 @@ mod tests {
         assert!(!world.overlay_blocks.contains_key(&pos));
 
         world.track_block(pos, rendered, true);
-        world.rotation.insert(pos, (1, 32.0));
-        world.animations.insert(pos, String::from("opening"));
+        Arc::make_mut(&mut world.rotation).insert(pos, (1, 32.0));
+        Arc::make_mut(&mut world.animations).insert(pos, String::from("opening"));
         world.unload_chunk(pos.chunk_position());
         assert_eq!(super::WorldState::block(&world.blocks, pos), None);
         assert_eq!(super::WorldState::block(&world.blocks, other_height), None);
