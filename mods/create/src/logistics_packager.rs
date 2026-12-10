@@ -1415,7 +1415,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
-        let positions = worlds.entry(world.id()).or_default();
+        let positions = if let Some(existing) = worlds.get_mut(&world.id()) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || state(event.state).is_none() {
                 if positions.remove(&event.position) {
@@ -1424,6 +1430,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             } else {
                 positions.insert(event.position);
             }
+        }
+        if positions.is_empty() {
+            return;
         }
         positions.iter().copied().collect::<Vec<_>>()
     };

@@ -731,6 +731,9 @@ fn slide(item: &mut TransportedItemStack) -> bool {
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
+    if kinetics.depots.is_empty() {
+        return;
+    }
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };

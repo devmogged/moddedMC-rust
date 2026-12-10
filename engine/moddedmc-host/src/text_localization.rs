@@ -14,7 +14,8 @@ const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 1024;
 const MAX_WORK_BYTES: usize = 1024 * 1024;
 
-type Languages = HashMap<String, String>;
+type Languages = HashMap<Box<str>, Box<str>>;
+type VanillaLanguages = HashMap<String, String>;
 static MOD_LANGUAGES: LazyLock<RwLock<Languages>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 pub static TABLE: abi::TextLocalizationV1 = abi::TextLocalizationV1 {
@@ -40,13 +41,16 @@ pub fn add_languages(root: &Path) {
             merge_language(&mut languages, &bytes);
         }
     }
+    languages.shrink_to_fit();
 }
 
 fn merge_language(languages: &mut Languages, bytes: &[u8]) {
     if let Ok(Value::Object(entries)) = serde_json::from_slice(bytes) {
         for (key, value) in entries {
             if let Value::String(text) = value {
-                languages.entry(key).or_insert(text);
+                languages
+                    .entry(key.into_boxed_str())
+                    .or_insert_with(|| text.into_boxed_str());
             }
         }
     }
@@ -71,7 +75,7 @@ unsafe extern "C" fn resolve(json: Str, out: Sink) -> bool {
     true
 }
 
-fn resolve_json(input: &[u8], mods: &Languages, vanilla: &Languages) -> Option<String> {
+fn resolve_json(input: &[u8], mods: &Languages, vanilla: &VanillaLanguages) -> Option<String> {
     if input.len() > abi::MAX_COMPONENT_JSON {
         return None;
     }
@@ -89,7 +93,7 @@ fn resolve_json(input: &[u8], mods: &Languages, vanilla: &Languages) -> Option<S
 
 struct Resolver<'a> {
     mods: &'a Languages,
-    vanilla: &'a Languages,
+    vanilla: &'a VanillaLanguages,
     nodes: usize,
     work: usize,
 }
@@ -153,12 +157,15 @@ impl Resolver<'_> {
                         let template = self
                             .mods
                             .get(key)
+                            .map(Box::as_ref)
                             .or_else(|| {
                                 // Pumpkin stores the vanilla language table under
                                 // lowercased namespaced keys (including camelCase keys).
-                                self.vanilla.get(&format!("minecraft:{key}").to_lowercase())
+                                self.vanilla
+                                    .get(&format!("minecraft:{key}").to_lowercase())
+                                    .map(String::as_str)
                             })
-                            .map_or(fallback, String::as_str);
+                            .unwrap_or(fallback);
                         self.template(out, template, &args)?;
                     }
                     _ => return None,
@@ -293,7 +300,10 @@ mod tests {
     #[test]
     fn rejects_context_and_resource_exhaustion() {
         let mut mods = Languages::new();
-        mods.insert("test.expansion".into(), "%1$s".repeat(4096));
+        mods.insert(
+            "test.expansion".into(),
+            "%1$s".repeat(4096).into_boxed_str(),
+        );
         for input in [
             "{",
             "null",
@@ -326,7 +336,7 @@ mod tests {
             ),
             None
         );
-        assert_eq!(resolve_json(&[0xff], &mods, &Languages::new()), None);
+        assert_eq!(resolve_json(&[0xff], &mods, &VanillaLanguages::new()), None);
         assert_eq!(
             localized(
                 r#"{"text":"Safe","click_event":{"action":"run_command","command":"/op @s"}}"#,

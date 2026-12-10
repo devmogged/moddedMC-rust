@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     ffi::c_void,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 use fastnbt::Value;
@@ -37,6 +37,8 @@ const EMPTY_BUCKET: &str = "minecraft:bucket";
 const FLUID: &str = "tankFluid";
 const VOIDED: &str = "voidedFluid";
 const XP: &str = "sophisticatedcore:xp_still";
+const MAX_AMOUNT: u32 = i32::MAX as u32;
+const UPGRADE_SLOTS: &str = "tankUpgradeSlots";
 pub(crate) const MB_PER_POINT: u32 = 20;
 pub(crate) const MAX_COLUMN_HEIGHT: usize = columns::MAX_HEIGHT;
 const SHAPE: &[ShapeBox] = &[
@@ -106,6 +108,123 @@ const TIERS: &[Tier] = &[
         upgrade_slots: 5,
     },
 ];
+
+#[derive(Clone, Copy)]
+struct TierConfig {
+    capacity: u32,
+    upgrade_slots: u8,
+}
+
+impl TierConfig {
+    fn capacity(self, height: usize) -> u32 {
+        self.capacity.saturating_mul(height as u32).min(MAX_AMOUNT)
+    }
+}
+
+static CONFIG: OnceLock<HashMap<&'static str, TierConfig>> = OnceLock::new();
+
+fn parse_config(bytes: &[u8]) -> Option<HashMap<&'static str, TierConfig>> {
+    let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let mut result = HashMap::new();
+    for (id, entry) in json.as_object()? {
+        let tier = tier(id)?;
+        let entry = entry.as_object()?;
+        let capacity = match entry.get("capacity") {
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+            None => tier.capacity,
+        };
+        let upgrade_slots = match entry.get("upgradeSlotCount") {
+            Some(value) => u8::try_from(value.as_u64()?).ok()?,
+            None => tier.upgrade_slots,
+        };
+        if !(1..=MAX_AMOUNT).contains(&capacity) || upgrade_slots > 10 {
+            return None;
+        }
+        result.insert(
+            tier.id,
+            TierConfig {
+                capacity,
+                upgrade_slots,
+            },
+        );
+    }
+    Some(result)
+}
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("tanks.json")) {
+            Ok(bytes) => parse_config(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid tanks.json; using release defaults");
+                HashMap::new()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read tanks.json; using release defaults");
+                HashMap::new()
+            }
+        },
+    );
+}
+
+impl Tier {
+    fn config(&self) -> TierConfig {
+        CONFIG
+            .get()
+            .and_then(|config| config.get(self.id))
+            .copied()
+            .unwrap_or(TierConfig {
+                capacity: self.capacity,
+                upgrade_slots: self.upgrade_slots,
+            })
+    }
+
+    fn capacity(&self, height: usize) -> u32 {
+        self.config().capacity(height)
+    }
+
+    fn slots(&self, data: &Compound) -> u8 {
+        let saved = match data.get(UPGRADE_SLOTS) {
+            Some(Value::Byte(value)) if (0..=10).contains(value) => *value as u8,
+            _ => 0,
+        };
+        // Older saves have no explicit count. Preserve every occupied slot.
+        let occupied = stack_upgrades::installed(data)
+            .iter()
+            .enumerate()
+            .filter_map(|(index, value)| {
+                let Value::Compound(stack) = value else {
+                    return None;
+                };
+                match stack.get("Slot") {
+                    Some(Value::Byte(slot)) => Some(slot.cast_unsigned().saturating_add(1)),
+                    None => u8::try_from(index + 1).ok(),
+                    _ => None,
+                }
+            })
+            .max()
+            .unwrap_or(0)
+            .min(10);
+        self.config().upgrade_slots.max(saved).max(occupied)
+    }
+}
+
+// Preserve excess fluid from a prior, larger capacity. Normal amounts retain
+// the gravity-ordered partition; excess can only occupy previously oversized cells.
+fn partitions(mut amount: u32, capacity: u32, previous: &[u32]) -> Option<Vec<u32>> {
+    let mut result = Vec::with_capacity(previous.len());
+    for _ in previous {
+        let portion = amount.min(capacity);
+        result.push(portion);
+        amount -= portion;
+    }
+    for (portion, old) in result.iter_mut().zip(previous) {
+        let extra = amount.min(old.saturating_sub(*portion));
+        *portion += extra;
+        amount -= extra;
+    }
+    (amount == 0).then_some(result)
+}
 
 static HANDLERS: fluid_handlers::Table = fluid_handlers::Table {
     size: size_of::<fluid_handlers::Table>(),
@@ -278,9 +397,7 @@ impl Tank {
             None => (String::new(), 0),
             Some(Value::Compound(stack)) => match (stack.get("id"), stack.get("amount")) {
                 (Some(Value::String(id)), Some(Value::Int(amount)))
-                    if valid_fluid(id)
-                        && *amount > 0
-                        && amount.cast_unsigned() <= tier.capacity =>
+                    if valid_fluid(id) && *amount > 0 =>
                 {
                     (id.clone(), amount.cast_unsigned())
                 }
@@ -297,7 +414,7 @@ impl Tank {
     }
 
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
-        self.exchange_with_capacity(fluid, request, insert, self.tier.capacity)
+        self.exchange_with_capacity(fluid, request, insert, self.tier.capacity(1))
     }
 
     fn exchange_with_capacity(
@@ -319,7 +436,7 @@ impl Tank {
                 return request;
             }
             self.fluid = fluid.to_owned();
-            let amount = request.min(capacity - self.amount);
+            let amount = request.min(capacity.saturating_sub(self.amount));
             self.amount += amount;
             if amount < request
                 && (voids(&self.data, fluid, "storage_overflow")
@@ -350,6 +467,9 @@ impl Tank {
     }
 
     fn encode(mut self) -> Option<Vec<u8>> {
+        let slots = self.tier.slots(&self.data);
+        self.data
+            .insert(UPGRADE_SLOTS.into(), Value::Byte(slots as i8));
         if self.amount == 0 {
             self.data.remove(FLUID);
         } else {
@@ -357,7 +477,10 @@ impl Tank {
                 FLUID.into(),
                 Value::Compound(Compound::from([
                     ("id".into(), Value::String(self.fluid)),
-                    ("amount".into(), Value::Int(self.amount as i32)),
+                    (
+                        "amount".into(),
+                        Value::Int(i32::try_from(self.amount).ok()?),
+                    ),
                 ])),
             );
         }
@@ -431,7 +554,9 @@ pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySn
             reject_shulkers: false,
             base_limit: 0,
             upgrade_start: 0,
-            upgrade_slots: tank.tier.upgrade_slots,
+            upgrade_slots: tank.tier.slots(&tank.data),
+            primary_slots: 0,
+            secondary_slots: 0,
         },
         saved,
         tank.data,
@@ -509,7 +634,7 @@ pub(crate) fn plan_pump(
         {
             request
         } else {
-            capacity - stored
+            capacity.saturating_sub(stored)
         }
     } else {
         stored
@@ -572,6 +697,7 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
         return false;
     }
     let mut fluid = None;
+    let mut total = 0u32;
     for (index, entity) in data.iter().enumerate() {
         let Some(tank) = fastnbt::to_bytes(entity)
             .ok()
@@ -584,6 +710,13 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
             return false;
         }
         if tank.amount != 0 {
+            let Some(next) = total
+                .checked_add(tank.amount)
+                .filter(|&value| value <= MAX_AMOUNT)
+            else {
+                return false;
+            };
+            total = next;
             if fluid
                 .as_ref()
                 .is_some_and(|previous| previous != &tank.fluid)
@@ -643,7 +776,7 @@ pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             if amount == 0 {
                 0
             } else {
-                (1 + 14 * amount / capacity) as u8
+                (1 + 14 * u64::from(amount.min(capacity)) / u64::from(capacity)) as u8
             }
         })
 }
@@ -736,7 +869,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         let (position, old, mut tank) =
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
-            stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+            stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
         if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
             return Some(BlockUseResult::Fail);
         }
@@ -864,7 +997,15 @@ fn upgrade_tier(
             return None;
         }
         let tier = tier_at(state)?;
+        if tank.amount > tier.capacity(1) || !fits_upgrade_slots(&tank.data, tank.tier, tier) {
+            return None;
+        }
         tank.data.insert("id".into(), Value::String(tier.id.into()));
+        tank.data.insert(
+            UPGRADE_SLOTS.into(),
+            Value::Byte(tier.config().upgrade_slots as i8),
+        );
+        tank.tier = tier;
         let data = tank.encode()?;
         Some(if event.creative {
             event
@@ -882,6 +1023,15 @@ fn upgrade_tier(
     } else {
         BlockUseResult::Fail
     }
+}
+
+fn fits_upgrade_slots(data: &Compound, current: &Tier, target: &Tier) -> bool {
+    stack_upgrades::read_slots(data, usize::from(current.slots(data))).is_some_and(|slots| {
+        slots
+            .into_iter()
+            .skip(usize::from(target.config().upgrade_slots))
+            .all(|slot| slot.is_none())
+    })
 }
 
 fn bucket_effects(event: &UseBlock<'_>, fluid: &str, insert: bool) {
@@ -1200,6 +1350,7 @@ pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>>
         && !packed
         && !stack_upgrades::has_installed(&tank.data)
         && !crate::locking::preserves_settings(&tank.data)
+        && tank.tier.slots(&tank.data) <= tank.tier.config().upgrade_slots
     {
         return None;
     }
@@ -1217,7 +1368,7 @@ pub(crate) fn packed_upgrade_drops(id: &str, cells: &[Compound]) -> Option<Vec<V
     let tier = tier(id)?;
     let mut drops = Vec::new();
     for cell in cells {
-        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.upgrade_slots))?
+        for upgrade in stack_upgrades::read_slots(cell, usize::from(tier.slots(cell)))?
             .into_iter()
             .flatten()
         {
@@ -1286,6 +1437,11 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         } else {
             let pos = event.position;
             if is_state(event.state) {
+                if event.reason == content::LOADED
+                    || (event.reason == content::STATE_CHANGED && !is_state(event.previous))
+                {
+                    remember_upgrade_slots(world, pos);
+                }
                 columns::refresh_form(world, pos);
             } else {
                 refresh(world, pos);
@@ -1308,6 +1464,25 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
 }
 
+fn remember_upgrade_slots(world: World<'_>, pos: Pos) {
+    let Some(saved) = world.entity_snapshot(pos) else {
+        return;
+    };
+    let Some(mut tank) = Tank::read(&saved.nbt) else {
+        return;
+    };
+    if tier_at(saved.state).is_none_or(|tier| tier.id != tank.tier.id) {
+        return;
+    }
+    let count = Value::Byte(tank.tier.slots(&tank.data) as i8);
+    if tank.data.get(UPGRADE_SLOTS) != Some(&count) {
+        tank.data.insert(UPGRADE_SLOTS.into(), count);
+        if let Ok(next) = fastnbt::to_bytes(&tank.data) {
+            world.compare_entity(pos, &saved, &next);
+        }
+    }
+}
+
 fn transform(pos: Pos, inset: f64, below: f32, width: f32, height: f32) -> BlockDisplay {
     BlockDisplay {
         position: [
@@ -1322,6 +1497,33 @@ fn transform(pos: Pos, inset: f64, below: f32, width: f32, height: f32) -> Block
         position_interpolation: 0,
         brightness: -1,
     }
+}
+
+// The release renders the entire column from its aggregate amount, rounding
+// up to a texture pixel. The saved per-cell partitions may be oversized after
+// a config reduction, but their display must never grow when fluid is removed.
+fn fluid_bounds(
+    amount: u32,
+    capacity: u32,
+    height: usize,
+    index: usize,
+    rises: bool,
+) -> (f32, f32) {
+    let pixels = height as u64 * 16 - 4;
+    let filled = (u64::from(amount) * pixels)
+        .div_ceil(u64::from(capacity))
+        .min(pixels) as f32
+        / 16.0;
+    let floor = 0.125;
+    let ceiling = height as f32 - floor;
+    let (bottom, top) = if rises {
+        (ceiling - filled, ceiling)
+    } else {
+        (floor, floor + filled)
+    };
+    let bottom = (bottom - index as f32).clamp(0.0, 1.0);
+    let top = (top - index as f32).clamp(0.0, 1.0);
+    (bottom, (top - bottom).max(0.0))
 }
 
 fn refresh(world: World<'_>, pos: Pos) {
@@ -1349,6 +1551,14 @@ fn refresh(world: World<'_>, pos: Pos) {
     };
     let usable = 1.0 - below - above;
     let shell_geometry = transform(pos, 0.0625, below, 0.875, usable);
+    let column = columns::grouped(&tank.data)
+        .then(|| columns::Column::load(world, pos))
+        .flatten();
+    let (fluid_id, amount, capacity, height, index) = column
+        .as_ref()
+        .and_then(|column| column.render_cell(pos))
+        .unwrap_or((&tank.fluid, tank.amount, tank.tier.capacity(1), 1, 0));
+    let (bottom, fill) = fluid_bounds(amount, capacity, height, index, columns::rises(fluid_id));
     let display = || {
         let mut display = if let Some(previous) = previous {
             if !displays.update(world, previous.shell, &shell_geometry) {
@@ -1362,20 +1572,12 @@ fn refresh(world: World<'_>, pos: Pos) {
             let shell = displays.spawn(world, glass, &shell_geometry)?;
             TankDisplay { shell, fluid: None }
         };
-        let model = match tank.fluid.as_str() {
+        let model = match fluid_id {
             "minecraft:water" => "minecraft:blue_concrete",
             "minecraft:lava" => "minecraft:orange_concrete",
             _ => "minecraft:cyan_concrete",
         };
-        let fluid = (tank.amount != 0)
-            .then(|| api.content.state(model))
-            .flatten();
-        let fill = usable * tank.amount as f32 / tank.tier.capacity as f32;
-        let bottom = if columns::rises(&tank.fluid) {
-            below + usable - fill
-        } else {
-            below
-        };
+        let fluid = (fill > 0.0).then(|| api.content.state(model)).flatten();
         let geometry = transform(pos, 0.08, bottom, 0.84, fill);
         if let Some((old, handle)) = display.fluid
             && (fluid != Some(old) || !displays.update(world, handle, &geometry))
@@ -1402,6 +1604,80 @@ fn refresh(world: World<'_>, pos: Pos) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn column_render_uses_capped_total_not_saved_partitions() {
+        for amount in [9_250, 8_250, 6_000] {
+            assert_eq!(fluid_bounds(amount, 6_000, 2, 0, false), (0.125, 0.875));
+            assert_eq!(fluid_bounds(amount, 6_000, 2, 1, false), (0.0, 0.875));
+        }
+        assert_eq!(fluid_bounds(3_000, 6_000, 2, 0, false), (0.125, 0.875));
+        assert_eq!(fluid_bounds(3_000, 6_000, 2, 1, false), (0.0, 0.0));
+        assert_eq!(fluid_bounds(3_000, 6_000, 2, 1, true), (0.0, 0.875));
+        assert_eq!(
+            fluid_bounds(MAX_AMOUNT, MAX_AMOUNT, 5, 4, false),
+            (0.0, 0.875)
+        );
+    }
+
+    #[test]
+    fn tank_config_uses_release_bounds_and_caps_whole_column() {
+        let config = parse_config(br#"{"sophisticatedstorage:tank":{"capacity":2147483647,"upgradeSlotCount":0},"sophisticatedstorage:copper_tank":{"upgradeSlotCount":10}}"#).unwrap();
+        let basic = config["sophisticatedstorage:tank"];
+        assert_eq!(basic.capacity(1), MAX_AMOUNT);
+        assert_eq!(basic.capacity(5), MAX_AMOUNT);
+        assert_eq!(basic.upgrade_slots, 0);
+        let copper = config["sophisticatedstorage:copper_tank"];
+        assert_eq!(copper.capacity(5), 60_000);
+        assert_eq!(copper.upgrade_slots, 10);
+        for invalid in [
+            br#"{"sophisticatedstorage:tank":{"capacity":0}}"#.as_slice(),
+            br#"{"sophisticatedstorage:tank":{"capacity":2147483648}}"#,
+            br#"{"sophisticatedstorage:tank":{"upgradeSlotCount":11}}"#,
+            br#"{"sophisticatedstorage:tank":{"upgradeSlotCount":1.5}}"#,
+            br#"{"sophisticatedstorage:barrel":{"capacity":1}}"#,
+        ] {
+            assert!(parse_config(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn oversized_saved_fluid_drains_without_truncation() {
+        let mut data = Compound::from([(
+            "id".into(),
+            Value::String("sophisticatedstorage:tank".into()),
+        )]);
+        data.insert(
+            FLUID.into(),
+            Value::Compound(Compound::from([
+                ("id".into(), Value::String("minecraft:water".into())),
+                ("amount".into(), Value::Int(12_000)),
+            ])),
+        );
+        let mut tank = Tank::read(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        assert_eq!(
+            tank.exchange_with_capacity("minecraft:water", 1_000, true, 3_000),
+            0
+        );
+        assert_eq!(
+            tank.exchange_with_capacity("minecraft:water", 1_000, false, 3_000),
+            1_000
+        );
+        assert_eq!(Tank::read(&tank.encode().unwrap()).unwrap().amount, 11_000);
+        assert_eq!(
+            partitions(15_000, 1_000, &[8_000, 8_000]),
+            Some(vec![8_000, 7_000])
+        );
+        assert_eq!(
+            partitions(2_000, 1_000, &[8_000, 7_000]),
+            Some(vec![1_000, 1_000])
+        );
+        assert_eq!(partitions(3_000, 1_000, &[1_000, 1_000]), None);
+        assert_eq!(
+            partitions(MAX_AMOUNT, MAX_AMOUNT, &[0; 5]),
+            Some(vec![MAX_AMOUNT, 0, 0, 0, 0])
+        );
+    }
 
     #[test]
     fn fills_partially_and_rejects_incompatible_fluid_without_mutating() {

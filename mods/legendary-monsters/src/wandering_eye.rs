@@ -225,9 +225,13 @@ fn select_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     }
     let min = origin.map(|coord| coord - FOLLOW);
     let max = origin.map(|coord| coord + FOLLOW);
-    let nearby = ENTITIES
-        .get()?
-        .entities_matching(world, min, max, mob.id(), 0);
+    let nearby = ENTITIES.get()?.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     let ranked = nearby.into_iter().filter_map(|id| {
         let (priority, position) = ENTITIES.get()?.with_entity(world, id, classify)??;
         Some((id, priority, position))
@@ -273,7 +277,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         from[2] + CLEAVE_RANGE,
     ];
     let mut ids: Vec<_> = entities
-        .entities_matching(world, min, max, mob.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             combat_target(world, *id).is_some_and(|at| cleave_hit(from, at, view.body_yaw))
@@ -437,7 +447,13 @@ fn look(world: World<'_>, mob: Entity<'_>) {
     let low = view.position.map(|point| point - 8.0);
     let high = view.position.map(|point| point + 8.0);
     let player = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             let entity = entities.with_entity(world, id, |entity| {

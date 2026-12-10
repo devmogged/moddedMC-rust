@@ -1,4 +1,4 @@
-use std::{ffi::c_void, ptr, sync::Mutex};
+use std::{ffi::c_void, ptr};
 
 use moddedmc_api::abi::{self, PlayerRef, Reg, Str, code};
 use pumpkin_core::{
@@ -11,7 +11,7 @@ use pumpkin_core::{
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
 
-use crate::{lock, native, player_transactions, saved_data};
+use crate::{native, player_transactions, saved_data};
 
 #[derive(Clone, Copy)]
 pub enum Callback {
@@ -19,9 +19,9 @@ pub enum Callback {
     Context(abi::PlayerDeathCauseCallback),
 }
 
-static CALLBACKS: Mutex<Vec<(&'static str, Callback)>> = Mutex::new(Vec::new());
-static KEPT_INVENTORY_CALLBACKS: Mutex<Vec<abi::PlayerDeathWithKeptInventoryCallback>> =
-    Mutex::new(Vec::new());
+static CALLBACKS: native::HookList<(&'static str, Callback)> = native::HookList::new();
+static KEPT_INVENTORY_CALLBACKS: native::HookList<abi::PlayerDeathWithKeptInventoryCallback> =
+    native::HookList::new();
 
 pub static PLAYER_DEATH: abi::PlayerDeathV1Context = abi::PlayerDeathV1Context {
     base: abi::PlayerDeathV1 {
@@ -54,14 +54,11 @@ pub fn register_kept_inventory(callback: Option<abi::PlayerDeathWithKeptInventor
     let Some(callback) = callback else {
         return;
     };
-    let mut callbacks = lock(&KEPT_INVENTORY_CALLBACKS);
-    if callbacks.is_empty()
-        && !install_player_death_with_kept_inventory_hook(dispatch_kept_inventory)
-    {
+    if !KEPT_INVENTORY_CALLBACKS.push_if_installed(callback, || {
+        install_player_death_with_kept_inventory_hook(dispatch_kept_inventory)
+    }) {
         tracing::error!("moddedmc: player death with kept inventory hook is already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn damage_type_name(world: &World, cause: PlayerDeathCause) -> String {
@@ -77,7 +74,9 @@ fn dispatch_kept_inventory(
     position: Vector3<f64>,
     cause: PlayerDeathCause,
 ) {
-    let callbacks = lock(&KEPT_INVENTORY_CALLBACKS).clone();
+    let Some(callbacks) = KEPT_INVENTORY_CALLBACKS.snapshot() else {
+        return;
+    };
     let damage_type = damage_type_name(world, cause);
     let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
     let context = abi::PlayerDeathWithKeptInventoryContext {
@@ -88,7 +87,7 @@ fn dispatch_kept_inventory(
         causing_player_uuid: causing_player.as_ref().map_or(ptr::null(), ptr::from_ref),
         damage_type: Str::from(damage_type.as_str()),
     };
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: the context and all borrowed fields are live for the callback.
         unsafe { callback(&raw const context) };
     }
@@ -119,12 +118,11 @@ const unsafe fn stage(reg: Reg, callback: Callback) -> i32 {
 
 pub fn register(owner: &'static str, callback: Option<Callback>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = lock(&CALLBACKS);
-    if callbacks.is_empty() && !install_player_death_drop_hook(dispatch) {
+    if !CALLBACKS.push_if_installed((owner, callback), || {
+        install_player_death_drop_hook(dispatch)
+    }) {
         tracing::error!("moddedmc: player death drop hook is already installed");
-        return;
     }
-    callbacks.push((owner, callback));
 }
 
 struct Claim<'a> {
@@ -173,10 +171,9 @@ fn dispatch(
     cause: PlayerDeathCause,
     drops: &[PlayerInventoryDrop],
 ) -> bool {
-    let callbacks = lock(&CALLBACKS).clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
         return false;
-    }
+    };
 
     let Some(saved): Option<Vec<_>> = drops
         .iter()
@@ -199,7 +196,7 @@ fn dispatch(
         .collect();
     let damage_type = damage_type_name(world, cause);
     let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
-    callbacks.into_iter().any(|(owner, callback)| {
+    callbacks.iter().copied().any(|(owner, callback)| {
         if drops.is_empty() && matches!(callback, Callback::Legacy(_)) {
             return false;
         }

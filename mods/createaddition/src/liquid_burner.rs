@@ -779,10 +779,18 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let positions = {
         let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        let live = worlds
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let all = worlds.get_or_insert_with(HashMap::new);
+        let live = if events.is_empty() {
+            let Some(live) = all.get_mut(&world.id()) else {
+                return;
+            };
+            if live.positions.is_empty() {
+                return;
+            }
+            live
+        } else {
+            all.entry(world.id()).or_default()
+        };
         for event in events {
             if !matches!(
                 event.reason,

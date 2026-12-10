@@ -25,12 +25,12 @@ pub static TABLE: abi::WorldMeshV1 = abi::WorldMeshV1 {
 struct Descriptor {
     anchors: [BlockPos; 2],
     distance: u16,
-    packet: Vec<u8>,
+    packet: Box<[u8]>,
 }
 
 struct Entry {
     descriptor: Option<Descriptor>,
-    clear_packet: Vec<u8>,
+    clear_packet: Box<[u8]>,
     viewers: HashSet<i32>,
     dirty: bool,
 }
@@ -42,7 +42,8 @@ fn header(key: &str, dimension: &str, show: bool) -> Option<Vec<u8>> {
     if !crate::private_mesh::valid_id(key) || !crate::private_mesh::valid_id(dimension) {
         return None;
     }
-    let mut bytes = vec![1];
+    let mut bytes = Vec::with_capacity(6 + key.len() + dimension.len());
+    bytes.push(1);
     put_id(&mut bytes, key)?;
     put_id(&mut bytes, dimension)?;
     bytes.push(u8::from(show));
@@ -101,6 +102,7 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
         return None;
     }
     let mut bytes = header(mesh.key, mesh.dimension, true)?;
+    bytes.reserve(56 + mesh.texture.len() + mesh.quads.len() * 96);
     put_id(&mut bytes, mesh.texture)?;
     bytes.extend_from_slice(&mesh.color.to_be_bytes());
     for coord in mesh.origin {
@@ -188,14 +190,14 @@ unsafe extern "C" fn publish(
     let descriptor = Descriptor {
         anchors,
         distance,
-        packet,
+        packet: packet.into_boxed_slice(),
     };
     let mut active = crate::lock(&ACTIVE);
     let entry = active
         .entry((world.uuid, key.to_owned()))
         .or_insert_with(|| Entry {
             descriptor: None,
-            clear_packet,
+            clear_packet: clear_packet.into_boxed_slice(),
             viewers: HashSet::new(),
             dirty: false,
         });
@@ -287,6 +289,9 @@ pub fn tick(server: &Server) {
         entry.dirty = false;
         descriptor.is_some()
     });
+    if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
+        active.shrink_to_fit();
+    }
 }
 
 #[cfg(test)]

@@ -266,18 +266,26 @@ impl Presentation {
     }
 
     fn send(&self, player: &Player, sync_id: u8, layout: Option<&Layout>) {
+        #[derive(Serialize)]
+        struct MenuMessage<'a> {
+            menu: u8,
+            token: u64,
+            state: &'a Status,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            input: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            layout: Option<&'a Layout>,
+        }
         if !lock(&CLIENTS).contains(&player.entity_id()) {
             return;
         }
-        let mut message = serde_json::json!({
-            "menu": sync_id, "token": self.token, "state": self.status,
-        });
-        if let Some((initial, _)) = &self.text {
-            message["input"] = serde_json::json!(initial);
-        }
-        if let Some(layout) = layout {
-            message["layout"] = serde_json::json!(layout);
-        }
+        let message = MenuMessage {
+            menu: sync_id,
+            token: self.token,
+            state: &self.status,
+            input: self.text.as_ref().map(|(initial, _)| initial.as_str()),
+            layout,
+        };
         let mut bytes = vec![VERSION, if layout.is_some() { 1 } else { 3 }];
         if serde_json::to_writer(&mut bytes, &message).is_ok() {
             player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));

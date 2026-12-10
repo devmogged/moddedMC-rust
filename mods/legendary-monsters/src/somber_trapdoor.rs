@@ -390,8 +390,9 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
     // One message per player/game tick is observably equivalent to the nine
     // identical messages. Avoid allocating an entity query buffer per cell.
     if !doors.cells.is_empty()
-        && time.is_some()
+        && let Some(now) = time
         && time != doors.last_game_time
+        && now % 20 == 0
         && let Some(entities) = ENTITIES.get()
     {
         for id in entities.players(world) {

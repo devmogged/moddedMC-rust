@@ -105,6 +105,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
     }
     for food in FOODS {
+        let drink = food.path == "green_soylent";
         let effects = match food.path {
             "slam" => vec![consume_effect("minecraft:strength", 400, 1.0)],
             "primordial_soup" => vec![consume_effect("minecraft:haste", 800, 1.0)],
@@ -117,9 +118,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 "can_always_eat": i8::from(food.always),
             },
             "minecraft:consumable": {
-                "animation": "eat",
+                "animation": if drink { "drink" } else { "eat" },
+                "sound": if drink { "minecraft:entity.generic.drink" } else { "minecraft:entity.generic.eat" },
                 "consume_seconds": food.duration,
-                "has_consume_particles": 1i8,
+                "has_consume_particles": i8::from(!drink),
                 "on_consume_effects": effects,
             },
         });

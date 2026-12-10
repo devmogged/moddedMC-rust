@@ -1,4 +1,4 @@
-use std::{ptr, sync::Mutex};
+use std::ptr;
 
 use moddedmc_api::abi::{self, PlayerRef, Reg, Sink, Str, code};
 use pumpkin_core::entity::{
@@ -7,7 +7,7 @@ use pumpkin_core::entity::{
 };
 use pumpkin_data::damage::DamageType;
 
-use crate::{lock, mob_ai::damage_type_name, native};
+use crate::{mob_ai::damage_type_name, native};
 
 #[derive(Clone, Copy)]
 pub enum Veto {
@@ -15,7 +15,7 @@ pub enum Veto {
     WithSource(abi::PlayerPreDamageWithSourceFn),
 }
 
-static CALLBACKS: Mutex<Vec<Veto>> = Mutex::new(Vec::new());
+static CALLBACKS: native::HookList<Veto> = native::HookList::new();
 
 pub static PLAYER_DAMAGE: abi::PlayerDamageV1 = abi::PlayerDamageV1 {
     size: size_of::<abi::PlayerDamageV1>(),
@@ -53,12 +53,9 @@ const fn stage(slot: &mut Option<Veto>, callback: Veto) -> i32 {
 
 pub fn register(callback: Option<Veto>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = lock(&CALLBACKS);
-    if callbacks.is_empty() && !install_player_pre_damage_hook(dispatch) {
+    if !CALLBACKS.push_if_installed(callback, || install_player_pre_damage_hook(dispatch)) {
         tracing::error!("moddedmc: player pre-damage hook is already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn dispatch(
@@ -68,12 +65,14 @@ fn dispatch(
     direct: Option<&dyn EntityBase>,
     causing: Option<&dyn EntityBase>,
 ) -> bool {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
+        return false;
+    };
     let world = player.world();
     let Some(server) = world.server.upgrade() else {
         return false;
     };
     let name = damage_type_name(&server, damage);
-    let callbacks = lock(&CALLBACKS).clone();
     let world = std::sync::Arc::as_ptr(&world).cast();
     let player = PlayerRef(ptr::from_ref(player).cast());
     let source = abi::PlayerDamageSource {
@@ -87,7 +86,7 @@ fn dispatch(
         amount,
     };
     // SAFETY: the world, player, source handles and registry key live through dispatch.
-    callbacks.into_iter().any(|callback| unsafe {
+    callbacks.iter().copied().any(|callback| unsafe {
         match callback {
             Veto::Legacy(callback) => callback(world, player, source.damage_type),
             Veto::WithSource(callback) => callback(world, player, source),

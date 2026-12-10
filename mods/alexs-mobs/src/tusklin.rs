@@ -286,7 +286,7 @@ fn alert_herd(world: World<'_>, mob: Entity<'_>, attacker: i32) {
         [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
         [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         entities.with_entity(world, id, |ally| {
             if mobs.kind(ally) == Some(KIND) && !baby(ally) && ai.target(ally).is_none() {
@@ -310,7 +310,7 @@ fn closest_player(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<Targe
         v.position.map(|x| x - range),
         v.position.map(|x| x + range),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if let Some(Some((distance, candidate))) = entities.with_entity(world, id, |target| {
             if target.registry_id() != "minecraft:player"
@@ -783,7 +783,7 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             body.min.map(|x| x - 1.),
             body.max.map(|x| x + 1.),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if passengers.contains(&id) {
                 continue;

@@ -672,6 +672,9 @@ pub(super) fn reconcile_orientation(world: World<'_>, now: u64, events: &[conten
     {
         return;
     }
+    if !super::store_summary(world).1 {
+        return;
+    }
     let (Some(host), Some(&key), Some(dimension), Ok(content)) = (
         HOST.get(),
         KEY.get(),

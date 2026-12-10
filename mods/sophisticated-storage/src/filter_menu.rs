@@ -246,8 +246,7 @@ pub(crate) fn open_from_storage(
 ) {
     let open_editor = || {
         let inventory = container.inventory()?;
-        let upgrades =
-            stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+        let upgrades = stack_upgrades::read_slots(inventory.entity_data(), page.upgrade_slots())?;
         let index = upgrades
             .iter()
             .position(|item| capacity(item.as_ref()).is_some())?;
@@ -422,9 +421,10 @@ fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compoun
         return None;
     }
     let (data, slots) = match &backing {
-        Backing::Inventory(container, inventory) => {
-            (inventory.entity_data(), container.storage.upgrade_slots)
-        }
+        Backing::Inventory(container, inventory) => (
+            inventory.entity_data(),
+            crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+        ),
         Backing::Tank(_, data) => (data, usize::from(view.upgrade_slots)),
     };
     let upgrades = stack_upgrades::read_slots(data, slots)?;

@@ -219,8 +219,13 @@ fn tick(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, segment: &mut Se
     }
     if segment.targets.len() < MAX_TARGETS {
         let mut nearest: Option<(f64, [u8; 16], [f64; 3])> = None;
-        for id in es.entities_matching(world, to.map(|v| v - 8.), to.map(|v| v + 8.), actor.id(), 0)
-        {
+        for id in es.entities_matching(
+            world,
+            to.map(|v| v - 8.),
+            to.map(|v| v + 8.),
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             es.with_entity(world, id, |e| {
                 if e.id() == owner.id()
                     || e.flags() & entities::ENTITY_ALIVE == 0

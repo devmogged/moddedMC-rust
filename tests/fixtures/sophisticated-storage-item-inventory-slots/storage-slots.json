@@ -1,0 +1,8 @@
+{
+  "sophisticatedstorage:barrel": {"inventorySlotCount":1,"upgradeSlotCount":0},
+  "sophisticatedstorage:copper_barrel": {"inventorySlotCount":2},
+  "sophisticatedstorage:iron_barrel": {"inventorySlotCount":30},
+  "sophisticatedstorage:chest": {"inventorySlotCount":3,"upgradeSlotCount":0},
+  "sophisticatedstorage:netherite_chest": {"inventorySlotCount":180,"upgradeSlotCount":10},
+  "sophisticatedstorage:shulker_box": {"inventorySlotCount":180}
+}

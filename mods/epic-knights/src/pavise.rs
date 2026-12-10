@@ -637,11 +637,15 @@ fn will_destroy(event: &PlayerWillDestroy<'_>) {
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let removals = {
         let mut pending = REMOVALS.lock().unwrap_or_else(PoisonError::into_inner);
-        let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
-            .into_iter()
-            .partition(|((id, _), _)| *id == world.id());
-        *pending = others;
-        ours
+        if pending.is_empty() {
+            Vec::new()
+        } else {
+            let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
+                .into_iter()
+                .partition(|((id, _), _)| *id == world.id());
+            *pending = others;
+            ours
+        }
     };
     for ((_, pos), upper) in removals {
         if state(world, pos).and_then(kind).is_some() {

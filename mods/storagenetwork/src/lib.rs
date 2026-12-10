@@ -2269,7 +2269,13 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     let positions = {
         let Ok(mut guard) = SITES.lock() else { return };
-        let current = guard.entry(dimension.into()).or_default();
+        let current = if let Some(existing) = guard.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            guard.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED

@@ -223,7 +223,7 @@ struct ProjectilePressure {
     started: Option<u64>,
     last: Option<u64>,
     impacts: u32,
-    recent: Vec<([u8; 16], u64)>,
+    recent: std::collections::VecDeque<([u8; 16], u64)>,
 }
 
 impl ProjectilePressure {
@@ -234,9 +234,9 @@ impl ProjectilePressure {
             if self.recent.iter().any(|(other, _)| *other == id) {
                 return false;
             }
-            self.recent.push((id, now));
+            self.recent.push_back((id, now));
             if self.recent.len() > 8 {
-                self.recent.remove(0);
+                self.recent.pop_front();
             }
         } else if self.last.is_some_and(|at| now.saturating_sub(at) <= 3) {
             return false;
@@ -1309,7 +1309,7 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
             body.min.map(|v| v - profile.range),
             body.max.map(|v| v + profile.range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1391,7 +1391,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
             body.min.map(|v| v - 32.0),
             body.max.map(|v| v + 32.0),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1932,7 +1932,7 @@ pub(crate) fn recognized_raider(
             view.position.map(|v| v - range),
             view.position.map(|v| v + range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2470,7 +2470,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 view.position.map(|v| v - range),
                 view.position.map(|v| v + range),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -2518,7 +2519,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             std::array::from_fn(|i| body.min[i] - extent[i]),
             std::array::from_fn(|i| body.max[i] + extent[i]),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2978,7 +2979,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         p.position.map(|v| v - 256.0),
                         p.position.map(|v| v + 256.0),
                         mob.id(),
-                        0,
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                     )
                     .into_iter()
                     .any(|other| {

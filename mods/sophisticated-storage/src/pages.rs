@@ -23,7 +23,8 @@ use crate::{
 };
 
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
-pub(crate) const PAIR_PAGE_OFFSET: u64 = 8;
+// Two 180-slot cells with ten upgrades require nine pages.
+pub(crate) const PAIR_PAGE_OFFSET: u64 = 16;
 pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
@@ -71,23 +72,33 @@ impl Page {
         if slot >= capacity {
             return None;
         }
+        let page = Self::new(capacity, upgrades, sortable, 0)?;
         Self::new(
             capacity,
             upgrades,
             sortable,
-            if capacity + upgrades + extra_slots(upgrades, sortable) > MAX_MENU_SLOTS {
-                u8::try_from(slot / ITEMS_PER_PAGE).ok()?
+            if page.count() > 1 {
+                u8::try_from(slot / page.items_per_page()).ok()?
             } else {
                 0
             },
         )
     }
 
+    fn items_per_page(self) -> usize {
+        ITEMS_PER_PAGE
+            .min(MAX_MENU_SLOTS - self.upgrades - extra_slots(self.upgrades, self.sortable) - 1)
+    }
+
+    pub(crate) fn upgrade_slots(self) -> usize {
+        self.upgrades
+    }
+
     fn count(self) -> usize {
         if self.capacity + self.upgrades + extra_slots(self.upgrades, self.sortable)
             > MAX_MENU_SLOTS
         {
-            self.capacity.div_ceil(ITEMS_PER_PAGE)
+            self.capacity.div_ceil(self.items_per_page())
         } else {
             1
         }
@@ -95,8 +106,9 @@ impl Page {
 
     pub(crate) fn range(self) -> Range<usize> {
         if self.count() > 1 {
-            let start = usize::from(self.index) * ITEMS_PER_PAGE;
-            start..(start + ITEMS_PER_PAGE).min(self.capacity)
+            let size = self.items_per_page();
+            let start = usize::from(self.index) * size;
+            start..(start + size).min(self.capacity)
         } else {
             0..self.capacity
         }
@@ -430,6 +442,48 @@ fn refresh(world: World<'_>, position: Pos) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ten_upgrade_slots_leave_controls_and_all_items_reachable() {
+        let mut reached = 0;
+        for index in 0..7 {
+            let page = Page::new(264, 10, true, index).unwrap();
+            assert_eq!(page.range().start, reached);
+            assert!(page.item_count() + 10 <= page.filter_slot().unwrap());
+            reached = page.range().end;
+            assert_eq!(
+                Page::containing(264, 10, true, reached - 1).unwrap().index,
+                index
+            );
+        }
+        assert_eq!(reached, 264);
+        assert!(Page::new(264, 10, true, 7).is_none());
+        let zero = Page::new(4, 0, false, 0).unwrap();
+        assert_eq!(zero.menu_slots(), 9);
+        assert!(zero.controls(Pos::default()).is_empty());
+    }
+
+    #[test]
+    fn largest_configured_pair_reaches_ninth_page_without_id_overlap() {
+        let mut reached = 0;
+        for index in 0..9 {
+            let page = Page::new(360, 10, true, index).unwrap();
+            assert_eq!(page.range().start, reached);
+            assert!(page.item_count() + 10 <= page.filter_slot().unwrap());
+            reached = page.range().end;
+            assert_eq!(
+                Page::containing(360, 10, true, reached - 1).unwrap().index,
+                index
+            );
+            assert!(u64::from(index) < PAIR_PAGE_OFFSET);
+        }
+        assert_eq!(reached, 360);
+        assert!(Page::new(360, 10, true, 9).is_none());
+        assert_eq!(
+            Page::containing(360, 10, true, 359).unwrap().range(),
+            320..360
+        );
+    }
 
     #[test]
     fn the_last_netherite_page_has_exactly_forty_two_items_and_a_control() {

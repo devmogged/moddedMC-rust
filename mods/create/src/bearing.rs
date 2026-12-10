@@ -695,7 +695,7 @@ pub fn tick(
             }
         }
     }
-    for pos in kinetics.positions(Kind::is_bearing) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Bearing) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

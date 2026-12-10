@@ -38,17 +38,14 @@ fn encode(
         return None;
     }
     if ttl == 0 {
-        return Some(
-            [
-                vec![1],
-                (key.len() as u16).to_be_bytes().to_vec(),
-                key.as_bytes().to_vec(),
-                (dimension.len() as u16).to_be_bytes().to_vec(),
-                dimension.as_bytes().to_vec(),
-                vec![0],
-            ]
-            .concat(),
-        );
+        let mut bytes = Vec::with_capacity(6 + key.len() + dimension.len());
+        bytes.push(1);
+        bytes.extend_from_slice(&(key.len() as u16).to_be_bytes());
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&(dimension.len() as u16).to_be_bytes());
+        bytes.extend_from_slice(dimension.as_bytes());
+        bytes.push(0);
+        return Some(bytes);
     }
     if !opacity.is_finite() || !(0.0..=1.0).contains(&opacity) {
         return None;

@@ -173,7 +173,14 @@ pub(crate) fn select_target(world: World<'_>, mob: Entity<'_>) {
         nearest(
             origin,
             entities
-                .entities_matching(world, low, high, mob.id(), 0)
+                .entities_matching(
+                    world,
+                    low,
+                    high,
+                    mob.id(),
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                )
                 .into_iter()
                 .filter_map(|id| {
                     let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -213,7 +220,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         from[2] + SWEEP_RADIUS,
     ];
     let mut found: Vec<_> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities

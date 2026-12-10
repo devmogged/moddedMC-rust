@@ -821,7 +821,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
         at.map(|x| x - 25.5),
         at.map(|x| x + 25.5),
         trampler.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(w, id, |mob| {
             if m.kind(mob) != Some(species) || mob.flags() & entities::ENTITY_ALIVE == 0 {

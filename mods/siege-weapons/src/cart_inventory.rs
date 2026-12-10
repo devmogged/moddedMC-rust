@@ -5,7 +5,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         Mutex, OnceLock,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -39,6 +39,7 @@ struct LiveCart {
 static LIVE: OnceLock<Mutex<BTreeMap<[u8; 16], LiveCart>>> = OnceLock::new();
 static NEXT_INVENTORY: AtomicU64 = AtomicU64::new(1);
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
+static HAS_PENDING_DISCARDS: AtomicBool = AtomicBool::new(false);
 static PENDING_DISCARDS: Mutex<PendingDiscards> = Mutex::new(BTreeMap::new());
 
 fn live() -> &'static Mutex<BTreeMap<[u8; 16], LiveCart>> {
@@ -140,21 +141,30 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
 pub(super) fn queue_discard(world: World<'_>, uuid: [u8; 16], payload: Vec<u8>) {
     unloaded(world, uuid);
     if let (Some(dimension), Ok(mut pending)) = (world.dimension_id(), PENDING_DISCARDS.lock()) {
-        pending
-            .entry(dimension.to_owned())
-            .or_default()
-            .insert(uuid, payload);
+        let entries = if let Some(existing) = pending.get_mut(dimension) {
+            existing
+        } else {
+            pending.entry(dimension.to_owned()).or_default()
+        };
+        entries.insert(uuid, payload);
+        HAS_PENDING_DISCARDS.store(true, Ordering::Relaxed);
     }
 }
 
 pub(super) fn discard_pending(world: World<'_>) {
+    if !HAS_PENDING_DISCARDS.load(Ordering::Relaxed) {
+        return;
+    }
     let (Some(&runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
         return;
     };
-    let queued = PENDING_DISCARDS
-        .lock()
-        .ok()
-        .and_then(|mut pending| pending.remove(dimension));
+    let queued = PENDING_DISCARDS.lock().ok().and_then(|mut pending| {
+        let removed = pending.remove(dimension);
+        if pending.is_empty() {
+            HAS_PENDING_DISCARDS.store(false, Ordering::Relaxed);
+        }
+        removed
+    });
     for (uuid, expected) in queued.into_iter().flatten() {
         let Some(id) = runtime.apis.mobs.by_uuid(world, &uuid) else {
             continue;

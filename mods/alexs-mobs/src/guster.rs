@@ -240,7 +240,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     body.min.map(|x| x - 0.8),
                     body.max.map(|x| x + 0.8),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {

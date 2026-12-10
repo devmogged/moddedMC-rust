@@ -630,6 +630,9 @@ pub(super) fn tick_capture(world: World<'_>) {
         let Ok(mut pending) = CAPTURES.lock() else {
             return;
         };
+        if pending.is_empty() {
+            return;
+        }
         let keys: Vec<_> = pending
             .keys()
             .filter(|key| key.0 == world.id())

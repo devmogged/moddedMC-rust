@@ -23,14 +23,14 @@ struct Entry {
 }
 
 #[derive(Serialize)]
-struct Snapshot {
+struct Snapshot<'a> {
     version: u8,
     entity: i32,
-    uuid: String,
-    effects: Vec<Entry>,
+    uuid: Uuid,
+    effects: &'a [Entry],
 }
 
-fn encode(entity: i32, uuid: Uuid, mut effects: Vec<Entry>) -> Option<Vec<u8>> {
+fn encode(entity: i32, uuid: Uuid, effects: &mut [Entry]) -> Option<Vec<u8>> {
     if effects.len() > 128 {
         return None;
     }
@@ -38,7 +38,7 @@ fn encode(entity: i32, uuid: Uuid, mut effects: Vec<Entry>) -> Option<Vec<u8>> {
     let bytes = serde_json::to_vec(&Snapshot {
         version: VERSION,
         entity,
-        uuid: uuid.to_string(),
+        uuid,
         effects,
     })
     .ok()?;
@@ -55,13 +55,22 @@ pub(super) fn leave(id: Uuid) {
 
 /// Called once per second; scan each relevant world only once, not per viewer.
 pub(super) fn project(server: &Server) {
-    let subscribers = crate::lock(&SUBSCRIBERS).clone();
-    let mut projected = crate::lock(&PROJECTED);
-    if subscribers.is_empty() || crate::read(&super::CALLBACKS).is_empty() {
-        projected.clear();
+    if crate::read(&super::CALLBACKS).is_empty() {
+        crate::lock(&PROJECTED).clear();
         return;
     }
+    let subscribers = {
+        let guard = crate::lock(&SUBSCRIBERS);
+        if guard.is_empty() {
+            drop(guard);
+            crate::lock(&PROJECTED).clear();
+            return;
+        }
+        guard.clone()
+    };
+    let mut projected = crate::lock(&PROJECTED);
     let previous = std::mem::take(&mut *projected);
+    let mut entries = Vec::new();
     for world in server.worlds.load().iter() {
         if !world
             .players
@@ -88,15 +97,17 @@ pub(super) fn project(server: &Server) {
                 }
                 continue;
             };
-            let entries: Vec<_> = effects
-                .values()
-                .filter(|effect| is_custom_effect(effect.effect_type) && effect.duration != 0)
-                .map(|effect| Entry {
-                    id: effect.effect_type.minecraft_name,
-                    duration: effect.duration,
-                    amplifier: effect.amplifier,
-                })
-                .collect();
+            entries.clear();
+            entries.extend(
+                effects
+                    .values()
+                    .filter(|effect| is_custom_effect(effect.effect_type) && effect.duration != 0)
+                    .map(|effect| Entry {
+                        id: effect.effect_type.minecraft_name,
+                        duration: effect.duration,
+                        amplifier: effect.amplifier,
+                    }),
+            );
             drop(effects);
             if entries.is_empty() && !previous.contains(&identity) {
                 continue;
@@ -104,7 +115,7 @@ pub(super) fn project(server: &Server) {
             if !entries.is_empty() {
                 projected.insert(identity);
             }
-            let Some(bytes) = encode(entity.entity_id, entity.entity_uuid, entries) else {
+            let Some(bytes) = encode(entity.entity_id, entity.entity_uuid, &mut entries) else {
                 continue;
             };
             let tracked = Arc::clone(tracked);
@@ -125,7 +136,7 @@ mod tests {
     #[test]
     fn snapshot_is_sorted_and_can_explicitly_clear() -> Result<(), Box<dyn std::error::Error>> {
         let uuid = Uuid::from_u128(1);
-        let entries = vec![
+        let mut entries = vec![
             Entry {
                 id: "probe:z",
                 duration: -1,
@@ -137,7 +148,7 @@ mod tests {
                 amplifier: 0,
             },
         ];
-        let bytes = encode(7, uuid, entries).ok_or("valid effects should encode")?;
+        let bytes = encode(7, uuid, &mut entries).ok_or("valid effects should encode")?;
         let value: serde_json::Value = serde_json::from_slice(&bytes)?;
         assert_eq!(
             value,
@@ -146,7 +157,7 @@ mod tests {
                 {"id":"probe:z","duration":-1,"amplifier":3}
             ]})
         );
-        let clear_bytes = encode(7, uuid, vec![]).ok_or("clear should encode")?;
+        let clear_bytes = encode(7, uuid, &mut []).ok_or("clear should encode")?;
         let clear: serde_json::Value = serde_json::from_slice(&clear_bytes)?;
         assert_eq!(clear["effects"], serde_json::json!([]));
         Ok(())

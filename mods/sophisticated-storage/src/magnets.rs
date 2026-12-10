@@ -188,9 +188,14 @@ fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Comp
                 return None;
             };
             let id = filters::item_id(upgrade)?;
-            pickup_label(id)?;
             let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            (settings.get("enabled") != Some(&Value::Byte(0))).then_some((
+            // Magnet upgrades also respond to physical item contact. The
+            // remote-movement restriction applies to the periodic scan,
+            // not this pickup response. The host still rejects infinite
+            // pickup delay in its journaled debit (platform request #2770).
+            let accepts_contact = pickup_label(id).is_some()
+                || (label(id).is_some() && settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)));
+            (accepts_contact && settings.get("enabled") != Some(&Value::Byte(0))).then_some((
                 filters::item_slots(filters::slot_count(id)?, settings),
                 settings,
             ))
@@ -490,7 +495,7 @@ fn collect_item(
             .iter()
             .map(|(position, saved)| (*position, saved)),
     ) {
-        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
+        let mut destination = Inventory::read_storage(&saved.nbt, current.storage)?;
         let mut stored = false;
         let accepted = (0..count)
             .take_while(

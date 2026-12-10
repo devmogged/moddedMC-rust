@@ -8,6 +8,8 @@ import struct
 import zlib
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from alexscaves_equipment_assets import write_equipment
+
 RELEASE_SHA256 = "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0"
 CLIENT_SHA1 = "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838"
 PREFIX = "assets/alexscaves/"
@@ -137,6 +139,7 @@ def stage(release: Path, client: Path, output: Path):
                 if not entry.is_dir() and entry.filename.startswith(PREFIX) and entry.filename not in replaced:
                     pack.writestr(entry.filename, reference.read(entry))
             pack.writestr(QUARRY_MODEL, json.dumps(quarry))
+            write_equipment(reference, pack)
             for name, colors in eggs.items():
                 model = {
                     "parent": "minecraft:item/generated",

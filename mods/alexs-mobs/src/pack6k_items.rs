@@ -354,6 +354,21 @@ pub(super) fn tick(world: World<'_>) {
             let Some(armor) = eq.living_armor(player) else {
                 return;
             };
+            let wearing_leggings = armor[2] == LEGGINGS;
+            let wearing_boots = armor[3] == BOOTS;
+            if !wearing_leggings && !wearing_boots {
+                if let Some(bytes) = player.data(BOOST)
+                    && let Ok(boost) = fastnbt::from_bytes::<Boost>(&bytes)
+                {
+                    if boost.glide {
+                        player.set_player_fall_flying(false);
+                    }
+                    if boost.ticks != 0 || boost.glide {
+                        player.set_data(BOOST, &[]);
+                    }
+                }
+                return;
+            }
             let mut boost: Boost = player
                 .data(BOOST)
                 .and_then(|b| fastnbt::from_bytes(&b).ok())

@@ -370,7 +370,13 @@ fn flight(event: &Event<'_>, shot: &mut Lasso) {
             .unwrap_or(1.)
     });
     let hit = es
-        .entities_matching(world, min, max, actor.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {

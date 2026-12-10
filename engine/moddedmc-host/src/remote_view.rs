@@ -168,9 +168,13 @@ unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {
 }
 
 pub fn tick() {
+    let mut leases = crate::lock(&LEASES);
+    if leases.is_empty() {
+        return;
+    }
     let now = Instant::now();
     let mut expired = Vec::new();
-    crate::lock(&LEASES).retain(|_, lease| {
+    leases.retain(|_, lease| {
         let Some(player) = lease.player.upgrade() else {
             return false;
         };
@@ -181,6 +185,7 @@ pub fn tick() {
             false
         }
     });
+    drop(leases);
     for (player, generation) in expired {
         send(&player, generation, -1);
     }
