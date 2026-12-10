@@ -180,12 +180,7 @@ impl LockTarget {
         if mode == Mode::TierDisplay {
             return match self {
                 Self::Tank(_, _, data) => Some(shows_tier(data)),
-                Self::Items(container, inventory)
-                    if crate::tier_visual::supports(container.storage) =>
-                {
-                    Some(shows_tier(inventory.entity_data()))
-                }
-                Self::Items(..) => None,
+                Self::Items(_, inventory) => Some(shows_tier(inventory.entity_data())),
             };
         }
         if mode == Mode::UpgradesDisplay {

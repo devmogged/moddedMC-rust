@@ -383,6 +383,7 @@ impl Mod for Create {
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
         display_model::start()?;
+        deployer::start_display_alternatives();
         belt_inventory::start()?;
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
@@ -415,6 +416,7 @@ impl Mod for Create {
         addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
         fluids::addon_open_pipe::publish(registry)?;
+        crusher::publish(registry)?;
         addon_recipe_conversion::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;

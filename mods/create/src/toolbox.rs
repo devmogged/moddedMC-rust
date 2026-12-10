@@ -230,11 +230,20 @@ pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
             dimension == Some(b.dimension.as_str())
                 && b.position == [ctx.position.x, ctx.position.y, ctx.position.z]
         };
-        if let Some(api) = crate::ENTITIES.get() {
+        let mut by_player: std::collections::HashMap<_, Vec<&Binding>> =
+            std::collections::HashMap::new();
+        for binding in all.iter().filter(|b| matches(b)) {
+            by_player.entry(binding.player).or_default().push(binding);
+        }
+        if !by_player.is_empty()
+            && let Some(api) = crate::ENTITIES.get()
+        {
             for player_id in api.players(ctx.world) {
                 api.with_entity(ctx.world, player_id, |entity| {
-                    if let Some(uuid) = crate::logistics_network::player_uuid(entity) {
-                        for binding in all.iter().filter(|b| matches(b) && b.player == uuid) {
+                    if let Some(uuid) = crate::logistics_network::player_uuid(entity)
+                        && let Some(bound) = by_player.get(&uuid)
+                    {
+                        for binding in bound {
                             return_bound(ctx.world, entity, binding);
                         }
                     }

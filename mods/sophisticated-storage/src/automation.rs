@@ -433,7 +433,7 @@ pub(crate) fn persist_inventory(
     )?;
     let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
-    let before = if container.storage.is_limited() {
+    let before = if view.upgrade_slots != 0 {
         Some(view.menu_stacks(page, &container.inventory()?)?)
     } else {
         None
@@ -477,7 +477,7 @@ pub(crate) fn persist_with(
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let before = if storage.is_limited() {
+    let before = if view.upgrade_slots != 0 {
         Some(view.menu_stacks(page, &Inventory::read(&snapshot.nbt, storage.slots)?)?)
     } else {
         None

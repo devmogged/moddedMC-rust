@@ -412,14 +412,14 @@ fn refresh(world: World<'_>, position: Pos) {
         let Some(stacks) = view.menu_stacks(page, &inventory) else {
             return;
         };
-        let recovery = if container.storage.is_limited() {
-            automation::Recovery::Refresh
-        } else {
-            automation::Recovery::Strict
-        };
-        if automation::refresh_page(world, view, page, &stacks, recovery, || {
-            container.unchanged(world)
-        }) == Some(false)
+        if automation::refresh_page(
+            world,
+            view,
+            page,
+            &stacks,
+            automation::Recovery::Refresh,
+            || container.unchanged(world),
+        ) == Some(false)
         {
             schedule_refresh(world, position);
             return;

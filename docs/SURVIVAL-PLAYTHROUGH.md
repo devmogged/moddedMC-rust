@@ -366,3 +366,133 @@ The earlier cast-only run and its flooded screenshot are retained at
 `cache/handoffs/cos-2683-client-attempt4/`. This accepts the controlled real-client casting,
 ignition and dimension interaction slice. The natural fortress, stronghold, dragon and
 End-ship journey and the separate health-transfer discrepancy #2968 remain open.
+
+### Natural gold armor and first Nether exploration
+
+An unarmored continuation of the saved Nether arrival traversed 73 surveyed waypoints to
+(-55.543968, 51, -53.500001). Health fell from 20 to 10 during the last segment; piglin anger
+and hurt sounds were present in the transcript. A disposable copy of that injured checkpoint
+was killed by a piglin before the golden apple finished. Neither death nor the injured branch
+is used as the accepted continuation. Both runs and the intact earlier checkpoint are retained.
+
+The alternate continuation of the same original survivor starts at the preserved lit portal
+before entering the Nether. The survivor excavated the naturally generated gold block at
+(-4, 69, -285), picked up the block, and climbed back via a revised staircase after the first
+excavation removed its return support. It crafted nine gold ingots and a spare crafting table
+from retained materials. After rejected placements, it used the original table at (-7, 72, -285)
+to craft golden boots and a helmet. A premature menu close left the first helmet's five ingots
+unspent; explicit slot acknowledgments and pickup completed the helmet on reconnect. The
+authoritative inventory contains both equipped armor pieces (slots 100 and 103) and no gold
+block or ingots. The survivor remained at 14.333332 health, retained two golden apples and
+the original tools, and had iron pickaxe damage 141. No grants, teleport commands, world edits
+or difficulty changes were used on this successful lineage.
+
+The armored survivor walked into the original lit frame from the west side and arrived in
+the Nether at (0.500068502412887, 63, -35.58606454935258), retaining all 23 exact inventory and
+equipment stacks. Health again rose to 20 on transfer (#2968); this is not treated as accepted
+health parity. The survivor then followed 90 live-surveyed waypoints using ordinary movement,
+including the earlier injured waypoint and 16 additional cells. It arrived at
+(-59.32940696857618, 49, -61.49864369397699) with unchanged inventory, armor and 20 health.
+The path planner found no further open, solid-floor route making progress toward the fortress
+at (-832, -608) within its local search radius; mining or a bridge is needed for the next leg.
+
+The live equip, entry and walk boots used manifest `46f225197900ae81`, all 33 original archives
+in 8.2708806 s, 7.4701499 s and 6.0715741 s. Preserved saves with world and archive SHA-256
+manifests and live logs are `cache/handoffs/cos-2683-portal-gold-armor-save/` (42 world files),
+`cos-2683-armored-nether-arrival-save/` and `cos-2683-armored-nether-walk-save/` (46 each).
+The previous lit, arrival and armed arrival checkpoint bytes were verified unchanged.
+
+The [armored entry scenario](../tests/scenarios/survival-natural-armored-nether-entry.txt)
+walked through the lit portal and restarted on a verified copy of the armored Overworld save.
+The [walk checkpoint scenario](../tests/scenarios/survival-natural-armored-nether-walk-checkpoint.txt)
+verified the 90-waypoint endpoint across two independent cold boots. Both passed on refreshed
+shared manifest `29e25968635ad221` (build `abf9da2692bd3bf27dc75316032f841cffbe1e4f`, server
+SHA-256 `936A30F0706CC6E885AD9B77B8C05B1FE1CC58CFCEF822427231EA04AD40AB72`), with all four
+build-input identities matching main. The entry boots loaded 33 archives in 3.6523415 s and
+347.592 ms; the walk checkpoint boots in 4.0465468 s and 400.44 ms. Exact slots, item IDs,
+counts, components including tool damage and both armor slots passed, as did the consumed
+gold checks, position and dimension predicates. Logs: `run/cos-2683-armored-{entry,walk}-replay/scenario.log`.
+Use the earlier replay flags and separate copies of the preserved saves. This is server-side
+natural exploration evidence; the controlled graphical portal check has separately landed in
+#2975. No new graphical armor or fortress acceptance is claimed.
+
+### Natural Nether ridge detour
+
+From the armored walk checkpoint, a local walk-and-mine search surveyed 6,398 cells
+without finding a supported continuation from the lower ledge. Ordinary top-face and
+side-face cobblestone placement on natural netherrack also left the target air and the
+64-item selected stack unchanged on manifest `29e25968635ad221`. Both the wire and
+server-side block queries confirmed the failure. The standing and sneaking controls
+and exact artifact are recorded separately in #2988; neither the cause nor a Java
+client comparison is established. Those disposable runs did not change the original save.
+
+The same survivor retraced 37 waypoints to the higher fork at (-36, 61, -53).
+A second search surveyed 4,960 cells and found an 18-waypoint northern ridge detour
+without excavation. Ordinary movement reached (-37.48310822118257, 56,
+-68.72441358808908) with 20 health, both equipped gold armor pieces and all 23 exact
+inventory stacks unchanged. The live boot loaded all 33 original packages in
+12.9478542 s on manifest `29e25968635ad221`. No grants, teleports, world edits or
+difficulty changes were used.
+
+The stopped continuation, 46 world-file hashes, 33 unchanged archive hashes, live
+survey and route, scripts and transcripts are preserved at
+`cache/handoffs/cos-2683-nether-high-route-save/`.
+
+The [ridge route scenario](../tests/scenarios/survival-natural-nether-ridge-route.txt)
+replays the actual 55-waypoint input sequence from a separate copy of
+`cos-2683-armored-nether-walk-save/`, then cold-restarts at the new ridge endpoint.
+The initial unpaced replay failed because it exceeded the server packet-rate limit;
+its entity-count query also matched the wrong response format. The corrected
+scenario paces the recorded input groups and requires the exact single-entity result.
+Both bots and authoritative dimension/position checks passed, with 20 health and
+exact inventory and armor at the start, fork, endpoint and restart. The endpoint
+floor and headroom also passed before and after restart.
+
+The successful paced replay used shared manifest `e4a217c2527b18c8` (build
+`4965477c46d79353fed88f64b864e6b1936ab853`, server SHA-256
+`A27B963EBCB2DA48A2214C38146489B3965ADC28D4C176B3F1C8ECE003765556`,
+bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`).
+Both boots loaded all 33 packages (4.6877757 s and 716.8261 ms). Use the earlier
+replay flags and port 28388. Log:
+`run/cos-2683-nether-ridge-paced-replay/scenario.log`.
+This accepts the server-side detour, not graphical armor/bridge parity or arrival
+at the fortress. Continue from a copy of the new ridge checkpoint.
+
+### Northern ridge continuation
+
+The direct westward continuation of the high checkpoint looped back to the
+original lower ledge after 33 waypoints. All equipment survived, but that
+disposable branch is not used as the accepted continuation.
+
+From the preserved high checkpoint, the next route deliberately avoided the
+lower ledge and explored north along supported natural terrain. The original
+survivor traversed 42 waypoints to (-31.500002163378024, 57,
+-92.73241912526606). Health remained 20 and all 23 exact inventory/equipment
+stacks were unchanged, including the acquired gold armor and all three pickaxe
+damage values. No blocks were mined or placed, and no grants, teleport commands
+or world edits were used. The live boot loaded all 33 packages in 621.2359 ms.
+The northern corridor ended at another local search boundary; the fortress
+has not yet been reached.
+
+The [northern corridor scenario](../tests/scenarios/survival-natural-nether-north-route.txt)
+replays the actual movement from a verified copy of
+`cos-2683-nether-high-route-save/`, then restarts at the exact new endpoint.
+The first replay reproduced the endpoint and inventory on both boots but
+failed a redundant server join announcement check because that announcement
+preceded the bot join log on the second boot. The corrected fixture requires
+the bot's join acknowledgment and authoritative player position, dimension,
+health and inventory directly, independent of log arrival order.
+All assertions then passed: both bots, exact endpoint, unchanged inventory,
+equipped armor, 20 health, endpoint support and headroom, and cold restart.
+
+Live and passing replay used shared manifest `490ea8dc4d3dceb0` (build
+`679afe114161bccdb26738bc83bffbaebf532374`, server SHA-256
+`CA252E7B64B21800CE504F50235AAB17CF49D381CA258BE894187D961B2F902D`,
+bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`).
+The replay boots loaded all 33 packages in 760.6409 ms and 592.7595 ms.
+Use port 28388 and the earlier replay flags. The prior ridge scenario also
+passed on this same build (6.6269217 s and 384.7872 ms for its two boots).
+The new stopped checkpoint, 46 world hashes, 33 unchanged archive hashes,
+all three live surveys, route plans, scripts and both replay logs are retained
+at `cache/handoffs/cos-2683-nether-ridge-north-save/`. No new graphical
+acceptance is claimed; continue from a copy of this northern checkpoint.

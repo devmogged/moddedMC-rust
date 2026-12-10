@@ -856,6 +856,15 @@ public final class Testkit implements FabricClientGameTest {
             if (lights.stream().anyMatch(light -> light < minSky))
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
             var result = Wire.object("model", model, "count", count, "sky_lights", lights);
+            if (a.has("pose") && a.get("pose").getAsBoolean()) {
+                try {
+                    var poses = RenderProbes.displayPoses(mc, pos, radius, model);
+                    if (poses.size() != expected) throw fail("ASSERTION", "Extracted pose count: " + poses.size());
+                    result.add("poses", Wire.GSON.toJsonTree(poses));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Item display model context unavailable: " + error);
+                }
+            }
             if (a.has("glint_texture")) {
                 try {
                     var textures = RenderProbes.displayGlints(mc, pos, radius, model);

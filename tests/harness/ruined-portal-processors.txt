@@ -1,0 +1,19 @@
+# A buried stock ruined portal's aged blocks (issue #2847): crying obsidian and the rest of the
+# processor output must match Java, so each processor draws its own per-position random.
+seed 12345
+area -11 70 -289 -3 78 -282
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -8 149 -289 -1 149 -282 minecraft:stone
+cmd fill -8 150 -289 -1 152 -282 minecraft:air
+cmd setworldspawn -4 150 -285
+bot join ruin_probe
+cmd tp ruin_probe -3.5 150 -284.5
+bot ruin_probe await-teleport
+tick 200
+probe execute if block -5 73 -286 minecraft:obsidian
+probe execute if block -5 73 -286 minecraft:crying_obsidian
+probe data get block -4 72 -286 LootTable
+expect block data: "minecraft:chests/ruined_portal"
+stop

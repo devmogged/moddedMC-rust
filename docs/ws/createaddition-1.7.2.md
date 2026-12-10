@@ -68,8 +68,9 @@ distance 6, explosion resistance 100, one bucket per item stack.
 
 ## Current acceptance checkpoint — 2026-12-10
 
-Issue #67 records 14 of 15 checklist rows delivered on main. The final
-row combines Ponder and exact placed-wire rendering. All 52 active registry
+All 15 checklist rows for issue #67 are delivered and verified on merged
+main `fdd0328d4c`. The final row combines Ponder and exact placed-wire
+rendering (see merged-main acceptance below). All 52 active registry
 IDs are present; four additional English translation keys have no registry,
 model, texture or data entry in the pinned release. Bioethanol (#1955),
 mechanical crafting (#2084), cake ammunition (#2134), grouped machine
@@ -245,10 +246,65 @@ late alternator, accumulator, burner and Tesla playback frames. The earlier
 1,467/1,467 full integrated suite remains separate evidence. This refresh is
 against the named main base plus the pending animation PR, not merged main.
 
-The final checklist row remains open pending coordinator review and
-merge of #2934 and acceptance on main. Mounted overflow models and moving
-wire presentation remain a separate issue (#1575); the stationary-wire
-and Ponder tests do not establish moving-contraption appearance.
+### Merged-main acceptance — 2026-12-10
+
+The coordinator merged the final animation PR #2934 as `37dd4341a1`.
+The full acceptance suite was executed on frozen main `fdd0328d4c`
+(engine `003d4c3d8f`), with shared server manifest `46f225197900ae81`
+matching the engine and API build inputs. Fresh companion tests passed
+(198 pass, one skip), testkit compilation and harness build passed,
+and all 114 Additions tests and strict Clippy passed. Both fresh MMC
+archives contain their matching Cargo DLLs. Non-DLL entries match the
+previous validated packages except two new Create crusher damage-data entries.
+
+| Artifact | SHA-256 |
+|---|---|
+| pack-dev | `ADFD9D0EE8CB4DD87D2B6C776DBC2EF2C20D20D4FF1E6E0A73DE8E6F989D467E` |
+| Create .mmc | `B44FE70F5FDCAF731A61F9FB2C643906EDDA8E7F9FC52DBF58AA8F2A18792107` |
+| Additions .mmc | `B141EE627B71FD8ABB3172CB2F491A0436808F9B2FD5C00CFDC5D176CBD2B2D9` |
+| Companion jar | `A62212C4D30130E12DCCAA9A3A6F96B0703CD4F823B3F652EBE148FC25B3C134` |
+
+Both native scenarios passed uncached: `run/67m-visuals/scenario.log`
+(wire lifecycle/persistence, SHA-256
+`4E69E0995E7F3225B7F607F4CF093364C7D4FCD6D8C0F955C80ED1187DA47A87`)
+and `run/67m-preview/scenario.log` (private preview/cancellation,
+`EDCA99D8D4BCF7BE2D0224CF0B2C445AFB7A21B852993C4064301B69470E0961`).
+
+All ten real 26.3 companion fixtures passed **1,467/1,467** steps:
+
+| Fixture | Result | Report and SHA-256 |
+|---|---:|---|
+| Ponder animations | 220/220 | `cache/67ma.json` / `20E515C6AD57EFDB4086985306C71B8F88B99E49A32DD07332501CD989C06E2D` |
+| Ponder connector phases | 86/86 | `cache/67mw.json` / `CB133A6C9E72A755723949DC92EFCF99A9D0BDB9A509ADB565CE933084A1109E` |
+| Vertical/diagonal wire | 85/85 | `cache/67md.json` / `5A26008B4CD727782F9E12110F06A5F945A51C7C6D6A80603FB604576771B364` |
+| All 13 unconditional Ponder scenes | 462/462 | `cache/67mall.json` / `09927E282204042556EB12498E42C4E1F2855B9E8C8FD79CB137B6E2889804DE` |
+| Placed wire link | 60/60 | `cache/67ml.json` / `1E1B22D9DBC1D97C33F27775E5606C61EC4B9A5C5913CE5BA38290E336ACFB1D` |
+| Wire material variants | 104/104 | `cache/67mg.json` / `BDEC6089E9051776BAB9C3256684E35C39AE8C8079272AA01EFA4F0D6339746D` |
+| Wrench/shears | 89/89 | `cache/67mx.json` / `22DB430EEE5FFA69CB9AF66B1995202700D6326CFB14B830B2B3AE83A19C5346` |
+| Held spool and festive wire | 95/95 | `cache/67mh.json` / `75BD43A83A0388616E7D19A7BF6A60521AC09A090F9D436D2990452775419DA4` |
+| Horizontal relay | 128/128 | `cache/67mr.json` / `EFBEDA90EB05A598EF0AD75C5B08EC57ACA787A9208CFEEBE1F9EF7656B84718` |
+| Wall relay | 138/138 | `cache/67mb.json` / `2ED0982B01B62A942F4B983A94C33D5D7D375BD9EA15CA96922C148A4BC2D489` |
+
+Every render-diagnostic assertion passed. The 53 complete world-mesh
+observations exactly match the prior source-verified reports, including
+geometry, textures, anchors, sampled light and mesh absence after removal.
+All seven completed Ponder wire frame observations likewise match exactly;
+the independent release-formula animation checker passes 14 frames and
+63 parts. The reports retain 74 captures. Inspected copper, gold and
+electrum restart frames show sagging strips terminating at their connector
+tips; the sheared frame shows dropped wire and no remaining link. The
+festive preview and restart frames show the colored bulbs, and horizontal
+and wall relay restart frames show separate links at the two sockets.
+Inspected vertical/diagonal restart, Ponder connector reveal/removal,
+pump, servo, portable interface and late tutorial frames complete the
+visual checks. No owner manual check remains for this issue.
+
+This is acceptance of the actual merged implementation on the named main
+commit; later unrelated main commits are outside this artifact identity.
+Mounted overflow models and moving wire presentation remain separately
+tracked in #1575; optional integrations and crash-only gaps in #2751.
+The stationary-wire and Ponder tests do not establish moving-contraption
+appearance.
 
 ## Historical main checkpoint — 2026-12-06
 

@@ -1,0 +1,826 @@
+# Replay the 37 backtrack and 18 new ridge waypoints using the successful live input transcript.
+# Start on a separate verified copy of cos-2683-armored-nether-walk-save; use -Keep -NoCache -Compression without -Fresh.
+# The original save contains the natural terrain and acquired items. No teleport, grant or world mutation commands.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await 60 survivor joined the game
+bot expect pos -59.33 49 -61.5 within 0.8
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -59.33 49 -61.5 if entity @a[name=survivor,distance=..0.8]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 2, id: "minecraft:dark_oak_log"}, \{Slot: 2b, components: \{}, count: 1, id: "minecraft:crafting_table"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 141}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 5, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 50, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}, (?:\{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"}, \{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}|\{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}, \{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"})\]$ && data get entity survivor Inventory
+bot expect inventory-within 30 slot 5 minecraft:golden_helmet 1
+bot expect inventory-within 30 slot 8 minecraft:golden_boots 1
+
+# Retrace the existing route to the higher fork.
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.094 0
+bot input forward
+bot physics-tick 3
+bot look -90.094 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.010 0
+bot input forward
+bot physics-tick 4
+bot look -90.016 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -11.163 0
+bot input forward
+bot physics-tick 4
+bot look -11.165 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -84.752 0
+bot input forward
+bot physics-tick 4
+bot look -84.749 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.526 0
+bot input forward jump
+bot physics-tick 4
+bot look -89.526 0
+bot input forward
+bot physics-tick 2
+bot look -89.525 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.999 0
+bot input forward
+bot physics-tick 3
+bot look -89.998 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -12.825 0
+bot input forward
+bot physics-tick 4
+bot look -12.831 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -84.458 0
+bot input forward
+bot physics-tick 4
+bot look -84.449 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -5.830 0
+bot input forward jump
+bot physics-tick 4
+bot look -5.830 0
+bot input forward
+bot physics-tick 2
+bot look -5.832 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 0.387 0
+bot input forward
+bot physics-tick 3
+bot look 0.389 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 80.560 0
+bot input forward
+bot physics-tick 4
+bot look 80.565 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 5.059 0
+bot input forward
+bot physics-tick 4
+bot look 5.066 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 84.638 0
+bot input forward
+bot physics-tick 4
+bot look 84.646 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 5.025 0
+bot input forward jump
+bot physics-tick 4
+bot look 5.028 0
+bot input forward
+bot physics-tick 2
+bot look 5.030 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -0.350 0
+bot input forward
+bot physics-tick 3
+bot look -0.353 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -0.051 0
+bot input forward
+bot physics-tick 4
+bot look -0.052 0
+bot input forward
+bot physics-tick 2
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -106.848 0
+bot input forward jump
+bot physics-tick 4
+bot look -106.848 0
+bot input forward
+bot physics-tick 2
+bot look -106.849 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.429 0
+bot input forward
+bot physics-tick 3
+bot look -89.425 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.903 0
+bot input forward jump
+bot physics-tick 4
+bot look -89.902 0
+bot input forward
+bot physics-tick 3
+bot look -89.898 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.993 0
+bot input forward
+bot physics-tick 4
+bot look -89.990 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.995 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward jump
+bot physics-tick 3
+bot look -89.997 0
+bot input forward
+bot physics-tick 3
+bot look -89.996 0
+bot input forward
+bot physics-tick 2
+bot look -89.995 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward
+bot physics-tick 4
+bot look -89.996 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.998 0
+bot input forward jump
+bot physics-tick 4
+bot look -89.997 0
+bot input forward
+bot physics-tick 3
+bot look -89.995 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -2.387 0
+bot input forward
+bot physics-tick 4
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -81.876 0
+bot input forward
+bot physics-tick 4
+bot look -81.867 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -89.311 0
+bot input forward jump
+bot physics-tick 4
+bot look -89.309 0
+bot input forward
+bot physics-tick 2
+bot look -89.308 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.003 0
+bot input forward jump
+bot physics-tick 3
+bot look -90.004 0
+bot input forward
+bot physics-tick 2
+bot look -90.005 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.003 0
+bot input forward jump
+bot physics-tick 3
+bot look -90.004 0
+bot input forward
+bot physics-tick 2
+bot look -90.005 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.003 0
+bot input forward jump
+bot physics-tick 3
+bot look -90.004 0
+bot input forward
+bot physics-tick 2
+bot look -90.005 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.003 0
+bot input forward jump
+bot physics-tick 3
+bot look -90.003 0
+bot input forward
+bot physics-tick 3
+bot look -90.004 0
+bot input forward
+bot physics-tick 2
+bot look -90.006 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -90.002 0
+bot input forward jump
+bot physics-tick 4
+bot look -90.003 0
+bot input forward
+bot physics-tick 3
+bot look -90.005 0
+bot input forward sneak
+bot physics-tick 1
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot expect pos -35.84 61 -52.5 within 0.8
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -35.84 61 -52.5 if entity @a[name=survivor,distance=..0.8]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 2, id: "minecraft:dark_oak_log"}, \{Slot: 2b, components: \{}, count: 1, id: "minecraft:crafting_table"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 141}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 5, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 50, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}, (?:\{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"}, \{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}|\{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}, \{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"})\]$ && data get entity survivor Inventory
+
+# Explore the new northern ridge from the fork.
+bot hotbar 6
+bot input none
+bot physics-tick 3
+bot look -179.116 0
+bot input forward
+bot physics-tick 4
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -179.890 0
+bot input forward
+bot physics-tick 4
+bot look -179.896 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -179.988 0
+bot input forward
+bot physics-tick 4
+bot look -179.994 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 179.998 0
+bot input forward
+bot physics-tick 4
+bot look -179.997 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -179.998 0
+bot input forward
+bot physics-tick 4
+bot look 179.998 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 179.998 0
+bot input forward
+bot physics-tick 4
+bot look -179.997 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -179.998 0
+bot input forward
+bot physics-tick 4
+bot look 179.998 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 179.999 0
+bot input forward
+bot physics-tick 4
+bot look -179.997 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -179.998 0
+bot input forward
+bot physics-tick 4
+bot look 179.998 0
+bot input forward
+bot physics-tick 2
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -180.000 0
+bot input forward
+bot physics-tick 3
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -180.000 0
+bot input forward
+bot physics-tick 4
+bot look -179.999 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 180.000 0
+bot input forward
+bot physics-tick 4
+bot look 179.999 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -180.000 0
+bot input forward
+bot physics-tick 4
+bot look -180.000 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -180.000 0
+bot input forward
+bot physics-tick 4
+bot look -180.000 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 100.180 0
+bot input forward
+bot physics-tick 4
+bot look 100.182 0
+bot input forward
+bot physics-tick 1
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -166.710 0
+bot input forward
+bot physics-tick 3
+bot look -166.712 0
+bot input forward
+bot physics-tick 2
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look 76.550 0
+bot input forward
+bot physics-tick 4
+bot look 76.554 0
+bot input forward
+bot physics-tick 1
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot look -175.709 0
+bot input forward
+bot physics-tick 4
+bot look -175.718 0
+bot input forward
+bot physics-tick 1
+bot input none
+bot physics-tick 5
+wait 0.35
+bot input none
+bot physics-tick 3
+bot input none
+bot physics-tick 5
+wait 0.35
+bot expect pos -37.48 56 -68.72 within 0.8
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -37.48 56 -68.72 if entity @a[name=survivor,distance=..0.8]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 2, id: "minecraft:dark_oak_log"}, \{Slot: 2b, components: \{}, count: 1, id: "minecraft:crafting_table"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 141}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 5, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 50, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}, (?:\{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"}, \{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}|\{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}, \{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"})\]$ && data get entity survivor Inventory
+bot expect inventory-within 30 slot 5 minecraft:golden_helmet 1
+bot expect inventory-within 30 slot 8 minecraft:golden_boots 1
+await-cmd 15 ^Test passed$ && execute in minecraft:the_nether if block -38 55 -69 minecraft:netherrack if block -38 56 -69 minecraft:air if block -38 57 -69 minecraft:air
+cmd save-all flush
+await 60 Saved the game
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+# The same player and exact equipment survive a cold restart.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await 60 survivor joined the game
+bot expect pos -37.48 56 -68.72 within 0.8
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -37.48 56 -68.72 if entity @a[name=survivor,distance=..0.8]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 2, id: "minecraft:dark_oak_log"}, \{Slot: 2b, components: \{}, count: 1, id: "minecraft:crafting_table"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 141}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 5, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 50, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}, (?:\{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"}, \{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}|\{Slot: 103b, components: \{}, count: 1, id: "minecraft:golden_helmet"}, \{Slot: 100b, components: \{}, count: 1, id: "minecraft:golden_boots"})\]$ && data get entity survivor Inventory
+bot expect inventory-within 30 slot 5 minecraft:golden_helmet 1
+bot expect inventory-within 30 slot 8 minecraft:golden_boots 1
+await-cmd 15 ^Test passed$ && execute in minecraft:the_nether if block -38 55 -69 minecraft:netherrack if block -38 56 -69 minecraft:air if block -38 57 -69 minecraft:air
+reject \[bot\] error:|panicked
+bot quit
+stop

@@ -1,15 +1,8 @@
 package dev.moddedmc.companion;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,25 +22,8 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 public final class ConditionalItemTooltips {
     private static final String KEY = "moddedmc:conditional_tooltip";
     private static final EnumSet<ChatFormatting> COLORS = EnumSet.range(ChatFormatting.BLACK, ChatFormatting.WHITE);
-    private static final Map<String, Properties> CONFIGS = new HashMap<>();
 
     private ConditionalItemTooltips() {}
-
-    private static boolean enabled(String namespace, String option) {
-        if (!CONFIGS.containsKey(namespace) && CONFIGS.size() >= 64) return true;
-        var config = CONFIGS.computeIfAbsent(namespace, name -> {
-            var properties = new Properties();
-            var path = FabricLoader.getInstance().getConfigDir().resolve(name + "-client.properties");
-            try (var stream = Files.newInputStream(path)) {
-                byte[] bytes = stream.readNBytes(65537);
-                if (bytes.length <= 65536) properties.load(new ByteArrayInputStream(bytes));
-            } catch (IOException | IllegalArgumentException ignored) {
-                properties.clear();
-            }
-            return properties;
-        });
-        return !"false".equalsIgnoreCase(config.getProperty(option));
-    }
 
     public static List<Component> append(ItemStack stack, Item.TooltipContext context, List<Component> original) {
         if (!Companion.negotiated() || original.isEmpty()) return null;
@@ -86,7 +62,7 @@ public final class ConditionalItemTooltips {
             additions.add(Component.translatable("potion.whenDrank").withStyle(ChatFormatting.DARK_PURPLE));
             additions.addAll(attributes);
         }
-        if (!enabled(namespace, option)) return null;
+        if (!ClientVisualPreferences.enabled(namespace, option)) return null;
         var result = new ArrayList<>(original);
         result.addAll(1, additions);
         return result;

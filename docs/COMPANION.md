@@ -147,6 +147,16 @@ component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
 
+## Alternate item-display poses
+
+Fixed transient item displays may also carry `moddedmc:item_display_alternative`
+in their custom data (see the [ABI contract](MOD-ABI.md#item-display-alternatives-moddedmcitem_display_alternatives-v1)).
+The namespaced preference `example:custom_pose` uses the same client settings
+file `config/example-client.properties`, with `custom_pose=false` selecting
+the alternate pose. Missing settings use the server's default presentation.
+The selection replaces only the extracted render transform and model context;
+the entity and its item stack remain unchanged.
+
 ## Conditional item tooltips
 
 Content may put a compound named `moddedmc:conditional_tooltip` in an
