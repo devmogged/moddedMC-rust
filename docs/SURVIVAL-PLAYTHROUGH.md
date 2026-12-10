@@ -213,3 +213,30 @@ A read-only survey of the earlier terrain identified a natural lava source at (-
 The planned staircase from the excavated iron vein to its bank (-9, 53, -274) has 15 additional
 waypoints; the route is recorded in `cache/handoffs/cos-2683-lava-route.json`. Collection and
 portal casting remain to be exercised on the continuing save.
+
+## Natural lava collection
+
+Continuing from the second-bucket checkpoint, the original survivor walked the existing iron
+staircase and excavated toward the natural lava bank. The first descent stopped at (-7, 63, -276):
+a live client survey showed solid custom block carriers where the offline Anvil survey reported
+air. The survivor retained 14.333332 health and both buckets. The revised route avoids those
+carriers, preserving solid floors and a reversible one-block staircase. The route was checked
+against live floor readings before excavation and successfully traversed in both directions.
+
+At the bank (-9, 53, -274), the survivor verified source lava at (-9, 52, -273) and filled the
+crafted second bucket using normal item interaction. The survivor climbed back to the original
+ruin at (-3.594129757946421, 72, -284.491633000332), with one water bucket, one lava bucket,
+64 cobblestone, eight andesite, one coal, the retained fire charge and all original tools and
+equipment. Health remained 14.333332. No grants, teleportation, world edits or difficulty
+changes were used.
+
+The [lava checkpoint scenario](../tests/scenarios/survival-natural-lava-checkpoint.txt) passed
+both cold boots (all 33 original archives in 572.1834 ms and 356.5934 ms), with the exact 20-stack
+inventory, both filled buckets, health, position, original ruin, furnace, crafting table and
+excavated route samples. Use the same replay flags and shared server/bot manifest
+d0e55b1f37aea68a as the earlier checkpoints. The stopped save, 36 world-file hashes, all 33
+unchanged archive hashes, actual walking route, failed first descent and successful reroute
+logs, scripts and replay log are preserved under `cache/handoffs/cos-2683-lava-save/`.
+The earlier second-bucket checkpoint was reverified unchanged. This is headless gameplay and
+persistence evidence; casting the missing frame blocks, lighting the portal and Nether entry
+remain open.
