@@ -867,7 +867,7 @@ pub fn configure(
                 &format!("/manifest-{}.json", hex(&manifest_hash)),
                 get(move || async move { ([("content-type", "application/json")], manifest) }),
             )
-            .route("/assets/{hash}", asset_route(asset_zip, blob_paths)?);
+            .route("/assets/{hash}", asset_route(&asset_zip, blob_paths)?);
         Some(manifest_hash)
     } else {
         None
@@ -908,13 +908,13 @@ pub fn configure(
 }
 
 fn asset_route(
-    zip_path: PathBuf,
+    zip_path: &FilePath,
     blob_paths: HashMap<Box<str>, Box<str>>,
 ) -> io::Result<axum::routing::MethodRouter> {
     // The generated archive is immutable for the lifetime of the listener.
     // Keep one parsed central directory rather than reopening and parsing it
     // for every blob. Waiting for the reader must not occupy blocking threads.
-    let archive = Arc::new(tokio::sync::Mutex::new(open_asset_archive(&zip_path)?));
+    let archive = Arc::new(tokio::sync::Mutex::new(open_asset_archive(zip_path)?));
     let blob_paths = Arc::new(blob_paths);
     Ok(get(move |Path(hash): Path<String>| {
         let blob_paths = Arc::clone(&blob_paths);
