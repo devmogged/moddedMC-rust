@@ -6990,20 +6990,20 @@ unsafe fn compare_player_output_impl(
         return false;
     };
     let plan = PlayerCellPlan::Output(cells, drops);
-    if optional_output {
-        if let Some(hands) = crate::interaction::transaction_ordinary_item_hands(player) {
-            if !edits.iter().any(|edit| edit.slot == hands.held_slot()) {
-                return false;
-            }
-            return settle_player_cells_with_access(
-                world,
-                player,
-                edits,
-                plan,
-                None,
-                &crate::interaction::TransactionAccess::Item(hands),
-            );
+    if optional_output
+        && let Some(hands) = crate::interaction::transaction_ordinary_item_hands(player)
+    {
+        if !edits.iter().any(|edit| edit.slot == hands.held_slot()) {
+            return false;
         }
+        return settle_player_cells_with_access(
+            world,
+            player,
+            edits,
+            plan,
+            None,
+            &crate::interaction::TransactionAccess::Item(hands),
+        );
     }
     settle_player_cells(world, player, edits, plan, None)
 }
