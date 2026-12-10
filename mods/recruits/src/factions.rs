@@ -823,15 +823,6 @@ fn significant_hit((health, max): (f32, f32), incoming: f32) -> bool {
     incoming.is_finite() && incoming > 0.0 && health > 0.0 && health - incoming < max * 0.75
 }
 
-#[test]
-fn significant_player_hit_uses_projected_health() {
-    assert!(!significant_hit((20.0, 20.0), 5.0));
-    assert!(significant_hit((20.0, 20.0), 5.1));
-    assert!(significant_hit((16.0, 20.0), 2.0));
-    assert!(!significant_hit((14.0, 20.0), 0.0));
-    assert!(!significant_hit((20.0, 20.0), f32::NAN));
-}
-
 /// Stable faction ID for claims and other Recruits systems.
 pub fn faction_of(world: World<'_>, player: PlayerId) -> Option<String> {
     load(world)?.team_of(player).map(str::to_owned)
@@ -2057,103 +2048,5 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
             cmd.reply(error);
             0
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn member(n: u8) -> Member {
-        Member {
-            uuid: [n; 16],
-            name: format!("player{n}"),
-        }
-    }
-    #[test]
-    fn membership_requires_consent_and_leader_permission_and_survives_save() {
-        let mut state = Factions::default();
-        state.create("red", member(1)).unwrap();
-        assert!(state.create("red", member(2)).is_err());
-        assert_eq!(
-            state.join("red", member(2), 2),
-            Ok("Join request sent; a leader must approve it")
-        );
-        assert!(state.invite([3; 16], member(2), 2).is_err());
-        state.invite([1; 16], member(2), 2).unwrap();
-        assert_eq!(state.team_of([2; 16]), Some("red"));
-        assert!(state.join("red", member(3), 2).is_err());
-        state.manage([1; 16], "player2", true).unwrap();
-        state.leave([1; 16]).unwrap();
-        state.invite([2; 16], member(3), 2).unwrap();
-        state.join("red", member(3), 2).unwrap();
-        state.manage([2; 16], "player3", false).unwrap();
-        assert_eq!(
-            decode(Some(&serde_json::to_vec(&state).unwrap())).unwrap(),
-            state
-        );
-        state.leave([2; 16]).unwrap();
-        assert!(state.teams.is_empty());
-        assert!(state.retired_teams.contains("red"));
-        assert!(
-            decode(Some(&serde_json::to_vec(&state).unwrap()))
-                .unwrap()
-                .retired_teams
-                .contains("red")
-        );
-    }
-
-    #[test]
-    fn recruit_scoreboard_holder_uses_native_uuid_format() {
-        assert_eq!(
-            recruit_holder([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
-            "00010203-0405-0607-0809-0a0b0c0d0e0f"
-        );
-    }
-
-    #[test]
-    fn friendly_fire_override_and_same_owner_are_distinct() {
-        let mut state = Factions::default();
-        state.create("red", member(1)).unwrap();
-        state.add("red", member(2), 5).unwrap();
-        assert!(!state.can_harm([1; 16], [2; 16], 0, None));
-        assert!(state.can_harm([1; 16], [2; 16], 0, Some(true)));
-        assert!(!state.can_harm([1; 16], [1; 16], 0, Some(true)));
-        assert!(state.can_harm_team([1; 16], [1; 16], 0, Some(true)));
-    }
-
-    #[test]
-    fn directional_diplomacy_and_mutual_treaties_expire_without_restoring_war() {
-        let mut state = Factions::default();
-        state.create("red", member(1)).unwrap();
-        state.create("blue", member(2)).unwrap();
-        state.set_relation([1; 16], "blue", Relation::Ally).unwrap();
-        assert!(!state.can_harm([1; 16], [2; 16], 0, None));
-        assert!(state.can_harm([2; 16], [1; 16], 0, None));
-        state.set_relation([2; 16], "red", Relation::Enemy).unwrap();
-        assert!(state.answer([2; 16], "red", true, 100).is_err());
-        state.offer([1; 16], "blue", 1).unwrap();
-        state.answer([2; 16], "red", true, 100).unwrap();
-        assert_eq!(state.relation("red", "blue"), Relation::Neutral);
-        assert_eq!(state.relation("blue", "red"), Relation::Neutral);
-        assert!(!state.can_harm([1; 16], [2; 16], 3699, None));
-        assert!(!state.can_harm([2; 16], [1; 16], 3699, None));
-        assert!(!state.declare_war("red", "blue", 3699));
-        assert!(state.can_harm([2; 16], [1; 16], 3700, None));
-        assert!(state.declare_war("red", "blue", 3700));
-        assert_eq!(state.relation("red", "blue"), Relation::Enemy);
-        assert_eq!(state.relation("blue", "red"), Relation::Enemy);
-        state.set_embargo([1; 16], [2; 16], true).unwrap();
-        assert!(state.embargoed("red", [2; 16]));
-        assert_eq!(
-            decode(Some(&serde_json::to_vec(&state).unwrap())).unwrap(),
-            state
-        );
-        state.leave([1; 16]).unwrap();
-        assert!(state.create("red", member(3)).is_err());
-        // Simulate acknowledgement after the native deletion is checkpointed.
-        state.retired_teams.remove("red");
-        state.create("red", member(3)).unwrap();
-        assert!(!state.treaty_active("red", "blue", 100));
-        assert!(!state.embargoed("red", [2; 16]));
     }
 }

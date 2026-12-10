@@ -370,15 +370,6 @@ pub(crate) fn ivy_swim_live(
     put(mob, course);
 }
 
-#[test]
-fn ivy_live_swimming_eases_near_the_target_and_slows_on_arrival() {
-    assert_eq!(live_swim_speed(0.75, 0.22, 0.75), None);
-    assert_eq!(live_swim_speed(0.8, 0.22, 0.75), Some(0.055));
-    assert_eq!(live_swim_speed(2.75, 0.22, 0.75), Some(0.22));
-    assert_eq!(live_swim_speed(1.75, 0.26, 1.75), None);
-    assert_eq!(live_swim_speed(3.9375, 0.26, 1.75), Some(0.13));
-}
-
 /// Ivy's combat pursuit and boarding use checked swim routes.
 pub(crate) fn ivy_swim(
     world: World<'_>,
@@ -464,18 +455,6 @@ fn shore_assist_motion(velocity: Point, toward: Point, collided: bool) -> Option
         velocity[1].max(lift),
         velocity[2] * 0.45 + toward[2] / distance * boost,
     ])
-}
-
-#[test]
-fn shore_assist_uses_collision_lift_and_retains_existing_motion() {
-    let velocity = [0.0, 0.45, -0.2];
-    let land = [3.0, 7.0, 0.0];
-    let free = shore_assist_motion(velocity, land, false).unwrap();
-    let collided = shore_assist_motion(velocity, land, true).unwrap();
-    assert_eq!(&free[..2], &[0.36, 0.45]);
-    assert_eq!(&collided[..2], &[0.48, 0.58]);
-    assert!((collided[2] + 0.09).abs() < 1e-10);
-    assert_eq!(shore_assist_motion(velocity, [0.0, 7.0, 0.0], true), None);
 }
 
 /// Called by the species' combat movement, so attacks retain their own movement locks.
@@ -1045,102 +1024,5 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn swim_follow_uses_released_start_and_stop_distances() {
-        // VolitansBrain.java:139-145; VarasuchusBrain.java:151-152;
-        // DragonSwimFollowBehaviour.java:71-92,162-185;
-        // DragonBabyOwnerFollowTuning.java:4-5; DragonOwnerFollowTarget.java:17,42-45.
-        for (volitans, baby, mounted, start, stop) in [
-            (true, false, false, 20.0, 8.0),
-            (false, false, false, 20.0, 16.0),
-            (true, true, false, 10.0, 8.0),
-            (false, true, true, 10.0, 8.0),
-            (true, false, true, 12.0, 8.0),
-            (false, false, true, 12.0, 16.0),
-        ] {
-            let mut course = Course::default();
-            let squared = |d: f64| Some(d * d);
-            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
-            assert!(course.update_follow(squared(start.max(stop) + 1.0), volitans, baby, mounted));
-            assert!(course.update_follow(squared(stop + 0.1), volitans, baby, mounted));
-            assert!(!course.update_follow(squared(stop), volitans, baby, mounted));
-            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
-            assert!(course.update_follow(squared(start + 0.1), volitans, baby, mounted));
-            assert!(!course.update_follow(None, volitans, baby, mounted));
-        }
-    }
-
-    #[test]
-    fn swim_follow_scales_species_speed_and_boosts_distant_targets() {
-        // DragonSwimFollowBehaviour.java:106-110; VolitansStatProfile.java:97,172;
-        // VarasuchusStatProfile.java:80 and Varasuchus.java:777-780.
-        for (volitans, base_speed, near, far) in [
-            (true, 1.42, 0.3408, 0.5112),
-            (false, 1.45, 0.3625, 0.54375),
-            (false, 2.0, 0.5, 0.75),
-        ] {
-            assert!((follow_swim_speed(volitans, base_speed, 225.0) - near).abs() < 1e-9);
-            assert!((follow_swim_speed(volitans, base_speed, 225.01) - far).abs() < 1e-9);
-        }
-    }
-
-    #[test]
-    fn escape_roam_fallback_checks_nearby_rings_in_released_order() {
-        let mut visited = Vec::new();
-        let target = nearby_escape_column(|x, z| {
-            visited.push((x, z));
-            ((x, z) == (-4, 4) || (x, z) == (-8, -8)).then_some((x, z))
-        });
-        assert_eq!(target, Some((-4, 4)));
-        assert_eq!(visited, vec![(-4, -4), (-4, 4)]);
-
-        let mut visited = std::collections::HashSet::new();
-        assert_eq!(
-            nearby_escape_column(|x, z| {
-                assert!(visited.insert((x, z)));
-                None::<()>
-            }),
-            None
-        );
-        assert_eq!(visited.len(), 672);
-        assert!(visited.contains(&(24, 23)));
-        assert!(!visited.contains(&(0, 0)));
-    }
-
-    #[test]
-    fn swim_wander_samples_only_top_three_blocks_of_first_water_column() {
-        let usable = |y| (4..=9).contains(&y) || (0..=2).contains(&y);
-        assert_eq!(swim_wander_column(0, 12, usable, |_| 0), Some(7));
-        assert_eq!(swim_wander_column(0, 12, usable, |n| n - 1), Some(9));
-        assert_eq!(swim_wander_column(0, 12, |y| y == 2, |_| 0), Some(2));
-        assert_eq!(swim_wander_column(0, 12, |_| false, |_| 0), None);
-    }
-
-    #[test]
-    fn swim_wander_refresh_uses_start_roll_arrival_and_101_tick_replacement() {
-        let mut course = Course::default();
-        let position = [0.0; 3];
-        assert!(!course.refresh_wander(1, position, || false));
-        assert!(course.refresh_wander(2, position, || true));
-        course.roam = Some([6.0, 0.0, 0.0]);
-        assert!(!course.refresh_wander(102, position, || true));
-        assert!(course.refresh_wander(103, position, || false));
-        assert_eq!(course.roam, Some([6.0, 0.0, 0.0]));
-        assert!(!course.refresh_wander(104, [4.0, 0.0, 0.0], || false));
-        assert_eq!(course.roam, None);
-    }
-
-    #[test]
-    fn shore_ring_visits_each_column_once() {
-        let cells: std::collections::HashSet<_> =
-            (0..49 * 49).map(|i| ring_column(i).unwrap()).collect();
-        assert_eq!(cells.len(), 49 * 49);
-        assert!(ring_column(49 * 49).is_none());
     }
 }

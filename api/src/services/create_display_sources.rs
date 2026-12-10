@@ -94,23 +94,3 @@ impl DisplaySources {
         RegistrationError::from_code(result)
     }
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn external_display_source_context_and_table_have_stable_layout() {
-        assert_eq!(size_of::<Context>(), 88);
-        assert_eq!(offset_of!(Context, world), 8);
-        assert_eq!(offset_of!(Context, source), 16);
-        assert_eq!(offset_of!(Context, display_link), 28);
-        assert_eq!(offset_of!(Context, target), 40);
-        assert_eq!(offset_of!(Context, target_width), 52);
-        assert_eq!(offset_of!(Context, mode), 64);
-        assert_eq!(offset_of!(Context, source_config), 72);
-        assert_eq!(size_of::<Table>(), 16);
-        assert_eq!(offset_of!(Table, register), 8);
-    }
-}

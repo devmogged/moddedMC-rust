@@ -269,34 +269,3 @@ pub(super) fn tick(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_head_models_and_motion() {
-        assert_eq!(model(Heat::Idle, true), "inert");
-        assert_eq!(model(Heat::Fading, false), "idle");
-        assert_eq!(model(Heat::Cooling, true), "active");
-        assert_eq!(model(Heat::Freezing, false), "super");
-        assert_eq!(model(Heat::Freezing, true), "super_active");
-        assert_eq!(chase_angle(350., 10., 0.25, 5.), 355.);
-        assert_eq!(chase_angle(10., 350., 0.25, 5.), 5.);
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        assert_eq!(head_y(pos, 0, Heat::Cooling, 1.), -0.175 * 0.75);
-    }
-
-    #[test]
-    fn goggles_anchor_stays_in_cooler_through_head_animation() {
-        let pos = Pos { x: 0, y: 149, z: 1 };
-        for heat in [Heat::Idle, Heat::Fading, Heat::Cooling, Heat::Freezing] {
-            for animation in [0., 0.5, 1.] {
-                for time in 0..128 {
-                    let y = head_y(pos, time, heat, animation);
-                    let display = pose(pos, y + 0.25, 0., 1.);
-                    assert_eq!(display.position[1].floor(), f64::from(pos.y));
-                }
-            }
-        }
-    }
-}

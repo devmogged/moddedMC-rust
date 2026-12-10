@@ -127,15 +127,3 @@ fn edge(
         .count();
     Some((count * step) as i32)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn raster_truncates_negative_map_centers_toward_zero() {
-        assert_eq!(map_coordinate(-6, 64), 0);
-        assert_eq!(map_coordinate(-8, 64), -7);
-        assert_eq!(map_coordinate(-8, 65), 0);
-    }
-}

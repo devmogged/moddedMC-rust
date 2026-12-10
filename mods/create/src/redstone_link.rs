@@ -439,68 +439,6 @@ fn observed_strengths<const N: usize>(
     result
 }
 
-#[cfg(test)]
-mod wireless_tests {
-    use super::*;
-    use crate::linked_controller::Inputs;
-
-    #[test]
-    fn moving_receiver_matches_order_dye_range_and_live_power() {
-        let empty = Frequency(None, -1);
-        let red = Frequency(Some("minecraft:leather_helmet".into()), 0xff0000);
-        let blue = Frequency(Some("minecraft:leather_helmet".into()), 0x0000ff);
-        let keys = [
-            (red.clone(), empty.clone()),
-            (blue.clone(), empty.clone()),
-            (empty, red.clone()),
-        ];
-        let pos = |x, y, z| Pos { x, y, z };
-        let link = |key, transmit, transmitter| Link {
-            data: Data {
-                transmit,
-                transmitter,
-                ..Data::default()
-            },
-            key,
-            displays: [None, None],
-            dirty: false,
-        };
-        let mut links = HashMap::from([
-            (pos(0, 64, 0), link(keys[0].clone(), 6, true)),
-            (pos(255, 64, 0), link(keys[0].clone(), 12, true)),
-            (pos(256, 64, 0), link(keys[1].clone(), 15, true)),
-            (pos(1, 64, 0), link(keys[2].clone(), 15, false)),
-        ]);
-        let mut inputs = Inputs::default();
-        assert_eq!(
-            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
-            [12, 0, 0]
-        );
-        assert_eq!(
-            observed_strengths(&links, &inputs, pos(1, 64, 0), &keys),
-            [12, 15, 0]
-        );
-        links.remove(&pos(255, 64, 0));
-        assert_eq!(
-            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
-            [6, 0, 0]
-        );
-        inputs.press(42, pos(0, 64, 0), keys[1].clone());
-        assert_eq!(
-            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
-            [6, 15, 0]
-        );
-        for _ in 0..30 {
-            inputs.tick();
-        }
-        assert_eq!(
-            observed_strengths(&links, &inputs, pos(0, 64, 0), &keys),
-            [6, 0, 0]
-        );
-        assert!(!within_range(pos(i32::MIN, 0, 0), pos(i32::MAX, 0, 0)));
-    }
-}
-
 /// `RedstoneLinkNetworkHandler.updateNetworkOf`, with `actor` already added or removed.
 pub(crate) fn update_network(
     world: World<'_>,

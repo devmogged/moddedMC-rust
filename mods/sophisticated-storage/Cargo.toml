@@ -6,7 +6,7 @@ license.workspace = true
 description = "Independent Sophisticated Storage 26.3-1.5.137.2257 port"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 fastnbt = "2.6.3"

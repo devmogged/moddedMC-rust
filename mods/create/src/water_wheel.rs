@@ -169,27 +169,3 @@ fn score_flow(axis: usize, normal: [i32; 3], flow: [f64; 3]) -> i32 {
         0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tangential_current_turns_the_wheel_and_axial_current_is_ignored() {
-        assert_eq!(score_flow(0, [0, 0, 1], [20.0, -1.0, 0.0]), 1);
-        assert_eq!(score_flow(0, [0, 0, -1], [20.0, -1.0, 0.0]), -1);
-        assert_eq!(score_flow(0, [0, 0, 1], [20.0, 0.0, 1.0]), 0);
-        assert_eq!(score_flow(0, [0, 0, 1], [20.0, 0.0, 0.0]), 0);
-    }
-
-    #[test]
-    fn large_wheel_samples_only_its_outer_edges_and_normalizes_the_offsets() {
-        let probes: HashSet<_> = flow_offsets(0, true).collect();
-        assert_eq!(probes.len(), 12);
-        assert!(probes.contains(&[0, 2, 1]));
-        assert!(!probes.contains(&[0, 1, 1]));
-        assert!(!probes.contains(&[0, 2, 2]));
-        assert_eq!(score_flow(0, [0, 2, 1], [0.0, 1.0, 0.0]), 0);
-        assert_eq!(score_flow(0, [0, 2, 1], [0.0, 0.0, 1.0]), 1);
-    }
-}

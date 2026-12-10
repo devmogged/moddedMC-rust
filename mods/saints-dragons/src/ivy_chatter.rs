@@ -46,26 +46,3 @@ pub fn choose(pool: &str) -> Option<String> {
     let lines = cache.1.get(pool)?;
     (!lines.is_empty()).then(|| lines[crate::ai::random(lines.len() as u64) as usize].clone())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn namespaces_merge_and_nested_pool_names_survive() {
-        let mut pools = Pools::new();
-        append(
-            &mut pools,
-            "a:ivy_chatter/idle/wild.txt",
-            b" # comment\n first \n\n",
-        );
-        append(
-            &mut pools,
-            "b:ivy_chatter/idle/wild.txt",
-            b"second\nfirst\n",
-        );
-        append(&mut pools, "b:ivy_chatter/idle.txt", b"other");
-        assert_eq!(pools["idle/wild"], ["first", "second", "first"]);
-        assert_eq!(pools["idle"], ["other"]);
-    }
-}

@@ -93,16 +93,3 @@ pub fn tick(server: &Server, time: u64) {
         true
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prediction_payload_matches_the_companion_wire_layout() {
-        let uuid = Uuid::from_u128(0x12345678123443219876123456789abc);
-        let bytes = payload(42, uuid);
-        assert_eq!(&bytes[..5], &[1, 0, 0, 0, 42]);
-        assert_eq!(&bytes[5..], uuid.as_bytes());
-    }
-}

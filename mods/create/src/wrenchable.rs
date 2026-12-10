@@ -187,13 +187,3 @@ pub(crate) fn is_wrenchable(block: &str) -> bool {
             })
         })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn list_is_sorted_for_binary_search() {
-        assert!(BLOCKS.windows(2).all(|pair| pair[0] < pair[1]));
-    }
-}

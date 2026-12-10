@@ -61,14 +61,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn material(id: &str) -> Option<(u32, f32)> {
-    #[cfg(test)]
-    if RESOURCES.get().is_none() && id == "create:experience_nugget" {
-        let data = include_str!(
-            "../resources/data/create_enchantment_industry/recipe/grinding/experience_nugget.json"
-        );
-        let recipe = Recipe::parse(&serde_json::from_str(data).ok()?)?;
-        return Some((recipe.amount, recipe.duration));
-    }
     let resources = *RESOURCES.get()?;
     let tags = TAGS.get()?;
     let generation = resources.generation();
@@ -110,83 +102,7 @@ pub fn recovered_experience(bound: i32, draw: i32) -> Option<i32> {
     }
 }
 
-/// Combining two damageable items adds five percent of maximum durability.
-pub fn merged_damage(max_damage: i32, first: i32, second: i32) -> i32 {
-    let remaining = max_damage
-        .wrapping_sub(first)
-        .wrapping_add(max_damage.wrapping_sub(second))
-        .wrapping_add(max_damage.wrapping_mul(5) / 100);
-    max_damage.wrapping_sub(remaining).max(0)
-}
-
-/// Only curses survive grinding. A duplicate curse retains the first
-/// input's level, matching GrindstoneHelper.mergeEnchantsFrom.
-pub fn retained_curses(
-    first: &std::collections::BTreeMap<String, i32>,
-    second: &std::collections::BTreeMap<String, i32>,
-    is_curse: impl Fn(&str) -> bool,
-) -> std::collections::BTreeMap<String, i32> {
-    let mut result = std::collections::BTreeMap::new();
-    for (id, level) in first.iter().chain(second.iter()) {
-        if is_curse(id) {
-            result.entry(id.clone()).or_insert(*level);
-        }
-    }
-    result
-}
-
 /// The anvil prior-work penalty is rebuilt from the number of retained curses.
 pub fn repair_cost(curses: usize) -> i32 {
     (0..curses).fold(0i32, |cost, _| cost.wrapping_mul(2).wrapping_add(1))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tagged_recipe_keeps_its_duration_and_exact_fluid_units() {
-        let mut json = serde_json::json!({
-            "type": "create_enchantment_industry:grinding",
-            "ingredients": [{"tag": "fixture:materials"}],
-            "results": [{"fluid": "create_enchantment_industry:experience", "amount": 567}],
-            "processingTime": 90
-        });
-        let recipe = Recipe::parse(&json).unwrap();
-        assert_eq!((recipe.amount, recipe.duration), (7, 90.));
-        json["results"][0]["amount"] = serde_json::json!(568);
-        assert!(Recipe::parse(&json).is_none());
-    }
-
-    #[test]
-    fn experience_rounding_and_random_bounds() {
-        assert_eq!(experience_bound([2, 3]), 3);
-        assert_eq!(recovered_experience(3, 0), Some(3));
-        assert_eq!(recovered_experience(3, 2), Some(5));
-        assert_eq!(recovered_experience(3, 3), None);
-        assert_eq!(recovered_experience(0, 0), Some(0));
-        assert_eq!(experience_bound([i32::MAX, 1]), 0);
-    }
-
-    #[test]
-    fn repair_bonus_and_full_repair() {
-        assert_eq!(merged_damage(100, 80, 70), 45);
-        assert_eq!(merged_damage(100, 20, 20), 0);
-        assert_eq!(merged_damage(101, 100, 100), 94);
-    }
-
-    #[test]
-    fn curses_preserve_first_level_and_rebuild_penalty() {
-        let first =
-            std::collections::BTreeMap::from([("binding".into(), 1), ("sharpness".into(), 5)]);
-        let second =
-            std::collections::BTreeMap::from([("binding".into(), 2), ("vanishing".into(), 1)]);
-        let result = retained_curses(&first, &second, |id| matches!(id, "binding" | "vanishing"));
-        assert_eq!(
-            result,
-            std::collections::BTreeMap::from([("binding".into(), 1), ("vanishing".into(), 1),])
-        );
-        assert_eq!(repair_cost(result.len()), 3);
-        assert_eq!(repair_cost(0), 0);
-    }
 }

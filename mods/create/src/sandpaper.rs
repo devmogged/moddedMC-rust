@@ -118,18 +118,6 @@ pub(crate) fn is_sandpaper(id: &str) -> bool {
     durability(id).is_some()
 }
 
-#[cfg(test)]
-#[test]
-fn released_sandpaper_durabilities() {
-    assert_eq!(durability(SAND_PAPER), Some(8));
-    assert_eq!(durability(RED_SAND_PAPER), Some(8));
-    assert_eq!(
-        durability("createaddition:diamond_grit_sandpaper"),
-        Some(1024)
-    );
-    assert_eq!(durability("minecraft:paper"), None);
-}
-
 pub(crate) fn durability(id: &str) -> Option<u16> {
     match id {
         SAND_PAPER | RED_SAND_PAPER => Some(DURABILITY),

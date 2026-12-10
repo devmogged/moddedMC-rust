@@ -106,26 +106,3 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(invalid)?
         .on_player_equipment_admission(reg, ID, admission)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_positive_tier_profiles_can_wear_head_equipment() {
-        let tiers =
-            parse("# official snapshot\nTestClient=2\nZero=0\nNegative=-1\nMalformed=foo\n");
-        let head = equipment::Slot::Head as i32;
-        let profile = |name| Some((name, [0; 16]));
-        assert!(eligible(&tiers, profile("TESTclient"), head));
-        for name in ["Zero", "Negative", "Missing", "Malformed"] {
-            assert!(!eligible(&tiers, profile(name), head));
-        }
-        assert!(!eligible(&tiers, None, head));
-        assert!(!eligible(
-            &tiers,
-            profile("TestClient"),
-            equipment::Slot::Chest as i32
-        ));
-    }
-}

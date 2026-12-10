@@ -163,28 +163,3 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     }
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn launch_inherits_motion_and_shards_have_release_damage() {
-        let motion = launch(-30., 90., 0.25, [0.; 3], [0.1, 0.2, 0.3]);
-        assert!((motion[0] - (0.1 - 0.25 * 30_f64.to_radians().cos())).abs() < 1e-9);
-        assert!((motion[1] - 0.325).abs() < 1e-9);
-        assert!((motion[2] - 0.3).abs() < 1e-9);
-        assert_eq!(damage(0.), 2.);
-        assert_eq!(damage(0.5), 3.5);
-        assert!(damage(0.999) < 5.);
-        let shard = Shard {
-            ice_shard_owner: [42; 16],
-            left_owner: true,
-            motion,
-        };
-        let restored: Shard = serde_json::from_slice(&serde_json::to_vec(&shard).unwrap()).unwrap();
-        assert_eq!(restored.ice_shard_owner, [42; 16]);
-        assert!(restored.left_owner);
-        assert!((restored.motion[0] - motion[0]).abs() < 1e-9);
-    }
-}

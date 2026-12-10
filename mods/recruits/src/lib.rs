@@ -8,7 +8,7 @@
 //! converts that villager to a persistent owned recruit of the site's class.
 //! Right-click a recruit to cycle orders; sneak-click cycles aggression.
 
-pub mod ai;
+mod ai;
 mod ammo;
 mod captain;
 mod chunk_loading;
@@ -18,11 +18,11 @@ mod claims;
 mod config;
 mod editor;
 mod eggs;
-pub mod factions;
+mod factions;
 mod groups;
 mod inventory;
 mod maintenance;
-pub mod model;
+mod model;
 mod noble;
 mod orders;
 mod patrols;
@@ -30,12 +30,12 @@ mod pillagers;
 mod projectile_policy;
 mod ranged;
 mod routes;
-pub mod shield;
+mod shield;
 mod siege;
 mod special;
 mod tactics;
 mod unit_counts;
-pub mod units;
+mod units;
 mod upkeep;
 mod villages;
 mod water_route;

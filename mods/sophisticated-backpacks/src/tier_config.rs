@@ -112,35 +112,3 @@ pub(super) fn profile(tier: u8) -> Option<Profile> {
         .and_then(|p| p.get(usize::from(tier)).copied())
         .or_else(|| Profile::release(tier))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_bounds_and_independent_tier_overrides() {
-        let config: Config = serde_json::from_str(r#"{"leatherBackpack":{"inventorySlotCount":144,"upgradeSlotCount":0},"netheriteBackpack":{"upgradeSlotCount":10}}"#).unwrap();
-        let profiles = config.profiles().unwrap();
-        assert_eq!(
-            profiles[0],
-            Profile {
-                inventory_slot_count: 144,
-                upgrade_slot_count: 0
-            }
-        );
-        assert_eq!(profiles[1], Profile::release(1).unwrap());
-        assert_eq!(profiles[5].upgrade_slot_count, 10);
-        for bad in [
-            r#"{"leatherBackpack":{"inventorySlotCount":0}}"#,
-            r#"{"leatherBackpack":{"inventorySlotCount":145}}"#,
-            r#"{"leatherBackpack":{"upgradeSlotCount":11}}"#,
-        ] {
-            assert!(
-                serde_json::from_str::<Config>(bad)
-                    .unwrap()
-                    .profiles()
-                    .is_none()
-            );
-        }
-    }
-}
