@@ -892,7 +892,14 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                 );
                 let drink = host
                     .entities
-                    .entities_matching(world, min, max, 0, 0)
+                    .entities_matching(
+                        world,
+                        min,
+                        max,
+                        0,
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    )
                     .into_iter()
                     .find_map(|target| {
                         host.entities

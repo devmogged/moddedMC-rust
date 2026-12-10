@@ -543,10 +543,13 @@ fn alert_piglins(api: &crate::Interfaces, world: World<'_>, rider: Entity<'_>) {
     let Some(body) = rider.body() else { return };
     let min = body.min.map(|v| v - 16.);
     let max = body.max.map(|v| v + 16.);
-    for id in api
-        .entities
-        .entities_matching(world, min, max, rider.id(), 0)
-    {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        rider.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         api.entities.with_entity(world, id, |piglin| {
             if matches!(piglin.type_id(), "minecraft:piglin" | "piglin")
                 && piglin.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
