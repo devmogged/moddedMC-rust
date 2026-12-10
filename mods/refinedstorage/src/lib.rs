@@ -6025,12 +6025,16 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    let mut states = vec![content::UNLOADED_STATE; sites.len()];
+    if !world.read(&sites, &mut states) {
+        return;
+    }
     let mut networks = Vec::<Network>::new();
-    for site in sites {
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[site], &mut state) {
+    for (site, block_state) in sites.into_iter().zip(states) {
+        if block_state == content::UNLOADED_STATE {
             continue;
         }
+        let state = [block_state];
         let Some((definition, face)) = blocks::kind(api.content, state[0]) else {
             continue;
         };

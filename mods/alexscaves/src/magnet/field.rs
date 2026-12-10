@@ -82,28 +82,33 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             active.remove(&event.position);
         }
     }
-    active.retain(|&pos| {
-        let mut state = [UNLOADED_STATE];
-        if !world.read(&[pos], &mut state) {
-            return false;
+    if !active.is_empty() {
+        let positions: Vec<Pos> = active.iter().copied().collect();
+        let mut block_states = vec![UNLOADED_STATE; positions.len()];
+        if world.read(&positions, &mut block_states) {
+            for (pos, block_state) in positions.into_iter().zip(block_states) {
+                let Some((color, direction)) = decode(block_state) else {
+                    active.remove(&pos);
+                    continue;
+                };
+                if block_state != states[color][direction][1] {
+                    active.remove(&pos);
+                    continue;
+                }
+                if let Some(upgrades) = world
+                    .block_entity(pos)
+                    .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                    .and_then(|nbt| Upgrades::read(&nbt))
+                {
+                    let azure = color == 0;
+                    let range = upgrades.range() + i32::from(!azure);
+                    push_entities(world, api, pos, direction, range, azure);
+                }
+            }
+        } else {
+            active.clear();
         }
-        let Some((color, direction)) = decode(state[0]) else {
-            return false;
-        };
-        if state[0] != states[color][direction][1] {
-            return false;
-        }
-        if let Some(upgrades) = world
-            .block_entity(pos)
-            .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
-            .and_then(|nbt| Upgrades::read(&nbt))
-        {
-            let azure = color == 0;
-            let range = upgrades.range() + i32::from(!azure);
-            push_entities(world, api, pos, direction, range, azure);
-        }
-        true
-    });
+    }
     if !active.is_empty() {
         ACTIVE
             .lock()
