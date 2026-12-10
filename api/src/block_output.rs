@@ -561,6 +561,78 @@ impl BlockOutputs {
             })
     }
 
+    pub fn require_multi_cell_break(self) -> Result<(), InterfaceUnavailable> {
+        if self.0.size < size_of::<abi::BlockOutputV1MultiCellBreak>() {
+            return Err(InterfaceUnavailable {
+                name: abi::BLOCK_OUTPUT,
+                version: 1,
+            });
+        }
+        Ok(())
+    }
+
+    /// Atomically remove exact loaded custom cells to their native fluids and
+    /// queue one saved stack batch at the center of the selected cell. An
+    /// entity-less cell must have incarnation zero and no expected NBT. A
+    /// zero-length drop list is valid; the optional archive is a checked CAS.
+    /// Call outside native mutation locks and honor the caller's drop policy.
+    pub fn break_cells(
+        self,
+        world: World<'_>,
+        cells: &[CellEdit<'_>],
+        drop_cell: usize,
+        stacks: &[&[u8]],
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        if self.require_multi_cell_break().is_err()
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+            || drop_cell >= cells.len()
+            || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
+            || stacks.iter().any(|stack| stack.is_empty())
+            || cells.iter().any(|cell| {
+                (cell.incarnation == 0) != cell.expected.is_none()
+                    || cell.expected.is_some_and(<[u8]>::is_empty)
+                    || cell.state == cell.replacement_state
+                    || cell.replacement.is_some()
+            })
+        {
+            return false;
+        }
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|cell| abi::OutputCellEdit {
+                position: cell.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: abi::Str::new(cell.expected.unwrap_or_default()),
+                replacement_state: cell.replacement_state,
+                replacement: abi::Str::EMPTY,
+            })
+            .collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        let table = self.0.ptr.cast::<abi::BlockOutputV1MultiCellBreak>();
+        // SAFETY: checked appended table; descriptors and buffers remain borrowed.
+        unsafe {
+            ((*table).break_cells)(
+                world.raw(),
+                cells.as_ptr(),
+                cells.len(),
+                drop_cell,
+                stacks.as_ptr(),
+                stacks.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+
     /// Durably remove the exact custom cell and queue every supplied saved
     /// stack at its position. The mod must account for all contents and block
     /// drops in the list; do not spawn or debit them separately.
