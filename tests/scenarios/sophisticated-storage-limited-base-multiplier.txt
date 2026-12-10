@@ -63,6 +63,18 @@ cmd setblock 1029 99 1025 minecraft:hopper[facing=down,enabled=false]
 cmd data merge block 1029 99 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:63},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64}]}
 cmd setblock 1030 99 1025 minecraft:stone
 await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:95}]} if data block 1029 99 1025 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+# Direct front extraction also works above the new limit, with no menu open.
+bot look 0 32.9
+wait 1
+bot dig start 1029 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:5}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1029 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data block 1029 99 1025 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+reject (?i)panicked|trapped|failed to register
 stop
