@@ -15,6 +15,7 @@ client join
 client wait_resource_pack
 client wait_chunks
 cmd tp TestClient 0.5 100 1.5
+cmd attribute TestClient minecraft:movement_speed base set 0.02
 client camera {"pos":[0.5,100,1.5],"yaw":0,"pitch":20}
 client-step 40 wait_ticks {"ticks":40}
 cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 1
@@ -26,8 +27,9 @@ client assert_sound {"id":"minecraft:item.lead.tied","since_tick":0}
 live 60000
 client look_at {"yaw":0,"pitch":-35}
 client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","world_light":true},"paired_strip_light":true}}
-# Sideways movement changes the endpoint tangentially to the cable, giving
-# consecutive ticks of identical strip topology at different positions.
+# Slow sideways movement changes the endpoint tangentially to the cable.
+# Keep several consecutive five-tick preview updates within one strip topology
+# and the interpolation distance limit even when the client is under load.
 client move {"direction":"right","phase":"hold","ticks":1}
 client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"observed_intermediate":true,"paired_strip_light":true}}
 client move {"direction":"right","phase":"release"}
