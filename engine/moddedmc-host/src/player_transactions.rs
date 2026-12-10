@@ -6284,6 +6284,10 @@ pub fn place_hotbar_from_click(
 enum PlayerCellPlan {
     Existing(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
     Placement(Vec<pumpkin_core::block::registry::JournaledPlacementCell>),
+    AdmittedPlacement(
+        Vec<pumpkin_core::block::registry::JournaledPlacementCell>,
+        u8,
+    ),
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
     Output(
         Vec<menu_checkpoint::transfer::block::CellSettlement>,
@@ -6410,6 +6414,44 @@ pub unsafe extern "C" fn compare_player_placement(
     }
 }
 
+pub unsafe extern "C" fn compare_player_admitted_placement(
+    raw: WorldRef,
+    player: EntityRef,
+    placement: *const abi::AdmittedCellPlacement,
+) -> bool {
+    // SAFETY: the caller borrows the initialized descriptor during this call.
+    let Some(placement) = (unsafe { placement.as_ref() }) else {
+        return false;
+    };
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&placement.cell_count)
+        || placement.collision_mask == 0
+        || u16::from(placement.collision_mask) >> placement.cell_count != 0
+    {
+        return false;
+    }
+    // SAFETY: the shared comparison validates the borrowed descriptor arrays.
+    unsafe {
+        compare_player_cell_states(
+            raw,
+            player,
+            placement.slots,
+            placement.slot_count,
+            placement.cells,
+            placement.cell_count,
+            placement.archive,
+            |cells| {
+                let PlayerCellPlan::Placement(plan) = decode_player_placement(cells)? else {
+                    return None;
+                };
+                Some(PlayerCellPlan::AdmittedPlacement(
+                    plan,
+                    placement.collision_mask,
+                ))
+            },
+        )
+    }
+}
+
 pub unsafe extern "C" fn compare_player_replacement(
     raw: WorldRef,
     player: EntityRef,
@@ -6498,7 +6540,7 @@ unsafe fn compare_player_cell_states(
     cells: *const abi::OutputCellEdit,
     cell_count: usize,
     archive: *const abi::OutputArchiveEdit,
-    decode: fn(&[abi::OutputCellEdit]) -> Option<PlayerCellPlan>,
+    decode: impl FnOnce(&[abi::OutputCellEdit]) -> Option<PlayerCellPlan>,
 ) -> bool {
     if !(1..=41).contains(&slot_count)
         || slots.is_null()
@@ -6580,6 +6622,25 @@ fn settle_player_cells(
     plan: PlayerCellPlan,
     archive: Option<&abi::OutputArchiveEdit>,
 ) -> bool {
+    if let PlayerCellPlan::AdmittedPlacement(cells, _) = &plan
+        && (!player.may_build()
+            || !player.living_entity.is_alive()
+            || cells.iter().any(|cell| {
+                !world.is_in_build_limit(cell.position)
+                    || world.is_in_spawn_protection(player, &cell.position)
+                    || pumpkin_core::world::is_protected_cell(cell.before)
+                    || pumpkin_core::world::is_protected_cell(cell.after)
+                    || !pumpkin_core::block::registry::player_block_allowed(
+                        world,
+                        player,
+                        cell.position,
+                        cell.after,
+                        true,
+                    )
+            }))
+    {
+        return false;
+    }
     let Ok(staged) = crate::interaction::transaction_hand(player) else {
         return false;
     };
@@ -6595,8 +6656,8 @@ fn settle_player_cells_with_access(
     staged: &crate::interaction::TransactionAccess,
 ) -> bool {
     use menu_checkpoint::transfer::block::{
-        settle_content_entities_with_player, settle_placement_with_player,
-        settle_replacements_with_player,
+        settle_admitted_placement_with_player, settle_content_entities_with_player,
+        settle_placement_with_player, settle_replacements_with_player,
     };
 
     let archive = match archive {
@@ -6645,6 +6706,11 @@ fn settle_player_cells_with_access(
                 PlayerCellPlan::Placement(cells) => settle_placement_with_player(
                     world, &cells, archive, player, checkpoint, publish,
                 ),
+                PlayerCellPlan::AdmittedPlacement(cells, mask) => {
+                    settle_admitted_placement_with_player(
+                        world, &cells, archive, player, checkpoint, mask, publish,
+                    )
+                }
                 PlayerCellPlan::Replacement(cells) => settle_replacements_with_player(
                     world,
                     &cells,

@@ -194,6 +194,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 3) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V3).cast()
         }
+        (abi::ADMITTED_CELL_PLACEMENT, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT).cast()
+        }
         (abi::ACTOR_HOPPER, 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER_V2).cast()

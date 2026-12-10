@@ -296,6 +296,11 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
     compare_player_output: crate::player_transactions::compare_player_output,
 };
 
+pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::AdmittedCellPlacementV1 {
+    size: size_of::<abi::AdmittedCellPlacementV1>(),
+    place_player: crate::player_transactions::compare_player_admitted_placement,
+};
+
 const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     abi::MultiEntityCasV2Removal {
         base: abi::MultiEntityCasV2Replacement {
@@ -1023,7 +1028,53 @@ pub fn settle_admitted_pair_with_player(
         false,
         Some((player, checkpoint)),
         false,
-        Some(&collision),
+        Some(PlacementGuard {
+            collision: &collision,
+            border: false,
+        }),
+        publish,
+    )
+}
+
+/// Place a caller-selected plan under the native entity-position guard and
+/// hold the world-border snapshot through the durable decision.
+pub fn settle_admitted_placement_with_player(
+    world: &World,
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    collision_mask: u8,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&plan.len())
+        || collision_mask == 0
+        || u16::from(collision_mask) >> plan.len() != 0
+    {
+        return Err(ReplayError::Stale);
+    }
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    let mut cells = Vec::with_capacity(plan.len());
+    append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    let collision = plan
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| collision_mask & (1 << index) != 0)
+        .map(|(_, cell)| (cell.position, cell.after))
+        .collect::<Vec<_>>();
+    settle_cells_with_placement_guard(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        false,
+        Some(PlacementGuard {
+            collision: &collision,
+            border: true,
+        }),
         publish,
     )
 }
@@ -1185,6 +1236,12 @@ fn settle_cells(
     )
 }
 
+#[derive(Clone, Copy)]
+struct PlacementGuard<'a> {
+    collision: &'a [(BlockPos, BlockStateId)],
+    border: bool,
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn settle_cells_with_placement_guard(
     world: &World,
@@ -1194,7 +1251,7 @@ fn settle_cells_with_placement_guard(
     allow_menu: bool,
     direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
     block_output: bool,
-    placement: Option<&[(BlockPos, BlockStateId)]>,
+    placement: Option<PlacementGuard<'_>>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
@@ -1240,6 +1297,23 @@ fn settle_cells_with_placement_guard(
         {
             return None;
         }
+        // Explicit plans may check collision on only some cells, but every
+        // destination must remain within the live border until commit.
+        let _border = if placement.is_some_and(|placement| placement.border) {
+            if !live_player?.may_build() {
+                return None;
+            }
+            let border = world.worldborder.try_lock().ok()?;
+            if positions.iter().any(|position| {
+                !world.is_in_build_limit(*position)
+                    || !border.contains_block(position.0.x, position.0.z)
+            }) {
+                return None;
+            }
+            Some(border)
+        } else {
+            None
+        };
         world.with_block_checkpoints(&gate, &positions, |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
@@ -1331,9 +1405,12 @@ fn settle_cells_with_placement_guard(
             }
         })
     };
-    let (result, changes) = if let Some(cells) = placement {
+    let (result, changes) = if let Some(placement) = placement {
         pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
-            world, &gate, cells, settle,
+            world,
+            &gate,
+            placement.collision,
+            settle,
         )
     } else {
         settle()

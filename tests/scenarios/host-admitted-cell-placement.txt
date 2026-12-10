@@ -1,0 +1,71 @@
+# Independent explicit-plan admission fixture (one stick per placement).
+mods target/fixtures/host_admitted_cell_placement_fixture.dll
+start
+cmd forceload add 1020 1020 1035 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1026 105 1030
+cmd difficulty peaceful
+cmd fill 1023 105 1028 1032 109 1034 minecraft:air
+cmd fill 1023 104 1028 1032 104 1034 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1032.5
+await Teleported tester
+wait 1
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:stick
+# Mask 3: a mob in only the second cell vetoes the complete transaction.
+cmd summon minecraft:pig 1024.5 106.0 1030.5 {NoAI:1b,NoGravity:1b,Tags:["abi_admitted_obstruction"]}
+wait 0.5
+bot place 1024 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1024 mask=3 committed=false
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 minecraft:air if block 1024 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+cmd kill @e[tag=abi_admitted_obstruction]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=abi_admitted_obstruction]
+bot place 1024 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1024 mask=3 committed=true
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if data block 1024 105 1030 {Marker:2091} if data block 1024 106 1030 {Marker:2091} unless data entity tester Inventory[{Slot:0b}]
+# Mask 1: the second cell is intentionally not part of collision admission.
+cmd item replace entity tester hotbar.0 with minecraft:stick
+cmd summon minecraft:pig 1025.5 106.0 1030.5 {NoAI:1b,NoGravity:1b,Tags:["abi_admitted_secondary"]}
+wait 0.5
+bot place 1025 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1025 mask=1 committed=true
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1030 abi_admitted_cells:cell if block 1025 106 1030 abi_admitted_cells:cell unless data entity tester Inventory[{Slot:0b}]
+cmd kill @e[tag=abi_admitted_secondary]
+cmd setblock 1025 105 1030 minecraft:air
+cmd setblock 1025 106 1030 minecraft:air
+# Mask 1 still checks the border for the secondary destination.
+cmd tp tester 1026.5 105 1032.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:stick
+cmd worldborder center 1030 1030
+await 5 Set the center of the world border
+cmd worldborder set 9
+await 5 Set the world border to 9\.0 block
+wait 1
+bot place 1026 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1026 mask=1 committed=false
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 minecraft:air if block 1025 105 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+cmd worldborder set 40
+wait 1
+bot place 1026 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1026 mask=1 committed=true
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell unless data entity tester Inventory[{Slot:0b}]
+# Out-of-range collision-mask bits cannot commit.
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot place 1027 104 1030 up main 0.5 1.0 0.5
+await 5 admitted cells x=1027 mask=4 committed=false
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1030 minecraft:air if block 1027 106 1030 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1026 105 1030
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell if data block 1026 105 1030 {Marker:2091} if data block 1025 105 1030 {Marker:2091} if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

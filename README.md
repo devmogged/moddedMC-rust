@@ -64,6 +64,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_projectile_contact](docs/MOD-ABI.md#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](docs/MOD-ABI.md#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:admitted_cell_placement](docs/MOD-ABI.md#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1 | `place_player` |
 | [moddedmc:anvil_rules](docs/MOD-ABI.md#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
