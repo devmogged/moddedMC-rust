@@ -113,6 +113,11 @@ impl Mod for Fixture {
             "Test durable placed consumption",
             7,
         )?;
+        reg.add_command(
+            "abi_cross_world_player_pair_run",
+            "Test cross-world paired slots",
+            8,
+        )?;
         content::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_tick(reg, consumable_tick)
@@ -124,7 +129,7 @@ impl Mod for Fixture {
             .as_ref()
             .and_then(|p| {
                 p.with_entity_context(|world, player| match tag {
-                    3 => run_pair(&command, world, player),
+                    3 | 8 => run_pair(&command, world, player, tag == 8),
                     4 => run_output(world, player),
                     5 => run_native_place(world, p),
                     6 => loaded_worlds::require()
@@ -300,11 +305,21 @@ fn run_remote(world: World<'_>, player: &Player<'_>) -> Option<bool> {
     )
 }
 
-fn run_pair(command: &Command<'_>, world: World<'_>, first: Entity<'_>) -> Option<bool> {
+fn run_pair(
+    command: &Command<'_>,
+    world: World<'_>,
+    first: Entity<'_>,
+    cross_world: bool,
+) -> Option<bool> {
     let pair = player_transactions::require_player_pair_slots().ok()?;
+    let cross = if cross_world {
+        Some(player_transactions::require_cross_world_player_pair_slots().ok()?)
+    } else {
+        None
+    };
     let commands = commands::require().ok()?;
     let mut passed = None;
-    commands.online_player(command, "pair_peer", |_, second, _| {
+    commands.online_player(command, "pair_peer", |other, second, _| {
         passed = (|| {
             let first_before = first.player_inventory_stack(0)?;
             let second_before = second.player_inventory_stack(40)?;
@@ -320,33 +335,39 @@ fn run_pair(command: &Command<'_>, world: World<'_>, first: Entity<'_>) -> Optio
                 expected: &first_before,
                 replacement: &first_after,
             };
-            if pair.compare(
-                world,
-                first,
-                first_edit(),
-                second,
-                SlotEdit {
-                    slot: 40,
-                    expected: &second_after,
-                    replacement: &second_before,
-                },
-            ) || first.player_inventory_stack(0)? != first_before
+            let second_edit = || SlotEdit {
+                slot: 40,
+                expected: &second_before,
+                replacement: &second_after,
+            };
+            if cross.is_some() {
+                if world.dimension_id() == other.dimension_id()
+                    || pair.compare(world, first, first_edit(), second, second_edit())
+                    || first.player_inventory_stack(0)? != first_before
+                    || second.player_inventory_stack(40)? != second_before
+                {
+                    return Some(false);
+                }
+                moddedmc_api::info("abi player pair: v1 refused cross-world edits");
+            }
+            let compare = |edit| {
+                if let Some(cross) = cross {
+                    cross.compare(world, first, first_edit(), other, second, edit)
+                } else {
+                    pair.compare(world, first, first_edit(), second, edit)
+                }
+            };
+            if compare(SlotEdit {
+                slot: 40,
+                expected: &second_after,
+                replacement: &second_before,
+            }) || first.player_inventory_stack(0)? != first_before
                 || second.player_inventory_stack(40)? != second_before
             {
                 return Some(false);
             }
             moddedmc_api::info("abi player pair: stale edit left both slots intact");
-            Some(pair.compare(
-                world,
-                first,
-                first_edit(),
-                second,
-                SlotEdit {
-                    slot: 40,
-                    expected: &second_before,
-                    replacement: &second_after,
-                },
-            ))
+            Some(compare(second_edit()))
         })();
     });
     passed
