@@ -6,6 +6,18 @@ newer version before implementation. Quark source: `d1ac16463f1d4fe642e42c995994
 Zeta source: `569c38ef788f27b5b26e224eb35f8e59fdc7ee13`. The release jar's SHA-1 is
 `c23224423393312f5feaa25e8cd869fbb44b2f77` (Modrinth version `PVhkl2hW`).
 
+## Bottled Cloud (acquisition staged)
+
+`BottledCloudModule` collects a cloud on ordinary glass-bottle use when the
+player's foot Y is strictly between 191 and 196. The release debits one bottle
+in survival and creative and inserts one cloud or drops the overflow.
+`config/quark/bottled-cloud.json` accepts `enabled`, `cloudLevelBottom` and
+`cloudLevelTop`. The module gate also controls the original Cloud Storage
+advancement. The staged default, custom-band, disabled and real-client
+acquisition scenarios require the ordinary native item-use platform; they have
+not yet run. Cloud placement, recollection/replacement, the 200-tick lifetime,
+the shrinking renderer and cloud/rain particles remain outstanding.
+
 ## Compressed blocks
 
 The first stage follows `CompressedBlocksModule`, Zeta's `ZetaBlock`, `ZetaFlammableBlock`,

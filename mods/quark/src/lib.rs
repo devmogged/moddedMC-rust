@@ -16,6 +16,7 @@ mod automation_catalogue;
 mod back_key;
 mod bamboo_mats;
 mod bookshelves;
+mod bottled_cloud;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
@@ -428,6 +429,7 @@ impl Mod for Quark {
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
         ambient_discs::require()?;
+        bottled_cloud::require()?;
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
@@ -531,6 +533,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        bottled_cloud::register(registry)?;
         ancient_fruit::register(registry)?;
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
