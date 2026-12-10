@@ -1,0 +1,40 @@
+--- a/crates/pumpkin-core/src/world/block_checkpoint.rs
++++ b/crates/pumpkin-core/src/world/block_checkpoint.rs
+@@ -174,16 +174,31 @@
+         {
+             return None;
+         }
+-        let _gate = self.block_checkpoint_gate.try_write().ok()?;
++        let _gate = match self.block_checkpoint_gate.try_write() {
++            Ok(gate) => gate,
++            Err(error) => {
++                let (same_world, depth) = ACTIVE_BLOCK_MUTATION.with(|slot| {
++                    let (world, depth) = slot.get();
++                    (world == std::ptr::from_ref(self) as usize, depth)
++                });
++                tracing::warn!("W7 checkpoint diagnostic: fence rejected {error:?}; same_world={same_world} depth={depth} positions={positions:?}");
++                return None;
++            }
++        };
+         // Keep the loaded map entries pinned; use nonblocking reads because
+         // several cells can occupy the same map shard.
+         let chunks = positions
+             .iter()
+-            .map(|position| {
+-                self.level
+-                    .loaded_chunks
+-                    .try_get(&position.chunk_position())
+-                    .try_unwrap()
++            .map(|position| match self.level.loaded_chunks.try_get(&position.chunk_position()) {
++                dashmap::try_result::TryResult::Present(chunk) => Some(chunk),
++                dashmap::try_result::TryResult::Absent => {
++                    tracing::warn!("W7 checkpoint diagnostic: chunk absent for {position:?}; positions={positions:?}");
++                    None
++                }
++                dashmap::try_result::TryResult::Locked => {
++                    tracing::warn!("W7 checkpoint diagnostic: chunk locked for {position:?}; positions={positions:?}");
++                    None
++                }
+             })
+             .collect::<Option<Vec<_>>>()?;
+         let mut checkpoints = positions

@@ -104,6 +104,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'Admission fixture build failed' }
           New-Item -ItemType Directory -Force "$out/fixtures" | Out-Null
           Copy-Item "$fixtureTarget/release/host_admitted_cell_placement_fixture.dll" "$out/fixtures/"
+      - name: Instrument checkpoint rejection boundaries (diagnostic only)
+        if: inputs.crate == 'sophisticated-storage' && !inputs.engine
+        working-directory: engine/pumpkin
+        run: |
+          git apply --check ../../.github/w7-break-fence-diagnostic.patch
+          if ($LASTEXITCODE) { throw 'Diagnostic patch does not match exact engine pin' }
+          git apply ../../.github/w7-break-fence-diagnostic.patch
+          if ($LASTEXITCODE) { throw 'Diagnostic patch failed' }
+          git diff --check
+          if ($LASTEXITCODE) { throw 'Diagnostic patch whitespace error' }
+          git diff --stat
       # Validation-only W7 branch: reproduce the normal preview build with just
       # the Storage package and its bot. Do not merge this workflow change.
       - name: Build Storage preview server and bot
@@ -130,7 +141,8 @@ jobs:
             $file = Get-Item -LiteralPath (Join-Path $out $_)
             @{ path = $_; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
           }
-          @{ source = $source; tree = $tree; engine = $engine; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
+          $diagnostic = (Get-FileHash -LiteralPath '.github/w7-break-fence-diagnostic.patch' -Algorithm SHA256).Hash
+          @{ source = $source; tree = $tree; engine = $engine; diagnostic_patch_sha256 = $diagnostic; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.crate == 'sophisticated-storage' && !inputs.engine
         with:
