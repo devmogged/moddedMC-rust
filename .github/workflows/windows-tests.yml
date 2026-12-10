@@ -1,70 +1,41 @@
-# Run Rust tests and Clippy on a hosted Windows runner to reproduce Windows-only failures.
-# Manual only; select a root crate, the root workspace, or the engine workspace.
-#   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs
-#   gh workflow run windows-tests.yml --ref <branch> -f crate=alexs-mobs -f test=some_test
-#   gh workflow run windows-tests.yml --ref <branch> -f engine=true
-#   gh run watch
-#   gh run view --log-failed
 name: Windows Tests
 
+# Validation-only branch workflow. Build the pinned Cloud candidate using the
+# same hosted runner, read-only permissions and pinned actions as PR Build.
+# No production branch or release is changed. Original Quark assets stay local.
 on:
   workflow_dispatch:
-    inputs:
-      crate:
-        description: "Root workspace package name (empty runs the whole workspace)"
-        type: string
-        default: ""
-      test:
-        description: "Optional test name filter"
-        type: string
-        default: ""
-      engine:
-        description: "Test the engine workspace instead (leave crate empty)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  preview:
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.3'
       CARGO_INCREMENTAL: '0'
-      CRATE_NAME: ${{ inputs.crate }}
-      TEST_FILTER: ${{ inputs.test }}
-      ENGINE: ${{ inputs.engine }}
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Validate inputs
-        run: |
-          if ($env:ENGINE -eq 'true' -and $env:CRATE_NAME) {
-            throw 'Leave crate empty when selecting the engine workspace.'
-          }
-          if ($env:CRATE_NAME -and $env:CRATE_NAME -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_-]*$') {
-            throw 'crate must be a Cargo package name.'
-          }
-          if ($env:TEST_FILTER -like '-*') {
-            throw 'test must be a test name, not a command-line flag.'
-          }
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: 11f1cddb82487edcb900e821fa8fb0de313ee5fe
+          submodules: recursive
           persist-credentials: false
-          submodules: ${{ inputs.engine && 'recursive' || 'false' }}
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6
         with:
-          workspaces: ${{ inputs.engine && 'engine' || '.' }}
-      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: inputs.engine
+          workspaces: |
+            . -> target
+            engine -> target
+          save-if: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
       - name: Fetch Minecraft server jar
-        if: inputs.engine
         run: |
           $jar = Join-Path $env:GITHUB_WORKSPACE "cache/mc-$env:MC_VERSION/server.jar"
           if (!(Test-Path $jar)) {
@@ -79,16 +50,46 @@ jobs:
             }
           }
           "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> $env:GITHUB_ENV
-      - name: Clippy and tests
-        working-directory: ${{ inputs.engine && 'engine' || '.' }}
+      - name: Build exact server, bot and harness
+        working-directory: engine
         run: |
-          $scope = @('--workspace')
-          if ($env:CRATE_NAME) { $scope = @('-p', $env:CRATE_NAME) }
-          cargo clippy @scope --all-targets -- -D warnings
-          if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
-          if ($env:TEST_FILTER) {
-            cargo test @scope $env:TEST_FILTER
-          } else {
-            cargo test @scope
+          cargo build --locked --profile pack -p pack-dev -p moddedmc-bot -p moddedmc-harness
+          if ($LASTEXITCODE) { throw 'Engine build failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'quark-preview'
+          New-Item -ItemType Directory -Force "$out/mods" | Out-Null
+          foreach ($binary in 'pack-dev', 'moddedmc-bot', 'moddedmc-harness') {
+            Copy-Item "target/pack/$binary.exe" "$out/$binary.exe"
           }
-          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo clean
+          if ($LASTEXITCODE) { throw 'Hosted engine target cleanup failed' }
+      - name: Pack the native Quark mod
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'quark-preview'
+          & ./scripts/pack-mod.ps1 -Crate quark -OutDir "$out/mods"
+          $archive = [IO.Compression.ZipFile]::OpenRead("$out/mods/quark.mmc")
+          try {
+            $entry = $archive.GetEntry('windows-x86_64.dll')
+            if (!$entry) { throw 'Missing packed Quark DLL' }
+            $stream = $entry.Open()
+            try { $packed = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+          } finally { $archive.Dispose() }
+          $target = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
+          if ($LASTEXITCODE -or !$target) { throw 'Missing root target' }
+          $built = (Get-FileHash (Join-Path $target 'pack/quark.dll') -Algorithm SHA256).Hash
+          if ($built -ne $packed) { throw 'Packed DLL does not match build' }
+          $source = git rev-parse HEAD
+          if ($LASTEXITCODE -or $source -ne '11f1cddb82487edcb900e821fa8fb0de313ee5fe') { throw 'Unexpected source' }
+          $engine = git -C engine/pumpkin rev-parse HEAD
+          if ($LASTEXITCODE -or !$engine) { throw 'Missing engine identity' }
+          $files = @(Get-ChildItem $out -Recurse -File | ForEach-Object {
+            @{ path = [IO.Path]::GetRelativePath($out, $_.FullName); sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+          })
+          @{ source = $source; engine = $engine; packed_dll_sha256 = $packed; files = $files } |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM "$out/manifest.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quark-cloud-candidate-11f1cddb
+          path: ${{ runner.temp }}/quark-preview
+          retention-days: 5
+          if-no-files-found: error
