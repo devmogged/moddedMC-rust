@@ -424,7 +424,11 @@ try {
         switch ($verb) {
             'mods' {
                 if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
-                foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force }
+                foreach ($m in $arg -split '\s+') {
+                    # -ModsDirectory already staged this side's build of the archive (perf-ab.sh A/B runs).
+                    if ($ModsDirectory -and (Test-Path -LiteralPath (Join-Path $ModsDirectory (Split-Path $m -Leaf)))) { continue }
+                    Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force
+                }
             }
             'datapack' {
                 $source, $name = $arg -split '\s+', 2
