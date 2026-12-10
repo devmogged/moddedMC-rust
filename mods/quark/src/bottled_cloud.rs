@@ -73,9 +73,7 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
         interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
         effects::require()?.require_game_events()?;
         stacks::require()?.require_extension(StacksExtension::Match)?;
-        multi_entity_cas::require_player_removal()?;
-        multi_entity_cas::require_player_placement()?;
-        multi_entity_cas::require_player_output()?;
+        multi_entity_cas::require_player_cells()?;
         let config = std::fs::read_to_string(moddedmc_api::data_dir().join(CONFIG))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok());
@@ -431,7 +429,10 @@ fn try_place(event: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
             replacement,
         })
         .collect();
-    let nbt = fastnbt::to_bytes(&fastnbt::nbt!({"liveTime": LIFETIME})).ok()?;
+    let nbt = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": BLOCK, "x": pos.x, "y": pos.y, "z": pos.z, "liveTime": LIFETIME
+    }))
+    .ok()?;
     let cell = CellEdit {
         position: pos,
         state: before_state,
@@ -440,23 +441,14 @@ fn try_place(event: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
         replacement_state: states()?.0,
         replacement: Some(&nbt),
     };
-    let committed = if overflow {
-        multi_entity_cas::require_player_output().ok()?.compare(
-            event.world,
-            player,
-            &edits,
-            &[cell],
-            &[&bottle],
-        )
-    } else {
-        multi_entity_cas::require_player_placement().ok()?.place(
-            event.world,
-            player,
-            &edits,
-            &[cell],
-            None,
-        )
-    };
+    let drops = [bottle.as_slice()];
+    let committed = multi_entity_cas::require_player_cells().ok()?.compare(
+        event.world,
+        player,
+        &edits,
+        &[cell],
+        if overflow { &drops } else { &[] },
+    );
     if committed {
         let center = [
             f64::from(pos.x) + 0.5,
@@ -551,22 +543,14 @@ fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
         replacement_state: air,
         replacement: None,
     };
-    Some(if overflow {
-        multi_entity_cas::require_player_output().ok()?.compare(
-            event.world,
-            player,
-            &edits,
-            &[cell],
-            &[&output],
-        )
-    } else {
-        multi_entity_cas::require_player_removal().ok()?.remove(
-            event.world,
-            player,
-            &edits,
-            &[cell],
-        )
-    })
+    let drops = [output.as_slice()];
+    Some(multi_entity_cas::require_player_cells().ok()?.compare(
+        event.world,
+        player,
+        &edits,
+        &[cell],
+        if overflow { &drops } else { &[] },
+    ))
 }
 
 #[cfg(test)]
