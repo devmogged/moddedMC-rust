@@ -166,7 +166,7 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
 }
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
-    open_impl(raw, ptr::null(), ptr::null(), None, None)
+    open_impl(raw, ptr::null(), ptr::null(), None, None, false)
 }
 
 pub(super) unsafe extern "C" fn open_limited(
@@ -176,7 +176,7 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None)
+    open_impl(raw, limits, ptr::null(), None, None, false)
 }
 
 pub(super) unsafe extern "C" fn open_wide(
@@ -186,7 +186,7 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, None, None)
+    open_impl(raw, ptr::null(), limits, None, None, false)
 }
 
 pub(super) unsafe extern "C" fn open_capacity(
@@ -197,7 +197,7 @@ pub(super) unsafe extern "C" fn open_capacity(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, Some(capacity), None)
+    open_impl(raw, ptr::null(), limits, Some(capacity), None, false)
 }
 
 pub(super) unsafe extern "C" fn open_conversion(
@@ -209,7 +209,26 @@ pub(super) unsafe extern "C" fn open_conversion(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, Some(capacity), Some(conversion))
+    open_impl(
+        raw,
+        ptr::null(),
+        limits,
+        Some(capacity),
+        Some(conversion),
+        false,
+    )
+}
+
+pub(super) unsafe extern "C" fn open_recovery(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u32,
+    capacity: Option<abi::InventoryMenuCapacity>,
+    conversion: Option<abi::InventoryMenuConversion>,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    open_impl(raw, ptr::null(), limits, capacity, conversion, true)
 }
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
@@ -219,6 +238,7 @@ fn open_impl(
     wide_limits: *const u32,
     capacity: Option<abi::InventoryMenuCapacity>,
     conversion: Option<abi::InventoryMenuConversion>,
+    recover_saved: bool,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -322,8 +342,11 @@ fn open_impl(
                 let Some(descriptors) = initialize_descriptors(request) else {
                     return false;
                 };
-                let Some(wide) = decode_wide_with(&descriptors, limits, dynamic_capacity.clone())
-                else {
+                let Some(wide) = (if recover_saved {
+                    decode_wide_recovery(&descriptors, limits, dynamic_capacity.clone(), &access)
+                } else {
+                    decode_wide_with(&descriptors, limits, dynamic_capacity.clone())
+                }) else {
                     return false;
                 };
                 (wide.project(), Some(wide))
@@ -495,6 +518,44 @@ fn fits_capacity(wide: &WideState) -> bool {
         })
 }
 
+fn decode_wide_recovery(
+    stacks: &[Str],
+    limits: &[u32],
+    capacity: Option<Arc<CapacityRule>>,
+    access: &[super::SlotAccess],
+) -> Option<WideState> {
+    let mut wide = decode_wide_slots(stacks, limits)?;
+    wide.capacity = capacity;
+    (access.len() == wide.slots.len()
+        && wide
+            .slots
+            .iter()
+            .zip(access)
+            .enumerate()
+            .all(|(index, (stack, access))| {
+                access.take || stack.fits(wide.limit(index, stack.template()))
+            }))
+    .then_some(wide)
+}
+
+fn fits_recovery(next: &WideState, before: &[WideStack], access: &[super::SlotAccess]) -> bool {
+    before.len() == next.slots.len()
+        && access.len() == next.slots.len()
+        && next.slots.iter().zip(before).zip(access).enumerate().all(
+            |(index, ((new, old), access))| {
+                new.fits(next.limit(index, new.template()))
+                    || (access.take && old.matches(new.template()) && new.count() <= old.count())
+            },
+        )
+}
+
+#[derive(Clone, Copy)]
+enum Recovery<'a> {
+    Strict,
+    Before(&'a [WideStack]),
+    Refresh,
+}
+
 fn encode_wide(stacks: &[WideStack]) -> Option<Vec<Option<bytes::Bytes>>> {
     stacks
         .iter()
@@ -510,7 +571,7 @@ fn encode_wide(stacks: &[WideStack]) -> Option<Vec<Option<bytes::Bytes>>> {
 }
 
 pub(super) unsafe extern "C" fn mutate(raw: *const abi::InventoryMenuMutation) -> bool {
-    mutate_impl(raw, ptr::null())
+    mutate_impl(raw, ptr::null(), ptr::null(), false)
 }
 
 pub(super) unsafe extern "C" fn mutate_wide(
@@ -520,10 +581,26 @@ pub(super) unsafe extern "C" fn mutate_wide(
     if limits.is_null() {
         return false;
     }
-    mutate_impl(raw, limits)
+    mutate_impl(raw, limits, ptr::null(), false)
 }
 
-fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bool {
+pub(super) unsafe extern "C" fn mutate_recovery(
+    raw: *const abi::InventoryMenuMutation,
+    limits: *const u32,
+    before: *const Str,
+) -> bool {
+    if limits.is_null() {
+        return false;
+    }
+    mutate_impl(raw, limits, before, true)
+}
+
+fn mutate_impl(
+    raw: *const abi::InventoryMenuMutation,
+    limits: *const u32,
+    before: *const Str,
+    recover: bool,
+) -> bool {
     if IN_CALLBACK.get() {
         return false;
     }
@@ -543,6 +620,8 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
             archive: ptr::null(),
             cell: ptr::null(),
         },
+        before,
+        recover,
         |_, _| {
             // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
             invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
@@ -563,7 +642,7 @@ pub(super) unsafe extern "C" fn replace_journaled(
     // SAFETY: the request borrows the optional participant descriptors.
     let (archive, cell) = unsafe { (raw.archive.as_ref(), raw.cell.as_ref()) };
     let mut publication = None;
-    let applied = apply_replacement(raw, |world, kind| {
+    let applied = apply_replacement(raw, ptr::null(), false, |world, kind| {
         let Some(change) = replacement::commit(world, kind.owner, archive, cell) else {
             return false;
         };
@@ -581,6 +660,8 @@ pub(super) unsafe extern "C" fn replace_journaled(
 
 fn apply_replacement(
     raw: &abi::InventoryMenuReplacement,
+    before: *const Str,
+    recover: bool,
     persist: impl FnOnce(&pumpkin_core::world::World, Kind) -> bool,
 ) -> bool {
     let kind = lock(&KINDS).get(&raw.kind).copied();
@@ -637,18 +718,59 @@ fn apply_replacement(
         };
         (wide.project(), Some(wide))
     };
+    let expected = if before.is_null() {
+        None
+    } else {
+        let Some(wide) = wide.as_ref() else {
+            return false;
+        };
+        // SAFETY: recovery's exact preimage has the same validated count as the replacement.
+        let descriptors = unsafe { std::slice::from_raw_parts(before, raw.count) };
+        let Some(expected) = decode_wide_slots(descriptors, &wide.limits) else {
+            return false;
+        };
+        Some(expected.slots)
+    };
     let view = view((world.uuid, raw.kind, raw.inventory));
-    apply_mutation(&view, stacks, access, policies, wide, || {
+    let policy = if recover {
+        expected
+            .as_deref()
+            .map_or(Recovery::Refresh, Recovery::Before)
+    } else {
+        Recovery::Strict
+    };
+    apply_mutation_with_before(&view, stacks, access, policies, wide, policy, || {
         persist(world, kind)
     })
 }
 
+#[cfg(test)]
 fn apply_mutation(
     view: &View,
     stacks: Vec<ItemStack>,
     access: Vec<super::SlotAccess>,
     policies: Vec<u8>,
+    wide: Option<WideState>,
+    persist: impl FnOnce() -> bool,
+) -> bool {
+    apply_mutation_with_before(
+        view,
+        stacks,
+        access,
+        policies,
+        wide,
+        Recovery::Strict,
+        persist,
+    )
+}
+
+fn apply_mutation_with_before(
+    view: &View,
+    stacks: Vec<ItemStack>,
+    access: Vec<super::SlotAccess>,
+    policies: Vec<u8>,
     mut wide: Option<WideState>,
+    recovery: Recovery<'_>,
     persist: impl FnOnce() -> bool,
 ) -> bool {
     let mut current = lock(view);
@@ -672,7 +794,21 @@ fn apply_mutation(
             .as_ref()
             .and_then(|state| state.wide.as_ref())
             .and_then(|old| old.capacity.clone());
-        if !fits_capacity(next) {
+        let old = current.as_ref().and_then(|state| state.wide.as_ref());
+        let valid = match recovery {
+            Recovery::Before(expected) => {
+                !old.is_some_and(|old| {
+                    old.slots.len() != expected.len()
+                        || !old.slots.iter().zip(expected).all(|(a, b)| a.same(b))
+                }) && fits_recovery(next, expected, &access)
+            }
+            Recovery::Refresh => old.map_or_else(
+                || fits_recovery(next, &next.slots, &access),
+                |old| fits_recovery(next, &old.slots, &access),
+            ),
+            Recovery::Strict => fits_capacity(next),
+        };
+        if !valid {
             return false;
         }
     }
@@ -785,7 +921,10 @@ unsafe extern "C" fn commit_external(
 
 #[cfg(test)]
 mod tests {
-    use super::{Arc, ItemStack, Mutex, State, View, apply_mutation, lock};
+    use super::{
+        Arc, ItemStack, Mutex, Recovery, State, Str, View, WideStack, WideState, apply_mutation,
+        apply_mutation_with_before, decode_wide_recovery, decode_wide_with, encode_wide, lock,
+    };
     use pumpkin_core::{
         plugin::{
             BoxFuture, EventRwHandler,
@@ -1451,8 +1590,6 @@ mod tests {
 
     #[test]
     fn logical_slot_downgrade_is_rejected_before_persistence() {
-        use super::{WideStack, decode_wide_with, encode_wide};
-        use moddedmc_api::abi::Str;
         use pumpkin_data::item::Item;
         let stack = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024);
         assert!(stack.is_some());
@@ -1470,8 +1607,185 @@ mod tests {
     }
 
     #[test]
+    fn recover_saved_stack_without_raising_capacity() -> Result<(), &'static str> {
+        use pumpkin_data::item::Item;
+
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let closed = SlotAccess {
+            take: false,
+            insert: false,
+        };
+        let saved = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 96).ok_or("saved stack")?;
+        let encoded = encode_wide(&[saved]).ok_or("encode saved stack")?;
+        let descriptors = encoded
+            .iter()
+            .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
+            .collect::<Vec<_>>();
+        assert!(decode_wide_with(&descriptors, &[64], None).is_none());
+        assert!(decode_wide_recovery(&descriptors, &[64], None, &[closed]).is_none());
+        let mut wide = decode_wide_recovery(&descriptors, &[64], None, &[access])
+            .ok_or("recovery admits saved excess")?;
+        assert_eq!(wide.slots[0].count(), 96);
+        let mut extra = ItemStack::new(1, &Item::DIAMOND);
+        assert_eq!(wide.slots[0].insert(&mut extra, 1, 64), 0);
+        assert_eq!(extra.item_count, 1);
+        assert_eq!(wide.slots[0].take(32).item_count, 32);
+        assert_eq!(wide.slots[0].count(), 64);
+        assert_eq!(wide.slots[0].take(1).item_count, 1);
+        assert_eq!(wide.slots[0].insert(&mut extra, 1, 64), 1);
+        assert_eq!(wide.slots[0].count(), 64);
+        Ok(())
+    }
+
+    fn recovery_state(
+        item: &'static pumpkin_data::item::Item,
+        count: u32,
+    ) -> Result<WideState, &'static str> {
+        let mut slots = vec![WideStack::empty(); 9];
+        slots[0] = WideStack::new(&ItemStack::new(1, item), count).ok_or("fixture stack")?;
+        Ok(WideState {
+            slots,
+            limits: vec![64; 9],
+            capacity: None,
+        })
+    }
+
+    fn recovery_view(before: &WideState, access: SlotAccess) -> View {
+        Arc::new(Mutex::new(Some(State {
+            stacks: before.project(),
+            access: vec![access; 9],
+            policies: vec![0; 9],
+            controls: 0,
+            wide: Some(before.clone()),
+        })))
+    }
+
+    fn recovery_count(view: &View, slot: usize) -> Option<u32> {
+        Some(lock(view).as_ref()?.wide.as_ref()?.slots.get(slot)?.count())
+    }
+
+    #[test]
+    fn recovery_mutation_requires_exact_preimage_and_conservative_over_limit_replacement()
+    -> Result<(), &'static str> {
+        use pumpkin_data::item::Item;
+
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let before = recovery_state(&Item::DIAMOND, 96)?;
+        let view = recovery_view(&before, access);
+        let mutate = |view: &View, next: WideState, before: &WideState, persist| {
+            let mut called = false;
+            let accepted = apply_mutation_with_before(
+                view,
+                next.project(),
+                vec![access; 9],
+                vec![0; 9],
+                Some(next),
+                Recovery::Before(&before.slots),
+                || {
+                    called = true;
+                    persist
+                },
+            );
+            (accepted, called)
+        };
+        assert_eq!(
+            mutate(&view, recovery_state(&Item::DIAMOND, 97)?, &before, true),
+            (false, false)
+        );
+        assert_eq!(
+            mutate(&view, recovery_state(&Item::GOLD_INGOT, 95)?, &before, true),
+            (false, false)
+        );
+        assert_eq!(
+            mutate(
+                &view,
+                recovery_state(&Item::DIAMOND, 95)?,
+                &recovery_state(&Item::DIAMOND, 100)?,
+                true
+            ),
+            (false, false)
+        );
+        assert_eq!(
+            mutate(&view, recovery_state(&Item::DIAMOND, 95)?, &before, false),
+            (false, true)
+        );
+        assert_eq!(recovery_count(&view, 0), Some(96));
+        assert_eq!(
+            mutate(&view, recovery_state(&Item::DIAMOND, 95)?, &before, true),
+            (true, true)
+        );
+        assert_eq!(recovery_count(&view, 0), Some(95));
+        let closed: View = Arc::new(Mutex::new(None));
+        assert_eq!(
+            mutate(&closed, recovery_state(&Item::DIAMOND, 95)?, &before, true),
+            (true, true)
+        );
+        assert_eq!(
+            mutate(&closed, recovery_state(&Item::DIAMOND, 97)?, &before, true),
+            (false, false)
+        );
+        assert_eq!(
+            mutate(
+                &closed,
+                recovery_state(&Item::GOLD_INGOT, 95)?,
+                &before,
+                true
+            ),
+            (false, false)
+        );
+        assert!(lock(&closed).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn recovery_refresh_preserves_saved_excess_and_updates_other_slots() -> Result<(), &'static str>
+    {
+        use pumpkin_data::item::Item;
+
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let before = recovery_state(&Item::DIAMOND, 95)?;
+        let view = recovery_view(&before, access);
+        let closed: View = Arc::new(Mutex::new(None));
+        let refresh = |view: &View, next: WideState, unchanged| {
+            apply_mutation_with_before(
+                view,
+                next.project(),
+                vec![access; 9],
+                vec![0; 9],
+                Some(next),
+                Recovery::Refresh,
+                || unchanged,
+            )
+        };
+        assert!(!refresh(&view, recovery_state(&Item::DIAMOND, 96)?, true));
+        assert!(!refresh(
+            &view,
+            recovery_state(&Item::GOLD_INGOT, 94)?,
+            true
+        ));
+        assert!(!refresh(&view, recovery_state(&Item::DIAMOND, 94)?, false));
+        let mut updated = recovery_state(&Item::DIAMOND, 95)?;
+        updated.slots[1] =
+            WideStack::new(&ItemStack::new(1, &Item::GOLD_INGOT), 2).ok_or("second slot")?;
+        assert!(refresh(&view, updated, true));
+        assert_eq!(recovery_count(&view, 0), Some(95));
+        assert_eq!(recovery_count(&view, 1), Some(2));
+        assert!(refresh(&closed, recovery_state(&Item::DIAMOND, 95)?, true));
+        Ok(())
+    }
+
+    #[test]
     fn external_wide_write_preserves_candidate_capacity() -> Result<(), &'static str> {
-        use super::{CapacityRule, WideStack, WideState};
+        use super::CapacityRule;
         use pumpkin_data::item::Item;
 
         let access = SlotAccess {

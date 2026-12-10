@@ -38,6 +38,11 @@ pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
 #[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
+fn recovery_api() -> Result<&'static abi::InventoryMenuRecoveryV1, InterfaceUnavailable> {
+    // SAFETY: the host publishes this separate, size-checked v1 table.
+    unsafe { require_interface(abi::INVENTORY_MENU_RECOVERY, 1) }
+}
+
 /// The cursor stack of a player's open menu view, for controls that take a held item.
 #[derive(Clone, Copy)]
 pub struct Cursor(InterfacePrefix<abi::InventoryMenuV1Managed>);
@@ -643,6 +648,177 @@ impl Managed {
     /// Require the opt-in u32 logical storage extension.
     pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
         self.wide_api().map(|_| ())
+    }
+
+    /// Require the separate opt-in saved over-limit recovery interface.
+    pub fn require_recovery(self) -> Result<(), InterfaceUnavailable> {
+        recovery_api().map(|_| ())
+    }
+
+    /// Open exact saved wide stacks after a reduction in slot capacity. A
+    /// takeable over-limit slot may be drained, but its insertion capacity
+    /// remains unchanged. Optional callbacks provide candidate capacity and
+    /// right-click conversion using the same rules as the other wide menus.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_recovery<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u32],
+        capacity: Option<Capacity>,
+        conversion: Option<Conversion>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        let Ok(api) = recovery_api() else {
+            return false;
+        };
+        if limits.len() != slots.access.len()
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+            || capacity.is_some_and(|callback| {
+                !std::ptr::fn_addr_eq(*ON_CAPACITY.get_or_init(|| callback), callback)
+            })
+            || conversion.is_some_and(|callback| {
+                !std::ptr::fn_addr_eq(*ON_CONVERSION.get_or_init(|| callback), callback)
+            })
+        {
+            return false;
+        }
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                let request = abi::InventoryMenuManagedOpen {
+                    base: abi::InventoryMenuOpen { ..*request },
+                    world: slots.world.raw(),
+                    controls: slots.controls.as_ptr(),
+                    control_count: slots.controls.len(),
+                    context: abi::Str::new(slots.context),
+                    validity: dispatch_managed_validity,
+                    accepts: dispatch_accept,
+                    quick_move: dispatch_route,
+                };
+                // SAFETY: the interface is size checked and all arguments live through the call.
+                unsafe {
+                    (api.open)(
+                        &request,
+                        limits.as_ptr(),
+                        capacity.map(|_| dispatch_capacity as abi::InventoryMenuCapacity),
+                        conversion.map(|_| dispatch_conversion as abi::InventoryMenuConversion),
+                    )
+                }
+            },
+        )
+    }
+
+    /// Replace a wide view using an exact saved slot preimage. The persist
+    /// callback must compare the backing record against the same preimage and
+    /// commit atomically. Above-capacity counts can stay unchanged or decrease
+    /// for the same item/components, never increase or change identity.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mutate_wide_recovery<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        before: &[Option<Vec<u8>>],
+        stacks: &[Option<Vec<u8>>],
+        limits: &[u32],
+        persist: F,
+    ) -> bool {
+        self.recovery_write(
+            world,
+            kind,
+            inventory,
+            access,
+            Some(before),
+            stacks,
+            limits,
+            persist,
+        )
+    }
+
+    /// Refresh a wide view from an authoritative saved snapshot. The guard
+    /// must only compare that snapshot with the backing record, never write.
+    /// A live view supplies the previous count for any over-limit slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn refresh_wide_recovery<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        stacks: &[Option<Vec<u8>>],
+        limits: &[u32],
+        unchanged: F,
+    ) -> bool {
+        self.recovery_write(
+            world, kind, inventory, access, None, stacks, limits, unchanged,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn recovery_write<F: FnOnce() -> bool>(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        before: Option<&[Option<Vec<u8>>]>,
+        stacks: &[Option<Vec<u8>>],
+        limits: &[u32],
+        persist: F,
+    ) -> bool {
+        let Ok(api) = recovery_api() else {
+            return false;
+        };
+        if access.len() != stacks.len()
+            || limits.len() != stacks.len()
+            || before.is_some_and(|before| before.len() != stacks.len())
+        {
+            return false;
+        }
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        let before: Option<Vec<_>> = before.map(|before| {
+            before
+                .iter()
+                .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+                .collect()
+        });
+        let stacks: Vec<_> = stacks
+            .iter()
+            .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+            .collect();
+        let mut persist = Some(persist);
+        // SAFETY: checked interface, borrowed arrays and synchronous guarded callback.
+        unsafe {
+            (api.mutate)(
+                &abi::InventoryMenuMutation {
+                    world: world.raw(),
+                    kind: kind.0,
+                    inventory,
+                    stacks: stacks.as_ptr(),
+                    access: access.as_ptr(),
+                    count: stacks.len(),
+                    persist_context: (&raw mut persist).cast(),
+                    persist: persist_external::<F>,
+                },
+                limits.as_ptr(),
+                before
+                    .as_ref()
+                    .map_or(std::ptr::null(), |before| before.as_ptr()),
+            )
+        }
     }
 
     /// Require the append-only durable archive/cell replacement extension.
