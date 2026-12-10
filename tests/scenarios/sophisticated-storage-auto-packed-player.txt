@@ -96,6 +96,10 @@ bot place 1034 101 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1034 100 1025 sophisticatedstorage:tank[form=bottom] if block 1034 101 1025 sophisticatedstorage:tank[form=middle] if block 1034 102 1025 sophisticatedstorage:tank[form=top]
 cmd data merge block 1034 100 1025 {tankFluid:{id:"minecraft:water",amount:8000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
 cmd data merge block 1034 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+# Remain in mining reach, but outside the immediate pickup path of the
+# portable tank so its exact ground-entity assertion precedes collection.
+cmd tp alice 1034.5 100 1022.5
+await Teleported alice
 bot hotbar 2
 wait 1
 bot dig start 1034 101 1025 north
