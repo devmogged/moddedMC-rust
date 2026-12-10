@@ -76,5 +76,10 @@ start
 await 20 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1029 100 1025
 await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:94}]} if data block 1029 99 1025 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
+# Destruction of a drawer saved above the new capacity must conserve every item.
+cmd setblock 1026 100 1029 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1026 100 1029 {Items:[{Slot:0b,id:"minecraft:diamond",count:96,components:{"minecraft:custom_data":{capacity_break:7}}}]}
+cmd setblock 1026 100 1029 minecraft:air destroy
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_break:7}}}}] if entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1029.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{capacity_break:7}}}}]
 reject (?i)panicked|trapped|failed to register
 stop

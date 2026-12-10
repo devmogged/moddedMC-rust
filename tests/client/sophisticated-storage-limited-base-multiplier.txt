@@ -105,5 +105,16 @@ client camera {"pos":[3.5,149,0.5],"yaw":0,"pitch":24.13}
 client-step 20 wait_ticks {"ticks":16}
 cmd execute if data block 3 149 3 {Items:[{Slot:0b,id:"minecraft:emerald",count:32}]} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64}] if data block 3 148 3 Items[{Slot:0b,id:"minecraft:emerald",count:64}]
 expect Test passed
+# Survival mining from the side releases both exact tagged stacks above the new limit.
+cmd setblock 4 149 -1 sophisticatedstorage:limited_barrel_1[facing=east,vertical_facing=no]
+cmd data merge block 4 149 -1 {Items:[{Slot:0b,id:"minecraft:diamond",count:96,components:{"minecraft:custom_data":{capacity_break:7}}}]}
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_axe
+client hotbar_select {"slot":0}
+client camera {"pos":[4.5,149,-3.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[4.5,149.5,-0.99]}
+client-step 70 attack {"ticks":65}
+cmd execute if block 4 149 -1 minecraft:air if entity @e[type=minecraft:item,x=4.5,y=149.5,z=-0.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{capacity_break:7}}}}] if entity @e[type=minecraft:item,x=4.5,y=149.5,z=-0.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{capacity_break:7}}}}]
+expect Test passed
+client screenshot {"name":"over-limit-drawer-mined"}
 client assert_no_render_errors
 stop

@@ -646,8 +646,11 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    // A surviving chest half can still hold stacks sized by the former pair.
-    let base_limit = (before.family != Family::Chest)
+    // A surviving chest half or a drawer saved before a config reduction can
+    // legitimately hold more than its current insertion limit. Drop every
+    // saved item in native-sized batches rather than treating the excess as
+    // invalid inventory data.
+    let base_limit = (before.family != Family::Chest && !before.is_limited())
         .then(|| stack_upgrades::base_limit(before, inventory.entity_data()));
     drop_batches(world, origin, &inventory, base_limit);
     stack_upgrades::drop_installed(world, origin, before, &inventory);
