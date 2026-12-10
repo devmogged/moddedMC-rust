@@ -1,0 +1,59 @@
+# Real 26.3 companion client: native ranged and explosion encounters.
+seed 12345
+area 0 150 0 20 156 12
+properties difficulty=normal
+properties gamemode=survival
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd fill 0 150 0 20 150 12 minecraft:stone
+cmd fill 0 151 0 20 155 12 minecraft:air
+cmd fill 0 151 0 20 154 0 minecraft:stone
+cmd fill 0 151 12 20 154 12 minecraft:stone
+cmd fill 0 151 0 0 154 12 minecraft:stone
+cmd fill 20 151 0 20 154 12 minecraft:stone
+cmd fill 10 151 1 10 154 11 minecraft:stone
+client join
+client wait_resource_pack {"required":true}
+cmd tp TestClient 5.5 151 6.5 -90 0
+client wait_position {"pos":[5.5,151,6.5]}
+client-step 40 wait_chunks
+cmd effect give TestClient minecraft:resistance 60 2 true
+cmd summon minecraft:skeleton 15.5 151 6.5 {Tags:["ranged_fixture"],PersistenceRequired:1b,UUID:[I;0,0,0,272201]}
+cmd item replace entity @e[type=minecraft:skeleton,tag=ranged_fixture,limit=1] weapon.mainhand with minecraft:bow
+tick 120
+cmd execute if entity @a[name=TestClient,nbt={Health:20.0f}]
+expect Test passed
+client screenshot {"name":"skeleton-blocked"}
+cmd fill 10 151 1 10 154 11 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000042749"}
+client screenshot {"name":"skeleton-exposed"}
+tick 200
+cmd execute if entity @a[name=TestClient] unless entity @a[name=TestClient,nbt={Health:20.0f}]
+expect Test passed
+client screenshot {"name":"skeleton-damage"}
+cmd kill @e[type=minecraft:skeleton,tag=ranged_fixture]
+cmd kill @e[type=minecraft:arrow]
+cmd effect give TestClient minecraft:instant_health 1 4 true
+tick 10
+cmd execute if entity @a[name=TestClient,nbt={Health:20.0f}]
+expect Test passed
+cmd tp TestClient 5.5 151 6.5 -90 0
+client wait_position {"pos":[5.5,151,6.5]}
+cmd setblock 6 151 5 minecraft:dirt
+cmd summon minecraft:creeper 8.0 151 6.5 {Tags:["explosion_fixture"],PersistenceRequired:1b,UUID:[I;0,0,0,272202]}
+client-step 5 wait_ticks {"ticks":5}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000004274a"}
+client screenshot {"name":"creeper-before"}
+tick 100
+cmd execute unless entity @e[type=minecraft:creeper,tag=explosion_fixture] if block 6 151 5 minecraft:dirt if entity @a[name=TestClient] unless entity @a[name=TestClient,nbt={Health:20.0f}]
+expect Test passed
+client screenshot {"name":"creeper-after"}
+client assert_no_render_errors
+client disconnect
+stop
