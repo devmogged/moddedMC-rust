@@ -5889,13 +5889,17 @@ mod tests {
 
     struct PlacedGroundDisk {
         ground: ActorPayloadDisk,
-        cell: ActorPayloadDisk,
+        cells: Vec<ActorPayloadDisk>,
     }
 
     impl Storage for PlacedGroundDisk {
         fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
             if matches!(target, Target::Cell { .. }) {
-                self.cell.read(target)
+                self.cells
+                    .iter_mut()
+                    .find(|cell| cell.target == *target)
+                    .ok_or(ReplayError::Unavailable)?
+                    .read(target)
             } else {
                 self.ground.read(target)
             }
@@ -5903,7 +5907,11 @@ mod tests {
 
         fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
             if matches!(edit.target, Target::Cell { .. }) {
-                self.cell.apply(edit)
+                self.cells
+                    .iter_mut()
+                    .find(|cell| cell.target == edit.target)
+                    .ok_or(ReplayError::Unavailable)?
+                    .apply(edit)
             } else {
                 self.ground.apply(edit)?;
                 super::crash_at("host_after_placed_ground_debit");
@@ -5926,11 +5934,17 @@ mod tests {
                 target: transfer.edits[0].target.clone(),
                 writes: 0,
             },
-            cell: ActorPayloadDisk {
-                path: root.join("cell"),
-                target: transfer.edits[2].target.clone(),
-                writes: 0,
-            },
+            cells: transfer
+                .edits
+                .iter()
+                .filter(|edit| matches!(edit.target, Target::Cell { .. }))
+                .enumerate()
+                .map(|(index, edit)| ActorPayloadDisk {
+                    path: root.join(format!("cell-{index}")),
+                    target: edit.target.clone(),
+                    writes: 0,
+                })
+                .collect(),
         };
         let _ = crate::stacks::commit_ground_take(&root.join("data.nbt"), &transfer, &mut disk);
         Err(std::io::Error::other(
@@ -5942,21 +5956,19 @@ mod tests {
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
     fn placed_ground_collection_recovers_exact_cell_and_archive() -> std::io::Result<()> {
-        for (experience, delay, source_count) in [
-            (false, 10, 5),
-            (false, i16::MAX, 5),
-            (false, i16::MAX, 7),
-            (true, 0, 0),
+        for (experience, delay, source_count, cell_count) in [
+            (false, 10, 5, 1),
+            (false, i16::MAX, 5, 1),
+            (false, i16::MAX, 7, 1),
+            (true, 0, 0, 1),
+            (false, 10, 5, 2),
+            (false, i16::MAX, 7, 2),
         ] {
             let root = std::env::temp_dir().join(format!("mmc-placed-ground-{}", Uuid::new_v4()));
             let path = root.join("data.nbt");
             let owner = "fixture:placed_storage";
             let id = Uuid::new_v4();
             let ground = Target::Entity(id);
-            let cell = Target::Cell {
-                dimension: "world".into(),
-                pos: [1, 64, 2],
-            };
             let mut record = NbtCompound::new();
             record.put_uuid("UUID", id);
             let mut transfer = if experience {
@@ -6011,12 +6023,12 @@ mod tests {
                 assert_eq!(remainder.item_count, source_count - 5);
                 transfer
             };
-            let cell_image = |revision| {
+            let cell_image = |x, revision| {
                 let mut state = NbtCompound::new();
                 state.put_string("Name", "fixture:placed_storage".into());
                 let mut entity = NbtCompound::new();
                 entity.put_string("id", "fixture:placed_storage".into());
-                entity.put_int("x", 1);
+                entity.put_int("x", x);
                 entity.put_int("y", 64);
                 entity.put_int("z", 2);
                 entity.put_int("revision", revision);
@@ -6025,30 +6037,50 @@ mod tests {
                 image.put_compound("entity", entity);
                 Nbt::from(image).write_canonical().to_vec()
             };
-            let before = cell_image(1);
-            let after = cell_image(2);
-            transfer.edits.push(TransferEdit {
-                target: cell.clone(),
-                before: Some(before.clone()),
-                after: Some(after.clone()),
-            });
+            let cells: Vec<_> = (0..cell_count)
+                .map(|index| {
+                    let x = 1 + index;
+                    let target = Target::Cell {
+                        dimension: "world".into(),
+                        pos: [x, 64, 2],
+                    };
+                    let before = cell_image(x, 1);
+                    let after = cell_image(x, 2);
+                    transfer.edits.push(TransferEdit {
+                        target: target.clone(),
+                        before: Some(before.clone()),
+                        after: Some(after.clone()),
+                    });
+                    (target, before, after)
+                })
+                .collect();
             let ground_before = transfer.edits[0].before.clone();
             let ground_after = transfer.edits[0].after.clone();
             persist(&path, &HashMap::from([(owner.into(), b"0".to_vec())]))?;
             std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
             std::fs::write(root.join("ground"), ground_before.as_ref().unwrap())?;
-            std::fs::write(root.join("cell"), cell_image(3))?;
+            for (index, (_, before, _)) in cells.iter().enumerate() {
+                std::fs::write(root.join(format!("cell-{index}")), before)?;
+            }
+            // Make only the last cell stale: every preceding participant must
+            // remain unmodified even when its image matches.
+            let stale = cell_image(cell_count, 3);
+            std::fs::write(root.join(format!("cell-{}", cell_count - 1)), &stale)?;
             let mut disk = PlacedGroundDisk {
                 ground: ActorPayloadDisk {
                     path: root.join("ground"),
                     target: ground.clone(),
                     writes: 0,
                 },
-                cell: ActorPayloadDisk {
-                    path: root.join("cell"),
-                    target: cell.clone(),
-                    writes: 0,
-                },
+                cells: cells
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (target, _, _))| ActorPayloadDisk {
+                        path: root.join(format!("cell-{index}")),
+                        target: target.clone(),
+                        writes: 0,
+                    })
+                    .collect(),
             };
             assert_eq!(
                 crate::stacks::commit_ground_take(&path, &transfer, &mut disk),
@@ -6057,7 +6089,16 @@ mod tests {
             assert_eq!(disk.read(&ground), Ok(ground_before));
             assert_eq!(disk.ground.writes, 0);
             assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], b"0");
-            std::fs::write(root.join("cell"), &before)?;
+            for (index, (target, before, _)) in cells.iter().enumerate() {
+                let expected = if index + 1 == cells.len() {
+                    &stale
+                } else {
+                    before
+                };
+                assert_eq!(disk.read(target), Ok(Some(expected.clone())));
+                std::fs::write(root.join(format!("cell-{index}")), before)?;
+            }
+            assert!(disk.cells.iter().all(|cell| cell.writes == 0));
             saves().remove(&path);
             let result = std::process::Command::new(std::env::current_exe()?)
                 .args([
@@ -6073,19 +6114,23 @@ mod tests {
             assert!(!result.status.success(), "{result:?}");
             assert_ne!(result.status.code(), Some(101), "{result:?}");
             assert_eq!(disk.read(&ground), Ok(ground_after.clone()));
-            assert_eq!(disk.read(&cell), Ok(Some(before)));
+            for (target, before, _) in &cells {
+                assert_eq!(disk.read(target), Ok(Some(before.clone())));
+            }
             for _ in 0..2 {
                 saves().remove(&path);
                 assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
                 assert_eq!(disk.read(&ground), Ok(ground_after.clone()));
-                assert_eq!(disk.read(&cell), Ok(Some(after.clone())));
+                for (target, _, after) in &cells {
+                    assert_eq!(disk.read(target), Ok(Some(after.clone())));
+                }
                 assert_eq!(
                     decode(&std::fs::read(&path)?).unwrap(),
                     HashMap::from([(owner.into(), b"5".to_vec())])
                 );
             }
             assert_eq!(disk.ground.writes, 0);
-            assert_eq!(disk.cell.writes, 1);
+            assert!(disk.cells.iter().all(|cell| cell.writes == 1));
             saves().remove(&path);
             std::fs::remove_dir_all(root)?;
         }

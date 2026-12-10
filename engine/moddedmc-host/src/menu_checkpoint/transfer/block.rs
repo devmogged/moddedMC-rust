@@ -766,7 +766,14 @@ pub fn with_mixed_destination(
     let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
-    let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
+    let result = with_fenced_destination(
+        world,
+        &gate,
+        native_positions,
+        destination,
+        false,
+        operation,
+    );
     drop(gate);
     result.is_some_and(|(applied, changes)| {
         if matches!(destination, MixedDestination::Entities(_)) {
@@ -798,7 +805,30 @@ pub fn with_fenced_content(
         gate,
         native_positions,
         MixedDestination::Entities(cells),
+        false,
         operation,
+    )
+    .is_some_and(|(applied, changes)| {
+        debug_assert!(changes.is_empty());
+        applied
+    })
+}
+
+/// Pin exact cell images while the caller settles a ground-item debit. The
+/// debit and archive supply the durable edits even if every cell is a guard.
+pub fn with_fenced_ground_content(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cells: &[ContentEntitySettlement],
+    operation: impl FnOnce(Vec<Edit>, &mut dyn Storage) -> bool,
+) -> bool {
+    with_fenced_destination(
+        world,
+        gate,
+        &[],
+        MixedDestination::Entities(cells),
+        true,
+        |_, _, _, _, edits, storage| operation(edits, storage),
     )
     .is_some_and(|(applied, changes)| {
         debug_assert!(changes.is_empty());
@@ -811,6 +841,7 @@ fn with_fenced_destination(
     gate: &tokio::sync::MutexGuard<'_, ()>,
     native_positions: &[BlockPos],
     destination: MixedDestination<'_>,
+    allow_guard_only: bool,
     operation: impl FnOnce(
         &Server,
         &str,
@@ -846,7 +877,7 @@ fn with_fenced_destination(
         })
         .collect::<Vec<_>>();
     if append_placement(&dimension, &mut cells, &mut edits, plan).is_err()
-        || edits.is_empty()
+        || (edits.is_empty() && (!allow_guard_only || entities.is_empty()))
         || plan
             .iter()
             .any(|cell| native_positions.contains(&cell.position))
@@ -1429,6 +1460,63 @@ mod tests {
         }
     }
 
+    async fn ground_cell_guards(world: &World, cells: &[ContentEntitySettlement]) {
+        let mut guards: Vec<_> = cells
+            .iter()
+            .map(|cell| {
+                let (state, incarnation, tag) =
+                    world.content_entity_snapshot(&cell.position).unwrap();
+                ContentEntitySettlement {
+                    position: cell.position,
+                    expected: BlockCellSnapshot {
+                        state,
+                        incarnation,
+                        entity: Some(tag.clone()),
+                    },
+                    replacement: tag,
+                }
+            })
+            .collect();
+        let ready = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if let Some(gate) = world.try_entity_checkpoint()
+                    && with_fenced_ground_content(world, &gate, &guards, |edits, _| {
+                        assert!(edits.is_empty());
+                        true
+                    })
+                {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(ready.is_ok());
+        // Only the second cell is stale. Even a changed first cell cannot
+        // authorize the ground/opaque archive debit through a stale guard.
+        guards[0].replacement.put_int("count", 99);
+        guards[1].expected.incarnation = guards[1].expected.incarnation.wrapping_add(1);
+        let gate = world.try_entity_checkpoint().unwrap();
+        let mut called = false;
+        assert!(!with_fenced_ground_content(
+            world,
+            &gate,
+            &guards,
+            |_, _| {
+                called = true;
+                true
+            }
+        ));
+        assert!(!called);
+        drop(gate);
+        for guard in &guards {
+            assert_eq!(
+                world.content_entity_snapshot(&guard.position).unwrap().2,
+                *guard.expected.entity.as_ref().unwrap()
+            );
+        }
+    }
+
     fn managed_cell_checkpoint(
         world: &World,
         server: &Server,
@@ -1728,6 +1816,7 @@ mod tests {
             settle_content_entities(&world, &cells),
             Err(ReplayError::Stale)
         );
+        ground_cell_guards(&world, &cells).await;
         archive_cell_checkpoint(&world, &mut cells);
         managed_cell_checkpoint(&world, &server, cells[2].position)?;
         managed_multi_cell_checkpoint(&world, &server, &mut cells)?;

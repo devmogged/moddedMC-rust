@@ -1319,6 +1319,15 @@ mod layout {
             size_of::<JournaledGroundTakeV1Contact>(),
             size_of::<JournaledGroundTakeV1Placed>() + size_of::<usize>()
         );
+        assert_eq!(offset_of!(JournaledGroundTakeV1MultiCell, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1MultiCell, compare_cells_item),
+            size_of::<JournaledGroundTakeV1Contact>()
+        );
+        assert_eq!(
+            size_of::<JournaledGroundTakeV1MultiCell>(),
+            size_of::<JournaledGroundTakeV1Contact>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -5252,6 +5261,27 @@ pub struct JournaledGroundTakeV1Contact {
         u32,
         Str,
         Str,
+    ) -> bool,
+}
+
+/// Placed ground item collection guarded by multiple loaded content cells.
+#[repr(C)]
+pub struct JournaledGroundTakeV1MultiCell {
+    pub base: JournaledGroundTakeV1Contact,
+    /// Atomically settle the exact debit, archive and one to eight distinct
+    /// cell images; equal before/after images are read-only guards. The final
+    /// flag permits the never-pickup delay only for established contact.
+    pub compare_cells_item: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        usize,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+        bool,
     ) -> bool,
 }
 

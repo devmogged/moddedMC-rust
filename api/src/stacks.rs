@@ -296,6 +296,63 @@ pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
 #[derive(Clone, Copy)]
 pub struct JournaledGroundContact(&'static abi::JournaledGroundTakeV1Contact);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundMultiCell(&'static abi::JournaledGroundTakeV1MultiCell);
+
+pub fn require_journaled_ground_multi_cell()
+-> Result<JournaledGroundMultiCell, InterfaceUnavailable> {
+    // SAFETY: require the complete appended multi-cell table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundMultiCell)
+}
+
+impl JournaledGroundMultiCell {
+    /// Debit one exact stack and update the archive and all loaded cell images
+    /// in one decision. Equal images guard unchanged cells. Only set `contact`
+    /// after establishing physical contact; remote collection leaves it false.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_item(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+        contact: bool,
+    ) -> bool {
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
+            return false;
+        }
+        let cells = cells
+            .iter()
+            .map(|cell| abi::ContentEntityEdit {
+                position: cell.position,
+                state: cell.expected.state,
+                incarnation: cell.expected.incarnation,
+                expected: abi::Str::new(&cell.expected.nbt),
+                replacement: abi::Str::new(cell.replacement),
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: the handles, bounded cell descriptors and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_cells_item)(
+                world.raw(),
+                entity.raw(),
+                cells.as_ptr(),
+                cells.len(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                contact,
+            )
+        }
+    }
+}
+
 pub fn require_journaled_ground_contact() -> Result<JournaledGroundContact, InterfaceUnavailable> {
     // SAFETY: require the complete appended placed-contact table.
     unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundContact)

@@ -38,7 +38,10 @@ use crate::{
         self,
         transfer::{
             Edit, ReplayError, Storage, Target, Transfer,
-            block::{ContentEntitySettlement, LiveCellStorage, decode_participant, wait},
+            block::{
+                ContentEntitySettlement, LiveCellStorage, decode_participant, wait,
+                with_fenced_ground_content,
+            },
             entity as records,
         },
     },
@@ -802,9 +805,23 @@ pub fn commit_ground_take(
     }
 }
 
-struct PlacedGround<'a> {
-    world: &'a World,
-    cell: ContentEntitySettlement,
+enum PlacedGround<'a> {
+    Single {
+        world: &'a World,
+        cell: ContentEntitySettlement,
+    },
+    Multi {
+        world: &'a World,
+        cells: Vec<ContentEntitySettlement>,
+    },
+}
+
+impl PlacedGround<'_> {
+    fn world(&self) -> &World {
+        match self {
+            Self::Single { world, .. } | Self::Multi { world, .. } => world,
+        }
+    }
 }
 
 struct GroundOutputStorage<'a, 'g, 'o> {
@@ -822,6 +839,39 @@ impl Storage for GroundOutputStorage<'_, '_, '_> {
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         self.source.apply(edit)
+    }
+}
+
+struct GroundCellsStorage<'a, G> {
+    ground: G,
+    cells: &'a mut dyn Storage,
+}
+
+impl<G: Storage> Storage for GroundCellsStorage<'_, G> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if matches!(target, Target::Cell { .. }) {
+            self.cells.read(target)
+        } else {
+            self.ground.read(target)
+        }
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::Cell { .. }) {
+            self.cells.apply(edit)
+        } else {
+            self.ground.apply(edit)
+        }
+    }
+}
+
+fn finish_ground_take(outcome: TransferOutcome) -> Option<()> {
+    match outcome {
+        TransferOutcome::Rejected(_) => None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("ground collection requires recovery")
+        }
+        TransferOutcome::Applied => Some(()),
     }
 }
 
@@ -851,40 +901,47 @@ fn commit_live_ground(
             ids: &ids,
         },
     };
-    let outcome = if let Some(placed) = placed {
-        let ContentEntitySettlement {
-            position,
-            expected,
-            replacement,
-        } = placed.cell;
-        let state = expected.state;
-        let pos = [position.0.x, position.0.y, position.0.z];
-        let (outcome, change) = world.with_block_checkpoint(gate, position, |checkpoint| {
-            let (mut participants, edit) = LiveCellStorage::prepare(
-                server,
-                checkpoint,
-                dimension,
-                pos,
-                expected,
-                state,
-                Some(replacement),
-                storage,
-            )?;
-            transfer.edits.extend(edit);
-            Some(commit_ground_take(&path, &transfer, &mut participants))
-        })?;
-        debug_assert!(change.is_none());
-        outcome
-    } else {
-        commit_ground_take(&path, &transfer, &mut storage)
-    };
-    match outcome {
-        TransferOutcome::Rejected(_) => None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("ground collection requires recovery")
+    let outcome = match placed {
+        Some(PlacedGround::Multi { cells, .. }) => {
+            return with_fenced_ground_content(world, gate, &cells, |edits, cells| {
+                transfer.edits.extend(edits);
+                let mut participants = GroundCellsStorage {
+                    ground: storage,
+                    cells,
+                };
+                finish_ground_take(commit_ground_take(&path, &transfer, &mut participants))
+                    .is_some()
+            })
+            .then_some(());
         }
-        TransferOutcome::Applied => Some(()),
-    }
+        Some(PlacedGround::Single { cell, .. }) => {
+            let ContentEntitySettlement {
+                position,
+                expected,
+                replacement,
+            } = cell;
+            let state = expected.state;
+            let pos = [position.0.x, position.0.y, position.0.z];
+            let (outcome, change) = world.with_block_checkpoint(gate, position, |checkpoint| {
+                let (mut participants, edit) = LiveCellStorage::prepare(
+                    server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    expected,
+                    state,
+                    Some(replacement),
+                    storage,
+                )?;
+                transfer.edits.extend(edit);
+                Some(commit_ground_take(&path, &transfer, &mut participants))
+            })?;
+            debug_assert!(change.is_none());
+            outcome
+        }
+        None => commit_ground_take(&path, &transfer, &mut storage),
+    };
+    finish_ground_take(outcome)
 }
 
 fn journal_take(
@@ -914,7 +971,7 @@ fn journal_item(
     if custody.is_some_and(|expected| !std::ptr::eq(expected, world.as_ref()))
         || placed
             .as_ref()
-            .is_some_and(|placed| !std::ptr::eq(placed.world, world.as_ref()))
+            .is_some_and(|placed| !std::ptr::eq(placed.world(), world.as_ref()))
     {
         return None;
     }
@@ -1246,7 +1303,7 @@ fn journal_experience(
         .is_some_and(|(expected, _)| !std::ptr::eq(*expected, world.as_ref()))
         || placed
             .as_ref()
-            .is_some_and(|placed| !std::ptr::eq(placed.world, world.as_ref()))
+            .is_some_and(|placed| !std::ptr::eq(placed.world(), world.as_ref()))
     {
         return None;
     }
@@ -1626,7 +1683,7 @@ unsafe fn compare_placed_item_with_policy(
         key,
         stack,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround::Single { world, cell }),
         |dimension, id, record, owner| {
             ground_archive_transfer_with_policy(
                 dimension,
@@ -1675,35 +1732,103 @@ unsafe extern "C" fn compare_placed_experience(
         amount,
         archive,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround::Single { world, cell }),
     )
     .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Contact = abi::JournaledGroundTakeV1Contact {
-    base: abi::JournaledGroundTakeV1Placed {
-        base: abi::JournaledGroundTakeV1ItemCustody {
-            base: abi::JournaledGroundTakeV1Custody {
-                base: abi::JournaledGroundTakeV1Experience {
-                    base: abi::JournaledGroundTakeV1Archive {
-                        base: abi::JournaledGroundTakeV1 {
-                            size: size_of::<abi::JournaledGroundTakeV1Contact>(),
-                            take_one: take_one_journaled,
-                        },
-                        compare_archive: compare_ground_archive,
-                    },
-                    compare_experience: compare_ground_experience,
-                },
-                snapshot_custody: crate::player_transactions::custody::snapshot,
-                compare_guarded_experience,
-            },
-            compare_guarded_item,
+unsafe extern "C" fn compare_cells_item(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+    contact: bool,
+) -> bool {
+    if count == 0
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+        || cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+        || !valid_experience_archive(expected, replacement)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the world, bounded cell descriptors and bytes for this call.
+    let (Some(world), Some(cells)) = (
+        unsafe { world(raw_world) },
+        unsafe { std::slice::from_raw_parts(cells, cell_count) }
+            .iter()
+            .map(decode_participant)
+            .collect::<Option<Vec<_>>>(),
+    ) else {
+        return false;
+    };
+    let policy = if contact {
+        PickupDelayPolicy::Contact
+    } else {
+        PickupDelayPolicy::Finite
+    };
+    // SAFETY: nonempty bounded bytes were checked above.
+    let (stack, expected, replacement) =
+        unsafe { (stack.bytes(), expected.bytes(), replacement.bytes()) };
+    journal_take(
+        raw,
+        key,
+        stack,
+        None,
+        Some(PlacedGround::Multi { world, cells }),
+        |dimension, id, record, owner| {
+            ground_archive_transfer_with_policy(
+                dimension,
+                id,
+                record,
+                owner,
+                stack,
+                count,
+                (expected, replacement),
+                None,
+                policy,
+            )
         },
-        compare_placed_item,
-        compare_placed_experience,
-    },
-    compare_contact_item,
-};
+    )
+    .is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1MultiCell =
+    abi::JournaledGroundTakeV1MultiCell {
+        base: abi::JournaledGroundTakeV1Contact {
+            base: abi::JournaledGroundTakeV1Placed {
+                base: abi::JournaledGroundTakeV1ItemCustody {
+                    base: abi::JournaledGroundTakeV1Custody {
+                        base: abi::JournaledGroundTakeV1Experience {
+                            base: abi::JournaledGroundTakeV1Archive {
+                                base: abi::JournaledGroundTakeV1 {
+                                    size: size_of::<abi::JournaledGroundTakeV1MultiCell>(),
+                                    take_one: take_one_journaled,
+                                },
+                                compare_archive: compare_ground_archive,
+                            },
+                            compare_experience: compare_ground_experience,
+                        },
+                        snapshot_custody: crate::player_transactions::custody::snapshot,
+                        compare_guarded_experience,
+                    },
+                    compare_guarded_item,
+                },
+                compare_placed_item,
+                compare_placed_experience,
+            },
+            compare_contact_item,
+        },
+        compare_cells_item,
+    };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal
