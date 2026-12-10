@@ -78,7 +78,9 @@ public final class EntityPresentationProbe {
                     "visible", bodySubmitted, "invisible", living.isInvisible,
                     "invisible_to_player", living.isInvisibleToPlayer, "hurt_overlay", living.hasRedOverlay,
                     "layers", layers, "hidden_parts", null, "client_tick", Observations.clientTick(),
-                    "effect_glow_mask_passes", 0);
+                    "effect_glow_mask_passes", 0, "shadow_radius", living.shadowRadius,
+                    "shadow_piece_count", living.shadowPieces.size(),
+                    "ambient_particle_count", Observations.ambientParticleCount(target));
             try {
                 Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
                 if (holder.isInstance(state)) {

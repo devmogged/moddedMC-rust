@@ -53,7 +53,7 @@ final class CustomParticles {
                 int count = data.get("count").getAsInt();
                 if (origin == null || spread == null || !Float.isFinite(speed) || count < 0 || count > 4096) return;
                 var profile = profile(client, id);
-                if (profile == null) return;
+                if (profile == null || profile.attraction != null) return;
                 var random = client.level.getRandom();
                 if (count == 0) {
                     client.particleEngine.add(new Animated(client.level, origin, spread.scale(speed), profile));
@@ -79,7 +79,26 @@ final class CustomParticles {
         if (client.level == null || !at.isFinite() || !velocity.isFinite()) return;
         try {
             var profile = profile(client, id);
-            if (profile != null) client.particleEngine.add(new Animated(client.level, at, velocity, profile, size));
+            if (profile != null && profile.attraction == null) client.particleEngine.add(new Animated(client.level, at, velocity, profile, size));
+        } catch (IOException | RuntimeException ignored) {}
+    }
+
+    static void emitTracked(Minecraft client, Identifier id, net.minecraft.world.entity.Entity entity,
+                            int count, float width) {
+        if (client.level == null || client.level.getEntity(entity.getId()) != entity
+                || entity.isRemoved() || count < 1 || count > 32 || !Float.isFinite(width) || width <= 0 || width > 32)
+            return;
+        try {
+            var profile = profile(client, id);
+            if (profile == null || profile.attraction == null) return;
+            var origin = entity.position();
+            if (!origin.isFinite()) return;
+            var random = client.level.getRandom();
+            for (int i = 0; i < count; i++) {
+                var at = origin.add((random.nextDouble() - .5) * width, (random.nextDouble() - .5) * width,
+                        (random.nextDouble() - .5) * width);
+                client.particleEngine.add(new TrackedParticle(client.level, at, profile, entity));
+            }
         } catch (IOException | RuntimeException ignored) {}
     }
 
@@ -92,7 +111,7 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff) {}
+                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff, EntityAttraction attraction) {}
 
     private record Spin(int lifetimeChoices, float rollSpeed, float drag) {
         boolean valid(int lifetime) {
@@ -289,6 +308,12 @@ final class CustomParticles {
                     || endSize < startSize || entry.has("vertical_strip")) return null;
             puff = DriftingPuff.read(entry.getAsJsonObject("drifting_puff"), lifetime);
         }
+        EntityAttraction attraction = null;
+        if (entry.has("entity_attraction")) {
+            if (flat || radialQuads != 0 || smoke != null || burst != null || trail != null || spin != null
+                    || puff != null || entry.has("vertical_strip")) return null;
+            attraction = EntityAttraction.parse(entry.getAsJsonObject("entity_attraction"), lifetime, startSize, endSize);
+        }
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -308,9 +333,58 @@ final class CustomParticles {
             if (verticalFrames < 2 || verticalFrames > 256) return null;
         }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff);
+                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff, attraction);
         PROFILES.put(id, profile);
         return profile;
+    }
+
+    private static final class TrackedParticle extends SingleQuadParticle {
+        private final Profile profile;
+        private final java.lang.ref.WeakReference<net.minecraft.world.entity.Entity> carrier;
+
+        TrackedParticle(ClientLevel level, Vec3 at, Profile profile, net.minecraft.world.entity.Entity entity) {
+            super(level, at.x, at.y, at.z, profile.frames.getFirst());
+            this.profile = profile;
+            this.carrier = new java.lang.ref.WeakReference<>(entity);
+            var motion = profile.attraction;
+            lifetime = profile.lifetime + random.nextInt(motion.lifetimeVariation());
+            var launch = motion.launch(random);
+            setParticleSpeed(launch.x, launch.y, launch.z);
+            quadSize = EntityAttraction.sample(profile.startSize, profile.endSize, random)
+                    * EntityAttraction.sample(motion.minSize(), motion.maxSize(), random);
+            var lo = motion.colorMin();
+            var hi = motion.colorMax();
+            setColor(EntityAttraction.sample((float) lo.x, (float) hi.x, random),
+                    EntityAttraction.sample((float) lo.y, (float) hi.y, random),
+                    EntityAttraction.sample((float) lo.z, (float) hi.z, random));
+            setAlpha(EntityAttraction.sample(motion.alphaMin(), motion.alphaMax(), random));
+            hasPhysics = motion.collision();
+            setSize(.2f, .2f);
+            setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
+        }
+
+        public Identifier effectId() { return profile.id(); }
+        public net.minecraft.world.entity.Entity target() { return carrier.get(); }
+
+        @Override public void tick() {
+            xo = x; yo = y; zo = z;
+            if (age++ >= lifetime) { remove(); return; }
+            var entity = target();
+            var motion = profile.attraction;
+            if (entity != null && !entity.isRemoved() && level.getEntity(entity.getId()) == entity) {
+                var velocity = motion.steer(new Vec3(xd, yd, zd), new Vec3(x, y, z),
+                        entity.getEyePosition(), entity.getDeltaMovement());
+                xd = velocity.x; yd = velocity.y; zd = velocity.z;
+            }
+            move(xd, yd, zd);
+            xd *= motion.drag(); yd *= motion.drag(); zd *= motion.drag();
+        }
+
+        @Override public float getQuadSize(float partial) {
+            return quadSize * profile.attraction.growth(age + partial, lifetime);
+        }
+
+        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
     }
 
     private static final class Animated extends SingleQuadParticle {

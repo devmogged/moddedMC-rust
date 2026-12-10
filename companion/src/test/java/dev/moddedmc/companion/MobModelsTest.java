@@ -25,6 +25,37 @@ class MobModelsTest {
             }
             """;
 
+    @Test void optionalShadowRadiusIsAbsoluteAndBounded() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        assertNull(MobModels.parse(json).shadowRadius());
+        for (float radius : new float[]{0, .5f, 32}) {
+            json.addProperty("shadow_radius", radius);
+            assertEquals(radius, MobModels.parse(json).shadowRadius().floatValue());
+        }
+        for (String invalid : new String[]{"-0.1", "32.1", "1e99", "null", "\"0.5\"", "true"}) {
+            json.add("shadow_radius", JsonParser.parseString(invalid));
+            assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+        }
+    }
+
+    @Test void ambientCountUsesTheNamedPartSizeAndBounds() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        assertNull(MobModels.parse(json).ambientParticles());
+        json.add("ambient_particles", JsonParser.parseString("""
+                {"particle":"example:ambient","size_part":"head","size_offset":0.2,"spread_offset":1.5}
+                """));
+        var emitter = MobModels.parse(json).ambientParticles();
+        assertEquals(Identifier.parse("example:ambient"), emitter.particle());
+        assertEquals(2, emitter.count(emitter.size(1)));
+        assertEquals(3, emitter.count(emitter.size(2.3183347f)));
+        assertEquals(4, emitter.count(emitter.size(3)));
+        assertEquals(4.7f, emitter.width(emitter.size(3)), 0.00001f);
+        assertEquals(0, emitter.count(Float.NaN));
+        assertEquals(0, emitter.count(32));
+        json.getAsJsonObject("ambient_particles").addProperty("size_part", "missing");
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
+
     @Test void parsesNativeHierarchyAndResetsAnimationBetweenEntities() {
         var definition = MobModels.parse(JsonParser.parseString(MODEL).getAsJsonObject());
         var model = definition.model();

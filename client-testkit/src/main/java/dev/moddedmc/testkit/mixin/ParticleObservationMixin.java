@@ -20,8 +20,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class ParticleObservationMixin {
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("RETURN"))
     private void testkitAdded(Particle particle, CallbackInfo ci) {
-        if (Observations.ENABLED && particle instanceof CustomParticle custom)
+        if (Observations.ENABLED && particle instanceof CustomParticle custom) {
             Observations.event("particle", custom.moddedmc$effectId().toString());
+            Observations.ambientParticle(custom.moddedmc$target());
+        }
     }
 
     @Inject(method = "createParticle", at = @At("RETURN"))
