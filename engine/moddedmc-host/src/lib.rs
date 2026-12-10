@@ -81,6 +81,7 @@ mod saved_chunk_snapshots;
 mod saved_data;
 mod scoreboard;
 mod services;
+mod spawner_ticks;
 mod stacks;
 mod stats;
 mod tags;
@@ -273,6 +274,7 @@ pub struct Staging<'a> {
     trade_compost: trade_compost::Registration,
     anvil: anvil::Registration,
     native_block_rules: native_block_rules::Registration,
+    spawner_tick: Option<abi::SpawnerTickObserver>,
     enchantment_support: Vec<enchantments::Support>,
 }
 
@@ -851,6 +853,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         trade_compost,
         anvil,
         native_block_rules,
+        spawner_tick,
         enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
@@ -924,6 +927,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             trade_compost: trade_compost::Registration::default(),
             anvil: anvil::Registration::default(),
             native_block_rules: native_block_rules::Registration::default(),
+            spawner_tick: None,
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
@@ -994,6 +998,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.trade_compost,
             staging.anvil,
             staging.native_block_rules,
+            staging.spawner_tick,
             staging.enchantment_support,
         )
     };
@@ -1092,6 +1097,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     trade_compost::commit(trade_compost);
     anvil::commit(anvil);
     native_block_rules::commit(native_block_rules);
+    spawner_ticks::commit(spawner_tick);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,

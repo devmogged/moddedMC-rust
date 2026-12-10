@@ -11088,6 +11088,26 @@ const _: () = {
     assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
 };
 
+/// Observe ordinary block spawners immediately before their native server tick.
+pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
+/// A synchronous pre-tick observer of a loaded ordinary block spawner.
+pub type SpawnerTickObserver = unsafe extern "C" fn(WorldRef, Pos);
+
+/// Optional v1 table for ordinary block spawner tick observation.
+#[repr(C)]
+pub struct SpawnerTicksV1 {
+    /// Size of this interface table in bytes.
+    pub size: usize,
+    /// Subscribe once during staged registration; callbacks may run concurrently.
+    pub subscribe: unsafe extern "C" fn(Reg, SpawnerTickObserver) -> i32,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(SpawnerTicksV1, subscribe) == word);
+    assert!(std::mem::size_of::<SpawnerTicksV1>() == 2 * word);
+};
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 
