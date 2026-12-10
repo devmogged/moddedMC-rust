@@ -60,7 +60,7 @@ unsafe extern "C" fn submit(raw: *mut c_void, edit: *const abi::NativePairPlacem
     slot.proposal.is_some()
 }
 
-fn position(pos: BlockPos) -> abi::Pos {
+const fn position(pos: BlockPos) -> abi::Pos {
     abi::Pos {
         x: pos.0.x,
         y: pos.0.y,
@@ -153,7 +153,7 @@ pub fn place(
     let Some(remaining) = player_transactions::settle_native_pair(
         world,
         player,
-        [lower, upper],
+        &[lower, upper],
         archive,
         slot,
         expected,
@@ -169,8 +169,8 @@ pub fn place(
                 context.player,
                 context.cells[0].position,
                 context.cells[0].after,
-            )
-        };
+            );
+        }
     }
     Committed(remaining)
 }
@@ -187,9 +187,10 @@ mod tests {
             archive: ptr::null(),
         };
         let raw = ptr::from_mut(&mut submission).cast();
-        // SAFETY: the descriptors remain live during both calls.
+        // SAFETY: the descriptors are live for this synchronous call.
         assert!(unsafe { submit(raw, &raw const edit) });
         assert!(submission.proposal.is_some());
+        // SAFETY: both descriptors remain live for the repeated call.
         assert!(!unsafe { submit(raw, &raw const edit) });
         assert!(submission.proposal.is_none());
     }

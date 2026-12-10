@@ -6675,7 +6675,7 @@ fn settle_player_cells_with_access(
 pub fn settle_native_pair(
     world: &World,
     player: &Player,
-    plan: [pumpkin_core::block::registry::JournaledPlacementCell; 2],
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell; 2],
     archive: Option<TransferEdit>,
     slot: usize,
     expected: &ItemStack,
@@ -6723,7 +6723,7 @@ pub fn settle_native_pair(
             )?;
             menu_checkpoint::transfer::block::settle_admitted_pair_with_player(
                 world,
-                &plan,
+                plan,
                 archive,
                 player,
                 checkpoint,

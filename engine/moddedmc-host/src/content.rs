@@ -6276,13 +6276,7 @@ unsafe extern "C" fn state(text: Str) -> u32 {
     state.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32)
 }
 
-pub fn register(
-    owner: usize,
-    definitions: Vec<Registration>,
-    items: Vec<ItemRegistration>,
-    hooks: &Hooks,
-) {
-    let mut pending = lock(&PENDING);
+fn register_block_transactions(pending: &mut Pending, owner: usize, hooks: &Hooks) {
     if let Some(policy) = hooks.piston_block_entity_policy {
         pending.piston_block_entity_policies.push(policy);
     }
@@ -6301,6 +6295,16 @@ pub fn register(
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
+}
+
+pub fn register(
+    owner: usize,
+    definitions: Vec<Registration>,
+    items: Vec<ItemRegistration>,
+    hooks: &Hooks,
+) {
+    let mut pending = lock(&PENDING);
+    register_block_transactions(&mut pending, owner, hooks);
     pending
         .blocks
         .extend(definitions.into_iter().map(|def| (owner, def)));
