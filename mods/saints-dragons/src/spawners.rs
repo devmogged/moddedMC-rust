@@ -115,15 +115,17 @@ struct Player {
 
 pub fn tick(world: World<'_>) {
     let enabled = SPAWNERS.map(|spawner| crate::config::custom_spawner_active(spawner.kind));
-    let due: Vec<usize> = {
+    let due = {
         let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
         let state = state.get_or_insert_default().entry(world.id()).or_default();
-        (0..SPAWNERS.len())
-            .filter(|&index| state.advance(index, enabled[index]))
-            .collect()
+        std::array::from_fn::<bool, { SPAWNERS.len() }, _>(|index| {
+            state.advance(index, enabled[index])
+        })
     };
-    for index in due {
-        run(world, index);
+    for (index, is_due) in due.into_iter().enumerate() {
+        if is_due {
+            run(world, index);
+        }
     }
 }
 

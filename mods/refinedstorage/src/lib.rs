@@ -5984,7 +5984,13 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     monitor_visual::tick(api, world, now, events);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
-        let current = index.entry(dim.to_string()).or_default();
+        let current = if let Some(existing) = index.get_mut(dim) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            index.entry(dim.to_string()).or_default()
+        };
         for event in events {
             current.remove(&event.position);
             if event.reason != content::UNLOADED
