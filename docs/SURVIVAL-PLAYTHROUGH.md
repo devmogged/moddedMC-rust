@@ -184,6 +184,20 @@ Every native enderman presence and incompatible native species exclusion gate pa
 
 The shulker count difference is tracked separately in [#3058](https://github.com/devmogged/moddedMC-rust/issues/3058). A follow-up with the normal generated End, no biome override, natural spawning disabled, and the observer at (2032.5, 120, -271.5) found 35 shulkers initially on each runtime. After tagging them and sprinting 2,400 ticks, Java retained all 35 both locally and by dimension-wide tag count; the subject retained seven by both counts. Restart preserved the respective 35 and seven, and the generated Elytra item frame remained present on both. Every observed initial and surviving native shulker had 30 health. This isolates loss from the loaded population after generation, not a demonstrated cause of death or unload. Diagnostic scenario SHA-256 `482A39A4BCCB6D382A74D990EF98CD27D395448FE65CC587C28B64DCEEC1BC8B`, retained with raw logs as `end-city-diagnostic.txt`, `end-city-java.log` and `end-city-native.log` in the same evidence directory. Exact natural spawn rates, structure lifecycle parity, current-main runtime validation and graphical parity are not established. Other End biome pools, structure-specific populations and broader mob behavior remain open.
 
+### Naturally generated Nether fortress spawn pool
+
+The [fortress population scenario](../tests/scenarios/survival-fortress-spawn-distribution.txt) uses normal Nether generation, seed 12345, the located fortress at (112, 672), and its generated spawner block at (117, 75, 681). The creative observer is at (112.5, 100, 672.5), with view and simulation distance eight. No structure placement or biome override is used. Three independent 2,400-tick windows sample populations within 128 blocks, after a native wither-skeleton counter control. The generated spawner is left intact, so blaze counts cannot distinguish spawner output from natural spawning. Native wither skeletons demonstrate the structure-specific natural pool.
+
+All three executions passed on 2026-12-10. Population snapshots:
+
+| Runtime | Native wither skeletons | Native skeletons | Native blazes | Native zombified piglins | Native endermen | Custom entities |
+| --- | --- | --- | --- | --- | --- | --- |
+| Java 26.3 | 15, 6, 4 | 1, 0, 2 | 13, 4, 7 | 19, 35, 36 | 23, 35, 31 | 0, 0, 0 |
+| Native subject | 7, 8, 1 | 2, 3, 3 | 11, 7, 9 | 23, 22, 30 | 26, 26, 26 | 0, 0, 0 |
+| Full pack | 8, 10, 7 | 1, 4, 3 | 7, 7, 12 | 32, 22, 26 | 8, 9, 9 | 32, 58, 20 |
+
+All wither-skeleton aggregate presence and incompatible native species exclusion gates passed; no sampled native zombies, creepers, cows or bats appeared. The full-pack custom observations included ten bone serpent heads, 83 segments, eleven crimson mosquitoes, four warped toads, one dropbear and one laviathan. The full pack loaded all 33 verified archives in 4.7205893 s; archive and binary hashes remained unchanged. Tick windows advanced 2,400 on the subject and 2,401 on Java. Runtime manifest `51aee3f0db6e8165` matches the preceding End comparison. Scenario SHA-256: `1C0BBA3E738A8A90A60FAAF9F17ECFFB191DD85938585E64B9FF85B78BF3D352`. Raw logs and the scenario copy are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`fortress-*`). These samples establish eligible native structure spawns, not exact spawn rates or structure layout parity; neighboring biome populations also contribute to the radius.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
