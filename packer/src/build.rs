@@ -354,7 +354,8 @@ fn build_drop_in(
 const RESOURCE_FOLDERS: [&str; 2] = ["data", "assets"];
 
 /// A `.mmc` like `scripts/pack-mod.ps1` makes: `mod.json`, the library for this platform and the
-/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`.
+/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`, with optional
+/// license and notice files at the archive root.
 fn write_mmc(
     repo: &Path,
     out: &Path,
@@ -400,6 +401,16 @@ fn write_mmc(
         zip.write_all(manifest.to_string().as_bytes())?;
         zip.start_file(entry, options)?;
         zip.write_all(&library_bytes)?;
+        for name in ["LICENSE.md", "NOTICE.md"] {
+            match fs::read(m.path.join(name)) {
+                Ok(contents) => {
+                    zip.start_file(name, options)?;
+                    zip.write_all(&contents)?;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
         for (folder, source, relative) in &resources {
             zip.start_file(format!("{folder}/{relative}"), options)?;
             zip.write_all(&fs::read(source)?)?;
@@ -436,9 +447,10 @@ fn build_server(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
 
     #[test]
-    fn mmc_manifest_uses_package_dependencies() {
+    fn mmc_preserves_package_dependencies_and_optional_notices() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let declarations = manifest::load_dependencies(repo).unwrap();
         let scratch = std::env::temp_dir().join(format!("mmc-deps-{}", std::process::id()));
@@ -456,6 +468,15 @@ mod tests {
         ] {
             let path = scratch.join(package);
             fs::create_dir(&path).unwrap();
+            let notices = [
+                ("LICENSE.md", b"license".as_slice()),
+                ("NOTICE.md", b"notice".as_slice()),
+            ];
+            if package == "create-new-age" {
+                for (name, contents) in notices {
+                    fs::write(path.join(name), contents).unwrap();
+                }
+            }
             fs::copy(
                 repo.join("mods").join(package).join("Cargo.toml"),
                 path.join("Cargo.toml"),
@@ -478,6 +499,22 @@ mod tests {
             let json: serde_json::Value = serde_json::from_reader(entry).unwrap();
             assert_eq!(json["id"], id);
             assert_eq!(json.get("dependencies"), expected.as_ref());
+            for (name, expected) in notices {
+                if package == "create-new-age" {
+                    let mut contents = Vec::new();
+                    archive
+                        .by_name(name)
+                        .unwrap()
+                        .read_to_end(&mut contents)
+                        .unwrap();
+                    assert_eq!(contents, expected);
+                } else {
+                    assert!(matches!(
+                        archive.by_name(name),
+                        Err(zip::result::ZipError::FileNotFound)
+                    ));
+                }
+            }
         }
         fs::remove_dir_all(scratch).unwrap();
     }
