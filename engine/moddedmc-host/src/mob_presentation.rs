@@ -11,7 +11,7 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
-const REFRESH_TICKS: u64 = 45;
+const REFRESH_TICKS: u64 = 400;
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
 

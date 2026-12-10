@@ -20,7 +20,7 @@ import net.minecraft.world.entity.Interaction;
 public final class ActorUsePrediction {
     private static final int VERSION = 1;
     private static final int PACKET_BYTES = 21;
-    private static final long LEASE = 60;
+    private static final long LEASE = 1200;
     private static final Map<Integer, Entry> ACTORS = new HashMap<>();
     private static ClientLevel level;
 

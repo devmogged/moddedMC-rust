@@ -22,7 +22,7 @@ import net.minecraft.world.entity.Entity;
 /** Public, transient visual state. Neither the entity ID nor the UUID alone identifies a carrier. */
 public final class MobPresentation {
     private static final int MAX_PACKET = 32768;
-    private static final long LEASE = 60;
+    private static final long LEASE = 1200;
     private static final Map<Integer, Timed> STATES = new HashMap<>();
     private static final Map<Integer, State> FALLBACKS = new HashMap<>();
     private static ClientLevel level;
