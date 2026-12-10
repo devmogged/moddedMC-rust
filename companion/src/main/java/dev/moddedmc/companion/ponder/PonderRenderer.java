@@ -50,7 +50,12 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
-    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {}
+    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation,
+                    @Nullable Part base, ItemDisplayContext context, boolean halfTurn) {
+        Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {
+            this(block, part, position, rotation, base, ItemDisplayContext.NONE, true);
+        }
+    }
 
     /** The resolved item and pose actually submitted to the collector. */
     record RenderedAnimated(Animated draw, ItemStackRenderState item) {
@@ -66,7 +71,8 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             result.put("offset", xyz(p.offset()));
             result.put("rotation", xyzw(draw.rotation()));
             result.put("local_rotation", xyzw(p.rotation()));
-            result.put("overlay_angle", draw.base().palette().overlay() == null ? 0 : draw.base().angle());
+            result.put("overlay_angle", draw.base() == null || draw.base().palette().overlay() == null ? 0 : draw.base().angle());
+            result.put("context", draw.context().toString());
             result.put("scale", p.scale());
             result.put("progress", p.progress());
             result.put("extension", p.extension());
@@ -154,11 +160,11 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             if (part.tint() != null) stack.set(DataComponents.CUSTOM_MODEL_DATA,
                     new CustomModelData(List.of(), List.of(), List.of(), List.of(part.tint())));
             var item = new ItemStackRenderState();
-            minecraft.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, minecraft.level, null, 0);
+            minecraft.getItemModelResolver().updateForTopItem(item, stack, draw.context(), minecraft.level, null, 0);
             pose.pushPose();
             pose.translate(draw.position().x, draw.position().y, draw.position().z);
             pose.rotate(draw.rotation());
-            pose.rotate(new Quaternionf().rotateY(Mth.PI));
+            if (draw.halfTurn()) pose.rotate(new Quaternionf().rotateY(Mth.PI));
             pose.scale(part.scale(), part.scale(), part.scale());
             item.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
             pose.popPose();
