@@ -82,7 +82,8 @@ client-step 3 key_press {"mapping":"key.forward","phase":"release"}
 client-step 3 key_press {"mapping":"key.jump","phase":"release"}
 cmd station 0 151 2
 expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
-client-step 8 key_press {"mapping":"key.sneak","ticks":2}
+client-step 12 key_press {"mapping":"key.sneak","ticks":5}
+client-step 12 wait_ticks {"ticks":5}
 client disconnect
 restart
 client reconnect
@@ -92,13 +93,17 @@ cmd station 0 151 2
 expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
 client look_at {"pos":[0.5,151.5,2.5]}
-client-step 8 use {"ticks":1,"sneaking":true}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
+client-step 12 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 12 use {"ticks":1}
+client-step 12 key_press {"mapping":"key.sneak","phase":"release"}
+client-step 12 wait_ticks {"ticks":5}
 cmd execute if block 1 152 1 minecraft:barrel
 expect ^Test passed
 cmd execute if data block 1 152 1 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1 152 1 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 1 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
 expect ^Test passed$
-cmd execute unless data block 1 152 1 Items[{id:"minecraft:lava_bucket"}]
-expect ^Test passed
+cmd data get block 1 152 1 Items
+expect following block data: \[\{Slot: 0b, components: \{\}, count: 5, id: "minecraft:iron_ingot"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:bucket"\}, \{Slot: 8b, components: \{\}, count: 3, id: "minecraft:coal"\}\]$
 client camera {"pos":[1.5,151,4.5],"yaw":180,"pitch":-5}
 client look_at {"pos":[1.5,152.5,1.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,152,1]}

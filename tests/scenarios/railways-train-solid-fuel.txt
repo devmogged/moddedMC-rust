@@ -111,7 +111,7 @@ await-cmd 8 ^Test passed$ && execute if data block 2442 101 2449 Inventory.Items
 cmd data get block 2441 101 2449 Items
 wait 0.5
 await-cmd 8 ^Test passed$ && execute if data block 2441 101 2449 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 2441 101 2449 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 2441 101 2449 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
-await-cmd 8 ^Test passed$ && execute unless data block 2441 101 2449 Items[{id:"minecraft:lava_bucket"}]
+await-cmd 8 following block data: \[\{Slot: 0b, components: \{\}, count: 5, id: "minecraft:iron_ingot"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:bucket"\}, \{Slot: 8b, components: \{\}, count: 3, id: "minecraft:coal"\}\]$ && data get block 2441 101 2449 Items
 reject (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
