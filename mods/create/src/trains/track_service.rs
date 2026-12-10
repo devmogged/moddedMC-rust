@@ -51,7 +51,7 @@ static SWITCH_VIEWS: services::create_switch_views::Table = services::create_swi
 };
 
 extern "C" fn switch_revision() -> u64 {
-    super::railway::revision()
+    super::switches::view_revision()
 }
 
 unsafe extern "C" fn visit_switches(
