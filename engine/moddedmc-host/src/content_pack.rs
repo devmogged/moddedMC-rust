@@ -176,7 +176,7 @@ pub struct Catalog {
     pub zip_url: String,
 }
 
-type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
+type CatalogFiles = (Vec<u8>, HashMap<Box<str>, Box<str>>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
@@ -815,27 +815,22 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
+    let asset_zip = zip_path.clone();
     let mut app = Router::new().route(
         &path,
         download::route(zip_path, resource.size, resource.sha256),
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let offered_manifest = if let Some((manifest, blobs)) = catalog {
+    let offered_manifest = if let Some((manifest, blob_paths)) = catalog {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
-        let blobs = Arc::new(blobs);
         app = app
             .route(
                 &format!("/manifest-{}.json", hex(&manifest_hash)),
                 get(move || async move { ([("content-type", "application/json")], manifest) }),
             )
-            .route(
-                "/assets/{hash}",
-                get(move |Path(hash): Path<String>| async move {
-                    blobs.get(&hash).cloned().ok_or(StatusCode::NOT_FOUND)
-                }),
-            );
+            .route("/assets/{hash}", asset_route(asset_zip, blob_paths));
         Some(manifest_hash)
     } else {
         None
@@ -868,7 +863,46 @@ pub fn configure(
         total_ms = started.elapsed().as_millis(),
         "moddedmc: resource pack timing"
     );
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .by_namespace = BTreeMap::new();
     Ok(display_models)
+}
+
+fn asset_route(
+    zip_path: PathBuf,
+    blob_paths: HashMap<Box<str>, Box<str>>,
+) -> axum::routing::MethodRouter {
+    let zip_path = Arc::new(zip_path);
+    let blob_paths = Arc::new(blob_paths);
+    get(move |Path(hash): Path<String>| {
+        let blob_paths = Arc::clone(&blob_paths);
+        let zip_path = Arc::clone(&zip_path);
+        async move {
+            let entry_path = blob_paths
+                .get(hash.as_str())
+                .cloned()
+                .ok_or(StatusCode::NOT_FOUND)?;
+            tokio::task::spawn_blocking(move || read_zip_asset(&zip_path, &entry_path))
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .map_err(|error| {
+                    tracing::warn!("moddedmc: cannot read resource pack asset {hash}: {error}");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })
+        }
+    })
+}
+
+fn read_zip_asset(zip_path: &FilePath, entry_path: &str) -> io::Result<Bytes> {
+    let file = File::open(zip_path)?;
+    let mut archive = ZipArchive::new(file).map_err(io::Error::other)?;
+    let mut entry = archive.by_name(entry_path).map_err(io::Error::other)?;
+    let capacity = usize::try_from(entry.size()).unwrap_or(0);
+    let mut buf = Vec::with_capacity(capacity);
+    entry.read_to_end(&mut buf)?;
+    Ok(Bytes::from(buf))
 }
 
 fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {
@@ -4462,6 +4496,18 @@ impl Pack {
     }
 
     fn catalog(self, version: &str) -> io::Result<Option<CatalogFiles>> {
+        #[derive(serde::Serialize)]
+        struct AssetEntry<'a> {
+            path: &'a str,
+            sha256: &'a str,
+            size: usize,
+        }
+        #[derive(serde::Serialize)]
+        struct Manifest<'a> {
+            pack_version: &'a str,
+            assets: Vec<AssetEntry<'a>>,
+        }
+
         if self.files.len() > 10_000
             || self
                 .files
@@ -4472,19 +4518,34 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        let mut assets = Vec::with_capacity(self.files.len());
-        let mut blobs = HashMap::new();
+        let mut entries = Vec::with_capacity(self.files.len());
+        let mut blob_paths: HashMap<Box<str>, Box<str>> = HashMap::with_capacity(self.files.len());
         for (path, bytes) in self.files {
             let sha256 = hex(&Sha256::digest(&bytes));
-            assets.push(json!({"path": path, "sha256": sha256, "size": bytes.len()}));
-            blobs.entry(sha256).or_insert_with(|| Bytes::from(bytes));
+            let size = bytes.len();
+            blob_paths
+                .entry(sha256.clone().into_boxed_str())
+                .or_insert_with(|| path.clone().into_boxed_str());
+            entries.push((path, sha256, size));
         }
-        let manifest = serde_json::to_vec(&json!({"pack_version": version, "assets": assets}))?;
+        blob_paths.shrink_to_fit();
+        let assets: Vec<AssetEntry<'_>> = entries
+            .iter()
+            .map(|(path, sha256, size)| AssetEntry {
+                path,
+                sha256,
+                size: *size,
+            })
+            .collect();
+        let manifest = serde_json::to_vec(&Manifest {
+            pack_version: version,
+            assets,
+        })?;
         if manifest.len() > 2 * 1024 * 1024 {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        Ok(Some((manifest, blobs)))
+        Ok(Some((manifest, blob_paths)))
     }
 }
 
