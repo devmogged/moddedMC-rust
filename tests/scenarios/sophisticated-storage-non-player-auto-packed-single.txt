@@ -2,9 +2,11 @@
 mods target/mods/sophisticated-storage.mmc target/fixtures/host_non_player_break_output_fixture.dll
 config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
 start
+cmd scoreboard objectives add w7_probe dummy
 await 15 moddedmc: loaded sophisticated-storage
 cmd forceload add 0 0 31 15
-await-cmd 30 w7-native-single-01 && execute if loaded 16 151 8 if loaded 24 151 8 run say w7-native-single-01
+cmd scoreboard players set #w7-native-single-01 w7_probe 1
+await-cmd 30 ^#w7-native-single-01 has 1 w7_probe$ && execute if loaded 16 151 8 if loaded 24 151 8 run scoreboard players get #w7-native-single-01 w7_probe
 cmd difficulty peaceful
 cmd fill 10 150 4 30 150 12 minecraft:stone
 cmd fill 10 151 4 30 155 12 minecraft:air
@@ -15,84 +17,110 @@ await 20 Saved the game
 stop
 
 start-crash host_before_transfer_commit
-await-cmd 30 w7-native-single-02 && execute if loaded 16 151 8 run say w7-native-single-02
+cmd scoreboard players set #w7-native-single-02 w7_probe 1
+await-cmd 30 ^#w7-native-single-02 has 1 w7_probe$ && execute if loaded 16 151 8 run scoreboard players get #w7-native-single-02 w7_probe
 cmd setblock 16 151 8 minecraft:air destroy
 await-crash 40
 expect injected process termination at host_before_transfer_commit
 start
-await-cmd 30 w7-native-single-03 && execute if loaded 16 151 8 run say w7-native-single-03
-await-cmd 10 w7-native-single-04 && execute if data block 16 151 8 {Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run say w7-native-single-04
+cmd scoreboard players set #w7-native-single-03 w7_probe 1
+await-cmd 30 ^#w7-native-single-03 has 1 w7_probe$ && execute if loaded 16 151 8 run scoreboard players get #w7-native-single-03 w7_probe
+cmd scoreboard players set #w7-native-single-04 w7_probe 1
+await-cmd 10 ^#w7-native-single-04 has 1 w7_probe$ && execute if data block 16 151 8 {Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run scoreboard players get #w7-native-single-04 w7_probe
 stop
 
 start-crash host_after_transfer_commit
-await-cmd 30 w7-native-single-05 && execute if loaded 16 151 8 run say w7-native-single-05
+cmd scoreboard players set #w7-native-single-05 w7_probe 1
+await-cmd 30 ^#w7-native-single-05 has 1 w7_probe$ && execute if loaded 16 151 8 run scoreboard players get #w7-native-single-05 w7_probe
 cmd setblock 16 151 8 minecraft:air destroy
 await-crash 40
 expect injected process termination at host_after_transfer_commit
 start
-await-cmd 30 w7-native-single-06 && execute if loaded 16 151 8 run say w7-native-single-06
-await-cmd 10 w7-native-single-07 && execute if block 16 151 8 minecraft:air run say w7-native-single-07
-await-cmd 10 w7-native-single-08 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}}}}}] run say w7-native-single-08
+cmd scoreboard players set #w7-native-single-06 w7_probe 1
+await-cmd 30 ^#w7-native-single-06 has 1 w7_probe$ && execute if loaded 16 151 8 run scoreboard players get #w7-native-single-06 w7_probe
+cmd scoreboard players set #w7-native-single-07 w7_probe 1
+await-cmd 10 ^#w7-native-single-07 has 1 w7_probe$ && execute if block 16 151 8 minecraft:air run scoreboard players get #w7-native-single-07 w7_probe
+cmd scoreboard players set #w7-native-single-08 w7_probe 1
+await-cmd 10 ^#w7-native-single-08 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}}}}}] run scoreboard players get #w7-native-single-08 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}}}}}]
-await-cmd 5 w7-native-single-09 && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:magnet_upgrade"}}] run say w7-native-single-09
+cmd scoreboard players set #w7-native-single-09 w7_probe 1
+await-cmd 5 ^#w7-native-single-09 has 1 w7_probe$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:magnet_upgrade"}}] run scoreboard players get #w7-native-single-09 w7_probe
 stop
 
 start
-await-cmd 30 w7-native-single-10 && execute if loaded 16 151 8 if loaded 24 151 8 run say w7-native-single-10
-await-cmd 10 w7-native-single-11 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run say w7-native-single-11
+cmd scoreboard players set #w7-native-single-10 w7_probe 1
+await-cmd 30 ^#w7-native-single-10 has 1 w7_probe$ && execute if loaded 16 151 8 if loaded 24 151 8 run scoreboard players get #w7-native-single-10 w7_probe
+cmd scoreboard players set #w7-native-single-11 w7_probe 1
+await-cmd 10 ^#w7-native-single-11 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run scoreboard players get #w7-native-single-11 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
 # Explicit no-drop destruction must restore water and emit neither a storage item nor its contents.
 cmd setblock 16 151 8 sophisticatedstorage:chest[facing=north,type=single,waterlogged=true]
 cmd data merge block 16 151 8 {Items:[{Slot:0b,id:"minecraft:emerald",count:9}]}
 cmd abi_scopedbreak_nodrop
 await abi scopedbreak tag=0 passed=true
-await-cmd 10 w7-native-single-12 && execute if block 16 151 8 minecraft:water[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run say w7-native-single-12
+cmd scoreboard players set #w7-native-single-12 w7_probe 1
+await-cmd 10 ^#w7-native-single-12 has 1 w7_probe$ && execute if block 16 151 8 minecraft:water[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] run scoreboard players get #w7-native-single-12 w7_probe
 # An occupied Limited Barrel with an installed upgrade packs even when its item count is zero.
 cmd setblock 19 151 8 sophisticatedstorage:limited_barrel_1[facing=north]
 cmd data merge block 19 151 8 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:void_upgrade",count:1}]}
 cmd setblock 19 151 8 minecraft:air destroy
-await-cmd 10 w7-native-single-13 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:limited_barrel_1",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{UpgradeItems:[{id:"sophisticatedstorage:void_upgrade"}]}}}}}] run say w7-native-single-13
+cmd scoreboard players set #w7-native-single-13 w7_probe 1
+await-cmd 10 ^#w7-native-single-13 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:limited_barrel_1",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{UpgradeItems:[{id:"sophisticatedstorage:void_upgrade"}]}}}}}] run scoreboard players get #w7-native-single-13 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:limited_barrel_1",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{UpgradeItems:[{id:"sophisticatedstorage:void_upgrade"}]}}}}}]
-await-cmd 5 w7-native-single-14 && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:void_upgrade"}}] run say w7-native-single-14
+cmd scoreboard players set #w7-native-single-14 w7_probe 1
+await-cmd 5 ^#w7-native-single-14 has 1 w7_probe$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:void_upgrade"}}] run scoreboard players get #w7-native-single-14 w7_probe
 # Tanks with upgrades carry their fluid and upgrade together. A plain fluid-only tank keeps its ordinary drop.
 cmd setblock 21 151 8 sophisticatedstorage:tank[facing=north]
 cmd data merge block 21 151 8 {tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
 cmd setblock 21 151 8 minecraft:air destroy
-await-cmd 10 w7-native-single-15 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}}] run say w7-native-single-15
+cmd scoreboard players set #w7-native-single-15 w7_probe 1
+await-cmd 10 ^#w7-native-single-15 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}}] run scoreboard players get #w7-native-single-15 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}}]
 cmd setblock 24 151 8 sophisticatedstorage:barrel[facing=north]
 cmd data merge block 24 151 8 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:17}]}
 cmd setblock 25 151 8 minecraft:glass
-await-cmd 10 w7-native-single-16 && execute if data block 24 151 8 {Items:[{id:"minecraft:gold_ingot",count:17}]} if block 25 151 8 minecraft:glass run say w7-native-single-16
+cmd scoreboard players set #w7-native-single-16 w7_probe 1
+await-cmd 10 ^#w7-native-single-16 has 1 w7_probe$ && execute if data block 24 151 8 {Items:[{id:"minecraft:gold_ingot",count:17}]} if block 25 151 8 minecraft:glass run scoreboard players get #w7-native-single-16 w7_probe
 cmd gamerule minecraft:tnt_explosion_drop_decay true
 cmd abi_scopedbreak_blast
 await abi scopedbreak tag=3 passed=true
-await-cmd 10 w7-native-single-17 && execute if block 24 151 8 minecraft:air if block 25 151 8 minecraft:air run say w7-native-single-17
-await-cmd 10 w7-native-single-18 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:gold_ingot",count:17}]}}}}}] run say w7-native-single-18
+cmd scoreboard players set #w7-native-single-17 w7_probe 1
+await-cmd 10 ^#w7-native-single-17 has 1 w7_probe$ && execute if block 24 151 8 minecraft:air if block 25 151 8 minecraft:air run scoreboard players get #w7-native-single-17 w7_probe
+cmd scoreboard players set #w7-native-single-18 w7_probe 1
+await-cmd 10 ^#w7-native-single-18 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:gold_ingot",count:17}]}}}}}] run scoreboard players get #w7-native-single-18 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:gold_ingot",count:17}]}}}}}]
-await-cmd 5 w7-native-single-19 && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say w7-native-single-19
+cmd scoreboard players set #w7-native-single-19 w7_probe 1
+await-cmd 5 ^#w7-native-single-19 has 1 w7_probe$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run scoreboard players get #w7-native-single-19 w7_probe
 stop
 
 start
-await-cmd 30 w7-native-single-20 && execute if loaded 16 151 8 if loaded 24 151 8 run say w7-native-single-20
-await-cmd 10 w7-native-single-21 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run say w7-native-single-21
+cmd scoreboard players set #w7-native-single-20 w7_probe 1
+await-cmd 30 ^#w7-native-single-20 has 1 w7_probe$ && execute if loaded 16 151 8 if loaded 24 151 8 run scoreboard players get #w7-native-single-20 w7_probe
+cmd scoreboard players set #w7-native-single-21 w7_probe 1
+await-cmd 10 ^#w7-native-single-21 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}] run scoreboard players get #w7-native-single-21 w7_probe
 await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
-await-cmd 5 w7-native-single-22 && execute if block 24 151 8 minecraft:air run say w7-native-single-22
+cmd scoreboard players set #w7-native-single-22 w7_probe 1
+await-cmd 5 ^#w7-native-single-22 has 1 w7_probe$ && execute if block 24 151 8 minecraft:air run scoreboard players get #w7-native-single-22 w7_probe
 # No-drop also covers tanks; their contents are not separately published.
 cmd setblock 16 151 8 sophisticatedstorage:copper_tank[facing=north]
 cmd data merge block 16 151 8 {tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1}]}
 cmd abi_scopedbreak_nodrop
 await abi scopedbreak tag=0 passed=true
-await-cmd 10 w7-native-single-23 && execute if block 16 151 8 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_tank"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] run say w7-native-single-23
+cmd scoreboard players set #w7-native-single-23 w7_probe 1
+await-cmd 10 ^#w7-native-single-23 has 1 w7_probe$ && execute if block 16 151 8 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_tank"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}] run scoreboard players get #w7-native-single-23 w7_probe
 cmd setblock 12 151 8 sophisticatedstorage:iron_tank[facing=north]
 cmd data merge block 12 151 8 {tankFluid:{id:"minecraft:water",amount:1500}}
 cmd setblock 12 151 8 minecraft:air destroy
-await-cmd 10 w7-native-single-24 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}}] run say w7-native-single-24
+cmd scoreboard players set #w7-native-single-24 w7_probe 1
+await-cmd 10 ^#w7-native-single-24 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}}] run scoreboard players get #w7-native-single-24 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}}]
-await-cmd 5 w7-native-single-25 && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}] run say w7-native-single-25
+cmd scoreboard players set #w7-native-single-25 w7_probe 1
+await-cmd 5 ^#w7-native-single-25 has 1 w7_probe$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}] run scoreboard players get #w7-native-single-25 w7_probe
 cmd setblock 13 151 8 sophisticatedstorage:copper_barrel[facing=north]
 cmd setblock 13 151 8 minecraft:air destroy
-await-cmd 10 w7-native-single-26 && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",count:1}}] run say w7-native-single-26
+cmd scoreboard players set #w7-native-single-26 w7_probe 1
+await-cmd 10 ^#w7-native-single-26 has 1 w7_probe$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",count:1}}] run scoreboard players get #w7-native-single-26 w7_probe
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",count:1}}]
-await-cmd 5 w7-native-single-27 && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}] run say w7-native-single-27
+cmd scoreboard players set #w7-native-single-27 w7_probe 1
+await-cmd 5 ^#w7-native-single-27 has 1 w7_probe$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}] run scoreboard players get #w7-native-single-27 w7_probe
 stop
