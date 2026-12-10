@@ -665,11 +665,11 @@ log `B25C89E49E1F09D1F1265FF76C26DFA8A714ECD1E0A3065BDB191FE28757EB66`.
 filled-map use on a water cauldron. It replaces the entire held stack with
 fresh blank maps of the same count, removing all old components, and lowers
 the water one level. Sneak-use and non-water cauldrons pass through. The
-implementation uses compare-state for levels 3 and 2; for level 1, whose
-replacement is a different block type, the current ABI permits a preimage
-reread followed by an ordinary notify-all write. It restores the held stack
-if a transition fails. A successful wash emits the native block-change game
-event. Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
+implementation uses a native conditional transition at every water level,
+including the final layer changing into an empty cauldron. The staged held
+stack is restored if its expected block state loses the comparison. The
+transition emits one native block-change game event only on success.
+Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
 washing at startup. The module also disables itself when Supplementaries is
 in the pack, unless `"ignoreAntiOverlap": true` is set in the same file.
 
