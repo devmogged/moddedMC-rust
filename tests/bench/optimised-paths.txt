@@ -3,6 +3,8 @@
 # Elsewhere performance is not gated yet: we optimise a path once it works, then protect it here.
 # Add a perf PR's source files when it merges. Engine files are under engine/pumpkin/.
 
+engine/moddedmc-host/Cargo.toml
+engine/moddedmc-host/src/allocations.rs
 engine/moddedmc-host/src/block_output/archive_drops.rs
 engine/moddedmc-host/src/content.rs
 engine/moddedmc-host/src/content_pack.rs
@@ -15,6 +17,7 @@ engine/moddedmc-host/src/loaded_worlds.rs
 engine/moddedmc-host/src/menu_checkpoint/transfer/block.rs
 engine/moddedmc-host/src/native.rs
 engine/moddedmc-host/src/pack_item_filter.rs
+engine/moddedmc-host/src/stats.rs
 engine/pumpkin/crates/pumpkin-core/src/block/blocks/piston/mod.rs
 engine/pumpkin/crates/pumpkin-core/src/block/blocks/piston/piston.rs
 engine/pumpkin/crates/pumpkin-core/src/block/blocks/redstone/abstract_redstone_gate.rs
