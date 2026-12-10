@@ -6,7 +6,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{LazyLock, Mutex, PoisonError},
 };
 
 use moddedmc_api::{
@@ -50,17 +50,27 @@ const RETURN_DISTANCE: f64 = 1.5;
 const TARGET_SCAN_INFLATION: f64 = 40.0;
 const MELEE_TARGET_RETENTION: f64 = 36.0;
 
-static NEXT_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
-static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
-static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
-static HOLD_RETRY: OnceLock<Mutex<HashMap<i32, u8>>> = OnceLock::new();
-static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
-static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
-static CAVALRY_CHARGE: OnceLock<Mutex<HashMap<i32, ChargeRun>>> = OnceLock::new();
-static DISMOUNT_COOLDOWNS: OnceLock<Mutex<HashMap<i32, DismountCooldown>>> = OnceLock::new();
+#[derive(Default)]
+struct RecruitAiRuntime {
+    next_attack: Option<u64>,
+    melee_pathing: u64,
+    bow_draw: Option<BowDraw>,
+    crossbow_charge: Option<CrossbowCharge>,
+    wander_memory: Option<WanderMemory>,
+    hold_retry: u8,
+    move_retry: u64,
+    follow_retry: u64,
+    face_rotation: Option<FaceRotation>,
+    cavalry_charge: Option<ChargeRun>,
+    dismount_cooldown: Option<DismountCooldown>,
+}
+
+static RUNTIME: LazyLock<Mutex<HashMap<i32, RecruitAiRuntime>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn runtime() -> std::sync::MutexGuard<'static, HashMap<i32, RecruitAiRuntime>> {
+    RUNTIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 // RecruitDismountEntity.java:22–39 prevents incidental riding for 180 ticks
 // after a deliberate dismount. This is transient, like the source counter.
@@ -107,32 +117,26 @@ fn deliberate_dismount_expires_after_180_ticks_and_respects_new_mount_orders() {
 }
 
 pub(crate) fn begin_dismount(id: i32, state: &Recruit) {
-    DISMOUNT_COOLDOWNS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, DismountCooldown::new(state, tick_count()));
+    runtime().entry(id).or_default().dismount_cooldown =
+        Some(DismountCooldown::new(state, tick_count()));
 }
 
 pub(crate) fn cancel_dismount(id: i32) {
-    if let Some(cooldowns) = DISMOUNT_COOLDOWNS.get() {
-        cooldowns
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.dismount_cooldown = None;
     }
 }
 
 fn dismount_cooldown_active(mob: Entity<'_>, state: &Recruit) -> bool {
-    let Some(cooldowns) = DISMOUNT_COOLDOWNS.get() else {
+    let mut map = runtime();
+    let Some(rt) = map.get_mut(&mob.id()) else {
         return false;
     };
-    let mut cooldowns = cooldowns.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(cooldown) = cooldowns.get(&mob.id()) else {
+    let Some(cooldown) = rt.dismount_cooldown.as_ref() else {
         return false;
     };
     if !cooldown.active(state, tick_count()) {
-        cooldowns.remove(&mob.id());
+        rt.dismount_cooldown = None;
         return false;
     }
     true
@@ -180,34 +184,28 @@ pub fn request_face(world: World<'_>, mob: Entity<'_>, state: &Recruit, yaw: f32
     } else {
         40
     };
-    FACE_ROTATIONS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(mob.id(), FaceRotation { yaw, remaining });
+    runtime().entry(mob.id()).or_default().face_rotation = Some(FaceRotation { yaw, remaining });
 }
 
 pub(crate) fn face_yaw(id: i32) -> Option<f32> {
-    FACE_ROTATIONS
-        .get()?
-        .lock()
-        .ok()?
+    runtime()
         .get(&id)
+        .and_then(|rt| rt.face_rotation.as_ref())
         .map(|rotation| rotation.yaw)
 }
 
 fn tick_face(ai: MobAi, mob: Entity<'_>) {
-    let Some(rotations) = FACE_ROTATIONS.get() else {
-        return;
-    };
     let change = {
-        let mut rotations = rotations.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(rotation) = rotations.get_mut(&mob.id()) else {
+        let mut map = runtime();
+        let Some(rt) = map.get_mut(&mob.id()) else {
+            return;
+        };
+        let Some(rotation) = rt.face_rotation.as_mut() else {
             return;
         };
         let change = rotation.tick(ai.navigating(mob));
         if rotation.remaining == 0 {
-            rotations.remove(&mob.id());
+            rt.face_rotation = None;
         }
         change
     };
@@ -384,29 +382,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 
 pub fn clear(id: i32) {
     crate::noble::clear_bed(id);
-    cancel_dismount(id);
-    clear_cavalry_charge(id);
-    clear_ranged_charge(id);
-    clear_move_retry(id);
-    clear_follow_retry(id);
-    clear_melee_pathing(id);
-    clear_hold_retry(id);
-    if let Some(rotations) = FACE_ROTATIONS.get() {
-        rotations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
-    if let Some(map) = NEXT_ATTACK.get() {
-        map.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
-    if let Some(map) = WANDER_MEMORY.get() {
-        map.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
+    runtime().remove(&id);
 }
 
 pub(crate) fn state(mob: Entity<'_>) -> Option<Recruit> {
@@ -1450,23 +1426,15 @@ fn follow_start_check_due(order: Order, now: u64, id: i32) -> bool {
 }
 
 fn clear_follow_retry(id: i32) {
-    if let Some(retries) = FOLLOW_RETRY.get() {
-        retries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.follow_retry = 0;
     }
 }
 
 // RecruitFollowOwnerGoal.java:59–61,71–76: reset the path timer on start.
 fn follow_retry_due(id: i32, now: u64, starting: bool) -> bool {
     move_retry_due(
-        FOLLOW_RETRY
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(id)
-            .or_default(),
+        &mut runtime().entry(id).or_default().follow_retry,
         now,
         starting,
     )
@@ -1907,11 +1875,12 @@ impl CrossbowCharge {
 
 fn bow_tick(mob: Entity<'_>, target: i32, now: u64, interval: u64, has_ammo: bool) -> bool {
     let (ready, drawing) = {
-        let mut draws = BOW_DRAW
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let draw = draws.entry(mob.id()).or_default();
+        let mut map = runtime();
+        let draw = map
+            .entry(mob.id())
+            .or_default()
+            .bow_draw
+            .get_or_insert_default();
         let ready = draw.tick(target, now, interval, has_ammo);
         (ready, draw.started.is_some())
     };
@@ -1928,11 +1897,12 @@ fn crossbow_tick(
     has_ammo: bool,
 ) -> bool {
     let (ready, was_charged, charged, drawing) = {
-        let mut charges = CROSSBOW_CHARGE
-            .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let charge = charges.entry(mob.id()).or_default();
+        let mut map = runtime();
+        let charge = map
+            .entry(mob.id())
+            .or_default()
+            .crossbow_charge
+            .get_or_insert_default();
         let was_charged = stage_charged(charge.stage);
         let ready = charge.tick(target, now, has_ammo);
         (
@@ -1957,13 +1927,10 @@ fn stage_charged(stage: CrossbowStage) -> bool {
 }
 
 fn crossbow_charged(id: i32) -> bool {
-    CROSSBOW_CHARGE.get().is_some_and(|charges| {
-        charges
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-            .is_some_and(|charge| stage_charged(charge.stage))
-    })
+    runtime()
+        .get(&id)
+        .and_then(|rt| rt.crossbow_charge.as_ref())
+        .is_some_and(|charge| stage_charged(charge.stage))
 }
 
 fn stop_ranged_use(mob: Entity<'_>, state: &Recruit) {
@@ -1974,19 +1941,14 @@ fn stop_ranged_use(mob: Entity<'_>, state: &Recruit) {
 }
 
 fn clear_ranged_charge(id: i32) -> bool {
-    if let Some(draws) = BOW_DRAW.get() {
-        draws
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
-    CROSSBOW_CHARGE.get().is_some_and(|charges| {
-        charges
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id)
-            .is_some_and(|charge| stage_charged(charge.stage))
-    })
+    let mut map = runtime();
+    let Some(rt) = map.get_mut(&id) else {
+        return false;
+    };
+    rt.bow_draw = None;
+    rt.crossbow_charge
+        .take()
+        .is_some_and(|charge| stage_charged(charge.stage))
 }
 
 fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -2115,10 +2077,8 @@ fn ranged_chases_distant_target(state: &Recruit, squared: f64) -> bool {
 }
 
 fn clear_melee_pathing(id: i32) {
-    if let Some(map) = MELEE_PATHING.get() {
-        map.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.melee_pathing = 0;
     }
 }
 
@@ -2170,11 +2130,8 @@ fn melee_start_allowed(class: Class, squared: f64) -> bool {
 }
 
 fn clear_cavalry_charge(id: i32) {
-    if let Some(charges) = CAVALRY_CHARGE.get() {
-        charges
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.cavalry_charge = None;
     }
 }
 
@@ -2280,17 +2237,18 @@ fn cavalry_motion(
     position: [f64; 3],
     now: u64,
 ) -> (Option<[f64; 3]>, Option<Pos>) {
-    let mut charges = CAVALRY_CHARGE
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut map = runtime();
     let ground = cavalry_ground(position);
-    let run = charges.entry(id).or_insert(ChargeRun {
-        target,
-        exit: None,
-        sampled_at: now,
-        last_block: ground,
-    });
+    let run = map
+        .entry(id)
+        .or_default()
+        .cavalry_charge
+        .get_or_insert(ChargeRun {
+            target,
+            exit: None,
+            sampled_at: now,
+            last_block: ground,
+        });
     if run.target != target {
         *run = ChargeRun {
             target,
@@ -2519,17 +2477,19 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     cavalry_impact(world, mob, state, target);
                 }
                 let speed = {
-                    let mut paths = MELEE_PATHING
-                        .get_or_init(Default::default)
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner);
+                    let mut map = runtime();
                     let now = tick_count();
                     let id = mob.id();
-                    melee_chase_speed(paths.entry(id).or_default(), now, squared, || {
-                        world
-                            .random_int(4)
-                            .map_or((now ^ id as u64) % 4, |draw| draw as u64)
-                    })
+                    melee_chase_speed(
+                        &mut map.entry(id).or_default().melee_pathing,
+                        now,
+                        squared,
+                        || {
+                            world
+                                .random_int(4)
+                                .map_or((now ^ id as u64) % 4, |draw| draw as u64)
+                        },
+                    )
                 };
                 if let Some(speed) = speed {
                     let _ = ai.walk_to(
@@ -2549,11 +2509,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         cavalry_impact(world, mob, state, target);
                     }
                     let exit = cavalry_exit(position, enemy);
-                    if let Some(run) = CAVALRY_CHARGE
-                        .get_or_init(Default::default)
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
+                    if let Some(run) = runtime()
                         .get_mut(&mob.id())
+                        .and_then(|rt| rt.cavalry_charge.as_mut())
                     {
                         run.exit = Some((exit, now.saturating_add(126)));
                     }
@@ -2561,18 +2519,17 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 } else {
                     ai.stop(mob);
                 }
-                let mut deadlines = NEXT_ATTACK
-                    .get_or_init(|| Mutex::new(HashMap::new()))
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut map = runtime();
                 let now = tick_count();
-                if deadlines
+                if map
                     .get(&mob.id())
-                    .is_none_or(|deadline| now >= *deadline)
+                    .and_then(|rt| rt.next_attack)
+                    .is_none_or(|deadline| now >= deadline)
                 {
                     let (amount, interval) = melee_damage_and_cooldown(state);
-                    deadlines.insert(mob.id(), now.saturating_add(interval));
-                    drop(deadlines);
+                    map.entry(mob.id()).or_default().next_attack =
+                        Some(now.saturating_add(interval));
+                    drop(map);
                     crate::shield::sync_main_hand(mob, state, false);
                     crate::shield::swing(mob);
                     let hit = ai
@@ -2636,11 +2593,8 @@ fn wander_target_allowed(current: [f64; 3], target: Option<[f64; 3]>) -> bool {
 }
 
 fn clear_hold_retry(id: i32) {
-    if let Some(retries) = HOLD_RETRY.get() {
-        retries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.hold_retry = 0;
     }
 }
 
@@ -2654,11 +2608,8 @@ fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
     if phase != goal_phase::TICK || !needs_move {
         return false;
     }
-    let mut retries = HOLD_RETRY
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    let remaining = retries.entry(id).or_default();
+    let mut map = runtime();
+    let remaining = &mut map.entry(id).or_default().hold_retry;
     *remaining = remaining.saturating_sub(1);
     if *remaining != 0 {
         return false;
@@ -2672,12 +2623,9 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if phase == goal_phase::STOP {
-        clear_hold_retry(mob.id());
-        if let Some(memory) = WANDER_MEMORY.get() {
-            memory
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&mob.id());
+        if let Some(rt) = runtime().get_mut(&mob.id()) {
+            rt.hold_retry = 0;
+            rt.wander_memory = None;
         }
         ai.stop(mob);
         return false;
@@ -2714,12 +2662,13 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             goal_phase::START | goal_phase::TICK => {
                 let now = tick_count();
                 let search = {
-                    let memory = WANDER_MEMORY.get_or_init(|| Mutex::new(HashMap::new()));
-                    let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut map = runtime();
                     // Wander has its own transient origin, not the saved hold/return anchor.
-                    let entry = memory
+                    let entry = map
                         .entry(mob.id())
-                        .or_insert_with(|| WanderMemory::new(current, now));
+                        .or_default()
+                        .wander_memory
+                        .get_or_insert_with(|| WanderMemory::new(current, now));
                     entry
                         .next_seed(mob.id(), now)
                         .map(|seed| (entry.home, seed))
@@ -2771,11 +2720,8 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         // RecruitHoldPosGoal.java:26–36; lower-priority wandering must wait.
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
-            if let Some(memory) = WANDER_MEMORY.get() {
-                memory
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&mob.id());
+            if let Some(rt) = runtime().get_mut(&mob.id()) {
+                rt.wander_memory = None;
             }
             let needs_move = !at_order_anchor(state, current);
             let due = if state.order == Order::Return {
@@ -2805,11 +2751,8 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
 }
 
 fn clear_move_retry(id: i32) {
-    if let Some(retries) = MOVE_RETRY.get() {
-        retries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+    if let Some(rt) = runtime().get_mut(&id) {
+        rt.move_retry = 0;
     }
 }
 
@@ -2853,12 +2796,7 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
             let due = move_retry_due_at(
-                MOVE_RETRY
-                    .get_or_init(Default::default)
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry(mob.id())
-                    .or_default(),
+                &mut runtime().entry(mob.id()).or_default().move_retry,
                 tick_count(),
                 phase == goal_phase::START,
                 if mob.vehicle().is_some() { 5 } else { 10 },
