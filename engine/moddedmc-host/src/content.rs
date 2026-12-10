@@ -10327,29 +10327,59 @@ fn native_write_flags(flags: u8) -> Option<BlockFlags> {
 }
 
 unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: usize) -> usize {
-    if count > MAX_BATCH || updates.is_null() {
+    if count == 0 || count > MAX_BATCH || updates.is_null() {
         return 0;
     }
     // SAFETY: world and update list are live for the call.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
         return 0;
     };
+    if count == 1 {
+        // SAFETY: caller provides at least 1 update.
+        let update = unsafe { &*updates };
+        let pos = block_pos(update.position);
+        let Some(mut state) = BlockStateId::from_runtime_id(update.state) else {
+            return 0;
+        };
+        let Some(flags) = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)
+        else {
+            return 0;
+        };
+        if world.get_block_state_id_if_loaded(&pos).is_none() {
+            return 0;
+        }
+        if update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0 {
+            state = world.update_from_neighbor_shapes(state, &pos);
+        }
+        world.set_block_state(&pos, state, flags);
+        return 1;
+    }
     // SAFETY: the caller provides count consecutive updates.
     let updates = unsafe { std::slice::from_raw_parts(updates, count) };
-    let Some(validated) = updates
-        .iter()
-        .map(|update| {
-            let pos = block_pos(update.position);
-            let state = BlockStateId::from_runtime_id(update.state)?;
-            let flags = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)?;
-            world.get_block_state_id_if_loaded(&pos)?;
-            let resolve_shape = update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0;
-            Some((pos, state, flags, resolve_shape))
-        })
-        .collect::<Option<Vec<_>>>()
-    else {
-        return 0;
-    };
+    let mut validated = Vec::with_capacity(count);
+    let mut cached_chunk: Option<Vector2<i32>> = None;
+    for update in updates {
+        let pos = block_pos(update.position);
+        let Some(state) = BlockStateId::from_runtime_id(update.state) else {
+            return 0;
+        };
+        let Some(flags) = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)
+        else {
+            return 0;
+        };
+        if !world.is_in_build_limit(pos) {
+            return 0;
+        }
+        let chunk_coord = pos.chunk_position();
+        if cached_chunk != Some(chunk_coord) {
+            if world.get_block_state_id_if_loaded(&pos).is_none() {
+                return 0;
+            }
+            cached_chunk = Some(chunk_coord);
+        }
+        let resolve_shape = update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0;
+        validated.push((pos, state, flags, resolve_shape));
+    }
     for (pos, mut state, flags, resolve_shape) in validated {
         if resolve_shape {
             state = world.update_from_neighbor_shapes(state, &pos);
