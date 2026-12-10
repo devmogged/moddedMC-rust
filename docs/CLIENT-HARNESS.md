@@ -42,6 +42,16 @@ PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
+Graphical scenarios can opt into headless peers with `bot join <name>` and
+`bot <name> <action>` (the same actions and acknowledgement fences as the
+comparison runner). `--bot <exe>` overrides the sibling `moddedmc-bot`
+executable. Peers connect only to the isolated server's loopback address and
+use the bot's normal companion handshake. They do not acquire another graphical
+slot. `TestClient` is reserved, and peer names are unique ignoring case.
+The harness stops all peers before a server restart or stop, also on failure;
+rejoin each required peer explicitly after `restart`. The report retains peer
+logs as `server/bot-<name>-<restart-index>.log`. See `tests/client/harness-peer.txt`.
+
 Use `config-file <source> <dest>` before `start` to give the isolated server a
 configuration fixture. The source resolves under `tests/`, and the destination
 is relative to the run's `server/config/`. Restarts reuse that copy. See
@@ -156,11 +166,13 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200), `carriers` (defaults to `count`), `varying_light` (boolean, requires multiple meshes), `carrier_model` (defaults to `model`), `display_radius` (0–8 blocks between cell coordinates; default 0) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks or different non-emissive light samples; separately assert matching carrier count in a loaded chunk to distinguish hidden or substituted geometry from removal |
 | `assert_placement_presentation` | required `visible`, optional `frame` (0–15), `minimum_activation`/`maximum_activation` (0–10), `alpha_tolerance` (0–0.1), `periodic`, `require_mesh_alpha`, `mesh_key` | completed HUD extraction's local placement cue plus the last submitted private-mesh vertex alpha; checks both against the client wall-clock formula and supplied opacity, and can assert constant or periodic opacity mode and a specific mesh key |
 | `assert_ponder_wires` | `scene`, `links` (unordered exact set of objects with `texture`, `quads`, `from`, `to`), optional `min_tick`/`max_tick`; per link optional `min_offset_y`/`max_offset_y` | completed Ponder picture-in-picture wire submissions; checks count, texture, endpoints and shared vertical reveal offset, and returns the actual submitted vertices and scene tick. Empty `links` asserts absence in that scene, not absence of the screen. |
+| `assert_ponder_parts` | `scene`, `parts` (unordered exact count; each entry matches fields such as `block`, `name`, `model`, `offset`, `scale`, `active`), optional `min_tick`/`max_tick`; per part optional `ranges` mapping numeric fields to inclusive [min,max] | completed Ponder animated item submissions; rejects empty/missing models, returns baked sprite, bounds, scene and animation time, transform, progress, extension and tint. |
 | `set_hud_hidden` | `hidden` boolean | toggles the isolated test client's HUD capture suppression |
 | `assert_private_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual private geometry/light from completed world frames; includes texture, quads, packed light, origin, min/max sky/block light, paired strip consistency, varying light, and whether an intermediate frame was observed during the assertion |
 | `assert_world_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual public mesh submitted in a completed world frame; `mesh` includes texture, quad count, origin, two anchors, unsigned ARGB color, lighting mode, vertices, light weights and packed light. The result includes min/max sky/block light and varying light; duplicate submissions fail a count of one. Zero is asserted only after a completed world frame. |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers, hidden parts and selected `attachment_models` (inspect screenshots for their geometry) |
+| `assert_entity_effect` | `entity` (UUID or runtime ID), `effect` (namespaced registered effect), `amplifier` (-1 for absent, otherwise 0–255) | waits for the exact live entity's negotiated companion effect state; returns entity UUID, runtime ID, effect ID and amplifier. Advance ticks before an absence check; this observes transport, not shader rendering. |
 | `entity_bounds` | `entity` (UUID or runtime ID), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes |
 | `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
 | `predict_interaction` | `hand` (`main` or `off`) | evaluates the client-only prediction of the currently picked native `Interaction` entity, without sending a use packet; returns `consumes` and `pass` booleans |
@@ -168,7 +180,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
 | `set_subtitles` | optional `enabled` (default true) | changes the vanilla subtitle overlay option in the isolated client |
 | `assert_subtitle` | localized `text`, optional `since_tick` | exact subtitle text submitted by the vanilla HUD |
-| `assert_particle` | `id`, optional `since_tick`, optional `item_stack` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. |
+| `assert_particle` | `id`, optional `since_tick`, optional `item_stack`, optional `count` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. With `count`, immediately assert the exact number created during the observation window (including zero); advance client ticks before checking absence. |
 | `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
 | `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
 | `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |

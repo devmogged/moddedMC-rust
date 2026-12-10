@@ -1,0 +1,111 @@
+# Real Java client: configure and observe custom compacting shapes, with exact saved results.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compacting-shapes/compacting.json sophisticated-storage/compacting.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/pack.mcmeta datapacks/storage-shapes/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_vertical.json datapacks/storage-shapes/data/storage_shapes/recipe/flint_vertical.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_horizontal.json datapacks/storage-shapes/data/storage_shapes/recipe/flint_horizontal.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/shell_reverse.json datapacks/storage-shapes/data/storage_shapes/recipe/shell_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/heart_reverse.json datapacks/storage-shapes/data/storage_shapes/recipe/heart_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/feather_horizontal.json datapacks/storage-shapes/data/storage_shapes/recipe/feather_horizontal.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/crystal_reverse.json datapacks/storage-shapes/data/storage_shapes/recipe/crystal_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/powder_three.json datapacks/storage-shapes/data/storage_shapes/recipe/powder_three.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/membrane_reverse.json datapacks/storage-shapes/data/storage_shapes/recipe/membrane_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flesh_irreversible.json datapacks/storage-shapes/data/storage_shapes/recipe/flesh_irreversible.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock 2 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compacting_upgrade
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compacting Upgrade"}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client screenshot {"name":"storage-shapes-settings"}
+client-step 16 slot_click {"slot":36,"button":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:flint 5
+cmd item replace entity TestClient hotbar.2 with minecraft:feather 5
+cmd item replace entity TestClient hotbar.3 with minecraft:blaze_powder 3
+cmd item replace entity TestClient hotbar.4 with minecraft:rotten_flesh 4
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":65,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":66,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":67,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:nautilus_shell"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:prismarine_crystals"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:blaze_powder"}
+client assert_result {"pointer":"/slots/4/count","equals":3}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:rotten_flesh"}
+client assert_result {"pointer":"/slots/5/count","equals":4}
+client screenshot {"name":"storage-shapes-basic"}
+client assert_no_render_errors
+client close_screen
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_compacting_upgrade
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 2 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_compacting_upgrade"}]
+expect Test passed
+cmd setblock 2 150 0 minecraft:hopper[facing=down]
+cmd item replace block 2 150 0 container.0 with minecraft:blaze_powder 7
+tick 80
+cmd execute if data block 2 149 0 {Items:[{id:"minecraft:phantom_membrane",count:2},{id:"minecraft:blaze_powder",count:1}]}
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:phantom_membrane"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:blaze_powder"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client screenshot {"name":"storage-shapes-advanced"}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:nautilus_shell"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:prismarine_crystals"}
+client assert_result {"pointer":"/slots/3/count","equals":2}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:rotten_flesh"}
+client assert_result {"pointer":"/slots/5/count","equals":4}
+client assert_no_render_errors
+client disconnect
+stop

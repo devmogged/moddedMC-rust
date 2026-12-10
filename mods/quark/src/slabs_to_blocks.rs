@@ -84,7 +84,14 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     API.get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .crafting
-        .register_fallback_serializer(registry, SERIALIZER, assemble)
+        .register_fallback_serializers(
+            registry,
+            &[
+                (SERIALIZER, None),
+                (crate::mixed_exclusion::SERIALIZER, None),
+            ],
+            assemble,
+        )
 }
 
 fn conversions(api: &Api, generation: u64) -> Option<Conversions> {
@@ -127,6 +134,9 @@ fn item_id(stack: &[u8]) -> Option<String> {
 }
 
 fn assemble(recipe: &NativeRecipe<'_>) -> Option<Finished> {
+    if recipe.serializer == crate::mixed_exclusion::SERIALIZER {
+        return crate::mixed_exclusion::assemble(recipe);
+    }
     let api = API.get()?;
     if !api.config.enabled || recipe.serializer != SERIALIZER {
         return None;

@@ -1,0 +1,33 @@
+# The peer places a block seen and broken by the real client; its inventory
+# is retained across an isolated server restart and a new peer connection.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -5 150 -5 5 150 5 minecraft:stone
+cmd fill -5 151 -5 5 155 5 minecraft:air
+client join
+bot join Peer
+cmd tp Peer 1.5 151 1.5 0 0
+bot Peer await-teleport
+cmd item replace entity Peer hotbar.0 with minecraft:diamond_block
+bot Peer hotbar 0
+bot Peer expect slot 36 minecraft:diamond_block 1
+bot Peer place 2 150 2
+client camera {"pos":[2.5,151,-0.5],"yaw":0,"pitch":20}
+client assert_model {"pos":[2,151,2],"expected":"minecraft:block/diamond_block"}
+client screenshot {"name":"peer-placed-diamond","hide_hud":true}
+client look_at {"pos":[2.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,151,2]}
+client-step 8 attack {"ticks":1}
+bot Peer expect block 2 151 2 minecraft:air
+client disconnect
+restart
+client reconnect
+bot join Peer
+bot Peer expect slot 36 minecraft:diamond_block 1
+bot Peer expect block 2 151 2 minecraft:air
+client assert_no_render_errors
+stop

@@ -27,6 +27,9 @@ public final class CustomEffects {
     private CustomEffects() {}
 
     static void register() {
+        CustomEffectHeartOverlays.register();
+        TrackedCustomEffects.register();
+        CustomEffectGlows.register();
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
@@ -39,6 +42,7 @@ public final class CustomEffects {
         var client = Minecraft.getInstance();
         if (!Companion.customEffectsNegotiated() || client.getConnection() == null) return;
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Request(new byte[] {1, 0})));
+        client.getConnection().send(new ServerboundCustomPayloadPacket(new Request(new byte[] {1, 1})));
     }
 
     static void apply(byte[] bytes, long now) {
@@ -95,6 +99,13 @@ public final class CustomEffects {
         }
     }
 
+    static int amplifier(Identifier id, long now) {
+        synchronized (ACTIVE) {
+            var effect = ACTIVE.get(id);
+            return effect != null && effect.expiresAt() > now ? effect.amplifier() : -1;
+        }
+    }
+
     public static boolean naturalRegeneration() {
         synchronized (ACTIVE) { return naturalRegeneration; }
     }
@@ -104,6 +115,7 @@ public final class CustomEffects {
             ACTIVE.clear();
             naturalRegeneration = true;
         }
+        TrackedCustomEffects.clear();
     }
 
     public static void drawHud(GuiGraphicsExtractor graphics) {

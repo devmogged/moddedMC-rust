@@ -8,7 +8,6 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{BlockUpdate, UNLOADED_STATE, UPDATE_ALL},
     content::WorldExtension,
-    effects,
     interaction::{self, Interaction, InteractionExtension, UseOnBlock, UseResult},
     resources,
 };
@@ -24,8 +23,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
-    moddedmc_api::content::require()?.require_extension(WorldExtension::CompareState)?;
-    effects::require()?.require_game_events()?;
+    moddedmc_api::content::require()?.require_extension(WorldExtension::CompareTransition)?;
     resources::require()?.require_packaged_mod_presence()?;
     let _ = INTERACTION.set(interaction);
     Ok(())
@@ -92,7 +90,7 @@ pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
     if !args.world.read(&[args.position], &mut current) {
         return UseResult::Pass;
     }
-    let Some((level, next)) = next_level(states, current[0]) else {
+    let Some((_, next)) = next_level(states, current[0]) else {
         return UseResult::Pass;
     };
     let (Some(before), Some(after)) = (args.stack.read(), blank_maps(args.stack.count())) else {
@@ -101,28 +99,22 @@ pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
     if !args.stack.write(&after) {
         return UseResult::Fail;
     }
-    let changed = if level > 1 {
-        args.world.compare_state(args.position, current[0], next)
-    } else {
-        // The current ABI's compare_state cannot change block type. Vanilla's
-        // lowerFillLevel similarly performs a normal world write at level one.
-        // Recheck the preimage and use the ordinary notify-all path.
-        let mut observed = [UNLOADED_STATE];
-        args.world.read(&[args.position], &mut observed)
-            && observed == current
-            && args.world.write(&[BlockUpdate {
-                position: args.position,
-                state: next,
-                flags: UPDATE_ALL,
-            }]) == 1
-    };
-    if changed {
-        let position = args.position;
-        args.world.emit_game_event(
+    let position = args.position;
+    // Use the native conditional transition at every level, including the
+    // last water layer changing block type. Emit only after the preimage wins.
+    if args.world.compare_transition(
+        BlockUpdate {
+            position,
+            state: next,
+            flags: UPDATE_ALL,
+        },
+        current[0],
+        Some((
             "minecraft:block_change",
             [position.x, position.y, position.z].map(|axis| f64::from(axis) + 0.5),
             None,
-        );
+        )),
+    ) {
         UseResult::Success
     } else {
         // The callback holds a private copy of the hand stack; restore it if

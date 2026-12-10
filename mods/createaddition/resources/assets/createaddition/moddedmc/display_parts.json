@@ -22,6 +22,8 @@
     "liquid_burner/flame_kindled": "createaddition:block/liquid_burner/flame_empty",
     "liquid_burner/flame_seething": "createaddition:block/liquid_burner/flame_empty",
     "rolling_mill/upper_shaft": "create:block/shaft",
+    "bearing/top": "create:block/bearing/top",
+    "bearing/shaft_half": "create:block/shaft_half",
     "electric_pump/pump": "createaddition:block/electric_pump/port_pump_partial",
     "portable_energy_interface/middle": "createaddition:block/portable_energy_interface/block_middle",
     "portable_energy_interface/middle_powered": "createaddition:block/portable_energy_interface/block_middle_powered",

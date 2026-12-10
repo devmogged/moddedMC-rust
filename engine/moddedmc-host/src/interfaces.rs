@@ -333,6 +333,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_PAIR_SLOTS, 1) => {
             ptr::from_ref(&crate::player_transactions::PAIR_SLOTS).cast()
         }
+        (abi::CROSS_WORLD_PLAYER_PAIR_SLOTS, 1) => {
+            ptr::from_ref(&crate::player_transactions::CROSS_WORLD_PAIR_SLOTS).cast()
+        }
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }

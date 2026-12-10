@@ -41,6 +41,47 @@ impl PlayerPairSlots {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct CrossWorldPlayerPairSlots(&'static abi::CrossWorldPlayerPairSlotsV1);
+
+pub fn require_cross_world_player_pair_slots()
+-> Result<CrossWorldPlayerPairSlots, InterfaceUnavailable> {
+    // SAFETY: this is the published table for the named interface.
+    unsafe { crate::require_interface(abi::CROSS_WORLD_PLAYER_PAIR_SLOTS, 1) }
+        .map(CrossWorldPlayerPairSlots)
+}
+
+impl CrossWorldPlayerPairSlots {
+    /// Commit two exact main-inventory/offhand replacements atomically, even
+    /// when the live players occupy different loaded dimensions of one save.
+    pub fn compare(
+        self,
+        first_world: World<'_>,
+        first: Entity<'_>,
+        first_edit: SlotEdit<'_>,
+        second_world: World<'_>,
+        second: Entity<'_>,
+        second_edit: SlotEdit<'_>,
+    ) -> bool {
+        let raw = |edit: SlotEdit<'_>| abi::PlayerSlotEdit {
+            slot: edit.slot,
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: both world and entity handles and exact slot images are borrowed.
+        unsafe {
+            (self.0.compare)(
+                first_world.raw(),
+                first.raw(),
+                &raw(first_edit),
+                second_world.raw(),
+                second.raw(),
+                &raw(second_edit),
+            )
+        }
+    }
+}
+
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
 pub type JournaledPickup = fn(World<'_>, Entity<'_>, &[u8]) -> Option<crate::saved_data::Key>;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;

@@ -27,7 +27,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--bot <exe>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directory>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
@@ -163,6 +163,7 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
             "--subject"
             | "--subject-mods"
             | "--client-launcher"
+            | "--bot"
             | "--run-root"
             | "--port"
             | "--startup-timeout-ms" => args
@@ -182,6 +183,9 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
         |value| ServerProgram::parse(value),
     )?;
     let mods = subject_mods_for(flags.get("--subject-mods").copied(), &subject)?;
+    let sibling_bot = exe.with_file_name(format!("moddedmc-bot{}", std::env::consts::EXE_SUFFIX));
+    let bot = std::path::absolute(flags.get("--bot").map_or(sibling_bot, PathBuf::from))
+        .map_err(|error| error.to_string())?;
     let launcher = process::file(
         flags
             .get("--client-launcher")
@@ -209,6 +213,7 @@ fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String>
         subject,
         mods,
         launcher,
+        bot,
         port,
         target: PathBuf::from(
             flags

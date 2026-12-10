@@ -1,0 +1,61 @@
+# The native v1 same-world API must still reject a cross-dimension pair.
+# The opt-in cross-world API must commit both exact slots or neither.
+mods target/fixtures/host_player_transaction_fixture.dll
+start
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+cmd difficulty peaceful
+cmd gamemode spectator pair_peer
+cmd execute in minecraft:the_nether run tp pair_peer 0.5 120 0.5
+await-cmd 30 ^Test passed$ && execute at pair_peer if dimension minecraft:the_nether
+await-cmd 10 Replaced a slot on tester && item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:19}] 7
+await-cmd 10 Replaced a slot on pair_peer && item replace entity pair_peer weapon.offhand with minecraft:diamond[minecraft:custom_data={Marker:23}] 5
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 30 ^Test passed$ && execute at pair_peer if dimension minecraft:the_nether
+botselect tester
+bot cmd abi_cross_world_player_pair_run
+await-crash 30
+expect abi player pair: v1 refused cross-world edits
+expect abi player pair: stale edit left both slots intact
+expect injected process termination at host_before_transfer_commit
+start
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 10 tester has the following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 pair_peer has the following entity data: 5$ && data get entity pair_peer Inventory[{Slot:-106b}].count
+stop
+
+start-crash host_after_transfer_commit
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 30 ^Test passed$ && execute at pair_peer if dimension minecraft:the_nether
+botselect tester
+bot cmd abi_cross_world_player_pair_run
+await-crash 30
+expect abi player pair: v1 refused cross-world edits
+expect abi player pair: stale edit left both slots intact
+expect injected process termination at host_after_transfer_commit
+start
+botstart tester
+await 15 \[bot\] joined as tester
+botstart pair_peer
+await 15 \[bot\] joined as pair_peer
+await-cmd 10 tester has the following entity data: 6$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 pair_peer has the following entity data: 4$ && data get entity pair_peer Inventory[{Slot:-106b}].count
+await-cmd 10 tester has the following entity data: 19$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 pair_peer has the following entity data: 23$ && data get entity pair_peer Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+stop

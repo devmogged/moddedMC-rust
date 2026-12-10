@@ -4828,6 +4828,10 @@ pub struct EffectsV1 {
     pub play_block_hit_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
     /// Trigger a companion animation on one of the player's held items.
     pub held_item_animation: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+    /// Configure ordinary heal admission and consumable clear-all cure immunity for a staged effect.
+    pub custom_effect_policy: unsafe extern "C" fn(Reg, Str, CustomEffectHealFn, bool) -> i32,
+    /// Directly set a live living entity's positive health, bypassing heal admission.
+    pub set_living_health: unsafe extern "C" fn(EntityRef, f32) -> bool,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.
@@ -4870,6 +4874,7 @@ pub struct EffectInstance {
 
 pub type CustomEffectTickFn =
     unsafe extern "C" fn(WorldRef, EntityRef, Str, EffectInstance) -> bool;
+pub type CustomEffectHealFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32) -> bool;
 
 pub type ArrowTickFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
 pub type ArrowImpactFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
@@ -5052,7 +5057,15 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, held_item_animation),
         projectile_prefix + 31 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 32 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, custom_effect_policy),
+        projectile_prefix + 32 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, set_living_health),
+        projectile_prefix + 33 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 34 * pointer);
     assert_eq!(size_of::<MobSoundProfile>(), 88);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
@@ -6148,6 +6161,31 @@ pub struct PlayerPairSlotsV1 {
         *const PlayerSlotEdit,
     ) -> bool,
 }
+
+/// Durable paired inventory edits spanning loaded dimensions of one save.
+pub const CROSS_WORLD_PLAYER_PAIR_SLOTS: &str = "moddedmc:cross_world_player_pair_slots";
+
+/// Version 1 table for atomic inventory edits across two loaded worlds.
+#[repr(C)]
+pub struct CrossWorldPlayerPairSlotsV1 {
+    pub size: usize,
+    /// Compare one exact slot per distinct live player, in their own worlds.
+    /// Both worlds must belong to the same server and save. The edits share
+    /// one journal decision even when the world handles differ.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(CrossWorldPlayerPairSlotsV1, compare) == size_of::<usize>());
+    assert!(size_of::<CrossWorldPlayerPairSlotsV1>() == 2 * size_of::<usize>());
+};
 
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";

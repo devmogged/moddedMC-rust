@@ -13,6 +13,9 @@
   "scale": 0.95,
   "offset_y": -1,
   "steps": [
+    {"op":"animate_parts","pos":[5,1,2],"static_overlay":true,"motion":{"kind":"bearing"},"parts":[{"name":"bearing_top","model":"createaddition:moddedmc/parts/bearing/top","degrees":[0,360,0]},{"name":"bearing_shaft","model":"createaddition:moddedmc/parts/bearing/shaft_half","degrees":[0,360,0],"kinetic":true,"orientation":[0.7071067811865476,0,0,0.7071067811865476]}]},
+    {"op":"animate_parts","pos":[2,2,2],"orientation":[0.5,0.5,-0.5,0.5],"initial":{"Timer":0,"Distance":0},"motion":{"kind":"timer","timer":"Timer","distance":"Distance","ramp":4,"timeout":60},"parts":[{"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle","active_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","offset":[0,0.375,0],"travel":[0,0.5,0]},{"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","travel":[0,1,0]}]},
+    {"op":"animate_parts","pos":[4,2,2],"orientation":[0.5,-0.5,0.5,0.5],"initial":{"Timer":0,"Distance":0},"motion":{"kind":"timer","timer":"Timer","distance":"Distance","ramp":4,"timeout":60},"parts":[{"name":"middle","model":"createaddition:moddedmc/parts/portable_energy_interface/middle","active_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered","offset":[0,0.375,0],"travel":[0,0.5,0]},{"name":"top","model":"createaddition:moddedmc/parts/portable_energy_interface/top","travel":[0,1,0]}]},
     {"op":"show_section","from":[0,0,0],"to":[6,0,5],"dir":"up"},
     {"op":"idle","ticks":5},
     {"op":"show_section","from":[5,1,2],"to":[5,1,2],"dir":"down"},

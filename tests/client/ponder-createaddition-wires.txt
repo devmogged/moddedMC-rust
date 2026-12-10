@@ -53,9 +53,9 @@ client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen
 
 # Connector tutorial: all three sockets visible by tick 440. No links until 635.
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
 client wait_ticks {"ticks":50}
 client screen_key {"key":"key.keyboard.space"}
 client assert_ponder_wires {"scene":"createaddition:connector","min_tick":580,"max_tick":634,"links":[]}

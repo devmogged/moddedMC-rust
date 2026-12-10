@@ -205,7 +205,11 @@ impl Process {
     }
 
     fn finish(&mut self) -> Result<(), String> {
-        let deadline = Instant::now() + BOOT_TIMEOUT;
+        self.finish_with_timeout(BOOT_TIMEOUT)
+    }
+
+    pub fn finish_with_timeout(&mut self, timeout: Duration) -> Result<(), String> {
+        let deadline = Instant::now() + timeout;
         loop {
             if let Some(status) = self.child.try_wait().map_err(|e| e.to_string())?
                 && self.reader.as_ref().is_none_or(JoinHandle::is_finished)
