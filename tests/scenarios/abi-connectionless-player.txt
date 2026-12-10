@@ -33,21 +33,23 @@ await 10 connectionless fixture action 2 passed
 await-cmd 10 ^Test passed && execute if block 128 152 128 minecraft:wheat unless block 128 152 128 minecraft:wheat[age=0]
 cmd setblock 128 152 128 minecraft:air
 cmd setblock 128 151 128 minecraft:stone
-cmd summon minecraft:sheep 128.5 152 128.5 {NoAI:1b,Color:0b}
+cmd summon minecraft:sheep 128.5 152 128.5 {NoAI:1b,Color:0b,Tags:["connectionless_fixture_sheep"]}
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=connectionless_fixture_sheep,limit=1] Sheared
 cmd item replace entity tester hotbar.0 with minecraft:shears
 bot cmd actor_probe_shear
 await 10 connectionless fixture action 3 passed
-await-cmd 10 following entity data: 1b$ && data get entity @e[type=minecraft:sheep,limit=1] Sheared
-cmd kill @e[type=minecraft:sheep]
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=connectionless_fixture_sheep,limit=1] Sheared
+cmd kill @e[tag=connectionless_fixture_sheep]
 cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
 bot cmd actor_probe_mine
 await 10 connectionless fixture action 4 passed
 await-cmd 10 ^Test passed && execute if block 128 151 128 minecraft:air
-cmd summon minecraft:zombie 128.5 151 128.5 {NoAI:1b,Health:1.0f,IsBaby:0b,equipment:{offhand:{id:"minecraft:diamond",count:1}},drop_chances:{offhand:2.0f}}
+cmd summon minecraft:zombie 128.5 151 128.5 {NoAI:1b,Health:1.0f,IsBaby:0b,Tags:["connectionless_fixture_zombie"],equipment:{offhand:{id:"minecraft:diamond",count:1}},drop_chances:{offhand:2.0f}}
+await-cmd 10 ^Test passed && execute if entity @e[tag=connectionless_fixture_zombie]
 cmd item replace entity tester hotbar.0 with minecraft:iron_sword
 bot cmd actor_probe_attack
 await 10 connectionless fixture action 5 passed, xp [1-9]
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:zombie]
+await-cmd 10 ^Test passed && execute unless entity @e[tag=connectionless_fixture_zombie]
 cmd setblock 128 151 128 minecraft:water[level=0]
 cmd item replace entity tester hotbar.0 with minecraft:bucket
 bot cmd actor_probe_bucket
