@@ -229,10 +229,11 @@ pub(crate) fn finish_upgrade(
         {
             return None;
         }
-    } else if !DOUBLE_RECIPES.contains(&recipe.recipe) {
-        return None;
-    }
-    if !tanks::is_id(&payload.id) {
+        payload.data = tanks::retier_group(&payload.data, id)?;
+    } else {
+        if !DOUBLE_RECIPES.contains(&recipe.recipe) {
+            return None;
+        }
         let source = blocks::STORAGE
             .iter()
             .find(|storage| storage.id == payload.id)?;
@@ -240,12 +241,10 @@ pub(crate) fn finish_upgrade(
         for cell in &mut payload.data {
             crate::upgrade_slots::retier(source, target, cell)?;
             crate::upgrade_slots::retier_inventory(target, cell)?;
+            cell.insert("id".into(), Value::String(id.to_owned()));
         }
     }
     payload.id = id.to_owned();
-    for cell in &mut payload.data {
-        cell.insert("id".into(), Value::String(payload.id.clone()));
-    }
     if !payload.valid() {
         return None;
     }
@@ -638,4 +637,82 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
     };
     let _ = apply();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crafted_tank_column_uses_target_tier_slots_and_fluid_partitions() {
+        let source = "sophisticatedstorage:copper_tank";
+        let target = "sophisticatedstorage:iron_tank";
+        let cell = |joints, amount| {
+            Compound::from([
+                ("id".into(), Value::String(source.into())),
+                ("tankJoints".into(), Value::Byte(joints)),
+                ("tankUpgradeSlots".into(), Value::Byte(1)),
+                (
+                    "tankFluid".into(),
+                    Value::Compound(Compound::from([
+                        ("id".into(), Value::String("minecraft:water".into())),
+                        ("amount".into(), Value::Int(amount)),
+                    ])),
+                ),
+            ])
+        };
+        let mut lower = cell(2, 12_000);
+        let upgrade = Value::List(vec![Value::Compound(Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:xp_pump_upgrade".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            ("Slot".into(), Value::Byte(0)),
+        ]))]);
+        lower.insert("UpgradeItems".into(), upgrade.clone());
+        lower.insert("probe".into(), Value::Int(7));
+        let mut item = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        links::tool_data(&mut item).unwrap().insert(
+            GROUP.into(),
+            Value::Compound(Compound::from([(
+                "cells".into(),
+                Value::List(vec![
+                    Value::Compound(lower),
+                    Value::Compound(cell(1, 1_250)),
+                ]),
+            )])),
+        );
+        let source_bytes = fastnbt::to_bytes(&item).unwrap();
+        let target_bytes = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(target.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .unwrap();
+        let result = finish_upgrade(&moddedmc_api::crafting::Finish {
+            recipe: "sophisticatedstorage:iron_tank_from_copper_tank",
+            grid: vec![&source_bytes],
+            result: &target_bytes,
+        })
+        .unwrap();
+        let result = decode_stack(&result.result).unwrap();
+        let cells = tank_cells(&result).unwrap();
+        assert_eq!(cells.len(), 2);
+        for cell in &cells {
+            assert_eq!(filters::item_id(cell), Some(target));
+            assert_eq!(cell.get("tankUpgradeSlots"), Some(&Value::Byte(2)));
+        }
+        assert_eq!(cells[0].get("UpgradeItems"), Some(&upgrade));
+        assert_eq!(cells[0].get("probe"), Some(&Value::Int(7)));
+        assert_eq!(
+            filters::compound(&cells[0], "tankFluid")
+                .unwrap()
+                .get("amount"),
+            Some(&Value::Int(13_250))
+        );
+        assert!(!cells[1].contains_key("tankFluid"));
+    }
 }

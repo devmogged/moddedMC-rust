@@ -751,6 +751,56 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
     true
 }
 
+/// The carried column owns one fluid volume. When its tier changes, restore
+/// the target tier's slot count and partition that same volume into its cells.
+pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compound>> {
+    let tier = tier(target)?;
+    let mut tanks = data
+        .iter()
+        .map(|cell| Tank::read(&fastnbt::to_bytes(cell).ok()?))
+        .collect::<Option<Vec<_>>>()?;
+    if tanks
+        .iter()
+        .any(|tank| !fits_upgrade_slots(&tank.data, tank.tier, tier))
+    {
+        return None;
+    }
+    let amount = tanks.iter().try_fold(0u32, |amount, tank| {
+        amount
+            .checked_add(tank.amount)
+            .filter(|&sum| sum <= MAX_AMOUNT)
+    })?;
+    let fluid = tanks
+        .iter()
+        .find(|tank| tank.amount != 0)
+        .map_or_else(String::new, |tank| tank.fluid.clone());
+    let rises = !fluid.is_empty() && columns::rises(&fluid);
+    if rises {
+        tanks.reverse();
+    }
+    let previous: Vec<_> = tanks.iter().map(|tank| tank.amount).collect();
+    let portions = partitions(amount, tier.capacity(1), &previous)?;
+    let mut result = tanks
+        .into_iter()
+        .zip(portions)
+        .map(|(mut tank, portion)| {
+            tank.tier = tier;
+            tank.data.insert("id".into(), Value::String(target.into()));
+            tank.data.insert(
+                UPGRADE_SLOTS.into(),
+                Value::Byte(tier.config().upgrade_slots as i8),
+            );
+            tank.fluid.clone_from(&fluid);
+            tank.amount = portion;
+            fastnbt::from_bytes(&tank.encode()?).ok()
+        })
+        .collect::<Option<Vec<Compound>>>()?;
+    if rises {
+        result.reverse();
+    }
+    Some(result)
+}
+
 fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
     let actual = tier_at(saved.state)?;
     let tank = Tank::read(&saved.nbt)?;
