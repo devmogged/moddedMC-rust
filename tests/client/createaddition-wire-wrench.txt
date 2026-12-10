@@ -21,16 +21,19 @@ client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display
 cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
 cmd item replace entity TestClient hotbar.1 with create:wrench
 client hotbar_select {"slot":0}
-client look_at {"pos":[1.5,100.5,1.5]}
+client look_at {"pos":[1.18,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
 client-step 8 use {"ticks":1}
-client look_at {"pos":[4.5,100.5,1.5]}
+client look_at {"pos":[4.82,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,1]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
 cmd clear TestClient createaddition:spool 0
 expect Found 1 matching item
 client hotbar_select {"slot":1}
-client look_at {"pos":[1.5,100.5,1.5]}
+client look_at {"pos":[1.18,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
 client-step 8 use {"ticks":1}
 cmd execute if block 1 100 1 createaddition:connector[mode=pull]
 expect Test passed
@@ -65,11 +68,12 @@ expect Test passed
 cmd createaddition_wire 1 100 1
 expect nodes=1 healthy=true
 client assert_model {"pos":[1,100,1],"expected":"createaddition:moddedmc/display/connector/18"}
-client assert_model {"pos":[2,100,1],"expected":"createaddition:moddedmc/parts/wire/copper"}
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":1,"expected":{"mesh":{"texture":"createaddition:textures/wire/copper.png","quads":48,"anchors":[[1,100,1],[4,100,1]],"origin":[1.3125,100.5,1.5],"lighting":2,"color":4294967295},"min_sky_light":15,"max_sky_light":15}}
 client screenshot {"name":"wire-connector-restart","hide_hud":false}
 cmd item replace entity TestClient hotbar.0 with minecraft:shears
 client hotbar_select {"slot":0}
-client look_at {"pos":[1.5,100.5,1.5]}
+client look_at {"pos":[1.18,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,1]}
 client-step 8 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.chain.break","since_tick":0}
 client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
@@ -84,6 +88,7 @@ expect Test passed
 client-step 20 wait_ticks {"ticks":20}
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/copper"}}}]
 expect Test passed
+client assert_world_mesh {"key":"createaddition:wire/1_100_1_0/4_100_1_0/strip","count":0}
 client screenshot {"name":"wire-connector-sheared","hide_hud":false}
 client assert_no_render_errors
 stop

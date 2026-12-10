@@ -66,7 +66,85 @@ Fluid defaults: seed oil viscosity 2000, density 1400; bioethanol viscosity
 2500, density 1600. Both have level decrease 2, tick rate 15, slope find
 distance 6, explosion resistance 100, one bucket per item stack.
 
-## Current main checkpoint — 2026-12-06
+## Current acceptance checkpoint — 2026-12-09
+
+Issue #67 records 14 of 15 checklist rows delivered on main. The final
+row combines Ponder and exact placed-wire rendering. All 52 active registry
+IDs are present; four additional English translation keys have no registry,
+model, texture or data entry in the pinned release. Bioethanol (#1955),
+mechanical crafting (#2084), cake ammunition (#2134), grouped machine
+ambience (#2757) and native fluid terrain rendering (#2778) have landed.
+Optional integrations and crash-only differences remain tracked in #2751.
+
+Ponder: shared player #2823 and Additions storyboards #2837 are merged.
+`tests/client/ponder-createaddition-all.txt` passed 462/462 steps twice,
+with 24 captures per run and no render errors. The standalone run used
+Additions SHA-256 `B2397BB9D058AB343C5F3A7F4A1B1F3037D7A8082C59418915A971D79E82B226`;
+report `cache/w9-67-ponder-main-client/26237824f096fb228cabe9d5e04a3cb3/run-000001a25a169b48-5a4a057db1704be095c40ebcec5619ec/report.json`.
+All 13 additional unconditional tutorials opened with their localized
+titles and captions; the ComputerCraft tutorial remains conditional.
+The shared player applies only `Speed` from `block_entity_data`, so these
+checks do not establish fidelity of servo `State`, pump `Active` or
+portable interface `Distance`/`Timer` animation.
+
+Placed wire candidate #2848 publishes the release's two crossed strips
+over 24 sections (48 quads), attachment offsets, sag, endpoint lighting
+and seven festive RGB cubes using the generic tracked mesh interface
+(#2826). It requires the companion receiver and partial-carrier lighting
+fix in #2846. The tested integration `19a31c9794` used Additions SHA-256
+`B74DDA3590DFDE99956F9438FA55FBEEE0A6C97A7BD9E0433B5606BD026365C9`, Create
+`36116E3D349042BC3A6A77CAE9A5422D0A03E2B3C3238612EF39D49AABDBB29D`, and pack-dev
+`C412AFB57C6E5606B7F89E9135458787D077069ECF64C153168C6DC9163FE6BC`.
+Both fresh native wire scenarios passed, including restart, selective
+removal, private preview and no display entity carriers. Logs:
+`run/w9-67-wire-final-visuals/scenario.log` and
+`run/w9-67-wire-final-preview/scenario.log`.
+The seven isolated 26.3 client scenarios passed 699/699 steps:
+
+| Scenario | Steps | Report directory under `cache/` |
+|---|---:|---|
+| Copper link | 60/60 | `w9-67-lit-createaddition-wire-link/1a684511dbffe144e73f0f458648ceaf/run-000001a25a479318-2ebd831123d54b2c966fb6b0ce119486/` |
+| Gold/electrum variants | 104/104 | `w9-67-lit-createaddition-wire-variants/ed66620d684601fed02b9f856c012c8a/run-000001a25a49b82f-9236b6de8d4841ffa9cde4d681eb44c7/` |
+| Wrench/shears | 89/89 | `w9-67-lit-createaddition-wire-wrench/81170a1b1d777efce5d415dd19fd46ab/run-000001a25a4aa8d7-66a5f904617d4da0931886ebebcef1ec/` |
+| Held/placed festive wire | 95/95 | `w9-67-lit-createaddition-held-wire/fe5801811e73f3cccf8c3d05b6fd2d23/run-000001a25a4b8ea8-aaf16821604a447f8b83463c4ff3c913/` |
+| Horizontal relay | 128/128 | `client-runs/43f28bd99610913579d4632041da6a7d/run-000001a25ac07398-415dc3814e7b4adaa4659428593121a2/` |
+| Wall relay | 138/138 | `client-runs/12449d142c6f9594ced6c843295fbda1/run-000001a25ac56252-1d3451f4a7fc432fb1c8735b8537a5ec/` |
+| Vertical festive and rising diagonal copper | 85/85 | `w9-67-wire-vertical-slope/b1a51ca6697d95bd4bec6ea92d1206ec/run-000001a25af01046-b01ead95760a41b49707489d9a82f764/` |
+
+Each directory contains `report.json` and the captured frames. Inspected
+copper, gold, electrum and festive restart frames show the sagging strips
+connecting the actual tips and seven colored bulbs. The completed-frame
+probe measures sky light 15 at ordinary wire anchors before and after
+restart, block light 11–14 beside an added source and 0 after its removal,
+and block 15/sky 0 for festive lamps. The two relay runs used the same
+artifacts and integration `0f951affe3` (fixture commit `452d791b7a`).
+Both real input paths assert the selected block, separate input/output
+mesh keys and 48 quads per link before and after restart. Averaging the
+submitted strip vertices at the ends confirms the exact north/south
+horizontal relay tips and east/west wall relay tips within 0.000002
+blocks. The horizontal relay samples sky 15 at both links, while the
+powered wall relay samples sky 14–15 with its redstone block above.
+Removing each connector clears only its own mesh. The inspected restart
+frames show the wires attached to the two relay sockets. The vertical and
+diagonal fixture used the same production artifacts on integration
+`0f951affe3` (fixture commit `819e4e4315`). Both actual survival spool
+links emitted 48 strip quads; the vertical link's two distinct crossed
+strips and its final endpoint vertex match the released coordinates.
+The diagonal's lower and upper tips are visible in the inspected frames;
+the vertical frame shows all seven colored bulbs and the lower tip but
+crops the upper connector. The submitted centerlines of both strips at
+all 25 section endpoints agree with the release sag formula within
+0.00000011 blocks and the vertex arrays are unchanged across restart.
+Selective removal clears the festive strip and all three lamp meshes
+without removing the diagonal copper link. Report copy SHA-256
+`C192A20AA86627E6AFDBF669A7EA5CE01BBC00603815EF14A0EB4EF65FA67BF0`.
+No render errors were reported. The content branch has the same Additions production
+tree as tested integration `19a31c9794`; 114 crate tests and strict
+Clippy passed.
+Both PRs' required Check passed on their recorded heads. The candidate
+is not delivered until #2846 and #2848 land in that order.
+
+## Historical main checkpoint — 2026-12-06
 
 The owner-approved logical block-state limit for this issue is 410 (issue
 comment 7439420953); this does not change stock-client carrier capacity or
