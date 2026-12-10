@@ -462,7 +462,7 @@ unsafe extern "C" fn stage_active_filter(
     code::OK
 }
 
-static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
+static TARGET_VETO_CALLBACKS: native::HookList<abi::TargetVetoCallback> = native::HookList::new();
 
 unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallback) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -476,17 +476,16 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
-        TARGET_VETO_CALLBACKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        TARGET_VETO_CALLBACKS.push(callback);
         let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
     }
 }
 
 fn target_veto(mob: &dyn Mob, candidate: &dyn EntityBase, reason: TargetReason) -> bool {
-    let callbacks = crate::lock(&TARGET_VETO_CALLBACKS).clone();
-    filter_target(callbacks, mob, candidate, reason)
+    let Some(callbacks) = TARGET_VETO_CALLBACKS.snapshot() else {
+        return true;
+    };
+    filter_target(callbacks.iter().copied(), mob, candidate, reason)
 }
 
 use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason;
