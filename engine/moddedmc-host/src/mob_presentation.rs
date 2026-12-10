@@ -11,15 +11,20 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
-const REFRESH_TICKS: u64 = 20;
+const REFRESH_TICKS: u64 = 45;
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
+
+const fn is_default_uv_scale(uv_scale: &[f32; 2]) -> bool {
+    uv_scale[0].to_bits() == 1.0_f32.to_bits() && uv_scale[1].to_bits() == 1.0_f32.to_bits()
+}
 
 #[derive(PartialEq, serde::Serialize)]
 struct PartSample {
     translation: [f32; 3],
     rotation: [f32; 3],
     scale: [f32; 3],
+    #[serde(skip_serializing_if = "is_default_uv_scale")]
     uv_scale: [f32; 2],
     visible: bool,
 }
@@ -103,24 +108,38 @@ impl Presentation {
     }
 
     fn payload(&self, uuid: Uuid, age: u64) -> Option<Vec<u8>> {
-        let mut value = serde_json::json!({
-            "version": 1,
-            "entity": self.entity,
-            "uuid": uuid.to_string(),
-            "kind": self.kind,
-            "pose": self.pose,
-            "variant": self.variant,
-            "overlay": self.overlay,
-            "age": age.min(u64::from(u32::MAX)),
-            "fallback": self.fallback.map(|(id, uuid)| (id, uuid.to_string())),
-        });
-        if !self.parts.is_empty() {
-            value["parts"] = serde_json::to_value(&self.parts).ok()?;
+        #[derive(serde::Serialize)]
+        struct Payload<'a> {
+            version: u8,
+            entity: i32,
+            uuid: Uuid,
+            kind: &'a str,
+            pose: &'a str,
+            variant: &'a str,
+            #[serde(skip_serializing_if = "str::is_empty")]
+            overlay: &'a str,
+            age: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            fallback: Option<(i32, Uuid)>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            parts: &'a Parts,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            scatter: Option<&'a ScatterSample>,
         }
-        if let Some(scatter) = &self.scatter {
-            value["scatter"] = serde_json::to_value(scatter).ok()?;
-        }
-        let bytes = serde_json::to_vec(&value).ok()?;
+        let bytes = serde_json::to_vec(&Payload {
+            version: 1,
+            entity: self.entity,
+            uuid,
+            kind: &self.kind,
+            pose: &self.pose,
+            variant: &self.variant,
+            overlay: &self.overlay,
+            age: age.min(u64::from(u32::MAX)),
+            fallback: self.fallback,
+            parts: &self.parts,
+            scatter: self.scatter.as_ref(),
+        })
+        .ok()?;
         (bytes.len() <= MAX_PACKET).then_some(bytes)
     }
 }
