@@ -89,22 +89,17 @@ pub fn dispatch(
     let causing_ref = causing
         .as_ref()
         .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast());
+    let world_ref = ptr::from_ref(world).cast();
+    let victim_ref = ptr::from_ref(&victim).cast();
+    let damage = Str::from(damage_type.unwrap_or_default());
     for observer in observers {
         let mut drops = Drops::default();
-        // SAFETY: all handles and the drop sink are borrowed for this call.
-        unsafe {
-            observer(
-                ptr::from_ref(world).cast(),
-                ptr::from_ref(&victim).cast(),
-                direct_ref,
-                causing_ref,
-                Str::from(damage_type.unwrap_or_default()),
-                abi::Sink {
-                    ctx: ptr::from_mut(&mut drops).cast(),
-                    put: put_drop,
-                },
-            )
+        let sink = abi::Sink {
+            ctx: ptr::from_mut(&mut drops).cast(),
+            put: put_drop,
         };
+        // SAFETY: all handles and the drop sink are borrowed for this call.
+        unsafe { observer(world_ref, victim_ref, direct_ref, causing_ref, damage, sink) };
         if drops.invalid {
             tracing::warn!("moddedmc: rejected invalid living-death drop batch");
             continue;
