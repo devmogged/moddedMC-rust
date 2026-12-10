@@ -535,6 +535,17 @@ impl Mod for Quark {
         catalog_items::register(registry)?;
         bottled_cloud::register(content, physics, registry)?;
         ancient_fruit::register(registry)?;
+        if bottled_cloud::active() || ancient_fruit::active() {
+            moddedmc_api::interaction::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .on_item_use_stages(registry, |context, ticks| {
+                    if bottled_cloud::is_item(context.item) {
+                        bottled_cloud::place(context)
+                    } else {
+                        ancient_fruit::finish_fruit(context, ticks)
+                    }
+                })?;
+        }
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
         oddities::totem::register(registry)?;

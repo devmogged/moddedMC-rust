@@ -1,4 +1,4 @@
-//! BottledCloudModule acquisition, recollection and active cloud lifetime (Quark 4.1-489).
+//! BottledCloudModule acquisition, placement, recollection and lifetime (Quark 4.1-489).
 use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
@@ -8,8 +8,12 @@ use moddedmc_api::{
     block_output::CellEdit,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
+    effects::{self, SOUND_BLOCKS},
     entities::{self, EntitiesExtension},
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{
+        self, BlockUseResult, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+        UseBlock,
+    },
     multi_entity_cas, native_item_use,
     player_transactions::SlotEdit,
     resources,
@@ -59,10 +63,18 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
         content.require_state_shapes()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
+        content.require_extension(WorldExtension::OutlineWithFluids)?;
         physics.require_state_predicates()?;
         entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
+        entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
+        entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
+        entities::require()?.require_extension(EntitiesExtension::MayBuild)?;
+        interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
+        effects::require()?.require_game_events()?;
         stacks::require()?.require_extension(StacksExtension::Match)?;
         multi_entity_cas::require_player_removal()?;
+        multi_entity_cas::require_player_placement()?;
         multi_entity_cas::require_player_output()?;
         let config = std::fs::read_to_string(moddedmc_api::data_dir().join(CONFIG))
             .ok()
@@ -74,6 +86,10 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
 
 pub(crate) fn active() -> bool {
     LEVELS.get().is_some()
+}
+
+pub(crate) fn is_item(item: &str) -> bool {
+    active() && item == CLOUD
 }
 
 pub(crate) fn register(
@@ -254,15 +270,16 @@ fn debit_bottle(slots: &mut [Vec<u8>], start: usize) -> Option<bool> {
 
 // Inventory.add prefers a matching selected/offhand stack, then matching
 // main inventory stacks, then the first empty main inventory slot.
-fn insert_cloud(
+fn insert_item(
     slots: &mut [Vec<u8>],
     selected: usize,
+    id: &str,
     output: &[u8],
     can_merge: impl Fn(&[u8], &[u8]) -> bool,
 ) -> Option<bool> {
     for slot in [selected, 40].into_iter().chain(0..36) {
         let existing = slots.get_mut(slot)?;
-        if stack_is(existing, CLOUD) && can_merge(existing, output) {
+        if stack_is(existing, id) && can_merge(existing, output) {
             *existing = change_count(existing, 1)?;
             return Some(true);
         }
@@ -272,6 +289,198 @@ fn insert_cloud(
         return Some(true);
     }
     Some(false)
+}
+
+fn cell_state(world: World<'_>, pos: Pos) -> Option<u32> {
+    let mut state = [0];
+    world.read(&[pos], &mut state).then_some(state[0])
+}
+
+fn is_air(state: u32) -> bool {
+    crate::CONTENT.get().is_some_and(|content| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+            .iter()
+            .any(|id| content.state(id) == Some(state))
+    })
+}
+
+fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
+    let [dx, dy, dz] = *[
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(face))?;
+    Some(Pos {
+        x: pos.x.checked_add(dx)?,
+        y: pos.y.checked_add(dy)?,
+        z: pos.z.checked_add(dz)?,
+    })
+}
+
+fn placement_inventory(
+    slots: &mut [Vec<u8>],
+    selected: usize,
+    hand: usize,
+    creative: bool,
+    bottle: &[u8],
+    can_merge: impl Fn(&[u8], &[u8]) -> bool,
+) -> Option<bool> {
+    if creative {
+        return Some(false);
+    }
+    let held = slots.get_mut(hand)?;
+    *held = change_count(held, -1)?;
+    if held.is_empty() {
+        *held = bottle.to_vec();
+        return Some(false);
+    }
+    insert_item(slots, selected, BOTTLE, bottle, can_merge).map(|inserted| !inserted)
+}
+
+pub(crate) fn place(event: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
+    if event.phase != ItemUseStagePhase::Start || !is_item(event.item) {
+        return ItemUseResult::Pass;
+    }
+    if try_place(event).unwrap_or(false) {
+        ItemUseResult::Handled
+    } else {
+        ItemUseResult::Pass
+    }
+}
+
+fn try_place(event: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
+    let player = event.player?;
+    if !player.may_build() {
+        return None;
+    }
+    let view = player.view()?;
+    let mut eye = view.position;
+    eye[1] += player.eye_height()?;
+    let range = player.attribute_value("minecraft:entity_interaction_range")?;
+    if !range.is_finite() || range <= 0.0 {
+        return None;
+    }
+    // The host's start hit is on the packet's look ray. Recover the direction
+    // from that point, then trace again with Zeta's entity range and Fluid.ANY.
+    let delta: [f64; 3] = std::array::from_fn(|i| event.hit[i] - eye[i]);
+    let length = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+    let direction = if length.is_finite() && length > 1e-9 {
+        delta.map(|d| d / length)
+    } else {
+        let yaw = f64::from(view.yaw).to_radians();
+        let pitch = f64::from(view.pitch).to_radians();
+        [
+            -yaw.sin() * pitch.cos(),
+            -pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        ]
+    };
+    let end = std::array::from_fn(|i| eye[i] + direction[i] * range);
+    let hit = event.world.outline_with_fluids(eye, end)?;
+    let mut pos = hit.block;
+    let mut before_state = cell_state(event.world, pos)?;
+    if !is_air(before_state) {
+        pos = adjacent(pos, hit.face)?;
+        before_state = cell_state(event.world, pos)?;
+    }
+    if !is_air(before_state) {
+        return None;
+    }
+    let selected = usize::try_from(player.player_selected_slot()?).ok()?;
+    if selected >= 9 {
+        return None;
+    }
+    let hand = if event.main_hand { selected } else { 40 };
+    let other = if event.main_hand { 40 } else { selected };
+    let mut before: Vec<Vec<u8>> = (0..41)
+        .map(|slot| player.player_inventory_stack(slot).unwrap_or_default())
+        .collect();
+    before[hand] = event.stack.read()?;
+    before[other] = event.other_hand.read().unwrap_or_default();
+    if !stack_is(&before[hand], CLOUD) {
+        return None;
+    }
+    let mut after = before.clone();
+    let bottle = fastnbt::to_bytes(&fastnbt::nbt!({"id": BOTTLE, "count": 1i32})).ok()?;
+    let stacks = stacks::require().ok()?;
+    let overflow = placement_inventory(
+        &mut after,
+        selected,
+        hand,
+        event.creative,
+        &bottle,
+        |a, b| {
+            stacks
+                .info(a)
+                .is_some_and(|info| info.count < info.max_count)
+                && stacks.matches_components(a, b, true, true) == Some(true)
+        },
+    )?;
+    let edits: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .enumerate()
+        .filter(|(slot, (old, new))| *slot == hand || old != new)
+        .map(|(slot, (expected, replacement))| SlotEdit {
+            slot: slot as u32,
+            expected,
+            replacement,
+        })
+        .collect();
+    let nbt = fastnbt::to_bytes(&fastnbt::nbt!({"liveTime": LIFETIME})).ok()?;
+    let cell = CellEdit {
+        position: pos,
+        state: before_state,
+        incarnation: 0,
+        expected: None,
+        replacement_state: states()?.0,
+        replacement: Some(&nbt),
+    };
+    let committed = if overflow {
+        multi_entity_cas::require_player_output().ok()?.compare(
+            event.world,
+            player,
+            &edits,
+            &[cell],
+            &[&bottle],
+        )
+    } else {
+        multi_entity_cas::require_player_placement().ok()?.place(
+            event.world,
+            player,
+            &edits,
+            &[cell],
+            None,
+        )
+    };
+    if committed {
+        let center = [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5,
+        ];
+        event
+            .world
+            .emit_game_event("minecraft:block_place", center, Some(player.id()));
+        if let Ok(effects) = effects::require() {
+            effects.play_sound(
+                event.world,
+                center,
+                "minecraft:entity.wind_charge.wind_burst",
+                SOUND_BLOCKS,
+                0.3,
+                1.4,
+            );
+        }
+        if let Ok(interaction) = interaction::require() {
+            interaction.refresh_cooldown(player, CLOUD, 10);
+        }
+    }
+    Some(committed)
 }
 
 pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
@@ -316,7 +525,7 @@ fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
     let stacks = stacks::require().ok()?;
     let mut overflow = false;
     if debit_bottle(&mut after, selected)? {
-        overflow = !insert_cloud(&mut after, selected, &output, |existing, output| {
+        overflow = !insert_item(&mut after, selected, CLOUD, &output, |existing, output| {
             stacks
                 .info(existing)
                 .is_some_and(|info| info.count < info.max_count)
@@ -436,18 +645,52 @@ mod tests {
         let mut slots = vec![item("minecraft:stone", 64); 41];
         let cloud = item(CLOUD, 1);
         assert_eq!(
-            insert_cloud(&mut slots, 3, &cloud, |_, _| true),
+            insert_item(&mut slots, 3, CLOUD, &cloud, |_, _| true),
             Some(false)
         );
         slots[40] = item(CLOUD, 2);
         slots[3] = item(CLOUD, 5);
-        assert_eq!(insert_cloud(&mut slots, 3, &cloud, |_, _| true), Some(true));
+        assert_eq!(
+            insert_item(&mut slots, 3, CLOUD, &cloud, |_, _| true),
+            Some(true)
+        );
         assert_eq!(stack_fields(&slots[3]).unwrap()["count"], Value::Int(6));
         slots[7].clear();
         assert_eq!(
-            insert_cloud(&mut slots, 3, &cloud, |_, _| false),
+            insert_item(&mut slots, 3, CLOUD, &cloud, |_, _| false),
             Some(true)
         );
         assert_eq!(slots[7], cloud);
+    }
+
+    #[test]
+    fn placement_returns_bottle_to_empty_hand_or_inventory_and_preserves_creative() {
+        let bottle = item(BOTTLE, 1);
+        let mut slots = vec![item("minecraft:stone", 64); 41];
+        slots[40] = item(CLOUD, 1);
+        assert_eq!(
+            placement_inventory(&mut slots, 4, 40, false, &bottle, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(slots[40], bottle);
+        slots[4] = item(CLOUD, 3);
+        assert_eq!(
+            placement_inventory(&mut slots, 4, 4, true, &bottle, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(stack_fields(&slots[4]).unwrap()["count"], Value::Int(3));
+        slots[40] = item("minecraft:stone", 64);
+        assert_eq!(
+            placement_inventory(&mut slots, 4, 4, false, &bottle, |_, _| false),
+            Some(true)
+        );
+        assert_eq!(stack_fields(&slots[4]).unwrap()["count"], Value::Int(2));
+        slots[7].clear();
+        assert_eq!(
+            placement_inventory(&mut slots, 4, 4, false, &bottle, |_, _| false),
+            Some(false)
+        );
+        assert_eq!(slots[7], bottle);
+        assert_eq!(stack_fields(&slots[4]).unwrap()["count"], Value::Int(1));
     }
 }
