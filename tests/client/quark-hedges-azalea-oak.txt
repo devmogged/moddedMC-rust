@@ -1,0 +1,80 @@
+# Quark's two fallback hedge recipes when the Azalea Wood module is disabled.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/quark-wood-building/disabled.json quark/azalea-wood.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd recipe give TestClient quark:world/crafting/woodsets/azalea/azalea_hedge
+expect Unknown recipe
+cmd recipe give TestClient quark:world/crafting/woodsets/azalea/flowering_azalea_hedge
+expect Unknown recipe
+cmd item replace entity TestClient hotbar.0 with minecraft:azalea_leaves
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":3,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":36,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "quark:azalea_hedge"$
+cmd item replace entity TestClient hotbar.1 with minecraft:flowering_azalea_leaves
+cmd item replace entity TestClient hotbar.2 with minecraft:stripped_oak_log
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":3,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect following entity data: "quark:flowering_azalea_hedge"$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 quark:azalea_hedge[extend=false]
+expect ^Test passed
+client hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":5}
+client camera {"pos":[1.5,100,-1.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,99.99,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 quark:azalea_hedge[east=true] if block 1 100 0 quark:flowering_azalea_hedge[west=true]
+expect ^Test passed
+client assert_item_displays {"pos":[0,100,0],"model":"quark:moddedmc/multipart/azalea_hedge","count":1}
+client assert_item_displays {"pos":[1,100,0],"model":"quark:moddedmc/multipart/flowering_azalea_hedge","count":1}
+client screenshot {"name":"azalea-hedge-oak-recipes"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 0 100 0 quark:azalea_hedge[east=true] if block 1 100 0 quark:flowering_azalea_hedge[west=true]
+expect ^Test passed
+client assert_no_render_errors
+stop
