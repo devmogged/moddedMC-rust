@@ -1,4 +1,9 @@
 {
+  "container.farmersdelight.recipe_book.cookable": "Showing Cookable",
+  "container.farmersdelight.cooking_pot": "Cooking Pot",
+  "container.farmersdelight.cooking_pot.served_on": "Served on: %s",
+  "container.farmersdelight.cooking_pot.not_heated": "Needs heat from below",
+  "container.farmersdelight.cooking_pot.heated": "Heated",
   "block.farmersdelight.cutting_board": "Cutting Board",
   "advancements.farmersdelight.use_cutting_board.title": "Watch Your Fingers",
   "advancements.farmersdelight.use_cutting_board.description": "With a tool in hand, use a Cutting Board to break down an item",

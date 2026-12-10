@@ -4,7 +4,11 @@
         "tooltip.farmersdelight.horse_feed.when_feeding",
         "tooltip.farmersdelight.milk_bottle",
         "tooltip.farmersdelight.hot_cocoa",
-        "tooltip.farmersdelight.melon_juice"
+        "tooltip.farmersdelight.melon_juice",
+        "container.farmersdelight.recipe_book.cookable",
+        "container.farmersdelight.cooking_pot.heated",
+        "container.farmersdelight.cooking_pot.not_heated",
+        "container.farmersdelight.cooking_pot.served_on"
     ],
     "textures":  [
                      "textures/block/canvas_sign/hanging/canvas.png",
@@ -59,6 +63,10 @@
                      "textures/gui/canvas_signs/canvas_white.png",
                      "textures/gui/canvas_signs/canvas_yellow.png",
                      "textures/gui/fd_icons.png",
+                     "textures/gui/sprites/recipe_book/cooking_pot_enabled.png",
+                     "textures/gui/sprites/recipe_book/cooking_pot_disabled.png",
+                     "textures/gui/sprites/recipe_book/cooking_pot_enabled_highlighted.png",
+                     "textures/gui/sprites/recipe_book/cooking_pot_disabled_highlighted.png",
                      "textures/gui/hanging_signs/canvas.png",
                      "textures/gui/hanging_signs/canvas_black.png",
                      "textures/gui/hanging_signs/canvas_blue.png",

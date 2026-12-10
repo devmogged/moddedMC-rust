@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
 };
 
@@ -18,6 +18,7 @@ use moddedmc_api::{
     interaction::{self, BlockItemPlaced, BlockUseResult, InteractionExtension, UseBlock},
     inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
     item_input::{Offer, Take},
+    managed_recipe_book::{self, Books},
     mobs::{self, Mobs},
     player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
     resources::{self, Resources},
@@ -29,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cooking::{CookingRecipe, INPUT_SLOTS},
-    cutting::ResultItem,
+    cutting::{Ingredient, ResultItem},
 };
 
 pub(super) const ID: &str = "farmersdelight:cooking_pot";
@@ -87,6 +88,7 @@ const DATA_KEY: &str = "farmersdelight:cooking_pot";
 
 struct Host {
     menus: Managed,
+    recipe_book: Books,
     stacks: ItemStacks,
     effects: Effects,
     fluids: FluidWorld,
@@ -320,6 +322,21 @@ impl Pot {
                     Value::Compound(HashMap::from([
                         ("heated".into(), Value::Int(i32::from(heated))),
                         ("progress".into(), Value::Int(self.progress_width() as i32)),
+                        (
+                            "recipe_book".into(),
+                            Value::Int(i32::from(
+                                crate::config::get().crafting.enable_cooking_pot_recipe_book,
+                            )),
+                        ),
+                        (
+                            "serving".into(),
+                            Value::String(
+                                self.data
+                                    .container
+                                    .as_ref()
+                                    .map_or_else(String::new, |stack| stack.id.clone()),
+                            ),
+                        ),
                     ])),
                 )])),
             )])),
@@ -347,6 +364,7 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     let _ = HOST.set(Host {
         menus: inventory_menu::require_managed()?,
+        recipe_book: managed_recipe_book::require()?,
         stacks: stacks::require()?,
         effects: effects::require()?,
         fluids: fluid_world::require()?,
@@ -695,6 +713,74 @@ fn refresh_recipes(host: &Host) {
         }
     }
     *RECIPES.write().unwrap_or_else(PoisonError::into_inner) = (generation, recipes);
+}
+
+/// Enumerate the exact released ingredient predicate against the current item tags.
+/// Missing optional tags cannot become a wildcard in the placement catalog.
+fn ingredient_ids(host: &Host, ingredient: &Ingredient) -> BTreeSet<String> {
+    let tagged = |tag: &str| {
+        host.tags
+            .values("item", tag)
+            .unwrap_or_default()
+            .into_iter()
+            .collect()
+    };
+    let candidates: BTreeSet<String> = match ingredient {
+        Ingredient::Name(name) => name
+            .strip_prefix('#')
+            .map_or_else(|| BTreeSet::from([name.clone()]), tagged),
+        Ingredient::Item { item } => BTreeSet::from([item.clone()]),
+        Ingredient::Tag { tag } => tagged(tag),
+        Ingredient::Alternatives(children) | Ingredient::Compound { children, .. } => children
+            .iter()
+            .flat_map(|child| ingredient_ids(host, child))
+            .collect(),
+        Ingredient::Difference { base, .. } => ingredient_ids(host, base),
+        Ingredient::ItemAbility { .. } => BTreeSet::new(),
+    };
+    candidates
+        .into_iter()
+        .filter(|id| {
+            host.stacks.registry_id(id).is_some()
+                && ingredient.matches(
+                    id,
+                    &|item, tag| host.tags.contains("item", tag, item),
+                    &|_, _| false,
+                )
+        })
+        .collect()
+}
+
+fn recipe_book_catalog(_context: &[u8]) -> Option<Vec<u8>> {
+    let host = HOST.get()?;
+    refresh_recipes(host);
+    let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
+    let entries = recipes
+        .1
+        .iter()
+        .filter_map(|(id, recipe)| {
+            let ingredients: Vec<_> = recipe
+                .ingredients()
+                .iter()
+                .map(|ingredient| ingredient_ids(host, ingredient))
+                .collect();
+            if ingredients.iter().any(BTreeSet::is_empty) {
+                return None;
+            }
+            let result = Stack::result(&recipe.result)?;
+            let container = recipe
+                .container
+                .as_ref()
+                .and_then(Stack::result)
+                .or_else(|| remainder(host, &result));
+            Some(serde_json::json!({
+                "id": id, "group": recipe.group, "category": recipe.recipe_book_tab.as_str(),
+                "ingredients": ingredients, "result": result.bytes()?,
+                "container": container.and_then(|stack| stack.bytes()),
+            }))
+        })
+        .collect::<Vec<_>>();
+    serde_json::to_vec(&entries).ok()
 }
 
 pub(super) fn unpack_slots(nbt: &[u8]) -> Option<[Option<Vec<u8>>; INPUT_SLOTS]> {
@@ -1304,6 +1390,22 @@ fn use_pot(
         },
         || pot.menu_stacks(heated(event.world, event.position)),
     );
+    if opened
+        && crate::config::get().crafting.enable_cooking_pot_recipe_book
+        && !host.recipe_book.attach(
+            &player,
+            menu,
+            snapshot.incarnation,
+            managed_recipe_book::Layout {
+                inputs: &[0, 1, 2, 3, 4, 5],
+                result: 6,
+                container: Some(7),
+            },
+            recipe_book_catalog,
+        )
+    {
+        moddedmc_api::error("farmersdelight: could not attach cooking pot recipe catalog");
+    }
     Some(if opened {
         BlockUseResult::Consume
     } else {
@@ -1596,6 +1698,8 @@ mod tests {
             Value::Compound(HashMap::from([
                 ("progress".into(), Value::Int(13)),
                 ("heated".into(), Value::Int(1)),
+                ("recipe_book".into(), Value::Int(1)),
+                ("serving".into(), Value::String(String::new())),
             ]))
         );
         assert_eq!(menu.len(), MENU_SIZE);
