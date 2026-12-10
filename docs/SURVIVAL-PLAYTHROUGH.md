@@ -1193,3 +1193,53 @@ The stopped save, 55 world hashes, 33 archive hashes, surveys, packet-derived
 spawn observations and replay log are retained at
 `cache/handoffs/cos-2683-fortress-spawner-approach-save/`.
 Combat, loot, the remainder of E8 and new graphical acceptance remain open.
+
+### Real-client crafting and protected blaze chamber approach
+
+The isolated Java 26.3 companion joined the original survivor at the spawner
+approach, accepted the required resource pack, loaded terrain, and matched the
+server's full inventory and health. Normal inventory screen clicks used the
+acquired coal and stick to craft four torches and freed inventory slot 29.
+Inspected screenshots `natural-spawner-inventory.png` and
+`natural-spawner-torch-recipe.png` show the equipped gold armor, acquired
+inventory, and four-torch recipe. The actual crafting result was verified in
+stopped player NBT, with 55 world hashes and 33 archive hashes retained in
+`cache/handoffs/cos-2683-fortress-spawner-client-crafted-save/`.
+Two graphical wall-placement attempts did not consume a torch before
+shutdown, including one with a confirmed adjacent empty cell and support
+face. This input/timing discrepancy is tracked separately in #3131. An
+explicit ordinary bot placement at the same wall later consumed exactly one
+torch and the placed east-facing wall torch persisted on restart; the initial
+immediate observation was too early.
+
+On a diagnostic copy, the survivor mined three cells and dropped four blocks
+into the actual generated spawner chamber at Y76, consuming the last acquired
+golden apple. The initial live health was 20; stopped NBT recorded 18.144
+health and one additional damage on each gold armor piece. Native blaze
+packet anchors and ordinary sword attacks confirmed damage (20 to 17.56 and
+20 to 15 on two blazes), but the unprotected player fell to 5.576 health before
+a kill. That combat attempt stopped without a death and was not adopted.
+
+The accepted route resumed the immutable real-client crafted save, placed the
+wall torch by ordinary interaction, and mined a separate sheltered approach
+with seven waypoints and 15 excavations to (-842, 77, -594), leaving the
+generated copper-bar boundary and spawner intact. The last acquired apple
+was consumed before opening the shelter. The survivor reached full health and
+food, with 116 stone-pick uses remaining. A diagnostic firing-opening attempt
+could not reach the nearest blaze and retreated before dying; no loot was
+obtained. The accepted branch instead walked five ordinary retreat waypoints
+to (-840.50017, 80, -591.67020), picked up one remaining basalt, and saved in
+solid cover with full health, full food and 36 exact inventory entries.
+
+The [shelter retreat checkpoint](../tests/scenarios/survival-natural-fortress-blaze-shelter-retreat-checkpoint.txt)
+passed two cold boots with the exact stopped inventory, health, food, position,
+all 15 excavations, intact generated spawner and bars, and persistent wall
+torch. The 33 corrected packages loaded in 907.9725 ms and 397.5566 ms on
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `74CEBDCA5FD2E5B7EA440FECD3E17B46C0A93286C558AA0B73C85CF386AA53AE`.
+The safe continuation and replay log are in
+`cache/handoffs/cos-2683-fortress-blaze-shelter-retreat-save/`; the crafting,
+chamber and combat diagnostic saves/logs are retained separately. Actual rod
+pickup, pearls, the stronghold, dragon, gateway, End ship and complete
+real-client acceptance remain open.
