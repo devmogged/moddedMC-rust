@@ -751,3 +751,31 @@ at `cache/handoffs/cos-2683-nether-upper-ridge-save/`; final replay log is
 `run/cos-2683-nether-upper-ridge-checkpoint-final/scenario.log`. The earlier
 eastern checkpoint remains byte-identical. This is a new higher supported
 frontier, not arrival at the fortress or new graphical acceptance.
+
+### Upper-west Nether corridor
+
+The next live continuation used eight bounded terrain searches and
+ordinary Survival movement/mining. It traveled 213 waypoints and mined
+85 blocks, ending at (-66.29652065468885, 72, -228.45285245119433),
+115.04 horizontal blocks closer to the located fortress at (-832, -608).
+Health remained 20 and both gold armor pieces stayed equipped. The iron
+pickaxe's damage rose from 149 to 234 (16 uses remain); netherrack rose
+from eleven to ninety, and the player picked up two warped fungi, two
+twisting vines and two warped roots. This is the observed inventory,
+not an assertion that every dropped block was collected. No grants,
+teleports, world edits or difficulty changes were used.
+
+The [upper-west checkpoint](../tests/scenarios/survival-natural-nether-upper-west-checkpoint.txt)
+passed two cold boots from a separately verified copy, asserting the
+Nether position, 20 health, exact 27 inventory/equipment entries and all
+85 excavated cells still air. All 33 original archive hashes match;
+48 world-file hashes were recorded for the new stopped checkpoint. Live
+and replay used manifest `490ea8dc4d3dceb0`, not a fresh main build.
+All 33 packages loaded in 382.0452 ms live and 3.4996773 s and 382.5802 ms
+on the replay boots. Fixture SHA-256
+`8EFC160FD6221C20E1C2DB4160F4FD016CA673788EA184AE11FBF6B77D3AF2B4`.
+The scripts, eight surveys and plans, transcript, path, and hashes are
+preserved in `cache/handoffs/cos-2683-nether-upper-west-save/`; the replay
+log is `run/cos-2683-nether-upper-west-checkpoint-replay/scenario.log`.
+This is another verified intermediate frontier, not the fortress arrival
+or a new graphical acceptance.
