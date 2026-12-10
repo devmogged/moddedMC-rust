@@ -9508,7 +9508,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     }) else {
         return;
     };
-    for (&pos, &state) in blocks.iter() {
+    for (pos, state) in blocks {
         if lock(&WORLDS)
             .get(&world.uuid)
             .is_some_and(|world| WorldState::block(&world.blocks, pos) == Some(state))
@@ -10219,7 +10219,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         }
         keep
     });
-    for (pos, state) in blocks {
+    for (&pos, &state) in blocks.iter() {
         let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
         };
@@ -13053,8 +13053,8 @@ mod tests {
         assert!(!world.overlay_blocks.contains_key(&pos));
 
         world.track_block(pos, rendered, true);
-        Arc::make_mut(&mut world.rotation).insert(pos, (1, 32.0));
-        Arc::make_mut(&mut world.animations).insert(pos, String::from("opening"));
+        std::sync::Arc::make_mut(&mut world.rotation).insert(pos, (1, 32.0));
+        std::sync::Arc::make_mut(&mut world.animations).insert(pos, String::from("opening"));
         world.unload_chunk(pos.chunk_position());
         assert_eq!(super::WorldState::block(&world.blocks, pos), None);
         assert_eq!(super::WorldState::block(&world.blocks, other_height), None);
