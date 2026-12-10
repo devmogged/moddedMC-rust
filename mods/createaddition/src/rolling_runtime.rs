@@ -883,10 +883,18 @@ fn emit_particle(
 
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kinetics) {
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-    let loaded = worlds
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    let all = worlds.get_or_insert_with(HashMap::new);
+    let loaded = if events.is_empty() {
+        let Some(loaded) = all.get_mut(&world.id()) else {
+            return;
+        };
+        if loaded.is_empty() {
+            return;
+        }
+        loaded
+    } else {
+        all.entry(world.id()).or_default()
+    };
     for event in events {
         let pos = event.position;
         if event.reason == content::UNLOADED {

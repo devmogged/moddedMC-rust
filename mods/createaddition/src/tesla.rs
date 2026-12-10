@@ -416,10 +416,18 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     // in the entity snapshot and is debited before the damage callback.
     let positions = {
         let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
-        let live = all
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let worlds = all.get_or_insert_with(HashMap::new);
+        let live = if events.is_empty() {
+            let Some(live) = worlds.get_mut(&world.id()) else {
+                return;
+            };
+            if live.is_empty() {
+                return;
+            }
+            live
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             let p = event.position;
             if event.reason == content::UNLOADED {
