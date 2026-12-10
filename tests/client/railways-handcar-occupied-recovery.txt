@@ -19,13 +19,17 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[2.5,149.12,1.5]}
 client-step 10 use {}
 client-step 25 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client screenshot {"name":"railways-handcar-recovery-placed","hide_hud":true}
 client look_at {"pos":[2.5,150.4,1.5]}
 client-step 5 use {}
 client-step 10 wait_ticks {"ticks":8}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed\. Count: 1$
 client look_at {"yaw":90,"pitch":8}
+client-step 20 wait_ticks {"ticks":15}
 client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
 client screenshot {"name":"railways-handcar-occupied-before-recovery"}
 cmd item replace entity TestClient hotbar.0 with create:wrench
