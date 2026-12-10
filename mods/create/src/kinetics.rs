@@ -1422,8 +1422,36 @@ impl Kinetics {
         let mut kept = std::mem::take(&mut self.scratch_order);
         kept.clear();
         for &(pos, serial) in &order {
-            if self.bes.get(&pos).is_some_and(|be| be.serial == serial) {
-                kept.push((pos, serial));
+            let Some(be) = self.bes.get_mut(&pos) else {
+                continue;
+            };
+            if be.serial != serial {
+                continue;
+            }
+            kept.push((pos, serial));
+            let is_powered_chain = matches!(
+                be.kind,
+                Kind::ChainDrive(drive) if drive.powered.is_some()
+            );
+            if (!is_powered_chain || be.chain_signal_ticks > 0)
+                && be.initialized
+                && !be.update_speed
+                && be.validation_countdown > 0
+                && !be.network_dirty
+                && !be.re_activate_source
+                && !matches!(be.kind, Kind::SequencedGearshift(_))
+                && !(matches!(be.kind, Kind::Belt(_)) && be.belt_length == 0)
+                && !be.kind.is_crank()
+                && be.valve_handle.is_none()
+            {
+                if is_powered_chain {
+                    be.chain_signal_ticks -= 1;
+                }
+                be.validation_countdown -= 1;
+                if be.flicker_tally > 0 {
+                    be.flicker_tally -= 1;
+                }
+            } else {
                 self.tick_be(level, pos, serial);
             }
         }
