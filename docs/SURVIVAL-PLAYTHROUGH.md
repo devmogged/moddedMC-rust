@@ -1268,3 +1268,25 @@ observations and replay log are retained in
 `cache/handoffs/cos-2683-fortress-gold-vein-save/`. The acquired nuggets are
 available for crafting and bartering; no successful barter or rod pickup
 has been established yet.
+
+### Gold ingots from the natural vein
+
+The original survivor placed the acquired portable crafting table on the
+protected vein floor at (-844, 77, -585) and crafted three gold ingots from
+27 of the 32 naturally mined nuggets using ordinary inventory clicks. Five
+nuggets remain. The table remains in the sheltered passage until inventory
+space is available; no equipment or resources were discarded. The survivor
+retained 89 stone-pick uses, health 20 and food 20.
+
+The [gold crafting checkpoint](../tests/scenarios/survival-natural-fortress-gold-craft-v2-checkpoint.txt)
+passed two cold boots with 38 exact inventory entries, the generated spawner,
+the placed crafting table, the staging floor, and the other 26 excavated cells
+still clear. All 33 corrected packages loaded in 931.3817 ms and 693.4977 ms
+using the same published manifest `d8932ebf049d17de`, source
+`2457084c95a532e6121e090549684b00f555acd1` (not a fresh main build).
+Fixture SHA-256 `E7747352BC2173288BEC631076F8D453D769AD2AD6BC40D5CFACBC2B53F92070`.
+The stopped save, exact 55 world and 33 archive hashes, live crafting logs,
+and restart log are preserved at
+`cache/handoffs/cos-2683-fortress-gold-craft-v2-save/`.
+Barter, actual rod and pearl pickup, subsequent progression, and complete
+real-client acceptance remain open.
