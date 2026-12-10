@@ -26,12 +26,14 @@ client-step 10 wait_ticks {"ticks":8}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed\. Count: 1$
 client look_at {"yaw":90,"pitch":8}
-client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
 client screenshot {"name":"railways-handcar-occupied-before-recovery"}
 cmd item replace entity TestClient hotbar.0 with create:wrench
 client look_at {"pos":[2.5,150.2,1.5]}
 client-step 8 use {}
 client-step 15 wait_ticks {"ticks":10}
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client assert_sound {"id":"minecraft:block.netherite_block.hit","since_tick":0}
 cmd clear TestClient railways:handcar 0
 expect Found 1 matching item
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:stone"}}]
