@@ -92,6 +92,18 @@ jobs:
             cargo test @scope
           }
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+      - name: Compile independent admission fixture
+        if: inputs.crate == 'sophisticated-storage' && !inputs.engine
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'storage-preview'
+          $fixture = 'tests/fixtures/host-admitted-cell-placement'
+          $fixtureTarget = Join-Path $env:RUNNER_TEMP 'admission-fixture-target'
+          cargo clippy --locked --manifest-path "$fixture/Cargo.toml" --target-dir $fixtureTarget --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'Admission fixture Clippy failed' }
+          cargo build --locked --release --manifest-path "$fixture/Cargo.toml" --target-dir $fixtureTarget
+          if ($LASTEXITCODE) { throw 'Admission fixture build failed' }
+          New-Item -ItemType Directory -Force "$out/fixtures" | Out-Null
+          Copy-Item "$fixtureTarget/release/host_admitted_cell_placement_fixture.dll" "$out/fixtures/"
       # Validation-only W7 branch: reproduce the normal preview build with just
       # the Storage package and its bot. Do not merge this workflow change.
       - name: Build Storage preview server and bot
@@ -111,13 +123,6 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'storage-preview'
           & ./scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$out/mods"
-          $fixture = 'tests/fixtures/host-admitted-cell-placement'
-          cargo clippy --locked --manifest-path "$fixture/Cargo.toml" --all-targets -- -D warnings
-          if ($LASTEXITCODE) { throw 'Admission fixture Clippy failed' }
-          cargo build --locked --release --manifest-path "$fixture/Cargo.toml"
-          if ($LASTEXITCODE) { throw 'Admission fixture build failed' }
-          New-Item -ItemType Directory -Force "$out/fixtures" | Out-Null
-          Copy-Item "$fixture/target/release/host_admitted_cell_placement_fixture.dll" "$out/fixtures/"
           $source = git rev-parse HEAD
           $tree = git rev-parse 'HEAD^{tree}'
           $engine = git -C engine/pumpkin rev-parse HEAD
