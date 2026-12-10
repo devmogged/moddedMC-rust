@@ -359,12 +359,15 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
         if stack_upgrades::has_installed(&lower_root.data) {
             return None;
         }
-        let slots = stack_upgrades::read_slots(
-            &upper_root.data,
-            usize::from(upper_root.tier.slots(&upper_root.data)),
-        )?;
+        let slot_count = upper_root.tier.slots(&upper_root.data);
+        let slots = stack_upgrades::read_slots(&upper_root.data, usize::from(slot_count))?;
         stack_upgrades::write_slots(&mut upper_root.data, Vec::new());
         stack_upgrades::write_slots(&mut lower_root.data, slots);
+        // The incoming inventory includes its empty upgrade slots. Once its
+        // contents move to the new root, retain that inventory's full capacity.
+        lower_root
+            .data
+            .insert(UPGRADE_SLOTS.into(), Value::Byte(slot_count as i8));
     }
     let show_tier = crate::locking::shows_tier(&lower_root.data);
     lower.0.extend(upper.0);
