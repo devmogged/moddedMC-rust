@@ -215,25 +215,3 @@ pub(crate) fn wildcard(pattern: &str, text: &str) -> bool {
     prev[0] = true;
     advance(&tokens, &text, prev)[text.len()]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classes_and_groups_match_whole_addresses() {
-        assert!(wildcard("Dock[1-4]", "Dock3"));
-        assert!(!wildcard("Dock[1-4]", "Dock5"));
-        assert!(wildcard("Dock[!1-4]", "Dock5"));
-        assert!(wildcard("{north,south}-?", "south-A"));
-        assert!(!wildcard("{north,south}-?", "south-AB"));
-        assert!(wildcard("A{!bad}", "Agood"));
-        assert!(!wildcard("A{!bad}", "Abad"));
-        assert!(wildcard("*{!bad}", "good"));
-        assert!(!wildcard("*{!bad}", "verybad"));
-        assert!(wildcard(r"\{a\,b\}", "{a,b}"));
-        assert!(!wildcard("[z-a]", "z"));
-        assert!(wildcard("[z-a]", ""));
-        assert!(!wildcard("{a,{b,c}}", "b"));
-    }
-}

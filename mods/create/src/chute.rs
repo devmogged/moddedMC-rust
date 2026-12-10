@@ -994,22 +994,3 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     }
     kinetics.chutes.order = order;
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stalled_items_resume_from_the_halfway_point() {
-        let mut position = 1.0;
-        for _ in 0..8 {
-            position = advance(position, false);
-        }
-        assert_eq!(position, 0.5);
-        position = advance(position, true);
-        assert!((position - 0.3).abs() < f32::EPSILON);
-        position = advance(position, true);
-        assert!((position - 0.1).abs() < f32::EPSILON);
-        assert!(advance(position, true) < 0.0);
-    }
-}

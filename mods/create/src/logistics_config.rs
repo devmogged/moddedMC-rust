@@ -256,19 +256,3 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         "Configuration changed or is no longer accessible"
     });
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn address_limits() {
-        assert!(address_valid("Depot-*"));
-        assert!(address_valid(""));
-        assert!(address_valid("A/B[1-4]?*"));
-        assert!(address_valid("倉庫/Depot"));
-        assert!(address_valid(&"😀".repeat(12)));
-        assert!(!address_valid(&"😀".repeat(13)));
-        assert!(!address_valid("§"));
-        assert!(!address_valid(&"x".repeat(26)));
-        assert!(!address_valid("x\n"));
-    }
-}

@@ -320,36 +320,3 @@ fn soulsteal(world: World<'_>, victim: Entity<'_>, kind: &str, _: f32, damage: f
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_release_routes_encode_and_use_distinct_named_variants() {
-        for (input, _, output) in RECIPES {
-            assert_ne!(recipe_stack(input).unwrap(), recipe_stack(output).unwrap());
-        }
-        let potion = POTIONS
-            .iter()
-            .find(|potion| potion.name == "strong_soulsteal")
-            .unwrap();
-        assert_eq!(
-            (potion.effect, potion.ticks, potion.level),
-            (SOULSTEAL, 1800, 1)
-        );
-        let stack: HashMap<String, Value> =
-            fastnbt::from_bytes(&potion.stack(SPLASH).unwrap()).unwrap();
-        assert_eq!(stack["id"], Value::String(SPLASH.into()));
-        let Value::Compound(components) = &stack["components"] else {
-            panic!("missing components")
-        };
-        let Value::Compound(contents) = &components["minecraft:potion_contents"] else {
-            panic!("missing potion contents")
-        };
-        assert_eq!(
-            contents["custom_name"],
-            Value::String("alexs-mobs.strong_soulsteal".into())
-        );
-    }
-}

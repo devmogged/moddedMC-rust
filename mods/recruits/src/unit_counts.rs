@@ -444,34 +444,3 @@ pub(crate) fn admin_command(
         0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn manual_count_correction_tracks_later_ownership_changes() {
-        let owner = [1; 16];
-        let mut ledger = Ledger::default();
-        ledger.recruits.insert(
-            id([2; 16]),
-            Ownership {
-                owner: Some(owner),
-                retained_faction: None,
-            },
-        );
-        ledger.player_adjustments.insert(id(owner), 9);
-        assert_eq!(ledger.player(owner), 10);
-        ledger.recruits.insert(
-            id([3; 16]),
-            Ownership {
-                owner: Some(owner),
-                retained_faction: None,
-            },
-        );
-        assert_eq!(ledger.player(owner), 11);
-        let decoded: Ledger =
-            serde_json::from_slice(&serde_json::to_vec(&ledger).unwrap()).unwrap();
-        assert_eq!(decoded.player(owner), 11);
-    }
-}

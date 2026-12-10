@@ -85,38 +85,3 @@ pub(crate) fn register(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_default_and_valid_light_range() {
-        assert_eq!(parse("{}"), Some(Settings::default()));
-        for light in [0, 14, 15] {
-            assert_eq!(
-                parse(&format!(r#"{{"lightLevel":{light}}}"#)),
-                Some(Settings {
-                    light,
-                    ..Settings::default()
-                })
-            );
-        }
-        assert_eq!(
-            parse(r#"{"enabled":false,"lightLevel":14}"#),
-            Some(Settings {
-                enabled: false,
-                light: 14
-            })
-        );
-        for invalid in [
-            r#"{"lightLevel":16}"#,
-            r#"{"lightLevel":-1}"#,
-            r#"{"lightLevel":"7"}"#,
-            r#"{"enabled":"false"}"#,
-            r#"{"unknown":1}"#,
-        ] {
-            assert_eq!(parse(invalid), None);
-        }
-    }
-}

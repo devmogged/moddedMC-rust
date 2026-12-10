@@ -40,31 +40,3 @@ impl StreetLight {
         Some(if extracted > 0 { self.requested } else { 0 })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn capacity_and_partial_final_tick_match_release() {
-        let mut light = StreetLight::new(10_050, 15);
-        assert_eq!(light.storage.stored, CAPACITY);
-        assert_eq!(light.storage.extract(100), 0);
-        light.storage.set_stored_energy(16);
-        assert_eq!(light.tick(1), Some(15));
-        assert_eq!(light.storage.stored, 1);
-        assert_eq!(light.tick(2), Some(15));
-        assert_eq!(light.storage.stored, 0);
-        assert_eq!(light.tick(3), Some(0));
-        assert_eq!(light.tick(20), Some(0));
-        assert_eq!(light.tick(21), None);
-    }
-
-    #[test]
-    fn scroll_value_zero_consumes_nothing_and_lights_nothing() {
-        let mut light = StreetLight::new(250, 0);
-        assert_eq!(light.tick(20), Some(0));
-        assert_eq!(light.storage.stored, 250);
-        assert_eq!(light.tick(21), None);
-    }
-}

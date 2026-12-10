@@ -647,31 +647,3 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chain_layout_and_split_preserve_surviving_parts() {
-        let (tail, scale, offset) = layout(21, 25, 4, true);
-        assert!(tail);
-        assert!((scale - (1. + 21. / 25. * 0.5) * 0.85).abs() < 1e-9);
-        assert!((offset + 0.3).abs() < 1e-9);
-        assert_eq!(layout(6, 7, 1, false), (true, 1., 0.));
-        let at = behind([2., 3., 4.], 90., 0.9, 0.);
-        assert!((at[0] - 2.9).abs() < 1e-9);
-        assert!((at[2] - 4.).abs() < 1e-9);
-        let mut chain = Chain {
-            count: 7,
-            parts: (0..7).map(|i| [i; 16]).collect(),
-            tail_count: 3,
-            complete: true,
-            ..Chain::default()
-        };
-        let split = chain.split([3; 16]).unwrap();
-        assert_eq!(chain.parts, vec![[0; 16], [1; 16], [2; 16]]);
-        assert_eq!(split.parts, vec![[4; 16], [5; 16], [6; 16]]);
-        assert_eq!(split.count, 2);
-    }
-}

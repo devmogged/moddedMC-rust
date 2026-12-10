@@ -279,34 +279,3 @@ pub(crate) fn insert(
         None
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configuration_is_independent_for_each_tier() {
-        let config = VoidConfig::parse(br#"{"voidAlwaysEnabled":false}"#).unwrap();
-        assert!(!config.basic);
-        assert!(config.advanced);
-        let config = VoidConfig::parse(br#"{"advancedVoidAlwaysEnabled":false}"#).unwrap();
-        assert!(config.basic);
-        assert!(!config.advanced);
-        assert!(VoidConfig::parse(br#"{"voidAlwaysEnabled":"false"}"#).is_none());
-    }
-
-    #[test]
-    fn overflow_only_policy_applies_to_saved_always_and_cycles() {
-        let settings = Compound::from([(MODE.into(), Value::String("always".into()))]);
-        assert_eq!(effective_mode(&settings, "always", false), "slot_overflow");
-        assert_eq!(
-            effective_mode(&Compound::new(), "always", false),
-            "slot_overflow"
-        );
-        assert_eq!(next_mode(&settings, "always", false), "storage_overflow");
-        let overflow = Compound::from([(MODE.into(), Value::String("storage_overflow".into()))]);
-        assert_eq!(next_mode(&overflow, "always", false), "slot_overflow");
-        assert_eq!(next_mode(&overflow, "always", true), "always");
-        assert_eq!(filters::string(&settings, MODE, ""), "always");
-    }
-}

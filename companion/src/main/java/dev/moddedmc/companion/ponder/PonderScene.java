@@ -101,7 +101,7 @@ final class PonderScene {
                 default -> {
                     steps.add(new Timed(time, op, step));
                     if (step.has("keyframe") && step.get("keyframe").getAsBoolean()) keyframes.add(time);
-                    end = Math.max(end, time + integer(step, "ticks", 0));
+                    end = Math.max(end, time + Math.max(1, integer(step, "ticks", 0)));
                 }
             }
         }

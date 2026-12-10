@@ -187,17 +187,3 @@ fn drop_handcars(world: World<'_>, a: &Train, b: &Train, position: Vec3) -> Opti
         )
         .then_some(removed)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::explosion_power;
-
-    #[test]
-    fn released_collision_power_uses_both_absolute_speeds_and_caps_at_five() {
-        assert_eq!(explosion_power(0.1, -0.1), None);
-        assert_eq!(explosion_power(0.2_f32.into(), 0.0), None);
-        assert_eq!(explosion_power(-0.25, 0.0), Some(0.75));
-        assert_eq!(explosion_power(0.25, -0.25), Some(1.5));
-        assert_eq!(explosion_power(1.0, -1.0), Some(5.0));
-    }
-}

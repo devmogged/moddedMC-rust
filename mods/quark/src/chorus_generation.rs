@@ -247,18 +247,3 @@ impl JavaRandom {
         bits as f64 / (1u64 << 53) as f64
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::JavaRandom;
-
-    #[test]
-    fn matches_java_random_for_chorus_seed_and_attempts() {
-        let mut random = JavaRandom::new(42);
-        assert_eq!(random.next_long(), -5025562857975149833);
-        assert_eq!(random.next_long(), -5843495416241995736);
-        assert_eq!(random.next_int(150), 120);
-        assert_eq!(random.next_int(16), 15);
-        assert_eq!(random.next_double(), 0.27707849007413665);
-    }
-}

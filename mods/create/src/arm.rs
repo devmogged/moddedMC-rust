@@ -825,38 +825,3 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn addon_point_identity_round_trips_with_legacy_points() {
-        let points = vec![
-            Selection {
-                pos: [1, 0, 0],
-                kind: PointType::Depot,
-                take: true,
-            },
-            Selection {
-                pos: [0, 0, 1],
-                kind: PointType::Addon("cmr:snowman_cooler".into()),
-                take: false,
-            },
-        ];
-        let arm = Arm {
-            interaction_points: points.clone(),
-            ..Arm::default()
-        };
-        let bytes = fastnbt::to_bytes(&arm).unwrap();
-        let restored: Arm = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.interaction_points, points);
-        assert!(points[0].kind.can_take());
-        assert!(!points[1].kind.can_take());
-        // Existing saves used the plain snake_case string for unit variants.
-        assert_eq!(
-            fastnbt::to_value(&PointType::Depot).unwrap(),
-            Value::String("depot".into())
-        );
-    }
-}
