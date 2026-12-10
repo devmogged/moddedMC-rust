@@ -56,7 +56,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_ponder_wires", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
+        "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -1121,11 +1121,11 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
-    private JsonObject assertPonderWires(Wire.Request r) {
+    private JsonObject assertPonderFrame(Wire.Request r) {
         requireConnected();
         var expected = r.args();
         ctx.runOnClient(mc -> {
-            if (!PonderWireProbe.installed()) throw blocked("UNSUPPORTED", "Ponder wire submission probe unavailable");
+            if (!PonderWireProbe.installed(expected.has("parts"))) throw blocked("UNSUPPORTED", "Ponder submission probe unavailable");
             PonderWireProbe.start();
         });
         try {
@@ -1134,7 +1134,7 @@ public final class Testkit implements FabricClientGameTest {
                 JsonObject observed = ctx.computeOnClient(mc -> PonderWireProbe.sample());
                 if (PonderWireProbe.matches(observed, expected)) return observed;
                 if (System.nanoTime() >= r.deadline())
-                    throw fail("ASSERTION", "Expected Ponder wires " + expected + "; observed " + observed);
+                    throw fail("ASSERTION", "Expected Ponder frame " + expected + "; observed " + observed);
                 tick();
             }
         } finally {
@@ -1956,7 +1956,7 @@ public final class Testkit implements FabricClientGameTest {
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
             case "assert_world_mesh" -> assertWorldMesh(r);
-            case "assert_ponder_wires" -> assertPonderWires(r);
+            case "assert_ponder_wires", "assert_ponder_parts" -> assertPonderFrame(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);

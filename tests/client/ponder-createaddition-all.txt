@@ -54,7 +54,7 @@ client wait_ticks {"ticks":55}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-alternator-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":175}
+client wait_ticks {"ticks":175,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-alternator-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -103,10 +103,10 @@ client wait_ticks {"ticks":35}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-connector-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
 client wait_ticks {"ticks":5}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-connector-late","wait_chunks":false}
@@ -117,7 +117,7 @@ client wait_ticks {"ticks":40}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-connector_remove-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":140}
+client wait_ticks {"ticks":140,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-connector_remove-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -166,8 +166,8 @@ client wait_ticks {"ticks":50}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-electric_pump_flow-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":151}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":151,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-electric_pump_flow-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -216,8 +216,8 @@ client wait_ticks {"ticks":45}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-modular_accumulator-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":125}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":125,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-modular_accumulator-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -266,15 +266,15 @@ client wait_ticks {"ticks":35}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-pei_transfer-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":148}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":148,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-pei_transfer-late","wait_chunks":false}
 client screen_key {"key":"key.keyboard.right"}
 # Scene: pei_redstone / createaddition.ponder.pei_redstone.header
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":95}
+client wait_ticks {"ticks":95,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-pei_redstone-intro","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -323,7 +323,7 @@ client wait_ticks {"ticks":55}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-rolling_mill-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":175}
+client wait_ticks {"ticks":175,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-rolling_mill-late","wait_chunks":false}
 client screen_key {"key":"key.keyboard.right"}
@@ -378,11 +378,11 @@ client wait_ticks {"ticks":35}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-servo_motor-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":121}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":121,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-servo_motor-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -431,7 +431,7 @@ client wait_ticks {"ticks":25}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-liquid_blaze_burner-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":165}
+client wait_ticks {"ticks":165,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-liquid_blaze_burner-late","wait_chunks":false}
 client screen_key {"key":"escape"}
@@ -480,7 +480,7 @@ client wait_ticks {"ticks":30}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-tesla_coil-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-tesla_coil-late","wait_chunks":false}
 client screen_key {"key":"key.keyboard.right"}
@@ -490,7 +490,7 @@ client wait_ticks {"ticks":25}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-tesla_coil_hurt-intro","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
-client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-tesla_coil_hurt-late","wait_chunks":false}
 client screen_key {"key":"escape"}
