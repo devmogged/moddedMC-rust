@@ -113,6 +113,7 @@ impl Mod for SophisticatedStorage {
         menus.require_open_view()?;
         menus.require_capacity()?;
         menus.require_conversion()?;
+        menus.require_recovery()?;
         automation::require()?;
         compacting::require()?;
         limited::require(content, interaction)?;
@@ -426,7 +427,19 @@ fn open_view(
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if view.upgrade_slots != 0 {
+    if storage.is_limited() && view.upgrade_slots != 0 {
+        api.menus.open_recovery(
+            player,
+            menu,
+            view.menu_id(),
+            &title,
+            slots,
+            &view.limits(page),
+            Some(menu_capacity),
+            Some(stack_upgrades::convert),
+            load,
+        )
+    } else if view.upgrade_slots != 0 {
         api.menus.open_conversion(
             player,
             menu,
@@ -434,15 +447,7 @@ fn open_view(
             &title,
             slots,
             &view.limits(page),
-            |context, slot, stack, native| {
-                View::decode(context).map_or(native, |view| {
-                    if view.upgrade_range().contains(&usize::from(slot)) {
-                        1
-                    } else {
-                        stack_limit(view.base_limit, stack, native)
-                    }
-                })
-            },
+            menu_capacity,
             stack_upgrades::convert,
             load,
         )
@@ -450,6 +455,16 @@ fn open_view(
         api.menus
             .open(player, menu, view.menu_id(), &title, slots, load)
     }
+}
+
+fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
+    View::decode(context).map_or(native, |view| {
+        if view.upgrade_range().contains(&usize::from(slot)) {
+            1
+        } else {
+            stack_limit(view.base_limit, stack, native)
+        }
+    })
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {

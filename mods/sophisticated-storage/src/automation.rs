@@ -433,7 +433,13 @@ pub(crate) fn persist_inventory(
     )?;
     let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
-    let ok = refresh_page(world, view, page, &stacks, || commit(inventory))?;
+    let before = if container.storage.is_limited() {
+        Some(view.menu_stacks(page, &container.inventory()?)?)
+    } else {
+        None
+    };
+    let recovery = before.as_deref().map_or(Recovery::Strict, Recovery::Before);
+    let ok = refresh_page(world, view, page, &stacks, recovery, || commit(inventory))?;
     if ok {
         container.update_comparators(world);
         if container.storage.is_limited() {
@@ -471,7 +477,13 @@ pub(crate) fn persist_with(
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let ok = refresh_page(world, view, page, &stacks, || commit(&saved))?;
+    let before = if storage.is_limited() {
+        Some(view.menu_stacks(page, &Inventory::read(&snapshot.nbt, storage.slots)?)?)
+    } else {
+        None
+    };
+    let recovery = before.as_deref().map_or(Recovery::Strict, Recovery::Before);
+    let ok = refresh_page(world, view, page, &stacks, recovery, || commit(&saved))?;
     if ok {
         world.update_comparator_output(pos);
         if storage.is_limited() {
@@ -481,25 +493,54 @@ pub(crate) fn persist_with(
     Some(ok)
 }
 
+pub(crate) enum Recovery<'a> {
+    Strict,
+    Before(&'a [Option<Vec<u8>>]),
+    Refresh,
+}
+
 pub(crate) fn refresh_page(
     world: World<'_>,
     view: View,
     page: Page,
     stacks: &[Option<Vec<u8>>],
+    recovery: Recovery<'_>,
     persist: impl FnOnce() -> bool,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let access = view.access(page);
     Some(if view.upgrade_slots != 0 {
-        api.menus.mutate_wide(
-            world,
-            menu,
-            view.menu_id(),
-            &access,
-            stacks,
-            &view.limits(page),
-            persist,
-        )
+        let limits = view.limits(page);
+        match recovery {
+            Recovery::Strict => api.menus.mutate_wide(
+                world,
+                menu,
+                view.menu_id(),
+                &access,
+                stacks,
+                &limits,
+                persist,
+            ),
+            Recovery::Before(before) => api.menus.mutate_wide_recovery(
+                world,
+                menu,
+                view.menu_id(),
+                &access,
+                before,
+                stacks,
+                &limits,
+                persist,
+            ),
+            Recovery::Refresh => api.menus.refresh_wide_recovery(
+                world,
+                menu,
+                view.menu_id(),
+                &access,
+                stacks,
+                &limits,
+                persist,
+            ),
+        }
     } else {
         api.menus
             .mutate(world, menu, view.menu_id(), &access, stacks, persist)
