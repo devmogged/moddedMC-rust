@@ -30,7 +30,8 @@ await-cmd 5 ^Found no elements matching UpgradeItems && data get block 1025 101 
 await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:tank"}]
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:magnet_upgrade
 bot use 1025 100 1025 north
-await-cmd 10 ^#w7-tank-join-inserted has 1 w7_probe$ && execute if data block 1025 100 1025 {tankUpgradeSlots:4b,UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade"},{Slot:1b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} unless data entity alice Inventory[{id:"sophisticatedstorage:magnet_upgrade"}] run scoreboard players get #w7-tank-join-inserted w7_probe
+await-cmd 10 ^#w7-tank-join-inserted has 1 w7_probe$ && execute if data block 1025 100 1025 {tankUpgradeSlots:4b,UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade"},{Slot:1b,id:"sophisticatedstorage:magnet_upgrade",count:1}]} run scoreboard players get #w7-tank-join-inserted w7_probe
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:magnet_upgrade"}]
 bot quit
 stop
 start
