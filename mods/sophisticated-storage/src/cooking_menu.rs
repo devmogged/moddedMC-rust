@@ -1,4 +1,4 @@
-//! Managed real slots for installed manual cooking upgrades.
+//! Managed real slots for installed cooking upgrades.
 use std::{
     collections::HashMap,
     sync::{
@@ -37,6 +37,8 @@ const PREVIOUS: usize = 7;
 const NEXT: usize = 8;
 const ENABLED: usize = 18;
 const XP: usize = 23;
+const INPUT_FILTER: usize = 24;
+const FUEL_FILTER: usize = 25;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::default);
 
@@ -127,7 +129,11 @@ fn access() -> [Access; SLOTS] {
     access
 }
 
-fn render(state: &State, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Vec<u8>>>> {
+fn render(
+    state: &State,
+    upgrades: &[Option<Compound>],
+    automatic: bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
     let mut slots = vec![None; SLOTS];
     for (index, stack) in REAL.into_iter().zip(&state.slots) {
         if let Some(stack) = stack {
@@ -175,6 +181,10 @@ fn render(state: &State, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Vec
         "minecraft:experience_bottle",
         &format!("Collect Stored XP ({:.2})", state.xp),
     )?);
+    if automatic {
+        slots[INPUT_FILTER] = Some(control_stack("minecraft:hopper", "Ingredient Filter")?);
+        slots[FUEL_FILTER] = Some(control_stack("minecraft:coal", "Fuel Filter")?);
+    }
     Some(slots)
 }
 
@@ -197,8 +207,9 @@ pub(crate) fn open(
             return None;
         }
         let (_, _, upgrades, state) = load(world, editor)?;
-        let stacks = render(&state, &upgrades)?;
-        let controls: Vec<_> = [BACK, PREVIOUS, NEXT, ENABLED, XP]
+        let automatic = cooking::automatic(upgrades.get(usize::from(index))?.as_ref()?);
+        let stacks = render(&state, &upgrades, automatic)?;
+        let controls: Vec<_> = [BACK, PREVIOUS, NEXT, ENABLED, XP, INPUT_FILTER, FUEL_FILTER]
             .into_iter()
             .map(|slot| Control {
                 slot: slot as u8,
@@ -217,7 +228,7 @@ pub(crate) fn open(
             player,
             menu,
             editor.id,
-            cooking::title(kind),
+            cooking::title(kind, automatic),
             ManagedSlots {
                 world,
                 access: &access(),
@@ -291,6 +302,9 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
         Some(raw) => decode_stack(raw).map(Some),
         None => Some(None),
     };
+    let Some(upgrade) = upgrades[usize::from(editor.index)].as_ref() else {
+        return;
+    };
     for (index, slot) in REAL.into_iter().enumerate() {
         let (Some(old), Some(next)) = (decode(before[slot]), decode(after[slot])) else {
             return;
@@ -299,6 +313,16 @@ pub(crate) fn change(mut event: ManagedChange<'_>) {
             || !cooking::valid_replacement(world, editor.kind, index, &old, &next)
         {
             return;
+        }
+        if index < 2
+            && cooking::automatic(upgrade)
+            && let Some(next) = &next
+        {
+            let adding = cooking::different_input(&old, &Some(next.clone()))
+                || old.as_ref().and_then(cooking::count) < cooking::count(next);
+            if adding && !crate::auto_cooking::matches(upgrade, index == 1, &inventory, next) {
+                return;
+            }
         }
         if index == 0 && cooking::different_input(&old, &next) {
             state.reset_input();
@@ -351,6 +375,17 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
                 &upgrades,
             );
             return Some(());
+        }
+        slot @ (INPUT_FILTER | FUEL_FILTER) => {
+            return filter_menu::open_cooking_filter(
+                world,
+                player,
+                editor.view,
+                editor.index,
+                slot == FUEL_FILTER,
+                &upgrades,
+            )
+            .then_some(());
         }
         ENABLED => state.disabled = !state.disabled,
         XP => {
@@ -453,7 +488,11 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         let Some((container, _, upgrades, state)) = load(world, s.editor) else {
             continue;
         };
-        let Some(stacks) = render(&state, &upgrades) else {
+        let automatic = upgrades
+            .get(usize::from(s.editor.index))
+            .and_then(Option::as_ref)
+            .is_some_and(cooking::automatic);
+        let Some(stacks) = render(&state, &upgrades, automatic) else {
             continue;
         };
         if !api
