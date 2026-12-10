@@ -979,11 +979,19 @@ fn center(pos: Pos) -> [f64; 3] {
         f64::from(pos.z) + 0.5,
     ]
 }
-static MODELS: LazyLock<HashMap<String, serde_json::Value>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
+static MODELS: LazyLock<std::collections::HashSet<Box<str>>> = LazyLock::new(|| {
+    let parsed: HashMap<String, serde_json::Value> = serde_json::from_str(include_str!(
         "../../resources/assets/quark/moddedmc/display_parts.json"
     ))
-    .expect("Tiny Potato release model manifest")
+    .expect("Tiny Potato release model manifest");
+    parsed
+        .into_iter()
+        .filter_map(|(k, v)| {
+            v.is_string()
+                .then(|| k.strip_prefix("tiny_potato/").map(Box::<str>::from))
+                .flatten()
+        })
+        .collect()
 });
 
 fn model_name(name: &str, angry: bool) -> String {
@@ -997,10 +1005,7 @@ fn model_name(name: &str, angry: bool) -> String {
             }
         })
         .collect();
-    if MODELS
-        .get(&format!("tiny_potato/{normalized}"))
-        .is_some_and(serde_json::Value::is_string)
-    {
+    if MODELS.contains(normalized.as_str()) {
         normalized
     } else if angry {
         "fallback/angry".into()

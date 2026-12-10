@@ -357,7 +357,7 @@ fn alert_adults(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         [min[0] - range, min[1] - 10., min[2] - range],
         [max[0] + range, max[1] + 10., max[2] + range],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         e.with_entity(world, other, |adult| {
             if m.kind(adult) != Some(KIND)
@@ -433,7 +433,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             v.position.map(|p| p - range),
             v.position.map(|p| p + range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if let Some(Some((d, uuid))) = e.with_entity(world, id, |t| {
                 if !valid(m, mob, t)
@@ -722,7 +722,14 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         }
         let (min, max) = food_bounds(v.position);
         let nearest = e
-            .entities_matching(world, min, max, mob.id(), 0)
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 e.with_entity(world, id, |item| {

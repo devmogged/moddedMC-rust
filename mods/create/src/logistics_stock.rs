@@ -720,31 +720,42 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     invalidate_summaries();
     if !events.is_empty() {
         let mut observations = OBSERVATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        for e in events {
-            // The release's cached inventory summary lives on a loaded
-            // Packager. Losing the last live observer ends its continuity.
-            if e.reason == content::UNLOADED
-                || e.reason == content::LOADED
-                || !packager::is_packager(e.state)
-            {
-                observations.forget_source(world.id(), e.position);
+        if !observations.sources.is_empty() {
+            for e in events {
+                // The release's cached inventory summary lives on a loaded
+                // Packager. Losing the last live observer ends its continuity.
+                if e.reason == content::UNLOADED
+                    || e.reason == content::LOADED
+                    || !packager::is_packager(e.state)
+                {
+                    observations.forget_source(world.id(), e.position);
+                }
             }
         }
-        let invalidated: Vec<_> = observations
-            .inventories
-            .keys()
-            .filter(|&&(id, (pos, other))| {
-                id == world.id()
-                    && events.iter().any(|e| {
-                        (e.position == pos || Some(e.position) == other)
-                            && (e.reason == content::UNLOADED
-                                || e.reason == content::STATE_CHANGED && e.previous != e.state)
+        if !observations.inventories.is_empty() {
+            let changed: HashSet<Pos> = events
+                .iter()
+                .filter(|e| {
+                    e.reason == content::UNLOADED
+                        || (e.reason == content::STATE_CHANGED && e.previous != e.state)
+                })
+                .map(|e| e.position)
+                .collect();
+            if !changed.is_empty() {
+                let invalidated: Vec<_> = observations
+                    .inventories
+                    .keys()
+                    .filter(|&&(id, (pos, other))| {
+                        id == world.id()
+                            && (changed.contains(&pos)
+                                || other.is_some_and(|p| changed.contains(&p)))
                     })
-            })
-            .copied()
-            .collect();
-        for (id, identity) in invalidated {
-            observations.forget_inventory(id, identity);
+                    .copied()
+                    .collect();
+                for (id, identity) in invalidated {
+                    observations.forget_inventory(id, identity);
+                }
+            }
         }
     }
     let positions = {

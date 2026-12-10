@@ -858,7 +858,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
 // Routing advertisement and movement are ticked on Create's actual RPM,
 // after kinetic propagation. A port is accepted only on threshold crossing.
 pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions(|k| k == Kind::ChainConveyor);
+    let positions = kinetics.positions_of(crate::kinetics::KindBucket::ChainConveyor);
     let mut ready = crate::logistics_port::ready_deposits(world);
     let mut ports: HashMap<Pos, Vec<(Pos, f32, Option<String>)>> = HashMap::new();
     type TravelPort = (Pos, Offset, f32, Option<String>);

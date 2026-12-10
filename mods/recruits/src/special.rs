@@ -687,7 +687,7 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
         center.map(|v| v - 200.),
         center.map(|v| v + 200.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if !ai::target_allowed(state, world, mob, id, false, &factions) {
             continue;

@@ -218,42 +218,37 @@ pub fn flight_boost(player: &Player, ticks: u32) -> bool {
 pub fn multipart_regions(mob: &dyn EntityBase, regions: &[abi::MultipartRegion]) {
     let base = mob.get_entity();
     let world = base.world.load_full();
-    let Some(server) = world.server.upgrade() else {
-        return;
-    };
     let Some(tracker) = world.entity_tracker.get_tracked_entity(base.entity_id) else {
         return;
     };
-    let clients = lock(&CLIENTS);
-    let players: Vec<_> = world
-        .players
-        .load()
-        .iter()
-        .filter(|player| {
-            clients.contains_key(&player.entity_id()) && tracker.is_seen_by(&player.gameprofile.id)
-        })
-        .cloned()
-        .collect();
-    drop(clients);
+    let players = world.players.load();
     if players.is_empty() {
         return;
     }
-    let mut packet = vec![VERSION, 7];
-    packet.extend_from_slice(&base.entity_id.to_be_bytes());
-    packet.extend_from_slice(base.entity_uuid.as_bytes());
-    packet.push(regions.len() as u8);
-    for region in regions {
-        for coordinate in region.min.into_iter().chain(region.max) {
-            packet.extend_from_slice(&(coordinate as f32).to_be_bytes());
-        }
+    let clients = lock(&CLIENTS);
+    if clients.is_empty() {
+        return;
     }
-    server.spawn_task(async move {
-        for player in players {
-            JavaPlayer(&player)
-                .send_custom_payload(CHANNEL, &packet)
-                .await;
+    let mut packet = Vec::new();
+    for player in players.iter() {
+        if !clients.contains_key(&player.entity_id()) || !tracker.is_seen_by(&player.gameprofile.id)
+        {
+            continue;
         }
-    });
+        if packet.is_empty() {
+            packet.reserve(23 + regions.len() * 24);
+            packet.extend_from_slice(&[VERSION, 7]);
+            packet.extend_from_slice(&base.entity_id.to_be_bytes());
+            packet.extend_from_slice(base.entity_uuid.as_bytes());
+            packet.push(regions.len() as u8);
+            for region in regions {
+                for coordinate in region.min.into_iter().chain(region.max) {
+                    packet.extend_from_slice(&(coordinate as f32).to_be_bytes());
+                }
+            }
+        }
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &packet));
+    }
 }
 
 struct Glide;
@@ -1116,6 +1111,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
             lock(&BONES).retain(|_, sample| sample.reporter != event.player.gameprofile.id);
+            lock(&MOD_GLIDE).remove(&event.player.entity_id());
             set_glide(event.player.entity_id(), false);
         })
     }

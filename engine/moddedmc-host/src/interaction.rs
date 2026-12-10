@@ -179,15 +179,21 @@ pub struct PreActions {
 
 static MINED_LOOT: Mutex<BTreeMap<String, abi::PlayerMinedLootFn>> = Mutex::new(BTreeMap::new());
 
-static ENTITY_BLOCK_PLACEMENTS: Mutex<Vec<abi::EntityBlockPlacementFn>> = Mutex::new(Vec::new());
-static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
-static EXPLOSION_BLOCK_FILTERS: Mutex<Vec<abi::ExplosionBlocksFn>> = Mutex::new(Vec::new());
-static RECIPE_TAKEN_CALLBACKS: Mutex<Vec<abi::RecipeTakenFn>> = Mutex::new(Vec::new());
-static RECIPE_DROPPED_CALLBACKS: Mutex<Vec<abi::RecipeDroppedFn>> = Mutex::new(Vec::new());
+static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
+    crate::native::HookList::new();
+static GLOBAL_BLOCK_PERMISSIONS: crate::native::HookList<abi::GlobalBlockPermissionFn> =
+    crate::native::HookList::new();
+static EXPLOSION_BLOCK_FILTERS: crate::native::HookList<abi::ExplosionBlocksFn> =
+    crate::native::HookList::new();
+static RECIPE_TAKEN_CALLBACKS: crate::native::HookList<abi::RecipeTakenFn> =
+    crate::native::HookList::new();
+static RECIPE_DROPPED_CALLBACKS: crate::native::HookList<abi::RecipeDroppedFn> =
+    crate::native::HookList::new();
 static RECIPE_OBSERVER_INSTALLED: OnceLock<bool> = OnceLock::new();
-static RECIPE_PERMISSIONS: Mutex<Vec<abi::RecipePermissionFn>> = Mutex::new(Vec::new());
-static EXPLOSION_RESISTANCE_CALLBACKS: Mutex<Vec<abi::ExplosionResistanceFn>> =
-    Mutex::new(Vec::new());
+static RECIPE_PERMISSIONS: crate::native::HookList<abi::RecipePermissionFn> =
+    crate::native::HookList::new();
+static EXPLOSION_RESISTANCE_CALLBACKS: crate::native::HookList<abi::ExplosionResistanceFn> =
+    crate::native::HookList::new();
 
 unsafe extern "C" fn on_recipe_taken(reg: abi::Reg, callback: abi::RecipeTakenFn) -> i32 {
     // SAFETY: reg is the active registration.
@@ -226,7 +232,9 @@ unsafe extern "C" fn on_recipe_dropped(reg: abi::Reg, callback: abi::RecipeDropp
 }
 
 fn dispatch_recipe_permission(player: &Player, inputs: &[ItemStack], result: &ItemStack) -> bool {
-    let callbacks = crate::lock(&RECIPE_PERMISSIONS).clone();
+    let Some(callbacks) = RECIPE_PERMISSIONS.snapshot() else {
+        return true;
+    };
     let Some(result) = result.to_nbt() else {
         return true;
     };
@@ -271,7 +279,14 @@ unsafe extern "C" fn on_explosion_resistance(
 }
 
 fn dispatch_recipe_taken(player: &Player, stack: &ItemStack, dropped: Option<i32>) {
-    let callbacks = crate::lock(&RECIPE_TAKEN_CALLBACKS).clone();
+    let taken = RECIPE_TAKEN_CALLBACKS.snapshot();
+    let dropped_callbacks = dropped
+        .is_some()
+        .then(|| RECIPE_DROPPED_CALLBACKS.snapshot())
+        .flatten();
+    if taken.is_none() && dropped_callbacks.is_none() {
+        return;
+    }
     let Some(saved) = stack
         .to_nbt()
         .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical())
@@ -280,21 +295,24 @@ fn dispatch_recipe_taken(player: &Player, stack: &ItemStack, dropped: Option<i32
     };
     let world = player.world();
     let player: &dyn EntityBase = player;
-    for callback in callbacks {
-        // SAFETY: world, player and saved stack are live during the call.
-        unsafe {
-            callback(
-                Arc::as_ptr(&world).cast(),
-                (&raw const player).cast(),
-                Str::new(&saved),
-            );
-        };
+    if let Some(callbacks) = taken {
+        for &callback in callbacks.iter() {
+            // SAFETY: world, player and saved stack are live during the call.
+            unsafe {
+                callback(
+                    Arc::as_ptr(&world).cast(),
+                    (&raw const player).cast(),
+                    Str::new(&saved),
+                );
+            };
+        }
     }
-    if let Some(item) = dropped.and_then(|id| world.get_entity_by_id(id)) {
+    if let Some(callbacks) = dropped_callbacks
+        && let Some(item) = dropped.and_then(|id| world.get_entity_by_id(id))
+    {
         let item: &dyn EntityBase = item.as_ref();
         if item.get_item_entity().is_some() {
-            let callbacks = crate::lock(&RECIPE_DROPPED_CALLBACKS).clone();
-            for callback in callbacks {
+            for &callback in callbacks.iter() {
                 // SAFETY: world, player, item and stack are borrowed during the callback.
                 unsafe {
                     callback(
@@ -323,9 +341,11 @@ unsafe extern "C" fn put_resistance(
 }
 
 fn gather_explosion_resistance(world: &World) -> Vec<(BlockPos, f32)> {
-    let callbacks = crate::lock(&EXPLOSION_RESISTANCE_CALLBACKS).clone();
+    let Some(callbacks) = EXPLOSION_RESISTANCE_CALLBACKS.snapshot() else {
+        return Vec::new();
+    };
     let mut output = Vec::new();
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: world and output are borrowed for the synchronous callback.
         unsafe {
             callback(
@@ -451,7 +471,9 @@ fn dispatch_entity_block_placement(
     position: BlockPos,
     state: pumpkin_data::BlockStateId,
 ) -> bool {
-    let callbacks = crate::lock(&ENTITY_BLOCK_PLACEMENTS).clone();
+    let Some(callbacks) = ENTITY_BLOCK_PLACEMENTS.snapshot() else {
+        return true;
+    };
     let source = source
         .as_ref()
         .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast());
@@ -506,7 +528,9 @@ pub fn dispatch_global_block_permission(
     state: pumpkin_data::BlockStateId,
     placing: bool,
 ) -> bool {
-    let callbacks = crate::lock(&GLOBAL_BLOCK_PERMISSIONS).clone();
+    let Some(callbacks) = GLOBAL_BLOCK_PERMISSIONS.snapshot() else {
+        return true;
+    };
     let entity: &dyn EntityBase = player;
     let context = abi::GlobalBlockPermissionContext {
         world: ptr::from_ref(world).cast(),
@@ -533,14 +557,16 @@ fn dispatch_explosion_blocks(
     source: Option<&dyn EntityBase>,
     blocks: &mut Vec<BlockPos>,
 ) {
-    let callbacks = crate::lock(&EXPLOSION_BLOCK_FILTERS).clone();
+    let Some(callbacks) = EXPLOSION_BLOCK_FILTERS.snapshot() else {
+        return;
+    };
     let creative_operator = source
         .and_then(EntityBase::get_player)
         .is_some_and(Player::can_use_game_master_blocks);
     let source_raw = source
         .as_ref()
         .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast());
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         if blocks.is_empty() {
             break;
         }
@@ -572,10 +598,13 @@ fn dispatch_explosion_blocks(
     }
 }
 
-static PRE_MINE_CALLBACKS: Mutex<Vec<abi::PreMineFn>> = Mutex::new(Vec::new());
-static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new());
-static BLOCK_ATTACK_START_CALLBACKS: Mutex<Vec<abi::BlockAttackStartFn>> = Mutex::new(Vec::new());
-static PRE_USE_RAY_CALLBACKS: Mutex<Vec<abi::PreUseRayFn>> = Mutex::new(Vec::new());
+static PRE_MINE_CALLBACKS: crate::native::HookList<abi::PreMineFn> = crate::native::HookList::new();
+static PRE_ATTACK_CALLBACKS: crate::native::HookList<abi::PreAttackFn> =
+    crate::native::HookList::new();
+static BLOCK_ATTACK_START_CALLBACKS: crate::native::HookList<abi::BlockAttackStartFn> =
+    crate::native::HookList::new();
+static PRE_USE_RAY_CALLBACKS: crate::native::HookList<abi::PreUseRayFn> =
+    crate::native::HookList::new();
 
 thread_local! {
     // The current synchronous ray target until its narrow fence binder takes over.
@@ -589,8 +618,7 @@ pub fn skip_native_fence_fallback(player: &Player, pos: BlockPos) {
 }
 
 pub fn use_gestures_enabled() -> bool {
-    pumpkin_data::content::has_equippable_block_items()
-        || !crate::lock(&PRE_USE_RAY_CALLBACKS).is_empty()
+    pumpkin_data::content::has_equippable_block_items() || PRE_USE_RAY_CALLBACKS.has_any()
 }
 
 unsafe extern "C" fn on_pre_use_ray(reg: abi::Reg, callback: abi::PreUseRayFn) -> i32 {
@@ -612,10 +640,9 @@ fn dispatch_pre_use_ray(
     reach: f64,
     hit: &pumpkin_world::clip::BlockHitResult,
 ) -> PreUseRayResult {
-    let callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS).clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = PRE_USE_RAY_CALLBACKS.snapshot() else {
         return PreUseRayResult::Pass;
-    }
+    };
     let world = player.world();
     let held = player.inventory().get_stack_in_hand(hand);
     let bytes = if held.is_empty() {
@@ -740,23 +767,18 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
 }
 
 fn register_recipe_actions(actions: &PreActions) {
-    if let Some(callback) = actions.recipe_permission {
-        let mut callbacks = crate::lock(&RECIPE_PERMISSIONS);
-        if callbacks.is_empty()
-            && !pumpkin_core::entity::player::install_recipe_permission_hook(
-                dispatch_recipe_permission,
-            )
-        {
-            tracing::error!("moddedmc: recipe permission hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+    if let Some(callback) = actions.recipe_permission
+        && !RECIPE_PERMISSIONS.push_if_installed(callback, || {
+            pumpkin_core::entity::player::install_recipe_permission_hook(dispatch_recipe_permission)
+        })
+    {
+        tracing::error!("moddedmc: recipe permission hook is already installed");
     }
     if let Some(callback) = actions.recipe_taken {
         if *RECIPE_OBSERVER_INSTALLED.get_or_init(|| {
             pumpkin_core::entity::player::install_recipe_taken_hook(dispatch_recipe_taken)
         }) {
-            crate::lock(&RECIPE_TAKEN_CALLBACKS).push(callback);
+            RECIPE_TAKEN_CALLBACKS.push(callback);
         } else {
             tracing::error!("moddedmc: recipe take hook is already installed");
         }
@@ -765,7 +787,7 @@ fn register_recipe_actions(actions: &PreActions) {
         if *RECIPE_OBSERVER_INSTALLED.get_or_init(|| {
             pumpkin_core::entity::player::install_recipe_taken_hook(dispatch_recipe_taken)
         }) {
-            crate::lock(&RECIPE_DROPPED_CALLBACKS).push(callback);
+            RECIPE_DROPPED_CALLBACKS.push(callback);
         } else {
             tracing::error!("moddedmc: recipe take hook is already installed");
         }
@@ -795,89 +817,70 @@ fn register_mined_loot(actions: &PreActions) {
 pub fn register_pre_actions(actions: &PreActions) {
     register_recipe_actions(actions);
     register_mined_loot(actions);
-    if let Some(callback) = actions.explosion_resistance {
-        let mut callbacks = crate::lock(&EXPLOSION_RESISTANCE_CALLBACKS);
-        if callbacks.is_empty()
-            && !pumpkin_core::world::explosion::install_explosion_resistance_hook(
-                |world, values| {
-                    for (position, resistance) in gather_explosion_resistance(world) {
-                        values
-                            .entry(position)
-                            .and_modify(|previous| *previous = previous.max(resistance))
-                            .or_insert(resistance);
-                    }
-                },
-            )
-        {
-            tracing::error!("moddedmc: explosion resistance hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+    if let Some(callback) = actions.explosion_resistance
+        && !EXPLOSION_RESISTANCE_CALLBACKS.push_if_installed(callback, || {
+            pumpkin_core::world::explosion::install_explosion_resistance_hook(|world, values| {
+                for (position, resistance) in gather_explosion_resistance(world) {
+                    values
+                        .entry(position)
+                        .and_modify(|previous| *previous = previous.max(resistance))
+                        .or_insert(resistance);
+                }
+            })
+        })
+    {
+        tracing::error!("moddedmc: explosion resistance hook is already installed");
     }
-    if let Some(callback) = actions.entity_block_placement {
-        let mut callbacks = crate::lock(&ENTITY_BLOCK_PLACEMENTS);
-        if callbacks.is_empty()
-            && !pumpkin_core::block::registry::install_entity_block_placement_hook(
+    if let Some(callback) = actions.entity_block_placement
+        && !ENTITY_BLOCK_PLACEMENTS.push_if_installed(callback, || {
+            pumpkin_core::block::registry::install_entity_block_placement_hook(
                 dispatch_entity_block_placement,
             )
-        {
-            tracing::error!("moddedmc: entity block placement hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+        })
+    {
+        tracing::error!("moddedmc: entity block placement hook is already installed");
     }
-    if let Some(callback) = actions.global_block_permission {
-        let mut callbacks = crate::lock(&GLOBAL_BLOCK_PERMISSIONS);
-        if callbacks.is_empty()
-            && !pumpkin_core::block::registry::install_global_player_block_permission_hook(
+    if let Some(callback) = actions.global_block_permission
+        && !GLOBAL_BLOCK_PERMISSIONS.push_if_installed(callback, || {
+            pumpkin_core::block::registry::install_global_player_block_permission_hook(
                 dispatch_global_block_permission,
             )
-        {
-            tracing::error!("moddedmc: global block permission hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+        })
+    {
+        tracing::error!("moddedmc: global block permission hook is already installed");
     }
-    if let Some(callback) = actions.explosion_blocks {
-        let mut callbacks = crate::lock(&EXPLOSION_BLOCK_FILTERS);
-        if callbacks.is_empty()
-            && !pumpkin_core::world::explosion::install_explosion_block_filter(
+    if let Some(callback) = actions.explosion_blocks
+        && !EXPLOSION_BLOCK_FILTERS.push_if_installed(callback, || {
+            pumpkin_core::world::explosion::install_explosion_block_filter(
                 dispatch_explosion_blocks,
             )
-        {
-            tracing::error!("moddedmc: explosion block filter is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+        })
+    {
+        tracing::error!("moddedmc: explosion block filter is already installed");
     }
-    if let Some(callback) = actions.pre_use_ray {
-        let mut callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS);
-        if callbacks.is_empty()
-            && !pumpkin_core::item::registry::install_pre_use_ray_hook(dispatch_pre_use_ray)
-        {
-            tracing::error!("moddedmc: pre-use ray hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+    if let Some(callback) = actions.pre_use_ray
+        && !PRE_USE_RAY_CALLBACKS.push_if_installed(callback, || {
+            pumpkin_core::item::registry::install_pre_use_ray_hook(dispatch_pre_use_ray)
+        })
+    {
+        tracing::error!("moddedmc: pre-use ray hook is already installed");
     }
-    if let Some(callback) = actions.block_attack_start {
-        let mut callbacks = crate::lock(&BLOCK_ATTACK_START_CALLBACKS);
-        if callbacks.is_empty() && !install_block_attack_start_hook(dispatch_block_attack_start) {
-            tracing::error!("moddedmc: block attack start hook is already installed");
-        } else {
-            callbacks.push(callback);
-        }
+    if let Some(callback) = actions.block_attack_start
+        && !BLOCK_ATTACK_START_CALLBACKS.push_if_installed(callback, || {
+            install_block_attack_start_hook(dispatch_block_attack_start)
+        })
+    {
+        tracing::error!("moddedmc: block attack start hook is already installed");
     }
     if let Some(callback) = actions.mine {
-        crate::lock(&PRE_MINE_CALLBACKS).push(callback);
+        PRE_MINE_CALLBACKS.push(callback);
     }
-    if let Some(callback) = actions.attack {
-        let mut callbacks = crate::lock(&PRE_ATTACK_CALLBACKS);
-        if callbacks.is_empty() && !install_player_pre_attack_hook(dispatch_pre_attack) {
-            tracing::error!("moddedmc: pre-attack hook is already installed");
-            return;
-        }
-        callbacks.push(callback);
+    if let Some(callback) = actions.attack
+        && !PRE_ATTACK_CALLBACKS.push_if_installed(callback, || {
+            install_player_pre_attack_hook(dispatch_pre_attack)
+        })
+    {
+        tracing::error!("moddedmc: pre-attack hook is already installed");
     }
 }
 
@@ -887,10 +890,9 @@ fn dispatch_block_attack_start(
     state: &pumpkin_data::BlockState,
     face: BlockDirection,
 ) -> bool {
-    let callbacks = crate::lock(&BLOCK_ATTACK_START_CALLBACKS).clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = BLOCK_ATTACK_START_CALLBACKS.snapshot() else {
         return false;
-    }
+    };
     let world = player.world();
     let held = player.inventory().held_item();
     let bytes = held.to_nbt().map_or_else(Vec::new, |saved| {
@@ -954,10 +956,9 @@ impl EventRwHandler<BlockDamageEvent> for PreMineHandler {
             if event.cancelled() || event.player.is_spectator() {
                 return;
             }
-            let callbacks = crate::lock(&PRE_MINE_CALLBACKS).clone();
-            if callbacks.is_empty() {
+            let Some(callbacks) = PRE_MINE_CALLBACKS.snapshot() else {
                 return;
-            }
+            };
             let world = event.player.world();
             let Some(state) = world.get_block_state_if_loaded(&event.block_pos) else {
                 return;
@@ -986,7 +987,9 @@ impl EventRwHandler<BlockDamageEvent> for PreMineHandler {
 }
 
 fn dispatch_pre_attack(player: &Player, target: &dyn EntityBase) {
-    let callbacks = crate::lock(&PRE_ATTACK_CALLBACKS).clone();
+    let Some(callbacks) = PRE_ATTACK_CALLBACKS.snapshot() else {
+        return;
+    };
     let world = player.world();
     let player: &dyn EntityBase = player;
     // SAFETY: world and both entities are borrowed until the synchronous dispatch returns.
@@ -1139,7 +1142,8 @@ mod pre_action_tests {
     }
 }
 
-static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
+static BREWED_POTION_CALLBACKS: crate::native::HookList<abi::BrewedPotionFn> =
+    crate::native::HookList::new();
 
 unsafe extern "C" fn on_brewed_potion(reg: abi::Reg, callback: abi::BrewedPotionFn) -> i32 {
     // SAFETY: reg is the active mod registration.
@@ -1153,16 +1157,17 @@ unsafe extern "C" fn on_brewed_potion(reg: abi::Reg, callback: abi::BrewedPotion
 
 pub fn register_brewed_potion(callback: Option<abi::BrewedPotionFn>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = crate::lock(&BREWED_POTION_CALLBACKS);
-    if callbacks.is_empty() && !install_brewed_potion_hook(dispatch_brewed_potion) {
+    if !BREWED_POTION_CALLBACKS.push_if_installed(callback, || {
+        install_brewed_potion_hook(dispatch_brewed_potion)
+    }) {
         tracing::error!("moddedmc: brewed potion hook is already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
-    let callbacks = crate::lock(&BREWED_POTION_CALLBACKS).clone();
+    let Some(callbacks) = BREWED_POTION_CALLBACKS.snapshot() else {
+        return;
+    };
     let Some(saved) = stack
         .to_nbt()
         .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical())
@@ -1172,7 +1177,7 @@ fn dispatch_brewed_potion(player: &Player, stack: &ItemStack) {
     let item = stack.item.identifier();
     let world = player.world();
     let player: &dyn EntityBase = player;
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: the world, player and slices are borrowed for the synchronous callback.
         unsafe {
             callback(

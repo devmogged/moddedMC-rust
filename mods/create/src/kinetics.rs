@@ -152,6 +152,72 @@ pub enum Kind {
     Belt(Belt),
 }
 
+/// Indexed buckets for kinetic block kinds queried by per-tick subsystems.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum KindBucket {
+    Addon = 0,
+    Arm,
+    Bearing,
+    Crafter,
+    Wheel,
+    Deployer,
+    DrillOrSaw,
+    Elevator,
+    Pulley,
+    Fan,
+    HosePulley,
+    Pump,
+    Valve,
+    GantryShaft,
+    GantryCarriage,
+    ChainConveyor,
+    Millstone,
+    Mixer,
+    Piston,
+    Press,
+    SpeedController,
+    PoweredShaft,
+    FluidWheel,
+    Belt,
+}
+
+impl KindBucket {
+    const COUNT: usize = 24;
+}
+
+impl Kind {
+    pub const fn bucket(self) -> Option<KindBucket> {
+        match self {
+            Self::Addon { .. } => Some(KindBucket::Addon),
+            Self::Arm(_) => Some(KindBucket::Arm),
+            Self::Bearing(_) | Self::Windmill(_) | Self::Clockwork(_) => Some(KindBucket::Bearing),
+            Self::Crafter(_) => Some(KindBucket::Crafter),
+            Self::Wheel(_) => Some(KindBucket::Wheel),
+            Self::Deployer { .. } => Some(KindBucket::Deployer),
+            Self::Drill(_) | Self::Saw(_) => Some(KindBucket::DrillOrSaw),
+            Self::Elevator(_) => Some(KindBucket::Elevator),
+            Self::Pulley(_) => Some(KindBucket::Pulley),
+            Self::Fan(_) => Some(KindBucket::Fan),
+            Self::HosePulley(_) => Some(KindBucket::HosePulley),
+            Self::Pump(_) => Some(KindBucket::Pump),
+            Self::Valve(_) => Some(KindBucket::Valve),
+            Self::GantryShaft(_) => Some(KindBucket::GantryShaft),
+            Self::GantryCarriage(_) => Some(KindBucket::GantryCarriage),
+            Self::ChainConveyor => Some(KindBucket::ChainConveyor),
+            Self::Millstone => Some(KindBucket::Millstone),
+            Self::Mixer => Some(KindBucket::Mixer),
+            Self::Piston(_) => Some(KindBucket::Piston),
+            Self::Press(_) => Some(KindBucket::Press),
+            Self::SpeedController(_) => Some(KindBucket::SpeedController),
+            Self::PoweredShaft(_) => Some(KindBucket::PoweredShaft),
+            Self::WaterWheel(_) | Self::LargeWaterWheel(_) => Some(KindBucket::FluidWheel),
+            Self::Belt(_) => Some(KindBucket::Belt),
+            _ => None,
+        }
+    }
+}
+
 /// `BeltSlope`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Slope {
@@ -861,6 +927,10 @@ pub struct Kinetics {
     pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
+    /// Reusable tick-order scratch buffer to avoid a per-tick Vec allocation.
+    scratch_order: Vec<(Pos, u64)>,
+    /// Per-kind position indices in ascending serial (ticker) order for O(k) subsystem ticks.
+    by_kind: [Vec<(Pos, u64)>; KindBucket::COUNT],
     networks: HashMap<i64, Network>,
     next_serial: u64,
     /// Block ticks scheduled one tick ahead (gearshift and clutch re-attach).
@@ -944,18 +1014,93 @@ impl Kinetics {
             .collect()
     }
 
+    pub fn has_kind(&self, bucket: KindBucket) -> bool {
+        !self.by_kind[bucket as usize].is_empty()
+    }
+
+    pub fn iter_kind(&self, bucket: KindBucket) -> impl Iterator<Item = Pos> + '_ {
+        self.by_kind[bucket as usize].iter().map(|&(pos, _)| pos)
+    }
+
+    pub fn positions_of(&self, bucket: KindBucket) -> Vec<Pos> {
+        let entries = &self.by_kind[bucket as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        entries.iter().map(|&(pos, _)| pos).collect()
+    }
+
+    pub fn positions_of_two(&self, a: KindBucket, b: KindBucket) -> Vec<Pos> {
+        let ea = &self.by_kind[a as usize];
+        let eb = &self.by_kind[b as usize];
+        if ea.is_empty() {
+            return eb.iter().map(|&(pos, _)| pos).collect();
+        }
+        if eb.is_empty() {
+            return ea.iter().map(|&(pos, _)| pos).collect();
+        }
+        let mut out = Vec::with_capacity(ea.len() + eb.len());
+        let (mut i, mut j) = (0, 0);
+        while i < ea.len() && j < eb.len() {
+            if ea[i].1 <= eb[j].1 {
+                out.push(ea[i].0);
+                i += 1;
+            } else {
+                out.push(eb[j].0);
+                j += 1;
+            }
+        }
+        out.extend(ea[i..].iter().map(|&(pos, _)| pos));
+        out.extend(eb[j..].iter().map(|&(pos, _)| pos));
+        out
+    }
+
+    fn index_insert(&mut self, kind: Kind, pos: Pos, serial: u64) {
+        if let Some(bucket) = kind.bucket() {
+            let entries = &mut self.by_kind[bucket as usize];
+            if entries.last().is_none_or(|&(_, last)| last < serial) {
+                entries.push((pos, serial));
+            } else {
+                let idx = entries.partition_point(|&(_, s)| s < serial);
+                entries.insert(idx, (pos, serial));
+            }
+        }
+    }
+
+    fn index_remove(&mut self, kind: Kind, pos: Pos, serial: u64) {
+        if let Some(bucket) = kind.bucket() {
+            let entries = &mut self.by_kind[bucket as usize];
+            if let Ok(idx) = entries.binary_search_by_key(&serial, |&(_, s)| s)
+                && entries[idx].0 == pos
+            {
+                entries.remove(idx);
+                return;
+            }
+            entries.retain(|&(p, s)| p != pos || s != serial);
+        }
+    }
+
+    fn index_update_kind(&mut self, old: Kind, new: Kind, pos: Pos, serial: u64) {
+        if old.bucket() != new.bucket() {
+            self.index_remove(old, pos, serial);
+            self.index_insert(new, pos, serial);
+        }
+    }
+
     /// Belt controllers in ticker order.
     pub fn belt_controllers(&self) -> Vec<Pos> {
-        self.order
+        let entries = &self.by_kind[KindBucket::Belt as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        entries
             .iter()
-            .filter(|&&(pos, serial)| {
-                self.bes.get(&pos).is_some_and(|be| {
-                    be.serial == serial
-                        && matches!(be.kind, Kind::Belt(_))
-                        && be.controller == Some(pos)
-                })
+            .filter_map(|&(pos, serial)| {
+                self.bes
+                    .get(&pos)
+                    .is_some_and(|be| be.serial == serial && be.controller == Some(pos))
+                    .then_some(pos)
             })
-            .map(|&(pos, _)| pos)
             .collect()
     }
 
@@ -1000,13 +1145,19 @@ impl Kinetics {
         }
         self.next_serial += 1;
         be.serial = self.next_serial;
-        self.order.push((pos, be.serial));
-        self.bes.insert(pos, be);
+        let serial = be.serial;
+        let kind = be.kind;
+        self.order.push((pos, serial));
+        if let Some(old) = self.bes.insert(pos, be) {
+            self.index_remove(old.kind, pos, old.serial);
+        }
+        self.index_insert(kind, pos, serial);
     }
 
     /// Chunk unload: the block entity leaves without `remove()`, as `SmartBlockEntity` skips it.
     pub fn unload(&mut self, pos: Pos) {
         if let Some(be) = self.bes.remove(&pos) {
+            self.index_remove(be.kind, pos, be.serial);
             self.drop_inventory(pos, be, false);
         }
     }
@@ -1075,6 +1226,7 @@ impl Kinetics {
 
     fn detach_removed(&mut self, level: &mut dyn Level, pos: Pos) -> Option<Be> {
         let be = self.bes.remove(&pos)?;
+        self.index_remove(be.kind, pos, be.serial);
         if let Some(id) = be.network {
             self.network_remove(id, pos, be.serial, be.is_source());
         }
@@ -1085,17 +1237,23 @@ impl Kinetics {
     /// A state change that keeps the block entity (same block, same axis).
     pub fn set_kind(&mut self, pos: Pos, kind: Kind) {
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
     /// `KineticBlock.updateIndirectNeighbourShapes` after the block changed axis in place.
     pub fn reset(&mut self, pos: Pos, kind: Kind) {
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
             be.clear();
             be.update_speed = true;
             be.dirty = true;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
@@ -1225,9 +1383,12 @@ impl Kinetics {
         self.detach_kinetics(level, pos);
         self.remove_source(pos);
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
             be.update_speed = true;
             be.dirty = true;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
@@ -1259,9 +1420,10 @@ impl Kinetics {
                 self.handle_added(level, pos);
             }
         }
-        let order = std::mem::take(&mut self.order);
-        let mut kept = Vec::with_capacity(order.len());
-        for (pos, serial) in order {
+        let mut order = std::mem::take(&mut self.order);
+        let mut kept = std::mem::take(&mut self.scratch_order);
+        kept.clear();
+        for &(pos, serial) in &order {
             if self.bes.get(&pos).is_some_and(|be| be.serial == serial) {
                 kept.push((pos, serial));
                 self.tick_be(level, pos, serial);
@@ -1269,7 +1431,9 @@ impl Kinetics {
         }
         // Block entities created during this tick were pushed onto the emptied list.
         kept.append(&mut self.order);
+        order.clear();
         self.order = kept;
+        self.scratch_order = order;
     }
 
     fn alive(&self, pos: Pos, serial: u64) -> bool {

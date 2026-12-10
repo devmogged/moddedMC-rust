@@ -80,7 +80,7 @@ pub(crate) fn tick(
 ) {
     if time.is_multiple_of(LAZY_TICKS) {
         large_water_wheel::refresh_parts(world, states, &mut kinetics.pending_wheel_parts);
-        for pos in kinetics.positions(Kind::fluid_wheel) {
+        for pos in kinetics.positions_of(crate::kinetics::KindBucket::FluidWheel) {
             if let Some(Kind::LargeWaterWheel(axis)) = kinetics.kind(pos)
                 && !large_water_wheel::refresh_axle(world, states, pos, axis)
             {

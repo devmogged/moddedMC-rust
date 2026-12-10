@@ -709,13 +709,48 @@ fn tick_pulls(world: World<'_>) {
     }
 }
 
+struct LightStates {
+    by_state: HashMap<u32, bool>,
+    inert: [Option<u32>; 16],
+    pull: [Option<u32>; 16],
+}
+
+static LIGHT_STATES: OnceLock<LightStates> = OnceLock::new();
+
+fn light_states() -> Option<&'static LightStates> {
+    let content = CONTENT.get()?;
+    Some(LIGHT_STATES.get_or_init(|| {
+        let mut by_state = HashMap::with_capacity(32);
+        let mut inert = [None; 16];
+        let mut pull = [None; 16];
+        for level in 0..16usize {
+            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=inert]")) {
+                by_state.insert(id, false);
+                inert[level] = Some(id);
+            }
+            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=pull]")) {
+                by_state.insert(id, true);
+                pull[level] = Some(id);
+            }
+        }
+        LightStates {
+            by_state,
+            inert,
+            pull,
+        }
+    }))
+}
+
 fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(states) = light_states() else {
+        return;
+    };
     let mut worlds = LIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let lights = worlds.entry(world.id()).or_default();
     for event in events {
-        let is_light = light_selector(event.state).is_some();
+        let is_light = states.by_state.contains_key(&event.state);
         if event.reason == content::UNLOADED || !is_light {
-            if light_selector(event.previous).is_some() {
+            if states.by_state.contains_key(&event.previous) {
                 lights.remove(&event.position);
             }
         } else if matches!(
@@ -727,11 +762,14 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 .or_insert_with(|| StreetLight::new(0, 15));
         }
     }
+    if lights.is_empty() {
+        return;
+    }
     lights.retain(|&pos, light| {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             return false;
         };
-        let Some(state) = light_selector(snapshot.state) else {
+        let Some(&is_pull) = states.by_state.get(&snapshot.state) else {
             return false;
         };
         let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
@@ -751,14 +789,8 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let level = next.tick(time);
         let target = level
             .and_then(|level| {
-                let mode = if state.contains("mode=pull") {
-                    "pull"
-                } else {
-                    "inert"
-                };
-                CONTENT
-                    .get()?
-                    .state(&format!("{LIGHT}[light_level={level},mode={mode}]"))
+                let table = if is_pull { &states.pull } else { &states.inert };
+                table.get(usize::from(level)).copied().flatten()
             })
             .unwrap_or(snapshot.state);
         if stored == next.storage.stored && target == snapshot.state {

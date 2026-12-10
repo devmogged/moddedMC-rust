@@ -383,7 +383,13 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
     }
     let min = origin.position.map(|axis| axis - FOLLOW_RANGE);
     let max = origin.position.map(|axis| axis + FOLLOW_RANGE);
-    let nearby = entities.entities_matching(world, min, max, mob.id(), 0);
+    let nearby = entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     let candidates = nearby.len();
     let mut valid = 0;
     let chosen = nearby
@@ -1845,7 +1851,14 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             let min = at.map(|coordinate| coordinate - radius);
             let max = at.map(|coordinate| coordinate + radius);
             let mut found = Vec::new();
-            for id in entities.entities_matching(world, min, max, -1, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                -1,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 if let Some(record) = entities.with_entity(world, id, |entity| {
                     (mobs.kind(entity) == Some(kind)).then(|| {
                         let (health, max) = mobs.health(entity).unwrap_or((0.0, 0.0));

@@ -46,8 +46,8 @@ const MODELS: [(&str, &str, [f64; 3]); PARTS] = [
         [4.0, 2.0, 3.0],
     ),
 ];
-const REFRESH: u64 = 20;
-const LEASE: u64 = 40;
+const REFRESH: u64 = 40;
+const LEASE: u64 = 80;
 
 struct Rig {
     ids: [i32; PARTS],

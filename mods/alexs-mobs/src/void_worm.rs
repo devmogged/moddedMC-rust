@@ -409,7 +409,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             v.position.map(|x| x - RANGE),
             v.position.map(|x| x + RANGE),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             let Some(Some((priority, d, uuid))) = es.with_entity(world, id, |e| {
                 let priority = target_priority(e.registry_id())?;
@@ -449,7 +449,7 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
         body.min.map(|x| x - 2.),
         body.max.map(|x| x + 2.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(world, id, |e| {
             let Some(t) = e.view() else { return };

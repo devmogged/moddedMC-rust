@@ -242,13 +242,15 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(ids) = states() else { return };
     for event in events {
+        if event.reason != NEIGHBOR_CHANGED {
+            continue;
+        }
         let pos = event.position;
         let rice = ids
             .rice
             .iter()
             .any(|half| half.contains(&Some(event.state)));
-        if event.reason != NEIGHBOR_CHANGED
-            || (!rice && !ids.plants.contains(&Some(event.state)))
+        if (!rice && !ids.plants.contains(&Some(event.state)))
             || at(world, pos) != Some(event.state)
         {
             continue;

@@ -343,7 +343,13 @@ pub(super) fn impact_contact(
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));
     let candidates: Vec<_> = es
-        .entities_matching(world, min, max, actor.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {

@@ -224,7 +224,13 @@ pub(super) fn tick_players(world: World<'_>) {
     };
     for id in host.entities.players(world) {
         let _ = host.entities.with_entity(world, id, |entity| {
-            let message_tick = entity.age().is_some_and(|age| age % 30 == 0);
+            let Some(age) = entity.age() else {
+                return;
+            };
+            if age % 10 != 0 {
+                return;
+            }
+            let message_tick = age % 30 == 0;
             for slot in 0..=40 {
                 if entity.player_inventory_item(slot).as_deref() != Some(ID) { continue; }
                 let Some(before) = entity.player_inventory_stack(slot) else { continue; };

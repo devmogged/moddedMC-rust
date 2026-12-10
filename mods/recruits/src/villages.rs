@@ -55,7 +55,13 @@ pub(crate) fn hostile_player(world: World<'_>, at: [f64; 3], player: Entity<'_>)
         return false;
     }
     entities
-        .entities_matching(world, min, max, player.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            player.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .any(|id| {
             entities
@@ -119,9 +125,13 @@ fn counts(world: World<'_>, at: [f64; 3], radius: f64) -> (usize, usize, usize) 
         return (0, 0, 0);
     };
     let mut count = (0, 0, 0);
-    for id in
-        entities.entities_matching(world, at.map(|n| n - radius), at.map(|n| n + radius), -1, 0)
-    {
+    for id in entities.entities_matching(
+        world,
+        at.map(|n| n - radius),
+        at.map(|n| n + radius),
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let _ = entities.with_entity(world, id, |mob| {
             if mob.flags() & ENTITY_ALIVE == 0 {
                 return;
@@ -159,7 +169,8 @@ pub(crate) fn tick(world: World<'_>) {
                 at.map(|n| n - 128.),
                 at.map(|n| n + 128.),
                 -1,
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ));
         }
     }

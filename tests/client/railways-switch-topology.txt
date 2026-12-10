@@ -39,14 +39,26 @@ expect block data: \[I; -2, 0, -2\]
 cmd item replace entity TestClient armor.head with create:goggles
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":1,"display_radius":2,"min_sky_light":8}
 client-step 12 use {"ticks":1,"sneaking":true}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":0,"display_radius":2}
 client screenshot {"name":"switch-left-goggles","hide_hud":false}
+client camera {"pos":[15.5,149,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[14.5,149.2,0.5]}
+client screenshot {"name":"switch-left-overlay"}
+client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
+client look_at {"pos":[16.5,149.35,2.5]}
 cmd setblock 6 149 8 minecraft:air
 tick 40
 cmd railway 14 149 0
 expect Create railway: Graphs=1 .* Curves=0$
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":0,"display_radius":2}
 client disconnect
 restart
 client reconnect
@@ -55,6 +67,9 @@ client wait_chunks
 client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
 cmd setblock 6 149 8 create:track[shape=zo,turn=false,waterlogged=false]
 tick 20
 cmd gamemode creative TestClient
@@ -73,8 +88,69 @@ cmd item replace entity TestClient hotbar.0 with minecraft:air
 client camera {"pos":[16.5,149,1.5],"yaw":0,"pitch":35}
 client look_at {"pos":[16.5,149.35,2.5]}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Straight"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_straight","count":1,"display_radius":2,"min_sky_light":8}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/none","count":0,"display_radius":2}
 client screenshot {"name":"switch-straight-after-restore","hide_hud":false}
 client-step 12 use {"ticks":1,"sneaking":true}
 client-step 20 assert_block_tooltip {"rows":["Track Switch","Selected route","Left"]}
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1,"display_radius":2,"min_sky_light":8}
+# A signal may share the switch's target. The released overlay moves one
+# block sideways while the signal exists, then returns on its removal.
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1,"pose":true}
+client assert_result {"pointer":"/poses/0/translation","equals":[0.0,-1.0,0.0]}
+cmd item replace entity TestClient hotbar.0 with create:track_signal
+client camera {"pos":[16.5,149,1.5],"yaw":90,"pitch":35}
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 8 use {}
+client look_at {"pos":[15.5,148.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,148,2]}
+client-step 8 use {}
+cmd data get block 15 149 2 TargetTrack
+expect block data: \[I; -1, 0, -2\]
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[14,150,-1],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":0}
+client camera {"pos":[15.5,149,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[14.5,149.2,0.5]}
+client screenshot {"name":"switch-signal-overlap"}
+cmd setblock 15 149 2 minecraft:air
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
+client assert_item_displays {"pos":[14,150,-1],"model":"railways:moddedmc/parts/switch/left_turn","count":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_slab 2
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 14 149 0 {RailwaysCasing:"minecraft:oak_slab"} if block 14 149 0 create:track[cased=true] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[14,151,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
+client screenshot {"name":"switch-cased-overlay"}
+client look_at {"pos":[14.5,149.55,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 14 149 0 {RailwaysAlternateCasing:1b} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 14.5 150.6875 0.5 if entity @e[type=minecraft:item_display,distance=..0.05]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
+client screenshot {"name":"switch-alternate-casing-overlay"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+client-step 30 wait_ticks {"ticks":25}
+cmd data get block 14 149 0 RailwaysCasing
+expect Found no elements matching RailwaysCasing
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
+cmd setblock 16 149 2 minecraft:air
+tick 20
+client assert_item_displays {"pos":[14,149,0],"model":"railways:moddedmc/parts/switch/left_turn","count":0,"display_radius":2}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":0,"display_radius":2}
+client assert_item_displays {"pos":[16,149,2],"model":"railways:moddedmc/parts/switch/andesite_handle","count":0,"display_radius":2}
 client assert_no_render_errors
 stop

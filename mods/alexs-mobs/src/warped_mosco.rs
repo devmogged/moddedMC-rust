@@ -349,7 +349,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 v.position.map(|x| x - 128.),
                 v.position.map(|x| x + 128.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -473,7 +474,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 b.min.map(|x| x - 5.),
                 b.max.map(|x| x + 5.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 es.with_entity(world, id, |e| {
                     if e.view().is_some_and(|v| v.kind & abi::ENTITY_LIVING != 0)
@@ -996,7 +998,8 @@ fn mosquito_repellent(world: World<'_>, mob: Entity<'_>, flight: &mut MosquitoFl
                     v.position.map(|x| x - 30.),
                     v.position.map(|x| x + 30.),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -1592,7 +1595,14 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                             let extent = [40., 25., 40.];
                             let min = std::array::from_fn(|i| body.min[i] - extent[i]);
                             let max = std::array::from_fn(|i| body.max[i] + extent[i]);
-                            for id in es.entities_matching(world, min, max, mob.id(), 0) {
+                            for id in es.entities_matching(
+                                world,
+                                min,
+                                max,
+                                mob.id(),
+                                moddedmc_api::entities::ENTITY_HANGING
+                                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                            ) {
                                 es.with_entity(world, id, |entity| {
                                     if m.game_mode(entity).is_some() {
                                         m.fire_criterion_trigger(entity, MOSQUITO_SICK, "{}");
@@ -1632,7 +1642,8 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                 position.map(|x| x - 16.),
                 position.map(|x| x + 16.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {

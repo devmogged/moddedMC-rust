@@ -329,7 +329,8 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                 [x - range, y - range, z - range],
                 [x + range, y + range, z + range],
                 hunter.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((uuid, pos, priority))) = entities.with_entity(world, id, |target| {
                     let kind = mobs.kind(target);
@@ -377,7 +378,8 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                 [x - range, y - range, z - range],
                 [x + range, y + range, z + range],
                 hunter.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((uuid, pos, priority))) = entities.with_entity(world, id, |target| {
                     let (uuid, pos) = candidate(mobs, hunter, target)?;
