@@ -10,7 +10,7 @@ use pumpkin_core::{
 };
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use pumpkin_util::math::position::BlockPos;
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:block_entity_presentation";
