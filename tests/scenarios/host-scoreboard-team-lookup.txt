@@ -1,0 +1,47 @@
+# Native scoreboard lookup must work for live, offline and fake holders;
+# moving and leaving teams must be visible without rebuilding a mod cache.
+mods target/fixtures/host-842/mods/abi_scoreboard.mmc
+start
+cmd difficulty peaceful
+cmd team add abi_red
+cmd team add abi_blue
+cmd team join abi_red OfflineHolder
+botstart tester
+await 30 \[bot\] joined as tester
+cmd team join abi_red tester
+cmd abi_sb_team_red
+await abi scoreboard tag=3 passed=true
+cmd execute in minecraft:the_nether run team join abi_blue tester
+cmd abi_sb_team_blue
+await abi scoreboard tag=4 passed=true
+bot quit
+wait 2
+# An offline UUID must resolve through the server profile cache.
+cmd abi_sb_team_blue
+await abi scoreboard tag=4 passed=true
+cmd team join abi_red tester
+cmd abi_sb_team_red
+await abi scoreboard tag=3 passed=true
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+# No player is online; both the team and cached UUID mapping must survive.
+cmd abi_sb_team_red
+await abi scoreboard tag=3 passed=true
+cmd team leave tester
+cmd abi_sb_team_none
+await abi scoreboard tag=5 passed=true
+botstart tester
+await 30 \[bot\] joined as tester
+cmd abi_sb_team_none
+await abi scoreboard tag=5 passed=true
+cmd team join abi_blue tester
+cmd abi_sb_team_blue
+await abi scoreboard tag=4 passed=true
+cmd team remove abi_blue
+cmd abi_sb_team_none
+await abi scoreboard tag=5 passed=true
+reject (?i)panicked|failed to register|\[bot\] error
+stop

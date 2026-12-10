@@ -354,7 +354,20 @@ pub struct ScoreboardV1 {
     pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
     /// Persist the native scoreboard before acknowledging a cross-store update.
     pub flush: unsafe extern "C" fn() -> bool,
+    /// Read the named holder's current team, including offline and fake holders.
+    /// FOUND copies the team name to sink key 0 after releasing the lock.
+    pub holder_team: unsafe extern "C" fn(Str, Sink) -> i32,
+    /// Resolve a live or cached player UUID to its current native team.
+    /// Unknown profiles are UNAVAILABLE; no team for a known profile is MISSING.
+    pub player_team: unsafe extern "C" fn(*const [u8; 16], Sink) -> i32,
 }
+
+const _: () = {
+    assert!(std::mem::offset_of!(ScoreboardV1, flush) == 11 * size_of::<usize>());
+    assert!(std::mem::offset_of!(ScoreboardV1, holder_team) == 12 * size_of::<usize>());
+    assert!(std::mem::offset_of!(ScoreboardV1, player_team) == 13 * size_of::<usize>());
+    assert!(size_of::<ScoreboardV1>() == 14 * size_of::<usize>());
+};
 
 pub const CHUNKS: &str = "moddedmc:chunks";
 pub const COMMANDS: &str = "moddedmc:commands";

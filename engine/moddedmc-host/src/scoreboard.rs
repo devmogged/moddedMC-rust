@@ -33,6 +33,8 @@ pub static TABLE: ScoreboardV1 = ScoreboardV1 {
     remove_team,
     set_friendly_fire,
     flush,
+    holder_team,
+    player_team,
 };
 
 fn server() -> Option<&'static Server> {
@@ -69,6 +71,58 @@ unsafe extern "C" fn team_exists(name: Str) -> i32 {
     } else {
         abi::SCOREBOARD_MISSING
     }
+}
+
+fn lookup_team(server: &Server, holder: &str, sink: abi::Sink) -> i32 {
+    if !valid_name(holder) {
+        return abi::SCOREBOARD_UNAVAILABLE;
+    }
+    let team = {
+        let board = server
+            .scoreboard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        board.get_entity_team(holder).map(|team| team.name.clone())
+    };
+    let Some(team) = team else {
+        return abi::SCOREBOARD_MISSING;
+    };
+    // SAFETY: the copied name is borrowed only for the synchronous sink call.
+    unsafe { (sink.put)(sink.ctx, 0, Str::from(team.as_str())) };
+    abi::SCOREBOARD_FOUND
+}
+
+unsafe extern "C" fn holder_team(holder: Str, sink: abi::Sink) -> i32 {
+    let Some(server) = server() else {
+        return abi::SCOREBOARD_UNAVAILABLE;
+    };
+    // SAFETY: the holder is borrowed for this call.
+    lookup_team(server, unsafe { holder.str() }, sink)
+}
+
+unsafe extern "C" fn player_team(uuid: *const [u8; 16], sink: abi::Sink) -> i32 {
+    // SAFETY: the UUID array is borrowed for the synchronous lookup.
+    let (Some(server), Some(uuid)) = (server(), unsafe { uuid.as_ref() }) else {
+        return abi::SCOREBOARD_UNAVAILABLE;
+    };
+    let uuid = uuid::Uuid::from_bytes(*uuid);
+    // Resolve the name before acquiring the scoreboard lock. No mod callback
+    // runs while either the profile cache or the scoreboard is locked.
+    let name = server
+        .get_player_by_uuid(uuid)
+        .map(|player| player.gameprofile.name.clone())
+        .or_else(|| {
+            server
+                .data
+                .user_cache
+                .write()
+                .ok()
+                .and_then(|mut cache| cache.get_by_uuid(uuid))
+                .map(|profile| profile.name)
+        });
+    name.map_or(abi::SCOREBOARD_UNAVAILABLE, |name| {
+        lookup_team(server, &name, sink)
+    })
 }
 
 fn team_color(color: u8) -> Option<NamedColor> {

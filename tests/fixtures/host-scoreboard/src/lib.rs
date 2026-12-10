@@ -1,6 +1,6 @@
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
-    scoreboard::{self, ObjectiveRows, ScoreRow, Scoreboard},
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry, commands,
+    scoreboard::{self, ObjectiveRows, ScoreRow, Scoreboard, TeamLookup},
 };
 
 const OBJECTIVE: &str = "abi_deaths";
@@ -68,6 +68,26 @@ fn verify(board: Scoreboard) -> bool {
         && board.rows(GUARDED) == ObjectiveRows::Found(vec![])
 }
 
+fn verify_team(board: Scoreboard, command: &Command<'_>, expected: Option<&str>) -> bool {
+    if board.require_team_lookup().is_err() {
+        return false;
+    }
+    let Some(uuid) = commands::require()
+        .ok()
+        .and_then(|commands| commands.cached_player_uuid(command, "tester"))
+    else {
+        return false;
+    };
+    let expected = expected.map_or(TeamLookup::Missing, |team| TeamLookup::Found(team.into()));
+    board.holder_team("tester") == expected
+        && board.player_team(uuid) == expected
+        && board.holder_team("OfflineHolder") == TeamLookup::Found("abi_red".into())
+        && board.holder_team("offlineholder") == TeamLookup::Missing
+        && board.holder_team("NeverJoined") == TeamLookup::Missing
+        && board.holder_team("") == TeamLookup::Unavailable
+        && board.player_team([0; 16]) == TeamLookup::Unavailable
+}
+
 struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -82,15 +102,21 @@ impl Mod for Fixture {
             0,
         )?;
         reg.add_command("abi_sb_sync", "Copy online death statistics", 1)?;
-        reg.add_command("abi_sb_verify", "Check exact persistent score rows", 2)
+        reg.add_command("abi_sb_verify", "Check exact persistent score rows", 2)?;
+        reg.add_command("abi_sb_team_red", "Check native red team lookup", 3)?;
+        reg.add_command("abi_sb_team_blue", "Check native blue team lookup", 4)?;
+        reg.add_command("abi_sb_team_none", "Check absent native team", 5)
     }
 
-    fn command(&self, tag: u64, _command: Command<'_>) -> i32 {
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
         let board = scoreboard::require().unwrap();
         let passed = match tag {
             0 => prepare(board),
             1 => sync(board),
             2 => verify(board),
+            3 => verify_team(board, &command, Some("abi_red")),
+            4 => verify_team(board, &command, Some("abi_blue")),
+            5 => verify_team(board, &command, None),
             _ => false,
         };
         moddedmc_api::info(&format!("abi scoreboard tag={tag} passed={passed}"));

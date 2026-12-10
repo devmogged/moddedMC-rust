@@ -20,6 +20,24 @@ pub enum ObjectiveRows {
     Found(Vec<ScoreRow>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TeamLookup {
+    Unavailable,
+    Missing,
+    Found(String),
+}
+
+fn team_result(status: i32, bytes: Vec<u8>) -> TeamLookup {
+    match status {
+        abi::SCOREBOARD_MISSING => TeamLookup::Missing,
+        abi::SCOREBOARD_FOUND => String::from_utf8(bytes)
+            .ok()
+            .filter(|name| !name.is_empty())
+            .map_or(TeamLookup::Unavailable, TeamLookup::Found),
+        _ => TeamLookup::Unavailable,
+    }
+}
+
 pub fn require() -> Result<Scoreboard, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:scoreboard v1.
     unsafe {
@@ -212,6 +230,52 @@ impl Scoreboard {
         };
         // SAFETY: the appended slot is size checked.
         unsafe { ((&raw const (*api).flush).read())() }
+    }
+
+    pub fn require_team_lookup(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, player_team))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:scoreboard.team_lookup",
+                version: 1,
+            })
+    }
+
+    /// Read native membership for a named holder without requiring an online player.
+    pub fn holder_team(self, holder: &str) -> TeamLookup {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, holder_team))
+        else {
+            return TeamLookup::Unavailable;
+        };
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the appended slot is size checked, and the name and sink are borrowed.
+        let status = unsafe { ((&raw const (*api).holder_team).read())(crate::s(holder), sink) };
+        team_result(status, bytes)
+    }
+
+    /// Read membership for a player UUID using a live or cached profile name.
+    pub fn player_team(self, uuid: [u8; 16]) -> TeamLookup {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, player_team))
+        else {
+            return TeamLookup::Unavailable;
+        };
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the appended slot is size checked; UUID and sink are borrowed.
+        let status = unsafe { ((&raw const (*api).player_team).read())(&uuid, sink) };
+        team_result(status, bytes)
     }
 
     pub fn require_friendly_fire(self) -> Result<(), InterfaceUnavailable> {

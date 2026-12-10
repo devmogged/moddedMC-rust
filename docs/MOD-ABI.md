@@ -257,7 +257,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush`, `holder_team`, `player_team` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
@@ -329,6 +329,15 @@ offline or fake score holders; they are not entity handles.
   True acknowledges successful persistence; unavailable older hosts return
   false through the SDK. Use it for infrequent cross-store reconciliation,
   not per-tick score updates.
+* `holder_team` (96) and `player_team` (104) extend the table to 112 bytes.
+  Require `Scoreboard::require_team_lookup()` before using them. Both return
+  `FOUND` and copy the exact native team name to sink key 0, `MISSING` when
+  the holder has no team, or `UNAVAILABLE` for an invalid input or unavailable
+  server. The UUID lookup uses a live player's profile first and the native
+  cached profile for an offline player; unknown profiles are `UNAVAILABLE`.
+  Named holders need not have a profile or ever have been online. No external
+  profile lookup is performed. The copied result is sent after releasing
+  the scoreboard and profile-cache locks. The SDK exposes `TeamLookup`.
 * `online_statistics` reads an existing vanilla statistic by category and ID,
   for example `minecraft:custom` / `minecraft:deaths`, for each online player
   using their scoreboard name. Unknown IDs and unavailable servers fail; zero
