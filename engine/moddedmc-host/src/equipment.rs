@@ -1186,21 +1186,40 @@ const ARMOR: [EquipmentSlot; 4] = [
     EquipmentSlot::FEET,
 ];
 
-fn armor_ids(living: &LivingEntity) -> [String; 4] {
-    let equipment = lock(&living.entity_equipment);
-    ARMOR.map(|slot| {
-        let stack = equipment.get(&slot);
-        let key = if stack.is_empty() {
-            "air"
+const EMPTY_ARMOR_IDS: &[u8] = b"minecraft:air\nminecraft:air\nminecraft:air\nminecraft:air";
+
+fn write_armor_ids(living: &LivingEntity, out: abi::Sink) {
+    let keys: Option<[&'static str; 4]> = {
+        let equipment = lock(&living.entity_equipment);
+        if equipment.equipment.is_empty() {
+            None
         } else {
-            stack.item.registry_key
-        };
-        if key.contains(':') {
-            key.to_owned()
-        } else {
-            format!("minecraft:{key}")
+            Some(ARMOR.map(|slot| {
+                equipment
+                    .equipment
+                    .get(&slot)
+                    .filter(|stack| !stack.is_empty())
+                    .map_or("air", |stack| stack.item.registry_key)
+            }))
         }
-    })
+    };
+    let Some(keys) = keys else {
+        // SAFETY: static slice lives for the duration of the synchronous sink.
+        unsafe { (out.put)(out.ctx, 0, Str::new(EMPTY_ARMOR_IDS)) };
+        return;
+    };
+    let mut ids = String::with_capacity(64);
+    for (index, key) in keys.into_iter().enumerate() {
+        if index > 0 {
+            ids.push('\n');
+        }
+        if !key.contains(':') {
+            ids.push_str("minecraft:");
+        }
+        ids.push_str(key);
+    }
+    // SAFETY: the IDs live until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
 }
 
 unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
@@ -1209,9 +1228,7 @@ unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
     else {
         return false;
     };
-    let ids = armor_ids(&player.living_entity).join("\n");
-    // SAFETY: the IDs live until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
+    write_armor_ids(&player.living_entity, out);
     true
 }
 
@@ -1222,9 +1239,7 @@ unsafe extern "C" fn living_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
     else {
         return false;
     };
-    let ids = armor_ids(living).join("\n");
-    // SAFETY: the IDs live until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
+    write_armor_ids(living, out);
     true
 }
 
@@ -1238,25 +1253,48 @@ fn held_stack(base: &dyn EntityBase, main_hand: bool) -> Option<ItemStack> {
     (!stack.is_empty()).then_some(stack)
 }
 
+fn held_item_key(base: &dyn EntityBase, main_hand: bool) -> Option<&'static str> {
+    if let Some(player) = base.get_player() {
+        let stack = if main_hand {
+            player.inventory.held_item()
+        } else {
+            player.inventory.off_hand_item()
+        };
+        return (!stack.is_empty()).then_some(stack.item.registry_key);
+    }
+    let living = base.get_living_entity()?;
+    let slot = if main_hand {
+        &EquipmentSlot::MAIN_HAND
+    } else {
+        &EquipmentSlot::OFF_HAND
+    };
+    let equipment = lock(&living.entity_equipment);
+    equipment
+        .equipment
+        .get(slot)
+        .filter(|stack| !stack.is_empty())
+        .map(|stack| stack.item.registry_key)
+}
+
 unsafe extern "C" fn living_held_item(
     raw: abi::EntityRef,
     main_hand: bool,
     out: abi::Sink,
 ) -> bool {
     // SAFETY: the entity is borrowed for the active callback.
-    let Some(stack) =
-        (unsafe { crate::content::entity(raw) }).and_then(|base| held_stack(base, main_hand))
+    let Some(key) =
+        (unsafe { crate::content::entity(raw) }).and_then(|base| held_item_key(base, main_hand))
     else {
         return false;
     };
-    let key = stack.item.registry_key;
-    let id = if key.contains(':') {
-        key.to_owned()
+    if key.contains(':') {
+        // SAFETY: static registry key lives until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(key.as_bytes())) };
     } else {
-        format!("minecraft:{key}")
-    };
-    // SAFETY: the ID lives until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
+        let id = format!("minecraft:{key}");
+        // SAFETY: the ID lives until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
+    }
     true
 }
 
