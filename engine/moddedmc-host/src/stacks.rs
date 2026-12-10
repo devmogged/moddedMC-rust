@@ -2235,6 +2235,9 @@ unsafe extern "C" fn spawn_text(
             weak.upgrade()
                 .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
         });
+        if displays.capacity() > 128 && displays.len().saturating_mul(4) < displays.capacity() {
+            displays.shrink_to_fit();
+        }
     }
     let id = abi::TextDisplayHandle(*uuid::Uuid::new_v4().as_bytes());
     displays.insert(id, Arc::downgrade(&display));
