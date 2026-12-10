@@ -131,7 +131,7 @@ public final class MobPresentation {
     private static final Identifier ACTOR_VISUAL = Identifier.fromNamespaceAndPath("moddedmc", "actor_visual");
 
     private record Timed(State state, long received, Map<String, PartTransform> previousParts,
-                         Scatter previousScatter) {}
+                         Scatter previousScatter, Entity carrier) {}
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
@@ -146,10 +146,11 @@ public final class MobPresentation {
             var previous = STATES.get(state.entity());
             long now = level.getGameTime();
             boolean consecutive = previous != null && previous.state().uuid().equals(state.uuid())
-                    && previous.state().kind().equals(state.kind()) && now - previous.received() <= 1;
+                    && previous.state().kind().equals(state.kind()) && now - previous.received() <= 1
+                    && (previous.carrier() == null || previous.carrier() == entity);
             var previousParts = consecutive ? previous.state().parts() : state.parts();
             var previousScatter = consecutive ? previous.state().scatter() : state.scatter();
-            STATES.put(state.entity(), new Timed(state, now, previousParts, previousScatter));
+            STATES.put(state.entity(), new Timed(state, now, previousParts, previousScatter, entity));
             if (previous != null && previous.state().fallback() != null)
                 FALLBACKS.remove(previous.state().fallback().entity(), previous.state());
             if (state.fallback() != null) FALLBACKS.put(state.fallback().entity(), state);
@@ -162,9 +163,13 @@ public final class MobPresentation {
                 var timed = pair.getValue();
                 var entity = level.getEntity(pair.getKey());
                 boolean expired = now - timed.received() > LEASE
+                        || (timed.carrier() != null && timed.carrier() != entity)
                         || (entity != null && (entity.isRemoved() || !entity.getUUID().equals(timed.state().uuid())));
                 if (expired && timed.state().fallback() != null)
                     FALLBACKS.remove(timed.state().fallback().entity(), timed.state());
+                if (!expired && entity != null && timed.carrier() == null)
+                    pair.setValue(new Timed(timed.state(), timed.received(), timed.previousParts(),
+                            timed.previousScatter(), entity));
                 return expired;
             });
         });
@@ -191,7 +196,10 @@ public final class MobPresentation {
         var timed = STATES.get(entity.getId());
         if (timed == null || !entity.getUUID().equals(timed.state().uuid())) return null;
         long elapsed = Math.max(0, level.getGameTime() - timed.received());
-        if (elapsed > LEASE) return null;
+        if (elapsed > LEASE || (timed.carrier() != null && timed.carrier() != entity)) return null;
+        if (timed.carrier() == null)
+            STATES.put(entity.getId(), new Timed(timed.state(), timed.received(), timed.previousParts(),
+                    timed.previousScatter(), entity));
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
                 state.overlay(), state.age() + elapsed, state.fallback(), state.parts(),
