@@ -942,3 +942,39 @@ script, result, path, shell observations, plans, surveys and replay log
 are preserved in `cache/handoffs/cos-2683-nether-sheltered-advance-save/`.
 The source shelter checkpoint remains unchanged. This is an intermediate
 headless natural-route checkpoint; fortress and End arrival remain open.
+
+### High shelter and tool replenishment
+
+The covered passage ended at a natural cavity. A stricter continuation
+could not find a covered neighbor; its source was preserved. The same
+survivor backtracked nine ordinary waypoints and ascended to Y87 through
+nineteen covered waypoints and 52 excavations. Four worn stone picks
+broke normally after eleven further uses each. The total remaining stone
+durability fell from 452 to 400, exactly accounting for the excavation.
+Health and food remained 16.64 and 16.
+
+The first retool attempt found one additional netherrack on reconnect.
+The stopped player NBT confirmed the exact inventory with that one
+remaining drop collected, unchanged health and position. From that
+verified copy, one further ordinary backtrack and two netherrack
+excavations opened a sheltered crafting alcove. Two retained crimson
+stems yielded eight planks and sixteen sticks. Twelve retained
+cobblestone and eight sticks made four fresh stone picks. The table
+was placed, used, broken, collected and returned to its original slot.
+The survivor retained fifteen sticks and 922 stone-pick mining uses,
+both gold armor pieces, the sword and the remaining golden apple.
+No grants, teleports or world edits were used.
+
+The [high retool checkpoint](../tests/scenarios/survival-natural-nether-high-retool-final-checkpoint.txt)
+passed both cold boots with the exact 38 inventory/equipment entries,
+health, Nether location (-370.50287, 87, -279.70389), and all 54
+excavations from the ascent and crafting alcove. Both boots loaded
+all 33 corrected packages in 2.9746822 s and 357.5708 ms, on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`8EFB31EE418940315FDDBC13F2EC9F10F731045107E978EF335D7E292F3EEA2E`.
+The stopped checkpoint, 52 world hashes, 33 archive hashes and exact
+replay are preserved in
+`cache/handoffs/cos-2683-nether-high-retool-final-save/`; the ascent and
+late-pickup diagnostics remain in their separately preserved source saves.
+This is headless intermediate progression, with fortress arrival and
+the End still outstanding.
