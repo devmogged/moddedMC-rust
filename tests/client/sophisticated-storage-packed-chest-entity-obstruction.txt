@@ -28,9 +28,13 @@ cmd execute if block 0 149 0 minecraft:air if block 1 149 0 minecraft:air if dat
 expect #w7-client-chest-blocked has 1 w7_probe
 cmd tp @e[type=minecraft:pig,tag=w7_chest_obstacle] 0.5 149.2 0.5
 cmd summon minecraft:item 1.5 149.2 0.5 {NoGravity:1b,PickupDelay:32767s,Tags:["w7_chest_loose"],Item:{id:"minecraft:iron_ingot",count:3}}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[1.5,148.99,0.5]}
 client-step 20 use {"ticks":1}
-cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} unless data entity TestClient Inventory[{id:"sophisticatedstorage:chest"}] if entity @e[type=minecraft:pig,tag=w7_chest_obstacle,x=0.5,y=149.2,z=0.5,distance=..0.2] if entity @e[type=minecraft:item,tag=w7_chest_loose,nbt={Item:{id:"minecraft:iron_ingot",count:3}}] run scoreboard players get #w7-client-chest-restored w7_probe
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if entity @e[type=minecraft:pig,tag=w7_chest_obstacle,x=0.5,y=149.2,z=0.5,distance=..0.2] if entity @e[type=minecraft:item,tag=w7_chest_loose,nbt={Item:{id:"minecraft:iron_ingot",count:3}}] run scoreboard players get #w7-client-chest-restored w7_probe
 expect #w7-client-chest-restored has 1 w7_probe
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:chest"}]
+expect Found no elements matching Inventory
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
 client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
 client screenshot {"name":"packed-chest-secondary-entity"}
@@ -40,8 +44,10 @@ client reconnect
 client wait_resource_pack
 client camera {"pos":[1.5,149,-3.5],"yaw":0,"pitch":24.13}
 client-step 40 wait_ticks {"ticks":40}
-cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} unless data entity TestClient Inventory[{id:"sophisticatedstorage:chest"}] run scoreboard players get #w7-client-chest-restarted w7_probe
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} run scoreboard players get #w7-client-chest-restarted w7_probe
 expect #w7-client-chest-restarted has 1 w7_probe
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:chest"}]
+expect Found no elements matching Inventory
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
 client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
 client assert_no_render_errors
