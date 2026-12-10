@@ -1,0 +1,79 @@
+# Quark 4.1-489: disabled brick families do not remove independent pillars or native stone expansions.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/quark-stone-variants/bricks-off.json quark/more-stone-variants.json
+config-file ../fixtures/quark-stone-variants/native-partial.json quark/new-stone-types.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd recipe give TestClient quark:building/crafting/stonevariants/granite_bricks
+expect Unknown recipe
+cmd recipe give TestClient quark:building/crafting/stonevariants/chiseled_granite_bricks
+expect Unknown recipe
+client read_tag {"registry":"item","tag":"quark:vertical_slab","entry":"quark:granite_bricks_vertical_slab"}
+client assert_result {"pointer":"/contains","equals":false}
+cmd recipe give TestClient quark:world/crafting/polished_jasper
+expect Unknown recipe
+cmd recipe give TestClient quark:building/crafting/stonevariants/granite_pillar
+expect Unlocked 1 recipe
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_granite_slab
+cmd item replace entity TestClient hotbar.1 with minecraft:polished_granite_slab
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":3,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":36,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "quark:granite_pillar"$
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 quark:granite_pillar[axis=y]
+expect ^Test passed
+cmd setblock 2 100 0 quark:polished_calcite
+cmd setblock 4 100 0 quark:limestone
+client camera {"pos":[2.5,100,-5.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+tick 10
+client assert_model {"pos":[0,100,0],"expected":"quark:block/granite_pillar"}
+client assert_model {"pos":[2,100,0],"expected":"quark:block/polished_calcite"}
+client assert_model {"pos":[4,100,0],"expected":"quark:block/limestone"}
+client screenshot {"name":"stone-bricks-disabled","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,100,-5.5],"yaw":0,"pitch":12}
+client wait_chunks {"timeout_ms":60000}
+tick 10
+cmd execute if block 0 100 0 quark:granite_pillar[axis=y] if block 2 100 0 quark:polished_calcite if block 4 100 0 quark:limestone
+expect ^Test passed
+cmd recipe give TestClient quark:building/crafting/stonevariants/granite_bricks
+expect Unknown recipe
+client read_tag {"registry":"item","tag":"quark:vertical_slab","entry":"quark:granite_bricks_vertical_slab"}
+client assert_result {"pointer":"/contains","equals":false}
+client assert_model {"pos":[0,100,0],"expected":"quark:block/granite_pillar"}
+client assert_model {"pos":[2,100,0],"expected":"quark:block/polished_calcite"}
+client assert_model {"pos":[4,100,0],"expected":"quark:block/limestone"}
+client screenshot {"name":"stone-bricks-disabled-restart","hide_hud":true}
+client assert_no_render_errors
+stop

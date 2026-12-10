@@ -1,5 +1,6 @@
-# Pre-create config/quark/new-stone-types.json with addNewStonesToMasonTrades false.
+# New stone blocks remain available, but their journeyman trades are disabled.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-stone-variants/mason-trades-off.json quark/new-stone-types.json
 datapack tests/client/fixtures/quark-mason-trades quark-mason-trades
 start
 cmd gamerule minecraft:spawn_mobs false
