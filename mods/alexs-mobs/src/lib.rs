@@ -454,7 +454,7 @@ fn hurt(
         [min[0] - 15., min[1] - 7.5, min[2] - 15.],
         [max[0] + 15., max[1] + 7.5, max[2] + 15.],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         // EntityGazelle.hurt changes only the herd's running cooldown.
         entities.with_entity(world, id, |animal| mark(animal, None));
@@ -478,7 +478,7 @@ fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: 
         [x - 14.5, y - 14.5, z - 14.5],
         [x + 15.5, y + 15.5, z + 15.5],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         entities.with_entity(world, id, |animal| {
             if mobs.kind(animal) != Some(GAZELLE) || animal.flags() & entities::ENTITY_ALIVE == 0 {

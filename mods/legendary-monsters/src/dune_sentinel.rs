@@ -235,7 +235,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
                 from.map(|n| n - FOLLOW),
                 from.map(|n| n + FOLLOW),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -311,7 +312,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
         origin[2] + SLAM_WIDTH,
     ];
     let mut hit = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| valid_splash(world, *id, primary, origin))
         .collect::<Vec<_>>();
@@ -325,7 +332,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
     // NaN impulse if the target occupies the cannon's exact center.
     let low = origin.map(|n| n - KNOCKBACK_WIDTH);
     let high = origin.map(|n| n + KNOCKBACK_WIDTH);
-    let mut nearby = entities.entities_matching(world, low, high, mob.id(), 0);
+    let mut nearby = entities.entities_matching(
+        world,
+        low,
+        high,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     nearby.sort_unstable();
     nearby.dedup();
     for id in nearby {
