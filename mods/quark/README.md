@@ -37,9 +37,11 @@ The staged replacement path uses the read-only native state selection
 candidate (`moddedmc:block_replacement_selection` v1): it selects using
 the real player's face-adjacent placement context, checks survival at
 the original cloud, shrinks the block item in survival, and scans bottles
-starting at slot zero. Default native entity images currently cover barrels
-and shulker boxes; other native block-entity replacements require broader
-replay support. The unrun replacement scenario checks native facing,
+starting at slot zero. The existing engine accepts barrel/shulker entity
+images; engine candidate `e57cd2aaf` extends replay to exact default images
+for other native entities, with no arbitrary component transfer. The unrun
+replacement scenario additionally checks new chest/furnace entities and
+normal inventory writes across a restart. It checks native facing,
 unsupported placement, a default native entity, both hands, creative,
 no bottle, overflow and restart. The real-client interaction scenario
 checks the crosshair, placement/recollection/replacement and placement sound;
