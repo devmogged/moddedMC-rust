@@ -917,3 +917,28 @@ result, server manifest and replay are preserved in
 `cache/handoffs/cos-2683-nether-sheltered-weapon-save/`. The earlier
 injured, pickup and recovered checkpoints remain unchanged. These
 headless survival actions do not yet establish fortress or End arrival.
+
+### Covered Nether advance
+
+The recovered survivor continued through naturally generated rock using
+only ordinary mining, movement and hotbar actions. The planner required a
+solid floor, roof and both side walls, rechecking the shell against live
+block observations. Fourteen bounded searches advanced through 259
+waypoints and 535 excavated blocks to (-374.40692, 73, -272.48188),
+201.388 blocks closer to the located fortress. Five normal inventory
+swaps moved the acquired replacement picks into the active hotbar.
+Health remained 16.64 and food 16, with the remaining apple, sword,
+portable table and both gold armor pieces retained. No grants, teleports,
+world edits, difficulty changes or bridge placements were used.
+
+The [covered advance checkpoint](../tests/scenarios/survival-natural-nether-sheltered-advance-checkpoint.txt)
+passed two cold boots from an independently hash-verified copy, checking
+the exact 38 inventory/equipment entries, health, position, Nether
+dimension and all 535 excavated cells. Both boots loaded all 33 corrected
+archives (3.4779571 s and 330.5411 ms) using manifest `d8932ebf049d17de`.
+Fixture SHA-256 `6AD88B153F4E2E117542CD8072D7DCBA724B8272B40F6675FB35843A422C271A`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, live
+script, result, path, shell observations, plans, surveys and replay log
+are preserved in `cache/handoffs/cos-2683-nether-sheltered-advance-save/`.
+The source shelter checkpoint remains unchanged. This is an intermediate
+headless natural-route checkpoint; fortress and End arrival remain open.

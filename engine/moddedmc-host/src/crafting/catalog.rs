@@ -113,7 +113,7 @@ pub(super) unsafe extern "C" fn recipe_catalog(out: Sink) -> bool {
             catalog.emit(&id, 4, (0, 0), &definition.ingredients().map(Some));
         }
     }
-    for recipe in &dynamic {
+    for recipe in dynamic.iter() {
         match recipe {
             DynamicRecipe::Crafting(crafting) => {
                 if let Some(id) = recipe.recipe_id() {
