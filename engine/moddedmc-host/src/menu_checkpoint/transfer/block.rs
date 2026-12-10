@@ -1236,6 +1236,10 @@ fn settle_cells_with_placement_guard(
         return Err(ReplayError::Stale);
     }
     let settle = || {
+        if placement.is_some() && live_player.is_some_and(|player| !player.living_entity.is_alive())
+        {
+            return None;
+        }
         world.with_block_checkpoints(&gate, &positions, |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;

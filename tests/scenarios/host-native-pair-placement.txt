@@ -34,6 +34,18 @@ await 5 Found 9 matching item
 bot cmd abi_native_pair_read
 await 5 native pair archive=0
 cmd setblock 1029 106 1030 minecraft:air
+# Both cells must be collision-free; a stationary mob occupying only the upper
+# cell must leave the archive and placing hand unchanged.
+cmd summon minecraft:pig 1029.5 106.0 1030.5 {NoAI:1b,NoGravity:1b,Tags:["abi_native_pair_obstruction"]}
+wait 0.5
+bot place 1029 104 1030 up main 0.5 1.0 0.5
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 minecraft:air if block 1029 106 1030 minecraft:air
+cmd clear tester abi_native_pair:pair 0
+await 5 Found 9 matching item
+bot cmd abi_native_pair_read
+await 5 native pair archive=0
+cmd kill @e[tag=abi_native_pair_obstruction]
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=abi_native_pair_obstruction]
 bot place 1029 104 1030 up main 0.5 1.0 0.5
 await 5 native pair committed x=1029
 await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 abi_native_pair:pair[half=lower] if block 1029 106 1030 abi_native_pair:pair[half=upper]
@@ -79,6 +91,15 @@ await 30 \[bot\] joined as tester
 bot place 1032 104 1030 up main 0.5 1.0 0.5
 await-crash 30
 expect injected process termination at host_after_transfer_commit
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if block 1032 105 1030 abi_native_pair:pair[half=lower] if block 1032 106 1030 abi_native_pair:pair[half=upper]
+await-cmd 5 tester has the following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 4$ && data get block 1032 105 1030 PairRevision
+bot cmd abi_native_pair_read
+await 5 native pair archive=4
+stop
 start
 botstart tester
 await 30 \[bot\] joined as tester

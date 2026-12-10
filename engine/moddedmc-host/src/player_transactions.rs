@@ -7222,6 +7222,7 @@ pub fn settle_native_pair(
             let inventory = player.inventory();
             if player.gamemode.load() != mode
                 || player.get_entity().is_removed()
+                || !player.living_entity.is_alive()
                 || (slot != PlayerInventory::OFF_HAND_SLOT
                     && slot != usize::from(inventory.get_selected_slot()))
             {
