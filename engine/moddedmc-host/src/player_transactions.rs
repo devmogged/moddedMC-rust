@@ -107,6 +107,7 @@ unsafe extern "C" fn compare_cross_world_pair_slots(
     if first.gameprofile.id == second.gameprofile.id
         || !can_compare_pair_slot(world, first)
         || !can_compare_pair_slot(other, second)
+        || !same_pair_save(world, other)
     {
         return false;
     }
@@ -121,15 +122,6 @@ unsafe extern "C" fn compare_cross_world_pair_slots(
     };
     let storage = &server.player_data_storage;
     let path = saved_data::world_save_path(world);
-    if !std::ptr::eq(world, other)
-        && (!other
-            .server
-            .upgrade()
-            .is_some_and(|peer| std::sync::Arc::ptr_eq(&server, &peer))
-            || saved_data::world_save_path(other) != path)
-    {
-        return false;
-    }
     storage
         .with_transfer_save(first, |first_save| {
             storage.with_transfer_save(second, |second_save| {
@@ -191,6 +183,12 @@ unsafe extern "C" fn compare_cross_world_pair_slots(
             sync_slot_edits(second, second_edits);
         })
         .is_some()
+}
+
+fn same_pair_save(world: &World, other: &World) -> bool {
+    std::ptr::eq(world, other)
+        || (world.server.ptr_eq(&other.server)
+            && saved_data::world_save_path(world) == saved_data::world_save_path(other))
 }
 
 fn can_compare_pair_slot(world: &World, player: &Player) -> bool {
