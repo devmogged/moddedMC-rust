@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$RunDir,
     [Parameter(Mandatory)][string]$ReleaseJar,
     [switch]$Hardcore,
-    [switch]$ExtendedReconnect
+    [switch]$ExtendedReconnect,
+    [switch]$Damage
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem,System.Drawing
@@ -118,10 +119,20 @@ try {
             Write-Host 'Low health: all ten heart interiors matched one of the native jitter positions'
         } finally { $frame.Dispose() }
     }
-    if ($Hardcore) {
+    if ($Damage) {
+        Assert-Overlay 'level-two-protected' 20 20 0 0
+        Assert-Overlay 'level-two-nine-half-hearts' 20 19 0 0
+        Assert-Overlay 'level-three-eight-half-hearts' 20 17 0 0
+    } elseif ($Hardcore) {
         Assert-Overlay 'radiation-hardcore-half' 20 11 0 9
     } elseif ($ExtendedReconnect) {
+        Assert-Clear 'unirradiated-full'
+        Assert-Overlay 'radiation-full' 20 20 0 0
+        Assert-Overlay 'radiation-half' 20 11 0 0
+        Assert-Clear 'radiation-cleared'
+        Assert-Overlay 'radiation-three-rows' 40 23 4 0
         Assert-Overlay 'radiation-three-rows-restored' 40 23 4 0
+        Assert-LowHealth
     } else {
         Assert-Clear 'unirradiated-full'
         Assert-Overlay 'radiation-full' 20 20 0 0
