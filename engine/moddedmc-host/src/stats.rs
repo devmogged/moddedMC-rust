@@ -2,6 +2,10 @@
 //! Enabled by `MODDEDMC_TICK_STATS=<window ticks>`; logs one `tick-stats` and one
 //! `host-stats` line per window.
 
+#[cfg(not(feature = "perf-allocations"))]
+#[global_allocator]
+static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::{
     sync::{
         Arc, Mutex,

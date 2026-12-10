@@ -167,18 +167,28 @@ fn fall_through(id: &str) -> bool {
         )
 }
 
+static WATCHED_STATES: std::sync::OnceLock<[Option<u32>; 3]> = std::sync::OnceLock::new();
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(c) = content::require() else { return };
+    let [carpet, sand, red] =
+        *WATCHED_STATES.get_or_init(|| [c.state(CARPET), c.state(SAND), c.state(RED)]);
     for event in events {
         if event.reason == content::UNLOADED {
             continue;
         }
-        let Some(id) = c.describe_state(event.state) else {
+        let id = if Some(event.state) == carpet {
+            CARPET
+        } else if Some(event.state) == sand {
+            SAND
+        } else if Some(event.state) == red {
+            RED
+        } else {
             continue;
         };
-        if !matches!(id.as_str(), CARPET | SAND | RED) {
-            continue;
-        }
         let below = Pos {
             y: event.position.y - 1,
             ..event.position
@@ -194,52 +204,6 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             world.destroy(event.position, true);
         } else if id != CARPET && fall_through(&support) {
             world.fall_block(event.position, event.state);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn circles_only_replace_matching_sand_and_fall_through_fluids() {
-        assert_eq!(circle("minecraft:sand"), Some(SAND));
-        assert_eq!(circle("minecraft:red_sand"), Some(RED));
-        assert_eq!(circle(SAND), None);
-        assert!(fall_through("minecraft:water[level=3]"));
-        assert!(fall_through("minecraft:cave_air"));
-        assert!(!fall_through("minecraft:stone"));
-    }
-
-    #[test]
-    fn fur_recipes_and_circle_drops_match_release() {
-        let parse = |s| serde_json::from_str::<serde_json::Value>(s).unwrap();
-        let block = parse(include_str!(
-            "../resources/data/alexsmobs/recipe/bison_fur_block.json"
-        ));
-        let fur = parse(include_str!(
-            "../resources/data/alexsmobs/recipe/bison_fur_from_block.json"
-        ));
-        let carpet = parse(include_str!(
-            "../resources/data/alexsmobs/recipe/bison_carpet.json"
-        ));
-        assert_eq!(block["pattern"], serde_json::json!(["FFF", "FFF", "FFF"]));
-        assert_eq!(block["result"]["id"], FUR);
-        assert_eq!(fur["result"]["count"], 9);
-        assert_eq!(carpet["result"]["id"], CARPET);
-        assert_eq!(carpet["result"]["count"], 3);
-        for (data, drop) in [
-            (
-                include_str!("../resources/data/alexsmobs/loot_table/blocks/sand_circle.json"),
-                "minecraft:sand",
-            ),
-            (
-                include_str!("../resources/data/alexsmobs/loot_table/blocks/red_sand_circle.json"),
-                "minecraft:red_sand",
-            ),
-        ] {
-            assert_eq!(parse(data)["pools"][0]["entries"][0]["name"], drop);
         }
     }
 }

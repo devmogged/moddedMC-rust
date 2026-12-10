@@ -54,11 +54,15 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    let mut dirty = DIRTY
-        .lock()
-        .ok()
-        .and_then(|mut dirty| dirty.remove(&world.id()))
-        .unwrap_or_default();
+    let mut dirty = {
+        let Ok(mut map) = DIRTY.lock() else {
+            return;
+        };
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     for event in events {
         if ![event.state, event.previous]
             .into_iter()

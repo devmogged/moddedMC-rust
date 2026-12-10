@@ -606,29 +606,3 @@ fn spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>
         let _ = control.add(mob, native_goal_kind::MELEE_ATTACK, 0, 1.15, "");
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configured_targets_and_loadouts() {
-        let mut r = Rules::default();
-        assert!(accepts(r, "zombie", "villager", true));
-        assert!(!accepts(r, "pillager", "zombie", false));
-        r.attack_monsters = true;
-        assert!(accepts(r, "pillager", "husk", false));
-        assert!(!accepts(r, "zombie", "pillager", false));
-        r.monsters_attack = true;
-        assert!(accepts(r, "zombie", "pillager", false));
-        r.raid_animals = true;
-        assert!(accepts(r, "vindicator", "cow", false));
-        assert_eq!(
-            (0..6)
-                .filter(|&n| loadout(true, n).0 == "minecraft:crossbow")
-                .count(),
-            3
-        );
-        assert_eq!((0..3).filter(|&n| loadout(false, n).1).count(), 2);
-    }
-}

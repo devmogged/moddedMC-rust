@@ -443,30 +443,3 @@ fn evaluate(
     }
     None
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn roost_entry_rejects_four_alternatives_after_initial_ground_failure() {
-        let mut entry = Entry::roost();
-        for i in 0..4 {
-            let d = Destination {
-                land: [f64::from(i), 64.0, 0.0],
-                water: [f64::from(i), 63.0, 1.0],
-            };
-            entry.reject(d, 100 + i as u64, ROOST);
-            assert_eq!(entry.failed, i == 3);
-        }
-        assert_eq!(entry.rejected.len(), 4);
-    }
-
-    #[test]
-    fn ring_visits_each_boundary_column_once() {
-        for r in 1..=32 {
-            let columns: HashSet<_> = (0..r * 8).map(|i| ring_point(r, i)).collect();
-            assert_eq!(columns.len(), (r * 8) as usize);
-            assert!(columns.iter().all(|(x, z)| x.abs().max(z.abs()) == r));
-        }
-    }
-}

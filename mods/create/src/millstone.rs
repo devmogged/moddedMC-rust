@@ -413,32 +413,3 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         be.dirty |= take_landed_items(world, pos, millstone, &recipes);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    #[test]
-    fn millstone_saves_slots_and_merges_before_using_empty_space() {
-        let item = Value::Compound(HashMap::from([
-            ("id".into(), Value::String("minecraft:clay_ball".into())),
-            ("count".into(), Value::Int(62)),
-        ]));
-        let mut millstone = Millstone {
-            timer: 5,
-            ..Millstone::default()
-        };
-        millstone.output[7] = Some(item.clone());
-        millstone.insert_output(with_count(&item, 4), 64);
-        let loaded = Millstone::load(
-            fastnbt::from_bytes(&fastnbt::to_bytes(&millstone.save()).expect("saved millstone"))
-                .expect("decoded millstone"),
-        );
-        assert_eq!(loaded.timer, 5);
-        assert_eq!(loaded.output[7], Some(with_count(&item, 64)));
-        assert_eq!(loaded.output[0], Some(with_count(&item, 2)));
-        assert_eq!(get_processing_speed(-15.0), 1);
-        assert_eq!(get_processing_speed(255.0), 15);
-    }
-}

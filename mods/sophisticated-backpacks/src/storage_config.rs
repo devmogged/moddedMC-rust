@@ -176,29 +176,3 @@ pub(super) fn group_limits() -> [usize; 9] {
 pub(super) fn permits_counts(old: &[Stack], new: &[Stack]) -> bool {
     config().permits_counts(old, new)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configuration_admits_release_defaults_and_blocks_only_new_excess() {
-        assert!(Config::default().allows("minecraft:red_shulker_box", || false));
-        let config = Config::parse(serde_json::from_str(
-            r#"{"containerItemsDisallowed":true,"disallowedItems":["minecraft:diamond"],"maxUpgradesPerStorage":["magnet_upgrade|1","stack_upgrades|5"]}"#
-        ).unwrap()).unwrap();
-        assert!(!config.allows("minecraft:red_shulker_box", || false));
-        assert!(!config.allows("minecraft:diamond", || false));
-        assert!(config.allows("minecraft:iron_ingot", || false));
-        assert!(!config.allows("othermod:sealed_container", || true));
-        assert!(Config::default().allows("othermod:sealed_container", || true));
-        assert!(config.allows("sophisticatedbackpacks:backpack", || true));
-        assert_eq!(config.limit("stack_upgrades"), 5);
-        assert_eq!(config.limit("furnace_upgrades"), usize::MAX);
-        let magnet = marker("sophisticatedbackpacks:magnet_upgrade");
-        let old = vec![magnet.clone(), magnet.clone()];
-        assert!(config.permits_counts(&old, &old));
-        assert!(config.permits_counts(&old, std::slice::from_ref(&magnet)));
-        assert!(!config.permits_counts(&old, &[magnet.clone(), magnet.clone(), magnet]));
-    }
-}

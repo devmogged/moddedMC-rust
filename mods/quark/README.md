@@ -1304,6 +1304,15 @@ component is projected into vanilla custom data to preserve stack identity.
 The generic companion measurement descriptor supplies the continuous crosshair
 counter, released bead models and X/Y/Z outline from the actual client pick
 (#1026). The action-bar confirmation remains available with a vanilla client.
+Set `abacus.highlightColor=1,0,0,0.8` in the local client file
+`config/quark-client.properties` for a red outline at 80 percent opacity.
+The released default is `0,0,0,0.4`. Restart the client after changing it.
+
+The highlight-color scenario passed all 45 real-client steps with the configured
+`0xccff0080` fixture, including a normal held block and server restart. The
+measurement regression passed all 132 steps with the released `0x66000000`
+default; all six screenshots were inspected. See the client checklist for the
+exact artifacts and report hashes.
 
 All 18 Quark unit tests passed. Fresh `quark-abacus-02` on engine tree
 `c08190672687e9776cee14916177a7b7cb44bb38` passed survival crafting and exact

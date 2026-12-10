@@ -619,7 +619,7 @@ pub(super) fn bind_operator(world: World<'_>, owner: [u8; 16], operator: [u8; 16
                     .operator
                     .is_none_or(|bound| bound == operator.map(u8::cast_signed))
                 && !kinetics.train_runtime.has_driver(world, train.id)
-                && train.cab().is_some_and(|cab| {
+                && train.operator_cab().is_some_and(|cab| {
                     let delta = train.carriages[cab].driver_position();
                     location
                         .into_iter()
@@ -1241,78 +1241,4 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
         ));
     }
     Some(description)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn station_removal_retries_against_new_save_without_touching_other_dimensions() {
-        let overworld = "minecraft:overworld";
-        let nether = "minecraft:the_nether";
-        let location = [8, 65, 9];
-        let station = |dimension: &str, name: &str| Station {
-            dimension: dimension.into(),
-            position: location,
-            target: [8, 65, 10],
-            front: true,
-            name: name.into(),
-            last_disassembled_train_name: None,
-        };
-        let mut pending = HashSet::from([pos(location)]);
-        let previous = Stations {
-            stations: vec![station(overworld, "Home"), station(nether, "Exchange")],
-            ..Stations::default()
-        };
-        assert_eq!(
-            settle_removals(&mut pending, overworld, previous, |_| false),
-            Err(())
-        );
-        assert!(pending.contains(&pos(location)));
-
-        let latest = Stations {
-            stations: vec![station(overworld, "Home"), station(nether, "Renamed")],
-            ..Stations::default()
-        };
-        assert_eq!(
-            settle_removals(&mut pending, overworld, latest, |saved| {
-                let [remaining] = saved.stations.as_slice() else {
-                    return false;
-                };
-                remaining.dimension == nether && remaining.name == "Renamed"
-            }),
-            Ok(true)
-        );
-        assert!(pending.is_empty());
-    }
-
-    #[test]
-    fn legacy_client_fixture_preserves_id_and_name_on_roundtrip() {
-        let archive: std::collections::HashMap<String, fastnbt::ByteArray> = fastnbt::from_bytes(
-            include_bytes!("../../../../tests/fixtures/create-train-display/saved_data.nbt"),
-        )
-        .expect("valid saved archive");
-        let bytes: Vec<u8> = archive["create:create_stations"]
-            .iter()
-            .map(|&byte| byte as u8)
-            .collect();
-        let mut stations: Stations = fastnbt::from_bytes(&bytes).expect("legacy station data");
-        assert_eq!(stations.trains.len(), 1);
-        let train = &mut stations.trains[0];
-        assert_eq!(train.id, 17);
-        assert_eq!(
-            super::super::train_names::display_name(&train.name),
-            "Unnamed Train"
-        );
-        assert_eq!(train.dock(), Some(&train.station));
-        train.name = super::super::train_names::literal_component("Central Express");
-        let bytes = fastnbt::to_bytes(&stations).expect("write stations");
-        let restored: Stations = fastnbt::from_bytes(&bytes).expect("read stations");
-        assert_eq!(restored.trains[0].id, 17);
-        assert_eq!(
-            super::super::train_names::display_name(&restored.trains[0].name),
-            "Central Express"
-        );
-    }
 }

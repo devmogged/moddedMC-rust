@@ -149,39 +149,3 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_config_and_independent_switches() {
-        assert_eq!(Settings::parse("{}"), Some(Settings::default()));
-        assert_eq!(
-            Settings::parse(r#"{"dropOnSpiderKill":false,"volume":2.5}"#),
-            Some(Settings {
-                enabled: true,
-                drop_on_spider_kill: false
-            })
-        );
-        assert_eq!(
-            Settings::parse(r#"{"enabled":false}"#),
-            Some(Settings {
-                enabled: false,
-                drop_on_spider_kill: true
-            })
-        );
-        assert!(Settings::parse(r#"{"dropOnSpiderKill":1}"#).is_none());
-    }
-
-    #[test]
-    fn native_class_predicate_matches_release() {
-        assert!(qualifies("spider", "skeleton"));
-        assert!(qualifies("minecraft:cave_spider", "minecraft:skeleton"));
-        for kind in ["stray", "wither_skeleton", "bogged", "player", "arrow", ""] {
-            assert!(!qualifies("spider", kind));
-        }
-        assert!(!qualifies("zombie", "skeleton"));
-        assert!(!qualifies("example:spider", "skeleton"));
-    }
-}

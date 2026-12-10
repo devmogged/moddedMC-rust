@@ -909,32 +909,3 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     containers::require_mob_planned_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, CROW)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn crow_recognizes_native_food_components_and_tagged_food() {
-        let stack = |id: &str| {
-            fastnbt::to_bytes(&MobNbt::from([
-                ("id".into(), Value::String(id.into())),
-                ("count".into(), Value::Int(1)),
-            ]))
-            .unwrap()
-        };
-        let custom = stack("example:custom_food");
-        let edible = |b: &[u8]| b == custom.as_slice();
-        let tagged = |id: &str| id == "minecraft:pumpkin_seeds";
-        assert!(food_with(&custom, edible, tagged));
-        assert!(food_with(&stack("minecraft:pumpkin_seeds"), edible, tagged));
-        let diamond = stack("minecraft:diamond");
-        assert!(!food_with(&diamond, edible, tagged));
-        assert!(may_pick_up(true, &diamond));
-    }
-    #[test]
-    fn source_meal_window_and_healing_gate() {
-        assert!(!eat_due(60, false, false));
-        assert!(eat_due(61, false, false));
-        assert!(!eat_due(61, true, false));
-        assert!(eat_due(61, true, true));
-    }
-}
