@@ -6,7 +6,7 @@ newer version before implementation. Quark source: `d1ac16463f1d4fe642e42c995994
 Zeta source: `569c38ef788f27b5b26e224eb35f8e59fdc7ee13`. The release jar's SHA-1 is
 `c23224423393312f5feaa25e8cd869fbb44b2f77` (Modrinth version `PVhkl2hW`).
 
-## Bottled Cloud (acquisition, placement, recollection and lifetime staged)
+## Bottled Cloud (acquisition, placement, recollection, replacement and lifetime staged)
 
 `BottledCloudModule` collects a cloud on ordinary glass-bottle use when the
 player's foot Y is strictly between 191 and 196. The release debits one bottle
@@ -30,8 +30,22 @@ at the player's entity interaction range, uses the adjacent air cell for
 a hit or the endpoint for a miss, and journals the exact physical hand,
 returned bottle or overflow, and new cloud entity. Creative keeps the item.
 The placement scenario covers the miss, solid face, fluid, offhand,
-creative and world-height refusal; it has not run. Replacement by block
-items, the shrinking renderer and cloud/rain particles remain outstanding.
+creative and world-height refusal; it has not run. Placement and recollection
+require the staged exact-cell settlement platform candidate
+(`multi_entity_cas` v4), including the complete new cloud entity NBT.
+The staged replacement path uses the read-only native state selection
+candidate (`moddedmc:block_replacement_selection` v1): it selects using
+the real player's face-adjacent placement context, checks survival at
+the original cloud, shrinks the block item in survival, and scans bottles
+starting at slot zero. Default native entity images currently cover barrels
+and shulker boxes; other native block-entity replacements require broader
+replay support. The unrun replacement scenario checks native facing,
+unsupported placement, a default native entity, both hands, creative,
+no bottle, overflow and restart. The real-client interaction scenario
+checks the crosshair, placement/recollection/replacement and placement sound;
+it has not run.
+The shrinking renderer and cloud/rain particles also remain outstanding;
+their release contract has been requested in the shared platform queue.
 
 ## Compressed blocks
 

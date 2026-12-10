@@ -1,0 +1,74 @@
+# Real 26.3 crosshair and input: air placement, recollection, replacement, sound.
+# Dynamic renderer/particle acceptance is a separate scenario once supported.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:entity_interaction_range base set 3
+cmd item replace entity TestClient hotbar.0 with quark:bottled_cloud
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client assert_pick {"expected":null}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 3 quark:cloud
+expect ^Test passed
+cmd execute if items entity TestClient weapon.mainhand minecraft:glass_bottle
+expect ^Test passed
+client assert_sound {"id":"minecraft:entity.wind_charge.wind_burst"}
+client look_at {"pos":[0.5,151.5,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,3]}}
+client screenshot {"name":"bottled-cloud-placed"}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 3 minecraft:air
+expect ^Test passed
+cmd clear TestClient quark:bottled_cloud 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect No items were found
+# A second real placement then a held log replaces the targeted cloud.
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:bottled_cloud
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 2
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":0}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 3 quark:cloud
+expect ^Test passed
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,151.5,3.5]}
+client assert_pick {"expected":{"type":"block","face":"north","block_pos":[0,151,3]}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 3 minecraft:oak_log[axis=z]
+expect ^Test passed
+cmd clear TestClient minecraft:oak_log 0
+expect Found 1 matching item
+cmd clear TestClient quark:bottled_cloud 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect No items were found
+client screenshot {"name":"bottled-cloud-replaced"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 0 151 3 minecraft:oak_log[axis=z]
+expect ^Test passed
+cmd clear TestClient quark:bottled_cloud 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:oak_log 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
