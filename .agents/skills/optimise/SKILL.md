@@ -53,22 +53,19 @@ Read `docs/perf/STATUS.md` first; it has the targets and current numbers. As of 
 
 ## Linux VM recipe
 
+These scripts are sized for a small cloud VM: 2 cores, 8 GB RAM, no swap, about 8 GB of free disk.
+
 ```bash
-# Server jar for the reference and for pumpkin-data (same steps as .github/workflows/perf-gate.yml).
-# Fetch cache/mc-26.3/server.jar from piston-meta, then:
-export PUMPKIN_MINECRAFT_SERVER_JAR=$PWD/cache/mc-26.3/server.jar
-# PowerShell 7 runs the scripts on Linux: install it with apt, snap or the release tarball.
-
-cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
-cp engine/target/pack/{pack-dev,moddedmc-bot} /tmp/head/  # then build the base commit into /tmp/base/
-for m in create createaddition; do pwsh scripts/pack-mod.ps1 -Crate $m -OutDir /tmp/mods; done
-
-pwsh scripts/perf.ps1 -Scenario tests/bench/p1-create-factory-304.txt -Port 26161 \
-  -Server /tmp/base/pack-dev -ServerCommit <base> -BotExe /tmp/base/moddedmc-bot \
-  -ModsDirectory /tmp/mods -Companion   # prints the path of its summary.json
-# Repeat for head on port 26163, alternating, 3+ pairs. Then:
-node scripts/perf-gate.mjs --base b1.json b2.json b3.json --head h1.json h2.json h3.json --report-only
+scripts/vm-setup.sh --build && source cache/vm-env.sh   # tools, jar, server binaries in cache/bin
+git commit -am "perf(scope): ..."                         # perf-ab.sh checks out the base revision
+scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
 ```
+
+- **Mods only:** when the change is only in `mods/`, `perf-ab.sh` downloads CI's prebuilt server (`scripts/vm-binaries.sh`) and builds just the listed mods, about 30 s each.
+- **Engine or api:** both sides build locally, in one target dir, so only changed crates rebuild.
+- **Profiling:** `perf record -g --call-graph dwarf -p <pid>` works for your own processes. When it doesn't, use the `timers` in perf.ps1's `summary.json`.
+- **Focused microbenchmarks are good evidence** for a single hot function. Time the exact code path on real data in a scratch binary, the way the #3026 numbers below were measured. Keep that binary out of the PR.
+- **Disk:** delete `cache/perf-ab/<run>` once its numbers are in the PR.
 
 - **Benches:**
   - `tests/bench/`: lag machines, `perf-explore`, `perf-idle`, `perf-boot`, and Create factories, trains and windmills.
