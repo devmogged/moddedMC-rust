@@ -33,8 +33,7 @@ Run `tests/scenarios/ws4-cooler.txt` on a WS-4 port using WS-0's shared `pack-de
 
 ## Still missing
 
-- Smithing Press: transport v2, exact vanilla recipe assembly, sided slots, whole-stack swaps, 240-tick cycle and restart. Fresh depot upgrade/trim scenarios passed. Custom manual ingredient roles (#992), client rendering and Java oracle remain open; belt/hopper acceptance passed.
-- Capturing live snow golems using the empty cooler requires the item-owner living-entity interaction host hook (#994). Spawner capture is already supported.
-- Moving cooler/conductor behavior, full renderer, animations, contextual collision shape, exact sound/particles and an original 1.21.1 NeoForge differential oracle run.
+- Smithing Press: client rendering and a Java oracle run. Recipe assembly, sided slots, whole-stack swaps, the 240-tick cycle, restart, belt/hopper transport and manual ingredient roles are covered by `cmr-smithing-press.txt`, `cmr-smithing-transport.txt` and `cmr-smithing-roles.txt`.
+- Moving cooler/conductor behavior, the full renderer, animations and an original 1.21.1 NeoForge differential oracle run. Collision, capture particles and fuel effects have scenarios (`cmr-cooler-collision.txt`, `cmr-cooler-capture-particles.txt`, `cmr-cooler-fuel-effects.txt`) but no real-client comparison yet.
 
-Passing the live bot scenario only verifies the implemented subset. It is not a claim of complete parity with the original addon.
+Capturing live snow golems with the empty cooler works through the item-owner living-entity hook (`cmr-cooler-capture-living.txt`), including in creative, as released.
