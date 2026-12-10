@@ -16,27 +16,34 @@ param(
     [string[]] $Features = @(),
     [string[]] $ReplaceSoundDefinitions = @(),
     [string[]] $ReplaceItemDefinitions = @(),
-    # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
-    [switch] $Release
+    # Thin-LTO release build for distribution. The default pack profile skips LTO and stays incremental.
+    [switch] $Release,
+    # Skip `cargo build` when a caller already compiled all requested crates in one parallel invocation.
+    [switch] $SkipBuild,
+    [string] $TargetDir,
+    [string] $Version,
+    [string] $Abi
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $OutDir) { $OutDir = Join-Path $root 'target\mods' }
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 
+$profile = if ($Release) { 'release' } else { 'pack' }
 Push-Location $root
 try {
-    $profile = if ($Release) { 'release' } else { 'pack' }
-    $buildArgs = @('build', '--profile', $profile, '-p', $Crate)
-    if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
-    cargo @buildArgs
-    if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
-    $version = ((cargo pkgid -p $Crate) -split '[@#]')[-1]
-    $targetDir = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
-    if ($LASTEXITCODE -or !$targetDir) { throw "cargo metadata did not resolve the target directory" }
+    if (-not $SkipBuild) {
+        $buildArgs = @('build', '--profile', $profile, '-p', $Crate)
+        if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
+        cargo @buildArgs
+        if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
+    }
+    $version = if ($Version) { $Version } else { ((cargo pkgid -p $Crate) -split '[@#]')[-1] }
+    $targetDir = if ($TargetDir) { $TargetDir } else { (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory }
+    if (-not $TargetDir -and ($LASTEXITCODE -or !$targetDir)) { throw "cargo metadata did not resolve the target directory" }
 } finally { Pop-Location }
 
-$abi = [regex]::Match((Get-Content (Join-Path $root 'api\src\abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
+$abi = if ($Abi) { $Abi } else { [regex]::Match((Get-Content (Join-Path $root 'api\src\abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value }
 $arch = @{ AMD64 = 'x86_64'; ARM64 = 'aarch64' }[$env:PROCESSOR_ARCHITECTURE]
 $library = Join-Path $targetDir "$profile\$($Crate -replace '-', '_').dll"
 

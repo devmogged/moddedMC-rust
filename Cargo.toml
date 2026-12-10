@@ -20,7 +20,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
-# Local builds and scenario runs: release speed without fat LTO, and incremental.
+[profile.dev.build-override]
+opt-level = 3
+
+# Local builds and scenario runs: release speed without LTO, and incremental.
 # scripts/pack-mod.ps1 uses it unless -Release is passed.
 [profile.pack]
 inherits = "release"
@@ -29,8 +32,8 @@ codegen-units = 256
 incremental = true
 
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 strip = true
 
 # The launcher is small, not hot.

@@ -98,9 +98,9 @@ unused_async_trait_impl = "allow"
 assert_is_empty = "allow"
 
 [profile.release]
-lto = true
+lto = "thin"
 strip = "debuginfo"
-codegen-units = 1
+codegen-units = 16
 
 # The big library crates are mostly LLVM work before LTO. Fat LTO re-optimizes everything at the
 # final link, so splitting their own codegen here only speeds up the build.
@@ -136,6 +136,9 @@ strip = false
 
 [profile.dev]
 debug = false
+
+[profile.dev.build-override]
+opt-level = 3
 
 # Day-to-day pack builds: optimized, but incremental and without fat LTO, so changing the host
 # rebuilds in seconds to a minute instead of the release profile's ~17 minutes. Deploys to

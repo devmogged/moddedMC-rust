@@ -23,11 +23,18 @@ $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true
 $log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+$readySignal = [Threading.ManualResetEventSlim]::new($false)
+$state = @{ Log = $log; Ready = $readySignal }
 $p = [Diagnostics.Process]::new()
 $p.StartInfo = $psi
-$handler = { if ($EventArgs.Data) { $Event.MessageData.Enqueue($EventArgs.Data) } }
-Register-ObjectEvent $p OutputDataReceived -Action $handler -MessageData $log | Out-Null
-Register-ObjectEvent $p ErrorDataReceived -Action $handler -MessageData $log | Out-Null
+$handler = {
+    if ($EventArgs.Data) {
+        $Event.MessageData.Log.Enqueue($EventArgs.Data)
+        if ($EventArgs.Data -match 'Started server; took') { $Event.MessageData.Ready.Set() }
+    }
+}
+Register-ObjectEvent $p OutputDataReceived -Action $handler -MessageData $state | Out-Null
+Register-ObjectEvent $p ErrorDataReceived -Action $handler -MessageData $state | Out-Null
 
 # Windows PowerShell writes child stdin with a UTF-8 BOM unless told otherwise; the BOM breaks the first command.
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
@@ -36,9 +43,9 @@ $p.Start() | Out-Null
 $p.BeginOutputReadLine(); $p.BeginErrorReadLine()
 $ready = $null
 while (-not $ready -and $sw.Elapsed.TotalSeconds -lt 300 -and -not $p.HasExited) {
-    Start-Sleep -Milliseconds 50
-    if ($log.ToArray() -match 'Started server; took') { $ready = $sw.Elapsed.TotalSeconds }
+    if ($readySignal.Wait(50)) { $ready = $sw.Elapsed.TotalSeconds }
 }
+$readySignal.Dispose()
 if (-not $ready) {
     if (-not $p.HasExited) { $p.Kill() }
     $log.ToArray() | Set-Content -Encoding utf8 (Join-Path $RunDir 'boot.log')

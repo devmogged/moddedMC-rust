@@ -68,9 +68,6 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'pr-preview'
           New-Item -ItemType Directory -Force "$out/mods" | Out-Null
           Copy-Item target/pack/pack-dev.exe "$out/moddedmc-server.exe"
-          # Keep the binary, not the engine's intermediate objects, on the hosted runner.
-          cargo clean
-          if ($LASTEXITCODE) { throw 'Engine target cleanup failed' }
       - name: Pack native mods
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'pr-preview'
@@ -81,8 +78,13 @@ jobs:
             ($_.targets | Where-Object { $_.crate_types -contains 'cdylib' })
           })
           if (!$mods.Count) { throw 'No native mods found' }
+          # Compile every native mod in a single parallel Cargo invocation instead of N serial builds.
+          $pkgArgs = foreach ($mod in $mods) { '-p', $mod.name }
+          cargo build --profile pack @pkgArgs
+          if ($LASTEXITCODE) { throw 'Native mod batch build failed' }
+          $abi = [regex]::Match((Get-Content 'api/src/abi.rs' -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
           foreach ($mod in $mods) {
-            & ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir "$out/mods"
+            & ./scripts/pack-mod.ps1 -Crate $mod.name -OutDir "$out/mods" -SkipBuild -TargetDir $metadata.target_directory -Version $mod.version -Abi $abi
           }
       - name: Name preview artifact
         id: preview
@@ -106,9 +108,6 @@ jobs:
           $result = & ./scripts/boot-measure.ps1 -RunDir target/pr-boot -Exe $exe -IdleSeconds 1
           if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing PR boot measurement' }
           "PR_BOOT_MS=$([int]($result.startup_s * 1000))" >> $env:GITHUB_ENV
-          # Preview is uploaded; free build outputs before compiling main on the same runner.
-          cargo clean
-          if ($LASTEXITCODE) { throw 'Root target cleanup failed' }
       - name: Checkout main baseline
         if: contains(github.event.pull_request.labels.*.name, 'perf')
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -121,13 +120,16 @@ jobs:
       - name: Build and measure main baseline
         if: contains(github.event.pull_request.labels.*.name, 'perf')
         working-directory: main-baseline
+        env:
+          # Reuse the PR engine build artifacts instead of compiling Pumpkin/dependencies cold.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/engine/target
         run: |
           Push-Location engine
           try {
             cargo build --profile pack -p pack-dev
             if ($LASTEXITCODE) { throw 'Main server build failed' }
           } finally { Pop-Location }
-          $result = & ./scripts/boot-measure.ps1 -RunDir target/main-boot -IdleSeconds 1
+          $result = & ./scripts/boot-measure.ps1 -RunDir target/main-boot -Exe "$env:GITHUB_WORKSPACE\engine	arget\pack\pack-dev.exe" -IdleSeconds 1
           if (!$result.startup_s -or $result.startup_s -le 0) { throw 'Missing main boot measurement' }
           $main = [int]($result.startup_s * 1000)
           $pr = [int]$env:PR_BOOT_MS
