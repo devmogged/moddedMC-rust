@@ -7656,6 +7656,66 @@ pub struct BlockPlacementV2 {
     pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
+pub const NATIVE_PAIR_PLACEMENT: &str = "moddedmc:native_pair_placement";
+
+/// A cell in an already admitted native double-height placement.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NativePairPlacementCell {
+    pub position: Pos,
+    pub before: u32,
+    pub after: u32,
+}
+
+/// All handles and bytes are borrowed for the planning callback only.
+#[repr(C)]
+pub struct NativePairPlacementContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub cells: [NativePairPlacementCell; 2],
+    pub stack: Str,
+    pub creative: bool,
+}
+
+/// Complete replacement entity NBT for each cell (empty selects its default).
+/// A non-null archive participates in the same durable placement decision.
+#[repr(C)]
+pub struct NativePairPlacementEdit {
+    pub entities: [Str; 2],
+    pub archive: *const OutputArchiveEdit,
+}
+
+/// Copies a proposed edit; it does not mutate the world or commit anything.
+#[repr(C)]
+pub struct NativePairPlacementSink {
+    pub ctx: *mut c_void,
+    pub submit: unsafe extern "C" fn(*mut c_void, *const NativePairPlacementEdit) -> bool,
+}
+
+pub const PAIR_PLACEMENT_PASS: u8 = 0;
+pub const PAIR_PLACEMENT_PLANNED: u8 = 1;
+pub const PAIR_PLACEMENT_DENIED: u8 = 2;
+pub type NativePairPlacementFn =
+    unsafe extern "C" fn(*const NativePairPlacementContext, NativePairPlacementSink) -> u8;
+
+/// Opt-in planner for the owning mod's native double-height placements.
+#[repr(C)]
+pub struct NativePairPlacementV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, NativePairPlacementFn, Option<PlayerPlacedFn>) -> i32,
+}
+
+const _: () = {
+    assert!(size_of::<NativePairPlacementCell>() == 20);
+    assert!(std::mem::offset_of!(NativePairPlacementCell, before) == 12);
+    assert!(std::mem::offset_of!(NativePairPlacementCell, after) == 16);
+    assert!(std::mem::offset_of!(NativePairPlacementV1, register) == size_of::<usize>());
+    assert!(size_of::<NativePairPlacementV1>() == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(NativePairPlacementContext, cells) == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(NativePairPlacementEdit, archive) == 2 * size_of::<Str>());
+    assert!(size_of::<NativePairPlacementSink>() == 2 * size_of::<usize>());
+};
+
 pub const BLOCK_TICKS: &str = "moddedmc:block_ticks";
 pub type ScheduledBlockTick = unsafe extern "C" fn(WorldRef, Pos, u32);
 

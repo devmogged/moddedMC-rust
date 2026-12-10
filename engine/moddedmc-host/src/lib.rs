@@ -66,6 +66,7 @@ mod native;
 mod native_block_rules;
 mod native_entity;
 mod native_minecarts;
+mod native_pair_placement;
 mod pack_item_filter;
 mod pack_screen;
 mod placement_presentation;

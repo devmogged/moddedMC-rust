@@ -7184,6 +7184,77 @@ fn settle_player_cells_with_access(
     true
 }
 
+/// Debit only the physical hand of a native-admitted pair, in the same durable
+/// decision as its two cells and any mod archive. Selection is pinned by the
+/// player save gate, and the cell transaction pins collision entities.
+pub fn settle_native_pair(
+    world: &World,
+    player: &Player,
+    plan: [pumpkin_core::block::registry::JournaledPlacementCell; 2],
+    archive: Option<TransferEdit>,
+    slot: usize,
+    expected: &ItemStack,
+    mode: pumpkin_util::GameMode,
+) -> Option<ItemStack> {
+    if expected.is_empty()
+        || saved_data::external_checkpoint().is_some()
+        || crate::interaction::has_staged_hand_use(player)
+        || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return None;
+    }
+    let mut remaining = expected.clone();
+    if mode != pumpkin_util::GameMode::Creative {
+        remaining.decrement(1);
+        if remaining.is_empty() {
+            remaining = ItemStack::EMPTY.clone();
+        }
+    }
+    let edits = [Edit {
+        slot,
+        expected: expected.clone(),
+        replacement: remaining.clone(),
+    }];
+    let server = world.server.upgrade()?;
+    let changes = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let inventory = player.inventory();
+            if player.gamemode.load() != mode
+                || player.get_entity().is_removed()
+                || (slot != PlayerInventory::OFF_HAND_SLOT
+                    && slot != usize::from(inventory.get_selected_slot()))
+            {
+                return None;
+            }
+            let prepared = prepare(inventory, &edits)?;
+            let (checkpoint, metadata) = direct_player_checkpoint(
+                player,
+                &prepared,
+                save,
+                &edits,
+                saved_data::world_save_path(world),
+            )?;
+            menu_checkpoint::transfer::block::settle_admitted_pair_with_player(
+                world,
+                &plan,
+                archive,
+                player,
+                checkpoint,
+                || {
+                    player.menu_checkpoint.store(metadata);
+                    prepared.commit(&edits);
+                },
+            )
+            .ok()
+        })?;
+    for change in changes {
+        change.publish(world);
+    }
+    player.sync_hand_slot(slot, remaining.clone());
+    Some(remaining)
+}
+
 unsafe extern "C" fn compare_item_use(
     raw: WorldRef,
     player: EntityRef,
