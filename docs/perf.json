@@ -543,5 +543,23 @@
         ["PR #3062 (engine 4b2df04)", 9.78, 13.89, 17.2, 321.4, 321.5, 9354.3, 8215.0]
       ]
     }
+    ,
+    {
+      "id": "ci-perf-gate-item-flood-3092-3106",
+      "title": "CI perf gate: item flood and XP orbs (4-vCPU A/B, #3092 / #3099 / #3106)",
+      "date": "2026-12-10",
+      "commit": "051db2d",
+      "setup": "ubuntu-24.04 (4 vCPU), seed 20261126, tests/bench/ci-perf-gate.txt (10,000 items + 1,000 XP orbs, 30 s window, companion mode, no mods), two interleaved A/B pairs per PR. CI runs 48576234325 (#3092), 48583336282 (#3099), and 48593115326 (#3106).",
+      "source": "https://github.com/devmogged/moddedMC-rust/pull/3106",
+      "columns": ["Run", "Tick mean (ms)", "Tick p99 (ms)", "CPU time (s)", "Steady RSS (MB)", "Peak RSS (MB)", "Wire (KiB/min)", "World storage (KiB)"],
+      "rows": [
+        ["#3092 Base", 9.8, 13.59, 17.06, 320.3, 320.3, 9338.5, 8199.0],
+        ["#3092 PR (engine e037408)", 9.61, 13.99, 16.67, 321.6, 321.7, 9234.2, 8201.4],
+        ["#3099 Base (mimalloc)", 8.21, 12.03, 14.23, 533.9, 580.8, 9235.9, 8204.0],
+        ["#3099 PR (System allocator)", 9.26, 14.35, 16.06, 314.3, 314.3, 9279.6, 8198.0],
+        ["#3106 Base (775113bd1)", 10.39, 15.75, 18.91, 313.7, 313.9, 9325.9, 8205.1],
+        ["#3106 PR (engine 051db2d)", 10.31, 14.43, 18.91, 318.5, 318.6, 9154.1, 8231.4]
+      ]
+    }
   ]
 }
