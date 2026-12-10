@@ -148,6 +148,26 @@ All native positive and absence assertions passed. Native striders were observed
 
 Both full-pack boots loaded all 33 archives (Wastes 4.2795317 s, Warped 4.6297781 s), with every source archive hash unchanged. Tick endpoints advanced 2,400 on the subject and 2,401 on Java. The subject manifest `51aee3f0db6e8165`, source, binary and Java jar hashes match the ordinary-ocean control. Tracked scenario SHA-256: Wastes `CFBF9E9E04A93E3EF1DF82A7A19621BEA02F660C5ADC4104C26C8562988BCCBF`, Warped `87E0DAE832B03A691D4722323C53F3904043F58CDA7DFE14585CD01D30A85E13`. Exact scenario, fixture, official biome pool summary, raw logs and logical custom-entity breakdown are retained at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`nether-wastes-*`, `warped-forest-*`, `nether-distribution-results.jsonl`, `nether-java-pools.txt`). This is server-side population evidence on the recorded published build; the remaining Nether biomes, End, structure pools, broader behaviors and current-main runtime validation remain open.
 
+### Crimson Forest, Soul Sand Valley and Basalt Deltas spawn pools
+
+The [Crimson Forest](../tests/scenarios/survival-crimson-forest-spawn-distribution.txt), [Soul Sand Valley](../tests/scenarios/survival-soul-sand-valley-spawn-distribution.txt) and [Basalt Deltas](../tests/scenarios/survival-basalt-deltas-spawn-distribution.txt) scenarios use the same fixed-biome Nether noise control, dimension-aware observer and native counter checks. The Java 26.3 pools define piglins and hoglins in Crimson Forest, skeletons, ghasts and endermen in Soul Sand Valley, and magma cubes and ghasts in Basalt Deltas; all three contain striders. The scenarios require the common native groups (piglin and hoglin, skeleton, or magma cube respectively) across three independent windows and exclude incompatible native groups. Other possible secondary or structure spawns are observations.
+
+All nine runs passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Zombified piglin | Piglin | Hoglin | Enderman | Skeleton | Ghast | Magma cube | Strider | Custom entities |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Crimson / Java | 21 | 114 | 79 | 0 | 0 | 0 | 0 | 39 | 0 |
+| Crimson / native | 20 | 153 | 50 | 0 | 0 | 0 | 0 | 34 | 0 |
+| Crimson / 33-mod | 19 | 73 | 43 | 0 | 0 | 0 | 0 | 29 | 109 |
+| Soul Sand / Java | 2 | 0 | 0 | 2 | 92 | 1 | 0 | 12 | 0 |
+| Soul Sand / native | 0 | 0 | 0 | 4 | 89 | 2 | 0 | 13 | 0 |
+| Soul Sand / 33-mod | 0 | 0 | 0 | 2 | 76 | 3 | 0 | 10 | 175 |
+| Basalt / Java | 0 | 0 | 0 | 0 | 0 | 3 | 211 | 28 | 0 |
+| Basalt / native | 1 | 0 | 0 | 0 | 0 | 1 | 209 | 35 | 0 |
+| Basalt / 33-mod | 0 | 0 | 0 | 0 | 0 | 0 | 141 | 27 | 73 |
+
+All native presence/absence gates passed. Rare ghasts and zombified piglins are sampled observations, not guaranteed rates. The Crimson custom observations include 76 crimson mosquitoes, three bone serpent heads, 29 segments and one laviathan; Soul Sand includes 98 soul vultures, six heads and 71 segments; Basalt includes 69 straddlers, three laviathans and one stradpole. These totals separate custom identities from native counts and include body segments where applicable. The three full-pack boots loaded all 33 mods in 3.3878903 s, 3.4275456 s and 3.3743969 s respectively. All archive and binary hashes remained unchanged; subject tick windows advanced 2,400 and Java 2,401. The published runtime manifest `51aee3f0db6e8165` matches the preceding Nether comparison. Scenario SHA-256: Crimson `28E210F5DF6A4F63C10E786E7372E5050402969C6A608E55710ABF109D780472`, Soul Sand `16A5C5F43B99A3E6D2EB19174F87B1146667104E67F9F3065B85D37C79688DDB`, Basalt `11FD1B70045F9FEFA38AF48CC0FCA6153FAF5BDAE78E8F6C6F464CEAE9618240`. The survival worktree retains the nine raw scenario and console logs, fixture copies, Java pool summary, exact custom identities and results at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`crimson-forest-*`, `soul-sand-valley-*`, `basalt-deltas-*`, `nether-variant-results.jsonl`, `nether-variant-java-pools.txt`, `nether-variant-logical-identities.txt`). All five Nether biomes now have sampled server-side distribution evidence; exact Java-mod rates, End and structure pools, wider behavior, fresh current-main runtime and graphical parity are not established by these runs.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
