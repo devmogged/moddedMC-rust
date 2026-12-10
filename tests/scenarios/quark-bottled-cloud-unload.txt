@@ -1,0 +1,52 @@
+# Release CloudBlockEntity counts loaded simulation ticks, not world time.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 4096 4096
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 4098 150 4098 if loaded 132 150 132
+cmd fill 4096 149 4096 4103 149 4103 minecraft:stone
+cmd fill 128 149 128 135 149 135 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp tester 4097.5 150 4097.5
+await 10 \[bot\] teleported to
+cmd tick freeze
+await 10 The game is frozen
+wait 1
+# Seed the exact saved image; default initialization is covered separately by
+# quark-bottled-cloud-lifetime.txt and materializes on the first active tick.
+cmd setblock 4098 150 4098 quark:cloud{liveTime:200}
+await-cmd 10 following block data: 200$ && data get block 4098 150 4098 liveTime
+cmd tick step 20
+await-cmd 10 following block data: 180$ && data get block 4098 150 4098 liveTime
+# Remove the player's ticket and the explicit force-load ticket.
+cmd tp tester 130.5 150 130.5
+await 10 \[bot\] teleported to
+cmd forceload remove 4096 4096
+cmd tick unfreeze
+await-cmd 45 ^Test passed$ && execute unless loaded 4098 150 4098
+cmd tick freeze
+await 10 The game is frozen
+wait 1
+# The nearby control expires through a full cloud lifetime while the original
+# chunk remains unloaded. This prevents a frozen world from passing the check.
+cmd setblock 132 150 132 quark:cloud
+cmd tick step 201
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 minecraft:air unless loaded 4098 150 4098
+cmd forceload add 4096 4096
+await-cmd 30 ^Test passed$ && execute if loaded 4098 150 4098 if block 4098 150 4098 quark:cloud
+await-cmd 10 following block data: ([1-9]|[1-9][0-9]|1[0-7][0-9]|180)$ && data get block 4098 150 4098 liveTime
+# It must resume and expire after the chunk returns to simulation.
+cmd tp tester 4097.5 150 4097.5
+await 10 \[bot\] teleported to
+cmd tick step 201
+await-cmd 30 ^Test passed$ && execute if block 4098 150 4098 minecraft:air
+await-cmd 10 ^Test passed$ && execute positioned 4098 150 4098 unless entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud"}}]
+bot quit
+reject (?i)panicked|trapped
+stop

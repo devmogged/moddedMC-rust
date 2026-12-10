@@ -48,14 +48,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     }
     mobs::require()
         .map_err(|_| invalid)?
-        .register_criterion_trigger(registry, TRIGGER)?;
-    interaction::require()
-        .map_err(|_| invalid)?
-        .on_item_use_stages(registry, finish_fruit)
+        .register_criterion_trigger(registry, TRIGGER)
 }
 
-fn finish_fruit(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
-    if context.phase != ItemUseStagePhase::Finish || context.item != FRUIT {
+pub(crate) fn active() -> bool {
+    XP.get().is_some()
+}
+
+pub(crate) fn finish_fruit(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
+    if !active() || context.phase != ItemUseStagePhase::Finish || context.item != FRUIT {
         return ItemUseResult::Pass;
     }
     let Some(entity) = context.player else {

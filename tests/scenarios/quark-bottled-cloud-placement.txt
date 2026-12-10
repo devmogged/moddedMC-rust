@@ -1,0 +1,84 @@
+# Quark 4.1-489: item use in air, outline/fluids, physical hand and creative.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Keep the exact ray origin while the server is frozen.
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp tester 130.5 150 130.5 0 0
+await 10 \[bot\] teleported to
+cmd tick freeze
+await-cmd 10 following entity data: 150(?:\.0)?d$ && data get entity tester Pos[1]
+cmd clear tester
+cmd attribute tester minecraft:entity_interaction_range base set 3
+cmd item replace entity tester hotbar.0 with quark:bottled_cloud
+bot hotbar 0
+bot look 0 0
+# An outline miss uses the endpoint at entity interaction range, not block range.
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if block 130 151 133 quark:cloud
+await-cmd 10 following block data: 200$ && data get block 130 151 133 liveTime
+await-cmd 10 following entity data: "minecraft:glass_bottle"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+cmd tick step 11
+await-cmd 10 following block data: 189$ && data get block 130 151 133 liveTime
+cmd setblock 130 151 133 minecraft:air
+# Hit a solid north face, place into the neighboring air.
+cmd setblock 130 151 132 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:bottled_cloud 2
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if block 130 151 131 quark:cloud
+await-cmd 10 ^Test passed$ && execute if block 130 151 132 minecraft:stone
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd tick step 11
+await-cmd 10 following block data: 189$ && data get block 130 151 131 liveTime
+cmd setblock 130 151 131 minecraft:air
+cmd setblock 130 151 132 minecraft:water
+# Fluid.ANY must stop on water, and an offhand singleton becomes a glass bottle.
+cmd item replace entity tester weapon.offhand with quark:bottled_cloud
+await-cmd 10 following entity data: 150(?:\.0)?d$ && data get entity tester Pos[1]
+await-cmd 10 following entity data: "quark:bottled_cloud"$ && data get entity tester Inventory[{Slot:-106b}].id
+bot look 0 0
+bot use-item off
+bot cmd say CLOUD_OFFHAND_ACK
+await 15 executed command /say CLOUD_OFFHAND_ACK
+await-cmd 10 ^Test passed$ && execute if block 130 151 131 quark:cloud
+await-cmd 10 ^Test passed$ && execute if block 130 151 132 minecraft:water
+await-cmd 10 following entity data: "minecraft:glass_bottle"$ && data get entity tester Inventory[{Slot:-106b}].id
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+cmd tick step 11
+await-cmd 10 following block data: 189$ && data get block 130 151 131 liveTime
+cmd setblock 130 151 131 minecraft:air
+cmd setblock 130 151 132 minecraft:stone
+# Creative keeps the cloud and does not create a bottle.
+cmd gamemode creative tester
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if block 130 151 131 quark:cloud
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+cmd tick step 11
+await-cmd 10 following block data: 189$ && data get block 130 151 131 liveTime
+# A target outside world height cannot consume the item.
+cmd gamemode survival tester
+cmd tp tester 130.5 319 130.5 0 -90
+await 10 \[bot\] teleported to
+await-cmd 10 following entity data: 319(?:\.0)?d$ && data get entity tester Pos[1]
+bot look 0 -90
+bot use-item main
+bot cmd say CLOUD_HEIGHT_ACK
+await 15 executed command /say CLOUD_HEIGHT_ACK
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+cmd tick unfreeze
+bot quit
+reject (?i)panicked|trapped|failed to register
+stop

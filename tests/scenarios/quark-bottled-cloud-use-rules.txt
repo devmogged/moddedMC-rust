@@ -1,0 +1,65 @@
+# The release's altitude-specific bottle use must leave ordinary water pickup
+# intact outside the band; cloud placement has a ten-tick use cooldown.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+cmd fill 125 150 123 136 150 135 minecraft:stone
+cmd fill 125 151 123 136 156 135 minecraft:air
+cmd fill 125 192 123 136 192 135 minecraft:stone
+cmd fill 125 193 123 136 198 135 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tick freeze
+cmd tp tester 128.5 151 125.5 0 50
+await 10 \[bot\] teleported to
+cmd setblock 128 151 126 minecraft:water
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
+bot hotbar 0
+bot look 0 50
+bot use-item main
+await-cmd 10 following entity data: "minecraft:potion"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+# The same water ray inside the release band is intercepted as cloud collection.
+cmd clear tester
+cmd tp tester 128.5 193 125.5 0 50
+await 10 \[bot\] teleported to
+cmd setblock 128 193 126 minecraft:water
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
+bot look 0 50
+bot use-item main
+await-cmd 10 following entity data: "quark:bottled_cloud"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 No items were found && clear tester minecraft:potion 0
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Test passed$ && execute if block 128 193 126 minecraft:water
+# A second use packet aimed at a different valid air cell during the cooldown
+# must neither create a second cloud nor consume the remaining held item.
+cmd clear tester
+cmd tp tester 130.5 151 130.5 0 0
+await 10 \[bot\] teleported to
+cmd attribute tester minecraft:entity_interaction_range base set 3
+cmd item replace entity tester hotbar.0 with quark:bottled_cloud 2
+bot look 0 0
+bot use-item main
+bot look -90 0
+bot use-item main
+bot cmd say CLOUD_COOLDOWN_PAIR_ACK
+await 15 executed command /say CLOUD_COOLDOWN_PAIR_ACK
+await-cmd 10 ^Test passed$ && execute if block 130 152 133 quark:cloud
+await-cmd 10 ^Test passed$ && execute if block 133 152 130 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd tick step 11
+await-cmd 10 following block data: 189$ && data get block 130 152 133 liveTime
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if block 133 152 130 quark:cloud
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+bot quit
+reject (?i)panicked|trapped
+stop
