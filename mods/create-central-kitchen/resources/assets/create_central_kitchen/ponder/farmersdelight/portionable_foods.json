@@ -9,7 +9,6 @@
     "farmersdelight:shepherds_pie_block",
     "farmersdelight:gleaming_salad_block",
     "farmersdelight:rice_roll_medley_block",
-    "farmersdelight:debug_pumpkin_pie",
     "minecraft:pumpkin_pie"
   ],
   "title": "create_central_kitchen.ponder.portionable_foods.header",

@@ -41,6 +41,7 @@ public final class PonderIndex {
     record Navigation(List<Identifier> tags, Group group) {}
     record Entry(Identifier item, Group group) {}
     private static Map<Identifier, Navigation> navigation = Map.of();
+    private static Map<Identifier, String> names = Map.of();
     private static ItemStack hovered = ItemStack.EMPTY;
     private static long hoveredAt = Long.MIN_VALUE;
     private static long ticks;
@@ -87,6 +88,15 @@ public final class PonderIndex {
 
     static String tagKey(Identifier tag) {
         return tag.getNamespace() + ".ponder.tag." + tag.getPath();
+    }
+
+    static Component itemLabel(Identifier item) {
+        String suffix = item.getNamespace() + "." + item.getPath().replace('/', '.');
+        String itemKey = "item." + suffix;
+        String blockKey = "block." + suffix;
+        if (net.minecraft.client.resources.language.I18n.exists(itemKey)) return Component.translatable(itemKey);
+        if (net.minecraft.client.resources.language.I18n.exists(blockKey)) return Component.translatable(blockKey);
+        return Component.literal(names.getOrDefault(item, item.toString()));
     }
 
     /** Only indexed items can be opened; an item can be in more than one tag. */
@@ -141,6 +151,7 @@ public final class PonderIndex {
     private static void reload(ResourceManager resources) {
         Map<Identifier, List<Identifier>> next = new HashMap<>();
         Map<Identifier, Navigation> nextNavigation = new HashMap<>();
+        Map<Identifier, String> nextNames = new HashMap<>();
         resources.getResource(INDEX).ifPresent(resource -> {
             try (var reader = resource.openAsReader()) {
                 JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
@@ -149,6 +160,11 @@ public final class PonderIndex {
                     List<Identifier> ids = new ArrayList<>();
                     for (var id : entry.getValue().getAsJsonArray()) ids.add(Identifier.parse(id.getAsString()));
                     next.put(Identifier.parse(entry.getKey()), List.copyOf(ids));
+                }
+                if (root.get("names") instanceof JsonObject labels) {
+                    for (var entry : labels.entrySet()) {
+                        nextNames.put(Identifier.parse(entry.getKey()), entry.getValue().getAsString());
+                    }
                 }
                 if (root.get("navigation") instanceof JsonObject metadata) {
                     for (var entry : metadata.entrySet()) {
@@ -169,5 +185,6 @@ public final class PonderIndex {
         });
         scenes = Map.copyOf(next);
         navigation = Map.copyOf(nextNavigation);
+        names = Map.copyOf(nextNames);
     }
 }

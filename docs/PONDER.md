@@ -107,7 +107,8 @@ the pack already replaces with the mod's model) and, for blocks with a rotating 
 model and its orientation. It writes `assets/<namespace>/moddedmc/ponder/<scene>.json` and one index,
 `assets/moddedmc/moddedmc/ponder_index.json`, mapping item ids to scene ids. A storyboard whose schematic
 or states don't resolve is left out with one warning naming the file. Storyboard-only add-ons
-need not register items in their own namespace. Optional `tags` list scene category ids;
+need not register items in their own namespace. The index includes registered custom item names
+as catalog label fallbacks when client translations are absent. Optional `tags` list scene category ids;
 `group` has an id, translation key `title` and integer `order`. Optional `textures` lists
 the namespaced PNG paths needed by scene effects; the host resolves them from loaded release assets.
 

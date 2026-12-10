@@ -3,7 +3,6 @@ package dev.moddedmc.companion.ponder;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.language.I18n;
 import dev.moddedmc.companion.ponder.PonderIndex.Group;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -52,11 +51,7 @@ final class PonderCatalogScreen extends Screen {
                         () -> minecraft.gui.setScreen(new PonderCatalogScreen(this, tags, tag, g))));
             } else if (group == null || entry.group() != null && entry.group().id().equals(group.id())) {
                 var item = entry.item();
-                String suffix = item.getNamespace() + "." + item.getPath().replace('/', '.');
-                String key = "item." + suffix;
-                if (I18n.get(key).equals(key)) key = "block." + suffix;
-                Component label = !I18n.get(key).equals(key) ? Component.translatable(key) : Component.literal(item.toString());
-                rows.add(new Row(label, () -> PonderIndex.open(minecraft, this,
+                rows.add(new Row(PonderIndex.itemLabel(item), () -> PonderIndex.open(minecraft, this,
                         PonderPlayback.stack(item.toString()), item)));
             }
         }

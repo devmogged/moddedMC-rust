@@ -118,7 +118,20 @@ pub(super) fn compile(
             (item, Value::Array(scenes))
         })
         .collect();
+    // The client sees carrier items, not the server's custom item registry.
+    // Preserve the registered names for catalog entries without translations.
+    let names: Map<String, Value> = index
+        .keys()
+        .filter_map(|id| {
+            let item = pumpkin_data::item::Item::from_registry_key(id)?;
+            let entry = content::item(item.id)?;
+            Some((id.clone(), Value::String(entry.display_name.to_owned())))
+        })
+        .collect();
     let mut result = json!({"version": 1, "items": index});
+    if !names.is_empty() {
+        result["names"] = Value::Object(names);
+    }
     if !navigation.is_empty() {
         result["navigation"] = Value::Object(navigation);
     }
