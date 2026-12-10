@@ -1310,10 +1310,11 @@ persistence. Both scenarios assert the exact separate port mesh keys,
 48 quads, anchor positions, origin, restart persistence and selective
 cleanup; completed-frame vertices confirm the released tip coordinates.
 The inspected restart frames show the attached wires and daylight,
-including the powered wall relay's shadow. The tracked-wire candidate
-requires #2846 and #2848; the prior support-face fixture is on main (#2733).
+including the powered wall relay's shadow. The tracked-wire receiver and
+consumer are merged (#2846, #2848); the prior support-face fixture is on
+main (#2733).
 
-**[auto]** Stationary wire rendering candidate (#2848, requires #2846):
+**[auto]** Stationary wire rendering (#2848, #2846):
 [copper link](../tests/client/createaddition-wire-link.txt) 60/60,
 [gold/electrum variants](../tests/client/createaddition-wire-variants.txt) 104/104,
 [wrench/shears](../tests/client/createaddition-wire-wrench.txt) 89/89 and
@@ -1331,7 +1332,7 @@ festive lamp removal. Inspected frames show the copper,
 gold and electrum strips joining the actual connector tips and the seven
 festive bulbs after restart, without render errors. See the [release
 ledger](ws/createaddition-1.7.2.md) for exact artifacts and reports.
-This evidence is against the tested integration, pending both PR merges.
+This evidence is against the tested integration; both PRs are now merged.
 The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
 passes 56/56 steps with real spool input, quarter-turn settlement and
 restart. Four inspected frames show the wire before and after movement,
@@ -1355,9 +1356,23 @@ parity remain open.
 462/462 steps on integrated and standalone Additions packages (#2837),
 24 captures each. All 13 additional unconditional tutorials opened and
 displayed localized titles/captions; no render errors. The ComputerCraft
-tutorial is conditional. The shared Ponder player currently applies only
-`Speed` from block-entity data, so exact servo and portable-interface
-animation fidelity is not established by this playback scenario.
+tutorial is conditional. This baseline checks scene playback, not exact
+block-entity animation.
+
+**[auto]** [Ponder connector phases](../tests/client/ponder-createaddition-wires.txt)
+pass 86/86 on the refreshed integration, with seven completed frames and
+eight source-verified link meshes; the Ponder wire fix is merged (#2897).
+[Animation phases](../tests/client/ponder-createaddition-animations.txt)
+pass 220/220 on #2934 head `ab24404c74`, with 14 completed frames and
+14 captures. The independent checker verifies the submitted poses against
+the release formulas for pump collars, servo levers and rotation, bearing
+shafts and portable interface extension. The earlier full integration
+`70c30e7608` passed 1,467/1,467 steps across all ten fixtures, including
+all ten render-diagnostic assertions and all 53 placed-world mesh
+observations. Exact artifact/report hashes and the resolved wait-deadline
+failure are recorded in the [release ledger](ws/createaddition-1.7.2.md).
+The animation PR is pending coordinator review; these results do not yet
+establish final-main acceptance.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector
