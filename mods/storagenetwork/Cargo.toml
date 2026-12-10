@@ -6,7 +6,7 @@ license.workspace = true
 description = "Native Simple Storage Network 26.1.2-1.13.2 (NeoForge) port for Minecraft Java 26.3"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 fastnbt = "2.6.3"

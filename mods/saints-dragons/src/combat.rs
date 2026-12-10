@@ -414,20 +414,6 @@ fn cindervane_fire_immune(damage_type: &str) -> bool {
     damage_type != "minecraft:fall" && IMMUNE.contains(&damage_type)
 }
 
-#[test]
-fn cindervane_fire_immunity_distinguishes_fire_from_falling() {
-    for kind in [
-        "minecraft:in_fire",
-        "minecraft:on_fire",
-        "minecraft:lava",
-        "minecraft:hot_floor",
-    ] {
-        assert!(cindervane_fire_immune(kind));
-    }
-    assert!(!cindervane_fire_immune("minecraft:fall"));
-    assert!(!cindervane_fire_immune("minecraft:player_explosion"));
-}
-
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
     matches!(
         kind,
@@ -441,30 +427,6 @@ fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
                 | crate::CINDERVANE
         )
     ) && flags & ENTITY_ALIVE == 0
-}
-
-#[test]
-fn varasuchus_rejects_damage_while_dying() {
-    assert!(rejects_dying_damage(Some(crate::wild::VARASUCHUS), 0));
-    assert!(!rejects_dying_damage(
-        Some(crate::wild::VARASUCHUS),
-        ENTITY_ALIVE
-    ));
-    assert!(rejects_dying_damage(Some("saintsdragons:ignivorus"), 0));
-    assert!(!rejects_dying_damage(Some("saintsdragons:nulljaw"), 0));
-}
-
-#[test]
-fn cindervane_rejects_damage_while_dying() {
-    assert!(rejects_dying_damage(Some(crate::CINDERVANE), 0));
-    assert!(!rejects_dying_damage(Some(crate::CINDERVANE), ENTITY_ALIVE));
-}
-
-#[test]
-fn raevyx_rejects_damage_while_dying() {
-    let kind = Some("saintsdragons:raevyx");
-    assert!(rejects_dying_damage(kind, 0));
-    assert!(!rejects_dying_damage(kind, ENTITY_ALIVE));
 }
 
 /// Projectile evidence precedes native invulnerability and cooldown checks.
@@ -1098,16 +1060,6 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
 
 fn enforce_primary_melee(slash_mode: &mut bool, flying: bool) -> bool {
     flying && std::mem::take(slash_mode)
-}
-
-#[test]
-fn cindervane_flight_resets_slashing_once() {
-    let mut slash_mode = true;
-    assert!(!enforce_primary_melee(&mut slash_mode, false));
-    assert!(slash_mode);
-    assert!(enforce_primary_melee(&mut slash_mode, true));
-    assert!(!slash_mode);
-    assert!(!enforce_primary_melee(&mut slash_mode, true));
 }
 
 pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {

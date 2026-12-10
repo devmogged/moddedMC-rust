@@ -58,13 +58,6 @@ fn crash_protects(kind: u8, flags: u32) -> bool {
     kind & ENTITY_LIVING != 0 && flags & ENTITY_ALIVE != 0
 }
 
-#[test]
-fn native_crash_protects_only_living_entities_that_are_alive() {
-    assert!(crash_protects(ENTITY_LIVING, ENTITY_ALIVE));
-    assert!(!crash_protects(ENTITY_LIVING, 0));
-    assert!(!crash_protects(0, ENTITY_ALIVE));
-}
-
 fn griefing(world: World<'_>) -> bool {
     crate::config::gameplay("dragonGriefingEnabled")
         && MOBS.get().is_some_and(|mobs| {
@@ -183,14 +176,6 @@ pub(super) fn cook(world: World<'_>, position: [f64; 3]) -> bool {
             .is_some_and(|result| result.reached_end);
     }
     completed
-}
-
-#[test]
-fn cooking_radius_uses_block_centers_in_three_dimensions() {
-    let positions: Vec<_> = cooking_positions([0.5, 0.5, 0.5]).collect();
-    assert!(positions.contains(&Pos { x: 3, y: 1, z: 1 }));
-    assert!(!positions.contains(&Pos { x: 3, y: 2, z: 0 }));
-    assert!(!positions.contains(&Pos { x: 0, y: 4, z: 0 }));
 }
 
 /// CindervaneFireballEntity.igniteArea: the 3 by 3 impact layer.

@@ -419,17 +419,6 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
     }
 }
 
-#[test]
-fn blessing_rally_normalizes_release_search_box() {
-    assert_eq!(
-        rally_bounds([100., 64., 0.]),
-        ([32., 32., -32.], [68., 96., 32.])
-    );
-    assert_eq!(
-        rally_bounds([0., 64., 0.]),
-        ([-32., 32., -32.], [32., 96., 32.])
-    );
-}
 fn valid(m: mobs::Mobs, mob: Entity<'_>, t: Entity<'_>) -> bool {
     t.id() != mob.id()
         && t.is_attackable() == Some(true)

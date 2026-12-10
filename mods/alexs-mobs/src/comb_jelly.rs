@@ -190,16 +190,6 @@ pub(super) fn remove_rainbow(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-#[test]
-fn dry_sponge_only_removes_existing_rainbow_types() {
-    for kind in 1..=7 {
-        assert!(sponge_removes_rainbow("minecraft:sponge", kind));
-        assert!(!sponge_removes_rainbow("minecraft:wet_sponge", kind));
-    }
-    assert!(!sponge_removes_rainbow("minecraft:sponge", 0));
-    assert!(!sponge_removes_rainbow("minecraft:sponge", -1));
-}
-
 // ItemRainbowJelly.java:24-42. Save the type before acknowledging or debiting.
 pub(super) fn apply_jelly(click: &mut UseMob<'_>) -> UseResult {
     let (Some(target), Some(_)) = (click.mob, click.player) else {

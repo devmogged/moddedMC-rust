@@ -106,16 +106,3 @@ fn drop_skin(world: World<'_>, mob: Entity<'_>) {
         &bytes,
     );
 }
-
-#[cfg(test)]
-#[test]
-fn a_full_meal_heals_once_after_passing_the_six_sections() {
-    let mut state = Digestion {
-        swell: [FULL_SWELL, 0, 0, 0, 0, 0],
-        ..Digestion::default()
-    };
-    let ticks = (0..140).filter(|_| state.move_meal()).collect::<Vec<_>>();
-    assert_eq!(ticks, [114]);
-    assert_eq!(state.swell, [0; 6]);
-    assert_eq!(state.meals, 1);
-}

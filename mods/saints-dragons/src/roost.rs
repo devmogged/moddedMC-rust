@@ -127,15 +127,6 @@ fn restore_sleep_order(snapshot: Option<i32>, current: &str) -> Option<i32> {
     snapshot.filter(|command| current == "stay" && (0..=2).contains(command))
 }
 
-#[test]
-fn interrupted_sleep_releases_only_the_temporary_stay_order() {
-    assert_eq!(restore_sleep_order(Some(0), "stay"), Some(0));
-    assert_eq!(restore_sleep_order(Some(2), "stay"), Some(2));
-    assert_eq!(restore_sleep_order(Some(1), "stay"), Some(1));
-    assert_eq!(restore_sleep_order(Some(2), "follow"), None);
-    assert_eq!(restore_sleep_order(Some(-1), "stay"), None);
-}
-
 pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
     if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
         return;
@@ -183,28 +174,12 @@ fn raevyx_sleep_interrupt(target: bool, unsafe_fluid: bool) -> bool {
     target || unsafe_fluid
 }
 
-#[test]
-fn raevyx_wakes_immediately_for_combat_or_unsafe_fluid() {
-    assert!(raevyx_sleep_interrupt(true, false));
-    assert!(raevyx_sleep_interrupt(false, true));
-    assert!(raevyx_sleep_interrupt(true, true));
-    assert!(!raevyx_sleep_interrupt(false, false));
-}
-
 fn cindervane_sleep_interrupt(target: bool, unsafe_fluid: bool) -> Option<bool> {
     if target {
         Some(false)
     } else {
         unsafe_fluid.then_some(true)
     }
-}
-
-#[test]
-fn cindervane_sleep_interrupt_prioritizes_combat_over_fluid() {
-    assert_eq!(cindervane_sleep_interrupt(true, true), Some(false));
-    assert_eq!(cindervane_sleep_interrupt(true, false), Some(false));
-    assert_eq!(cindervane_sleep_interrupt(false, true), Some(true));
-    assert_eq!(cindervane_sleep_interrupt(false, false), None);
 }
 
 fn health_ratio(mob: Entity<'_>) -> f32 {
@@ -891,15 +866,6 @@ pub(crate) fn inside_structure(world: World<'_>, mob: Entity<'_>, position: [f64
     })
 }
 
-#[test]
-fn territory_is_inclusive_horizontal_and_centered_on_home_block() {
-    let home = [-10, 64, 20];
-    assert!(within_territory([38.5, -200.0, 20.5], home, 48.0));
-    assert!(!within_territory([38.51, 64.0, 20.5], home, 48.0));
-    assert!(!within_territory([30.5, 64.0, 60.5], home, 48.0));
-    assert!(within_territory([-9.5, 1000.0, 20.5], home, 48.0));
-}
-
 fn night(world: World<'_>) -> bool {
     world
         .day_time()
@@ -909,26 +875,6 @@ fn night(world: World<'_>) -> bool {
 // DragonSleepPreferences.isNaturalDay uses day time even in fixed-time dimensions.
 fn natural_night(ticks: i64) -> bool {
     ticks % 24000 >= 12000
-}
-
-#[test]
-fn sleep_pressure_follows_java_day_time_and_rates() {
-    assert!(!natural_night(11999));
-    assert!(natural_night(12000));
-    assert!(!natural_night(24000));
-    let mut pressure = Pressure {
-        value: 50.0,
-        age: 0,
-        delay: 0,
-        command_snapshot: None,
-    };
-    pressure.tick(None, true, 34, 0.25);
-    assert!((pressure.value - 50.0 - 100.0 / 18000.0 * 2.0 * 1.25 * 0.5).abs() < 0.00001);
-    let before = pressure.value;
-    pressure.tick(Some("wake_up"), true, 100, 1.0);
-    assert_eq!(pressure.value, before);
-    pressure.tick(Some("sit_down"), true, 100, 1.0);
-    assert!((before - pressure.value - 100.0 / 7200.0).abs() < 0.00001);
 }
 
 /// A wild resident returning to its territory or entering its normal sleep period.

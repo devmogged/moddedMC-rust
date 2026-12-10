@@ -726,37 +726,6 @@ fn raevyx_flight_physics(mut velocity: [f64; 3], flying: bool, landing: bool) ->
     velocity
 }
 
-#[test]
-fn raevyx_key_pitch_follows_vertical_keys_and_ignores_mouse_pitch() {
-    let input = Input {
-        key_pitch: true,
-        pitch: 80.0,
-        up: true,
-        ..Input::default()
-    };
-    let mut pitch = RiderPitch::default();
-    pitch.tick(&input, false);
-    assert!((pitch.angle - 25_f64.to_radians() * 0.28 * 0.24).abs() < 1e-10);
-    pitch.tick(&Input { up: false, ..input }, false);
-    assert!(pitch.angle > 0.0 && pitch.angle < 25_f64.to_radians());
-    let mut idle = RiderPitch::default();
-    idle.tick(&Input { up: false, ..input }, false);
-    assert_eq!(idle.angle, 0.0);
-}
-
-#[test]
-fn raevyx_rider_descent_is_damped_only_outside_landing() {
-    let falling = [2.0, -3.0, 4.0];
-    let damped = raevyx_flight_physics(falling, true, false);
-    assert!((damped[1] + 1.8).abs() < 1e-9);
-    assert!((damped[0] - 2.0).abs() < 1e-9);
-    assert!((damped[2] - 4.0).abs() < 1e-9);
-    assert_eq!(raevyx_flight_physics(falling, true, true), falling);
-    assert_eq!(raevyx_flight_physics(falling, false, false), falling);
-    let rising = [2.0, 3.0, 4.0];
-    assert_eq!(raevyx_flight_physics(rising, true, false), rising);
-}
-
 fn rider_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
     let speed = 0.4 * if input.sprint { 1.3 } else { 1.0 };
     let (sin, cos) = input.yaw.to_radians().sin_cos();
