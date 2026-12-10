@@ -1,0 +1,62 @@
+# Default configuration exposes and crafts both packing tape recipes.
+seed 2091
+area -5 145 -5 5 155 5
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+cmd recipe give TestClient sophisticatedstorage:packing_tape
+expect Unlocked 1 recipe
+cmd recipe give TestClient sophisticatedstorage:super_packing_tape
+expect Unlocked 1 recipe
+cmd item replace entity TestClient hotbar.0 with minecraft:slime_ball
+cmd item replace entity TestClient hotbar.1 with minecraft:paper
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"tape-recipe-default"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":36,"button":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:packing_tape
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":3,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"super-tape-recipe-default"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":36,"button":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:super_packing_tape"}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop
