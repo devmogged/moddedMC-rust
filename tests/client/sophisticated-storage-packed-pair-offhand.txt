@@ -1,0 +1,64 @@
+# A real survival client restores two packed pairs while holding the Storage Tool.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock -3 149 0 sophisticatedstorage:controller[opaque=true]
+cmd scoreboard objectives add w7_offhand dummy
+cmd scoreboard players set #lock-contents w7_offhand 1
+cmd scoreboard players set #locked w7_offhand 1
+cmd scoreboard players set #link-contents w7_offhand 1
+cmd scoreboard players set #linked w7_offhand 1
+cmd scoreboard players set #lock-restart w7_offhand 1
+cmd scoreboard players set #link-restart w7_offhand 1
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient weapon.offhand with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} run scoreboard players get #lock-contents w7_offhand
+expect #lock-contents has 1 w7_offhand
+cmd execute if data block 0 149 0 {locked:1b} if data block 1 149 0 {locked:1b} if data entity TestClient Inventory[{Slot:-106b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{toolMode:"LOCK"}}}] run scoreboard players get #locked w7_offhand
+expect #locked has 1 w7_offhand
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:chest"}]
+expect Found no elements matching Inventory
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client screenshot {"name":"packed-pair-offhand-lock"}
+cmd item replace entity TestClient weapon.offhand with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LINK",controllerPos:[I;-3,149,0]}]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 3 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 4 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 3 149 0 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 4 149 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} run scoreboard players get #link-contents w7_offhand
+expect #link-contents has 1 w7_offhand
+cmd execute if data block 4 149 0 {controllerPos:[I;-3,149,0]} if data block -3 149 0 {linkedBlocks:[I;4,149,0]} run scoreboard players get #linked w7_offhand
+expect #linked has 1 w7_offhand
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:chest"}]
+expect Found no elements matching Inventory
+client assert_model {"pos":[3,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[4,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client screenshot {"name":"packed-pair-offhand-link"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 0 149 0 {locked:1b} if data block 1 149 0 {locked:1b} run scoreboard players get #lock-restart w7_offhand
+expect #lock-restart has 1 w7_offhand
+cmd execute if block 3 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 4 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 3 149 0 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 4 149 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 4 149 0 {controllerPos:[I;-3,149,0]} if data block -3 149 0 {linkedBlocks:[I;4,149,0]} run scoreboard players get #link-restart w7_offhand
+expect #link-restart has 1 w7_offhand
+client assert_no_render_errors
+client disconnect
+stop

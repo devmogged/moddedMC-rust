@@ -269,6 +269,7 @@ jobs:
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
       - run: python3 scripts/abi-index.py --check
       - run: pwsh -NoProfile -File scripts/pack-mod-dependencies.test.ps1
+      - run: pwsh -NoProfile -File scripts/scenario-mod-staging.test.ps1
       # The rules AGENTS.md no longer spells out; fetch-depth 2 brings the merge commit's parents.
       - if: github.event_name == 'pull_request'
         env:

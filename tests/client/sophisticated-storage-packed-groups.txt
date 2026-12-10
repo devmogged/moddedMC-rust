@@ -31,7 +31,7 @@ cmd item replace entity TestClient hotbar.2 with minecraft:netherite_pickaxe
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
 client look_at {"pos":[0.5,149.45,0.05]}
 client-step 20 use {"ticks":1}
-cmd execute if data block 0 149 0 {packed:1b} if data block 1 149 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1}}]
+cmd execute if data block 0 149 0 {packed:1b} if data block 1 149 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":2}}]
 expect Test passed
 client-step 20 use {"ticks":1}
 client read_screen
@@ -86,7 +86,7 @@ client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[4.5,150.5,0.05]}
 client hotbar_select {"slot":0}
 client-step 20 use {"ticks":1}
-cmd execute if data block 4 149 0 {packed:1b} if data block 4 150 0 {packed:1b} if data block 4 151 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":2}}]
+cmd execute if data block 4 149 0 {packed:1b} if data block 4 150 0 {packed:1b} if data block 4 151 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":3}}]
 expect Test passed
 client screenshot {"name":"storage-packed-tank-column"}
 client disconnect
