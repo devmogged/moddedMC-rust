@@ -11195,6 +11195,38 @@ const _: () = {
     assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
 };
 
+/// Intercept ordinary vanilla item use after block interaction has declined it.
+pub const NATIVE_ITEM_USE: &str = "moddedmc:native_item_use";
+
+#[repr(C)]
+pub struct NativeItemUseContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub stack: Str,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub main_hand: bool,
+}
+
+pub type NativeItemUseFn = unsafe extern "C" fn(*const NativeItemUseContext) -> bool;
+
+#[repr(C)]
+pub struct NativeItemUseV1 {
+    pub size: usize,
+    /// Register a callback for a vanilla item ID. True consumes the ordinary use.
+    pub on_use: unsafe extern "C" fn(Reg, Str, NativeItemUseFn) -> i32,
+    /// Compare the physical hand, debit one unit and give or drop the output.
+    /// `consume_creative` explicitly requests the same debit in creative mode.
+    pub exchange: unsafe extern "C" fn(WorldRef, EntityRef, bool, Str, Str, bool) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeItemUseV1, on_use) == word);
+    assert!(std::mem::offset_of!(NativeItemUseV1, exchange) == 2 * word);
+    assert!(std::mem::size_of::<NativeItemUseV1>() == 3 * word);
+};
+
 /// Observe the native lethal damage event before ordinary death loot.
 pub const LIVING_DEATH: &str = "moddedmc:living_death";
 

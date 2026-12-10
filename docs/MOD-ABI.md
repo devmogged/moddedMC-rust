@@ -233,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_block_rules](#native-block-rules-moddedmcnative_block_rules) | v1 | `support`, `sponge_limits` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
@@ -693,6 +694,23 @@ native item-spawn admission and pickup behavior, independently of the ordinary
 mob-loot gamerule. This is not a loot-table modifier or a cancellable death
 hook. Other observers and native drops are unaffected. Callbacks may run
 concurrently for different victims.
+
+### Ordinary native item use (`moddedmc:native_item_use` v1)
+
+Require `native_item_use::require()` and register a single callback for the
+named vanilla item IDs. The callback runs synchronously at the ordinary item
+use stage after block interactions, before default native item behavior or
+timed component use. It borrows the world, player, exact held stack NBT, hand
+and action rotation. Returning false preserves ordinary dispatch. True consumes
+the action and resynchronizes the physical hand. No hook is installed without
+registered items.
+
+`Use::exchange` compares the exact physical hand, debits one input before
+inserting the saved output and drops overflow. Creative retains the input
+unless `consume_creative` is true. Overflow accompanying a debit uses the
+existing durable player-to-world publication journal. A stale hand, unavailable
+player, invalid stack or failed transaction leaves the input unchanged. Return
+true after a successful exchange; the callback must not insert output separately.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 

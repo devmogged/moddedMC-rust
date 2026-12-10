@@ -3411,6 +3411,35 @@ fn plan_hand_exchange(
     Some((edits, remainder))
 }
 
+/// Ordinary Item.use exchanges debit before insertion, so a consumed final
+/// input can release an inventory slot even when every other slot is full.
+fn plan_ordinary_hand_exchange(
+    image: &mut Image,
+    slot: usize,
+    expected: &ItemStack,
+    output: &ItemStack,
+    retain_input: bool,
+) -> Option<(Vec<Edit>, u8)> {
+    if retain_input {
+        return plan_hand_exchange(image, slot, expected, output, true);
+    }
+    if expected.is_empty() || !same(image.slots.get(slot)?, expected) {
+        return None;
+    }
+    image.slots[slot] = expected.copy_with_count(expected.item_count - 1);
+    let (mut edits, remaining) = give_split(image, output)?;
+    if let Some(hand) = edits.iter_mut().find(|edit| edit.slot == slot) {
+        hand.expected = expected.clone();
+    } else {
+        edits.push(Edit {
+            slot,
+            expected: expected.clone(),
+            replacement: image.slots[slot].clone(),
+        });
+    }
+    Some((edits, remaining))
+}
+
 /// # Safety
 /// Both stack descriptors must remain valid for this call.
 pub unsafe fn exchange_hand(
@@ -3419,6 +3448,43 @@ pub unsafe fn exchange_hand(
     hand: pumpkin_util::Hand,
     expected: Str,
     output: Str,
+) -> bool {
+    // SAFETY: the caller lends both saved stack descriptors.
+    unsafe { exchange_hand_with(world, player, hand, expected, output, false, false) }
+}
+
+/// # Safety
+/// Both stack descriptors must remain valid for this call.
+pub unsafe fn exchange_ordinary_hand(
+    world: &World,
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    expected: Str,
+    output: Str,
+    consume_creative: bool,
+) -> bool {
+    // SAFETY: the caller lends both saved stack descriptors.
+    unsafe {
+        exchange_hand_with(
+            world,
+            player,
+            hand,
+            expected,
+            output,
+            consume_creative,
+            true,
+        )
+    }
+}
+
+unsafe fn exchange_hand_with(
+    world: &World,
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    expected: Str,
+    output: Str,
+    consume_creative: bool,
+    debit_first: bool,
 ) -> bool {
     if crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
@@ -3432,18 +3498,21 @@ pub unsafe fn exchange_hand(
     ) else {
         return false;
     };
-    let creative = player.is_creative();
+    let creative = player.is_creative() && !consume_creative;
     let plan = server
         .player_data_storage
         .with_transfer_save(player, |save| {
-            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
             let slot = if hand == pumpkin_util::Hand::Right {
                 usize::from(image.selected)
             } else {
                 PlayerInventory::OFF_HAND_SLOT
             };
-            let (edits, remaining) =
-                plan_hand_exchange(&image, slot, &expected, &output, creative)?;
+            let (edits, remaining) = if debit_first {
+                plan_ordinary_hand_exchange(&mut image, slot, &expected, &output, creative)?
+            } else {
+                plan_hand_exchange(&image, slot, &expected, &output, creative)?
+            };
             Some((edits, remaining, slot))
         });
     let Some((edits, remaining, slot)) = plan else {
@@ -3612,6 +3681,46 @@ fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() -> Result<(), 
             .iter()
             .any(|edit| edit.slot == 6 && same(&edit.replacement, &output))
     );
+    Ok(())
+}
+
+#[test]
+fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
+-> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+
+    let bottle = ItemStack::new(1, &Item::GLASS_BOTTLE);
+    let output = ItemStack::new(1, &Item::DIAMOND);
+    let mut image = Image {
+        player: Uuid::nil(),
+        revision: 0,
+        selected: 5,
+        slots: vec![ItemStack::new(64, &Item::STONE); 41],
+        cursor: ItemStack::EMPTY.clone(),
+    };
+    image.slots[5] = bottle.clone();
+    assert!(plan_ordinary_hand_exchange(&mut image, 4, &bottle, &output, false).is_none());
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottle, &output, false)
+        .ok_or("expected final input to release a slot")?;
+    assert_eq!(remaining, 0);
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].slot, 5);
+    assert!(same(&edits[0].expected, &bottle));
+    assert!(same(&edits[0].replacement, &output));
+
+    let bottles = ItemStack::new(2, &Item::GLASS_BOTTLE);
+    image.slots[5] = bottles.clone();
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, false)
+        .ok_or("expected overflow plan")?;
+    assert_eq!(remaining, 1);
+    assert_eq!(edits.len(), 1);
+    assert!(same(&edits[0].expected, &bottles));
+    assert!(same(&edits[0].replacement, &bottle));
+    image.slots[5] = bottles.clone();
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, true)
+        .ok_or("expected creative retention plan")?;
+    assert_eq!(remaining, 1);
+    assert!(same(&edits[0].replacement, &bottles));
     Ok(())
 }
 

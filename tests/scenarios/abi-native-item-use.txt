@@ -1,0 +1,65 @@
+# Build tests/fixtures/abi-native-item-use and stage the DLL in target/fixtures.
+mods target/fixtures/abi_native_item_use.dll
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 151 128
+cmd fill 125 150 123 136 150 132 minecraft:stone
+cmd fill 125 151 123 136 156 132 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 128.5 151 125.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
+
+# The last input releases its slot before insertion, even with a full inventory.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 1
+cmd give tester minecraft:stone 2240
+bot use-item main
+await-cmd 10 following entity data: "minecraft:diamond"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^No items were found && clear tester minecraft:glass_bottle 0
+
+# A multi-unit input in a full inventory creates exactly one durable overflow.
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot use-item main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+cmd clear tester
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle 2
+bot use-item off
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 Found 2 matching items && clear tester minecraft:diamond 0
+
+# Unhandled ordinary use still reaches the native bottle's water pickup.
+cmd clear tester
+cmd gamemode survival tester
+cmd tp tester 128.5 151 125.5 0 50
+cmd setblock 128 151 126 minecraft:water
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle
+bot look 0 50
+bot use-item main
+await-cmd 10 following entity data: "minecraft:potion"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 ^No items were found && clear tester minecraft:diamond 0
+reject (?i)panicked|failed to register
+stop
