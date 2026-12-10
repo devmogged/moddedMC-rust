@@ -1,12 +1,34 @@
 //! Bounded viewer-private placement presentation leases.
 
+use std::{
+    collections::HashMap,
+    hash::{Hash, Hasher},
+    sync::{LazyLock, Mutex},
+};
+
 use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_protocol::java::client::play::CCustomPayload;
+use uuid::Uuid;
 
 const MAX_TTL: u8 = 40;
 const MAX_KEY: usize = 256;
 const MAX_TEXTURE: usize = 256;
 const MAX_TARGET_DISTANCE_SQUARED: f64 = 256.0 * 256.0;
+
+#[derive(Hash, PartialEq, Eq)]
+struct LeaseKey {
+    player: Uuid,
+    key: Box<str>,
+    dimension: &'static str,
+}
+
+struct LeaseState {
+    hash: u64,
+    next_refresh_tick: i64,
+    expires_at_tick: i64,
+}
+
+static LEASES: LazyLock<Mutex<HashMap<LeaseKey, LeaseState>>> = LazyLock::new(Mutex::default);
 
 pub static TABLE: abi::PlacementPresentationV1 = abi::PlacementPresentationV1 {
     size: size_of::<abi::PlacementPresentationV1>(),
@@ -20,6 +42,26 @@ fn valid_id(id: &str) -> bool {
 #[allow(clippy::case_sensitive_file_extension_comparisons)] // Minecraft resource locations are case-sensitive.
 fn valid_texture_path(path: &str) -> bool {
     path.starts_with("textures/") && path.ends_with(".png")
+}
+
+fn state_hash(
+    target: [f64; 3],
+    valid: bool,
+    cue: u8,
+    texture: &str,
+    opacity: f32,
+    pulse: bool,
+) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for v in target {
+        v.to_bits().hash(&mut hasher);
+    }
+    valid.hash(&mut hasher);
+    cue.hash(&mut hasher);
+    texture.hash(&mut hasher);
+    opacity.to_bits().hash(&mut hasher);
+    pulse.hash(&mut hasher);
+    hasher.finish()
 }
 
 #[allow(clippy::too_many_arguments)] // Mirrors the wire payload fields in protocol order.
@@ -122,19 +164,71 @@ unsafe extern "C" fn show(
             return false;
         }
     }
+    let dimension = world.dimension.minecraft_name;
+    let now = world.get_world_age();
+    let player_uuid = player.gameprofile.id;
+    let hash = if ttl == 0 {
+        0
+    } else {
+        state_hash(target.0, valid, cue, texture, opacity, pulse)
+    };
+    if ttl > 0 {
+        let ttl_ticks = i64::from(ttl);
+        let expires = now + ttl_ticks;
+        let leases = crate::lock(&LEASES);
+        if let Some(existing) = leases.iter().find_map(|(k, v)| {
+            (k.player == player_uuid && k.dimension == dimension && k.key.as_ref() == key)
+                .then_some(v)
+        }) && existing.hash == hash
+            && now < existing.next_refresh_tick
+            && expires <= existing.expires_at_tick
+        {
+            return true;
+        }
+    }
+
     let Some(payload) = encode(
-        key,
-        world.dimension.minecraft_name,
-        target.0,
-        ttl,
-        valid,
-        cue,
-        texture,
-        opacity,
-        pulse,
+        key, dimension, target.0, ttl, valid, cue, texture, opacity, pulse,
     ) else {
         return false;
     };
+
+    {
+        let mut leases = crate::lock(&LEASES);
+        if ttl == 0 {
+            leases.retain(|k, _| {
+                !(k.player == player_uuid && k.dimension == dimension && k.key.as_ref() == key)
+            });
+        } else {
+            let ttl_ticks = i64::from(ttl);
+            let next_refresh_tick = now + (ttl_ticks / 2).max(1);
+            let expires_at_tick = now + ttl_ticks;
+            if let Some((_, existing)) = leases.iter_mut().find(|(k, _)| {
+                k.player == player_uuid && k.dimension == dimension && k.key.as_ref() == key
+            }) {
+                existing.hash = hash;
+                existing.next_refresh_tick = next_refresh_tick;
+                existing.expires_at_tick = expires_at_tick;
+            } else {
+                if leases.len() >= 256 {
+                    leases.retain(|_, v| v.expires_at_tick >= now);
+                }
+                leases.insert(
+                    LeaseKey {
+                        player: player_uuid,
+                        key: key.into(),
+                        dimension,
+                    },
+                    LeaseState {
+                        hash,
+                        next_refresh_tick,
+                        expires_at_tick,
+                    },
+                );
+            }
+        }
+    }
+
     player.try_send_client_packet(&CCustomPayload::new(
         "moddedmc:placement_presentation",
         &payload,

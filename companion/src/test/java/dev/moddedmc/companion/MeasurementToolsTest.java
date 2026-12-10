@@ -20,6 +20,17 @@ class MeasurementToolsTest {
     }
 
     @Test
+    void highlightColorAcceptsNormalizedRgbaAndRejectsInvalidConfig() {
+        int vanilla = 0x66000000;
+        assertEquals(0xffff0080, MeasurementTools.rgba("1, 0, 0.5, 1", vanilla));
+        assertEquals(0x0000ff00, MeasurementTools.rgba("0,1,0,0", vanilla));
+        assertEquals(vanilla, MeasurementTools.rgba(null, vanilla));
+        for (String invalid : new String[]{"", "1,0,0", "1,0,0,2", "NaN,0,0,1", "-1,0,0,1", "x,0,0,1"}) {
+            assertEquals(vanilla, MeasurementTools.rgba(invalid, vanilla));
+        }
+    }
+
+    @Test
     void rawDistanceCountsEndpointsOnlyInPresentationAndCapsWithoutOverflow() {
         assertEquals(0, MeasurementTools.distance(BlockPos.ZERO, BlockPos.ZERO, 48));
         assertEquals(9, MeasurementTools.distance(BlockPos.ZERO, new BlockPos(-2, 3, 4), 48));

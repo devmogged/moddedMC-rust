@@ -1,7 +1,10 @@
 //! Transient wire power from mod entities. Recompute on the serial server tick.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, WorldRef};
@@ -22,8 +25,12 @@ struct Level {
 
 static LEVELS: LazyLock<Mutex<HashMap<Uuid, Level>>> = LazyLock::new(Mutex::default);
 static INSTALLED: OnceLock<bool> = OnceLock::new();
+static HAS_LEVELS: AtomicBool = AtomicBool::new(false);
 
 fn powered(world: &World, pos: &BlockPos) -> bool {
+    if !HAS_LEVELS.load(Ordering::Relaxed) {
+        return false;
+    }
     crate::lock(&LEVELS)
         .get(&world.uuid)
         .is_some_and(|level| level.active.contains(pos))
@@ -71,11 +78,12 @@ pub unsafe extern "C" fn power(
             ),
         );
     }
+    HAS_LEVELS.store(!levels.is_empty(), Ordering::Relaxed);
     true
 }
 
 pub fn tick(server: &Server) {
-    if !INSTALLED.get().copied().unwrap_or(false) || crate::lock(&LEVELS).is_empty() {
+    if !INSTALLED.get().copied().unwrap_or(false) || !HAS_LEVELS.load(Ordering::Relaxed) {
         return;
     }
     for world in server.worlds.load().iter() {
@@ -93,13 +101,26 @@ pub fn tick(server: &Server) {
                 .values()
                 .flat_map(|(_, positions)| positions.iter().copied())
                 .collect();
-            let affected: Vec<_> = level.active.union(&active).copied().collect();
-            level.active = active;
-            if level.sources.is_empty() {
+            let affected = if active == level.active {
+                Vec::new()
+            } else {
+                let diff: Vec<_> = level
+                    .active
+                    .symmetric_difference(&active)
+                    .copied()
+                    .collect();
+                level.active = active;
+                diff
+            };
+            if level.sources.is_empty() && level.active.is_empty() {
                 levels.remove(&world.uuid);
             }
+            HAS_LEVELS.store(!levels.is_empty(), Ordering::Relaxed);
             affected
         };
+        if affected.is_empty() {
+            continue;
+        }
         // Never hold the map lock across neighbor updates: they query the power hook.
         for pos in affected {
             if world.is_loaded(&pos) && world.get_block(&pos) == &Block::REDSTONE_WIRE {

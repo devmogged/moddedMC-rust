@@ -29,3 +29,19 @@ resolved graph state through `create:switch_views` v1. Indicators account for
 signal overlap, track slope and casing; on Phantom Track they use the same
 effective held-item reveal tag as the track. The full sloped and curved track
 casing mesh is a separate remaining port item tracked in #2224.
+
+### Train couplers
+
+Bind a Train Coupler to the first track and place it alongside the rails. Set
+the distance to the second targeting point with the wrench's Edge spacing
+board (3–15 blocks). Wrench the side outside the board to cycle Both,
+Coupling and Decoupling. A redstone rising edge performs the allowed operation
+only when the appropriate carriage ends align; holding the signal cannot
+repeat it. Goggles and the comparator report which ends are occupied and the
+available operation.
+
+Coupling appends the rear carriages to the front train. A rear schedule is
+adopted if the front has no schedule or has completed it; otherwise the rear
+schedule is dropped. When both trains have schedules and the front one has
+completed, that front schedule is dropped. Decoupling keeps the schedule on
+the carriage that held it, including after saving and reloading the world.
