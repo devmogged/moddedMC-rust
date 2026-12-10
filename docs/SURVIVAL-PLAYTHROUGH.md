@@ -496,3 +496,42 @@ The new stopped checkpoint, 46 world hashes, 33 unchanged archive hashes,
 all three live surveys, route plans, scripts and both replay logs are retained
 at `cache/handoffs/cos-2683-nether-ridge-north-save/`. No new graphical
 acceptance is claimed; continue from a copy of this northern checkpoint.
+
+### Eastern high-ground excavation
+
+The natural survivor continued from the northern checkpoint along a surveyed
+eastern high-ground detour, reaching (-14.313969945482553, 65,
+-119.5002013173482) after 150 waypoints and three ordinary iron-pickaxe digs:
+(-7, 65, -102), (0, 60, -135), and (0, 61, -134). The route did not use
+teleports, grants, world edits, or difficulty changes. Health remained 20;
+both gold armor pieces remained equipped. The exact 23 stacks changed only
+in iron-pickaxe damage (141 to 144) and collected netherrack (5 to 6).
+All 33 original packages loaded in 7.0493701 s.
+
+The [eastern checkpoint scenario](../tests/scenarios/survival-natural-nether-east-checkpoint.txt)
+starts from a hash-verified copy of `cos-2683-nether-frontier-east-save/`.
+It passed both cold boots (9.7054806 s and 507.4504 ms for all 33 packages),
+requiring the exact live inventory, health 20, equipped armor, position in
+the Nether, endpoint support/headroom, and all three excavated cells still
+air. Both the live run and these boots used shared manifest
+`490ea8dc4d3dceb0` with the server and bot hashes above. Use port 28388 and
+the earlier replay flags; log `run/cos-2683-nether-east-checkpoint-replay/scenario.log`.
+
+The full recorded movement replay is not accepted as a deterministic
+scenario: its first attempt reproduced the endpoint, health, all three
+digs, and their persistence, but collected three netherrack rather than one.
+Its bounded-pickup rerun suffered fireball death and position drift in live
+Nether conditions. Both discarded copies, their scenarios, and logs are
+retained separately; the original northern and eastern checkpoints are
+unchanged. This checkpoint test proves the saved live result, not reliable
+open-loop traversal through hostile mobs. Continue with live feedback from
+a copy of the eastern checkpoint, not either discarded replay.
+
+The stopped original continuation, 46 world-file hashes, 33 original
+package hashes, live transcript, 150-waypoint route, ten surveys and plans,
+and replay evidence are in `cache/handoffs/cos-2683-nether-frontier-east-save/`.
+The fortress, dragon, and End ships remain outstanding. Issue #2988 tracks
+the bot's rejected natural placement; an isolated real 26.3 client succeeded
+at ordinary top-face placement on prepared platforms in both dimensions
+(44/45 diagnostic steps passed; launcher shutdown failed). This is not a
+clean client-scenario acceptance or proof of natural bridging.
