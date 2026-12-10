@@ -978,3 +978,26 @@ replay are preserved in
 late-pickup diagnostics remain in their separately preserved source saves.
 This is headless intermediate progression, with fortress arrival and
 the End still outstanding.
+
+### Upper Nether layer
+
+The same retooled survivor climbed through covered rock from Y87 to Y111,
+then proceeded west and north on that level. Ten bounded terrain plans
+produced 238 ordinary waypoints and 500 excavations. Four stone picks
+were consumed at their normal durability limits, leaving 422 mining
+uses from the original 922. The endpoint (-553.41292, 111, -328.49242)
+is 171.72 horizontal blocks closer to the located fortress. Health
+remained 16.64 and food 16; the sword, portable table, fifteen sticks,
+remaining apple and both gold armor pieces were preserved.
+
+The [upper layer checkpoint](../tests/scenarios/survival-natural-nether-upper-layer-checkpoint.txt)
+passed two cold boots with the exact 38 inventory/equipment entries,
+position, health, Nether dimension and all 500 excavated cells. The
+corrected 33 archives loaded in 3.4448507 s and 439.6948 ms on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`84867E419EB147059656EB9C32E2158B337A32AA11E9E119EA91AF80C5477637`.
+The stopped checkpoint, 52 verified world hashes, unchanged 33 archive
+hashes, route, surveys, tool transitions, and replay log are in
+`cache/handoffs/cos-2683-nether-upper-layer-save/`. No grants, teleports,
+world edits or difficulty changes were used. Fortress arrival and End
+progression still require natural-route and real-client evidence.
