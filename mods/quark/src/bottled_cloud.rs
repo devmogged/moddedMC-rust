@@ -1,13 +1,19 @@
-//! BottledCloudModule acquisition and active cloud lifetime (Quark 4.1-489).
+//! BottledCloudModule acquisition, recollection and active cloud lifetime (Quark 4.1-489).
 use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_output::CellEdit,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
-    native_item_use, resources,
+    entities::{self, EntitiesExtension},
+    interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas, native_item_use,
+    player_transactions::SlotEdit,
+    resources,
+    stacks::{self, StacksExtension},
 };
 
 const CONFIG: &str = "bottled-cloud.json";
@@ -54,6 +60,10 @@ pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), Int
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         physics.require_state_predicates()?;
+        entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+        stacks::require()?.require_extension(StacksExtension::Match)?;
+        multi_entity_cas::require_player_removal()?;
+        multi_entity_cas::require_player_output()?;
         let config = std::fs::read_to_string(moddedmc_api::data_dir().join(CONFIG))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok());
@@ -205,6 +215,151 @@ fn collect(action: &native_item_use::Use<'_>) -> bool {
     action.exchange(&output, true)
 }
 
+fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
+    fastnbt::from_bytes(bytes).ok()
+}
+
+fn stack_is(bytes: &[u8], id: &str) -> bool {
+    stack_fields(bytes)
+        .is_some_and(|fields| matches!(fields.get("id"), Some(Value::String(item)) if item == id))
+}
+
+fn change_count(bytes: &[u8], delta: i32) -> Option<Vec<u8>> {
+    let mut fields = stack_fields(bytes)?;
+    let Value::Int(count) = fields.get_mut("count")? else {
+        return None;
+    };
+    *count = count.checked_add(delta)?;
+    match *count {
+        0 => Some(Vec::new()),
+        1.. => fastnbt::to_bytes(&fields).ok(),
+        _ => None,
+    }
+}
+
+// CloudBlock.fillBottle starts its scan at the selected slot (or zero
+// after replacement), rather than at the interacting hand.
+fn debit_bottle(slots: &mut [Vec<u8>], start: usize) -> Option<bool> {
+    if let Some(slot) = slots
+        .get_mut(start..)?
+        .iter_mut()
+        .find(|s| stack_is(s, BOTTLE))
+    {
+        *slot = change_count(slot, -1)?;
+        Some(true)
+    } else {
+        Some(false)
+    }
+}
+
+// Inventory.add prefers a matching selected/offhand stack, then matching
+// main inventory stacks, then the first empty main inventory slot.
+fn insert_cloud(
+    slots: &mut [Vec<u8>],
+    selected: usize,
+    output: &[u8],
+    can_merge: impl Fn(&[u8], &[u8]) -> bool,
+) -> Option<bool> {
+    for slot in [selected, 40].into_iter().chain(0..36) {
+        let existing = slots.get_mut(slot)?;
+        if stack_is(existing, CLOUD) && can_merge(existing, output) {
+            *existing = change_count(existing, 1)?;
+            return Some(true);
+        }
+    }
+    if let Some(empty) = slots.get_mut(..36)?.iter_mut().find(|s| s.is_empty()) {
+        *empty = output.to_vec();
+        return Some(true);
+    }
+    Some(false)
+}
+
+pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
+    if !is_cloud(event.state) {
+        return BlockUseResult::Pass;
+    }
+    if !event.with_item {
+        return BlockUseResult::Fail;
+    }
+    let Some(held) = event.stack.read() else {
+        return BlockUseResult::Fail;
+    };
+    if !stack_is(&held, BOTTLE) {
+        return BlockUseResult::Fail;
+    }
+    if recollect(event, held).unwrap_or(false) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+fn recollect(event: &UseBlock<'_>, held: Vec<u8>) -> Option<bool> {
+    let player = event.player?;
+    let selected = usize::try_from(player.player_selected_slot()?).ok()?;
+    if selected >= 9 {
+        return None;
+    }
+    let hand = if event.main_hand { selected } else { 40 };
+    let snapshot = event.world.entity_snapshot(event.position)?;
+    let (cloud, air) = states()?;
+    if snapshot.state != cloud || event.state != cloud {
+        return None;
+    }
+    let mut before: Vec<Vec<u8>> = (0..41)
+        .map(|slot| player.player_inventory_stack(slot).unwrap_or_default())
+        .collect();
+    // Guard the callback's exact held stack as well as every changed slot.
+    before[hand] = held;
+    let mut after = before.clone();
+    let output = fastnbt::to_bytes(&fastnbt::nbt!({"id": CLOUD, "count": 1i32})).ok()?;
+    let stacks = stacks::require().ok()?;
+    let mut overflow = false;
+    if debit_bottle(&mut after, selected)? {
+        overflow = !insert_cloud(&mut after, selected, &output, |existing, output| {
+            stacks
+                .info(existing)
+                .is_some_and(|info| info.count < info.max_count)
+                && stacks.matches_components(existing, output, true, true) == Some(true)
+        })?;
+    }
+    let edits: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .enumerate()
+        .filter(|(slot, (old, new))| *slot == hand || old != new)
+        .map(|(slot, (expected, replacement))| SlotEdit {
+            slot: slot as u32,
+            expected,
+            replacement,
+        })
+        .collect();
+    let cell = CellEdit {
+        position: event.position,
+        state: cloud,
+        incarnation: snapshot.incarnation,
+        expected: Some(&snapshot.nbt),
+        replacement_state: air,
+        replacement: None,
+    };
+    Some(if overflow {
+        multi_entity_cas::require_player_output().ok()?.compare(
+            event.world,
+            player,
+            &edits,
+            &[cell],
+            &[&output],
+        )
+    } else {
+        multi_entity_cas::require_player_removal().ok()?.remove(
+            event.world,
+            player,
+            &edits,
+            &[cell],
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +410,44 @@ mod tests {
         assert!(!levels.admits(193.0));
         let config = serde_json::json!({"cloudLevelBottom": 83, "cloudLevelTop": 80});
         assert!(!Levels::from_config(Some(&config)).admits(81.5));
+    }
+
+    fn item(id: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})).unwrap()
+    }
+
+    #[test]
+    fn recollection_debits_first_bottle_at_or_after_selected_slot() {
+        let mut slots = vec![Vec::new(); 41];
+        slots[0] = item(BOTTLE, 8);
+        slots[5] = item(BOTTLE, 2);
+        slots[40] = item(BOTTLE, 3);
+        assert_eq!(debit_bottle(&mut slots, 4), Some(true));
+        assert_eq!(stack_fields(&slots[5]).unwrap()["count"], Value::Int(1));
+        assert_eq!(stack_fields(&slots[0]).unwrap()["count"], Value::Int(8));
+        assert_eq!(debit_bottle(&mut slots, 6), Some(true));
+        assert_eq!(stack_fields(&slots[40]).unwrap()["count"], Value::Int(2));
+        assert_eq!(debit_bottle(&mut slots, 5), Some(true));
+        assert!(slots[5].is_empty());
+    }
+
+    #[test]
+    fn cloud_output_uses_existing_stack_or_main_empty_slot_and_reports_overflow() {
+        let mut slots = vec![item("minecraft:stone", 64); 41];
+        let cloud = item(CLOUD, 1);
+        assert_eq!(
+            insert_cloud(&mut slots, 3, &cloud, |_, _| true),
+            Some(false)
+        );
+        slots[40] = item(CLOUD, 2);
+        slots[3] = item(CLOUD, 5);
+        assert_eq!(insert_cloud(&mut slots, 3, &cloud, |_, _| true), Some(true));
+        assert_eq!(stack_fields(&slots[3]).unwrap()["count"], Value::Int(6));
+        slots[7].clear();
+        assert_eq!(
+            insert_cloud(&mut slots, 3, &cloud, |_, _| false),
+            Some(true)
+        );
+        assert_eq!(slots[7], cloud);
     }
 }
