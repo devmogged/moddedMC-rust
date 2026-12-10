@@ -1,7 +1,12 @@
 # Ordinary spawner ticks edit only the matching target; preserve parameters and reload.
 mods target/fixtures/host_spawner_ticks_fixture.dll
 start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
 cmd forceload add 1024 1024 1039 1039
+cmd tp tester 1026.5 301 1026.5
+await-cmd 60 Test passed && execute if loaded 1026 300 1026 if loaded 1028 300 1026
 await-cmd 60 Test passed && execute if block 1024 300 1024 minecraft:air
 cmd setblock 1026 300 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:pig"}},Delay:1234s,MinSpawnDelay:900s,MaxSpawnDelay:1400s,SpawnCount:2s,RequiredPlayerRange:0s}
 cmd setblock 1028 300 1026 minecraft:spawner{SpawnData:{entity:{id:"minecraft:chicken"}},Delay:1234s,RequiredPlayerRange:0s}
@@ -14,11 +19,17 @@ await-cmd 10 1400s && data get block 1026 300 1026 MaxSpawnDelay
 await-cmd 10 2s && data get block 1026 300 1026 SpawnCount
 cmd save-all flush
 await 10 Saved the game
+bot quit
 stop
 start
+botstart tester
+await 30 \[bot\] joined as tester
 cmd forceload add 1024 1024 1039 1039
+cmd tp tester 1026.5 301 1026.5
+await-cmd 60 Test passed && execute if loaded 1026 300 1026 if loaded 1028 300 1026
 await-cmd 60 minecraft:cow && data get block 1026 300 1026 SpawnData.entity.id
 await-cmd 10 minecraft:chicken && data get block 1028 300 1026 SpawnData.entity.id
 await-cmd 10 1234s && data get block 1026 300 1026 Delay
 reject (?i)panicked|fixture assertion|trapped|failed to register
+bot quit
 stop
