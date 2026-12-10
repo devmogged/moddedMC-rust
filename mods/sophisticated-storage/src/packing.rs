@@ -401,6 +401,8 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
                     crate::upgrade_slots::retier(source_storage, target, entity)?;
                     crate::upgrade_slots::retier_inventory(target, entity)?;
                 }
+            } else if tank {
+                *entity = crate::tanks::retier_portable(entity, id)?;
             }
             entity.insert("id".into(), Value::String(id.clone()));
             if shulker
@@ -420,4 +422,83 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
         result,
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn carried_tank_upgrade(slot: i8, saved_slots: i8) -> Option<Compound> {
+        let source = "sophisticatedstorage:copper_tank";
+        let target = "sophisticatedstorage:iron_tank";
+        let upgrade = Value::Compound(Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedstorage:xp_pump_upgrade".into()),
+            ),
+            ("count".into(), Value::Int(1)),
+            ("Slot".into(), Value::Byte(slot)),
+        ]));
+        let entity = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("tankUpgradeSlots".into(), Value::Byte(saved_slots)),
+            ("UpgradeItems".into(), Value::List(vec![upgrade])),
+            ("showTier".into(), Value::Byte(0)),
+            (
+                "tankFluid".into(),
+                Value::Compound(Compound::from([
+                    ("id".into(), Value::String("minecraft:water".into())),
+                    ("amount".into(), Value::Int(9_250)),
+                ])),
+            ),
+        ]);
+        let mut item = Compound::from([
+            ("id".into(), Value::String(source.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        crate::links::tool_data(&mut item)?
+            .insert(PORTABLE_PAYLOAD.into(), Value::Compound(entity));
+        let source_bytes = fastnbt::to_bytes(&item).ok()?;
+        let target_bytes = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(target.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .ok()?;
+        let result = finish_conversion(&Finish {
+            recipe: "sophisticatedstorage:iron_tank_from_copper_tank",
+            grid: vec![&source_bytes],
+            result: &target_bytes,
+        })?;
+        let result: Compound = fastnbt::from_bytes(&result.result).ok()?;
+        let data = crate::filters::compound(
+            crate::filters::compound(&result, "components")?,
+            "minecraft:custom_data",
+        )?;
+        crate::filters::compound(data, PORTABLE_PAYLOAD).cloned()
+    }
+
+    #[test]
+    fn carried_single_tank_uses_target_slots_without_losing_contents() {
+        for saved in [1, 3] {
+            let entity = carried_tank_upgrade(0, saved).expect("craft occupied tank");
+            assert_eq!(
+                crate::filters::item_id(&entity),
+                Some("sophisticatedstorage:iron_tank")
+            );
+            assert_eq!(entity.get("tankUpgradeSlots"), Some(&Value::Byte(2)));
+            assert_eq!(entity.get("showTier"), Some(&Value::Byte(0)));
+            assert_eq!(
+                crate::filters::compound(&entity, "tankFluid")
+                    .unwrap()
+                    .get("amount"),
+                Some(&Value::Int(9_250))
+            );
+            assert_eq!(crate::stack_upgrades::installed(&entity).len(), 1);
+        }
+    }
+
+    #[test]
+    fn carried_single_tank_refuses_unrepresentable_upgrade_slot() {
+        assert!(carried_tank_upgrade(2, 3).is_none());
+    }
 }
