@@ -168,17 +168,33 @@ fn moving_smoke(world: World<'_>, motion: Movement<'_>) {
 
 struct SmokeTick;
 
+type SmokeStateCache = std::collections::HashMap<u32, Option<(Box<str>, Box<str>)>>;
+static ENABLED_SMOKE_STATES: std::sync::LazyLock<std::sync::Mutex<SmokeStateCache>> =
+    std::sync::LazyLock::new(Default::default);
+
 impl ScheduledBlock for SmokeTick {
     fn tick(world: World<'_>, pos: Pos, state: u32) {
-        if let Some((content, selector)) = content::require()
-            .ok()
-            .and_then(|content| Some((content, content.describe_state(state)?)))
-            && let Some((id, properties)) = split(&selector)
-            && property(properties, "enabled") == Some("true")
-        {
+        let Ok(content) = content::require() else {
+            return;
+        };
+        let cached = {
+            let mut cache = ENABLED_SMOKE_STATES
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            cache
+                .entry(state)
+                .or_insert_with(|| {
+                    let selector = content.describe_state(state)?;
+                    let (id, properties) = split(&selector)?;
+                    (property(properties, "enabled") == Some("true"))
+                        .then(|| (id.into(), properties.into()))
+                })
+                .clone()
+        };
+        if let Some((id, properties)) = cached {
             let pulse = RNG.hash_one((pos, world.game_time()));
             if pulse % 100 < 11 {
-                stationary_smoke(world, content, pos, id, properties, pulse);
+                stationary_smoke(world, content, pos, &id, &properties, pulse);
             }
             schedule_smoke(world, pos);
         }

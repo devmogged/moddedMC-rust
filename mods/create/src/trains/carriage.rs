@@ -331,7 +331,9 @@ impl Train {
         let Some(operator) = self.operator else {
             return;
         };
-        let Some(cab) = self.cab() else { return };
+        let Some(cab) = self.operator_cab() else {
+            return;
+        };
         let Ok(mobs) = moddedmc_api::mobs::require() else {
             return;
         };
@@ -343,6 +345,15 @@ impl Train {
                 entity.set_position(self.carriages[cab].driver_position());
             });
         }
+    }
+
+    /// The conductor stays with the carriage whose schedule was adopted.
+    pub(super) fn operator_cab(&self) -> Option<usize> {
+        self.schedule
+            .as_ref()
+            .map(|schedule| schedule.holder())
+            .filter(|&index| index < self.carriages.len())
+            .or_else(|| self.cab())
     }
 
     pub(super) fn copy_position(&mut self, source: &Self) {

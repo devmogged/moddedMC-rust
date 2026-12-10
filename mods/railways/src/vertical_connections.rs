@@ -83,6 +83,9 @@ impl Column<'_> {
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(content) = content::require() else {
         return;
     };
@@ -97,8 +100,12 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         ) {
             continue;
         }
-        let before = content.describe_state(event.previous);
-        let after = content.describe_state(event.state);
+        let before = (event.reason != content::LOADED && event.previous != event.state)
+            .then(|| content.describe_state(event.previous))
+            .flatten();
+        let after = (event.reason != content::UNLOADED)
+            .then(|| content.describe_state(event.state))
+            .flatten();
         let before = before.as_deref().and_then(Column::describe);
         let after = after.as_deref().and_then(Column::describe);
         if before == after

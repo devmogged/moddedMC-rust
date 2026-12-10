@@ -397,6 +397,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    if loaded.is_empty() {
+        return;
+    }
     let Some((&entities, (&xp, (&mobs, &effects)))) = ENTITIES
         .get()
         .zip(EXPERIENCE.get().zip(MOBS.get().zip(EFFECTS.get())))
@@ -405,17 +408,22 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     };
     let due = world.game_time().is_some_and(|t| t % 10 == 0);
     let config = fluid_config::get().lantern;
+    if !due && !config.pull {
+        return;
+    }
     loaded.retain(|&pos| {
-        let Some((old, data, stored)) = load(world, pos) else {
-            return world
-                .entity_snapshot(pos)
-                .is_some_and(|s| is_state(s.state));
-        };
-        if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
-            commit(world, pos, &old, &data, stored);
-        }
-        if due && stored < config.capacity {
-            drain(world, pos, entities, xp, mobs, effects);
+        if due {
+            let Some((old, data, stored)) = load(world, pos) else {
+                return world
+                    .entity_snapshot(pos)
+                    .is_some_and(|s| is_state(s.state));
+            };
+            if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
+                commit(world, pos, &old, &data, stored);
+            }
+            if stored < config.capacity {
+                drain(world, pos, entities, xp, mobs, effects);
+            }
         }
         if config.pull {
             pull(world, pos, entities);

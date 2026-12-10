@@ -374,9 +374,31 @@ fn tier(id: &str) -> Option<&'static Tier> {
     TIERS.iter().find(|tier| tier.id == id)
 }
 
+type TankTierCache = std::collections::HashMap<u32, Option<&'static Tier>>;
+static TANK_TIER_CACHE: std::sync::LazyLock<std::sync::RwLock<TankTierCache>> =
+    std::sync::LazyLock::new(Default::default);
+
 fn tier_at(state: u32) -> Option<&'static Tier> {
-    let selector = API.get()?.content.describe_state(state)?;
-    tier(selector.split_once('[')?.0)
+    if state == 0 {
+        return None;
+    }
+    if let Ok(cache) = TANK_TIER_CACHE.read()
+        && let Some(&cached) = cache.get(&state)
+    {
+        return cached;
+    }
+    let resolved = API
+        .get()?
+        .content
+        .describe_state(state)
+        .and_then(|selector| tier(selector.split_once('[')?.0));
+    if let Ok(mut cache) = TANK_TIER_CACHE.write() {
+        if cache.len() >= 4096 {
+            cache.clear();
+        }
+        cache.insert(state, resolved);
+    }
+    resolved
 }
 
 struct Tank {

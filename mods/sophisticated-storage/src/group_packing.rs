@@ -288,7 +288,7 @@ pub(crate) fn seal(event: &UseBlock<'_>, clicked: &EntitySnapshot) -> Option<Blo
         return Some(result);
     }
     let before = event.stack.read()?;
-    let worn = packing::tape_remainder(&before)?;
+    let worn = packing::tape_remainder(&before, !tanks::is_state(clicked.state))?;
     let apply = || {
         let cells = cells(event.world, event.position, clicked.state, false)?;
         let payload = Payload::from_cells(&cells)?;
