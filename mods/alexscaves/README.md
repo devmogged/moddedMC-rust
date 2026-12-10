@@ -27,7 +27,7 @@ py -3 scripts/stage-alexscaves-legacy-assets.py $releaseJar $legacyClientJar cac
 scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-legacy.zip
 ```
 
-Ferrouslime uses native flying navigation and the slime carrier. `tests/scenarios/alexscaves-ferrouslime.txt` checks dispenser spawning, airborne colony formation, conservation of head-derived maximum health through merge, restart and split, and absence of vanilla slime offspring. Stage its local layered model on top of the legacy asset pack:
+Ferrouslime uses native flying navigation and the slime carrier. `tests/scenarios/alexscaves-ferrouslime.txt` checks dispenser spawning, airborne colony formation, conservation of head-derived maximum health through merge, restart and split, and absence of vanilla slime offspring. Stage its local layered model and particle definition on top of the legacy asset pack:
 
 ```powershell
 py -3 scripts/stage-alexscaves-ferrouslime-assets.py $releaseJar cache/alexscaves-ferrouslime.zip --base-pack cache/alexscaves-legacy.zip
@@ -35,3 +35,5 @@ scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-ferrouslime.z
 ```
 
 The native companion renders repeated heads, an emissive eye pass, the translucent gel shell and attack spikes from the server's saved colony state. The shell and spikes use the release vertex displacement formula. The first 55 heads retain their saved offsets; a compact seeded descriptor supplies up to 512 additional rendered heads without expanding the server's part sample. Above 567 heads, the render budget limits the visible geometry without changing gameplay head counts. `tests/client/alexscaves-ferrouslime-carrier.txt` checks the local release egg model and pickable scaled carrier bounds before and after restart. `tests/client/alexscaves-ferrouslime-large-colony.txt` checks a 100-head colony across attack, rest, resource reload and restart. `tests/client/alexscaves-discs.txt` checks both records' playback and retained jukebox content after reconnect.
+
+Ferrouslime also emits translucent, magnetically attracted particles on local entity ticks and keeps a fixed 0.5-block shadow radius at every colony size. Its original particle definition uses the existing vanilla `generic_0` sprite; the staging script does not redistribute that sprite. `tests/client/alexscaves-ferrouslime-effects.txt` checks emissions and shadow geometry for 1, 3 and 100 heads at rest and during attacks, including reload, restart, concurrent colonies, death and carrier identity reuse.
