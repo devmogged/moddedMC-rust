@@ -167,18 +167,28 @@ fn fall_through(id: &str) -> bool {
         )
 }
 
+static WATCHED_STATES: std::sync::OnceLock<[Option<u32>; 3]> = std::sync::OnceLock::new();
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(c) = content::require() else { return };
+    let [carpet, sand, red] =
+        *WATCHED_STATES.get_or_init(|| [c.state(CARPET), c.state(SAND), c.state(RED)]);
     for event in events {
         if event.reason == content::UNLOADED {
             continue;
         }
-        let Some(id) = c.describe_state(event.state) else {
+        let id = if Some(event.state) == carpet {
+            CARPET
+        } else if Some(event.state) == sand {
+            SAND
+        } else if Some(event.state) == red {
+            RED
+        } else {
             continue;
         };
-        if !matches!(id.as_str(), CARPET | SAND | RED) {
-            continue;
-        }
         let below = Pos {
             y: event.position.y - 1,
             ..event.position
