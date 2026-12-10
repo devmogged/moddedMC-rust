@@ -411,15 +411,32 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     settle_removal(&event, &cells, &drops)
 }
 
-/// Explicit native destruction of a packed group must use the same exact
-/// inventory preimages as player mining. Ordinary unsealed groups still use
-/// the native split path. Unlike player mining there is no hand participant.
+/// Explicit native destruction of packed or automatically packed storage
+/// uses the same exact inventory preimages as player mining, without a hand
+/// participant. Ordinary unsealed storage still uses native destruction.
 fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     let Some(clicked) = event.world.entity_snapshot(event.position) else {
         return BreakDecision::Pass;
     };
     let packed = packing::is_packed_bytes(&clicked.nbt);
-    if !is_group(event.state, &clicked.nbt) || (!packed && !crate::general_config::drop_packed()) {
+    let automatic = crate::general_config::drop_packed();
+    if !is_group(event.state, &clicked.nbt) {
+        if packed || !automatic || !single_automatic_kind(event.state) {
+            return BreakDecision::Pass;
+        }
+        if clicked.state != event.state {
+            return BreakDecision::Denied;
+        }
+        return match automatic_single_output(&clicked, false, event.drop_items) {
+            Some(Some(drops)) => {
+                let cell = (event.position, clicked);
+                settle_native_removal(&event, &cell.1, std::slice::from_ref(&cell), &drops)
+            }
+            Some(None) => BreakDecision::Pass,
+            None => BreakDecision::Denied,
+        };
+    }
+    if !packed && !automatic {
         return BreakDecision::Pass;
     }
     if clicked.state != event.state {
@@ -434,20 +451,32 @@ fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
     if !packed && !tanks::is_state(event.state) && !payload.has_contents() {
         return BreakDecision::Pass;
     }
+    let drops = if event.drop_items {
+        let Some(item) = payload.encode(&cells[0].1) else {
+            return BreakDecision::Denied;
+        };
+        vec![item]
+    } else {
+        Vec::new()
+    };
+    settle_native_removal(&event, &clicked, &cells, &drops)
+}
+
+fn settle_native_removal(
+    event: &NonPlayerBreak<'_>,
+    clicked: &EntitySnapshot,
+    cells: &[(Pos, EntitySnapshot)],
+    drops: &[Vec<u8>],
+) -> BreakDecision {
     let apply = || {
-        let edits = removal_edits(&cells)?;
+        let edits = removal_edits(cells)?;
         let drop_cell = cells.iter().position(|(pos, snapshot)| {
             *pos == event.position
                 && snapshot.state == clicked.state
                 && snapshot.incarnation == clicked.incarnation
                 && snapshot.nbt == clicked.nbt
         })?;
-        let item = if event.drop_items {
-            Some(payload.encode(&cells.first()?.1)?)
-        } else {
-            None
-        };
-        let drops = item.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
         block_output::require()
             .ok()?
             .break_cells(event.world, &edits, drop_cell, &drops, None)
@@ -470,8 +499,7 @@ fn creative(event: &PlayerBreak<'_>) -> Option<bool> {
 }
 
 fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> BreakDecision {
-    let wood = blocks::storage(event.state).filter(|storage| storage.family != Family::Shulker);
-    if wood.is_none() && !tanks::is_state(event.state) {
+    if !single_automatic_kind(event.state) {
         return BreakDecision::Pass;
     }
     if !event.allowed || event.state != clicked.state {
@@ -480,42 +508,45 @@ fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> B
     let Some(creative) = creative(event) else {
         return BreakDecision::Denied;
     };
-    let drops = if let Some(storage) = wood {
-        let Some(inventory) = Inventory::read_storage(&clicked.nbt, storage) else {
-            return BreakDecision::Denied;
-        };
+    match automatic_single_output(&clicked, creative, creative || event.drop_block) {
+        Some(Some(drops)) => settle_removal(event, &[(event.position, clicked)], &drops),
+        Some(None) => BreakDecision::Pass,
+        None => BreakDecision::Denied,
+    }
+}
+
+fn single_automatic_kind(state: u32) -> bool {
+    blocks::storage(state).is_some_and(|storage| storage.family != Family::Shulker)
+        || tanks::is_state(state)
+}
+
+/// None denies an invalid preimage; Some(None) leaves an ordinary drop to
+/// native destruction. A selected packed removal can have zero drops.
+fn automatic_single_output(
+    clicked: &EntitySnapshot,
+    creative: bool,
+    drop_items: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    if let Some(storage) =
+        blocks::storage(clicked.state).filter(|storage| storage.family != Family::Shulker)
+    {
+        let inventory = Inventory::read_storage(&clicked.nbt, storage)?;
         if inventory.occupied().next().is_none()
             && !crate::stack_upgrades::has_installed(inventory.entity_data())
         {
-            return BreakDecision::Pass;
+            return Some(None);
         }
-        if !creative && !event.drop_block {
-            Vec::new()
-        } else {
-            let item = (|| {
-                let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
-                data.remove("controllerPos");
-                crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)
-            })();
-            let Some(item) = item else {
-                return BreakDecision::Denied;
-            };
-            vec![item]
+        if !drop_items {
+            return Some(Some(Vec::new()));
         }
+        let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
+        data.remove("controllerPos");
+        let item =
+            crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)?;
+        Some(Some(vec![item]))
     } else {
-        match tanks::automatic_single_drops(clicked.state, &clicked.nbt, creative) {
-            Some(Some(drops)) => {
-                if !creative && !event.drop_block {
-                    Vec::new()
-                } else {
-                    drops
-                }
-            }
-            Some(None) => return BreakDecision::Pass,
-            None => return BreakDecision::Denied,
-        }
-    };
-    settle_removal(event, &[(event.position, clicked)], &drops)
+        tanks::automatic_single_drops(clicked.state, &clicked.nbt, creative, drop_items)
+    }
 }
 
 fn settle_removal(

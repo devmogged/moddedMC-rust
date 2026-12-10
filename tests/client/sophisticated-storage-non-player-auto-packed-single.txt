@@ -1,0 +1,81 @@
+# Native destruction automatically packs standalone storage. Recover and restore it with the real client.
+properties save-player-data=true
+seed 2091
+area -6 145 -6 12 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 12 156 6 minecraft:air
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+cmd setblock 5 149 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 5 149 0 {tankFluid:{id:"minecraft:water",amount:3500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":24}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+client look_at {"pos":[0.5,149.5,0.05]}
+cmd setblock 0 149 0 minecraft:air destroy
+cmd execute if block 0 149 0 minecraft:air
+expect Test passed
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item,x=0,y=149,z=0,distance=..5,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:diamond",count:41}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}}}}}]
+expect Test passed. Count: 1
+cmd tp TestClient @e[type=minecraft:item,x=0,y=149,z=0,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:diamond",count:41}]}}}}]
+expect Test passed
+client hotbar_select {"slot":0}
+client screenshot {"name":"native-auto-packed-barrel-held"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+expect Test passed
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":41}
+client screenshot {"name":"native-auto-packed-barrel-restored"}
+client close_screen
+client camera {"pos":[5.5,149,-3.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+cmd setblock 5 149 0 minecraft:air destroy
+cmd execute if block 5 149 0 minecraft:air
+expect Test passed
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @e[type=minecraft:item,x=5,y=149,z=0,distance=..5,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:3500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}}]
+expect Test passed. Count: 1
+cmd tp TestClient @e[type=minecraft:item,x=5,y=149,z=0,distance=..5,limit=1,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:3500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}]
+expect Test passed
+client hotbar_select {"slot":0}
+client screenshot {"name":"native-auto-packed-tank-held"}
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[5.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 149 0 {tankFluid:{id:"minecraft:water",amount:3500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+expect Test passed
+client screenshot {"name":"native-auto-packed-tank-restored"}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if data block 0 149 0 {Items:[{id:"minecraft:diamond",count:41}]} if data block 5 149 0 {tankFluid:{id:"minecraft:water",amount:3500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}
+expect Test passed
+client disconnect
+stop

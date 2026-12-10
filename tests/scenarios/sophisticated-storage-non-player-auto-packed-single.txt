@@ -1,0 +1,90 @@
+# The scoped native break path must conserve standalone automatic storage output.
+mods target/mods/sophisticated-storage.mmc target/fixtures/host_non_player_break_output_fixture.dll
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 31 15
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8 if loaded 24 151 8
+cmd difficulty peaceful
+cmd fill 10 150 4 30 150 12 minecraft:stone
+cmd fill 10 151 4 30 155 12 minecraft:air
+cmd setblock 16 151 8 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 16 151 8 {Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8
+cmd setblock 16 151 8 minecraft:air destroy
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+start
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8
+await-cmd 10 ^Test passed$ && execute if data block 16 151 8 {Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]} unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8
+cmd setblock 16 151 8 minecraft:air destroy
+await-crash 40
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8
+await-cmd 10 ^Test passed$ && execute if block 16 151 8 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:26b,id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:magnet_upgrade"}}]
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8 if loaded 24 151 8
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+# Explicit no-drop destruction must restore water and emit neither a storage item nor its contents.
+cmd setblock 16 151 8 sophisticatedstorage:chest[facing=north,type=single,waterlogged=true]
+cmd data merge block 16 151 8 {Items:[{Slot:0b,id:"minecraft:emerald",count:9}]}
+cmd abi_scopedbreak_nodrop
+await abi scopedbreak tag=0 passed=true
+await-cmd 10 ^Test passed$ && execute if block 16 151 8 minecraft:water[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:chest"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+# An occupied Limited Barrel with an installed upgrade packs even when its item count is zero.
+cmd setblock 19 151 8 sophisticatedstorage:limited_barrel_1[facing=north]
+cmd data merge block 19 151 8 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:void_upgrade",count:1}]}
+cmd setblock 19 151 8 minecraft:air destroy
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:limited_barrel_1",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{UpgradeItems:[{id:"sophisticatedstorage:void_upgrade"}]}}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:void_upgrade"}}]
+# Tanks with upgrades carry their fluid and upgrade together. A plain fluid-only tank keeps its ordinary drop.
+cmd setblock 21 151 8 sophisticatedstorage:tank[facing=north]
+cmd data merge block 21 151 8 {tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+cmd setblock 21 151 8 minecraft:air destroy
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:item_model":"sophisticatedstorage:packed_storage","minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]}}}}}]
+cmd setblock 24 151 8 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 24 151 8 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:17}]}
+cmd setblock 25 151 8 minecraft:glass
+await-cmd 10 ^Test passed$ && execute if data block 24 151 8 {Items:[{id:"minecraft:gold_ingot",count:17}]} if block 25 151 8 minecraft:glass
+cmd gamerule minecraft:tnt_explosion_drop_decay true
+cmd abi_scopedbreak_blast
+await abi scopedbreak tag=3 passed=true
+await-cmd 10 ^Test passed$ && execute if block 24 151 8 minecraft:air if block 25 151 8 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{id:"minecraft:gold_ingot",count:17}]}}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}]
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 16 151 8 if loaded 24 151 8
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:barrel"}}]
+await-cmd 5 ^Test passed$ && execute if block 24 151 8 minecraft:air
+# No-drop also covers tanks; their contents are not separately published.
+cmd setblock 16 151 8 sophisticatedstorage:copper_tank[facing=north]
+cmd data merge block 16 151 8 {tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1}]}
+cmd abi_scopedbreak_nodrop
+await abi scopedbreak tag=0 passed=true
+await-cmd 10 ^Test passed$ && execute if block 16 151 8 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_tank"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:advanced_void_upgrade"}}]
+cmd setblock 12 151 8 sophisticatedstorage:iron_tank[facing=north]
+cmd data merge block 12 151 8 {tankFluid:{id:"minecraft:water",amount:1500}}
+cmd setblock 12 151 8 minecraft:air destroy
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1500}}}}}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:iron_tank",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}]
+cmd setblock 13 151 8 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 13 151 8 minecraft:air destroy
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",count:1}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:copper_barrel",components:{"minecraft:item_model":"sophisticatedstorage:packed_storage"}}}]
+stop
