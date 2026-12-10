@@ -549,6 +549,7 @@ fn fits_recovery(next: &WideState, before: &[WideStack], access: &[super::SlotAc
         )
 }
 
+#[derive(Clone, Copy)]
 enum Recovery<'a> {
     Strict,
     Before(&'a [WideStack]),
@@ -1606,7 +1607,7 @@ mod tests {
     }
 
     #[test]
-    fn recover_saved_stack_without_raising_capacity() {
+    fn recover_saved_stack_without_raising_capacity() -> Result<(), &'static str> {
         use pumpkin_data::item::Item;
 
         let access = SlotAccess {
@@ -1617,15 +1618,16 @@ mod tests {
             take: false,
             insert: false,
         };
-        let saved = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 96).unwrap();
-        let encoded = encode_wide(&[saved]).unwrap();
+        let saved = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 96).ok_or("saved stack")?;
+        let encoded = encode_wide(&[saved]).ok_or("encode saved stack")?;
         let descriptors = encoded
             .iter()
             .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
             .collect::<Vec<_>>();
         assert!(decode_wide_with(&descriptors, &[64], None).is_none());
         assert!(decode_wide_recovery(&descriptors, &[64], None, &[closed]).is_none());
-        let mut wide = decode_wide_recovery(&descriptors, &[64], None, &[access]).unwrap();
+        let mut wide = decode_wide_recovery(&descriptors, &[64], None, &[access])
+            .ok_or("recovery admits saved excess")?;
         assert_eq!(wide.slots[0].count(), 96);
         let mut extra = ItemStack::new(1, &Item::DIAMOND);
         assert_eq!(wide.slots[0].insert(&mut extra, 1, 64), 0);
@@ -1635,33 +1637,47 @@ mod tests {
         assert_eq!(wide.slots[0].take(1).item_count, 1);
         assert_eq!(wide.slots[0].insert(&mut extra, 1, 64), 1);
         assert_eq!(wide.slots[0].count(), 64);
+        Ok(())
+    }
+
+    fn recovery_state(
+        item: &'static pumpkin_data::item::Item,
+        count: u32,
+    ) -> Result<WideState, &'static str> {
+        let mut slots = vec![WideStack::empty(); 9];
+        slots[0] = WideStack::new(&ItemStack::new(1, item), count).ok_or("fixture stack")?;
+        Ok(WideState {
+            slots,
+            limits: vec![64; 9],
+            capacity: None,
+        })
+    }
+
+    fn recovery_view(before: &WideState, access: SlotAccess) -> View {
+        Arc::new(Mutex::new(Some(State {
+            stacks: before.project(),
+            access: vec![access; 9],
+            policies: vec![0; 9],
+            controls: 0,
+            wide: Some(before.clone()),
+        })))
+    }
+
+    fn recovery_count(view: &View, slot: usize) -> Option<u32> {
+        Some(lock(view).as_ref()?.wide.as_ref()?.slots.get(slot)?.count())
     }
 
     #[test]
-    fn recovery_mutation_requires_exact_preimage_and_conservative_over_limit_replacement() {
+    fn recovery_mutation_requires_exact_preimage_and_conservative_over_limit_replacement()
+    -> Result<(), &'static str> {
         use pumpkin_data::item::Item;
 
         let access = SlotAccess {
             take: true,
             insert: true,
         };
-        let make = |item: &'static Item, count| {
-            let mut slots = vec![WideStack::empty(); 9];
-            slots[0] = WideStack::new(&ItemStack::new(1, item), count).unwrap();
-            WideState {
-                slots,
-                limits: vec![64; 9],
-                capacity: None,
-            }
-        };
-        let before = make(&Item::DIAMOND, 96);
-        let view: View = Arc::new(Mutex::new(Some(State {
-            stacks: before.project(),
-            access: vec![access; 9],
-            policies: vec![0; 9],
-            controls: 0,
-            wide: Some(before.clone()),
-        })));
+        let before = recovery_state(&Item::DIAMOND, 96)?;
+        let view = recovery_view(&before, access);
         let mutate = |view: &View, next: WideState, before: &WideState, persist| {
             let mut called = false;
             let accepted = apply_mutation_with_before(
@@ -1679,52 +1695,66 @@ mod tests {
             (accepted, called)
         };
         assert_eq!(
-            mutate(&view, make(&Item::DIAMOND, 97), &before, true),
+            mutate(&view, recovery_state(&Item::DIAMOND, 97)?, &before, true),
             (false, false)
         );
         assert_eq!(
-            mutate(&view, make(&Item::GOLD_INGOT, 95), &before, true),
+            mutate(&view, recovery_state(&Item::GOLD_INGOT, 95)?, &before, true),
             (false, false)
         );
         assert_eq!(
             mutate(
                 &view,
-                make(&Item::DIAMOND, 95),
-                &make(&Item::DIAMOND, 100),
+                recovery_state(&Item::DIAMOND, 95)?,
+                &recovery_state(&Item::DIAMOND, 100)?,
                 true
             ),
             (false, false)
         );
         assert_eq!(
-            mutate(&view, make(&Item::DIAMOND, 95), &before, false),
+            mutate(&view, recovery_state(&Item::DIAMOND, 95)?, &before, false),
             (false, true)
         );
+        assert_eq!(recovery_count(&view, 0), Some(96));
         assert_eq!(
-            lock(&view).as_ref().unwrap().wide.as_ref().unwrap().slots[0].count(),
-            96
-        );
-        assert_eq!(
-            mutate(&view, make(&Item::DIAMOND, 95), &before, true),
+            mutate(&view, recovery_state(&Item::DIAMOND, 95)?, &before, true),
             (true, true)
         );
-        assert_eq!(
-            lock(&view).as_ref().unwrap().wide.as_ref().unwrap().slots[0].count(),
-            95
-        );
+        assert_eq!(recovery_count(&view, 0), Some(95));
         let closed: View = Arc::new(Mutex::new(None));
         assert_eq!(
-            mutate(&closed, make(&Item::DIAMOND, 95), &before, true),
+            mutate(&closed, recovery_state(&Item::DIAMOND, 95)?, &before, true),
             (true, true)
         );
         assert_eq!(
-            mutate(&closed, make(&Item::DIAMOND, 97), &before, true),
+            mutate(&closed, recovery_state(&Item::DIAMOND, 97)?, &before, true),
             (false, false)
         );
         assert_eq!(
-            mutate(&closed, make(&Item::GOLD_INGOT, 95), &before, true),
+            mutate(
+                &closed,
+                recovery_state(&Item::GOLD_INGOT, 95)?,
+                &before,
+                true
+            ),
             (false, false)
         );
         assert!(lock(&closed).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn recovery_refresh_preserves_saved_excess_and_updates_other_slots() -> Result<(), &'static str>
+    {
+        use pumpkin_data::item::Item;
+
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let before = recovery_state(&Item::DIAMOND, 95)?;
+        let view = recovery_view(&before, access);
+        let closed: View = Arc::new(Mutex::new(None));
         let refresh = |view: &View, next: WideState, unchanged| {
             apply_mutation_with_before(
                 view,
@@ -1736,17 +1766,21 @@ mod tests {
                 || unchanged,
             )
         };
-        assert!(!refresh(&view, make(&Item::DIAMOND, 96), true));
-        assert!(!refresh(&view, make(&Item::GOLD_INGOT, 94), true));
-        assert!(!refresh(&view, make(&Item::DIAMOND, 94), false));
-        let mut updated = make(&Item::DIAMOND, 95);
-        updated.slots[1] = WideStack::new(&ItemStack::new(1, &Item::GOLD_INGOT), 2).unwrap();
+        assert!(!refresh(&view, recovery_state(&Item::DIAMOND, 96)?, true));
+        assert!(!refresh(
+            &view,
+            recovery_state(&Item::GOLD_INGOT, 94)?,
+            true
+        ));
+        assert!(!refresh(&view, recovery_state(&Item::DIAMOND, 94)?, false));
+        let mut updated = recovery_state(&Item::DIAMOND, 95)?;
+        updated.slots[1] =
+            WideStack::new(&ItemStack::new(1, &Item::GOLD_INGOT), 2).ok_or("second slot")?;
         assert!(refresh(&view, updated, true));
-        assert_eq!(
-            lock(&view).as_ref().unwrap().wide.as_ref().unwrap().slots[1].count(),
-            2
-        );
-        assert!(refresh(&closed, make(&Item::DIAMOND, 95), true));
+        assert_eq!(recovery_count(&view, 0), Some(95));
+        assert_eq!(recovery_count(&view, 1), Some(2));
+        assert!(refresh(&closed, recovery_state(&Item::DIAMOND, 95)?, true));
+        Ok(())
     }
 
     #[test]
