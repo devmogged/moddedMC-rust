@@ -100,17 +100,45 @@ pub mod worldgen_procedural_structures;
 pub mod worldgen_structure_replacements;
 
 use std::{
+    collections::HashMap,
     ffi::c_void,
     marker::PhantomData,
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
-    sync::atomic::{AtomicPtr, Ordering},
+    sync::{
+        OnceLock, RwLock,
+        atomic::{AtomicPtr, Ordering},
+    },
 };
 
 pub use abi::{ABI_VERSION, Pos};
 use abi::{HostApi, ModApi, PlayerRef, Reg, Sink, Str, code};
 
 static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());
+
+// Positive cache of process-lifetime host/service interface tables keyed by name and version.
+// Only non-null tables are cached so interfaces registered later during startup are still found.
+type InterfaceCache = HashMap<Box<str>, Vec<(u32, usize, usize)>>;
+static INTERFACE_CACHE: OnceLock<RwLock<InterfaceCache>> = OnceLock::new();
+
+fn cached_interface(name: &str, version: u32) -> Option<(*const c_void, usize)> {
+    let cache = INTERFACE_CACHE.get()?.read().ok()?;
+    let entries = cache.get(name)?;
+    entries
+        .iter()
+        .find(|(v, _, _)| *v == version)
+        .map(|(_, ptr, size)| (*ptr as *const c_void, *size))
+}
+
+fn cache_interface(name: &str, version: u32, ptr: *const c_void, size: usize) {
+    let lock = INTERFACE_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Ok(mut cache) = lock.write() {
+        let entries = cache.entry(Box::from(name)).or_default();
+        if !entries.iter().any(|(v, _, _)| *v == version) {
+            entries.push((version, ptr as usize, size));
+        }
+    }
+}
 
 // Read individual fields. An older ABI 1 server owns only the published prefix.
 macro_rules! host_field {
@@ -226,6 +254,15 @@ impl<T> InterfacePrefix<T> {
 
     /// T must be the ABI table for this name and version, starting with its size.
     unsafe fn lookup(name: &str, version: u32, min_size: usize) -> Option<Self> {
+        if let Some((table, size)) = cached_interface(name, version) {
+            if size < min_size {
+                return None;
+            }
+            return Some(Self {
+                ptr: table.cast::<T>(),
+                size,
+            });
+        }
         if HOST.load(Ordering::Acquire).is_null() {
             return None;
         }
@@ -238,13 +275,14 @@ impl<T> InterfacePrefix<T> {
         // SAFETY: the size check includes get_interface and the name is borrowed for the call.
         let table = unsafe { (host_field!(get_interface))(s(name), version) };
         // SAFETY: a non-null result points to a static, aligned table with a leading size.
-        let size = unsafe { table.cast::<usize>().as_ref() }?;
-        if *size < min_size {
+        let size = *unsafe { table.cast::<usize>().as_ref() }?;
+        cache_interface(name, version, table, size);
+        if size < min_size {
             return None;
         }
         Some(Self {
             ptr: table.cast::<T>(),
-            size: *size,
+            size,
         })
     }
 
