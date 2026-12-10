@@ -493,6 +493,7 @@ pub(crate) fn persist_with(
     Some(ok)
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Recovery<'a> {
     Strict,
     Before(&'a [Option<Vec<u8>>]),
