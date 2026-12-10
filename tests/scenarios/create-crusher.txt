@@ -43,6 +43,17 @@ wait 0.5
 bot expect slot 37 minecraft:sand 1
 wait 0.5
 expect ^\[bot\] expect inventory ok
+
+# Living entities between the wheels take crush damage until they die.
+cmd summon minecraft:pig 2221.5 102.5 2228.5
+wait 0.2
+bot expect entity minecraft:pig near 2221.5 101 2228.5 within 4 count 1
+wait 0.5
+expect ^\[bot\] expect entity ok
+wait 5
+bot expect entity minecraft:pig near 2221.5 101 2228.5 within 4 count 0
+wait 0.5
+expect ^\[bot\] expect entity ok
 cmd setblock 2222 101 2228 minecraft:air
 wait 0.5
 bot expect block 2221 101 2228 minecraft:air
