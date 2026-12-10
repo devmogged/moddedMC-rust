@@ -384,6 +384,10 @@ No ABI fields, extra packets, custom client item registries or mod-specific Java
 code are needed. The client retains native slot IDs and inventory handling.
 The server must deny ordinary transfer of all unlisted slots and control stacks,
 and validate every action independently of presentation state.
+When the only stale projection is an existing `moddedmc:screen_state` compound
+in a nontransferable, non-control native-sized slot, the managed handler refreshes
+that marker before processing a click. Item identity, count, all other components,
+access permissions and the backing transaction preimage remain exact.
 
 An optional `preview` declares a rig item model, clipped rectangle and pixel
 scale. Its state supplies the live carrier's integer `entity` ID and hex

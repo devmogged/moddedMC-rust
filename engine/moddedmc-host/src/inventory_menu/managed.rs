@@ -9,6 +9,8 @@ use super::{
 
 pub mod replacement;
 pub(super) mod screen;
+#[cfg(test)]
+mod screen_marker_tests;
 use pumpkin_inventory::wide_stack::WideStack;
 use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
 

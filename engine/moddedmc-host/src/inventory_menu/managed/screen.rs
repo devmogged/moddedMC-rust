@@ -11,7 +11,9 @@ use std::{
 
 use moddedmc_api::abi::{MENU_INFINITE_ADMIN, MENU_ROUTE_PLAYER_FALLBACK};
 use pumpkin_data::{
-    data_component_impl::BundleContentsImpl, item_stack::ItemStack, screen::WindowType,
+    data_component_impl::{BundleContentsImpl, CustomDataImpl},
+    item_stack::ItemStack,
+    screen::WindowType,
 };
 use pumpkin_inventory::{
     SimpleInventory,
@@ -257,6 +259,15 @@ fn projected_seed(stack: &ItemStack, policy: u8) -> ItemStack {
     }
 }
 
+fn projected_slot_matches(seed: &ItemStack, policy: u8, actual: &ItemStack) -> bool {
+    if policy == 0 || seed.is_empty() {
+        same_stack(seed, actual)
+    } else {
+        actual.item_count == seed.get_max_stack_size()
+            && seed.are_items_and_components_equal(actual)
+    }
+}
+
 fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
     state.stacks.len() == stacks.len()
         && state
@@ -264,13 +275,48 @@ fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
             .iter()
             .zip(&state.policies)
             .zip(stacks)
-            .all(|((seed, policy), actual)| {
-                if *policy == 0 || seed.is_empty() {
-                    same_stack(seed, actual)
-                } else {
-                    actual.item_count == seed.get_max_stack_size()
-                        && seed.are_items_and_components_equal(actual)
-                }
+            .all(|((seed, policy), actual)| projected_slot_matches(seed, *policy, actual))
+}
+
+/// The companion's reserved screen-state compound is presentation only. Both
+/// stacks must already be markers, and every other component, identity and
+/// count must still match; never ignore a change to a real inventory stack.
+fn same_screen_marker(seed: &ItemStack, actual: &ItemStack) -> bool {
+    const KEY: &str = "moddedmc:screen_state";
+    if seed.is_empty() || actual.is_empty() || seed.item_count != actual.item_count {
+        return false;
+    }
+    let mut seed = seed.clone();
+    let mut actual = actual.clone();
+    for stack in [&mut seed, &mut actual] {
+        let Some(data) = stack.get_data_component_mut::<CustomDataImpl>() else {
+            return false;
+        };
+        if data.data.get_compound(KEY).is_none() {
+            return false;
+        }
+        data.data.child_tags.remove(KEY);
+    }
+    same_stack(&seed, &actual)
+}
+
+fn only_screen_state_changed(state: &State, stacks: &[ItemStack]) -> bool {
+    state.wide.is_none()
+        && state.stacks.len() == stacks.len()
+        && state
+            .stacks
+            .iter()
+            .zip(stacks)
+            .enumerate()
+            .all(|(i, (seed, actual))| {
+                let access = state.access[i];
+                let policy = state.policies[i];
+                projected_slot_matches(seed, policy, actual)
+                    || (policy == 0
+                        && !access.take
+                        && !access.insert
+                        && state.controls & (1 << i) == 0
+                        && same_screen_marker(seed, actual))
             })
 }
 
@@ -691,23 +737,34 @@ impl ScreenHandler for ManagedScreen {
             (Some(a), Some(b)) => !a.same(b),
             _ => true,
         };
+        let (projection_matches, presentation_changed) = {
+            let stacks = self
+                .trial_inventory
+                .stacks
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let matches = projected_matches(state, &stacks);
+            (
+                matches,
+                !matches && only_screen_state_changed(state, &stacks),
+            )
+        };
         if *lock(&self.access) != state.access
             || stale_wide
             || *lock(&self.policies) != state.policies
-            || !projected_matches(
-                state,
-                &self
-                    .trial_inventory
-                    .stacks
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner),
-            )
+            || (!projection_matches && !presentation_changed)
         {
             self.inner.wide_drag = None;
             self.inner.behaviour.drag_slots.clear();
             self.project(state);
             self.inner.sync_state();
             return;
+        }
+        if presentation_changed {
+            // Publish the current marker into the trial before the click. The
+            // transfer and persistence callback still receive the exact live
+            // preimage, including that marker, under the managed view lock.
+            self.project(state);
         }
         let before = PlayerSnapshot::capture(&self.player_inventory);
         before.project(&self.trial_player);
