@@ -835,3 +835,46 @@ Both the failed strict report and the successful gameplay evidence are
 preserved at `cache/handoffs/cos-2683-nether-real-toolmaking-current-save/`.
 The real-client branch also incurred one damage point on each gold armor
 piece and is not substituted for the separately verified bot checkpoint.
+
+### Corrected pack migration and portable Nether tools
+
+A stopped copy of the toolmaking checkpoint was upgraded by replacing
+exactly five stale archives with the source-verified #2832/#2471 set:
+Alex's Mobs, Small Ships, Lootr, Recruits and Siege Weapons. All 48 source
+world-file hashes were verified before the first join; the other 28
+archive hashes were identical. The isolated real companion client joined
+as the original survivor, completed resource reload and terrain readiness,
+and passed strict renderer diagnostics with an empty error list. The
+initial inventory comparison detected one additional Animal Dictionary,
+the configured UUID-tracked first-join award in Alex's Mobs
+(`pack6n_items.rs::player_join`). The stopped migrated copy was preserved.
+
+On a separately verified continuation of that migrated copy, the original
+survivor rejoined with all 26 pre-migration entries and exactly one
+dictionary. Ordinary crafting-table inventory actions consumed the two
+retained dark-oak planks, both dark-oak logs and eighteen cobblestone.
+The survivor crafted twelve sticks, consumed them in six new stone
+pickaxes, and made a portable crafting table. All unrelated inventory,
+the original equipped gold armor, and 20 health were retained. The final
+inventory had 32 entries, including the six fresh picks, the previous
+fresh pick and worn tools, one dictionary and a portable table. No grants,
+teleports, world edits or difficulty changes were used.
+
+The [portable tools checkpoint](../tests/scenarios/survival-natural-nether-portable-tools-checkpoint.txt)
+passed both cold boots with exact 32-entry inventory and one dictionary.
+The initial replay's support assertion expected warped nylium; an
+independent server and wire probe showed the table still present above
+netherrack. The revised fixture asserts that exact observed support and
+retained table. The live craft and final replay used manifest
+`d8932ebf049d17de` and the corrected 33 archive hashes; the live boot
+loaded all 33 in 6.3747926 s and the two final boots in 3.2943772 s and
+393.6237 ms. Fixture SHA-256
+`2820617FF561E4D7727F894BD02B8A4545D288928C8BBD235015A70E2C5E6EC5`.
+Both source saves remain unchanged. The stopped checkpoint, 48 world-file
+hashes, 33 archive hashes, exact inventory, scripts, support probe and
+final replay are in `cache/handoffs/cos-2683-nether-portable-tools-save/`.
+The migration client's strict report is in
+`cache/handoffs/cos-2683-nether-upgraded-toolmaking-initial-save/`.
+The migration resource check was real-client verified; the six-pick and
+portable-table crafting sequence was headless. This is intermediate
+natural progression, not fortress or End arrival.
