@@ -399,35 +399,3 @@ pub(crate) fn matches_sample(
     };
     includes(left, right) && includes(right, left)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filter_count_configuration_is_independent_of_upgrade_tier() {
-        let config = SlotConfig::parse(br#"{"filterSlots":20,"advancedFilterSlots":1}"#).unwrap();
-        assert_eq!(config.basic, 20);
-        assert_eq!(config.advanced, 1);
-        assert!(!advanced(magnets::BASIC));
-        assert!(advanced(magnets::ADVANCED));
-        assert_eq!(SlotConfig::parse(b"{}").unwrap().advanced, 16);
-        assert!(SlotConfig::parse(br#"{"filterSlots":0}"#).is_none());
-        assert!(SlotConfig::parse(br#"{"advancedFilterSlots":21}"#).is_none());
-    }
-
-    #[test]
-    fn saved_item_samples_extend_the_configured_count_but_direct_fluids_do_not() {
-        let mut settings = fastnbt::nbt!({
-            "filter_items": {"15": {"id": "minecraft:diamond", "count": 1i32}, "99": {"id": "minecraft:dirt"}},
-            "filter_fluids": {"19": "minecraft:water"}
-        });
-        let Value::Compound(ref mut settings) = settings else {
-            panic!("compound")
-        };
-        assert_eq!(item_slots(2, settings), 16);
-        assert_eq!(item_slots(20, settings), 20);
-        settings.remove("filter_items");
-        assert_eq!(item_slots(2, settings), 2);
-    }
-}

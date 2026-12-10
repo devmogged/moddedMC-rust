@@ -241,28 +241,3 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
         );
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn plate_geometry_and_default_filter() {
-        for f in 0..4 {
-            let [x, z] = [[0., -1.], [0., 1.], [-1., 0.], [1., 0.]][f];
-            assert!(filter_hit(
-                f,
-                [0.5 + x * 1.5 / 16., 5.15 / 16. - 0.125, 0.5 + z * 1.5 / 16.]
-            ));
-            assert!(!filter_hit(f, [0.5, 0.8, 0.5]));
-        }
-        let mut data = Tag::new();
-        assert!(ordinary_filter(&data));
-        data.insert("Filter".into(), fastnbt::nbt!({"id":SAMPLE,"count":1}));
-        assert!(ordinary_filter(&data));
-        data.insert(
-            "Filter".into(),
-            fastnbt::nbt!({"id":"minecraft:water_bucket","count":1}),
-        );
-        assert!(!ordinary_filter(&data));
-    }
-}

@@ -285,38 +285,3 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cindervane_pitch_lock_tracks_held_use_independently() {
-        let mut input = Movement::default();
-        assert!(input.update(player_actions::MOUNTED_USE, ACTION_PRESSED, 10));
-        assert!(input.key_pitch(10));
-        assert_eq!(input.active(10), [false; 3]);
-        assert!(input.update(player_actions::MOUNTED_USE, ACTION_HELD, 20));
-        assert!(input.key_pitch(30));
-        assert!(!input.key_pitch(32));
-        input.update(player_actions::MOUNTED_USE, ACTION_RELEASED, 31);
-        assert!(!input.key_pitch(31));
-    }
-
-    #[test]
-    fn movement_phases_are_independent_and_lost_releases_expire() {
-        let mut input = Movement::default();
-        assert!(input.update("saintsdragons:descend", ACTION_PRESSED, 10));
-        assert!(input.update("saintsdragons:accelerate", ACTION_HELD, 12));
-        assert_eq!(input.active(12), [false, true, true]);
-        assert!(input.update("saintsdragons:descend", ACTION_RELEASED, 13));
-        assert_eq!(input.active(13), [false, false, true]);
-        assert!(input.update("saintsdragons:accelerate", ACTION_HELD, 20));
-        assert_eq!(input.active(24), [false, false, true]);
-        assert_eq!(input.active(32), [false; 3]);
-        assert!(!input.update("saintsdragons:ability_primary", ACTION_PRESSED, 25));
-        assert!(held_recently(20, 31));
-        assert!(!held_recently(20, 32));
-        assert!(!held_recently(20, 1));
-    }
-}

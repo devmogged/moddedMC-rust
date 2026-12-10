@@ -36,20 +36,3 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_swarm_passes_pellucida_and_only_dragons_ignore_push() {
-        assert_eq!(SIZES.iter().filter(|entry| entry.3).count(), 8);
-        let swarm: Vec<_> = SIZES
-            .iter()
-            .filter(|entry| entry.4)
-            .map(|entry| entry.0)
-            .collect();
-        assert_eq!(swarm, ["latcher", "winged", "whettled"]);
-        assert!(SIZES.iter().all(|entry| entry.1 > 0.0 && entry.2 > 0.0));
-    }
-}

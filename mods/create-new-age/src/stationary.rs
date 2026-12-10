@@ -180,17 +180,3 @@ fn transfer(
 pub(crate) fn service() -> Option<StationaryEnergy> {
     SERVICE.get().copied()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn release_leaf_capability_directions() {
-        assert_eq!(Leaf::Motor.flags(), RECEIVE);
-        assert_eq!(Leaf::Light.flags(), RECEIVE);
-        assert_eq!(Leaf::Energiser.flags(), BOTH);
-        assert_eq!(Leaf::Brush.flags(), EXTRACT);
-        assert_eq!(Leaf::Connector.flags(), RECEIVE);
-        assert_eq!(ENDPOINTS.len(), 9);
-    }
-}

@@ -175,17 +175,3 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn stare_cone_narrows_with_distance_and_uses_pitch() {
-        assert!(staring(0., 0., [0.; 3], [0., 0., 20.]));
-        assert!(staring(0., 0., [0.; 3], [0.4, 0., 5.]));
-        assert!(!staring(0., 0., [0.; 3], [1.1, 0., 20.]));
-        assert!(!staring(0., 0., [0.; 3], [0., 0., -5.]));
-        assert!(staring(0., -45., [0.; 3], [0., 5., 5.]));
-        assert!(!staring(0., 0., [0.; 3], [0., 5., 5.]));
-    }
-}

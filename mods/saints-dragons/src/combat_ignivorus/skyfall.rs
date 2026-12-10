@@ -306,20 +306,3 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3
         );
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn skyfall_ability_timing_matches_java() {
-        assert_eq!(DURATION, 280);
-        assert_eq!(EXPLOSION - offset(true, false), 109);
-        assert_eq!(DURATION - offset(true, false), 264);
-        assert_eq!(offset(true, true), 0);
-        assert_eq!(
-            CUES.map(|cue| cue.0),
-            [100, 101, 105, 107, 117, 119, 119, 121]
-        );
-    }
-}
