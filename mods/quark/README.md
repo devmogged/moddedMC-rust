@@ -76,8 +76,9 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 4.1-489: bent bread/cookies/paper, nine vanilla chest boats and rafts, five coral dyes,
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
-contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
-variant-dependent log-to-chest recipes remain open.
+initially contained 94 recipe files. Later slices add the raw ore brick recipes and
+the woodset chest boat and furnace minecart recipes. Mixed-log chest recipes still
+require the release's fallback crafting serializer.
 
 The 28 released recipe advancements for the registered utility recipes restore
 automatic unlocks on the first player ticks. The survival scenario checks five
@@ -100,6 +101,16 @@ The recipe keys are `betterStoneToolCrafting`, `enableDispenser`,
 `coralToDye`, `bentRecipes`, `boneMealUtility`, `charcoalToBlackDye`,
 `easyHopper`, `easySticks` and `smeltRawOreBlocks`. Set `enabled` to
 `false` to disable the recipe groups and the utility item rules at startup.
+
+The five dependent recipes and their five unlock advancements are copied from
+4.1-489: direct ancient, azalea and blossom chest boats, and furnace minecarts
+made with the blackstone or deepslate furnace. They require both the utility
+option and the corresponding woodset or variant furnace module. The survival
+scenarios craft all five without a recipe grant, verify ingredient consumption,
+check both configuration gates, and restart. The real Java client scenario
+passed 229 steps, including all five crafting grids, exact outputs, and retained
+items and unlocks after reconnecting. MMC SHA-256
+`FBC3A93B3040569255FF0708FC22F51C6C3BB9D9C9CF03C879B3A658750F1F49`.
 
 `quark-utility-items.txt` and `quark-utility-items-disabled.txt` passed against
 engine `d5dc22ff5f3a`: survival furnace input, both 400-tick durations, manual

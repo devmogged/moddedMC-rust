@@ -1,0 +1,62 @@
+# quark-utility-dependent-modules-disabled: conditional recipe and advancement IDs are absent.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-utility-dependent-recipes/module-off.json quark/variant-furnaces.json
+config-file ../fixtures/quark-utility-dependent-recipes/module-off.json quark/ancient-wood.json
+config-file ../fixtures/quark-utility-dependent-recipes/module-off.json quark/azalea-wood.json
+config-file ../fixtures/quark-utility-dependent-recipes/module-off.json quark/blossom-trees.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unlocked 1 recipe|already knows
+cmd recipe give tester quark:tweaks/crafting/utility/misc/furnace_minecart
+await 5 Unlocked 1 recipe|already knows
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown recipe
+cmd execute unless entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat=true}]
+await 5 Test passed|Unknown advancement
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop
