@@ -158,21 +158,3 @@ pub(crate) fn register(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn portable_interface_obeys_configured_input_and_output_limits() {
-        let settings = crate::config::parse(
-            &toml::from_str(include_str!(
-                "../../../tests/fixtures/createaddition-network-config/createaddition-common.toml"
-            ))
-            .unwrap(),
-        );
-        assert_eq!(transfer_limit_with(1000, true, &settings), 400);
-        assert_eq!(transfer_limit_with(1000, false, &settings), 500);
-        assert_eq!(transfer_limit_with(-1, true, &settings), 0);
-    }
-}

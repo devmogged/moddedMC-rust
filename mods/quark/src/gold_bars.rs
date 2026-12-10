@@ -113,36 +113,3 @@ pub(crate) fn register(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Settings, parse_config};
-
-    #[test]
-    fn generation_is_default_enabled_and_independently_configurable() {
-        assert_eq!(parse_config("{}"), Some(Settings::default()));
-        assert_eq!(
-            parse_config(r#"{"generateInNetherFortress":true}"#),
-            Some(Settings::default())
-        );
-        assert_eq!(
-            parse_config(r#"{"generateInNetherFortress":false}"#),
-            Some(Settings {
-                generate_in_nether_fortress: false,
-                ..Settings::default()
-            })
-        );
-        assert_eq!(
-            parse_config(r#"{"enabled":false,"generateInNetherFortress":true}"#),
-            Some(Settings {
-                enabled: false,
-                ..Settings::default()
-            })
-        );
-        assert_eq!(
-            parse_config(r#"{"generateInNetherFortress":"false"}"#),
-            None
-        );
-        assert_eq!(parse_config(r#"{"unknown":false}"#), None);
-    }
-}

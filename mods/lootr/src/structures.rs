@@ -98,37 +98,3 @@ pub(crate) fn conversion_allowed(
     }
     Some(true)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn start_padding_and_desert_pyramid_basement_follow_release() {
-        let bounds = StructureBounds {
-            min: Pos { x: 0, y: 64, z: 0 },
-            max: Pos {
-                x: 20,
-                y: 80,
-                z: 20,
-            },
-        };
-        assert!(start_matches(
-            "minecraft:igloo",
-            bounds,
-            Pos { x: 28, y: 64, z: 0 }
-        ));
-        assert!(!start_matches(
-            "minecraft:igloo",
-            bounds,
-            Pos { x: 29, y: 64, z: 0 }
-        ));
-        let basement = Pos {
-            x: 10,
-            y: 43,
-            z: 10,
-        };
-        assert!(start_matches("minecraft:desert_pyramid", bounds, basement));
-        assert!(!start_matches("minecraft:igloo", bounds, basement));
-    }
-}

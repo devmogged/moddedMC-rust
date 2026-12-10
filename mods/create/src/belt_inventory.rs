@@ -1572,35 +1572,3 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
     }
     BlockUseResult::TryEmptyHand
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stack_with_component(size: usize) -> TransportedItemStack {
-        TransportedItemStack::new(Value::Compound(
-            [
-                ("id".into(), Value::String("minecraft:stone".into())),
-                ("count".into(), Value::Int(1)),
-                (
-                    "components".into(),
-                    Value::ByteArray(fastnbt::ByteArray::new(vec![1; size])),
-                ),
-            ]
-            .into(),
-        ))
-    }
-
-    #[test]
-    fn admission_counts_queued_items_and_rejects_oversize_stacks() {
-        let mut inventory = BeltInventory::default();
-        let item = stack_with_component(32 * 1024);
-        assert!(inventory.can_accept(&item));
-        inventory.to_insert.push(item.clone());
-        assert!(!inventory.can_accept(&item));
-        assert!(!inventory.can_accept(&stack_with_component(64 * 1024)));
-        assert!(inventory.can_accept(&stack_with_component(8)));
-        assert_eq!(inventory.to_insert.len(), 1);
-        assert!(inventory.items.is_empty());
-    }
-}

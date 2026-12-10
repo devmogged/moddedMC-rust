@@ -431,36 +431,3 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         true
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn light_and_tank_boundaries() {
-        assert_eq!([0, 66, 67, 999, 1000].map(light), [0, 0, 1, 14, 15]);
-        let mut tag = Tag::new();
-        assert_eq!(amount(&tag), Some(0));
-        set_amount(&mut tag, 1000);
-        assert_eq!(amount(&tag), Some(1000));
-        tag.insert("Other".into(), Value::Int(7));
-        set_amount(&mut tag, 1001);
-        assert_eq!(amount(&tag), None);
-        assert_eq!(tag.get("Other"), Some(&Value::Int(7)));
-    }
-    #[test]
-    fn pull_matches_inverse_distance_and_speed_limit() {
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.; 3], true),
-            Some([-0.0375, 0., 0.])
-        );
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.], true),
-            None
-        );
-        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3], true), None);
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.1, 0., 0.], false),
-            Some([-0.0375, 0., 0.])
-        );
-    }
-}

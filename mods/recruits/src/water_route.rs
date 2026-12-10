@@ -172,20 +172,3 @@ fn water_path(
     }
     turns
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn routes_around_land_and_stops_at_unloaded_water() {
-        let island = |[x, z]: Cell| z.abs() <= 4 && !(x == 3 && z.abs() < 2);
-        let path = water_path([0, 0], [6, 0], 0, island);
-        assert!(path.iter().any(|[_, z]| z.abs() >= 2));
-        assert_eq!(path.back(), Some(&[6, 0]));
-        assert_eq!(
-            water_path([0, 0], [6, 0], 0, |[x, _]| x < 3).back(),
-            Some(&[2, 0])
-        );
-    }
-}

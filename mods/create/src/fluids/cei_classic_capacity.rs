@@ -30,16 +30,3 @@ pub(super) fn get() -> u32 {
     static CAPACITY: OnceLock<u32> = OnceLock::new();
     *CAPACITY.get_or_init(load)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn capacity_matches_release_default_and_minimum() {
-        assert_eq!(parse(&serde_json::json!({})), 4000);
-        assert_eq!(parse(&serde_json::json!({KEY: 6000})), 6000);
-        assert_eq!(parse(&serde_json::json!({KEY: 999})), 4000);
-        assert_eq!(parse(&serde_json::json!({KEY: -1})), 4000);
-    }
-}

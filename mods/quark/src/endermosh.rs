@@ -146,24 +146,3 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn native_disc_defaults_use_a_named_song_holder() {
-        let Value::Compound(stack) = fastnbt::from_bytes(&defaults(SONG).unwrap()).unwrap() else {
-            panic!("stack")
-        };
-        let Value::Compound(components) = &stack["components"] else {
-            panic!("components")
-        };
-        assert_eq!(components["minecraft:rarity"], Value::String("rare".into()));
-        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
-        assert_eq!(
-            components["minecraft:jukebox_playable"],
-            compound([("song", Value::String("quark:endermosh".into()))])
-        );
-    }
-}

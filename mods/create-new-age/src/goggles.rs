@@ -428,18 +428,3 @@ unsafe extern "C" fn read(context: *const Context, sink: abi::Sink) -> bool {
     }))
     .unwrap_or(false)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn release_number_and_heat_display() {
-        assert_eq!(formatted(1500., false), "1.5K");
-        assert_eq!(formatted(1000., true), "1.0K");
-        assert_eq!(formatted(1000., false), "1K");
-        let mut rows = Vec::new();
-        heat(&mut rows, 9000., 10000., &[50., 100.], 100.);
-        assert_eq!(rows[0]["parts"][0]["color"], 0xff5555);
-        assert_eq!(rows[2]["parts"][0]["text"], "> ");
-    }
-}

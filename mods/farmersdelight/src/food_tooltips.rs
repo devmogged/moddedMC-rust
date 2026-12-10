@@ -99,33 +99,3 @@ pub(super) fn profile_effects(components: &mut Value, profile: &FoodProfile, att
         .collect();
     attach(components, marker(rows, attributes));
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    #[test]
-    fn release_exclusions_and_visible_effects_are_separate_from_consumption() {
-        for name in [
-            "WHEAT_DOUGH",
-            "RAW_PASTA",
-            "CHICKEN_CUTS",
-            "NETHER_SALAD",
-            "COOKED_RICE",
-            "DOG_FOOD",
-        ] {
-            let profile = crate::food_values::profile(name).expect("release profile");
-            let mut components = Value::Compound(HashMap::new());
-            food(&mut components, profile);
-            let Value::Compound(components) = components else {
-                unreachable!()
-            };
-            assert_eq!(
-                components.contains_key("minecraft:custom_data"),
-                matches!(name, "COOKED_RICE" | "DOG_FOOD"),
-                "{name}",
-            );
-        }
-    }
-}

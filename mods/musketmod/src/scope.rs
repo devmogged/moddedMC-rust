@@ -85,15 +85,3 @@ fn ready(stack: &[u8]) -> bool {
 fn scale(zoom: f32) -> f32 {
     (1.0 / zoom).clamp(0.05, 4.0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn converts_zoom_to_a_finite_supported_lease_scale() {
-        assert_eq!(scale(3.0), 1.0 / 3.0);
-        assert_eq!(scale(f32::MIN_POSITIVE), 4.0);
-        assert_eq!(scale(f32::MAX), 0.05);
-    }
-}

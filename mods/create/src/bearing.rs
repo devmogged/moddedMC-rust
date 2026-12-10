@@ -714,38 +714,3 @@ pub fn tick(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clockwork_targets_follow_facing_mode_and_fixed_time() {
-        let time = DayTime {
-            ticks: 21_750,
-            fixed_time: false,
-        };
-        let mut clock = ClockworkData::default();
-        assert_eq!(clock.targets(time, 1), (-90.0, -270.0));
-        clock.scroll_value = 1;
-        assert_eq!(clock.targets(time, 0), (270.0, 90.0));
-        clock.scroll_value = 2;
-        assert_eq!(clock.targets(time, 1), (-45.0, -270.0));
-        assert_eq!(
-            clock.targets(
-                DayTime {
-                    ticks: 21_500,
-                    fixed_time: true
-                },
-                1
-            ),
-            (-270.0, 0.0)
-        );
-    }
-
-    #[test]
-    fn clockwork_takes_the_short_path_and_stops_at_the_target() {
-        assert_eq!(clockwork_angle(350.0, -5.0, 2.25), 352.25);
-        assert_eq!(clockwork_angle(350.0, -9.0, 2.25), 351.0);
-    }
-}

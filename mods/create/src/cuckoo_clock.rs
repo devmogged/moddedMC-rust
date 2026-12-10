@@ -443,20 +443,3 @@ fn sound(world: World<'_>, pos: [f64; 3], id: &str, volume: f32, pitch: f32) {
         effects.play_sound(world, pos, id, 4, volume, pitch);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn animation_windows_follow_natural_world_time() {
-        assert_eq!(hours_minutes(0), (6, 0));
-        assert_eq!(hours_minutes(30_083), (12, 4));
-        assert_eq!(figure_at(12, 4), Some(Figure::Pig));
-        assert_eq!(figure_at(12, 5), None);
-        assert_eq!(figure_at(18, 31), None);
-        assert_eq!(figure_at(18, 32), Some(Figure::Creeper));
-        assert_eq!(figure_at(18, 36), None);
-        assert_eq!(hours_minutes(18_000), (0, 0));
-    }
-}

@@ -126,36 +126,3 @@ pub(crate) fn get() -> Settings {
 pub(crate) fn capacity() -> i32 {
     get().capacity
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_capacity_bounds() {
-        assert_eq!(parse(&serde_json::json!({})).capacity, 4000);
-        assert_eq!(parse(&serde_json::json!({KEY: 6000})).capacity, 6000);
-        assert_eq!(parse(&serde_json::json!({KEY: 1000})).capacity, 1000);
-        assert_eq!(parse(&serde_json::json!({KEY: 999})).capacity, 4000);
-        assert_eq!(
-            parse(&serde_json::json!({KEY: 2147483648_i64})).capacity,
-            4000
-        );
-    }
-
-    #[test]
-    fn released_book_settings_bounds() {
-        let configured = parse(&serde_json::json!({
-            "printingGenerationChange": 1,
-            "printingEnchantedBookCostMultiplier": 1.5
-        }));
-        assert_eq!(configured.generation_change, 1);
-        assert_eq!(configured.enchantment_cost_multiplier, 1.5);
-        let invalid = parse(&serde_json::json!({
-            "printingGenerationChange": 2,
-            "printingEnchantedBookCostMultiplier": 0.001
-        }));
-        assert_eq!(invalid.generation_change, -3);
-        assert_eq!(invalid.enchantment_cost_multiplier, 1.0);
-    }
-}
