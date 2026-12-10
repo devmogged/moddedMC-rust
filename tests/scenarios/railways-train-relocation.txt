@@ -57,7 +57,9 @@ await 6 Select a track to relocate the train
 # Default Creative range still rejects a destination across the gap.
 cmd tp tester 2491.5 101 2447.5 90 35
 wait 0.5
-bot use 2489 100 2449
+# A normal track's outline is 4/16 high. Send the actual top hit, not
+# the bot's default full-block top (which the server correctly rejects).
+bot use 2489 100 2449 up main 0.5 0.25 0.5
 await 6 Train relocation aborted
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 cmd gamemode survival tester
@@ -67,12 +69,12 @@ bot use-item main
 await 6 Select a track to relocate the train
 cmd tp tester 2438.5 101 2447.5 90 35
 wait 0.5
-bot use 2436 100 2449
+bot use 2436 100 2449 up main 0.5 0.25 0.5
 await 6 Cannot relocate train here
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 cmd tp tester 2443.5 101 2447.5 90 35
 wait 0.5
-bot use 2441 100 2449
+bot use 2441 100 2449 up main 0.5 0.25 0.5
 await 8 Train relocated
 await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
 cmd save-all flush
