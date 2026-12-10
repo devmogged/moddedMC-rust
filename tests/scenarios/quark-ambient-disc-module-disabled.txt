@@ -1,0 +1,47 @@
+# The module switch overrides a positive acquisition switch.
+config-file ../fixtures/quark-ambient-discs/module-disabled.json quark/ambient-discs.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:music_disc_drips
+await 5 Unknown item
+cmd give tester quark:music_disc_ocean
+await 5 Unknown item
+cmd give tester quark:music_disc_rain
+await 5 Unknown item
+cmd give tester quark:music_disc_wind
+await 5 Unknown item
+cmd give tester quark:music_disc_fire
+await 5 Unknown item
+cmd give tester quark:music_disc_clock
+await 5 Unknown item
+cmd give tester quark:music_disc_crickets
+await 5 Unknown item
+cmd give tester quark:music_disc_chatter
+await 5 Unknown item
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd give tester quark:music_disc_drips
+await 5 Unknown item
+cmd give tester quark:music_disc_ocean
+await 5 Unknown item
+cmd give tester quark:music_disc_rain
+await 5 Unknown item
+cmd give tester quark:music_disc_wind
+await 5 Unknown item
+cmd give tester quark:music_disc_fire
+await 5 Unknown item
+cmd give tester quark:music_disc_clock
+await 5 Unknown item
+cmd give tester quark:music_disc_crickets
+await 5 Unknown item
+cmd give tester quark:music_disc_chatter
+await 5 Unknown item
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
