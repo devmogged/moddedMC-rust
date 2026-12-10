@@ -271,8 +271,18 @@ fn inspect(world: &World, player: &Player, head_item: &str, worn: bool) -> Optio
 }
 
 struct Sent {
-    bytes: Vec<u8>,
+    hash: u64,
+    len: usize,
     tick: u64,
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
 }
 
 type Viewers = HashMap<i32, Sent>;
@@ -286,19 +296,14 @@ fn next_packet(
     frame: Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
     if let Some(frame) = frame {
-        if previous
-            .get(&id)
-            .is_some_and(|old| old.bytes == frame && tick.saturating_sub(old.tick) < REFRESH)
-        {
+        let len = frame.len();
+        let hash = fnv1a_64(&frame);
+        if previous.get(&id).is_some_and(|old| {
+            old.hash == hash && old.len == len && tick.saturating_sub(old.tick) < REFRESH
+        }) {
             return None;
         }
-        previous.insert(
-            id,
-            Sent {
-                bytes: frame.clone(),
-                tick,
-            },
-        );
+        previous.insert(id, Sent { hash, len, tick });
         Some(frame)
     } else {
         previous.remove(&id).map(|_| Vec::new())
@@ -397,6 +402,9 @@ unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
     };
     if empty {
         cache.remove(&key);
+        if cache.capacity() > 64 && cache.len().saturating_mul(4) < cache.capacity() {
+            cache.shrink_to_fit();
+        }
     }
     true
 }

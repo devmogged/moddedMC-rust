@@ -210,32 +210,44 @@ fn stop_track(player: &Player, key: &str) {
 
 /// Leases also expire when the source block unloads or the player changes dimension.
 pub fn tick_display(time: u64) {
-    crate::lock(&BARS).retain(|_, bar| {
-        let Some(player) = bar.lease.player.upgrade() else {
-            return false;
-        };
-        if bar.lease.expired(&player, time)
-            || bar.tracker.as_ref().is_some_and(|tracker| {
-                !tracker
-                    .upgrade()
-                    .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
-            })
-        {
-            remove_bar(&player, &bar.uuid);
-            return false;
+    {
+        let mut bars = crate::lock(&BARS);
+        bars.retain(|_, bar| {
+            let Some(player) = bar.lease.player.upgrade() else {
+                return false;
+            };
+            if bar.lease.expired(&player, time)
+                || bar.tracker.as_ref().is_some_and(|tracker| {
+                    !tracker
+                        .upgrade()
+                        .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
+                })
+            {
+                remove_bar(&player, &bar.uuid);
+                return false;
+            }
+            true
+        });
+        if bars.capacity() > 64 && bars.len().saturating_mul(4) < bars.capacity() {
+            bars.shrink_to_fit();
         }
-        true
-    });
-    crate::lock(&MUSIC).retain(|(_, key), lease| {
-        let Some(player) = lease.player.upgrade() else {
-            return false;
-        };
-        if lease.expired(&player, time) {
-            stop_track(&player, key);
-            return false;
+    }
+    {
+        let mut music = crate::lock(&MUSIC);
+        music.retain(|(_, key), lease| {
+            let Some(player) = lease.player.upgrade() else {
+                return false;
+            };
+            if lease.expired(&player, time) {
+                stop_track(&player, key);
+                return false;
+            }
+            true
+        });
+        if music.capacity() > 64 && music.len().saturating_mul(4) < music.capacity() {
+            music.shrink_to_fit();
         }
-        true
-    });
+    }
     tick_audio_loops(time);
     tick_shakes(time);
 }
@@ -1358,7 +1370,11 @@ fn send_particle(
         data,
     );
     if viewer == -1 {
-        world.broadcast_packet_all(&packet);
+        for player in world.players.load().iter() {
+            if (player.position() - position).length_squared() <= 32.0 * 32.0 {
+                player.try_send_client_packet(&packet);
+            }
+        }
     } else {
         let Some(entity) = world.get_entity_by_id(viewer) else {
             return false;
