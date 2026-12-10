@@ -1025,3 +1025,39 @@ route, surveys, tool transitions and replay log are preserved at
 `cache/handoffs/cos-2683-nether-upper-corridor-save/`. The source save
 rehashes unchanged. This remains headless intermediate progression;
 no fortress arrival, new graphical acceptance or End completion is claimed.
+
+### Retool away from loose Nether drops
+
+Two earlier retool attempts hit an unexpected netherrack cursor stack while
+the crafting menu was open beside loose drops ([#3111](https://github.com/devmogged/moddedMC-rust/issues/3111)).
+Read-only inspection of the stopped player NBT showed both had actually
+crafted two valid picks, with six cobblestone and four sticks consumed;
+the cursor error alone does not establish an item loss or duplication.
+These failed attempts were not adopted as the continuation.
+
+The survivor resumed the immutable corridor save, remained in shelter until
+the 22 nearby item entities expired naturally, discarded seven full
+netherrack stacks using ordinary inventory actions, and walked 12 previous
+corridor waypoints to a clean crafting site. Seven stone picks were crafted
+from 21 acquired cobblestone and 14 sticks. The portable crafting table was
+placed, reclaimed and returned to its original inventory slot. The survivor
+walked back to (-590.41292, 111, -365.49244), with exactly 1,191 stone-pick
+uses remaining (274 + 7 × 131), unchanged health 16.64 and food 16. All
+unrelated inventory and equipment remained intact.
+
+The [retool checkpoint](../tests/scenarios/survival-natural-nether-retool-after-expiry-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries, the
+Nether position, health and the air cell left by the reclaimed crafting
+table. The 33 corrected archives loaded in 3.8278303 s and 379.8211 ms on
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new build of main).
+Fixture SHA-256:
+`3BEEF00AC70E041BAA3F31D9D4AC75C8D1C04031FB6C39B5F6C023FCD98ED9F2`.
+The stopped save, 52 world hashes, 33 archive hashes, action logs and
+replay log are preserved at
+`cache/handoffs/cos-2683-nether-retool-after-expiry-save/`. The expiry-only
+intermediate save and original corridor save are preserved separately;
+both position and exact inventory were unchanged during the natural expiry.
+No grants, teleports, world edits, tick-rate changes or difficulty changes
+were used. This is headless intermediate progression, not a claim of
+fortress arrival or new graphical acceptance.
