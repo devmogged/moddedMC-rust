@@ -1194,6 +1194,127 @@ mod tests {
         );
     }
 
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn screen_state_refresh_preserves_quick_move_and_exact_item_preimages() {
+        use super::{ManagedScreen, Rule};
+        use pumpkin_data::data_component_impl::CustomDataImpl;
+        use pumpkin_inventory::inventory::Inventory;
+        use pumpkin_nbt::compound::NbtCompound;
+        use std::sync::atomic::AtomicUsize;
+
+        let marker = |progress, other, count| {
+            let mut state = NbtCompound::new();
+            state.put_int("progress", progress);
+            let mut data = NbtCompound::new();
+            data.put_compound("moddedmc:screen_state", state);
+            data.put_int("other", other);
+            let mut stack = ItemStack::new(count, &Item::PAPER);
+            stack.set_data_component(CustomDataImpl::new(data));
+            stack
+        };
+        let open = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let closed = SlotAccess {
+            take: false,
+            insert: false,
+        };
+        // Only a presentation-compound change in an inaccessible slot may be
+        // refreshed without rejecting the click. Real item mutations must fail.
+        for (next_marker, next_item, marker_access, accepted) in [
+            (marker(2, 7, 1), ItemStack::EMPTY.clone(), closed, true),
+            (marker(2, 8, 1), ItemStack::EMPTY.clone(), closed, false),
+            (marker(2, 7, 2), ItemStack::EMPTY.clone(), closed, false),
+            (
+                ItemStack::new(1, &Item::PAPER),
+                ItemStack::EMPTY.clone(),
+                closed,
+                false,
+            ),
+            (
+                marker(2, 7, 1),
+                ItemStack::new(1, &Item::DIAMOND),
+                closed,
+                false,
+            ),
+            (marker(2, 7, 1), ItemStack::EMPTY.clone(), open, false),
+        ] {
+            let player = CursorPlayer(Arc::new(PlayerInventory::new(
+                Arc::new(Mutex::new(EntityEquipment::new())),
+                Arc::default(),
+            )));
+            let bowl = ItemStack::new(1, &Item::BOWL);
+            player.0.set_stack(0, bowl.clone());
+            let mut stacks = vec![ItemStack::EMPTY.clone(); 9];
+            stacks[8] = marker(1, 7, 1);
+            let mut access = vec![open; 9];
+            access[8] = marker_access;
+            let view: View = Arc::new(Mutex::new(Some(State {
+                stacks: stacks.clone(),
+                access: access.clone(),
+                policies: vec![0; 9],
+                controls: 0,
+                wide: None,
+            })));
+            let accepts: Arc<Rule> = Arc::new(|_, _| true);
+            let calls = Arc::new(AtomicUsize::new(0));
+            let persist_calls = Arc::clone(&calls);
+            let expected_marker = next_marker.clone();
+            let expected_bowl = bowl.clone();
+            let mut screen = ManagedScreen::new(
+                1,
+                &player,
+                Arc::clone(&view),
+                Arc::new(|_| true),
+                Vec::new(),
+                &accepts,
+                Arc::new(|_| 1),
+                &[0; 9],
+                Arc::new(move |_, transfer, _, _| {
+                    persist_calls.fetch_add(1, Ordering::Relaxed);
+                    assert!(transfer.before_container[0].is_empty());
+                    assert!(transfer.after_container[0].are_equal(&expected_bowl));
+                    assert!(transfer.before_container[8].are_equal(&expected_marker));
+                    assert!(transfer.after_container[8].are_equal(&expected_marker));
+                    true
+                }),
+                Arc::new(|_, _| true),
+                None,
+            )
+            .unwrap();
+            let player_slot = screen.get_behaviour().slots[9..]
+                .iter()
+                .position(|slot| slot.get_index() == 0)
+                .unwrap()
+                + 9;
+            stacks[0] = next_item.clone();
+            stacks[8] = next_marker.clone();
+            assert!(apply_mutation(
+                &view,
+                stacks,
+                access,
+                vec![0; 9],
+                None,
+                || true
+            ));
+            // No screen sync between the guarded mutation and the packet.
+            screen.on_slot_click(player_slot as i32, 0, SlotActionType::QuickMove, &player);
+            assert_eq!(calls.load(Ordering::Relaxed), usize::from(accepted));
+            let state = lock(&view);
+            let state = state.as_ref().unwrap();
+            assert!(state.stacks[8].are_equal(&next_marker));
+            if accepted {
+                assert!(player.0.get_stack(0).is_empty());
+                assert!(state.stacks[0].are_equal(&bowl));
+            } else {
+                assert!(player.0.get_stack(0).are_equal(&bowl));
+                assert!(state.stacks[0].are_equal(&next_item));
+            }
+        }
+    }
+
     #[derive(Default)]
     struct ControlEvents {
         cancel_at: AtomicU8,
