@@ -1001,3 +1001,27 @@ hashes, route, surveys, tool transitions, and replay log are in
 `cache/handoffs/cos-2683-nether-upper-layer-save/`. No grants, teleports,
 world edits or difficulty changes were used. Fortress arrival and End
 progression still require natural-route and real-client evidence.
+
+### Continued upper Nether corridor
+
+The same survivor resumed the immutable upper-layer save and advanced
+through three bounded, roofed corridor plans at Y111. Ordinary movement
+and excavation produced 74 waypoints and 148 mined blocks; the worn
+stone pick broke at its 131-use durability limit, and one acquired
+replacement was selected through the inventory. The remaining mining
+budget is 274 stone-pick uses (422 minus 148). Health and food remained
+16.64 and 16. The endpoint (-590.41288, 111, -365.49244) is another
+52.33 horizontal blocks closer to the located fortress.
+
+The [upper corridor checkpoint](../tests/scenarios/survival-natural-nether-upper-corridor-checkpoint.txt)
+passed two cold boots, checking all 38 inventory/equipment entries,
+the Nether position, health and all 148 excavated cells. The 33 corrected
+archives loaded in 5.4322106 s and 525.3469 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a fresh build of the later main). Fixture SHA-256
+`C5792AC491CA9514A50CF79278087D13E0F0100CC58AFE2E6CAD8DD2AA982F4E`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, exact
+route, surveys, tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-upper-corridor-save/`. The source save
+rehashes unchanged. This remains headless intermediate progression;
+no fortress arrival, new graphical acceptance or End completion is claimed.
