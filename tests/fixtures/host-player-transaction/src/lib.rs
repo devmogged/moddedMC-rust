@@ -52,6 +52,7 @@ impl Mod for Fixture {
         items::require()?;
         player_transactions::require()?;
         multi_entity_cas::require_player_output()?;
+        interaction::require_block_replacement_selection()?;
         containers::require_native_container_deliveries()?;
         loaded_worlds::require()?;
         Ok(())
@@ -526,6 +527,23 @@ fn staged_use(args: &mut UseBlock<'_>) -> BlockUseResult {
     if !args.with_item {
         return BlockUseResult::Pass;
     }
+    if let Some(id) = args
+        .stack
+        .read()
+        .and_then(|stack| read(&stack))
+        .and_then(|stack| match stack.get("id") {
+            Some(Value::String(id)) => Some(id.clone()),
+            _ => None,
+        })
+        && matches!(
+            id.as_str(),
+            "minecraft:oak_log" | "minecraft:barrel" | "minecraft:torch"
+        )
+    {
+        let passed = check_replacement_selection(args, &id).unwrap_or(false);
+        moddedmc_api::info(&format!("abi replacement selection {id} passed={passed}"));
+        return BlockUseResult::Success;
+    }
     let passed = check_staged_use(args).unwrap_or(false);
     moddedmc_api::info(&format!(
         "abi staged tx main_hand={} passed={passed}",
@@ -533,6 +551,59 @@ fn staged_use(args: &mut UseBlock<'_>) -> BlockUseResult {
     ));
     // Even PASS after a successful transaction must consume the old action.
     BlockUseResult::Pass
+}
+
+fn check_replacement_selection(args: &UseBlock<'_>, id: &str) -> Option<bool> {
+    let before = args.world.entity_snapshot(args.position)?;
+    let held = args.stack.read()?;
+    let selector = match args.face {
+        1 => Pos {
+            y: args.position.y + 1,
+            ..args.position
+        },
+        4 => Pos {
+            x: args.position.x - 1,
+            ..args.position
+        },
+        _ => return Some(false),
+    };
+    let api = interaction::require_block_replacement_selection().ok()?;
+    let remote = Pos {
+        x: args.position.x + 8,
+        ..args.position
+    };
+    if api.select(args, remote, [0.5, 1.0, 0.5]).is_some() {
+        return Some(false);
+    }
+    let selected = api.select(args, selector, [0.5, 1.0, 0.5]);
+    let valid = match (id, selected) {
+        ("minecraft:oak_log", Some(selected)) => {
+            selected.state
+                == content::require()
+                    .ok()?
+                    .state("minecraft:oak_log[axis=x]")?
+                && selected.entity.is_none()
+                && selected.place_sound == "block.wood.place"
+        }
+        ("minecraft:barrel", Some(selected)) => {
+            let tag = read(&selected.entity?)?;
+            tag.get("id") == Some(&Value::String("minecraft:barrel".into()))
+                && tag.get("x") == Some(&Value::Int(args.position.x))
+                && tag.get("y") == Some(&Value::Int(args.position.y))
+                && tag.get("z") == Some(&Value::Int(args.position.z))
+                && selected.place_sound == "block.wood.place"
+        }
+        ("minecraft:torch", None) => true,
+        _ => false,
+    };
+    let after = args.world.entity_snapshot(args.position)?;
+    Some(
+        valid
+            && before.state == after.state
+            && before.incarnation == after.incarnation
+            && before.nbt == after.nbt
+            && args.stack.read()? == held,
+    )
 }
 
 fn disjoint_use(args: &mut UseOnBlock<'_>, phase: &str) -> UseResult {

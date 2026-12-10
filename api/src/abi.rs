@@ -4136,6 +4136,24 @@ pub struct HotbarPlacementEdit {
     pub hand_replacement: Str,
 }
 
+pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
+
+/// Select a held block's native placement state without performing placement.
+#[repr(C)]
+pub struct BlockReplacementSelectionV1 {
+    pub size: usize,
+    /// Active block-use hand, selector cell, clicked face and absolute hit.
+    /// Returns the selected state, default entity NBT (or empty) and place
+    /// sound ID. Survival is checked at the original clicked cell.
+    pub select:
+        unsafe extern "C" fn(EntityRef, StackRef, Pos, u8, Vec3, *mut u32, Sink, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockReplacementSelectionV1, select) == size_of::<usize>());
+    assert!(size_of::<BlockReplacementSelectionV1>() == 2 * size_of::<usize>());
+};
+
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
 /// The host initializes consumed counts to zero. Return true only after
