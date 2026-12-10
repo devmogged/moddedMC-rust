@@ -882,24 +882,33 @@ pub const fn pos(p: BlockPos) -> Pos {
 // The mod's functions get its own instance and arguments borrowed for the call; the SDK catches
 /// Read-mostly hook list populated during mod registration and snapshotted lock-free
 /// when empty or via a zero-allocation `Arc` clone on hot event paths.
-pub(crate) struct HookList<T> {
+pub struct HookList<T> {
     active: AtomicBool,
     entries: RwLock<Option<Arc<[T]>>>,
 }
 
+impl<T> Default for HookList<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T> HookList<T> {
-    pub(crate) const fn new() -> Self {
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             active: AtomicBool::new(false),
             entries: RwLock::new(None),
         }
     }
 
-    pub(crate) fn has_any(&self) -> bool {
+    #[must_use]
+    pub fn has_any(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
 
-    pub(crate) fn snapshot(&self) -> Option<Arc<[T]>> {
+    #[must_use]
+    pub fn snapshot(&self) -> Option<Arc<[T]>> {
         if !self.has_any() {
             return None;
         }
@@ -908,7 +917,7 @@ impl<T> HookList<T> {
 }
 
 impl<T: Clone> HookList<T> {
-    pub(crate) fn push(&self, item: T) -> bool {
+    pub fn push(&self, item: T) -> bool {
         let mut guard = crate::write(&self.entries);
         let first = guard.is_none();
         let mut next = guard.as_deref().unwrap_or_default().to_vec();
@@ -918,7 +927,7 @@ impl<T: Clone> HookList<T> {
         first
     }
 
-    pub(crate) fn push_if_installed(&self, item: T, install: impl FnOnce() -> bool) -> bool {
+    pub fn push_if_installed(&self, item: T, install: impl FnOnce() -> bool) -> bool {
         let mut guard = crate::write(&self.entries);
         if guard.is_none() && !install() {
             return false;

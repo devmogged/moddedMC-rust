@@ -15,6 +15,10 @@ const REFRESH_TICKS: u64 = 45;
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes &T"
+)]
 const fn is_default_uv_scale(uv_scale: &[f32; 2]) -> bool {
     uv_scale[0].to_bits() == 1.0f32.to_bits() && uv_scale[1].to_bits() == 1.0f32.to_bits()
 }
