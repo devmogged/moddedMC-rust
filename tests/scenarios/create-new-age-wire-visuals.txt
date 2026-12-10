@@ -1,4 +1,4 @@
-# Reciprocal wire visuals are transient, unique, rebuilt after restart and
+# Reciprocal wire meshes are transient, unique, rebuilt after restart and
 # removed with the actual link. Test both connector and street-light anchors.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start
@@ -25,32 +25,42 @@ bot use 2830 301 2832 up
 wait 0.5
 bot use 2834 301 2832 up
 await-cmd 8 block data: "COPPER"$ && data get block 2830 301 2832 connections[0].wire
-await-cmd 10 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+await 15 \[bot\] world mesh tester: show create_new_age:wire/2830_301_2832/2834_301_2832/0 create_new_age:textures/wire/copper.png 80 4 ffffffff
+bot expect world-mesh create_new_age:wire/2830_301_2832/2834_301_2832/0 create_new_age:textures/wire/copper.png 80 4 ffffffff
 wait 3
-await-cmd 5 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+reject \[bot\] world mesh for
+bot expect world-mesh count 1
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
 cmd item replace entity tester hotbar.0 with create_new_age:overcharged_diamond_wire 1
 await 10 Replaced a slot on tester
 bot use 2830 301 2832 up
 wait 0.5
 bot use 2832 301 2834 up
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+await 15 \[bot\] world mesh tester: show create_new_age:wire/2830_301_2832/2832_301_2834/0 create_new_age:textures/wire/overcharged_diamond.png 58 4 ffffffff
+bot expect world-mesh count 2
 cmd save-all flush
 stop
 start
 botstart tester
 await 15 \[bot\] joined as tester
-await-cmd 15 ^Test passed\. Count: 8$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+await 15 \[bot\] world mesh tester: show create_new_age:wire/2830_301_2832/2834_301_2832/0
+await 15 \[bot\] world mesh tester: show create_new_age:wire/2830_301_2832/2832_301_2834/0
+bot expect world-mesh create_new_age:wire/2830_301_2832/2834_301_2832/0 create_new_age:textures/wire/copper.png 80 4 ffffffff
+bot expect world-mesh create_new_age:wire/2830_301_2832/2832_301_2834/0 create_new_age:textures/wire/overcharged_diamond.png 58 4 ffffffff
 cmd setblock 2834 301 2832 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
-await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+await 15 \[bot\] world mesh tester: clear create_new_age:wire/2830_301_2832/2834_301_2832/0
+bot expect world-mesh create_new_age:wire/2830_301_2832/2834_301_2832/0 absent
+bot expect world-mesh create_new_age:wire/2830_301_2832/2832_301_2834/0 create_new_age:textures/wire/overcharged_diamond.png 58 4 ffffffff
 cmd setblock 2832 301 2834 minecraft:air
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
+await 15 \[bot\] world mesh tester: clear create_new_age:wire/2830_301_2832/2832_301_2834/0
+bot expect world-mesh count 0
 cmd save-all flush
 stop
 start
 botstart tester
 await 15 \[bot\] joined as tester
+wait 3
+bot expect world-mesh count 0
 await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}] unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/overcharged_diamond"}}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 stop
