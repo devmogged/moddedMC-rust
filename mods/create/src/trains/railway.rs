@@ -421,6 +421,9 @@ fn write(world: &World<'_>, data: &RailwayData) -> Result<(), String> {
     let bytes = data.to_nbt()?;
     if saved.write(world, key, &bytes) {
         invalidate();
+        if !super::switches::reconcile_exits(*world, data) {
+            return Err("host refused create_track_switches reconciliation".into());
+        }
         Ok(())
     } else {
         Err("host refused create_tracks saved-data write".into())
