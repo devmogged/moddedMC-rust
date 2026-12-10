@@ -53,7 +53,13 @@ pub(crate) fn admin_teleport(command: moddedmc_api::Command<'_>, commands: Comma
     }
     let count = player.with_entity_context(|world, _| {
         let mut count = 0;
-        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+        for id in entities.entities_matching(
+            world,
+            [-30_000_001.0; 3],
+            [30_000_001.0; 3],
+            -1,
+            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+        ) {
             let moved = entities
                 .with_entity(world, id, |mob| {
                     let Some(destination) =
