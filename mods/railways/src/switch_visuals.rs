@@ -192,6 +192,23 @@ fn brass_pose(pos: Pos, yaw: f64, angle: f64) -> Pose {
     Pose { position, rotation }
 }
 
+fn casing_offset(shape: &str, alternate: bool) -> [f64; 3] {
+    match shape {
+        // The native level casing fixture moves its whole rail model up to
+        // the slab surface; keep its overlay on the same visible rail.
+        "xo" | "zo" | "te" | "tw" | "tn" | "ts" | "cr_o" => {
+            [0.0, if alternate { 3.0 / 16.0 } else { 0.5 }, 0.0]
+        }
+        // Released CRBlockPartials.TrackCasingSpec overlay shifts.
+        "pd" | "nd" => [0.0, if alternate { 1.0 / 16.0 } else { 6.0 / 16.0 }, 0.0],
+        "an" => [0.0, 3.0 / 16.0, 3.0 / 16.0],
+        "as" => [0.0, 3.0 / 16.0, -3.0 / 16.0],
+        "ae" => [-3.0 / 16.0, 3.0 / 16.0, 0.0],
+        "aw" => [3.0 / 16.0, 3.0 / 16.0, 0.0],
+        _ => [0.0; 3],
+    }
+}
+
 fn overlay_pose(world: World<'_>, content: Content, view: &View) -> Option<(String, Pose)> {
     if !view.valid {
         return None;
@@ -217,17 +234,23 @@ fn overlay_pose(world: World<'_>, content: Content, view: &View) -> Option<(Stri
     }
     if id.ends_with("monorail") {
         position[1] += 14.0 / 16.0;
-    } else if matches!(shape, "xo" | "zo" | "te" | "tw" | "tn" | "ts" | "cr_o")
-        && let Some(data) = world
-            .entity(view.target)
-            .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(&bytes).ok())
+    } else if let Some(data) = world
+        .entity(view.target)
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(&bytes).ok())
         && matches!(data.get("RailwaysCasing"), Some(fastnbt::Value::String(_)))
     {
         let alternate = matches!(
             data.get("RailwaysAlternateCasing"),
             Some(fastnbt::Value::Byte(1))
         );
-        position[1] += if alternate { 3.0 / 16.0 } else { 0.5 };
+        for (axis, offset) in position.iter_mut().zip(casing_offset(shape, alternate)) {
+            *axis += offset;
+        }
+    }
+    if view.overlap {
+        // CustomTrackOverlayRendering translates +1 along the rotated local X.
+        position[0] += yaw.cos();
+        position[2] -= yaw.sin();
     }
     let phantom = if id == "railways:track_phantom" {
         "phantom_"
@@ -399,5 +422,16 @@ mod tests {
         assert_eq!(target_angle(true, 0, 5), -0.4);
         assert_eq!(target_angle(true, 1, 7), -0.4);
         assert_eq!(target_angle(true, 2, 7), 0.4);
+    }
+
+    #[test]
+    fn casing_overlay_offsets_follow_track_shape() {
+        assert_eq!(casing_offset("xo", false), [0.0, 0.5, 0.0]);
+        assert_eq!(casing_offset("zo", true), [0.0, 3.0 / 16.0, 0.0]);
+        assert_eq!(casing_offset("pd", true), [0.0, 1.0 / 16.0, 0.0]);
+        assert_eq!(casing_offset("an", false), [0.0, 3.0 / 16.0, 3.0 / 16.0]);
+        assert_eq!(casing_offset("as", true), [0.0, 3.0 / 16.0, -3.0 / 16.0]);
+        assert_eq!(casing_offset("ae", false), [-3.0 / 16.0, 3.0 / 16.0, 0.0]);
+        assert_eq!(casing_offset("aw", true), [3.0 / 16.0, 3.0 / 16.0, 0.0]);
     }
 }
