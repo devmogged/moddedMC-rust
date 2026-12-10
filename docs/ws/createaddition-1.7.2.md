@@ -66,7 +66,7 @@ Fluid defaults: seed oil viscosity 2000, density 1400; bioethanol viscosity
 2500, density 1600. Both have level decrease 2, tick rate 15, slope find
 distance 6, explosion resistance 100, one bucket per item stack.
 
-## Current acceptance checkpoint — 2026-12-09
+## Current acceptance checkpoint — 2026-12-10
 
 Issue #67 records 14 of 15 checklist rows delivered on main. The final
 row combines Ponder and exact placed-wire rendering. All 52 active registry
@@ -83,11 +83,12 @@ Additions SHA-256 `B2397BB9D058AB343C5F3A7F4A1B1F3037D7A8082C59418915A971D79E82B
 report `cache/w9-67-ponder-main-client/26237824f096fb228cabe9d5e04a3cb3/run-000001a25a169b48-5a4a057db1704be095c40ebcec5619ec/report.json`.
 All 13 additional unconditional tutorials opened with their localized
 titles and captions; the ComputerCraft tutorial remains conditional.
-The shared player applies only `Speed` from `block_entity_data`, so these
-checks do not establish fidelity of servo `State`, pump `Active` or
-portable interface `Distance`/`Timer` animation.
+The baseline player applies only `Speed` from `block_entity_data`; these
+playback checks alone do not establish exact block-entity animation. The
+focused animation candidate below exercises servo `State`, pump `Active`
+and portable interface `Distance`/`Timer`.
 
-Placed wire candidate #2848 publishes the release's two crossed strips
+Placed wire PR #2848 publishes the release's two crossed strips
 over 24 sections (48 quads), attachment offsets, sag, endpoint lighting
 and seven festive RGB cubes using the generic tracked mesh interface
 (#2826). It requires the companion receiver and partial-carrier lighting
@@ -141,8 +142,67 @@ without removing the diagonal copper link. Report copy SHA-256
 No render errors were reported. The content branch has the same Additions production
 tree as tested integration `19a31c9794`; 114 crate tests and strict
 Clippy passed.
-Both PRs' required Check passed on their recorded heads. The candidate
-is not delivered until #2846 and #2848 land in that order.
+Both PRs' required Check passed on their recorded heads. The receiver
+#2846, placed-wire consumer #2848 and Ponder wire fix #2897 are merged.
+
+### Integrated wire and animation evidence
+
+The refreshed candidate `70c30e7608` against main `d8cf08d366` passed
+all ten real 26.3 client scenarios (1,467/1,467 steps): seven placed-wire
+fixtures (699), Ponder animation (220), Ponder connector phases (86) and
+full playback (462). All ten render-diagnostic assertions passed.
+The 53 world-mesh observations exactly matched the earlier verified
+reports, including 38 rendered observations (1,416 submitted quads)
+and 15 absence observations. Seven completed Ponder wire frames and eight
+link meshes exactly matched the source-verified geometry. The independent
+animation checker verified 14 completed frames and 63 baked parts.
+The [archived candidate ledger](https://github.com/devmogged/moddedMC-rust/blob/bd389de289/docs/ws/createaddition-1.7.2.md)
+records all ten individual report hashes, artifact identities, native
+scenario results and inspected screenshots. This is candidate evidence,
+not a fresh run of merged main.
+
+The remaining animation PR #2934 (`ab24404c74`, base `80ddf351d1`,
+engine pin `77ceaa0e77`) preserves the tested Create and Additions trees
+and relevant Ponder code. Fresh packages were built from that base plus
+the animation commits. Shared server manifest: `d0e55b1f37aea68a`.
+
+| Artifact | SHA-256 |
+|---|---|
+| pack-dev | `EA092F3834C5E0F284E26D28FFD472861879D070104DDDB2BC4089FE052C71D3` |
+| Create .mmc | `617D8F6AC0CC8203604307C7607573E7327E0E6ECB15A10BC489904D0F67672C` |
+| Additions .mmc | `D9A34FD79E0792440847710F1517A735FF6E351887D639D6DC3FC709727739B7` |
+| Companion jar | `CAEB5606F07AEEE649AC53C522263943E6291AC61ABC5B60AC4855D82D02605A` |
+
+The packages in `cache/67-final-mods` contain the fresh DLLs and match
+the earlier integrated non-DLL entries byte-for-byte. Additions passed
+114 tests and strict Clippy; companion tests passed (187 pass, one skip)
+and testkit compilation passed. Both native wire scenarios passed uncached:
+`run/67f-visuals/scenario.log` (SHA-256
+`3E034D3289B4E46440CAD679BB029FF342CA69591C93687600423F0FD632E799`)
+and `run/67f-preview/scenario.log` (SHA-256
+`E2C97B95FEA9AF44DF9E498A2144F08E8BC33E279E85CCC33DA91AEBE75B340D`).
+
+The first fresh animation replay stopped at the default 10-second
+deadline for 154 client ticks after 49 passing steps; retained failed
+report `cache/67fa.json`, SHA-256
+`5BDAD1F4C79B5306D5DED928AD45A0CFE75344C0AEBCFA4F396D9231593B5FEF`.
+Commit `ab24404c74` sets explicit 60-second deadlines for 24 long waits,
+without changing tick counts or any pose predicate. On the identical
+production artifacts, the fresh replay passes 220/220 steps; the independent
+release-formula checker passes all 14 completed frames. Report
+`cache/67fb.json`, SHA-256
+`018E626EFDDA045BCA4C158E1F5E1BF803E9021B5212638D8FAC0C0DA714E212`.
+The run includes 14 captures in
+`cache/67fb/b1de03194f02def4b56f16ad1b2ce516/run-000001a25d5da9a4-960f1562aaf54dde98c86a9ae639cc7a/`.
+Inspected active pump, cumulative servo rotation, engaged interface and
+redstone-control frames; assertions distinguish the moving parts from
+stationary housings and compare their submitted poses to release formulas.
+See the [fresh PR evidence](https://github.com/devmogged/moddedMC-rust/pull/2934#issuecomment-7570802656).
+
+The final checklist row remains open pending coordinator review and
+merge of #2934 and acceptance on main. Mounted overflow models and moving
+wire presentation remain a separate issue (#1575); the stationary-wire
+and Ponder tests do not establish moving-contraption appearance.
 
 ## Historical main checkpoint — 2026-12-06
 
