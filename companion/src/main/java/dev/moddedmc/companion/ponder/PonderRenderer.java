@@ -13,45 +13,102 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /** Draws a Ponder scene's blocks, kinetic overlays and outlines into the GUI. */
 final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State> {
     /** One block in the frame: its palette entry, eased position and kinetic angle. */
-    record Part(PonderScene.Palette palette, Vector3f position, float angle,
-                @Nullable Quaternionf rotation, @Nullable Vector3f pivot) {}
+    record Part(List<Integer> block, PonderScene.Palette palette, Vector3f position, float angle,
+                @Nullable Quaternionf rotation, @Nullable Vector3f pivot) {
+        Map<String, Object> observation() {
+            var q = rotation == null ? new Quaternionf() : rotation;
+            var center = new Vector3f(position).add(.5f, .5f, .5f);
+            if (rotation != null && pivot != null) center.sub(pivot).rotate(rotation).add(pivot);
+            return Map.of("block", block, "center", List.of(center.x, center.y, center.z),
+                    "rotation", List.of(q.x, q.y, q.z, q.w), "overlay_angle", angle);
+        }
+    }
 
     record Box(AABB box, int color) {}
 
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
-    record Frame(String scene, float time, List<Part> parts, List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires,
+    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {}
+
+    /** The resolved item and pose actually submitted to the collector. */
+    record RenderedAnimated(Animated draw, ItemStackRenderState item) {
+        Map<String, Object> observation() {
+            var p = draw.part();
+            var material = item.pickParticleMaterial(RandomSource.create(0));
+            var bounds = item.getModelBoundingBox();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("block", draw.block());
+            result.put("name", p.name());
+            result.put("model", p.model().toString());
+            result.put("position", xyz(draw.position()));
+            result.put("offset", xyz(p.offset()));
+            result.put("rotation", xyzw(draw.rotation()));
+            result.put("local_rotation", xyzw(p.rotation()));
+            result.put("overlay_angle", draw.base().palette().overlay() == null ? 0 : draw.base().angle());
+            result.put("scale", p.scale());
+            result.put("progress", p.progress());
+            result.put("extension", p.extension());
+            result.put("active", p.active());
+            result.put("tint", p.tint());
+            result.put("sprite", material == null ? "" : material.sprite().contents().name().toString());
+            result.put("bounds", List.of(bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ));
+            result.put("empty", item.isEmpty());
+            return result;
+        }
+
+        private static List<Float> xyz(Vector3f v) { return List.of(v.x, v.y, v.z); }
+        private static List<Float> xyzw(Quaternionf q) { return List.of(q.x, q.y, q.z, q.w); }
+    }
+
+    record Frame(String scene, float time, float animationTime, List<Part> parts, List<Animated> animated,
+                 List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires,
                  float pitch, float yaw, Vector3f center) {}
 
+    // Keep mutable observation data out of the render state's structural hash.
+    static final class Submission {
+        final List<RenderedAnimated> parts = new ArrayList<>();
+    }
+
     record State(Frame frame, int x0, int y0, int x1, int y1, float scale,
-                 @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds)
+                 @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds, Submission submitted)
             implements PictureInPictureRenderState {
         State(Frame frame, int x0, int y0, int x1, int y1, float scale, @Nullable ScreenRectangle scissorArea) {
             this(frame, x0, y0, x1, y1, scale, scissorArea,
-                    PictureInPictureRenderState.getBounds(x0, y0, x1, y1, scissorArea));
+                    PictureInPictureRenderState.getBounds(x0, y0, x1, y1, scissorArea), new Submission());
         }
 
         /** Optional test adapter reads this after the actual picture-in-picture submission. */
         public Map<String, Object> wireObservation() {
             return Map.of("scene", frame.scene(), "tick", frame.time(),
                     "links", frame.wires().stream().map(PonderWire.Draw::observation).toList());
+        }
+
+        public Map<String, Object> partObservation() {
+            return Map.of("scene", frame.scene(), "tick", frame.time(), "animation_time", frame.animationTime(),
+                    "blocks", frame.parts().stream().map(Part::observation).toList(),
+                    "parts", submitted.parts.stream().map(RenderedAnimated::observation).toList());
         }
     }
 
@@ -89,6 +146,23 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
                 submitPart(minecraft, pose, collector, overlay, spin(part.palette().axis(), part.angle()), light);
             }
             pose.popPose();
+        }
+        state.submitted().parts.clear();
+        if (minecraft.level != null) for (Animated draw : frame.animated()) {
+            var part = draw.part();
+            var stack = PonderPlayback.stack(part.model().toString());
+            if (part.tint() != null) stack.set(DataComponents.CUSTOM_MODEL_DATA,
+                    new CustomModelData(List.of(), List.of(), List.of(), List.of(part.tint())));
+            var item = new ItemStackRenderState();
+            minecraft.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, minecraft.level, null, 0);
+            pose.pushPose();
+            pose.translate(draw.position().x, draw.position().y, draw.position().z);
+            pose.rotate(draw.rotation());
+            pose.rotate(new Quaternionf().rotateY(Mth.PI));
+            pose.scale(part.scale(), part.scale(), part.scale());
+            item.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
+            pose.popPose();
+            state.submitted().parts.add(new RenderedAnimated(draw, item));
         }
         for (Held held : frame.items()) {
             pose.pushPose();
