@@ -603,7 +603,7 @@ pub struct Be {
     pub kind: Kind,
     pub(crate) advancement_owner: Option<Box<crate::advancements::MachineOwner>>,
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
-    serial: u64,
+    pub(crate) serial: u64,
     pub speed: f32,
     pub(crate) sequence: Option<crate::sequenced_gearshift::Context>,
     pub(crate) gearshift: Option<Box<crate::sequenced_gearshift::Program>>,
@@ -939,6 +939,7 @@ pub struct Kinetics {
     dropped: Vec<Dropped>,
     pub dropped_millstones: Vec<(Pos, Box<crate::millstone::Millstone>)>,
     pub(crate) deployer_displays: HashMap<Pos, crate::deployer::HandDisplays>,
+    pub(crate) deployer_actors: HashMap<Pos, moddedmc_api::connectionless_player::Actor>,
     pub(crate) belt_casing_displays: HashMap<Pos, crate::belt_casing::CasingDisplay>,
     pub dropped_deployers: Vec<(Pos, fastnbt::Value)>,
     pub(crate) dropped_arms: Vec<(Pos, fastnbt::Value)>,
@@ -1166,8 +1167,15 @@ impl Kinetics {
         if eject && let Some(item) = be.arm.take().and_then(|arm| arm.take_held()) {
             self.dropped_arms.push((pos, item));
         }
-        if eject && let Some(item) = be.deployer.take().and_then(|deployer| deployer.held_item) {
-            self.dropped_deployers.push((pos, item));
+        self.deployer_actors.remove(&pos);
+        if eject && let Some(deployer) = be.deployer.take() {
+            if !deployer.busy
+                && let Some(item) = deployer.held_item
+            {
+                self.dropped_deployers.push((pos, item));
+            }
+            self.dropped_deployers
+                .extend(deployer.overflow.into_iter().map(|item| (pos, item)));
         }
         if eject && let Some(millstone) = be.millstone.take() {
             self.dropped_millstones.push((pos, millstone));
