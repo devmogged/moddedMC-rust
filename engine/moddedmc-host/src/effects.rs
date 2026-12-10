@@ -44,7 +44,54 @@ use pumpkin_util::{
     random::get_seed,
     text::TextComponent,
 };
+use serde::Serialize;
 use uuid::Uuid;
+
+#[derive(Serialize)]
+struct CustomParticlePacket<'a> {
+    particle: &'a str,
+    position: [f64; 3],
+    spread: [f32; 3],
+    speed: f32,
+    count: u32,
+}
+
+#[derive(Serialize)]
+struct EntityAudioStartPacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+    #[serde(rename = "loop")]
+    looping: bool,
+    playback: &'a str,
+}
+
+#[derive(Serialize)]
+struct EntityAudioUpdatePacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+    update: bool,
+    playback: &'a str,
+}
+
+#[derive(Serialize)]
+struct EntityAudioStopPacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    stop: bool,
+}
 
 use crate::content::world;
 
@@ -291,11 +338,20 @@ fn tick_audio_loops(time: u64) {
             let Some(payload) = payload
                 .get_or_insert_with(|| {
                     let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
-                    serde_json::to_vec(&serde_json::json!({
-                        "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
-                        "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
-                        "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
-                    }))
+                    let mut uuid_buf = Uuid::encode_buffer();
+                    let mut playback_buf = Uuid::encode_buffer();
+                    serde_json::to_vec(&EntityAudioStartPacket {
+                        version: 1,
+                        entity: audio.entity,
+                        uuid: uuid.hyphenated().encode_lower(&mut uuid_buf),
+                        key,
+                        source: audio.source,
+                        volume: audio.volume,
+                        pitch: audio.pitch,
+                        duration,
+                        looping: audio.looping,
+                        playback: audio.playback.hyphenated().encode_lower(&mut playback_buf),
+                    })
                     .ok()
                 })
                 .as_deref()
@@ -922,11 +978,20 @@ pub unsafe extern "C" fn start_entity_audio(
     };
     let emitter = entity.get_entity();
     let playback = Uuid::new_v4();
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "source": source, "volume": volume, "pitch": pitch,
-        "duration": duration, "loop": looping, "playback": playback.to_string(),
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let mut playback_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioStartPacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        source,
+        volume,
+        pitch,
+        duration,
+        looping,
+        playback: playback.hyphenated().encode_lower(&mut playback_buf),
+    }) else {
         return false;
     };
     let metadata = CCustomPayload::new("moddedmc:entity_audio", &payload);
@@ -1018,11 +1083,19 @@ pub unsafe extern "C" fn update_entity_audio(
     else {
         return false;
     };
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "volume": volume, "pitch": pitch, "duration": duration,
-        "update": true, "playback": audio.playback.to_string(),
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let mut playback_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioUpdatePacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        volume,
+        pitch,
+        duration,
+        update: true,
+        playback: audio.playback.hyphenated().encode_lower(&mut playback_buf),
+    }) else {
         return false;
     };
     audio.volume = volume;
@@ -1054,10 +1127,14 @@ pub unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str)
     };
     let emitter = entity.get_entity();
     crate::lock(&AUDIO_LOOPS).remove(&(world.uuid, emitter.entity_uuid, key.to_owned()));
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "stop": true,
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioStopPacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        stop: true,
+    }) else {
         return false;
     };
     world.send_to_tracking_players_and_self(
@@ -1323,18 +1400,29 @@ unsafe extern "C" fn custom_particles(
     {
         return false;
     }
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "particle": name, "position": position.0,
-        "spread": [spread.x, spread.y, spread.z], "speed": speed, "count": count
-    })) else {
-        return false;
-    };
-    let packet = CCustomPayload::new("moddedmc:custom_particles", &payload);
+    let players = world.players.load();
+    if players.is_empty() {
+        return true;
+    }
     let radius_sq = f64::from(radius).powi(2);
-    for player in world.players.load().iter() {
+    let mut payload: Option<Vec<u8>> = None;
+    for player in players.iter() {
         let pos = player.position();
         if (pos.x - at.x).powi(2) + (pos.y - at.y).powi(2) + (pos.z - at.z).powi(2) <= radius_sq {
-            player.try_send_client_packet(&packet);
+            let bytes = payload.get_or_insert_with(|| {
+                serde_json::to_vec(&CustomParticlePacket {
+                    particle: name,
+                    position: position.0,
+                    spread: [spread.x, spread.y, spread.z],
+                    speed,
+                    count,
+                })
+                .unwrap_or_default()
+            });
+            if bytes.is_empty() {
+                return false;
+            }
+            player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", bytes));
         }
     }
     true
@@ -1363,10 +1451,13 @@ unsafe extern "C" fn private_custom_particle(
     {
         return false;
     }
-    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
-        "particle": name, "position": position.0,
-        "spread": [velocity.x, velocity.y, velocity.z], "speed": 1.0, "count": 0
-    })) else {
+    let Ok(bytes) = serde_json::to_vec(&CustomParticlePacket {
+        particle: name,
+        position: position.0,
+        spread: [velocity.x, velocity.y, velocity.z],
+        speed: 1.0,
+        count: 0,
+    }) else {
         return false;
     };
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", &bytes));
