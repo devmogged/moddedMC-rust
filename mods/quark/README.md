@@ -731,6 +731,16 @@ row remains open: the real Java client sends a follow-up item-use packet that
 activates a newly washed blank map, and the nearby native sculk sensor did
 not receive the block-change vibration.
 
+The conditional-transition update passed the default survival/restart
+scenario on the shared server and all four map-washing scenarios on the
+candidate engine `42223d708` (mmc-engine #169). Quark unit tests: 56/56.
+The candidate's real Java 26.3 client regression passed 51/51, including
+four blank maps, restart, two blank maps from the final layer, and normal
+activation on a subsequent physical click. The client regression remains
+pending the shared gesture fix reaching main. Native sculk vibration delivery
+is a separate unresolved capability, so this update does not close the
+remaining map-washing checklist row.
+
 `quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
 engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
 stack conversion, no map ID/custom data after washing, all three water levels,
