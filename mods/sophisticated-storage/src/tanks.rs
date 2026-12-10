@@ -1384,6 +1384,7 @@ pub(crate) fn automatic_single_drops(
     state: u32,
     saved: &[u8],
     creative: bool,
+    drop_items: bool,
 ) -> Option<Option<Vec<Vec<u8>>>> {
     let mut tank = Tank::read(saved)?;
     if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
@@ -1392,6 +1393,9 @@ pub(crate) fn automatic_single_drops(
     let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
     if upgrades.is_empty() {
         return Some(None);
+    }
+    if !drop_items {
+        return Some(Some(Vec::new()));
     }
     if creative && tank.amount == 0 {
         return Some(Some(upgrades));
