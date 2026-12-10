@@ -2,10 +2,10 @@ name: Test Delta
 
 # Report test additions and removals in a single PR comment so reviewers can spot lost coverage.
 # Only base-branch scripts are checked out; PR patches are read through the API.
-# pull_request, not pull_request_target: pull_request_target runs fail to start in this repo
-# (startup_failure). Branch PRs get the write token; fork PRs get a read-only one.
+# pull_request_target so outside contributors' PRs get this without waiting for approval. It runs
+# this file from main with a write token; the repo's Actions policy allows the event for this file.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened]
 
 permissions:

@@ -21,8 +21,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-if (-not $OutDir) { $OutDir = Join-Path $root 'target\mods' }
-$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+if (-not $OutDir) { $OutDir = Join-Path $root 'target/mods' }
+$cargoBin = Join-Path $HOME '.cargo/bin'
+$env:PATH = "$cargoBin$([IO.Path]::PathSeparator)$env:PATH"
 
 Push-Location $root
 try {
@@ -36,9 +37,11 @@ try {
     if ($LASTEXITCODE -or !$targetDir) { throw "cargo metadata did not resolve the target directory" }
 } finally { Pop-Location }
 
-$abi = [regex]::Match((Get-Content (Join-Path $root 'api\src\abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
-$arch = @{ AMD64 = 'x86_64'; ARM64 = 'aarch64' }[$env:PROCESSOR_ARCHITECTURE]
-$library = Join-Path $targetDir "$profile\$($Crate -replace '-', '_').dll"
+$abi = [regex]::Match((Get-Content (Join-Path $root 'api/src/abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
+$arch = @{ X64 = 'x86_64'; Arm64 = 'aarch64' }["$([Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"]
+# Same <os>-<arch>.<ext> name the host looks for (native.rs).
+$os, $prefix, $ext = if ($IsLinux) { 'linux', 'lib', 'so' } elseif ($IsMacOS) { 'macos', 'lib', 'dylib' } else { 'windows', '', 'dll' }
+$library = Join-Path $targetDir "$profile/$prefix$($Crate -replace '-', '_').$ext"
 
 $metadata = @{ id = $Crate; version = $version; abi = [int]$abi }
 if ($PSBoundParameters.ContainsKey('Dependencies')) {
@@ -85,10 +88,10 @@ try {
     $bytes = [Text.Encoding]::UTF8.GetBytes($metadataJson)
     $manifest.Write($bytes, 0, $bytes.Length)
     $manifest.Dispose()
-    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, "windows-$arch.dll") | Out-Null
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, "$os-$arch.$ext") | Out-Null
     # resources\data\ loads like a datapack; resources\assets\ goes into the players' resource pack.
     foreach ($folder in 'data', 'assets') {
-        $dir = Join-Path $root "mods\$Crate\resources\$folder"
+        $dir = Join-Path $root "mods/$Crate/resources/$folder"
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object {
             $name = "$folder/" + $_.FullName.Substring($dir.Length + 1).Replace('\', '/')
@@ -185,7 +188,7 @@ try {
     if ($pendingOverrides.Count -or $replacedOverrides -ne $assetOverrides.Count) {
         throw 'Missing requested asset definition override in AssetPack'
     }
-    $license = Join-Path $root "mods\$Crate\LICENSE.md"
+    $license = Join-Path $root "mods/$Crate/LICENSE.md"
     if (Test-Path -LiteralPath $license) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $license, 'LICENSE.md') | Out-Null
     }

@@ -1,0 +1,261 @@
+# Central Kitchen 2.6.2b Ponder: all five Farmer's Delight scenes via the real tooltip.
+# Probe the submitted animated models, not merely a PonderScreen class.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+# Open farmersdelight:cutting_board
+cmd item replace entity TestClient hotbar.0 with farmersdelight:cutting_board
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":142,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/cutting_board","min_tick":142,"max_tick":159,"parts":[{"block":[3,1,5],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[3,1,5],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[3,1,5],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[3,1,5],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[3,1,5],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[3,1,5],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[3,1,5],"name":"arm_item","model":"minecraft:chicken","scale":0.625}]}
+client screenshot {"name":"cck-cutting-arm","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":218,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/cutting_board","min_tick":218,"max_tick":239,"parts":[{"block":[3,1,5],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[3,1,5],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[3,1,5],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[3,1,5],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[3,1,5],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[3,1,5],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[3,1,3],"name":"slot_0","model":"minecraft:chicken","scale":0.6},{"block":[5,2,3],"name":"deployer_hand","model":"create:moddedmc/parts/deployer/holding","ranges":{"extension":[0.2,1]}},{"block":[5,2,3],"name":"deployer_pole","model":"create:moddedmc/parts/deployer/pole"},{"block":[5,2,3],"name":"deployer_item","model":"farmersdelight:iron_knife","scale":0.75},{"block":[5,0,3],"name":"belt_cabbage_0","model":"farmersdelight:cabbage","active":true}]}
+client screenshot {"name":"cck-cutting-deployer","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":310,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/cutting_board","min_tick":310,"max_tick":324,"contains_parts":[{"name":"belt_chicken_0","model":"farmersdelight:chicken_cuts"},{"name":"belt_chicken_1","model":"minecraft:bone_meal"}]}
+client screenshot {"name":"cck-cutting-saw-output","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open farmersdelight:skillet
+cmd item replace entity TestClient hotbar.0 with farmersdelight:skillet
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":104,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/stove_and_skillet","min_tick":104,"max_tick":119,"parts":[{"block":[3,1,1],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[3,1,1],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[3,1,1],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[3,1,1],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[3,1,1],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[3,1,1],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[3,1,1],"name":"arm_item","model":"minecraft:beef","scale":0.625}]}
+client screenshot {"name":"cck-skillet-arm","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":200,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/stove_and_skillet","min_tick":200,"max_tick":210,"parts":[{"block":[3,1,1],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[3,1,1],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[3,1,1],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[3,1,1],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[3,1,1],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[3,1,1],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[1,2,3],"name":"slot_0","model":"minecraft:beef","scale":0.5},{"block":[3,1,3],"name":"slot_0","model":"minecraft:beef","scale":0.375}]}
+client screenshot {"name":"cck-stove-complete","wait_chunks":false}
+client screen_key {"key":"key.keyboard.right"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":174,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/heat_source","min_tick":174,"max_tick":189,"parts":[{"block":[1,2,1],"name":"slot_0","model":"minecraft:porkchop","scale":0.5},{"block":[1,2,3],"name":"slot_0","model":"minecraft:porkchop","scale":0.5},{"block":[3,2,2],"name":"slot_0","model":"minecraft:porkchop","scale":0.5}]}
+client screenshot {"name":"cck-heat-cooking","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open farmersdelight:apple_pie
+cmd item replace entity TestClient hotbar.0 with farmersdelight:apple_pie
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":118,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/portionable_foods","min_tick":118,"max_tick":137,"parts":[{"block":[1,1,2],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[1,1,2],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[1,1,2],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[1,1,2],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[1,1,2],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[1,1,2],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[1,1,2],"name":"arm_item","model":"farmersdelight:roast_chicken","scale":0.625}]}
+client screenshot {"name":"cck-portion-arm","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":478,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/portionable_foods","min_tick":478,"max_tick":493,"parts":[{"block":[3,1,2],"name":"arm_base","model":"create:moddedmc/parts/arm/base","scale":1},{"block":[3,1,2],"name":"arm_lower","model":"create:moddedmc/parts/arm/lower_body","scale":1},{"block":[3,1,2],"name":"arm_upper","model":"create:moddedmc/parts/arm/upper_body","scale":1},{"block":[3,1,2],"name":"arm_claw","model":"create:moddedmc/parts/arm/claw_base","scale":1},{"block":[3,1,2],"name":"arm_grip_upper","model":"create:moddedmc/parts/arm/upper_claw_grip","scale":1},{"block":[3,1,2],"name":"arm_grip_lower","model":"create:moddedmc/parts/arm/lower_claw_grip","scale":1},{"block":[0,1,2],"name":"slot_0","model":"farmersdelight:roast_chicken","scale":0.5}]}
+client screenshot {"name":"cck-portion-complete","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# Open farmersdelight:cooking_pot
+cmd item replace entity TestClient hotbar.0 with farmersdelight:cooking_pot
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":25,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/cooking_pot","min_tick":25,"max_tick":48,"parts":[{"block":[1,2,3],"name":"packager_hatch","model":"create:moddedmc/parts/logistics/packager/hatch_closed"},{"block":[1,2,3],"name":"packager_tray","model":"create:moddedmc/parts/logistics/packager/tray","extension":0}]}
+client screenshot {"name":"cck-pot-intro","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":134,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/cooking_pot","min_tick":135,"max_tick":139,"effects":[{"block":[3,3,5],"sprite_present":true,"bulb_present":true,"bulb_visible":true,"ranges":{"glow":[0.125,2]}}],"contains_parts":[{"block":[4,2,1],"name":"panel_top_right_filter","model":"farmersdelight:chicken_soup","active":true,"progress":4},{"block":[4,2,1],"name":"panel_top_right_bulb","active":true}]}
+client screenshot {"name":"cck-pot-stock-link","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":150,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"cck-pot-logistics","wait_chunks":false}
+client screen_key {"key":"key.keyboard.t"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screen_click {"label":"High Logistics"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screenshot {"name":"cck-high-logistics","wait_chunks":false}
+client screen_key {"key":"escape"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screen_click {"label":"Targets for Mechanical Arms"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screenshot {"name":"cck-arm-targets","wait_chunks":false}
+client screen_click {"label":"Feasts and Pies"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderCatalogScreen"}
+client screenshot {"name":"cck-food-guide-group","wait_chunks":false}
+client screen_click {"label":"Apple Pie"}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client wait_ticks {"ticks":118,"timeout_ms":60000}
+client screen_key {"key":"key.keyboard.space"}
+client assert_ponder_parts {"scene":"create_central_kitchen:farmersdelight/portionable_foods","min_tick":118,"max_tick":139,"contains_parts":[{"block":[1,1,2],"name":"arm_item","model":"farmersdelight:roast_chicken"}]}
+client screenshot {"name":"cck-food-guide-from-catalog","wait_chunks":false}
+client screen_key {"key":"escape"}
+client screen_key {"key":"escape"}
+client screen_key {"key":"escape"}
+client screen_key {"key":"escape"}
+client screen_key {"key":"escape"}
+client close_screen
+client assert_no_render_errors {}
+stop

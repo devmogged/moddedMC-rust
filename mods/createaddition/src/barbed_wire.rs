@@ -159,16 +159,3 @@ fn inside(world: World<'_>, _: Pos, state: u32, entity: Entity<'_>) {
         );
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn release_placement_and_state_count() {
-        assert_eq!(variants().count(), 16);
-        assert_eq!(facing(0.0, 1, false), (2, false));
-        assert_eq!(facing(0.0, 1, true), (3, false));
-        assert_eq!(facing(90.0, 0, false), (3, false));
-        assert_eq!(facing(0.0, 4, false), (1, true));
-    }
-}

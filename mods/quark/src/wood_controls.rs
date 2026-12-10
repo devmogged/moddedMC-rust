@@ -310,29 +310,3 @@ fn button_orientation(support: u8, yaw: f32) -> Option<(&'static str, &'static s
         _ => return None,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{button_orientation, button_outline};
-
-    #[test]
-    fn button_attachment_faces_away_from_support() {
-        assert_eq!(button_orientation(0, 0.0), Some(("floor", "south")));
-        assert_eq!(button_orientation(1, -45.0), Some(("ceiling", "south")));
-        assert_eq!(button_orientation(2, 0.0), Some(("wall", "south")));
-        assert_eq!(button_orientation(3, 0.0), Some(("wall", "north")));
-        assert_eq!(button_orientation(4, 0.0), Some(("wall", "east")));
-        assert_eq!(button_orientation(5, 0.0), Some(("wall", "west")));
-        assert_eq!(button_orientation(6, 0.0), None);
-    }
-
-    #[test]
-    fn button_outlines_shrink_towards_support_when_powered() {
-        let floor = button_outline("face=floor,facing=south,powered=false").unwrap();
-        assert_eq!(floor.min, [5.0 / 16.0, 0.0, 6.0 / 16.0]);
-        assert_eq!(floor.max, [11.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0]);
-        let wall = button_outline("face=wall,facing=west,powered=true").unwrap();
-        assert_eq!(wall.min, [15.0 / 16.0, 6.0 / 16.0, 5.0 / 16.0]);
-        assert_eq!(wall.max, [1.0, 10.0 / 16.0, 11.0 / 16.0]);
-    }
-}

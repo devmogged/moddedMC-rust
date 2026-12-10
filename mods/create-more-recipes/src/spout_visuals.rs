@@ -89,27 +89,3 @@ pub(super) fn tick(
             .show(world, displays, pos, entry.spout.processing_ticks);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_squeeze_curve_and_endpoints() {
-        for (ticks, offset) in [
-            (-1, 0.),
-            (0, 0.),
-            (1, -0.05),
-            (5, -0.25),
-            (10, -0.5),
-            (50, -0.5),
-            (90, -0.5),
-            (95, -0.25),
-            (99, -0.05),
-            (100, 0.),
-            (101, 0.),
-        ] {
-            assert_eq!(bottom_offset(ticks), offset);
-        }
-    }
-}

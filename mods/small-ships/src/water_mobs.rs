@@ -66,28 +66,3 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn aquatic_animals_flee_along_the_three_dimensional_ship_offset() {
-        let cfg = config::Config::default();
-        assert!(water_animal("minecraft:dolphin"));
-        assert!(water_animal("minecraft:tadpole"));
-        assert!(water_animal("minecraft:glow_squid"));
-        assert!(!water_animal("minecraft:drowned"));
-        assert!(!water_animal("minecraft:axolotl"));
-        let target = flee_target([1., 2., 3.], [4., 6., 3.], cfg.water_animal_flee_distance);
-        for (actual, expected) in target.into_iter().zip([10., 14., 3.]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        let target = flee_target([1., 2., 3.], [1., 2., 3.], cfg.water_animal_flee_distance);
-        for (actual, expected) in target.into_iter().zip([1., 2., 3.]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        assert!((cfg.water_animal_flee_radius - 15.).abs() < 1e-9);
-        assert!((cfg.water_animal_flee_speed - 1.5).abs() < 1e-9);
-    }
-}

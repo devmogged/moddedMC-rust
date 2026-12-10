@@ -7,7 +7,7 @@ publish = false
 description = "Independent native Epic Knights 10.18 (Minecraft 26.3) equipment port."
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

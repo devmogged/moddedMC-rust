@@ -84,9 +84,167 @@ struct Driver {
     speed: f64,
     forward: bool,
     reversing: bool,
+    remote: Option<RemoteDriver>,
+    horn: Option<Horn>,
+}
+
+struct Horn {
+    actor: i32,
+    sound: &'static str,
+    end: &'static str,
+    pitch: f32,
+    until: i64,
+}
+
+const REMOTE_LEASE_TICKS: i64 = 6;
+
+#[derive(Clone, Copy)]
+struct RemoteDriver {
+    rider: [u8; 16],
+    expires: i64,
+    input: RemoteInput,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RemoteInput {
+    keys: i32,
+    cab_forward: bool,
+    slow: bool,
+    horn: bool,
+}
+
+fn live_nonplayer(rider: Entity<'_>) -> bool {
+    rider.view().is_some_and(|view| {
+        view.kind & (moddedmc_api::entities::ENTITY_PLAYER | moddedmc_api::entities::ENTITY_LIVING)
+            == moddedmc_api::entities::ENTITY_LIVING
+    }) && INPUT
+        .get()
+        .and_then(|mobs| mobs.health(rider))
+        .is_some_and(|(health, _)| health > 0.0)
+}
+
+impl RemoteInput {
+    /// RemoteControlGoal uses the signed strength difference and prefers the
+    /// opposite cab for full-speed reverse if both are present. The cab facing
+    /// converts relative controls into the existing train driver's axes.
+    fn new([front, rear]: [bool; 2], [f, b, l, r, jump, horn]: [u8; 6]) -> Self {
+        let throttle = i32::from(f) - i32::from(b);
+        let cab_forward = front && !(rear && throttle < 0);
+        let relative = if front && rear && throttle < 0 {
+            1
+        } else {
+            throttle.signum()
+        };
+        let absolute = if cab_forward { relative } else { -relative };
+        let mut keys = 0;
+        if absolute > 0 {
+            keys |= PLAYER_INPUT_FORWARD;
+        } else if absolute < 0 {
+            keys |= PLAYER_INPUT_BACKWARD;
+        }
+        if l != 0 {
+            keys |= if cab_forward {
+                PLAYER_INPUT_LEFT
+            } else {
+                PLAYER_INPUT_RIGHT
+            };
+        }
+        if r != 0 {
+            keys |= if cab_forward {
+                PLAYER_INPUT_RIGHT
+            } else {
+                PLAYER_INPUT_LEFT
+            };
+        }
+        if jump != 0 {
+            keys |= PLAYER_INPUT_JUMP;
+        }
+        Self {
+            keys,
+            cab_forward,
+            slow: relative < 0,
+            horn: horn != 0,
+        }
+    }
+
+    fn active(self) -> bool {
+        self.keys != 0 || self.horn
+    }
 }
 
 impl Driver {
+    fn update_horn(&mut self, world: World<'_>, train: &Train) {
+        let Some((low, semitones)) = self
+            .remote
+            .filter(|remote| remote.input.horn)
+            .and_then(|_| train.horn())
+        else {
+            self.stop_horn(world);
+            return;
+        };
+        let (Some(effects), Some(time)) = (crate::EFFECTS.get(), world.game_time()) else {
+            return;
+        };
+        let (sound, end) = if low {
+            (
+                "create:whistle_train_manual_low",
+                "create:whistle_train_manual_low_end",
+            )
+        } else {
+            (
+                "create:whistle_train_manual",
+                "create:whistle_train_manual_end",
+            )
+        };
+        let pitch = 2.0_f32.powf(semitones as f32 / 12.0);
+        if self.horn.as_ref().is_some_and(|horn| {
+            horn.actor == self.seat
+                && horn.sound == sound
+                && horn.pitch == pitch
+                && time < horn.until
+        }) {
+            return;
+        }
+        self.stop_horn(world);
+        const DURATION: u32 = 12_000;
+        if effects.start_entity_audio(
+            world,
+            self.seat,
+            sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            pitch,
+            DURATION,
+            true,
+        ) {
+            self.horn = Some(Horn {
+                actor: self.seat,
+                sound,
+                end,
+                pitch,
+                until: time.saturating_add(i64::from(DURATION) - 1),
+            });
+        }
+    }
+
+    fn stop_horn(&mut self, world: World<'_>) {
+        if let Some(horn) = self.horn.take()
+            && let Some(effects) = crate::EFFECTS.get()
+        {
+            effects.stop_entity_audio(world, horn.actor, horn.sound);
+            effects.start_entity_audio(
+                world,
+                horn.actor,
+                horn.end,
+                moddedmc_api::effects::SOUND_NEUTRAL,
+                1.0,
+                horn.pitch,
+                20,
+                false,
+            );
+        }
+    }
+
     /// Snapshot crash recipients before the explosion or removal can eject them.
     /// Ordinary passengers qualify; the controlling player only qualifies for
     /// Blind Spot when driving backwards without countering forward movement.
@@ -104,13 +262,27 @@ impl Driver {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        if self.reversing {
+        if self.reversing && self.remote.is_none() {
             awards.push((self.player, "create:train_crash_backwards"));
         }
         awards
     }
 
     fn keys(&self, world: World<'_>) -> Option<i32> {
+        if self.seat == 0 {
+            return None;
+        }
+        if let Some(remote) = self.remote {
+            if world.game_time()? > remote.expires
+                || INPUT.get()?.by_uuid(world, &remote.rider)? != self.player
+            {
+                return None;
+            }
+            return ENTITIES.get()?.with_entity(world, self.player, |rider| {
+                (live_nonplayer(rider) && rider.vehicle() == Some(self.seat))
+                    .then_some(remote.input.keys)
+            })?;
+        }
         let input = *INPUT.get()?;
         ENTITIES.get()?.with_entity(world, self.player, |player| {
             (player.vehicle() == Some(self.seat) && input.game_mode(player) != Some(3))
@@ -127,7 +299,13 @@ impl Driver {
     }
 
     fn stop_driving(&mut self, world: World<'_>) {
+        self.stop_horn(world);
         if self.seat == 0 {
+            return;
+        }
+        if self.remote.is_some() {
+            // Releasing wireless control must never eject a seated passenger.
+            self.seat = 0;
             return;
         }
         if let Some(entities) = ENTITIES.get() {
@@ -290,6 +468,93 @@ impl TrainRuntime {
             .is_some_and(|driver| driver.keys(world).is_some())
     }
 
+    /// Refresh a short-lived manual-control lease for a real, UUID-resolved
+    /// non-player passenger of a captured carriage seat. Nothing here binds
+    /// a free-standing entity to a train or takes over a player's controls.
+    pub(super) fn submit_seated_controls(
+        &mut self,
+        world: World<'_>,
+        rider: [u8; 16],
+        strengths: [u8; 6],
+    ) -> Option<()> {
+        if strengths.iter().any(|&strength| strength > 15) {
+            return None;
+        }
+        let expires = world.game_time()?.saturating_add(REMOTE_LEASE_TICKS);
+        let id = INPUT.get()?.by_uuid(world, &rider)?;
+        let carrier = ENTITIES.get()?.with_entity(world, id, |entity| {
+            live_nonplayer(entity).then(|| entity.vehicle()).flatten()
+        })??;
+        let (train, carriage, cabs) = self.trains.as_ref()?.iter().find_map(|train| {
+            if train
+                .schedule
+                .as_ref()
+                .is_some_and(|schedule| schedule.active())
+            {
+                return None;
+            }
+            train
+                .carriages
+                .iter()
+                .enumerate()
+                .find_map(|(index, carriage)| {
+                    Some((train.id, index, carriage.seated_cabs(world, carrier)?))
+                })
+        })?;
+        let input = RemoteInput::new(cabs, strengths);
+        if let Some(driver) = self.drivers.get_mut(&train) {
+            let same = driver.remote.is_some_and(|remote| remote.rider == rider);
+            if !same && driver.keys(world).is_some() {
+                return None;
+            }
+            if !input.active() {
+                if same {
+                    driver.stop_driving(world);
+                }
+                return Some(());
+            }
+            if same {
+                driver.player = id;
+                driver.seat = carrier;
+                driver.carriage = carriage;
+                driver.remote = Some(RemoteDriver {
+                    rider,
+                    expires,
+                    input,
+                });
+                if driver.speed == 0.0 {
+                    driver.forward = input.cab_forward;
+                }
+                return Some(());
+            }
+        } else if !input.active() {
+            return Some(());
+        }
+        let mut driver = Driver {
+            player: id,
+            seat: carrier,
+            carriage,
+            speed: 0.0,
+            forward: input.cab_forward,
+            reversing: false,
+            remote: Some(RemoteDriver {
+                rider,
+                expires,
+                input,
+            }),
+            horn: None,
+        };
+        if let Some(mut old) = self.drivers.remove(&train) {
+            old.stop_driving(world);
+            driver.speed = old.speed;
+            if old.speed != 0.0 {
+                driver.forward = old.forward;
+            }
+        }
+        self.drivers.insert(train, driver);
+        Some(())
+    }
+
     /// The persisted cart has been exchanged for an item (or discarded in
     /// Creative). Release its controller before removing the visible parts.
     pub(super) fn recovered_portable(&mut self, world: World<'_>, id: i32) {
@@ -379,11 +644,9 @@ impl TrainRuntime {
     }
 
     pub(super) fn board(&mut self, world: World<'_>, train: &Train, player: Entity<'_>) -> bool {
-        if self
-            .drivers
-            .get(&train.id)
-            .is_some_and(|driver| driver.speed != 0.0 || driver.keys(world).is_some())
-        {
+        if self.drivers.get(&train.id).is_some_and(|driver| {
+            driver.remote.is_none() && (driver.speed != 0.0 || driver.keys(world).is_some())
+        }) {
             return false;
         }
         self.mount_driver(world, train, player)
@@ -441,6 +704,8 @@ impl TrainRuntime {
             speed: 0.0,
             forward: true,
             reversing: false,
+            remote: None,
+            horn: None,
         };
         if let Some(mut old) = self.drivers.remove(&train.id) {
             old.stop_driving(world);
@@ -553,9 +818,27 @@ impl TrainRuntime {
                     driver.stop_driving(world);
                     return false;
                 };
-                let keys = driver.keys(world);
+                if driver.remote.is_some()
+                    && train
+                        .schedule
+                        .as_ref()
+                        .is_some_and(|schedule| schedule.active())
+                {
+                    driver.stop_driving(world);
+                    return false;
+                }
+                let keys = driver.keys(world).filter(|_| {
+                    driver.remote.is_none()
+                        || train
+                            .carriages
+                            .get(driver.carriage)
+                            .and_then(|carriage| carriage.seated_cabs(world, driver.seat))
+                            .is_some()
+                });
                 if keys.is_none() {
                     driver.stop_driving(world);
+                } else if driver.remote.is_some() {
+                    driver.update_horn(world, train);
                 }
                 let fuel_before = train.fuel_ticks;
                 if let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
@@ -721,6 +1004,9 @@ impl TrainRuntime {
             .iter()
             .filter(|train| reload || moved.contains(&train.id))
         {
+            if reload {
+                train.restore_seat_positions(world);
+            }
             train.move_operator(world);
         }
         if !dirty.is_empty()
@@ -821,6 +1107,7 @@ impl TrainRuntime {
             }
             if moving
                 && let Some(driver) = self.drivers.get(&train.id)
+                && driver.remote.is_none()
                 && driver.seat != 0
                 && let Some(displays) = DISPLAYS.get()
                 && let Some(carriage) = train.carriages.get(driver.carriage)
@@ -880,6 +1167,7 @@ fn tick_driver(
         fuel::burn(train, !forward);
     }
     if let Some(vehicle) = train.portable_definition()
+        && driver.remote.is_none()
         && driver.seat != 0
         && driver.speed != 0.0
         && let Some(entities) = ENTITIES.get()
@@ -893,9 +1181,13 @@ fn tick_driver(
     } else {
         fuel::speed_limit(train, false, TOP_SPEED) * (MANUAL_TOP_SPEED / TOP_SPEED)
     };
-    if throttle < 0.0 {
+    if driver
+        .remote
+        .map_or(throttle < 0.0, |remote| remote.input.slow)
+    {
         top_speed *= 0.25;
-        driver.reversing = !jump && driver.seat != 0 && driver.speed <= 0.0;
+        driver.reversing =
+            driver.remote.is_none() && !jump && driver.seat != 0 && driver.speed <= 0.0;
     }
     let braking_distance = driver.speed.powi(2) / (2.0 * ACCELERATION);
     let stop = if jump {
@@ -1033,7 +1325,9 @@ fn tick_driver(
     {
         train.stopped_at = Some(station);
         driver.speed = 0.0;
-        if let (Some(entities), Some(&input)) = (ENTITIES.get(), INPUT.get()) {
+        if driver.remote.is_none()
+            && let (Some(entities), Some(&input)) = (ENTITIES.get(), INPUT.get())
+        {
             entities.with_entity(world, driver.player, |player| {
                 input.message(player, "Train arrived at the station", true)
             });
@@ -1117,4 +1411,41 @@ fn scan_ahead<T: Copy>(
         start = if forward { 0.0 } else { edge.length() };
     }
     None
+}
+
+#[cfg(test)]
+mod remote_tests {
+    use super::*;
+
+    #[test]
+    fn opposing_throttle_cancels_and_horn_is_independent() {
+        let neutral = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 0]);
+        assert_eq!(neutral.keys, 0);
+        assert!(!neutral.active());
+        let horn = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 1]);
+        assert_eq!(horn.keys, 0);
+        assert!(horn.horn && horn.active());
+    }
+
+    #[test]
+    fn reverse_cab_changes_throttle_steering_and_speed_limit() {
+        let front = RemoteInput::new([true, false], [9, 1, 1, 0, 1, 0]);
+        assert_eq!(
+            front.keys,
+            PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT | PLAYER_INPUT_JUMP
+        );
+        assert!(front.cab_forward && !front.slow);
+        let slow_reverse = RemoteInput::new([true, false], [1, 9, 1, 0, 0, 0]);
+        assert_eq!(slow_reverse.keys, PLAYER_INPUT_BACKWARD | PLAYER_INPUT_LEFT);
+        assert!(slow_reverse.cab_forward && slow_reverse.slow);
+        let fast_reverse = RemoteInput::new([true, true], [1, 9, 1, 0, 0, 0]);
+        assert_eq!(
+            fast_reverse.keys,
+            PLAYER_INPUT_BACKWARD | PLAYER_INPUT_RIGHT
+        );
+        assert!(!fast_reverse.cab_forward && !fast_reverse.slow);
+        let rear = RemoteInput::new([false, true], [0, 9, 0, 1, 0, 0]);
+        assert_eq!(rear.keys, PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT);
+        assert!(!rear.cab_forward && rear.slow);
+    }
 }

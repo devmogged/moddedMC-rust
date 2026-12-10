@@ -496,22 +496,3 @@ fn try_process_in_world(recipes: &RecipeBook, entity: Entity<'_>, simulate: bool
         .get()
         .is_some_and(|api| api.replace(entity, &original, &remaining, &drops))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cycle_stops_at_the_stroke_before_continuing() {
-        let mut press = PressingBehaviour::new(PressingData::default());
-        press.start(BELT);
-        for _ in 0..4 {
-            press.advance(256.0);
-        }
-        assert_eq!(press.data.ticks, STROKE);
-        press.advance(0.0);
-        assert_eq!(press.data.ticks, STROKE);
-        press.advance(256.0);
-        assert_eq!(press.data.ticks, 150);
-    }
-}

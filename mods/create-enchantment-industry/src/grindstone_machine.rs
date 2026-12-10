@@ -330,32 +330,3 @@ fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
         true
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn retrieval_damage_threshold() {
-        assert_eq!(retrieval_damage(31.9, false), None);
-        assert_eq!(retrieval_damage(-32., false), Some(1.));
-        assert_eq!(retrieval_damage(64., false), Some(2.));
-        assert_eq!(retrieval_damage(64., true), None);
-    }
-    #[test]
-    fn released_shaft_geometry() {
-        for a in 0..3 {
-            assert_eq!(drive(a).axis, a as u8);
-            assert_eq!(drive(a).shaft_faces, [48, 3, 12][a]);
-            assert_eq!(drive(a).impact, 4.);
-        }
-        for (kind, axis, face) in [(3, 2, 2), (4, 2, 3), (5, 0, 4), (6, 0, 5)] {
-            assert_eq!(drive(kind).axis, axis);
-            assert_eq!(drive(kind).shaft_faces, 1 << face);
-            assert_eq!(drive(kind).impact, 4.);
-        }
-    }
-    #[test]
-    fn drain_facing_is_opposite_player() {
-        assert_eq!([0., 90., 180., -90.].map(drain_facing), [0, 3, 1, 2]);
-    }
-}

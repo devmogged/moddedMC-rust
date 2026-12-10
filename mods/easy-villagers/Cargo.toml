@@ -6,7 +6,7 @@ publish = false
 description = "Independent native port of Easy Villagers 1.1.49+26.3 (NeoForge, Minecraft Java 26.3); no original art redistributed"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [features]
 original-screen-art = []

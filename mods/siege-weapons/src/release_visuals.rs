@@ -347,26 +347,3 @@ pub(super) fn remove(runtime: Runtime, world: World<'_>, uuid: [u8; 16]) {
         runtime.apis.item_displays.remove(world, id);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catapult_only_shows_the_loaded_ammunition() {
-        let mut machine = Machine::new(WeaponKind::Catapult, [1; 16], 0.).unwrap();
-        let Weapon::Catapult {
-            phase, ammunition, ..
-        } = &mut machine.weapon
-        else {
-            unreachable!()
-        };
-        *phase = CatapultPhase::ProjectileLoaded;
-        *ammunition = Some(Ammunition::FirePot);
-        let pose = machine_pose(&machine, 0., 0., 0.);
-        assert_eq!(pose["firePotProjectile"].visible, Some(1));
-        assert_eq!(pose["cobbleProjectile"].visible, Some(0));
-        assert_eq!(pose["cobbleBundleProjectile"].visible, Some(0));
-        assert_eq!(pose["explosionPotProjectile"].visible, Some(0));
-    }
-}

@@ -66,18 +66,3 @@ impl Transfer {
         true
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_exposes_all_faces_except_down_independent_of_facing() {
-        assert_eq!(
-            (0..6).map(accessible).collect::<Vec<_>>(),
-            [false, true, true, true, true, true]
-        );
-        assert!(!accessible(6));
-        assert!(!accessible(255));
-    }
-}

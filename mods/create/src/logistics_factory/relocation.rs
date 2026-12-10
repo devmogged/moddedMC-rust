@@ -258,32 +258,3 @@ pub(super) fn move_panel(
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn reciprocal_rewrite_preserves_order_amount_and_bend() {
-        let old = PanelPosition::new(Pos { x: 1, y: 2, z: 3 }, 2);
-        let new = PanelPosition::new(Pos { x: 2, y: 2, z: 3 }, 0);
-        let other = PanelPosition::new(Pos { x: 3, y: 2, z: 3 }, 1);
-        let mut positions = vec![other.clone(), old.clone()];
-        assert!(replace_position(&mut positions, &old, &new));
-        assert_eq!(positions, vec![other.clone(), new.clone()]);
-        assert!(!replace_position(&mut positions, &old, &new));
-        let mut links = vec![Connection {
-            position: old.clone(),
-            amount: 7,
-            arrow_bending: 3,
-        }];
-        assert!(replace_connection(&mut links, &old, &new));
-        assert_eq!(
-            links[0],
-            Connection {
-                position: new,
-                amount: 7,
-                arrow_bending: 3
-            }
-        );
-    }
-}

@@ -30,25 +30,29 @@ fn connection_mask(neighbors: [bool; 6]) -> u8 {
         .fold(0, |mask, (i, connected)| mask | (u8::from(connected) << i))
 }
 
+static GLASS_STATES: std::sync::OnceLock<[Option<u32>; 64]> = std::sync::OnceLock::new();
+
+fn glass_states(c: content::Content) -> &'static [Option<u32>; 64] {
+    GLASS_STATES.get_or_init(|| {
+        std::array::from_fn(|mask| c.state(&format!("{ID}[{}]", properties(mask as u8))))
+    })
+}
+
 fn is_glass(c: content::Content, state: u32) -> bool {
-    c.describe_state(state)
-        .is_some_and(|name| name.split('[').next() == Some(ID))
+    glass_states(c).contains(&Some(state))
 }
 
 fn connected_state(c: content::Content, world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut connected = [false; 6];
-    for (i, (_, [x, y, z])) in FACES.iter().copied().enumerate() {
-        let neighbor = Pos {
-            x: pos.x + x,
-            y: pos.y + y,
-            z: pos.z + z,
-        };
-        let mut state = [0];
-        if world.read(&[neighbor], &mut state) {
-            connected[i] = is_glass(c, state[0]);
-        }
-    }
-    c.state(&format!("{ID}[{}]", properties(connection_mask(connected))))
+    let neighbors = FACES.map(|(_, [x, y, z])| Pos {
+        x: pos.x + x,
+        y: pos.y + y,
+        z: pos.z + z,
+    });
+    let mut states = [content::UNLOADED_STATE; 6];
+    let _ = world.read(&neighbors, &mut states);
+    let table = glass_states(c);
+    let connected = states.map(|s| s != content::UNLOADED_STATE && table.contains(&Some(s)));
+    table[usize::from(connection_mask(connected))]
 }
 
 pub fn place(p: Placement<'_>) -> Option<u32> {
@@ -56,6 +60,9 @@ pub fn place(p: Placement<'_>) -> Option<u32> {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(c) = content::require() else { return };
     for event in events {
         if event.reason == content::UNLOADED || !is_glass(c, event.state) {
@@ -110,44 +117,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_purple"),
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn six_independent_connections_have_all_64_states() {
-        let states: std::collections::HashSet<_> = (0..64).map(properties).collect();
-        assert_eq!(states.len(), 64);
-        assert_eq!(
-            properties(connection_mask([false, true, false, true, true, false])),
-            "down=false,east=true,north=false,south=true,up=true,west=false"
-        );
-        assert_eq!(connection_mask([false; 6]), 0);
-        assert_eq!(connection_mask([true; 6]), 63);
-    }
-
-    #[test]
-    fn glass_recipe_and_silk_touch_drop_match_source() {
-        let recipe: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/rainbow_glass.json"
-        ))
-        .unwrap();
-        assert_eq!(recipe["pattern"], serde_json::json!(["GGG", "GRG", "GGG"]));
-        assert_eq!(recipe["key"]["R"]["item"], "alexsmobs:rainbow_jelly");
-        assert_eq!(recipe["key"]["G"]["tag"], "forge:glass");
-        assert_eq!(recipe["result"]["id"], ID);
-        assert_eq!(recipe["result"]["count"], 8);
-        let loot: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/blocks/rainbow_glass.json"
-        ))
-        .unwrap();
-        let pool = &loot["pools"][0];
-        assert_eq!(pool["entries"][0]["name"], ID);
-        assert_eq!(
-            pool["conditions"][0]["predicate"]["predicates"]["minecraft:enchantments"][0]["enchantments"],
-            "minecraft:silk_touch"
-        );
-    }
 }

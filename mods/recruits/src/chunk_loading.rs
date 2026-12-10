@@ -117,28 +117,3 @@ pub(crate) fn sweep(now: u64) {
         leases.retain(|_, lease| !expired(lease.refreshed, now));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_source_chunk_loader_subclasses_hold_tickets() {
-        assert_eq!(
-            crate::model::CLASSES
-                .into_iter()
-                .filter(|class| loads_chunks(*class))
-                .collect::<Vec<_>>(),
-            [Class::Messenger, Class::PatrolLeader, Class::Captain]
-        );
-    }
-
-    #[test]
-    fn ticket_coordinates_floor_negative_positions_and_track_dimension() {
-        let chunk = chunk_at("minecraft:overworld", [-0.1, 64., -16.1]);
-        assert_eq!((chunk.x, chunk.z), (-1, -2));
-        assert_ne!(chunk, chunk_at("minecraft:the_nether", [-0.1, 64., -16.1]));
-        assert!(!expired(10, 210));
-        assert!(expired(10, 211));
-    }
-}

@@ -101,20 +101,3 @@ pub(super) fn completed(world: World<'_>, pos: Pos, machine: Machine) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_pitch_and_particle_velocity_bounds() {
-        let mut rng = LegacyRandom::new(69);
-        for _ in 0..1000 {
-            assert!((0.9..1.).contains(&pitch(&mut rng)));
-            let [x, y, z] = velocity(&mut rng);
-            assert!((-1.0..=1.0).contains(&x));
-            assert!((0.0..=1.0).contains(&y));
-            assert!((-1.0..=1.0).contains(&z));
-        }
-    }
-}

@@ -2,10 +2,10 @@ name: PR Labels
 
 # Area labels from changed paths (.github/labeler.yml) and a size label from the diff.
 # It never checks out or runs PR code; it reads only the file list and line counts through the API.
-# GitHub blocks pull_request_target on public repos by default, so this uses pull_request: branch
-# PRs get the write token below, fork PRs get a read-only one and stay unlabeled.
+# pull_request_target so outside contributors' PRs get this without waiting for approval. It runs
+# this file from main with a write token; the repo's Actions policy allows the event for this file.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:

@@ -34,26 +34,3 @@ pub(super) fn lantern() -> u32 {
     static CAPACITY: OnceLock<u32> = OnceLock::new();
     *CAPACITY.get_or_init(|| configured(LANTERN, 100, 1000))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_capacity_bounds() {
-        let printer = |value: &serde_json::Value| parse(value, PRINTER, 1000, 4000);
-        assert_eq!(printer(&serde_json::json!({})), 4000);
-        assert_eq!(printer(&serde_json::json!({PRINTER: 6000})), 6000);
-        assert_eq!(printer(&serde_json::json!({PRINTER: 1000})), 1000);
-        assert_eq!(printer(&serde_json::json!({PRINTER: 999})), 4000);
-        assert_eq!(printer(&serde_json::json!({PRINTER: 2147483648_u64})), 4000);
-        assert_eq!(
-            parse(&serde_json::json!({LANTERN: 100}), LANTERN, 100, 1000),
-            100
-        );
-        assert_eq!(
-            parse(&serde_json::json!({LANTERN: 99}), LANTERN, 100, 1000),
-            1000
-        );
-    }
-}

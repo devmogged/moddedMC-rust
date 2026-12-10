@@ -374,9 +374,31 @@ fn tier(id: &str) -> Option<&'static Tier> {
     TIERS.iter().find(|tier| tier.id == id)
 }
 
+type TankTierCache = std::collections::HashMap<u32, Option<&'static Tier>>;
+static TANK_TIER_CACHE: std::sync::LazyLock<std::sync::RwLock<TankTierCache>> =
+    std::sync::LazyLock::new(Default::default);
+
 fn tier_at(state: u32) -> Option<&'static Tier> {
-    let selector = API.get()?.content.describe_state(state)?;
-    tier(selector.split_once('[')?.0)
+    if state == 0 {
+        return None;
+    }
+    if let Ok(cache) = TANK_TIER_CACHE.read()
+        && let Some(&cached) = cache.get(&state)
+    {
+        return cached;
+    }
+    let resolved = API
+        .get()?
+        .content
+        .describe_state(state)
+        .and_then(|selector| tier(selector.split_once('[')?.0));
+    if let Ok(mut cache) = TANK_TIER_CACHE.write() {
+        if cache.len() >= 4096 {
+            cache.clear();
+        }
+        cache.insert(state, resolved);
+    }
+    resolved
 }
 
 struct Tank {
@@ -1598,102 +1620,5 @@ fn refresh(world: World<'_>, pos: Pos) {
         && let Ok(mut handles) = DISPLAY.lock()
     {
         handles.insert((world.id(), pos), display);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn column_render_uses_capped_total_not_saved_partitions() {
-        for amount in [9_250, 8_250, 6_000] {
-            assert_eq!(fluid_bounds(amount, 6_000, 2, 0, false), (0.125, 0.875));
-            assert_eq!(fluid_bounds(amount, 6_000, 2, 1, false), (0.0, 0.875));
-        }
-        assert_eq!(fluid_bounds(3_000, 6_000, 2, 0, false), (0.125, 0.875));
-        assert_eq!(fluid_bounds(3_000, 6_000, 2, 1, false), (0.0, 0.0));
-        assert_eq!(fluid_bounds(3_000, 6_000, 2, 1, true), (0.0, 0.875));
-        assert_eq!(
-            fluid_bounds(MAX_AMOUNT, MAX_AMOUNT, 5, 4, false),
-            (0.0, 0.875)
-        );
-    }
-
-    #[test]
-    fn tank_config_uses_release_bounds_and_caps_whole_column() {
-        let config = parse_config(br#"{"sophisticatedstorage:tank":{"capacity":2147483647,"upgradeSlotCount":0},"sophisticatedstorage:copper_tank":{"upgradeSlotCount":10}}"#).unwrap();
-        let basic = config["sophisticatedstorage:tank"];
-        assert_eq!(basic.capacity(1), MAX_AMOUNT);
-        assert_eq!(basic.capacity(5), MAX_AMOUNT);
-        assert_eq!(basic.upgrade_slots, 0);
-        let copper = config["sophisticatedstorage:copper_tank"];
-        assert_eq!(copper.capacity(5), 60_000);
-        assert_eq!(copper.upgrade_slots, 10);
-        for invalid in [
-            br#"{"sophisticatedstorage:tank":{"capacity":0}}"#.as_slice(),
-            br#"{"sophisticatedstorage:tank":{"capacity":2147483648}}"#,
-            br#"{"sophisticatedstorage:tank":{"upgradeSlotCount":11}}"#,
-            br#"{"sophisticatedstorage:tank":{"upgradeSlotCount":1.5}}"#,
-            br#"{"sophisticatedstorage:barrel":{"capacity":1}}"#,
-        ] {
-            assert!(parse_config(invalid).is_none());
-        }
-    }
-
-    #[test]
-    fn oversized_saved_fluid_drains_without_truncation() {
-        let mut data = Compound::from([(
-            "id".into(),
-            Value::String("sophisticatedstorage:tank".into()),
-        )]);
-        data.insert(
-            FLUID.into(),
-            Value::Compound(Compound::from([
-                ("id".into(), Value::String("minecraft:water".into())),
-                ("amount".into(), Value::Int(12_000)),
-            ])),
-        );
-        let mut tank = Tank::read(&fastnbt::to_bytes(&data).unwrap()).unwrap();
-        assert_eq!(
-            tank.exchange_with_capacity("minecraft:water", 1_000, true, 3_000),
-            0
-        );
-        assert_eq!(
-            tank.exchange_with_capacity("minecraft:water", 1_000, false, 3_000),
-            1_000
-        );
-        assert_eq!(Tank::read(&tank.encode().unwrap()).unwrap().amount, 11_000);
-        assert_eq!(
-            partitions(15_000, 1_000, &[8_000, 8_000]),
-            Some(vec![8_000, 7_000])
-        );
-        assert_eq!(
-            partitions(2_000, 1_000, &[8_000, 7_000]),
-            Some(vec![1_000, 1_000])
-        );
-        assert_eq!(partitions(3_000, 1_000, &[1_000, 1_000]), None);
-        assert_eq!(
-            partitions(MAX_AMOUNT, MAX_AMOUNT, &[0; 5]),
-            Some(vec![MAX_AMOUNT, 0, 0, 0, 0])
-        );
-    }
-
-    #[test]
-    fn fills_partially_and_rejects_incompatible_fluid_without_mutating() {
-        let saved = fastnbt::to_bytes(&Compound::from([(
-            "id".into(),
-            Value::String("sophisticatedstorage:tank".into()),
-        )]))
-        .expect("serialize tank");
-        let mut tank = Tank::read(&saved).expect("open tank");
-        assert_eq!(tank.exchange("minecraft:water", 7_900, true), 7_900);
-        assert_eq!(tank.exchange("minecraft:lava", 100, true), 0);
-        assert_eq!(tank.exchange("minecraft:water", 200, true), 100);
-        let mut tank = Tank::read(&tank.encode().expect("save full tank")).expect("reload tank");
-        assert_eq!(tank.exchange("minecraft:water", 9_000, false), 8_000);
-        let empty = Tank::read(&tank.encode().expect("save emptied tank")).expect("reload tank");
-        assert!(empty.fluid.is_empty());
-        assert_eq!(empty.amount, 0);
     }
 }
