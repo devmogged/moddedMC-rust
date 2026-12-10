@@ -95,7 +95,9 @@ client look_at {"pos":[0.5,151.5,2.5]}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd execute if block 1 152 1 minecraft:barrel
 expect ^Test passed
-cmd execute if data block 1 152 1 Items[{id:"minecraft:bucket",count:1}] unless data block 1 152 1 Items[{id:"minecraft:lava_bucket"}] if data block 1 152 1 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 1 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+cmd execute if data block 1 152 1 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1 152 1 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 1 152 1 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+expect ^Test passed$
+cmd execute unless data block 1 152 1 Items[{id:"minecraft:lava_bucket"}]
 expect ^Test passed
 client camera {"pos":[1.5,151,4.5],"yaw":180,"pitch":-5}
 client look_at {"pos":[1.5,152.5,1.95]}

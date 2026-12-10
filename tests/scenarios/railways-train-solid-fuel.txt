@@ -110,7 +110,8 @@ await-cmd 8 ^Test passed$ && execute if block 2442 101 2449 create:item_vault[ax
 await-cmd 8 ^Test passed$ && execute if data block 2442 101 2449 Inventory.Items[{Slot:0,id:"minecraft:coal",count:7}]
 cmd data get block 2441 101 2449 Items
 wait 0.5
-await-cmd 8 ^Test passed$ && execute if data block 2441 101 2449 Items[{id:"minecraft:bucket",count:1}] unless data block 2441 101 2449 Items[{id:"minecraft:lava_bucket"}] if data block 2441 101 2449 Items[{id:"minecraft:coal",count:3}] if data block 2441 101 2449 Items[{id:"minecraft:iron_ingot",count:5}]
+await-cmd 8 ^Test passed$ && execute if data block 2441 101 2449 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 2441 101 2449 Items[{Slot:8b,id:"minecraft:coal",count:3}] if data block 2441 101 2449 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+await-cmd 8 ^Test passed$ && execute unless data block 2441 101 2449 Items[{id:"minecraft:lava_bucket"}]
 reject (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
