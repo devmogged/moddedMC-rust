@@ -52,6 +52,11 @@ def model():
     return {
         "version": 1, "coordinates": "citadel_model_pixels_radians",
         "texture_size": [32, 32], "textures": textures, "keyframes": {},
+        # The 2.0.2 renderer never scales its shadow with the colony. The gel
+        # UV sample is the exact merge-dependent slime size minus 0.2 blocks.
+        "shadow_radius": 0.5,
+        "ambient_particles": dict(particle="alexscaves:ferrouslime", size_part="gel",
+                                  size_offset=0.2, spread_offset=1.5),
         "parts": [part(name, head_cubes) for name in heads]
                  + [part("gel", faces=faces, face_normal=[0, 1, 0])]
                  + [part(name, faces=[spike], face_normal=[0, 1, 0]) for name in spikes],
@@ -85,6 +90,10 @@ def stage(release, output, base_pack=None):
         for texture in definition["textures"]:
             name = PREFIX + texture.split(":", 1)[1]
             files[name] = source.read(name)
+        # The release definition references the vanilla generic_0 sprite,
+        # which is still supplied by the 26.3 client. No sprite is redistributed.
+        name = PREFIX + "particles/ferrouslime.json"
+        files[name] = source.read(name)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "x", compression=ZIP_DEFLATED) as pack:
         for name, data in sorted(files.items()):
