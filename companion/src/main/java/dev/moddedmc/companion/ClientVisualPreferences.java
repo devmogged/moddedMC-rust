@@ -8,15 +8,19 @@ import java.util.Map;
 import java.util.Properties;
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Per-client, bounded boolean settings for negotiated content presentation. */
+/** Per-client, bounded settings for negotiated content presentation. */
 final class ClientVisualPreferences {
     private static final Map<String, Properties> CONFIGS = new HashMap<>();
 
     private ClientVisualPreferences() {}
 
     static boolean enabled(String namespace, String option) {
+        return !"false".equalsIgnoreCase(value(namespace, option));
+    }
+
+    static String value(String namespace, String option) {
         // Callers validate the namespace and option before consulting local files.
-        if (!CONFIGS.containsKey(namespace) && CONFIGS.size() >= 64) return true;
+        if (!CONFIGS.containsKey(namespace) && CONFIGS.size() >= 64) return null;
         var config = CONFIGS.computeIfAbsent(namespace, name -> {
             var properties = new Properties();
             var path = FabricLoader.getInstance().getConfigDir().resolve(name + "-client.properties");
@@ -28,6 +32,6 @@ final class ClientVisualPreferences {
             }
             return properties;
         });
-        return !"false".equalsIgnoreCase(config.getProperty(option));
+        return config.getProperty(option);
     }
 }
