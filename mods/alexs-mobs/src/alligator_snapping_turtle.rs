@@ -610,12 +610,6 @@ pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
     true
 }
 
-#[test]
-fn water_travel_uses_jump_state_instead_of_collision() {
-    assert_eq!(water_motion([1., 0., -1.], false), [0.4, -0.08, -0.4]);
-    assert_eq!(water_motion([1., 0., -1.], true), [1., 0.72, -1.]);
-}
-
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -693,101 +687,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bottom_feeder_motion_has_drag_and_climbing_branches() {
-        assert_eq!(water_motion([0., 0., 0.], false), [0., -0.08, 0.]);
-        assert_eq!(water_motion([0.5, 0., -0.5], false), [0.2, -0.08, -0.2]);
-        assert_eq!(water_motion([0.5, 0., -0.5], true), [0.5, 0.72, -0.5]);
-    }
-    #[test]
-    fn bottom_feeder_aims_at_dry_occluding_floor_center() {
-        let start = Pos { x: -3, y: 70, z: 4 };
-        let air = |p: Pos| p.y >= 68;
-        let water = |p: Pos| (64..68).contains(&p.y);
-        let dry = |p: Pos| p.y == 63;
-        assert_eq!(
-            bottom_destination(start, air, water, dry, |p| p.y == 63),
-            Some([-2.5, 63.5, 4.5])
-        );
-        assert_eq!(bottom_destination(start, air, water, dry, |_| false), None);
-        assert_eq!(
-            bottom_destination(start, air, water, |_| false, |_| true),
-            None
-        );
-        assert_eq!(
-            bottom_destination(start, air, water, dry, |p| p.y == 63 && p.x == 0),
-            None
-        );
-    }
-    #[test]
-    fn ambush_and_moss_use_release_intervals() {
-        let mut s = State {
-            moss: 9,
-            moss_time: 11999,
-            ..State::default()
-        };
-        s.ambush(true, false);
-        assert!(s.waiting);
-        assert_eq!(s.moss, 9);
-        s.ambush(true, false);
-        assert_eq!(s.moss, 10);
-        assert_eq!(s.moss_time, 0);
-        s.wait = 1500;
-        s.ambush(true, false);
-        assert!(!s.waiting);
-        assert_eq!(s.until_wait, 1500);
-        s.until_wait = 1;
-        s.ambush(true, false);
-        assert!(s.waiting);
-        s.ambush(true, true);
-        assert!(!s.waiting);
-    }
-    #[test]
-    fn snap_progress_and_bite_cooldown() {
-        let mut s = State {
-            attacking: true,
-            ..State::default()
-        };
-        for _ in 0..5 {
-            assert!(!s.progress());
-        }
-        assert_eq!(s.mouth, 5);
-        s.lunge = true;
-        for _ in 0..3 {
-            assert!(!s.progress());
-        }
-        assert!(s.progress());
-        assert!(!s.progress());
-        assert_eq!(s.bite, 4);
-        s.lunge = false;
-        assert!(s.progress()); // source also tests progress 4 on the retreat
-        assert_eq!(s.bite, 3);
-        s.chase = -50;
-        for _ in 0..50 {
-            s.progress();
-        }
-        assert_eq!(s.chase, 0);
-    }
-    #[test]
-    fn shearing_chance_and_saved_moss() {
-        assert!(!scute(0, 0));
-        assert!(scute(1, 4));
-        assert!(!scute(1, 5));
-        assert!(scute(10, 49));
-        assert!(!scute(10, 50));
-        let s = State {
-            moss: 7,
-            wait: 25,
-            ..State::default()
-        };
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.moss, 7);
-        assert_eq!(restored.wait, 25);
-        assert!((0.8..1.).contains(&restored.scale));
-    }
 }

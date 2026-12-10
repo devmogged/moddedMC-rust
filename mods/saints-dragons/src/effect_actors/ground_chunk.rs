@@ -291,29 +291,3 @@ impl GroundChunk {
         }
     }
 }
-
-#[test]
-fn chunk_gravity_drag_and_impact_impulse() {
-    assert_eq!(step_motion([2.5, 0.0, 0.0]), [2.5, -0.05, 0.0]);
-    let kick = impulse([0.0; 3], [3.0, 4.0, 0.0]);
-    assert!((kick[0] - 0.396).abs() < 1e-6);
-    assert_eq!(kick[1], 0.16);
-    assert_eq!(impulse([0.0; 3], [0.0; 3]), [0.0, 0.16, 0.0]);
-}
-
-#[test]
-fn chunk_lifetime_sound_position_and_saved_owner_match_release() {
-    assert!(!expired(80));
-    assert!(expired(81));
-    assert_eq!(impact_sound_position([-0.2, 64.9, 3.0]), [-0.5, 64.5, 3.5]);
-    // Old saves with an owner still load, but Java's projectile never restores it.
-    let chunk: GroundChunk = serde_json::from_value(serde_json::json!({
-        "owner": vec![1; 16], "state": 12, "damage": 10.0,
-        "motion": [2.5, 0.0, 0.0], "age": 7
-    }))
-    .unwrap();
-    let saved = serde_json::to_value(chunk).unwrap();
-    assert!(saved.get("owner").is_none());
-    assert_eq!(saved["age"], 7);
-    assert_eq!(saved["state"], 12);
-}

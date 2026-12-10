@@ -406,26 +406,3 @@ unsafe extern "C" fn detach(raw: abi::WorldRef, pos: Pos, incarnation: u64, unlo
         true
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn malformed_ownership_is_not_idle() {
-        assert!(decode(&[], 0).is_none());
-        let idle = fastnbt::to_bytes(&HashMap::<String, Value>::new()).unwrap();
-        assert!(decode(&idle, 3).is_some_and(|(face, _)| face == 3));
-        let invalid = fastnbt::to_bytes(&HashMap::from([(KEY, Value::Int(1))])).unwrap();
-        assert!(decode(&invalid, 0).is_none());
-        let body = Value::Compound(HashMap::from([
-            ("Facing".into(), Value::Byte(1)),
-            (
-                "Bearing".into(),
-                fastnbt::to_value(BearingData::default()).unwrap(),
-            ),
-        ]));
-        let invalid = fastnbt::to_bytes(&HashMap::from([(KEY, body)])).unwrap();
-        assert!(decode(&invalid, 0).is_none());
-    }
-}

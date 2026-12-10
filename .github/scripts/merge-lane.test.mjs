@@ -33,3 +33,10 @@ test("only an unreviewed caution head fails, and only when enforced", () => {
   assert.equal(decide("caution", [], false).ok, true);
   assert.match(decide("caution", [], false).note, /dry run/);
 });
+
+test("an outside contributor's PR needs a reviewed head in every lane, enforced or not", () => {
+  assert.equal(decide("fast", [], false, true).ok, false);
+  assert.equal(decide("caution", [], false, true).ok, false);
+  assert.match(decide("fast", [], false, true).note, /outside contributor/);
+  assert.equal(decide("fast", ["reviewed"], false, true).ok, true);
+});

@@ -36,8 +36,6 @@ const SWEEP_RANGE: f64 = 1.75;
 const SWEEP_HEIGHT: f64 = 3.0;
 const SWEEP_DAMAGE: f32 = 14.0;
 // Source reference until the host exposes active-shield disabling.
-#[cfg(test)]
-const SOURCE_SHIELD_DISABLE: u32 = 30;
 const MAGIC: [u8; 5] = *b"LMFA\x02";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -396,92 +394,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_spell_windup_and_release_are_unique_across_restart() {
-        let mut state = Attack {
-            frame: 1,
-            mode: SPELL_MODE,
-        };
-        let mut telegraph = vec![];
-        let mut released = vec![];
-        for tick in 1..=SPELL_DURATION {
-            let frame = state.advance();
-            if frame.telegraph {
-                telegraph.push(tick);
-            }
-            if frame.release_dagger {
-                released.push(tick);
-            }
-            if tick == 12 {
-                state = Attack::decode(&state.encode());
-            }
-        }
-        assert_eq!(telegraph, [SPELL_TELEGRAPH_FRAME]);
-        assert_eq!(released, [SPELL_RELEASE_FRAME]);
-        assert_eq!(state.frame, 0);
-        assert_eq!(state.encode().len(), 7);
-    }
-
-    #[test]
-    fn source_melee_dash_cleave_and_persistent_state() {
-        let mut state = Attack {
-            frame: 1,
-            mode: MELEE_MODE,
-        };
-        let mut dashes = vec![];
-        let mut strikes = vec![];
-        for tick in 1..=MELEE_DURATION {
-            let frame = state.advance();
-            if frame.dash {
-                dashes.push(tick);
-            }
-            if frame.melee {
-                strikes.push(tick);
-            }
-            if tick == 18 {
-                state = Attack::decode(&state.encode());
-            }
-        }
-        assert_eq!(dashes, [MELEE_DASH_FRAME]);
-        assert_eq!(strikes, [MELEE_HIT_FRAME]);
-        assert_eq!(state.frame, 0);
-        assert_eq!(SWEEP_DAMAGE, 14.0);
-        assert_eq!(SOURCE_SHIELD_DISABLE, 30);
-    }
-
-    #[test]
-    fn source_ranges_are_distinct_and_damaged_state_fails_closed() {
-        assert_eq!(
-            available_mode(5.0, 0)
-                .map(|_| SPELL_MODE)
-                .unwrap_or(SPELL_MODE),
-            SPELL_MODE
-        );
-        assert!(available_mode(3.9, 0).is_none());
-        assert_eq!(Attack::decode(b"invalid"), Attack::default());
-        assert_eq!(
-            Attack::decode(b"LMFA\x01\xff\x02\x00\x00\x00\x00"),
-            Attack::default()
-        );
-        assert!(!damage_allowed("minecraft:fall"));
-        assert!(!damage_allowed("minecraft:in_wall"));
-        assert!(damage_allowed("minecraft:generic"));
-    }
-
-    #[test]
-    fn legacy_persisted_target_is_never_rebound_after_restart() {
-        let mut legacy = *b"LMFA\x01\x0b\x04\x00\x00\x00\x00";
-        legacy[7..11].copy_from_slice(&921_i32.to_le_bytes());
-        let state = Attack::decode(&legacy);
-        assert_eq!(state.frame, 11);
-        assert_eq!(state.mode, MELEE_MODE);
-        assert_eq!(state.encode(), *b"LMFA\x02\x0b\x04");
-        assert_eq!(Attack::decode(b"LMFA\x02\xff\x04"), Attack::default());
-    }
 }

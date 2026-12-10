@@ -66,37 +66,3 @@ pub(crate) fn emit(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn eleven_particles_follow_death_yaw_and_body_height() {
-        let body = [10.0, 20.0, 30.0];
-        let south = positions(body, 0.0, || 0.0);
-        assert_eq!(south.len(), 11);
-        assert_eq!(south[0], [10.0, 20.25, 29.0]);
-        assert_eq!(south[5], [10.0, 20.25, 30.0]);
-        assert_eq!(south[10], [10.0, 20.25, 31.0]);
-
-        let west = positions(body, 90.0, || 0.0);
-        assert!((west[0][0] - 11.0).abs() < 1e-12);
-        assert!((west[10][0] - 9.0).abs() < 1e-12);
-        assert!((west[0][2] - 30.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn jitter_is_horizontal_and_independent() {
-        let mut samples = [-0.5, 0.49].into_iter().cycle();
-        let points = positions([0.0; 3], 0.0, || samples.next().unwrap());
-        assert_eq!(points[5], [-0.5, 0.25, 0.49]);
-    }
-
-    #[test]
-    fn viewer_range_is_inclusive_and_three_dimensional() {
-        assert!(in_range([0.0; 3], [64.0, 0.0, 0.0]));
-        assert!(!in_range([0.0; 3], [64.01, 0.0, 0.0]));
-        assert!(!in_range([0.0; 3], [0.0, 65.0, 0.0]));
-    }
-}

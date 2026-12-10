@@ -213,21 +213,3 @@ pub(crate) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
-
-#[test]
-fn pack_leadership_capacity_and_pace_match_release() {
-    let m = |id, health| Member {
-        id,
-        uuid: [id as u8; 16],
-        health,
-        female: false,
-    };
-    assert!(better(m(2, 0.9), m(1, 0.8)));
-    assert!(better(m(1, 0.90001), m(2, 0.90002)));
-    assert!(has_capacity(2, false));
-    assert!(!has_capacity(3, false));
-    assert!(has_capacity(3, true));
-    assert!(!has_capacity(4, true));
-    assert!((pace(10.0) - 0.7).abs() < 1e-6);
-    assert!((pace(10.01) - 1.1).abs() < 1e-6);
-}

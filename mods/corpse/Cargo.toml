@@ -6,7 +6,7 @@ license.workspace = true
 description = "Server-side port of Corpse 1.1.22+26.3 (NeoForge) for the Fabric companion"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 fastnbt = "2.6.3"

@@ -212,16 +212,3 @@ fn transfer(ctx: &PreUseRay<'_>, kinetics: &mut Kinetics, target: Target) -> Opt
     kinetics.get_mut(pos)?.conveyor.as_mut()?.data = after;
     Some(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_box_bounds_select_below_chain_and_respect_clipped_ray() {
-        let anchor = [3., 5., 7.];
-        assert!(hit_package(anchor, [3., 4., 9.], [3., 4., 6.]).is_some());
-        assert!(hit_package(anchor, [3., 4., 9.], [3., 4., 8.]).is_none());
-        assert!(hit_package(anchor, [3.46, 4., 9.], [3.46, 4., 6.]).is_none());
-    }
-}

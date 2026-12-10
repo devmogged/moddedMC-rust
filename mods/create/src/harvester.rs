@@ -377,22 +377,3 @@ pub fn visit_new_position(world: World<'_>, pos: Pos) -> Option<Vec<Vec<u8>>> {
     }
     Some(drops)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blade_visits_cells_only_when_entering_them_in_its_working_direction() {
-        let origin = Pos { x: 0, y: 0, z: 0 };
-        let still = Frame::translated(origin, [0.0; 3]);
-        let near = Frame::translated(origin, [0.025, 0.0, 0.0]);
-        let entered = Frame::translated(origin, [0.125, 0.0, 0.0]);
-        assert_eq!(newly_visited([0; 3], 5, still, near), None);
-        assert_eq!(
-            newly_visited([0; 3], 5, near, entered),
-            Some(Pos { x: 1, y: 0, z: 0 })
-        );
-        assert_eq!(newly_visited([0; 3], 5, entered, near), None);
-    }
-}

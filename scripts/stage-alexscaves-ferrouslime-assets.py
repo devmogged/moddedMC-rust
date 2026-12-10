@@ -1,4 +1,11 @@
-"""Stage the Ferrouslime's local release art and native model definition."""
+"""Stage the Ferrouslime's local release art and native model definition.
+
+The model enables client-local attracted particles and a fixed 0.5-block
+shadow. The release particle definition uses the client's vanilla generic_0
+sprite. Pass --base-pack to extend an existing local Alex's Caves asset ZIP,
+then package with scripts/pack-mod.ps1 -Crate alexscaves -AssetPack <ZIP>.
+The real-client acceptance scenario is tests/client/alexscaves-ferrouslime-effects.txt.
+"""
 
 import argparse
 import hashlib

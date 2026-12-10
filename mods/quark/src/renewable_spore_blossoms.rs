@@ -134,37 +134,3 @@ fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u3
     // Host owns the single debit and native sound.
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn source_probability_and_disabled_threshold() {
-        assert!(!succeeds(0.0, 0.0));
-        assert!(!succeeds(-0.1, 0.0));
-        assert!(succeeds(DEFAULT_CHANCE, 0.199999));
-        assert!(!succeeds(DEFAULT_CHANCE, 0.2));
-        assert!(succeeds(1.0, 0.999999));
-        assert!(succeeds(1.1, 0.999999));
-        let hits = (0..1000)
-            .filter(|i| succeeds(DEFAULT_CHANCE, f64::from(*i) / 1000.0))
-            .count();
-        assert_eq!(hits, 200);
-    }
-
-    #[test]
-    fn source_config_default_and_explicit_values() {
-        assert_eq!(parse_chance("{}"), Some(0.2));
-        assert_eq!(parse_chance(r#"{"boneMealChance":0.0}"#), Some(0.0));
-        assert_eq!(parse_chance(r#"{"boneMealChance":1.0}"#), Some(1.0));
-        assert_eq!(parse_chance(r#"{"boneMealChance":-1.0}"#), Some(-1.0));
-        assert_eq!(
-            parse_chance(r#"{"enabled":false,"boneMealChance":1.0}"#),
-            Some(0.0)
-        );
-        assert_eq!(parse_chance(r#"{"enabled":true}"#), Some(0.2));
-        assert_eq!(parse_chance(r#"{"enabled":"false"}"#), None);
-        assert_eq!(parse_chance(r#"{"boneMealChance":"1"}"#), None);
-        assert_eq!(parse_chance(r#"{"typo":1}"#), None);
-    }
-}

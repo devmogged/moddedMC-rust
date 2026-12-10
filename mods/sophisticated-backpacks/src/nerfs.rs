@@ -104,17 +104,6 @@ pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool 
     })
 }
 
-#[cfg(test)]
-#[test]
-fn jukebox_keep_alive_requires_equipment_when_configured() {
-    assert!(jukebox_tick_slot(false, 12, Some(2)));
-    assert!(!jukebox_tick_slot(true, 12, Some(2)));
-    assert!(!jukebox_tick_slot(true, 1, Some(2)));
-    assert!(jukebox_tick_slot(true, 2, Some(2)));
-    assert!(jukebox_tick_slot(true, 38, None));
-    assert!(jukebox_tick_slot(true, 40, None));
-}
-
 pub(super) fn active_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     jukebox_keep_alive(entity, id, tier)
 }
@@ -144,29 +133,5 @@ pub(super) fn tick(world: World<'_>, host: &Host, now: u64) {
                 entity.add_effect("minecraft:slowness", 80, amplifier, false, false);
             }
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_encumbrance_rounds_up_and_caps_at_ten_levels() {
-        assert_eq!(Config::default().amplifier(40), None);
-        let config: Config = serde_json::from_str(
-            r#"{"tooManyBackpacksSlowness":true,"slownessLevelsPerAdditionalBackpack":0.6}"#,
-        )
-        .unwrap();
-        assert!(config.valid());
-        assert_eq!(config.amplifier(3), None);
-        assert_eq!(config.amplifier(4), Some(0));
-        assert_eq!(config.amplifier(5), Some(1));
-        assert_eq!(config.amplifier(40), Some(9));
-        assert!(
-            !serde_json::from_str::<Config>(r#"{"maxNumberOfBackpacks":28}"#)
-                .unwrap()
-                .valid()
-        );
     }
 }

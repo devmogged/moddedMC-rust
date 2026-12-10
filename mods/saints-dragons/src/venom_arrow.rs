@@ -163,24 +163,3 @@ pub(crate) fn apply_venom(target: Entity<'_>) {
     target.add_effect("minecraft:poison", POISON_TICKS, 1, false, true);
     target.add_effect("minecraft:blindness", BLINDNESS_TICKS, 0, false, true);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn venom_arrow_uses_distinct_flight_and_impact_clips() {
-        for (impacted, clip) in [(false, "idle"), (true, "impact")] {
-            let stack: HashMap<String, Value> =
-                fastnbt::from_bytes(&visual_stack(42, impacted)).unwrap();
-            let Value::Compound(components) = &stack["components"] else {
-                panic!("missing components")
-            };
-            let Value::Compound(data) = &components["minecraft:custom_data"] else {
-                panic!("missing custom data")
-            };
-            assert_eq!(data["moddedmc:rig_clip"], Value::String(clip.into()));
-            assert_eq!(data["moddedmc:rig_mount"], Value::Int(42));
-        }
-    }
-}

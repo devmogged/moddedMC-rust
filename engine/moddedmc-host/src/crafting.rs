@@ -68,16 +68,25 @@ fn recipe_definition(recipe: GenericRecipe<'_>) -> (Option<String>, &str) {
             recipe_id,
             serializer,
         }) => {
-            return (Some(recipe_id.clone()), serializer);
+            return (Some(recipe_id.to_string()), serializer);
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped { recipe_id, .. }) => {
-            return (recipe_id.clone(), "minecraft:crafting_shaped");
+            return (
+                recipe_id.as_deref().map(str::to_owned),
+                "minecraft:crafting_shaped",
+            );
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Dye { recipe_id, .. }) => {
-            return (recipe_id.clone(), "minecraft:crafting_dye");
+            return (
+                recipe_id.as_deref().map(str::to_owned),
+                "minecraft:crafting_dye",
+            );
         }
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shapeless { recipe_id, .. }) => {
-            return (recipe_id.clone(), "minecraft:crafting_shapeless");
+            return (
+                recipe_id.as_deref().map(str::to_owned),
+                "minecraft:crafting_shapeless",
+            );
         }
     };
     (crafting_recipe_identity(recipe), serializer)
@@ -238,7 +247,7 @@ fn placement_slots<'a>(
         GenericRecipe::Dynamic(OwnedCraftingRecipe::Shaped { key, pattern, .. }) => shaped_slots(
             grid,
             width,
-            &pattern.iter().map(String::as_str).collect::<Vec<_>>(),
+            &pattern.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
             |c| {
                 key.iter()
                     .find(|(k, _)| *k == c)
@@ -595,7 +604,7 @@ fn discovery_layout(recipe: GenericRecipe<'_>) -> Option<DiscoveryLayout<'_>> {
             ..
         }) => discovery_shaped(
             &result.item_id,
-            pattern.iter().map(String::as_str),
+            pattern.iter().map(AsRef::as_ref),
             |symbol| {
                 key.iter()
                     .find(|(k, _)| *k == symbol)
@@ -1992,8 +2001,8 @@ mod placement_tests {
     struct Provider(OwnedCraftingRecipe);
 
     impl RecipeProvider for Provider {
-        fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
-            vec![DynamicRecipe::Crafting(self.0.clone())]
+        fn get_dynamic_recipes(&self) -> std::sync::Arc<[DynamicRecipe]> {
+            std::sync::Arc::from([DynamicRecipe::Crafting(self.0.clone())])
         }
     }
 
@@ -2094,8 +2103,8 @@ mod placement_tests {
 
         struct SmithingProvider(Vec<DynamicRecipe>);
         impl RecipeProvider for SmithingProvider {
-            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
-                self.0.clone()
+            fn get_dynamic_recipes(&self) -> std::sync::Arc<[DynamicRecipe]> {
+                std::sync::Arc::from(self.0.clone())
             }
         }
         let ingredient = |id: &str| OwnedRecipeIngredient::Simple(id.into());
@@ -2260,7 +2269,7 @@ mod placement_tests {
     fn selected_placement_resolves_conflicts_and_rejects_stale_or_duplicate_identity() {
         struct Conflicts(Vec<OwnedCraftingRecipe>);
         impl RecipeProvider for Conflicts {
-            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+            fn get_dynamic_recipes(&self) -> std::sync::Arc<[DynamicRecipe]> {
                 self.0
                     .iter()
                     .cloned()

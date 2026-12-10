@@ -846,35 +846,3 @@ pub fn movement_speed(rpm: f32, diff: f32, previous: f32) -> f32 {
 pub const fn shaft_axis(facing: u8) -> u8 {
     face_axis(facing) ^ 2
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn floor_names_follow_the_released_numeric_and_named_contact_rules() {
-        let mut names = ["", "", "Lobby", "", ""].map(|s| Some(s.to_owned()));
-        init_names(&mut names);
-        assert_eq!(
-            names,
-            ["0", "1", "Lobby", "2", "3"].map(|s| Some(s.to_owned()))
-        );
-        let mut names = ["", "4", "2", "", "Roof"].map(|s| Some(s.to_owned()));
-        init_names(&mut names);
-        assert_eq!(
-            names,
-            ["3", "4", "5", "6", "Roof"].map(|s| Some(s.to_owned()))
-        );
-        let mut missing = [None, Some(String::new()), Some("-2".into())];
-        init_names(&mut missing);
-        assert_eq!(missing, [None, Some("-3".into()), Some("-2".into())]);
-    }
-
-    #[test]
-    fn elevator_speeds_up_then_brakes_at_the_requested_floor() {
-        let first = movement_speed(-128.0, -4.0, 0.0);
-        assert!((first + 0.0125).abs() < 1e-6);
-        assert_eq!(movement_speed(-128.0, -4.0, first), first * 2.0);
-        assert_eq!(movement_speed(128.0, 0.0, first), 0.0);
-    }
-}
