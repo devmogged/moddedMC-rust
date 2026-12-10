@@ -436,6 +436,7 @@ pub(crate) fn apply(
     Some(if success() == Some(true) {
         crate::hopper_upgrades::changed(event.world, container.position);
         crate::magnets::changed(event.world, container.position);
+        crate::feeding::changed(event.world, container.position);
         container.update_comparators(event.world);
         crate::pages::schedule_refresh(event.world, container.position);
         if storage.is_limited() {
