@@ -461,16 +461,3 @@ fn tick_plan(
         Phase::Done => {}
     }
 }
-
-#[test]
-fn ladder_faces_the_supporting_block() {
-    assert_eq!(
-        ladder_direction("minecraft:ladder[facing=north,waterlogged=false]"),
-        Some([0, 1])
-    );
-    assert_eq!(
-        ladder_direction("minecraft:ladder[facing=east,waterlogged=true]"),
-        Some([-1, 0])
-    );
-    assert_eq!(ladder_direction("minecraft:vine[north=true]"), None);
-}

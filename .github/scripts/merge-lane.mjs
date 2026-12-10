@@ -42,8 +42,14 @@ export function classify(paths) {
 }
 
 // The verdict for the required check. Only caution blocks, and only until the current head is reviewed.
-export function decide(lane, labels, enforce) {
-  if (lane !== "caution" || labels.includes("reviewed")) return { ok: true, note: "" };
+// `outside`: the author has no write access. Every lane then needs a review of the current head,
+// enforced whatever MERGE_LANE_ENFORCE says.
+export function decide(lane, labels, enforce, outside = false) {
+  if (labels.includes("reviewed")) return { ok: true, note: "" };
+  if (outside) {
+    return { ok: false, note: "outside contributor: a maintainer reviews this head and adds the `reviewed` label" };
+  }
+  if (lane !== "caution") return { ok: true, note: "" };
   const note = "caution lane: the coordinator reviews this head and adds the `reviewed` label";
   return { ok: !enforce, note: enforce ? note : `${note} (dry run, not enforced yet)` };
 }

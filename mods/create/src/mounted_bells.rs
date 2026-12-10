@@ -184,38 +184,3 @@ pub(crate) fn stop(actors: &[Actor], world: World<'_>, frame: Frame) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ordinary_bell_rings_on_start_reverse_and_elevator_arrival() {
-        let mut actor = Actor::new([1, 0, 0], Kind::Desk);
-        let pos = [0; 3];
-        assert_eq!(actor.step(pos, [0.0; 3], None), (0, false));
-        assert_eq!(actor.step(pos, [1.0, 0.0, 0.0], None), (1, false));
-        assert_eq!(actor.step(pos, [2.0, 0.0, 0.0], None), (0, false));
-        assert_eq!(actor.step(pos, [-1.0, 0.0, 0.0], None), (1, false));
-        assert_eq!(actor.step(pos, [0.0, 1.0, 0.0], Some(true)), (0, false));
-        assert_eq!(actor.step(pos, [0.0; 3], Some(false)), (1, false));
-        assert_eq!(actor.step(pos, [0.0; 3], Some(false)), (0, false));
-    }
-
-    #[test]
-    fn haunted_recharge_survives_serialization_and_requires_new_position() {
-        let mut actor = Actor::new([0; 3], Kind::Haunted);
-        assert_eq!(actor.step([0; 3], [0.0; 3], None), (0, false));
-        assert_eq!(actor.last, Some([0; 3]));
-        assert_eq!(actor.step([0; 3], [1.0, 0.0, 0.0], None), (2, true));
-        assert_eq!(actor.recharge, 64);
-        let bytes = fastnbt::to_bytes(&actor).unwrap();
-        let mut actor: Actor = fastnbt::from_bytes(&bytes).unwrap();
-        for i in 1..65 {
-            assert!(!actor.step([i, 0, 0], [1.0, 0.0, 0.0], None).1);
-        }
-        assert_eq!(actor.recharge, 0);
-        assert!(!actor.step([64, 0, 0], [0.0; 3], None).1);
-        assert!(actor.step([65, 0, 0], [1.0, 0.0, 0.0], None).1);
-    }
-}

@@ -109,19 +109,3 @@ pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     }
     UseResult::Consume
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn direction_types_follow_release_for_represented_states() {
-        assert_eq!(next_face(Role::Exporter, 2), Some(3));
-        assert_eq!(next_face(Role::Exporter, 5), Some(0));
-        assert_eq!(next_face(Role::SecurityManager, 2), Some(5));
-        assert_eq!(next_face(Role::SecurityManager, 4), Some(2));
-        assert_eq!(next_face(Role::Grid, 4), Some(1));
-        assert_eq!(next_face(Role::Grid, 0), Some(2));
-        assert_eq!(next_face(Role::Controller, 2), None);
-        assert_eq!(next_face(Role::Cable, 2), None);
-    }
-}

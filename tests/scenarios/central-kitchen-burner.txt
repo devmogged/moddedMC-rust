@@ -19,6 +19,11 @@ cmd item replace entity tester hotbar.1 with minecraft:bowl 2
 await 20 Replaced a slot on tester with \[Bowl\]
 bot use 1025 107 1027 north
 wait 0.5
+# Await the actual managed Cooking Pot view, not just the sent use packet.
+bot expect inventory-within 10 slot 9 minecraft:paper 1
+await 12 \[bot\] did: expect inventory-within 10 slot 9 minecraft:paper 1
+bot expect inventory-within 5 slot 46 minecraft:bowl 2
+await 7 \[bot\] did: expect inventory-within 5 slot 46 minecraft:bowl 2
 bot inventory-click 45 shift-left
 await-cmd 8 has the following block data: 2$ && data get block 1025 107 1027 Inventory.Items[{Slot:0L}].count
 bot inventory-close

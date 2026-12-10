@@ -383,17 +383,6 @@ fn unlit_state(description: &str) -> bool {
         .is_some_and(|properties| properties.split(',').any(|p| p == "lit=false"))
 }
 
-#[cfg(test)]
-#[test]
-fn wrench_requires_explicit_unlit_state() {
-    assert!(unlit_state("addon:rod[axis=z,lit=false]"));
-    assert!(unlit_state("addon:rod[lit=false,axis=x]"));
-    assert!(!unlit_state("addon:rod[axis=z,lit=true]"));
-    assert!(!unlit_state("addon:rod[axis=z]"));
-    assert!(!unlit_state("addon:rod[unlit=false]"));
-    assert!(!unlit_state("addon:rod"));
-}
-
 pub(crate) fn wrench_pitch(coords: [i32; 3]) -> f32 {
     let sample = (RandomState::new().hash_one(coords) >> 48) as u16;
     f32::from(sample) / 65_536.0

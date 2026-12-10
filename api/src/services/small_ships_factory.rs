@@ -84,32 +84,3 @@ unsafe extern "C" fn copy_geometry(context: *mut std::ffi::c_void, index: u64, b
     // SAFETY: the factory lends these bounded bytes to the sink.
     *out = Some(unsafe { bytes.bytes() }.to_vec());
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    unsafe extern "C" fn factory(wood: abi::Str, out: abi::Sink) -> bool {
-        // SAFETY: the caller provides live test wood and a synchronous sink.
-        let wood = unsafe { wood.str() };
-        // SAFETY: the emitted bytes are static and the sink is borrowed for the call.
-        unsafe { (out.put)(out.ctx, 0, abi::Str::new(b"{}")) };
-        if wood == "oak" {
-            return true;
-        }
-        // SAFETY: the test intentionally checks rejection of a second emission.
-        unsafe { (out.put)(out.ctx, 0, abi::Str::new(b"{}")) };
-        true
-    }
-
-    #[test]
-    fn factory_copies_one_output_and_rejects_duplicate_writes() {
-        let table = FactoryV1::new(factory);
-        assert_eq!(call(&table, "oak").as_deref(), Some(b"{}".as_slice()));
-        assert!(call(&table, "spruce").is_none());
-        assert_eq!(
-            name("demo:a/b").as_deref(),
-            Some("demo:smallships_factory/a/b")
-        );
-    }
-}

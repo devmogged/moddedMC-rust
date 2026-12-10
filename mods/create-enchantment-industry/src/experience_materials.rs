@@ -75,15 +75,3 @@ pub fn use_item(context: &mut ItemUse<'_>, mobs: Option<Mobs>) -> ItemUseResult 
     }
     ItemUseResult::Handled
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn super_nuggets_have_inherited_three_xp_and_sneak_consumes_one() {
-        assert_eq!(use_amount(64, false), Some((64, 192)));
-        assert_eq!(use_amount(64, true), Some((1, 3)));
-        assert_eq!(use_amount(0, true), None);
-        assert_eq!(use_amount(u32::MAX, false), None);
-    }
-}

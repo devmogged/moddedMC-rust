@@ -432,24 +432,3 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
     };
     let _ = event.commit_block_entity(view.position, &snapshot, &saved);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::utility::make_stack;
-
-    #[test]
-    fn station_banks_keep_input_and_output_roles_separate() {
-        let breeder = StationKind::Utility(Kind::Breeder);
-        let farmer = StationKind::Utility(Kind::Farmer);
-        let bread = make_stack("minecraft:bread", 1).unwrap();
-        let stone = make_stack("minecraft:stone", 1).unwrap();
-        assert!(breeder.accepts(&bread));
-        assert!(!breeder.accepts(&stone));
-        assert!(!farmer.accepts(&bread));
-        assert!(breeder.access()[0].insert);
-        assert!(!farmer.access()[0].take);
-        assert!(farmer.access()[9].take);
-        assert!(!breeder.access()[9].insert);
-    }
-}

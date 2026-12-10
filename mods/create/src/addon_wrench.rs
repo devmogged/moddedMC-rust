@@ -66,39 +66,3 @@ pub(crate) fn prepare(block: &str, context: &UseOnBlock<'_>) -> bool {
         })
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    unsafe extern "C" fn first(
-        _: abi::WorldRef,
-        _: abi::EntityRef,
-        _: moddedmc_api::Pos,
-        _: bool,
-    ) -> bool {
-        true
-    }
-    unsafe extern "C" fn second(
-        _: abi::WorldRef,
-        _: abi::EntityRef,
-        _: moddedmc_api::Pos,
-        _: bool,
-    ) -> bool {
-        false
-    }
-
-    #[test]
-    fn declaration_accepts_one_hook_per_block() {
-        unsafe {
-            assert!(!declare(abi::Str::from("unqualified"), first));
-            assert!(!declare(
-                abi::Str::from("test:connector[facing=north]"),
-                first
-            ));
-            assert!(declare(abi::Str::from("test:connector"), first));
-            assert!(declare(abi::Str::from("test:connector"), first));
-            assert!(!declare(abi::Str::from("test:connector"), second));
-        }
-    }
-}

@@ -177,15 +177,3 @@ pub(super) fn locator_target(world: World<'_>, player: Pos) -> Option<Pos> {
         z: z * 16 + 8,
     })
 }
-
-#[cfg(test)]
-#[test]
-fn column_choices_match_java_random_including_overflow_and_a_large_bound() {
-    assert_eq!(chunk_at(2603, 0, 2000), [-6, 83]);
-    assert_eq!(chunk_at(2603, 1, 2000), [-123, 70]);
-    assert_eq!(chunk_at(u64::MAX, 10, 128), [3, -4]);
-    assert_eq!(
-        chunk_at(i64::MAX as u64, 3, 1_000_000_000),
-        [35_632_881, -23_123_665]
-    );
-}

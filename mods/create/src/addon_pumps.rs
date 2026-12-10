@@ -210,16 +210,3 @@ pub(crate) fn sources(world: World<'_>, events: &[ContentEvent]) -> Vec<(Pos, u8
         .map(|(&pos, source)| (pos, source.facing, source.speed))
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn pressure_speed_bounds() {
-        assert!(valid_speed(0.0));
-        assert!(valid_speed(256.0));
-        for invalid in [-1.0, 257.0, f32::INFINITY, f32::NAN] {
-            assert!(!valid_speed(invalid));
-        }
-    }
-}

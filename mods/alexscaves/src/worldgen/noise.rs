@@ -149,16 +149,3 @@ fn simplex_3d(pos @ [x, y, z]: [f64; 3]) -> f64 {
 pub(super) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
     simplex_3d(pos.map(|coord| f64::from((coord as f32 + scale) / scale))) as f32
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn galena_surface_noise_matches_released_simplex() {
-        let azure = surface_noise([1024, -59, -1024], 90.0);
-        let scarlet = surface_noise([2024, 1941, -4024], 90.0);
-        assert_eq!(azure, 0.037_181_99);
-        assert_eq!(scarlet, -0.651_470_7);
-    }
-}

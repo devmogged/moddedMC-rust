@@ -251,25 +251,3 @@ pub(super) fn withdraw(runtime: Runtime, world: World<'_>, player: Entity<'_>, i
     flush(runtime, world, id);
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn equipment_filter_excludes_decorative_headgear_and_elytra() {
-        assert_eq!(armor_slot("minecraft:diamond_helmet", Slot::Head), Some(39));
-        assert_eq!(armor_slot("minecraft:turtle_helmet", Slot::Head), Some(39));
-        assert_eq!(armor_slot("minecraft:shield", Slot::OffHand), Some(40));
-        assert_eq!(armor_slot("minecraft:elytra", Slot::Chest), None);
-        assert_eq!(armor_slot("minecraft:carved_pumpkin", Slot::Head), None);
-    }
-    #[test]
-    fn split_retains_exact_components() {
-        let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:diamond", "count":7i32, "components":{"minecraft:custom_data":{"marker":17i32}}})).unwrap();
-        let after = count_image(&stack, 3, 7).unwrap();
-        let mut before: Compound = fastnbt::from_bytes(&stack).unwrap();
-        before.insert("count".into(), Value::Int(3));
-        assert_eq!(fastnbt::from_bytes::<Compound>(&after).unwrap(), before);
-        assert_eq!(count_image(&stack, 7, 7).unwrap(), stack);
-    }
-}

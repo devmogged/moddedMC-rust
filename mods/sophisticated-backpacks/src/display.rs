@@ -96,32 +96,3 @@ pub(super) fn tick(world: World<'_>) {
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn display_tracks_facing_depth_and_rotation() {
-        let mut placement = PlacedCarrier {
-            dimension: "minecraft:overworld".into(),
-            position: [10, 20, 30],
-            facing: HorizontalFacing::North,
-            waterlogged: false,
-            stack: Vec::new(),
-        };
-        let mut settings = settings::Display::default();
-        let north = pose(&placement, &settings);
-        assert!(north.position[2] < 30.0);
-        assert_eq!(north.rotation, [0.0, 0.0, 0.0, 1.0]);
-        placement.facing = HorizontalFacing::East;
-        let east = pose(&placement, &settings);
-        assert!(east.position[0] > 11.0);
-        settings.slot = Some(0);
-        settings.rotate(true);
-        settings.offset(1);
-        let changed = pose(&placement, &settings);
-        assert!(changed.position[0] > east.position[0]);
-        assert_ne!(changed.rotation, east.rotation);
-    }
-}

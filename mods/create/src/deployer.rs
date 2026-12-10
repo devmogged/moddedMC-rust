@@ -1,8 +1,9 @@
-//! The Deployer's timed Use-mode processing on depots and belts.
+//! The Deployer's timed native player actions and transport processing.
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, Placement, State, World},
+    connectionless_player::{self, Action, Actor, ConnectionlessPlayers, Outcome, Outputs, Pose},
+    content::{Block, CollisionBox, Content, Placement, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
     items::Item,
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
 use crate::{
-    DIRECTIONS, ITEMS, Kinetics, STACKS, StateIds, TAGS, WRENCH,
+    DIRECTIONS, ENTITIES, ITEMS, Kinetics, STACKS, StateIds, TAGS, WRENCH,
     belt_inventory::{TransportedItemStack, count, with_count},
     display_model::ModelDisplay,
     kinetics::{FACES, Kind, directional_shaft_axis, face_axis, positive},
@@ -31,9 +32,19 @@ const POINTING_MODEL: &str = "create:moddedmc/parts/deployer/pointing";
 const THIRD_PERSON_RIGHT_HAND: u8 = 2;
 const FIXED_ITEM: u8 = 8;
 const HOLDING_MODEL: &str = "create:moddedmc/parts/deployer/holding";
+const PUNCHING_MODEL: &str = "create:moddedmc/parts/deployer/punching";
+const ACTION_START: f64 = 1.515625;
+const ACTION_END: f64 = 2.484375;
+const DESTROY_TICKS: u32 = 16;
 const CUSTOM_TOOL_POSE: &str =
     "create_central_kitchen:render_deployer_using_item_with_custom_transform";
 static ITEM_DISPLAY_ALTERNATIVES: OnceLock<ItemDisplayAlternatives> = OnceLock::new();
+static PLAYERS: OnceLock<ConnectionlessPlayers> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    let _ = PLAYERS.set(connectionless_player::require()?);
+    Ok(())
+}
 
 pub(crate) fn start_display_alternatives() {
     if let Ok(api) = stacks::require_item_display_alternatives() {
@@ -94,6 +105,20 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         },
         Some(crate::placed_state),
     )?;
+    // DeployerBlock.getShape uses CASING_12PX plus SIX_VOXEL_POLE,
+    // while getCollisionShape uses only CASING_12PX. The exposed pole
+    // is the front region that switches modes when clicked with a wrench.
+    for (facing, _, properties) in variants() {
+        let collision = interaction_box(facing, 12, 0, 16);
+        let pole = interaction_box(facing, 16, 5, 11);
+        content.set_state_shapes(
+            registry,
+            &format!("{ID}[{properties}]"),
+            &[collision],
+            &[collision, pole],
+            None,
+        )?;
+    }
     let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (id, name, model) in [
         ("create:brass_hand", "Brass Hand", "create:item/brass_hand"),
@@ -124,6 +149,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         )?;
     }
     Ok(())
+}
+
+fn interaction_box(facing: u8, length: i16, min: i16, max: i16) -> CollisionBox {
+    let shape = crate::piston::axial_box(facing, 0, length, min, max);
+    CollisionBox {
+        min: shape.min.map(|pixel| f64::from(pixel) / 16.0),
+        max: shape.max.map(|pixel| f64::from(pixel) / 16.0),
+    }
 }
 
 pub fn add_states(content: Content, states: &mut StateIds) {
@@ -193,6 +226,14 @@ enum Phase {
     Retracting,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "UPPERCASE")]
+enum Mode {
+    #[default]
+    Use,
+    Punch,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Deployer {
@@ -203,6 +244,13 @@ pub struct Deployer {
     reach: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_item: Option<Value>,
+    mode: Mode,
+    #[serde(rename = "Overflow", skip_serializing_if = "Vec::is_empty")]
+    pub overflow: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor_identity: Option<[i32; 4]>,
+    #[serde(skip)]
+    pub(crate) busy: bool,
 }
 
 impl Deployer {
@@ -244,6 +292,7 @@ struct HandPose {
     facing: u8,
     along_first: bool,
     holding: bool,
+    punching: bool,
     distance: f32,
 }
 
@@ -263,6 +312,7 @@ impl Deployer {
             facing,
             along_first,
             holding,
+            punching: self.mode == Mode::Punch,
             distance,
         }
     }
@@ -307,7 +357,9 @@ impl HandDisplays {
             context: 0,
             interpolation: 1,
         };
-        let hand_model = if pose.holding {
+        let hand_model = if pose.punching {
+            PUNCHING_MODEL
+        } else if pose.holding {
             HOLDING_MODEL
         } else {
             POINTING_MODEL
@@ -425,7 +477,302 @@ fn held_item_pose(origin: [f64; 3], pose: HandPose, handheld: bool, block: bool)
     }
 }
 
-pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
+pub(crate) struct NativeAction {
+    pos: Pos,
+    serial: u64,
+    facing: u8,
+    mode: Mode,
+    identity: [u8; 16],
+    held: Option<Value>,
+    actor: Option<Actor>,
+}
+
+fn target_at(pos: Pos, facing: u8) -> Pos {
+    offset(pos, FACES[usize::from(facing)].map(|step| step * 2))
+}
+
+fn should_activate(world: World<'_>, target: Pos, held: Option<&Value>) -> bool {
+    let mut state = [moddedmc_api::abi::UNLOADED_STATE];
+    if !world.read(&[target], &mut state) || state[0] == moddedmc_api::abi::UNLOADED_STATE {
+        return false;
+    }
+    let Some(item) = held.and_then(item_id) else {
+        return true;
+    };
+    if crate::CONTENT
+        .get()
+        .and_then(|content| content.block_item(state[0]))
+        .as_deref()
+        == Some(item)
+    {
+        return false;
+    }
+    if let Some(fluid) = item.strip_suffix("_bucket")
+        && world.fluid_id(target).as_deref() == Some(fluid)
+    {
+        return false;
+    }
+    true
+}
+
+pub(crate) fn change_mode(kinetics: &mut Kinetics, pos: Pos) -> bool {
+    let Some(be) = kinetics.get_mut(pos) else {
+        return false;
+    };
+    let Some(deployer) = be.deployer.as_mut().filter(|deployer| !deployer.busy) else {
+        return false;
+    };
+    deployer.mode = if deployer.mode == Mode::Use {
+        Mode::Punch
+    } else {
+        Mode::Use
+    };
+    be.dirty = true;
+    kinetics.deployer_actors.remove(&pos);
+    true
+}
+
+fn pose(pos: Pos, facing: u8, distance: f64) -> [f64; 3] {
+    let origin = [pos.x, pos.y, pos.z];
+    std::array::from_fn(|axis| {
+        f64::from(origin[axis]) + 0.5 + f64::from(FACES[usize::from(facing)][axis]) * distance
+    })
+}
+
+fn target_entity(world: World<'_>, target: Pos) -> Option<i32> {
+    let entities = *ENTITIES.get()?;
+    let min = [target.x, target.y, target.z].map(f64::from);
+    let max = min.map(|value| value + 1.0);
+    let targets: Vec<_> = entities
+        .entities_in(world, min, max, -1)
+        .into_iter()
+        .filter(|&id| {
+            entities
+                .with_entity(world, id, |entity| {
+                    entity.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
+                        && !matches!(
+                            entity.registry_id(),
+                            "minecraft:item"
+                                | "minecraft:experience_orb"
+                                | "minecraft:item_display"
+                                | "minecraft:block_display"
+                                | "minecraft:text_display"
+                                | "minecraft:interaction"
+                                | "minecraft:marker"
+                        )
+                })
+                .unwrap_or(false)
+        })
+        .collect();
+    if targets.is_empty() {
+        None
+    } else {
+        targets
+            .get(crate::belt_inventory::next_int(targets.len() as u32) as usize)
+            .copied()
+    }
+}
+
+fn invoke(
+    actor: &mut Actor,
+    world: World<'_>,
+    pose: Pose,
+    result: &mut Outputs,
+    action: Action,
+) -> bool {
+    let Some(next) = actor.perform(world, pose, &result.hand, action) else {
+        return false;
+    };
+    result.outcome = next.outcome;
+    result.hand = next.hand;
+    result.overflow.extend(next.overflow);
+    result.experience = result.experience.saturating_add(next.experience);
+    true
+}
+
+fn activate_native(world: World<'_>, pending: &NativeAction, actor: &mut Actor) -> Option<Outputs> {
+    let target = target_at(pending.pos, pending.facing);
+    let start = pose(pending.pos, pending.facing, ACTION_START);
+    let end = pose(pending.pos, pending.facing, ACTION_END);
+    let yaw = [0.0, 0.0, 180.0, 0.0, 90.0, 270.0][usize::from(pending.facing)];
+    let pitch = match pending.facing {
+        0 => 90.0,
+        1 => -90.0,
+        _ => 0.0,
+    };
+    let pose = Pose {
+        position: start,
+        yaw,
+        pitch,
+    };
+    let mut result = Outputs {
+        outcome: Outcome::Pass,
+        hand: pending
+            .held
+            .as_ref()
+            .map(fastnbt::to_bytes)
+            .transpose()
+            .ok()?
+            .unwrap_or_default(),
+        overflow: Vec::new(),
+        experience: 0,
+    };
+    if let Some(entity) = target_entity(world, target) {
+        let action = if pending.mode == Mode::Punch {
+            Action::Attack(entity)
+        } else {
+            Action::Interact(entity)
+        };
+        if !invoke(actor, world, pose, &mut result, action) {
+            return None;
+        }
+        if pending.mode == Mode::Punch || result.outcome != Outcome::Pass {
+            return Some(result);
+        }
+    }
+    let Some(hit) = world.outline(start, end) else {
+        return Some(result);
+    };
+    let face = if hit.hit {
+        hit.face
+    } else {
+        pending.facing ^ 1
+    };
+    let target_coords = [target.x, target.y, target.z];
+    let cursor = std::array::from_fn(|axis| {
+        (hit.location.0[axis] - f64::from(target_coords[axis])).clamp(0.0, 1.0) as f32
+    });
+    if pending.mode == Mode::Punch {
+        let action = Action::PunchBlock {
+            position: target,
+            face,
+            ticks: if result.hand.is_empty() {
+                0
+            } else {
+                DESTROY_TICKS
+            },
+        };
+        invoke(actor, world, pose, &mut result, action);
+    } else if invoke(
+        actor,
+        world,
+        pose,
+        &mut result,
+        Action::UseBlock {
+            position: target,
+            face,
+            cursor,
+        },
+    ) && result.outcome == Outcome::Pass
+        && !result.hand.is_empty()
+        && pending.held.as_ref().and_then(item_id).is_none_or(|id| {
+            id != "minecraft:ender_pearl"
+                && !TAGS
+                    .get()
+                    .is_some_and(|tags| tags.contains("item", "create:deployable_drink", id))
+        })
+    {
+        invoke(actor, world, pose, &mut result, Action::UseItem);
+    }
+    Some(result)
+}
+
+fn add_stack(deployer: &mut Deployer, mut stack: Value) {
+    let max = fastnbt::to_bytes(&stack)
+        .ok()
+        .and_then(|bytes| STACKS.get()?.info(&bytes))
+        .map_or(64, |info| info.max_count as i32);
+    if deployer.held_item.is_none() {
+        deployer.held_item = Some(stack);
+        return;
+    }
+    for existing in deployer
+        .held_item
+        .iter_mut()
+        .chain(deployer.overflow.iter_mut())
+    {
+        if with_count(existing, 1) != with_count(&stack, 1) {
+            continue;
+        }
+        let accepted = count(&stack).min((max - count(existing)).max(0));
+        if accepted > 0 {
+            *existing = with_count(existing, count(existing) + accepted);
+            stack = with_count(&stack, count(&stack) - accepted);
+            if count(&stack) == 0 {
+                return;
+            }
+        }
+    }
+    deployer.overflow.push(stack);
+}
+
+pub(crate) fn run_actions(world: World<'_>, actions: Vec<NativeAction>) {
+    for mut pending in actions {
+        let mut actor = pending
+            .actor
+            .take()
+            .or_else(|| PLAYERS.get()?.create(world, pending.identity, "Deployer"));
+        let result = actor
+            .as_mut()
+            .and_then(|actor| activate_native(world, &pending, actor));
+        let mut held = pending.held.take();
+        let mut overflow = Vec::new();
+        let mut activated = false;
+        if let Some(result) = result {
+            held = if result.hand.is_empty() {
+                None
+            } else {
+                fastnbt::from_bytes(&result.hand).ok()
+            };
+            overflow = result
+                .overflow
+                .iter()
+                .filter_map(|bytes| fastnbt::from_bytes(bytes).ok())
+                .collect();
+            activated = true;
+            // Create 6.0.10 suppresses the Deployer's experience drops. The
+            // generic actor reports them for an opt-in consumer such as CEI.
+        }
+        let undelivered = crate::with_world(world, |kinetics| {
+            let Some(be) = kinetics
+                .get_mut(pending.pos)
+                .filter(|be| be.serial == pending.serial)
+            else {
+                return Some((held, overflow));
+            };
+            let Some(deployer) = be.deployer.as_mut() else {
+                return Some((held, overflow));
+            };
+            deployer.held_item = held;
+            for stack in overflow {
+                add_stack(deployer, stack);
+            }
+            deployer.busy = false;
+            if activated && let Some(owner) = &mut be.advancement_owner {
+                owner.award(world, "create:deployer");
+            }
+            be.dirty = true;
+            if let Some(actor) = actor {
+                kinetics.deployer_actors.insert(pending.pos, actor);
+            }
+            crate::flush(world, kinetics);
+            None
+        });
+        if let Some((held, overflow)) = undelivered
+            && let Some(stacks) = STACKS.get()
+        {
+            let position = pose(pending.pos, pending.facing, 0.0);
+            for stack in held.into_iter().chain(overflow) {
+                if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+                    stacks.spawn(world, position, [0.0; 3], &bytes);
+                }
+            }
+        }
+    }
+}
+
+pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) -> Vec<NativeAction> {
+    let mut actions = Vec::new();
     for (pos, item) in kinetics.dropped_deployers.drain(..) {
         if let (Some(&stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&item)) {
             stacks.spawn(
@@ -438,7 +785,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
     }
     let positions = kinetics.positions_of(crate::kinetics::KindBucket::Deployer);
     if positions.is_empty() {
-        return;
+        return actions;
     }
     let recipes = processing_recipes::current();
     kinetics.recipes.clone_from(&recipes);
@@ -446,7 +793,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
         let Some(Kind::Deployer { facing, .. }) = kinetics.kind(pos) else {
             continue;
         };
-        let target = offset(pos, FACES[usize::from(facing)].map(|step| step * 2));
+        let target = target_at(pos, facing);
         let has_transport = facing == 0
             && (kinetics.depots.contains_key(&target)
                 || matches!(kinetics.kind(target), Some(Kind::Belt(_))));
@@ -457,7 +804,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
         let Some(deployer) = be.deployer.as_mut() else {
             continue;
         };
-        if speed == 0.0 {
+        if speed == 0.0 || deployer.busy {
             continue;
         }
         if deployer.timer > 0 {
@@ -465,7 +812,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
             deployer.timer = (deployer.timer - timer_speed).max(0);
         } else {
             let application = || {
-                if has_transport {
+                if has_transport || deployer.mode != Mode::Use {
                     return None;
                 }
                 let ingredient = deployer.held_item.as_ref().and_then(item_id)?;
@@ -473,7 +820,13 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
             };
             match deployer.phase {
                 Phase::Waiting => {
-                    if application().is_none() || world.has_neighbor_signal(pos) {
+                    if world.has_neighbor_signal(pos)
+                        || !deployer.overflow.is_empty()
+                        || (has_transport && application().is_none())
+                        || (deployer.mode == Mode::Use
+                            && application().is_none()
+                            && !should_activate(world, target, deployer.held_item.as_ref()))
+                    {
                         continue;
                     }
                     start(deployer, world, target, facing);
@@ -491,6 +844,21 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
                                 owner.award(world, "create:brass_casing");
                             }
                         }
+                    } else if !has_transport {
+                        let words = *deployer
+                            .actor_identity
+                            .get_or_insert_with(crate::logistics_stock::uuid);
+                        let identity = std::array::from_fn(|i| words[i / 4].to_be_bytes()[i % 4]);
+                        deployer.busy = true;
+                        actions.push(NativeAction {
+                            pos,
+                            serial: be.serial,
+                            facing,
+                            mode: deployer.mode,
+                            identity,
+                            held: deployer.held_item.clone(),
+                            actor: None,
+                        });
                     }
                     deployer.phase = Phase::Retracting;
                     deployer.timer = RETRACT;
@@ -502,6 +870,9 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
             }
         }
         be.dirty = true;
+    }
+    for action in &mut actions {
+        action.actor = kinetics.deployer_actors.remove(&action.pos);
     }
     for pos in positions {
         let pose = kinetics.get(pos).and_then(|be| {
@@ -532,6 +903,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
                 .show(world, pos, pose, held);
         }
     }
+    actions
 }
 
 pub fn process(
@@ -553,6 +925,9 @@ pub fn process(
     let Some(deployer) = be.deployer.as_mut() else {
         return Pass;
     };
+    if deployer.mode != Mode::Use || deployer.busy || !deployer.overflow.is_empty() {
+        return Pass;
+    }
     if !item.locked && deployer.phase != Phase::Waiting {
         return Hold;
     }
@@ -685,6 +1060,9 @@ pub fn use_block(
     let Some(deployer) = be.deployer.as_mut() else {
         return BlockUseResult::Fail;
     };
+    if deployer.busy {
+        return BlockUseResult::Fail;
+    }
     let encoded = deployer
         .held_item
         .as_ref()
@@ -717,6 +1095,9 @@ pub fn insert(
 ) -> Option<i32> {
     let be = kinetics.get_mut(pos)?;
     let deployer = be.deployer.as_mut()?;
+    if deployer.busy {
+        return Some(0);
+    }
     let held = deployer.held_item.as_ref();
     if held.is_some_and(|held| with_count(held, 1) != with_count(&incoming.item, 1)) {
         return Some(0);
@@ -733,6 +1114,26 @@ pub fn insert(
 pub fn extract(kinetics: &mut Kinetics, pos: Pos, limit: i32, simulate: bool) -> Option<Value> {
     let be = kinetics.get_mut(pos)?;
     let deployer = be.deployer.as_mut()?;
+    if deployer.busy {
+        return None;
+    }
+    if let Some(item) = deployer.overflow.first_mut() {
+        let extracted = count(item).min(limit);
+        if extracted <= 0 {
+            return None;
+        }
+        let stack = with_count(item, extracted);
+        if !simulate {
+            let remaining = count(item) - extracted;
+            if remaining == 0 {
+                deployer.overflow.remove(0);
+            } else {
+                *item = with_count(item, remaining);
+            }
+            be.dirty = true;
+        }
+        return Some(stack);
+    }
     let item = deployer.held_item.as_ref()?;
     let extracted = count(item).min(limit);
     if extracted <= 0 {

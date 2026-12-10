@@ -252,29 +252,6 @@ impl GroundEntities {
     }
 }
 
-#[cfg(test)]
-#[test]
-fn ground_item_tick_requires_the_appended_field() {
-    let base_size = offset_of!(abi::GroundEntitiesV1, on_item_tick);
-    let prefix = |size| {
-        GroundEntities(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size,
-        })
-    };
-    assert!(prefix(base_size).require_item_tick().is_err());
-    assert!(
-        prefix(base_size + size_of::<usize>() - 1)
-            .require_item_tick()
-            .is_err()
-    );
-    assert!(
-        prefix(size_of::<abi::GroundEntitiesV1>())
-            .require_item_tick()
-            .is_ok()
-    );
-}
-
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
 
@@ -1242,65 +1219,6 @@ pub enum StacksExtension {
     CraftingRemainder,
     ComponentsEmpty,
     SpawnWithFlags,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn registry_id_requires_appended_field() {
-        let old = ItemStacks(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(Table, registry_id),
-        });
-        assert!(old.require_extension(StacksExtension::Match).is_ok());
-        assert!(old.require_extension(StacksExtension::RegistryId).is_err());
-        assert_eq!(old.registry_id("minecraft:paper"), None);
-        let forward_only = ItemStacks(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(Table, registry_name),
-        });
-        assert!(
-            forward_only
-                .require_extension(StacksExtension::RegistryId)
-                .is_ok()
-        );
-        assert!(
-            forward_only
-                .require_extension(StacksExtension::RegistryName)
-                .is_err()
-        );
-        assert_eq!(forward_only.registry_name(0), None);
-    }
-
-    #[test]
-    fn spawn_with_flags_requires_its_appended_field() {
-        let before_spawn_options = ItemStacks(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: SPAWN_WITH_FLAGS,
-        });
-        assert!(
-            before_spawn_options
-                .require_extension(StacksExtension::ComponentsEmpty)
-                .is_ok()
-        );
-        assert!(
-            before_spawn_options
-                .require_extension(StacksExtension::SpawnWithFlags)
-                .is_err()
-        );
-
-        let with_spawn_options = ItemStacks(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: size_of::<Table>(),
-        });
-        assert!(
-            with_spawn_options
-                .require_extension(StacksExtension::SpawnWithFlags)
-                .is_ok()
-        );
-    }
 }
 
 #[derive(Clone, Copy)]

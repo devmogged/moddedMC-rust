@@ -719,10 +719,22 @@ pub fn random_tick(world: World<'_>, pos: Pos, state: u32) {
 }
 
 pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    if events.is_empty()
+        && (!now.is_multiple_of(10)
+            || HILLS
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_empty())
+    {
+        return;
+    }
     let (Some(dimension), Some(game_time)) = (world.dimension_id(), world.game_time()) else {
         return;
     };
     let mut index = HILLS.lock().unwrap_or_else(|error| error.into_inner());
+    if events.is_empty() && !index.contains_key(&dimension) {
+        return;
+    }
     let due = index.entry(dimension).or_default();
     for event in events {
         if event.reason != content::UNLOADED && is_hill(event.state) {
@@ -731,7 +743,7 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             due.remove(&event.position);
         }
     }
-    if !now.is_multiple_of(10) {
+    if !now.is_multiple_of(10) || due.is_empty() {
         return;
     }
     let ready: Vec<_> = due

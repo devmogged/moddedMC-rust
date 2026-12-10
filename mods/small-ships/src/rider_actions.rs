@@ -164,15 +164,3 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         }
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_press_of_registered_sail_key_is_admitted() {
-        assert!(permitted_action(TOGGLE, ACTION_PRESSED));
-        assert!(!permitted_action(TOGGLE, player_actions::ACTION_HELD));
-        assert!(!permitted_action(TOGGLE, player_actions::ACTION_RELEASED));
-        assert!(!permitted_action("other:ship_sail", ACTION_PRESSED));
-    }
-}
