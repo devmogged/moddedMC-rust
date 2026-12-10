@@ -225,10 +225,8 @@ fn absorb(w: World<'_>, c: content::Content, start: Pos) {
     }
 }
 
-static SLIME_AND_MUCUS: std::sync::OnceLock<(
-    Option<u32>,
-    std::collections::HashMap<u32, (u8, bool)>,
-)> = std::sync::OnceLock::new();
+type SlimeAndMucusStates = (Option<u32>, std::collections::HashMap<u32, (u8, bool)>);
+static SLIME_AND_MUCUS: std::sync::OnceLock<SlimeAndMucusStates> = std::sync::OnceLock::new();
 
 pub fn tick(w: World<'_>, events: &[ContentEvent]) {
     if events.is_empty() {
