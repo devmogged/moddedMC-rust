@@ -39,4 +39,8 @@ expect Found 1 matching item
 cmd execute if entity @a[name=TestClient,advancements={quark:content/get_bottled_cloud=true}]
 expect ^Test passed
 client assert_no_render_errors
+# Explicitly return to the title screen and let the vanilla pack reload settle
+# before the harness performs its strict process shutdown (#2599).
+client disconnect
+client wait_ticks {"ticks":100,"timeout_ms":20000}
 stop

@@ -722,7 +722,9 @@ public final class Testkit implements FabricClientGameTest {
         BlockPos pos = BlockPos.containing(v);
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
-            if (a.has("expected")) {
+            // An explicit baked quad count must inspect the block, even if a
+            // matching item display is present at the same position.
+            if (a.has("expected") && !a.has("expected_quads")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
                 boolean edges = bool(a, "display_edges", false);
                 int radius = displayRadius(a);
@@ -756,8 +758,11 @@ public final class Testkit implements FabricClientGameTest {
                     }
                 }
             }
-            if (quads == 0 || sprites.contains("minecraft:missingno"))
+            int expectedQuads = integer(a, "expected_quads", 0, Integer.MAX_VALUE, -1);
+            if ((quads == 0 && expectedQuads != 0) || sprites.contains("minecraft:missingno"))
                 throw fail("ASSERTION", "No baked geometry or missing texture at " + block);
+            if (expectedQuads >= 0 && quads != expectedQuads)
+                throw fail("ASSERTION", "Expected " + expectedQuads + " baked quads; observed " + quads);
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
                 if (identities.isEmpty()) throw blocked("UNSUPPORTED", "Baked model identity unavailable for this model type");

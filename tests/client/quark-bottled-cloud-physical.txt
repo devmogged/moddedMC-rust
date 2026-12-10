@@ -12,7 +12,6 @@ cmd fill -8 150 -8 8 159 8 minecraft:air
 cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
 client join
 client wait_resource_pack
-freeze
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd clear TestClient
@@ -20,7 +19,8 @@ cmd setblock 0 151 3 quark:cloud
 client-step 5 wait_ticks {"ticks":5}
 client look_at {"pos":[0.5,151.5,3.5]}
 client assert_pick {"expected":{"type":"block","face":"north","block_pos":[0,151,3]}}
-client assert_model {"pos":[0,151,3],"terrain_quads":true}
+client assert_model {"pos":[0,151,3],"terrain_quads":true,"expected":"quark:block/cloud_carrier","expected_quads":0}
+client assert_result {"pointer":"/particle_sprite","equals":"quark:block/cloud"}
 client assert_result {"pointer":"/terrain_visible","equals":false}
 client assert_result {"pointer":"/has_collision","equals":false}
 client assert_timed_block_model {"pos":[0,151,3],"count":1,"min_scale":0.85,"max_scale":1.06}
