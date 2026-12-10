@@ -59,12 +59,13 @@ pub(super) fn key(
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
-    // The full pack has about 244k states, so entries are hashed in parallel.
+    // The full pack has about 244k states; hash in parallel chunks to avoid
+    // 244k individual Sha256 initializations/finalizations and a 7.8 MB intermediate Vec.
     let entries: Vec<[u8; 32]> = blocks
-        .par_iter()
-        .map(debug_digest)
-        .chain(items.par_iter().map(debug_digest))
-        .chain(fluids.par_iter().map(debug_digest))
+        .par_chunks(1024)
+        .map(chunk_debug_digest)
+        .chain(items.par_chunks(1024).map(chunk_debug_digest))
+        .chain(fluids.par_chunks(1024).map(chunk_debug_digest))
         .collect();
     let _ = writeln!(digest, "{} {} {}", blocks.len(), items.len(), fluids.len());
     for entry in &entries {
@@ -122,10 +123,12 @@ pub(super) fn key(
     hex(&digest.0.finalize())
 }
 
-fn debug_digest(value: &impl fmt::Debug) -> [u8; 32] {
+fn chunk_debug_digest<T: fmt::Debug>(values: &[T]) -> [u8; 32] {
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
-    let _ = write!(digest, "{value:?}");
+    for value in values {
+        let _ = write!(digest, "{value:?}");
+    }
     digest.0.finalize().into()
 }
 

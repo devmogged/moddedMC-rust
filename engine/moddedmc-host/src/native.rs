@@ -105,17 +105,8 @@ pub fn load_all(
     };
     let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     files.sort();
-    let mut pending = Vec::new();
-    for path in files.into_iter().filter(|p| p.is_file()) {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if !matches!(ext, "mmc" | "jar") && ext != EXT {
-            continue;
-        }
-        match crate::load_order::inspect(path.clone()) {
-            Ok(candidate) => pending.push(candidate),
-            Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
-        }
-    }
+    let cache = dir.join(".cache");
+    let (mut pending, mut package_keys) = discover_packages(files, &cache);
     let _ = PACKAGED_MODS.set(
         pending
             .iter()
@@ -128,8 +119,6 @@ pub fn load_all(
         .collect();
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
-    let cache = dir.join(".cache");
-    let mut package_keys = package_keys(&pending);
     let mut loaded = 0usize;
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
@@ -215,22 +204,145 @@ fn stem(path: &Path) -> String {
         .map_or_else(|| "mod".into(), |s| s.to_string_lossy().into_owned())
 }
 
-/// Extracts this platform's library and the `data/` and `assets/` folders from a `.mmc` file,
-/// once per file content. Returns the library and the folder holding the other two.
-/// Hashing every package is most of a warm start's extraction time, so it runs in parallel.
-fn package_keys(
-    pending: &[crate::load_order::Candidate],
-) -> HashMap<PathBuf, Result<String, String>> {
-    pending
-        .par_iter()
-        .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
-        .map(|candidate| {
-            let key = hash_file(&candidate.path)
-                .map(|digest| package_key(&candidate.path, &digest))
-                .map_err(|e| e.to_string());
-            (candidate.path.clone(), key)
-        })
-        .collect()
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CachedPackageMeta {
+    len: u64,
+    modified_ns: u128,
+    key: String,
+    id: Option<String>,
+    dependencies: Vec<String>,
+}
+
+fn file_stamp(path: &Path) -> Option<(u64, u128)> {
+    let meta = fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((meta.len(), modified))
+}
+
+fn cache_entry_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// Inspects candidate mod files and resolves `.mmc` content keys.
+/// Reuses cached manifest metadata and content keys when file length and mtime match
+/// and extracted artifacts exist, inspecting and hashing only new or modified `.mmc`
+/// archives in parallel.
+fn discover_packages(
+    files: Vec<PathBuf>,
+    cache: &Path,
+) -> (
+    Vec<crate::load_order::Candidate>,
+    HashMap<PathBuf, Result<String, String>>,
+) {
+    let cache_path = cache.join("package-keys-v2.json");
+    let mut cached: HashMap<String, CachedPackageMeta> = fs::read(&cache_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+
+    let mut filtered = Vec::new();
+    for path in files.into_iter().filter(|p| p.is_file()) {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if matches!(ext, "mmc" | "jar") || ext == EXT {
+            filtered.push(path);
+        }
+    }
+
+    let mut keys = HashMap::new();
+    let mut slots: Vec<Option<crate::load_order::Candidate>> =
+        (0..filtered.len()).map(|_| None).collect();
+    let mut uncached = Vec::new();
+
+    for (idx, path) in filtered.into_iter().enumerate() {
+        let is_mmc = path.extension().is_some_and(|ext| ext == "mmc");
+        if is_mmc {
+            let name = cache_entry_name(&path);
+            let stamp = file_stamp(&path);
+            if let Some((len, modified_ns)) = stamp
+                && let Some(entry) = cached.get(&name)
+                && entry.len == len
+                && entry.modified_ns == modified_ns
+                && cache.join(format!("{}.{EXT}", entry.key)).exists()
+                && cache.join(&entry.key).join(EXTRACTED).exists()
+            {
+                keys.insert(path.clone(), Ok(entry.key.clone()));
+                slots[idx] = Some(crate::load_order::Candidate {
+                    path,
+                    id: entry.id.clone(),
+                    dependencies: entry.dependencies.clone(),
+                });
+                continue;
+            }
+            uncached.push((idx, path, Some((name, stamp))));
+        } else {
+            uncached.push((idx, path, None));
+        }
+    }
+
+    if !uncached.is_empty() {
+        let resolved: Vec<_> = uncached
+            .into_par_iter()
+            .map(|(idx, path, mmc_meta)| {
+                let candidate = crate::load_order::inspect(path.clone());
+                let key = mmc_meta.as_ref().map(|_| {
+                    hash_file(&path)
+                        .map(|digest| package_key(&path, &digest))
+                        .map_err(|e| e.to_string())
+                });
+                (idx, path, mmc_meta, candidate, key)
+            })
+            .collect();
+
+        let mut updated = false;
+        for (idx, path, mmc_meta, candidate, key) in resolved {
+            match candidate {
+                Ok(cand) => {
+                    if let (Some((name, Some((len, modified_ns)))), Some(Ok(key_str))) =
+                        (&mmc_meta, &key)
+                    {
+                        cached.insert(
+                            name.clone(),
+                            CachedPackageMeta {
+                                len: *len,
+                                modified_ns: *modified_ns,
+                                key: key_str.clone(),
+                                id: cand.id.clone(),
+                                dependencies: cand.dependencies.clone(),
+                            },
+                        );
+                        updated = true;
+                    }
+                    if let Some(key_res) = key {
+                        keys.insert(path, key_res);
+                    }
+                    slots[idx] = Some(cand);
+                }
+                Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
+            }
+        }
+
+        if updated
+            && fs::create_dir_all(cache).is_ok()
+            && let Ok(json) = serde_json::to_vec(&cached)
+            && let Ok(mut tmp) = tempfile::NamedTempFile::new_in(cache)
+        {
+            use std::io::Write as _;
+            if tmp.write_all(&json).is_ok() {
+                let _ = tmp.persist(&cache_path);
+            }
+        }
+    }
+
+    let pending = slots.into_iter().flatten().collect();
+    (pending, keys)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
