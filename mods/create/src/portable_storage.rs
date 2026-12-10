@@ -399,6 +399,7 @@ mod fuel_tests {
         );
         assert_eq!(consume_fuel(&mut body, lookup), 1600);
         let tag = body.block_list[2].nbt.as_mut().unwrap();
+        let entry = &body.palette[1];
         assert_eq!(
             count(&take_slot(entry, tag, 8, 64, true, |_| true).unwrap()),
             2

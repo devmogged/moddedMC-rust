@@ -73,7 +73,9 @@ cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed
 client-step 8 key_press {"mapping":"key.forward","phase":"hold"}
 client-step 5 key_press {"mapping":"key.jump","phase":"hold"}
-client-step 240 wait_ticks {"ticks":230}
+client-step 80 wait_ticks {"ticks":75}
+client-step 80 wait_ticks {"ticks":75}
+client-step 80 wait_ticks {"ticks":75}
 client-step 3 key_press {"mapping":"key.forward","phase":"release"}
 client-step 3 key_press {"mapping":"key.jump","phase":"release"}
 cmd station 0 151 2
