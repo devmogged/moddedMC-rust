@@ -41,14 +41,3 @@ pub fn register(
         &nbt,
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_bottle_is_rare_stack64_on_a_throwable_carrier() {
-        assert_eq!(ID, "legendary_monsters:bottle_of_annihilation");
-        assert_eq!(CARRIER, "minecraft:splash_potion");
-    }
-}

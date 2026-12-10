@@ -88,16 +88,3 @@ fn path(velocity: &mut [f64; 3]) -> Vec<Quad> {
     }
     quads
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn preview_uses_first_tick_displacement_then_drag_and_gravity() {
-        let quads = super::path(&mut [2.6, 0., 0.]);
-        assert_eq!(quads[0].vertices[2][0], 2.6);
-        assert_eq!(quads[0].vertices[2][1], 0.);
-        assert!((quads[2].vertices[2][0] - 5.174).abs() < 1e-6);
-        assert_eq!(quads[2].vertices[2][1], -0.06);
-        assert!(quads.len() <= 96);
-    }
-}

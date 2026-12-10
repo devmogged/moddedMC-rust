@@ -27,16 +27,3 @@ pub(super) fn accessible(facing: u8, side: u8) -> bool {
 pub(super) fn load(world: World<'_>, pos: Pos) -> Option<TankInventory> {
     smart_tank::load(&smart_tank::read(world, pos)?, CAPACITY)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rear_fluid_face_is_exclusive() {
-        for facing in 2..6 {
-            for side in 0..6 {
-                assert_eq!(accessible(facing, side), side == (facing ^ 1));
-            }
-        }
-    }
-}

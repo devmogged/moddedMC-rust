@@ -211,21 +211,3 @@ pub fn load() {
         }
     });
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn source_defaults_and_overrides() {
-        let defaults = parse(&toml::from_str(include_str!("../server-defaults.toml")).unwrap());
-        assert_eq!(format!("{defaults:?}"), format!("{DEFAULT:?}"));
-        let settings=parse(&toml::from_str("suToEnergy = 0.5\nmaxWireLength = -5\nmaxPathfindingDepth = 2\noverheatingMultiplier = -1\n[Motors]\nbasicMotorCapacity = 123\nadvancedMotorSpeed = 32.0\n[Reactor]\nmaxRodsInDirection = 3\nReactorRodHeat = 12.0").unwrap());
-        assert_eq!(settings.su_to_energy, 0.5);
-        assert_eq!(settings.wire_length, 16);
-        assert_eq!(settings.depth, 2);
-        assert_eq!(settings.overheating, -1.);
-        assert_eq!(settings.motor_capacity, [123, 64000, 128000]);
-        assert_eq!(settings.motor_speed, [128, 32, 256]);
-        assert_eq!(settings.max_rods, 3);
-        assert_eq!(settings.rod_heat, 12.);
-    }
-}

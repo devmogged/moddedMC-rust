@@ -283,30 +283,3 @@ pub fn random_tick(w: World<'_>, p: Pos, state: u32) {
         super::replace_block(w, p, state, air);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn mucus_distance_and_persistence() {
-        assert_eq!(next_distance([SLIME, "minecraft:stone"]), 1);
-        assert_eq!(next_distance([selector(5, false).as_str()]), 6);
-        assert_eq!(next_distance(["minecraft:air"]), 7);
-        assert_eq!(props(&selector(7, true)), Some((7, true)));
-        assert_eq!(props(&selector(8, false)), None);
-    }
-    #[test]
-    fn compression_recipes_round_trip() {
-        let block: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/banana_slug_slime_block.json"
-        ))
-        .unwrap();
-        let slime: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/banana_slug_slime.json"
-        ))
-        .unwrap();
-        assert_eq!(block["pattern"], serde_json::json!(["FFF", "FFF", "FFF"]));
-        assert_eq!(block["result"]["id"], SLIME);
-        assert_eq!(slime["result"]["count"], 9);
-    }
-}

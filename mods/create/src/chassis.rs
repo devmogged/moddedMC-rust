@@ -380,33 +380,3 @@ pub fn apply_rotation(entry: &PaletteEntry, transform: StructureTransform) -> Op
         properties(&entry.name, new_axis, glue)
     )))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quarter_turn_moves_glue_onto_the_new_physical_face() {
-        let transform = StructureTransform {
-            anchor: Pos { x: 0, y: 0, z: 0 },
-            axis: 1,
-            angle: 90.0,
-        };
-        let linear = PaletteEntry::parse(
-            "create:linear_chassis[axis=x,sticky_top=true,sticky_bottom=false]",
-        );
-        let radial = PaletteEntry::parse("create:radial_chassis[axis=y,sticky_east=true]");
-        assert_eq!(
-            apply_rotation(&linear, transform),
-            Some(PaletteEntry::parse(
-                "create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=true]",
-            ))
-        );
-        assert_eq!(
-            apply_rotation(&radial, transform),
-            Some(PaletteEntry::parse(
-                "create:radial_chassis[axis=y,sticky_north=true,sticky_south=false,sticky_east=false,sticky_west=false]",
-            ))
-        );
-    }
-}

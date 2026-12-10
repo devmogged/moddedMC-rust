@@ -108,15 +108,16 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Electric motor and alternator
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
-- [ ] Native fluids and bioethanol
-- [ ] Food and stuck integration
-- [ ] Advancements
-- [ ] Client parity: effect icons, mechanical crafting
+- [x] Native fluids and bioethanol
+- [x] Food and stuck integration
+- [x] Advancements
+- [x] Client parity: effect icons, mechanical crafting
 
 ## Curios API
 - [x] Wearing accessories in Curios slots
 - [ ] Curios screen and slot configuration
-- [ ] Accessory effects and the API other ports call
+- [x] Service other ports use to read and swap worn accessories (#2900)
+- [ ] Accessory effects
 
 ## Easy Villagers
 - [x] Villager pick-up and release

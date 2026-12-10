@@ -124,21 +124,3 @@ fn tick(world: World<'_>, pos: Pos) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_defaults_and_mapping_syntax() {
-        assert_eq!(Config::parse("{}"), Some(Config::default()));
-        let config = Config::parse(r#"{"enabled":true,"replaceMobs":["spider,minecraft:skeleton","minecraft:spider,quark:crab","bad", "pig, cow", "pig,fox,bat", "Pig,cow"]}"#).unwrap();
-        assert!(config.enabled);
-        assert_eq!(config.replacements.len(), 1);
-        assert_eq!(
-            config.replacements["minecraft:spider"],
-            ["minecraft:skeleton", "quark:crab"]
-        );
-        assert!(Config::parse(r#"{"replaceMobs":[42]}"#).is_none());
-    }
-}

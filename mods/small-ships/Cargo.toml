@@ -5,7 +5,7 @@ description = "Independent Small Ships 2.0.2 server-side port"
 edition.workspace = true
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [features]
 original-assets = []

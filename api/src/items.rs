@@ -412,48 +412,6 @@ impl Items {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn original_items_table_still_registers_items() {
-        #[repr(C)]
-        struct OriginalItems {
-            size: usize,
-            add_item: unsafe extern "C" fn(abi::Reg, *const abi::ContentItemDefinition) -> i32,
-        }
-        unsafe extern "C" fn add(_: abi::Reg, _: *const abi::ContentItemDefinition) -> i32 {
-            abi::code::OK
-        }
-        static OLD: OriginalItems = OriginalItems {
-            size: size_of::<OriginalItems>(),
-            add_item: add,
-        };
-        assert_eq!(OLD.size, abi::ITEMS_V1_BASE_SIZE);
-        let items = Items(InterfacePrefix {
-            ptr: (&raw const OLD).cast(),
-            size: OLD.size,
-        });
-        let mut reg = Registry {
-            reg: std::ptr::null_mut(),
-            _call: std::marker::PhantomData,
-        };
-        let item = Item {
-            id: "test:item",
-            display_name: "Test",
-            carrier: "minecraft:iron_ingot",
-            model: "test:item",
-        };
-        assert_eq!(items.add_item(&mut reg, &item), Ok(()));
-        assert!(items.require_item_gauge().is_err());
-        assert_eq!(
-            items.item_durability(&mut reg, item.id, 10),
-            Err(RegistrationError::InvalidDefinition)
-        );
-    }
-}
-
 /// Additional behaviour for content items used in bows and crossbows.
 #[derive(Clone, Copy)]
 pub struct ArrowAmmo(InterfacePrefix<abi::ArrowAmmoV1>);

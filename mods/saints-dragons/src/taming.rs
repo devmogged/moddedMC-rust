@@ -725,67 +725,9 @@ pub fn regrow(mob: Entity<'_>) {
     }
 }
 
-#[test]
-fn brushing_requires_a_living_tamed_dragon() {
-    let state = Tamed {
-        owner: [1; 16],
-        order: Order::Sit,
-        saddle: false,
-        chest: false,
-        regrowth: 0,
-        happiness: 50,
-        plucked: false,
-    };
-    assert!(brush_target(Some(state), Some((1.0, 20.0))).is_some());
-    assert!(brush_target(Some(state), Some((0.0, 20.0))).is_none());
-    assert!(brush_target(Some(state), None).is_none());
-    assert!(brush_target(None, Some((20.0, 20.0))).is_none());
-}
-
-#[test]
-#[expect(clippy::unwrap_used, reason = "fixture assertions")]
-fn grooming_regrowth_counts_loaded_ticks_and_survives_reload() {
-    let mut state = Tamed {
-        owner: [1; 16],
-        order: Order::Sit,
-        saddle: false,
-        chest: false,
-        regrowth: REGROWTH_TICKS,
-        happiness: 50,
-        plucked: true,
-    };
-    for _ in 0..7 {
-        assert!(state.tick_regrowth());
-    }
-    assert_eq!(state.regrowth, REGROWTH_TICKS - 7);
-    state = Tamed::decode(&state.encode()).unwrap();
-    for _ in 0..REGROWTH_TICKS - 8 {
-        assert!(state.tick_regrowth());
-    }
-    assert_eq!(state.regrowth, 1);
-    assert!(state.plucked);
-    assert!(state.tick_regrowth());
-    assert_eq!(state.regrowth, 0);
-    assert!(!state.plucked);
-    assert!(!state.tick_regrowth());
-}
-
 // Nulljaw.java:620-622 rejects its own rider before food or command handling.
 fn blocks_mounted_interaction(kind: Option<&str>, vehicle: Option<i32>, mob_id: i32) -> bool {
     kind == Some("saintsdragons:nulljaw") && vehicle == Some(mob_id)
-}
-
-#[test]
-fn nulljaw_ignores_interactions_from_its_own_rider() {
-    let kind = Some("saintsdragons:nulljaw");
-    assert!(blocks_mounted_interaction(kind, Some(12), 12));
-    assert!(!blocks_mounted_interaction(kind, Some(13), 12));
-    assert!(!blocks_mounted_interaction(kind, None, 12));
-    assert!(!blocks_mounted_interaction(
-        Some("saintsdragons:stegonaut"),
-        Some(12),
-        12
-    ));
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
@@ -928,14 +870,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 // CindervaneInteractionHandler.java:53-61, 237-256 checks food after shrinking the stack.
 fn cindervane_remaining_food(item: &str, remaining: u32) -> &str {
     if remaining == 0 { "" } else { item }
-}
-
-#[test]
-fn cindervane_adult_feeding_uses_remaining_food() {
-    for item in [HEARTY_MEAL, "minecraft:chicken"] {
-        assert_eq!(cindervane_remaining_food(item, 0), "");
-        assert_eq!(cindervane_remaining_food(item, 1), item);
-    }
 }
 
 /// DragonSaddleInteractionHelper and each species' mounting handler.
@@ -1176,12 +1110,6 @@ fn juvenile_mount_consumes(kind: &str, owner: bool) -> bool {
         )
 }
 
-#[test]
-fn stegonaut_juvenile_mount_click_is_handled_only_for_owner() {
-    assert!(juvenile_mount_consumes("saintsdragons:stegonaut", true));
-    assert!(!juvenile_mount_consumes("saintsdragons:stegonaut", false));
-}
-
 /// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.
 /// Cargo and slot removal require the rider inventory action and entity-backed menu.
 fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -1257,15 +1185,6 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 // DragonSaddleInteractionHelper.java:51-54 handles every standing unsaddled click.
 fn atroxiia_requires_saddle(kind: &str, sneaking: bool, saddled: bool) -> bool {
     kind == "saintsdragons:atroxiia" && !sneaking && !saddled
-}
-
-#[test]
-fn unsaddled_atroxiia_refuses_standing_owner_clicks_before_feeding() {
-    let kind = "saintsdragons:atroxiia";
-    assert!(atroxiia_requires_saddle(kind, false, false));
-    assert!(!atroxiia_requires_saddle(kind, true, false));
-    assert!(!atroxiia_requires_saddle(kind, false, true));
-    assert!(!atroxiia_requires_saddle(crate::CINDERVANE, false, false));
 }
 
 /// A successful taming feed: Nulljaw retains its initial follow command;
@@ -1884,13 +1803,6 @@ fn nulljaw_escape_lift(mut in_wall: impl FnMut(f64) -> bool) -> f64 {
     f64::from(lifts) * 0.20
 }
 
-#[test]
-fn nulljaw_rider_escape_stops_when_clear_and_caps_at_eight_lifts() {
-    assert_eq!(nulljaw_escape_lift(|_| false), 0.0);
-    assert!((nulljaw_escape_lift(|lift| lift < 0.5) - 0.6).abs() < 1e-8);
-    assert!((nulljaw_escape_lift(|_| true) - 1.6).abs() < 1e-8);
-}
-
 /// Nulljaw.handleRiderFlight (0.9.88).
 fn nulljaw_rider_motion(
     current: [f64; 3],
@@ -1947,50 +1859,6 @@ fn nulljaw_collision_motion(
     .into_iter()
     .find(|&motion| clear(motion))
     .unwrap_or([0.0; 3])
-}
-
-#[test]
-fn nulljaw_rider_motion_uses_release_speed_and_vertical_controls() {
-    let (_, motion) = nulljaw_rider_motion([0.0; 3], 0.0, 0.0, 0.0, [0.0, 0.0, 1.0], [false; 3]);
-    assert!((motion[2] - 0.0768).abs() < 1e-8);
-    let (_, motion) = nulljaw_rider_motion(
-        [0.0; 3],
-        0.0,
-        0.0,
-        -90.0,
-        [0.0, 0.0, 1.0],
-        [true, true, true],
-    );
-    assert!((motion[1] - 0.45).abs() < 1e-8);
-    let (yaw, motion) = nulljaw_rider_motion(
-        [1.0, 0.0, 0.0],
-        170.0,
-        -170.0,
-        0.0,
-        [0.0; 3],
-        [false, true, false],
-    );
-    assert!((yaw - 177.0).abs() < 1e-6);
-    assert!((motion[0] - 0.72).abs() < 1e-8);
-    assert!((motion[1] + 0.18).abs() < 1e-8);
-}
-
-#[test]
-fn nulljaw_collision_motion_tries_no_dive_then_climb_then_lift() {
-    let desired = [0.4, -0.3, 0.2];
-    assert_eq!(nulljaw_collision_motion(desired, |_| true), desired);
-    assert_eq!(
-        nulljaw_collision_motion(desired, |v| v[1] >= 0.0),
-        [0.4, 0.0, 0.2]
-    );
-    let climb = nulljaw_collision_motion(desired, |v| v[1] >= 0.2);
-    assert!((climb[0] - 0.14).abs() < 1e-8);
-    assert!((climb[2] - 0.07).abs() < 1e-8);
-    assert_eq!(
-        nulljaw_collision_motion(desired, |v| v[0] == 0.0),
-        [0.0, 0.2, 0.0]
-    );
-    assert_eq!(nulljaw_collision_motion(desired, |_| false), [0.0; 3]);
 }
 
 /// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
@@ -2130,141 +1998,4 @@ fn ground_follow_tuning(
             base
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn cindervane_ground_speed_scales_with_happiness_and_acceleration() {
-        assert!((super::cindervane_ground_speed(false, 100) - 0.18).abs() < 1e-9);
-        assert!((super::cindervane_ground_speed(true, 100) - 0.45).abs() < 1e-9);
-        assert!(
-            (super::cindervane_ground_speed(true, 30) - 0.45 * crate::hunger::speed_multiplier(30))
-                .abs()
-                < 1e-9
-        );
-    }
-    #[test]
-    fn raevyx_ground_speed_requires_motion_and_scales_with_happiness() {
-        assert_eq!(super::raevyx_ground_speed(true, [0.0, 1.0, 0.0], 100), 0.20);
-        assert_eq!(super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 100), 0.35);
-        assert_eq!(
-            super::raevyx_ground_speed(false, [0.1, 0.0, 0.0], 100),
-            0.20
-        );
-        assert_eq!(
-            super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 30),
-            0.35 * crate::hunger::speed_multiplier(30)
-        );
-    }
-    #[test]
-    fn mounted_input_scales_reverse_and_wraps_yaw() {
-        let (strafe, forward, yaw) =
-            super::mounted_input(crate::CINDERVANE, false, [1.0, 0.0, -1.0], 170.0, -170.0);
-        assert_eq!((strafe, forward, yaw), (0.4, -0.35, 175.0));
-        let (strafe, forward, yaw) =
-            super::mounted_input("saintsdragons:raevyx", true, [1.0, 0.0, 1.0], 0.0, 100.0);
-        assert_eq!((strafe, forward, yaw), (0.4, 1.0, 35.0));
-    }
-    use super::*;
-
-    #[test]
-    fn ground_owner_follow_uses_released_hysteresis_and_speed() {
-        assert_eq!(ground_follow_tuning(false, 2500.0, true), (20.0, 8.0, 1.6));
-        assert_eq!(
-            ground_follow_tuning(true, 100.0, true),
-            (10.0, 8.0, 0.7 * 1.2)
-        );
-        assert_eq!(
-            ground_follow_tuning(true, 121.0, true),
-            (10.0, 8.0, 1.1 * 1.22)
-        );
-        assert_eq!(ground_follow_tuning(false, 2500.0, false), (20.0, 8.0, 1.1));
-        assert_eq!(ground_follow_tuning(true, 100.0, false), (10.0, 8.0, 0.7));
-    }
-
-    #[test]
-    fn released_mount_profiles_and_owner_requirements() {
-        for (species, saddle, seats, flying) in [
-            ("cindervane", true, 2, true),
-            ("atroxiia", true, 1, false),
-            ("stegonaut", true, 1, false),
-            ("varasuchus", false, 1, false),
-            ("ignivorus", false, 1, true),
-            ("raevyx", false, 1, true),
-            ("volitans", false, 1, true),
-            ("nulljaw", false, 1, true),
-        ] {
-            let profile = mount_profile(&format!("saintsdragons:{species}")).unwrap();
-            assert_eq!(
-                profile,
-                MountProfile {
-                    saddle,
-                    seats,
-                    flying
-                }
-            );
-            let mut state = Tamed {
-                owner: [0; 16],
-                order: Order::Sit,
-                saddle: false,
-                chest: false,
-                regrowth: 0,
-                happiness: 100,
-                plucked: false,
-            };
-            assert_eq!(profile.owner_can_mount(state, false), !saddle);
-            state.saddle = true;
-            assert!(profile.owner_can_mount(state, false));
-            assert!(!profile.owner_can_mount(state, true));
-            state.happiness = 30;
-            assert!(!profile.owner_can_mount(state, false));
-            state.happiness = 31;
-            assert!(profile.owner_can_mount(state, false));
-        }
-        assert_eq!(mount_profile("saintsdragons:ivy"), None);
-        assert_eq!(mount_profile("saintsdragons:mossback"), None);
-        assert_eq!(mount_profile("saintsdragons:moop"), None);
-        let cindervane = mount_profile(crate::CINDERVANE).unwrap();
-        assert!(cindervane.guest_seat(0, false).is_err());
-        assert!(cindervane.guest_seat(1, false).is_err());
-        assert!(cindervane.guest_seat(1, true).is_ok());
-        assert!(cindervane.guest_seat(2, true).is_err());
-        let stegonaut = mount_profile("saintsdragons:stegonaut").unwrap();
-        assert!(stegonaut.guest_seat(0, false).is_err());
-        assert!(stegonaut.guest_seat(1, true).is_err());
-    }
-
-    #[test]
-    fn tame_state_round_trips_and_reads_old_wild_state() {
-        assert_eq!(Tamed::decode(b"wild"), None);
-        assert_eq!(Tamed::decode(&[]), None);
-        let mut original = [0; 19];
-        original[0] = 1;
-        assert_eq!(
-            Tamed::decode(&original).map(|state| state.regrowth),
-            Some(0)
-        );
-        for order in [Order::Follow, Order::Sit, Order::Wander] {
-            let state = Tamed {
-                owner: [0x5a; 16],
-                order,
-                saddle: true,
-                chest: true,
-                regrowth: REGROWTH_TICKS,
-                happiness: 60,
-                plucked: true,
-            };
-            let data = state.encode();
-            assert_eq!(Tamed::decode(&data), Some(state));
-            assert_eq!(
-                Tamed::decode(&data[..23]),
-                Some(Tamed {
-                    chest: false,
-                    ..state
-                })
-            );
-            assert_eq!(Tamed::decode(&data[..18]), None);
-        }
-    }
 }

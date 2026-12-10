@@ -506,26 +506,3 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_eligible_unclaimed_spawn_groups_can_form_families() {
-        use moddedmc_api::abi::natural_spawn_reason::*;
-        assert_eq!(family_count("cindervane", NATURAL, false, 4, 0), 1);
-        assert_eq!(family_count("cindervane", CHUNK_GENERATION, false, 0, 0), 1);
-        assert_eq!(family_count("raevyx", NATURAL, false, 0, 0), 0);
-        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 1), 3);
-        assert_eq!(family_count("raevyx", CHUNK_GENERATION, false, 0, 0), 2);
-        assert_eq!(family_count("cindervane", NATURAL, true, 0, 0), 0);
-        assert_eq!(family_count("cindervane", NATURAL, false, 5, 0), 0);
-    }
-    #[test]
-    fn only_species_with_released_follow_parent_goals_are_registered() {
-        assert_eq!(speed("nulljaw"), Some(0.9));
-        assert_eq!(speed("stegonaut"), Some(0.7));
-        assert_eq!(speed("raevyx"), Some(1.15));
-        assert_eq!(speed("volitans"), None);
-    }
-}

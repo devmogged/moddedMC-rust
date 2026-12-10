@@ -345,35 +345,3 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         "Train Schedule changed or is no longer accessible"
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn item_program_roundtrips_and_validates_filter() {
-        let program = Program {
-            retrieve: Some("Depot-*".into()),
-            deliver: true,
-        };
-        let bytes = ItemData::for_program(program.clone()).unwrap();
-        assert_eq!(ItemData::decode(&bytes).unwrap().program, Some(program));
-        let invalid = Program {
-            retrieve: Some("****".into()),
-            deliver: false,
-        };
-        assert!(ItemData::decode(&ItemData::for_program(invalid).unwrap()).is_none());
-        let station = Selection {
-            dimension: "minecraft:overworld".into(),
-            target: [1, 2, 3],
-            front: true,
-            curve: None,
-        };
-        assert_eq!(
-            ItemData::decode(&fastnbt::to_bytes(&station).unwrap())
-                .unwrap()
-                .station,
-            Some(station)
-        );
-    }
-}

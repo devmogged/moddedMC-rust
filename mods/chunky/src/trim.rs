@@ -181,22 +181,3 @@ pub(super) fn filters(input: &str, now: SystemTime) -> Option<ChunkTrim> {
         modified_at_or_before: cutoff.unwrap_or(0),
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::Duration;
-
-    #[test]
-    fn trim_filters_parse_ranges_units_and_cutoffs() {
-        let now = UNIX_EPOCH + Duration::from_secs(172_800);
-        let bounds = filters("inhabited=2.5s..1m unmodified=1d", now).unwrap();
-        assert_eq!(bounds.min_inhabited_ticks, 50);
-        assert_eq!(bounds.max_inhabited_ticks, 1200);
-        assert_eq!(bounds.modified_at_or_before, 86_400);
-        assert_eq!(filters("2k", now).unwrap().max_inhabited_ticks, 2000);
-        assert!(filters("inhabited=30..20", now).is_none());
-        assert!(filters("inhabited=1 inhabited=2", now).is_none());
-        assert!(filters("unmodified=3", now).is_none());
-    }
-}

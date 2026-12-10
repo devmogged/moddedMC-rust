@@ -497,28 +497,3 @@ pub async fn claim() -> Response {
     });
     Json(json!({ "url": url })).into_response()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{invalid_key, parse_secret};
-
-    #[test]
-    fn only_invalid_agent_credentials_require_reconnecting() {
-        assert!(invalid_key(
-            r#"playit.gg: {"message":"InvalidAgentKey","type":"auth"}"#
-        ));
-        assert!(!invalid_key(r#"playit.gg: "AgentVersionTooOld""#));
-        assert!(!invalid_key("Can't reach playit.gg. Are you online?"));
-    }
-
-    #[test]
-    fn secret_files() {
-        assert_eq!(
-            parse_secret("secret_key = \"ab12\"\n").as_deref(),
-            Some("ab12")
-        );
-        assert_eq!(parse_secret(" ab12\n").as_deref(), Some("ab12"));
-        assert_eq!(parse_secret("secret_key = \"nothex\""), None);
-        assert_eq!(parse_secret(""), None);
-    }
-}

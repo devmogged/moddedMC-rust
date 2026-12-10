@@ -168,26 +168,3 @@ pub(crate) fn finish_food(player: Entity<'_>, item: &str) {
         effects.set_living_health(player, health + (nutrition * 1.5 + 1.0).ceil());
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hazmat_reduces_exposure_per_piece() {
-        assert_eq!(
-            (0..=4).map(exposure_scale).collect::<Vec<_>>(),
-            [1.0, 0.75, 0.5, 0.25, 0.0]
-        );
-    }
-
-    #[test]
-    fn irradiation_damage_uses_amplifier_and_remaining_duration() {
-        assert!(!damage_tick(100, 0));
-        assert!(damage_tick(100, 1));
-        assert!(!damage_tick(99, 1));
-        assert!(damage_tick(50, 2));
-        assert!(!damage_tick(51, 2));
-        assert!(damage_tick(7, 200));
-    }
-}

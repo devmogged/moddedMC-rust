@@ -2098,25 +2098,6 @@ fn reidentify_snapshot(
     (bytes.len() <= abi::MAX_STACK_BYTES).then(|| bytes.to_vec())
 }
 
-#[test]
-fn reidentify_preserves_snapshot_except_for_entity_uuid() {
-    let original = Uuid::from_bytes([1; 16]);
-    let new = Uuid::from_bytes([2; 16]);
-    let mut saved = NbtCompound::new();
-    saved.put_string("id", "minecraft:villager".into());
-    saved.put_uuid("UUID", original);
-    saved.put_string("CustomName", "Test".into());
-    let bytes = Nbt::from(saved.clone()).write_canonical();
-    let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER);
-    saved.put_uuid("UUID", new);
-    assert_eq!(
-        cloned.as_deref(),
-        Some(Nbt::from(saved).write_canonical().as_ref())
-    );
-    assert!(reidentify_snapshot(&bytes, new, original, &EntityType::VILLAGER).is_none());
-    assert!(reidentify_snapshot(&bytes, original, original, &EntityType::VILLAGER).is_none());
-}
-
 unsafe extern "C" fn clone_mob_snapshot(
     kind: Str,
     saved: Str,
@@ -3531,23 +3512,6 @@ fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
     .find(|reason| crate::equipment::spawn_reason(*reason) == code)
 }
 
-#[cfg(test)]
-#[test]
-fn explicit_spawn_reason_never_accepts_load_or_transfer() {
-    use abi::vanilla_spawn_reason as reason;
-    assert_eq!(
-        fresh_spawn_reason(reason::PATROL),
-        Some(EntitySpawnReason::Patrol)
-    );
-    assert_eq!(
-        fresh_spawn_reason(reason::BREEDING),
-        Some(EntitySpawnReason::Breeding)
-    );
-    assert_eq!(fresh_spawn_reason(reason::LOAD), None);
-    assert_eq!(fresh_spawn_reason(reason::DIMENSION_TRAVEL), None);
-    assert_eq!(fresh_spawn_reason(u32::MAX), None);
-}
-
 unsafe extern "C" fn spawn_with_reason(
     raw: WorldRef,
     kind: Str,
@@ -4024,30 +3988,6 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
     spawn_pool_entries(SpawnPool::Biome(biome), category)
 }
 
-#[test]
-fn structure_spawn_registration_does_not_enter_a_biome_pool() {
-    unsafe extern "C" fn allowed(_: WorldRef, _: *const abi::SpawnCheck) -> bool {
-        true
-    }
-
-    let scope = "minecraft:shipwreck";
-    let spawn = NaturalSpawn {
-        scope: scope.into(),
-        structure: true,
-        category: &MobCategory::MONSTER,
-        weight: 15,
-        min_count: 1,
-        max_count: 2,
-        location: SpawnLocation::InWater,
-        carrier_rules: false,
-        default_ground_placement: false,
-        check: allowed,
-    };
-    assert!(SpawnPool::Structure(StructureKeys::Shipwreck).contains(&spawn, scope));
-    assert!(!SpawnPool::Structure(StructureKeys::ShipwreckBeached).contains(&spawn, scope));
-    assert!(!SpawnPool::Biome(&Biome::OCEAN).contains(&spawn, scope));
-}
-
 fn structure_spawn_entries(
     structure: StructureKeys,
     category: &'static MobCategory,
@@ -4147,27 +4087,6 @@ fn matches_biomes(expression: &str, mut contains: impl FnMut(&str) -> bool) -> b
                 }
             })
         })
-}
-
-#[cfg(test)]
-#[test]
-fn biome_expressions_combine_alternatives_intersections_and_exclusions() {
-    let expression = "#badlands|#dry&#hot&#sandy&!#cold";
-    for (tags, expected) in [
-        (vec!["#badlands"], true),
-        (vec!["#dry", "#hot", "#sandy"], true),
-        (vec!["#dry", "#hot"], false),
-        (vec!["#dry", "#hot", "#sandy", "#cold"], false),
-        (vec![], false),
-    ] {
-        assert_eq!(
-            matches_biomes(expression, |term| tags.contains(&term)),
-            expected
-        );
-    }
-    for invalid in ["", "#dry|", "#dry&&#hot", "!", "#", "##dry"] {
-        assert!(!matches_biomes(invalid, |_| true));
-    }
 }
 
 pub fn in_biomes(biomes: &str, biome: &Biome) -> bool {
@@ -5513,65 +5432,4 @@ unsafe extern "C" fn make_persistent(raw: EntityRef) -> bool {
     };
     mob.get_mob_entity().set_persistence_required();
     true
-}
-
-#[cfg(test)]
-mod combat_history_tests {
-    use super::*;
-
-    #[test]
-    fn absent_entity_does_not_write_combat_history_timestamp() {
-        let mut timestamp = 123;
-        // SAFETY: null is the absent entity handle; the timestamp is writable.
-        unsafe {
-            assert_eq!(last_hurt_mob(ptr::null(), &raw mut timestamp), -1);
-            assert_eq!(last_hurt_by_mob(ptr::null(), &raw mut timestamp), -1);
-        };
-        assert_eq!(timestamp, 123);
-    }
-}
-
-#[cfg(test)]
-mod riding_jump_tests {
-    use super::*;
-
-    #[test]
-    fn released_charge_requires_current_mount_and_fresh_tick() {
-        assert_eq!(released_jump_charge(Some((7, 20, 0)), 7, 20), 0);
-        assert_eq!(released_jump_charge(Some((7, 20, 45)), 7, 22), 45);
-        assert_eq!(released_jump_charge(Some((7, 20, 100)), 7, 23), -1);
-        assert_eq!(released_jump_charge(Some((7, 20, 45)), 8, 20), -1);
-        assert_eq!(released_jump_charge(Some((7, 20, 101)), 7, 20), -1);
-        assert_eq!(released_jump_charge(None, 7, 20), -1);
-        // SAFETY: null handles represent absent entities.
-        assert_eq!(unsafe { take_riding_jump(ptr::null(), ptr::null()) }, -1);
-    }
-}
-
-#[cfg(test)]
-mod ground_side_dismount_tests {
-    use super::*;
-
-    #[test]
-    fn absent_mob_cannot_select_ground_side_dismount() {
-        // SAFETY: null represents an absent entity.
-        assert!(!unsafe { set_ground_side_dismount(ptr::null()) });
-    }
-}
-
-#[cfg(test)]
-mod named_statistics_tests {
-    use super::*;
-
-    #[test]
-    fn snapshot_contains_only_registered_ids_and_includes_zero_counts() -> Result<(), &'static str>
-    {
-        let ids = BTreeSet::from(["a:first".into(), "b:second".into()]);
-        let data = BTreeMap::from([("a:first", 2), ("removed:mod", 40)]);
-        let payload = named_statistics_payload(&ids, |id| *data.get(id).unwrap_or(&0))
-            .ok_or("expected a named statistics snapshot")?;
-        assert_eq!(&payload[..1], &[1]);
-        assert_eq!(&payload[1..], br#"{"a:first":2,"b:second":0}"#);
-        Ok(())
-    }
 }

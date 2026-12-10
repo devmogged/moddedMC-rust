@@ -3,7 +3,7 @@
 mod history;
 mod menus;
 mod records;
-pub mod rules;
+mod rules;
 mod settings;
 mod smoke;
 

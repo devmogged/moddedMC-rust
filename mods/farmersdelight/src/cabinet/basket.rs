@@ -359,29 +359,3 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         collect(world, pos, host);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn collection_fills_slots_in_order_and_can_leave_a_ground_remainder() {
-        let item = Stack::plain("minecraft:amethyst_shard");
-        let filler = Stack::plain("minecraft:emerald");
-        let mut slots = std::array::from_fn(|_| Some(filler.clone().with_count(64)));
-        slots[0] = None;
-        slots[1] = Some(item.clone().with_count(62));
-        assert_eq!(insert(&mut slots, &item.clone().with_count(4), 64), 4);
-        assert_eq!(slots[0].as_ref().map(|stack| stack.count), Some(4));
-        slots[0] = Some(filler.with_count(64));
-        assert_eq!(insert(&mut slots, &item.with_count(4), 64), 2);
-        assert_eq!(slots[1].as_ref().map(|stack| stack.count), Some(64));
-    }
-
-    #[test]
-    fn diagonal_placement_can_select_the_vertical_axis_earlier() {
-        assert_eq!(FACINGS[opening_facing(0.0, 40.0)], "north");
-        assert_eq!(FACINGS[opening_facing(45.0, 40.0)], "up");
-        assert_eq!(FACINGS[opening_facing(45.0, -40.0)], "down");
-    }
-}

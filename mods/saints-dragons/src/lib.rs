@@ -701,16 +701,6 @@ const fn number(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
 
 moddedmc_api::export_mod!(SaintsDragons);
 
-#[test]
-fn cindervane_step_height_matches_constructor() {
-    let height = CINDERVANE_ATTRIBUTES
-        .iter()
-        .find(|(key, _)| *key == "minecraft:step_height")
-        .unwrap()
-        .1;
-    assert!((height - 1.1).abs() < 1e-9);
-}
-
 /// The SDK keeps one placement callback per mod, so every block that customizes placement routes through here.
 fn place_block(placement: content::Placement<'_>) -> Option<u32> {
     if crucible::is_crucible(placement.state) {

@@ -4,6 +4,7 @@
 # A passing run deletes its run dir, because worlds add up fast. -Keep leaves it; a failing run is always kept.
 # Scenario lines (blank lines and # comments ignored):
 #   mods <path> [...]        copy mods (.mmc, .jar, .dll) into the run dir's mods/ (before the first start)
+#                           a same-name .mmc from -ModsDirectory takes precedence
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   config-file <path> <dest> copy a fixture under tests/ into config/ before the first start
 #   start                    start the server and wait until it is ready
@@ -124,12 +125,21 @@ function Resolve-ConfigDestination([string]$Path) {
 
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
-New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
-$archives = @()
+$modsPath = Join-Path $RunDir 'mods'
+New-Item -ItemType Directory -Force $modsPath | Out-Null
+$nameComparer = if ($pathCmp -eq [StringComparison]::OrdinalIgnoreCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+$explicitArchives = [Collections.Generic.HashSet[string]]::new($nameComparer)
 if ($ModsDirectory) {
     $archives = @(Get-ChildItem -LiteralPath $ModsDirectory -File -Filter '*.mmc')
     if (-not $archives) { throw "No .mmc archives in $ModsDirectory" }
-    foreach ($archive in $archives) { Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path $RunDir 'mods') }
+    foreach ($archive in $archives) {
+        Copy-Item -LiteralPath $archive.FullName -Destination $modsPath -Force
+        [void]$explicitArchives.Add($archive.Name)
+    }
+}
+
+function Get-StagedModFiles {
+    Get-ChildItem -LiteralPath $modsPath -File | Where-Object { $_.Extension -in '.mmc', '.jar', '.dll' } | Sort-Object Name
 }
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
@@ -153,7 +163,9 @@ function Get-ScenarioKey {
     if ($Compression) { $parts.Add('Java packet compression enabled') }
     if ($ViewDistance -ne 4 -or $SimulationDistance) { $parts.Add("distance $ViewDistance $SimulationDistance") }
     if ($MaxPlayers) { $parts.Add("max players $MaxPlayers") }
-    foreach ($archive in $archives | Sort-Object Name) { $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName)") }
+    foreach ($archive in Get-StagedModFiles) {
+        $parts.Add("staged $($archive.Name) $(& $fileHash $archive.FullName) explicit $($explicitArchives.Contains($archive.Name))")
+    }
     $parts.Add("scenario $(& $fileHash $script:scenarioPath)")
     foreach ($line in Get-Content -LiteralPath $script:scenarioPath) {
         $words = -split $line
@@ -265,6 +277,12 @@ public sealed class ScenarioBootObserver {
 }
 
 function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
+    foreach ($archive in Get-StagedModFiles) {
+        $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
+        $entry = "[mods] SHA256 $hash $($archive.Name)"
+        Write-Host $entry
+        $script:log.Enqueue($entry)
+    }
     $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $Exe), $ExeArgs)
     $psi.WorkingDirectory = $RunDir
     $psi.UseShellExecute = $false
@@ -424,7 +442,15 @@ try {
         switch ($verb) {
             'mods' {
                 if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
-                foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force }
+                foreach ($m in $arg -split '\s+') {
+                    foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
+                        if ($explicitArchives.Contains($source.Name)) {
+                            Write-Host "  keeping -ModsDirectory archive $($source.Name)"
+                            continue
+                        }
+                        Copy-Item -LiteralPath $source.FullName -Destination $modsPath -Force
+                    }
+                }
             }
             'datapack' {
                 $source, $name = $arg -split '\s+', 2

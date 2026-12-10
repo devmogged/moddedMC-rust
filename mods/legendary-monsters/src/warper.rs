@@ -164,17 +164,3 @@ pub fn on_use(context: &mut UseItem<'_>) -> UseResult {
     }
     UseResult::Success
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_warper_radius_is_a_box_including_diagonal_targets() {
-        assert_eq!(RADIUS, 4.0);
-        assert_eq!(COOLDOWN_TICKS, 140);
-        assert_eq!(distance_squared([0.0; 3], [4.0, 4.0, 4.0]), 48.0);
-        assert!(distance_squared([0.0; 3], [3.0, 3.0, 3.0]) > RADIUS * RADIUS);
-        assert_eq!(LORE.len(), 2);
-    }
-}

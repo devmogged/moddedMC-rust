@@ -1,7 +1,7 @@
 //! Create: Central Kitchen 2.6.2b (NeoForge Minecraft 1.21.1).
 mod cutting_conversions;
 mod pot_unpacking;
-pub mod recipe_unpacking;
+mod recipe_unpacking;
 
 use std::sync::OnceLock;
 

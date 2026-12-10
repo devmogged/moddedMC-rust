@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classify, decide } from "./merge-lane.mjs";
+import { changesRequested, classify, decide } from "./merge-lane.mjs";
 
 test("the riskiest path decides the lane", () => {
   assert.equal(classify(["mods/quark/src/lib.rs", "tests/scenarios/quark.txt", "docs/BUJA.md"]).lane, "fast");
@@ -32,4 +32,25 @@ test("only an unreviewed caution head fails, and only when enforced", () => {
   assert.equal(decide("caution", [], true).ok, false);
   assert.equal(decide("caution", [], false).ok, true);
   assert.match(decide("caution", [], false).note, /dry run/);
+});
+
+test("an outside contributor's PR needs a reviewed head in every lane, enforced or not", () => {
+  assert.equal(decide("fast", [], false, true).ok, false);
+  assert.equal(decide("caution", [], false, true).ok, false);
+  assert.match(decide("fast", [], false, true).note, /outside contributor/);
+  assert.equal(decide("fast", ["reviewed"], false, true).ok, true);
+});
+
+test("a dev's change request blocks until a dev approves after it", () => {
+  const dev = (login) => login !== "stranger";
+  const review = (login, state, minute) => ({ user: { login }, state, submitted_at: `2026-12-10T10:${String(minute).padStart(2, "0")}:00Z` });
+  const request = review("lead", "CHANGES_REQUESTED", 10);
+  assert.equal(changesRequested([request], "author", dev), true);
+  assert.equal(changesRequested([review("other", "APPROVED", 5), request], "author", dev), true);
+  assert.equal(changesRequested([request, review("other", "APPROVED", 20)], "author", dev), false);
+  assert.equal(changesRequested([request, review("lead", "DISMISSED", 20)], "author", dev), false);
+  assert.equal(changesRequested([request, review("lead", "COMMENTED", 20)], "author", dev), true);
+  assert.equal(changesRequested([request, review("author", "APPROVED", 20)], "author", dev), true);
+  assert.equal(changesRequested([review("stranger", "CHANGES_REQUESTED", 10)], "author", dev), false);
+  assert.equal(decide("fast", ["reviewed"], false, false, true).ok, false);
 });

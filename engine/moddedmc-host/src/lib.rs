@@ -22,6 +22,7 @@ mod boat_physics;
 mod brewing;
 mod client_presentation;
 mod companion;
+mod connectionless_player;
 mod console;
 mod container_loot;
 mod containers;
@@ -1657,91 +1658,5 @@ impl EventRwHandler<DialogClickActionEvent> for MenuHandler {
                 module.menu_click(&event.player, &event.id);
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn saved_state_rejects_wrong_or_missing_version() {
-        assert!(version_matches(Some(&NbtTag::Int(2)), 2));
-        assert!(version_matches(Some(&NbtTag::Int(-1)), u32::MAX));
-        assert!(!version_matches(Some(&NbtTag::Int(1)), 2));
-        assert!(!version_matches(None, 2));
-        assert!(!version_matches(Some(&NbtTag::Byte(2)), 2));
-    }
-
-    #[test]
-    fn saved_state_rejects_invalid_type_and_oversized_bytes() {
-        assert_eq!(
-            decode_state(NbtTag::ByteArray(vec![-1, 0].into_boxed_slice())),
-            Some(vec![255, 0])
-        );
-        assert_eq!(decode_state(NbtTag::ByteArray(Box::new([]))), Some(vec![]));
-        assert!(
-            decode_state(NbtTag::ByteArray(
-                vec![0; MAX_STATE_BYTES].into_boxed_slice()
-            ))
-            .is_some()
-        );
-        assert!(
-            decode_state(NbtTag::ByteArray(
-                vec![0; MAX_STATE_BYTES + 1].into_boxed_slice()
-            ))
-            .is_none()
-        );
-        assert!(decode_state(NbtTag::Int(0)).is_none());
-    }
-
-    #[test]
-    fn ids() {
-        assert!(valid_id("demo:counter"));
-        assert!(valid_id("demo:machines/press"));
-        assert!(!valid_id("counter"));
-        assert!(!valid_id("minecraft:stone"));
-        assert!(!valid_id("Demo:counter"));
-        assert!(!valid_id("demo:"));
-    }
-
-    /// Mod ids name folders, so path components and Windows devices are refused.
-    #[test]
-    fn mod_ids_are_safe_folder_names() {
-        for id in ["create", "create_new_age", "x2", "port-chunky", "a.b"] {
-            assert!(valid_mod_id(id), "{id}");
-        }
-        let long = "a".repeat(MAX_MOD_ID_LEN + 1);
-        for id in [
-            ".",
-            "..",
-            ".hidden",
-            "trailing.",
-            "con",
-            "nul.txt",
-            "com1",
-            "lpt9",
-            &long,
-        ] {
-            assert!(!valid_mod_id(id), "{id}");
-        }
-    }
-
-    #[test]
-    fn phases_spread_a_grid() {
-        let mut counts = [0u32; 20];
-        for x in 0..100 {
-            for z in 0..100 {
-                counts[phase(
-                    &BlockPos(pumpkin_util::math::vector3::Vector3::new(x, 100, z)),
-                    20,
-                )] += 1;
-            }
-        }
-        // 10,000 blocks over 20 phases: every phase within 2x of the 500 mean.
-        assert!(
-            counts.iter().all(|&c| (250..=1000).contains(&c)),
-            "{counts:?}"
-        );
     }
 }

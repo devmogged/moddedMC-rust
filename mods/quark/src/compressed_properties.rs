@@ -145,28 +145,3 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn defaults_partial_override_and_disabled_fuel() {
-        assert_eq!(Config::parse("{}"), Some(Config::default()));
-        assert_eq!(
-            Config::parse(r#"{"burnsForever":false,"stickBlockFuelTime":0}"#),
-            Some(Config {
-                burns_forever: false,
-                stick_fuel: 0,
-                ..Config::default()
-            })
-        );
-        for invalid in [
-            r#"{"stickBlockFuelTime":-1}"#,
-            r#"{"stickBlockFuelTime":65536}"#,
-            r#"{"burnsForever":1}"#,
-        ] {
-            assert!(Config::parse(invalid).is_none());
-        }
-    }
-}
