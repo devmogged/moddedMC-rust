@@ -19,6 +19,8 @@ pub struct View {
     pub exits: u8,
     /// False when the target has no resolved graph location.
     pub valid: bool,
+    /// True when another edge point requires the released sideways overlay.
+    pub overlap: bool,
 }
 
 /// The visitor copies its borrowed snapshot before returning and must not
@@ -41,7 +43,7 @@ pub fn require() -> Result<SwitchViews, InterfaceUnavailable> {
 }
 
 impl SwitchViews {
-    /// Changes whenever graph topology, selected routes or switch placement change.
+    /// Changes whenever graph topology, selected routes or switch/signal placement change.
     pub fn revision(self) -> u64 {
         (self.0.revision)()
     }
@@ -70,13 +72,14 @@ mod tests {
 
     #[test]
     fn layout() {
-        assert_eq!(size_of::<View>(), 40);
+        assert_eq!(size_of::<View>(), 44);
         assert_eq!(offset_of!(View, target), 12);
         assert_eq!(offset_of!(View, axis), 24);
         assert_eq!(offset_of!(View, forward), 36);
         assert_eq!(offset_of!(View, selected), 37);
         assert_eq!(offset_of!(View, exits), 38);
         assert_eq!(offset_of!(View, valid), 39);
+        assert_eq!(offset_of!(View, overlap), 40);
         assert_eq!(size_of::<Table>(), 24);
         assert_eq!(offset_of!(Table, visit), 16);
     }

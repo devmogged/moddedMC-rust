@@ -130,6 +130,41 @@ fn same_track(a: &Selection, b: &Selection) -> bool {
     a.dimension == b.dimension && a.target == b.target
 }
 
+impl Signal {
+    fn locate<'a>(
+        &self,
+        world: World<'_>,
+        content: Content,
+        network: &'a RailwayData,
+    ) -> Option<(&'a TrackEdge, f64)> {
+        if state_at(world, pos(self.target.target)).is_some() {
+            targeting::directed_edge(network, world, content, &self.target)
+        } else {
+            let [x, y, z] = self.axis.map(f64::from);
+            targeting::locate(network, &self.target, Vec3 { x, y, z })
+        }
+    }
+}
+
+pub(super) fn overlay_points<'a>(
+    world: World<'_>,
+    network: &'a RailwayData,
+) -> Option<Vec<Cut<'a>>> {
+    let dimension = world.dimension_id()?;
+    let content = *crate::CONTENT.get()?;
+    Some(
+        read(world)?
+            .signals
+            .iter()
+            .filter(|signal| signal.target.dimension == dimension)
+            .filter_map(|signal| {
+                let (edge, distance) = signal.locate(world, content, network)?;
+                Some(Cut { edge, distance })
+            })
+            .collect(),
+    )
+}
+
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
     match targeting::use_target(context, content, |world, selection| {
         !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
@@ -141,6 +176,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 let result = place(context, content, selection, clicked);
                 if result == UseResult::Success {
                     kinetics.signal_updates.dirty = true;
+                    super::switches::signal_topology_changed();
                 }
                 result
             })
@@ -337,13 +373,7 @@ impl<'a> SignalPlan<'a> {
             .enumerate()
             .filter(|(_, signal)| signal.target.dimension == dimension)
         {
-            let [x, y, z] = signal.axis.map(f64::from);
-            let located = if state_at(world, pos(signal.target.target)).is_some() {
-                targeting::directed_edge(network, world, content, &signal.target)
-            } else {
-                targeting::locate(network, &signal.target, Vec3 { x, y, z })
-            };
-            let Some((edge, distance)) = located else {
+            let Some((edge, distance)) = signal.locate(world, content, network) else {
                 continue;
             };
             if let Some(graph) = network
@@ -539,7 +569,8 @@ impl SignalUpdates {
         data.signals.retain(|signal| {
             signal.target.dimension != dimension || !removed.contains(&signal.position)
         });
-        let mut persist = count != data.signals.len();
+        let topology_changed = count != data.signals.len();
+        let mut persist = topology_changed;
         for signal in data
             .signals
             .iter_mut()
@@ -580,6 +611,9 @@ impl SignalUpdates {
         self.dirty = false;
         if persist {
             self.dirty = !write(world, &data);
+            if topology_changed && !self.dirty {
+                super::switches::signal_topology_changed();
+            }
         }
         let Some(aspects) = aspects(world, content, &data) else {
             return;
