@@ -6,7 +6,7 @@ newer version before implementation. Quark source: `d1ac16463f1d4fe642e42c995994
 Zeta source: `569c38ef788f27b5b26e224eb35f8e59fdc7ee13`. The release jar's SHA-1 is
 `c23224423393312f5feaa25e8cd869fbb44b2f77` (Modrinth version `PVhkl2hW`).
 
-## Bottled Cloud (acquisition and lifetime staged)
+## Bottled Cloud (acquisition, recollection and lifetime staged)
 
 `BottledCloudModule` collects a cloud on ordinary glass-bottle use when the
 player's foot Y is strictly between 191 and 196. The release debits one bottle
@@ -20,8 +20,13 @@ outline, zero hardness, powder-snow sounds, and blocks pistons. Its block
 entity decrements the saved `liveTime` field from 200 to zero on active
 simulation ticks, then removes itself without drops on the next tick. The
 new lifetime scenario checks freezing, expiry and restart; it has not yet
-run. Cloud placement, recollection/replacement, the shrinking renderer
-and cloud/rain particles remain outstanding.
+run. Glass-bottle recollection scans from the selected hotbar slot through
+the inventory, including the offhand, even in creative. The native callback
+journals the exact cell and inventory edits together, with a durable output
+drop when the inventory is full. The recollection scenario covers both hands,
+inventory order, stale clicks, creative, full inventory and restart; it is
+also unrun. Cloud placement, replacement by block items, the shrinking
+renderer and cloud/rain particles remain outstanding.
 
 ## Compressed blocks
 

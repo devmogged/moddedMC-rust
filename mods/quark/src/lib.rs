@@ -557,6 +557,8 @@ impl Mod for Quark {
             .on_use_block(registry, |event| {
                 if let Some(result) = metal_buttons::use_block(event) {
                     result
+                } else if bottled_cloud::is_cloud(event.state) {
+                    bottled_cloud::use_block(event)
                 } else if oddities::pipe_routing::runtime::is_pipe(event.state) {
                     oddities::pipe_routing::runtime::use_block(event)
                 } else {
