@@ -1,0 +1,66 @@
+# A switch bound to Phantom Track must use the same effective reveal item tag as its rail.
+seed 20261126
+area -8 148 -5 12 157 7
+gamerules deterministic
+properties save-player-data=true
+world-file ../fixtures/railways-phantom-reveal/pack.mcmeta datapacks/phantom-reveal/pack.mcmeta
+world-file ../fixtures/railways-phantom-reveal/phantom_track_revealing.json datapacks/phantom-reveal/data/railways/tags/item/phantom_track_revealing.json
+world-file ../fixtures/railways-phantom-reveal/phantom_test_tools.json datapacks/phantom-reveal/data/railways/tags/item/phantom_test_tools.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -5 12 157 7 minecraft:air
+cmd fill -8 150 -5 12 150 7 minecraft:smooth_stone
+cmd fill -5 151 0 9 151 0 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
+cmd datapack disable "file/phantom-reveal"
+tick 30
+cmd railway 5 151 0
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with railways:track_switch_andesite
+cmd item replace entity TestClient weapon.offhand with railways:track_phantom
+client hotbar_select {"slot":0}
+client camera {"pos":[6.5,151,1.5],"yaw":90,"pitch":35}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[4.5,151.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,2.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 5 151 2 TargetTrack
+expect block data: \[I; -1, 0, -2\]
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":1,"min_sky_light":8}
+client screenshot {"name":"phantom-switch-offhand"}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 12 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":0}
+client assert_item_displays {"pos":[5,151,2],"model":"railways:moddedmc/parts/switch/andesite_flag","count":1,"display_radius":2}
+client screenshot {"name":"phantom-switch-hidden"}
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom
+client-step 12 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":1}
+cmd datapack enable "file/phantom-reveal" last
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 12 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":1}
+client screenshot {"name":"phantom-switch-custom-tag"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":1}
+cmd setblock 5 151 2 minecraft:air
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":0}
+client assert_no_render_errors
+stop
