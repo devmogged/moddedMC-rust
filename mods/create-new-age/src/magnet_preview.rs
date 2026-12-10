@@ -24,9 +24,11 @@ const KEYS: [&str; 3] = [
     "create_new_age:magnet_ghost_top",
     "create_new_age:magnet_ghost_bottom",
 ];
-#[derive(Clone, Copy)]
 struct GhostLease {
     count: usize,
+    target: moddedmc_api::Pos,
+    block_id: String,
+    sent_tick: i64,
 }
 
 static VIEWERS: LazyLock<Mutex<HashMap<usize, HashMap<i32, GhostLease>>>> =
@@ -142,7 +144,25 @@ pub(crate) fn tick(
         } else {
             [&quads[2..], &quads[1..2], &quads[..1]]
         };
+        let now = world.game_time().unwrap_or(0);
         let old = previous.remove(&player);
+        if let Some(lease) = &old
+            && lease.target == target
+            && lease.block_id == id
+            && now >= lease.sent_tick
+            && now - lease.sent_tick < 7
+        {
+            next.insert(
+                player,
+                GhostLease {
+                    count: lease.count,
+                    target: lease.target,
+                    block_id: id,
+                    sent_tick: lease.sent_tick,
+                },
+            );
+            continue;
+        }
         let old_count = old.map_or(0, |lease| lease.count);
         let presentation_target = origin.map(|coordinate| coordinate + 0.5);
         let sent = KEYS.iter().zip(textures).zip(groups).enumerate().all(
@@ -185,7 +205,15 @@ pub(crate) fn tick(
             let _ = presentations.clear(world, player, key);
         }
         if sent {
-            next.insert(player, GhostLease { count: keep });
+            next.insert(
+                player,
+                GhostLease {
+                    count: keep,
+                    target,
+                    block_id: id,
+                    sent_tick: now,
+                },
+            );
         }
     }
     for (player, lease) in previous {

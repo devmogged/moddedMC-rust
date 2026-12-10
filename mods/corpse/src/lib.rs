@@ -11,7 +11,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -478,6 +478,7 @@ fn capture_mob(
     })
     .flatten();
     if let Some(grave) = saved {
+        HAS_PENDING.store(true, Ordering::Relaxed);
         spawn(runtime, world, &grave);
         true
     } else {
@@ -485,27 +486,37 @@ fn capture_mob(
     }
 }
 
+static HAS_PENDING: AtomicBool = AtomicBool::new(true);
+
 fn retry_pending(world: World<'_>, tick: u64, _: &[ContentEvent]) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
     };
     expire_queued(runtime, world);
-    if !tick.is_multiple_of(20) {
+    if !tick.is_multiple_of(20) || !HAS_PENDING.load(Ordering::Relaxed) {
         return;
     }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let Some(pending) = archive(runtime, world, |current| {
-        current
-            .deaths
-            .iter()
-            .filter(|grave| grave.pending && grave.present && grave.dimension == dimension)
-            .cloned()
-            .collect::<Vec<_>>()
+    let Some((pending, any_pending)) = archive(runtime, world, |current| {
+        let mut any = false;
+        let mut in_dim = Vec::new();
+        for grave in &current.deaths {
+            if grave.pending && grave.present {
+                any = true;
+                if grave.dimension == dimension {
+                    in_dim.push(grave.clone());
+                }
+            }
+        }
+        (in_dim, any)
     }) else {
         return;
     };
+    if !any_pending {
+        HAS_PENDING.store(false, Ordering::Relaxed);
+    }
     for grave in &pending {
         spawn(runtime, world, grave);
     }
@@ -1131,6 +1142,9 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     }
     grave.present = !grave.is_empty();
     grave.pending = grave.present;
+    if grave.pending {
+        HAS_PENDING.store(true, Ordering::Relaxed);
+    }
     grave.body_position = view.position;
     grave.prune_history(now_millis());
     archive(runtime, event.world, |current| {
