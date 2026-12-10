@@ -22,6 +22,7 @@ mod boat_physics;
 mod brewing;
 mod client_presentation;
 mod companion;
+mod connectionless_player;
 mod console;
 mod container_loot;
 mod containers;

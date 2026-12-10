@@ -12445,3 +12445,54 @@ const _: () = {
     assert!(std::mem::offset_of!(RecipeSelectionV1, selected_recipe) == size_of::<usize>());
     assert!(size_of::<RecipeSelectionV1>() == 2 * size_of::<usize>());
 };
+
+pub const CONNECTIONLESS_PLAYER: &str = "moddedmc:connectionless_player";
+pub const ACTOR_USE_BLOCK: u8 = 0;
+pub const ACTOR_USE_ITEM: u8 = 1;
+pub const ACTOR_INTERACT: u8 = 2;
+pub const ACTOR_ATTACK: u8 = 3;
+pub const ACTOR_PUNCH_BLOCK: u8 = 4;
+pub const ACTOR_CANCEL: u8 = 5;
+pub const ACTOR_REJECTED: u8 = 1;
+pub const ACTOR_PASS: u8 = 2;
+pub const ACTOR_APPLIED: u8 = 3;
+
+/// The machine's pose and current main-hand stack. Empty bytes mean empty hand.
+#[repr(C)]
+pub struct ConnectionlessPlayerAction {
+    pub position: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub hand: Str,
+    pub action: u8,
+    pub face: u8,
+    pub target_block: Pos,
+    pub cursor: [f32; 3],
+    pub target_entity: i32,
+    pub mining_ticks: u32,
+}
+
+/// Detached survival action context. No world entity, chunk tickets or player save.
+#[repr(C)]
+pub struct ConnectionlessPlayerV1 {
+    pub size: usize,
+    /// Returns an opaque owned handle, or zero on failure.
+    pub create: unsafe extern "C" fn(WorldRef, *const [u8; 16], Str) -> u64,
+    pub release: unsafe extern "C" fn(u64),
+    /// Returns zero before dispatch if invalid/busy. On dispatch, emits hand
+    /// (key zero, including empty), followed by overflow stacks at positive
+    /// keys, and writes captured native XP. The caller persists all outputs.
+    pub perform: unsafe extern "C" fn(
+        WorldRef,
+        u64,
+        *const ConnectionlessPlayerAction,
+        Sink,
+        *mut u64,
+    ) -> u8,
+}
+
+#[cfg(test)]
+const _: () = {
+    assert!(std::mem::offset_of!(ConnectionlessPlayerV1, create) == size_of::<usize>());
+    assert!(size_of::<ConnectionlessPlayerV1>() == 4 * size_of::<usize>());
+};
