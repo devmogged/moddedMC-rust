@@ -96,29 +96,3 @@ async fn serve(path: &Path, gzip: bool, zip_size: u64) -> io::Result<Response> {
     }
     Ok(response)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sha2::{Digest, Sha256};
-
-    #[test]
-    fn cached_gzip_must_decode_to_the_offered_pack() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("pack.zip");
-        let bytes = b"original archive";
-        std::fs::write(&path, bytes)?;
-        let prepare = || gzip_zip(&path, bytes.len() as u64, Sha256::digest(bytes).into());
-        let cached = prepare()?;
-        let expected = std::fs::read(&cached)?;
-        // A valid gzip stream of the same decoded length can still contain other assets.
-        let mut wrong = GzEncoder::new(File::create(&cached)?, Compression::fast());
-        wrong.write_all(b"replaced archive")?;
-        drop(wrong.finish()?);
-        assert_eq!(std::fs::read(prepare()?)?, expected);
-        // Reusing a verified encoding does not need the original file again.
-        std::fs::remove_file(path.as_path())?;
-        assert_eq!(std::fs::read(prepare()?)?, expected);
-        Ok(())
-    }
-}

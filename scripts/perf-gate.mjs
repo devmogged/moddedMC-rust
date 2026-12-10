@@ -1,7 +1,9 @@
 // Compare perf.ps1 summary.json files for the CI regression gate (#2616).
 //   node scripts/perf-gate.mjs --base b1.json [b2.json ...] --head h1.json [h2.json ...] \
-//     [--max-regression-pct 5] [--summary-out path.md] [--report-only]
+//     [--max-regression-pct 5] [--summary-out path.md] [--report-only] [--partial]
 // --report-only: base and PR share every build input (an A/A noise sample); only scenario checks fail.
+// --partial: compare whatever every run measured (boot-only scenarios, say) and add the boot rows;
+//   scripts/perf-ab.sh uses it. The CI gate never does, so its checks stay strict.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -17,6 +19,9 @@ const METRICS = [
   { key: 'peak_rss_mb', label: 'Peak RSS', unit: 'MB', digits: 1 },
   { key: 'wire_kib_per_min', label: 'Wire traffic', unit: 'KiB/min', digits: 1 },
   { key: 'storage_kib', label: 'World storage', unit: 'KiB', digits: 1 },
+  // Boot rows only in --partial: boot time swings too much on CI runners to gate on.
+  { key: 'boot_s', label: 'Cold boot', unit: 's', digits: 2, partialOnly: true },
+  { key: 'warm_boot_s', label: 'Warm boot (2nd start)', unit: 's', digits: 2, partialOnly: true },
 ];
 
 export function median(values) {
@@ -87,11 +92,23 @@ export function extractMetrics(summary, label = 'summary') {
     errors.push(`${label}: staged ${expectedMods} mods but loaded_mod_counts=${JSON.stringify(loadedCounts)}`);
   }
 
+  const metrics = {
+    tick_mean_ms: tickMean,
+    tick_p99_ms: tickP99,
+    cpu_seconds: cpuSeconds,
+    steady_rss_mb: steadyRssMb,
+    peak_rss_mb: peakRssMb,
+    wire_kib_per_min: wireKibPerMin,
+    storage_kib: storageKib,
+    boot_s: Number.isFinite(boots[0]?.seconds) ? boots[0].seconds : null,
+    warm_boot_s: Number.isFinite(boots[1]?.seconds) ? boots[1].seconds : null,
+  };
   if (errors.length > 0) {
-    return { metrics: null, errors };
+    return { metrics: null, partial: metrics, errors };
   }
 
   return {
+    partial: metrics,
     metrics: {
       tick_mean_ms: tickMean,
       tick_p99_ms: tickP99,
@@ -120,10 +137,12 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
     return { ok: false, maxRegressionPct, rows: [], regressions: [], errors };
   }
 
+  const partial = options.partial === true;
   const baseExtracted = baseSummaries.map((s, i) => extractMetrics(s, `base[${i}]`));
   const headExtracted = headSummaries.map((s, i) => extractMetrics(s, `head[${i}]`));
   for (const item of [...baseExtracted, ...headExtracted]) {
-    errors.push(...item.errors);
+    // A partial comparison skips metrics a run didn't measure, but a mod that failed to load still fails.
+    errors.push(...item.errors.filter((e) => !partial || !/: missing /.test(e)));
   }
   if (errors.length > 0) {
     return { ok: false, maxRegressionPct, rows: [], regressions: [], errors };
@@ -132,8 +151,11 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
   const rows = [];
   const regressions = [];
   for (const spec of METRICS) {
-    const baseVal = median(baseExtracted.map(x => x.metrics[spec.key]));
-    const headVal = median(headExtracted.map(x => x.metrics[spec.key]));
+    if (spec.partialOnly && !partial) continue;
+    const values = (side) => side.map(x => (partial ? x.partial : x.metrics)[spec.key]);
+    if (partial && ![...values(baseExtracted), ...values(headExtracted)].every(Number.isFinite)) continue;
+    const baseVal = median(values(baseExtracted));
+    const headVal = median(values(headExtracted));
     const deltaPct = baseVal > 0 ? ((headVal - baseVal) / baseVal) * 100 : 0;
     const limitPct = Math.max(maxRegressionPct, spec.minLimitPct ?? 0);
     const regressed = deltaPct > limitPct;
@@ -152,6 +174,7 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
     if (regressed) regressions.push(row);
   }
 
+  if (partial && rows.length === 0) errors.push('no metric was measured by every base and head run');
   return {
     ok: regressions.length === 0 && errors.length === 0,
     maxRegressionPct,
@@ -199,6 +222,7 @@ function parseArgs(argv) {
   let summaryOut = null;
   let mode = null;
   let reportOnly = false;
+  let partial = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -215,6 +239,9 @@ function parseArgs(argv) {
     } else if (arg === '--report-only') {
       mode = null;
       reportOnly = true;
+    } else if (arg === '--partial') {
+      mode = null;
+      partial = true;
     } else if (arg === '--summary-out') {
       mode = null;
       summaryOut = argv[++i];
@@ -228,7 +255,7 @@ function parseArgs(argv) {
       throw new Error(`unexpected positional argument: ${arg}`);
     }
   }
-  return { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly };
+  return { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly, partial };
 }
 
 function readSummaries(paths) {
@@ -237,8 +264,8 @@ function readSummaries(paths) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly } = parseArgs(process.argv.slice(2));
-    const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct });
+    const { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly, partial } = parseArgs(process.argv.slice(2));
+    const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct, partial });
     if (reportOnly && report.errors.length === 0) {
       report.reportOnly = true;
       report.ok = true;

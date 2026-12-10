@@ -377,8 +377,15 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
         Rule::Piston if state.get("state") != Some("retracted") => return Some(UseResult::Pass),
         Rule::Belt => return Some(wrench_belt(context, content, &mut state)),
         Rule::Deployer if deployer_front(&state, context.hit) => {
-            // Punch mode is not ported yet, so the mode switch does nothing.
-            return Some(UseResult::Success);
+            return Some(
+                if crate::with_world(world, |kinetics| {
+                    crate::deployer::change_mode(kinetics, pos)
+                }) {
+                    UseResult::Success
+                } else {
+                    UseResult::Fail
+                },
+            );
         }
         _ => {}
     }

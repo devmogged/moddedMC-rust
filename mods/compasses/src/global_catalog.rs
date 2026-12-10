@@ -14,24 +14,6 @@ pub enum SnapshotError {
     TooLarge,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SelectionError {
-    NotRegistered,
-    Hidden,
-    WrongDimension,
-    PlacementUnavailable,
-    NoPlacements,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlacementGate {
-    /// Biome search uses noise biome sampling, not structure placement sets.
-    Biome,
-    /// Structure search must have a successful current-world placement lookup.
-    /// `None` is an unavailable lookup, `Some(0)` is a known unplaced entry.
-    Structure(Option<usize>),
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub id: String,
@@ -103,17 +85,6 @@ impl GlobalCatalog {
         Ok(Self { entries: canonical })
     }
 
-    pub fn entries(&self) -> &[Entry] {
-        &self.entries
-    }
-
-    pub fn get(&self, id: &str) -> Option<&Entry> {
-        self.entries
-            .binary_search_by(|entry| entry.id.as_str().cmp(id))
-            .ok()
-            .map(|index| &self.entries[index])
-    }
-
     /// UI filtering must not erase the metadata for an unlocatable entry or
     /// quietly convert this global registry into a dimension-local list.
     pub fn visible<'a>(
@@ -125,33 +96,5 @@ impl GlobalCatalog {
             .iter()
             .filter(|entry| !hidden.contains(&entry.id) && !blocked(&entry.id))
             .collect()
-    }
-
-    /// Authorize a requested search against the current complete snapshot,
-    /// not the list formerly shown by a client. This is an eligibility check,
-    /// and placement readiness before XP debit or state changes. A registered
-    /// structure that has eligible biomes but no structure set is not a valid
-    /// executable search target in the current world.
-    pub fn authorize_search(
-        &self,
-        id: &str,
-        dimension: &str,
-        hidden: &HashSet<String>,
-        blocked: impl Fn(&str) -> bool,
-        placement: PlacementGate,
-    ) -> Result<(), SelectionError> {
-        let entry = self.get(id).ok_or(SelectionError::NotRegistered)?;
-        if hidden.contains(id) || blocked(id) {
-            return Err(SelectionError::Hidden);
-        }
-        if !entry.may_generate_in(dimension) {
-            return Err(SelectionError::WrongDimension);
-        }
-        match placement {
-            PlacementGate::Biome | PlacementGate::Structure(Some(1..)) => {}
-            PlacementGate::Structure(Some(0)) => return Err(SelectionError::NoPlacements),
-            PlacementGate::Structure(None) => return Err(SelectionError::PlacementUnavailable),
-        }
-        Ok(())
     }
 }

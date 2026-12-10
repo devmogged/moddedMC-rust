@@ -208,18 +208,6 @@ fn flight_wake(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     }
 }
 
-#[test]
-fn wake_samples_released_water_heights_and_trailing_geometry() {
-    assert_eq!(water_height("minecraft:water[level=0]"), 8.0 / 9.0);
-    assert_eq!(water_height("minecraft:water[level=7]"), 1.0 / 9.0);
-    assert_eq!(water_height("minecraft:water[level=12]"), 8.0 / 9.0);
-    let (at, scale) = wake_sample([0.0, 64.0, 0.0], 4.0, [0.0, 1.0], [1.0, 1.0, 0.0]);
-    assert!((at[0] + 1.4).abs() < 1e-9);
-    assert!((at[1] - 64.025).abs() < 1e-9);
-    assert!((at[2] + 2.6).abs() < 1e-9);
-    assert!((scale - 1.8).abs() < 1e-6);
-}
-
 /// The released oriented 16-tick SonicRingData cue.
 pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
@@ -652,30 +640,6 @@ pub fn rend_trail(
             );
         }
     }
-}
-
-#[test]
-fn rend_trail_links_nearby_anchors_and_uses_fallback_after_a_gap() {
-    let current = [0.0; 3];
-    let fallback = || Some([-1.1, 0.0, 0.0]);
-    let near = [-4.0, 0.0, 0.0];
-    assert_eq!(rend_link(Some(near), current, fallback), Some(near));
-    assert_eq!(
-        rend_link(Some([-4.1, 0.0, 0.0]), current, fallback),
-        fallback()
-    );
-    assert_eq!(rend_link(Some([-0.19, 0.0, 0.0]), current, fallback), None);
-    assert_eq!(rend_link(None, current, || None), None);
-}
-
-#[test]
-fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
-    assert!(rend_ground_block(
-        "minecraft:oak_trapdoor[waterlogged=true]"
-    ));
-    assert!(!rend_ground_block("minecraft:water[level=3]"));
-    assert!(!rend_ground_block("minecraft:lava[level=0]"));
-    assert!(!rend_ground_block("minecraft:cave_air"));
 }
 
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.

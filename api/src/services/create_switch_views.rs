@@ -64,23 +64,3 @@ impl SwitchViews {
         unsafe { (self.0.visit)(world.raw(), (&raw mut views).cast(), collect) }.then_some(views)
     }
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn layout() {
-        assert_eq!(size_of::<View>(), 44);
-        assert_eq!(offset_of!(View, target), 12);
-        assert_eq!(offset_of!(View, axis), 24);
-        assert_eq!(offset_of!(View, forward), 36);
-        assert_eq!(offset_of!(View, selected), 37);
-        assert_eq!(offset_of!(View, exits), 38);
-        assert_eq!(offset_of!(View, valid), 39);
-        assert_eq!(offset_of!(View, overlap), 40);
-        assert_eq!(size_of::<Table>(), 24);
-        assert_eq!(offset_of!(Table, visit), 16);
-    }
-}

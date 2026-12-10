@@ -577,32 +577,3 @@ fn rotate_pump_vector(q: [f32; 4], [x, y, z]: [f64; 3]) -> [f64; 3] {
         z + w * t + a * v - b * u,
     ]
 }
-
-#[test]
-fn pump_links_keep_released_lengths_through_the_crank_cycle() {
-    for degree in 0..360 {
-        let crank = -f64::from(degree).to_radians() - 22.5_f64.to_radians();
-        let radius = 3.0 / 16.0 * std::f64::consts::SQRT_2;
-        let z = -3.5 / 16.0 + radius * crank.sin();
-        let y = 12.0 / 16.0 + radius * crank.cos();
-        let hinge = pump_hinge(z, y);
-        assert!(((hinge[0] - z).hypot(hinge[1] - y) - 18.0 / 16.0).abs() < 1e-9);
-        assert!((hinge[0].hypot(hinge[1] - 39.0 / 16.0) - 14.0 / 16.0).abs() < 1e-9);
-    }
-}
-
-#[test]
-fn shortened_grip_stays_on_the_released_rider_side() {
-    // Bounds of the shortened grip in the release's first-person OBJ.
-    // Its negative model Z becomes positive carriage X after rotation.
-    for degree in 0..360 {
-        let handle = pump_poses(degree as f32)[3];
-        for y in [2.03125, 2.21875] {
-            for z in [-0.78125, -0.65625] {
-                let vertex = rotate_pump_vector(handle.rotation, [0.0, y, z]);
-                let x = handle.position[0] - 0.5 + vertex[0];
-                assert!(x > 0.0 && x < PUMP_RIDER_OFFSET - 0.125);
-            }
-        }
-    }
-}

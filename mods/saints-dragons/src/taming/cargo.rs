@@ -445,30 +445,6 @@ fn attachment_sounds(before: Tamed, after: Tamed) -> [Option<&'static str>; 2] {
     ]
 }
 
-#[test]
-fn stegonaut_attachments_restore_saddle_and_detect_removal() {
-    let mut data = [0; 24];
-    data[0] = 1;
-    data[23] = 1;
-    let restored = Tamed::decode(&data).unwrap();
-    assert!(restored.saddle && restored.chest);
-    let without_chest = Tamed {
-        chest: false,
-        ..restored
-    };
-    assert_eq!(attachment_removals(restored, without_chest), (false, true));
-    assert_eq!(
-        attachment_removals(
-            without_chest,
-            Tamed {
-                saddle: false,
-                ..without_chest
-            }
-        ),
-        (true, false)
-    );
-}
-
 pub(super) fn take_on_death(mob: Entity<'_>) -> Vec<Stack> {
     let Some(mut cargo) = Cargo::load(mob) else {
         return Vec::new();

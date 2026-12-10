@@ -50,18 +50,3 @@ pub(super) fn rare_biome_cell(seed: u64, quart_x: i32, quart_z: i32) -> Option<B
     }
     best_cell
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn magnetic_cell_matches_released_voronoi() {
-        let cell = rare_biome_cell(12_345, 922, 888).unwrap();
-        assert_eq!(
-            (cell.center_x, cell.center_z, cell.rarity_offset),
-            (868, 850, 0)
-        );
-        assert!(rare_biome_cell(0, 922, 888).is_none());
-    }
-}

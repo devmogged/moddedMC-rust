@@ -10,8 +10,6 @@ pub struct Effect {
     pub duration_ticks: u32,
     pub amplifier: u32,
     pub chance: f32,
-    pub chance_literal: String,
-    pub lambda: String,
     pub ambient: Option<bool>,
     pub show_particles: Option<bool>,
 }
@@ -19,27 +17,19 @@ pub struct Effect {
 #[derive(Clone, Debug, Deserialize)]
 pub struct FoodProfile {
     pub name: String,
-    pub source: String,
     pub nutrition: Option<i32>,
     pub saturation: Option<f32>,
     pub saturation_modifier: Option<f32>,
-    pub saturation_literal: Option<String>,
     pub fast: Option<bool>,
     pub consume_seconds: Option<f32>,
     pub always_edible: Option<bool>,
-    pub using_converts_to: Option<String>,
     #[serde(default)]
     pub effects: Vec<Effect>,
-    pub constructor_java: Option<String>,
     pub item_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct FoodManifest {
-    pub upstream_commit: String,
-    pub upstream_game_version: String,
-    pub upstream_mod_version: String,
-    pub reference_only: bool,
     pub profiles: Vec<FoodProfile>,
     pub vanilla_soup_overrides: Vec<FoodProfile>,
 }

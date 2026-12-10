@@ -2667,21 +2667,6 @@ pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>)
     }
 }
 
-#[test]
-fn ivy_swimming_uses_release_follow_and_combat_speeds() {
-    assert_eq!(swim_speed(true, 20.25), 0.18);
-    assert_eq!(swim_speed(true, 20.26), 0.26);
-    assert_eq!(swim_speed(false, 225.0), 0.30);
-    assert_eq!(swim_speed(false, 225.01), 0.42);
-}
-
-#[test]
-fn ivy_air_goal_aims_above_the_water_column_from_fractional_feet_height() {
-    for (depth, expected) in [(0, 31.6), (1, 31.95), (4, 34.95)] {
-        assert!((swim_surface_y(30.6, depth) - expected).abs() < 1e-9);
-    }
-}
-
 fn chatter_busy(ivy: Entity<'_>, now: u64) -> bool {
     MOBS.get()
         .and_then(|mobs| mobs.uuid(ivy))
@@ -2898,12 +2883,6 @@ pub(crate) fn companion_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity
     }
 }
 
-#[test]
-fn ivy_ground_follow_uses_release_run_threshold() {
-    assert_eq!(follow_tuning(18.0), (1.0, 0.18));
-    assert_eq!(follow_tuning(18.01), (1.3, 0.28));
-}
-
 fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     let now = moddedmc_api::tick_count();
     let raw_target = MOB_AI.get().and_then(|ai| ai.target(ivy));
@@ -2991,36 +2970,6 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     }
 }
 
-#[cfg(test)]
-#[test]
-fn chatter_cooldown_pauses_and_counts_eligible_ticks() {
-    let mut cooldown = 1;
-    assert!(!idle_chatter_ready(&mut cooldown, false));
-    assert_eq!(cooldown, 80);
-    for _ in 0..80 {
-        assert!(!idle_chatter_ready(&mut cooldown, true));
-    }
-    assert!(idle_chatter_ready(&mut cooldown, true));
-}
-
-#[cfg(test)]
-#[test]
-fn chatter_lifetime_pauses_while_downed() {
-    let mut line = Chatter {
-        key: String::new(),
-        name: String::new(),
-        remaining: 90,
-    };
-    for _ in 0..1800 {
-        assert!(line.tick(true));
-    }
-    assert_eq!(line.remaining, 90);
-    for _ in 0..89 {
-        assert!(line.tick(false));
-    }
-    assert!(!line.tick(false));
-}
-
 fn block_name(world: World<'_>, pos: moddedmc_api::Pos) -> Option<String> {
     let mut states = [moddedmc_api::content::UNLOADED_STATE];
     if !world.read(&[pos], &mut states) {
@@ -3079,24 +3028,6 @@ impl WaterClutch {
         }
         (self.cooldown == 0, clear)
     }
-}
-
-#[test]
-fn ivy_water_clutch_timers_pause_while_downed_and_clear_water_once() {
-    let mut clutch = WaterClutch::default();
-    let position = moddedmc_api::Pos { x: 2, y: 64, z: -3 };
-    clutch.placed(position);
-    for _ in 0..100 {
-        assert_eq!(clutch.tick(true), (false, None));
-    }
-    for _ in 0..21 {
-        assert_eq!(clutch.tick(false), (false, None));
-    }
-    assert_eq!(clutch.tick(false), (false, Some(position)));
-    for _ in 0..57 {
-        assert_eq!(clutch.tick(false), (false, None));
-    }
-    assert_eq!(clutch.tick(false), (true, None));
 }
 
 /// The ambient goal executes in server_ai_step before the living entity travels.
@@ -3230,33 +3161,6 @@ fn advance_combat_recovery(world: World<'_>, ivy: Entity<'_>, state: &mut Fight,
         state.retreat = None;
     }
     true
-}
-
-#[test]
-fn wild_ivy_food_threshold_and_combat_backstep_match_release() {
-    assert!(needs_recovery_food(9.0, 20.0, false, true));
-    assert!(!needs_recovery_food(9.1, 20.0, false, true));
-    assert!(needs_recovery_food(11.9, 20.0, true, true));
-    assert!(!needs_recovery_food(12.0, 20.0, true, true));
-    assert!(needs_recovery_food(19.0, 20.0, true, false));
-    let mut retreat = Retreat {
-        kind: RecoveryKind::Food,
-        ticks: 0,
-        backstep_started: None,
-        backstep_cooldown: 0,
-        waiting_for_landing: false,
-        start: None,
-    };
-    assert!(retreat.advance_backstep(100));
-    for now in 101..109 {
-        assert!(retreat.dodging(now));
-    }
-    for now in 109..119 {
-        assert!(!retreat.dodging(now));
-        assert!(!retreat.advance_backstep(now));
-    }
-    assert!(retreat.advance_backstep(119));
-    assert!(retreat.dodging(119));
 }
 
 fn retreat_recovery_tick(

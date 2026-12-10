@@ -1,0 +1,79 @@
+# Native Use-mode placement, crop use, shearing, overflow and redstone lock.
+mods target/mods/create.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 2600 2600
+await-cmd 30 ^Test passed && execute if loaded 2600 100 2600
+cmd fill 2596 99 2596 2607 99 2607 minecraft:stone
+cmd fill 2596 100 2596 2607 107 2607 minecraft:air
+cmd setblock 2599 102 2600 create:creative_motor[facing=east]
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2600 103 2600 minecraft:redstone_block
+cmd kinetics 2599 102 2600 128
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2600.5 100 2598.5 0 25
+cmd item replace entity tester weapon.mainhand with minecraft:oak_planks 2
+wait 0.5
+bot use 2600 102 2600 down
+await-cmd 10 following block data: 2$ && data get block 2600 102 2600 Deployer.HeldItem.count
+wait 2
+await-cmd 5 ^Test passed && execute if block 2600 100 2600 minecraft:air
+cmd setblock 2600 103 2600 minecraft:air
+await-cmd 10 ^Test passed && execute if block 2600 100 2600 minecraft:oak_planks
+await-cmd 5 following block data: 1$ && data get block 2600 102 2600 Deployer.HeldItem.count
+cmd setblock 2600 103 2600 minecraft:redstone_block
+wait 2
+cmd setblock 2600 100 2600 minecraft:farmland[moisture=7]
+cmd item replace entity tester weapon.mainhand with minecraft:wheat_seeds 2
+wait 0.5
+bot use 2600 102 2600 down
+await-cmd 5 following block data: "minecraft:wheat_seeds"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+cmd setblock 2600 103 2600 minecraft:air
+await-cmd 10 ^Test passed && execute if block 2600 101 2600 minecraft:wheat[age=0]
+cmd setblock 2600 103 2600 minecraft:redstone_block
+wait 2
+await-cmd 5 following block data: 1$ && data get block 2600 102 2600 Deployer.HeldItem.count
+cmd setblock 2600 101 2600 minecraft:air
+cmd setblock 2600 99 2600 minecraft:farmland[moisture=7]
+cmd setblock 2600 100 2600 minecraft:wheat[age=0]
+cmd item replace entity tester weapon.mainhand with minecraft:bone_meal
+wait 0.5
+bot use 2600 102 2600 down
+await-cmd 5 following block data: "minecraft:bone_meal"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+cmd setblock 2600 103 2600 minecraft:air
+await-cmd 10 ^Test passed && execute if block 2600 100 2600 minecraft:wheat unless block 2600 100 2600 minecraft:wheat[age=0]
+cmd setblock 2600 103 2600 minecraft:redstone_block
+wait 2
+cmd setblock 2600 100 2600 minecraft:air
+cmd setblock 2600 99 2600 minecraft:stone
+cmd summon minecraft:sheep 2600.5 100 2600.5 {NoAI:1b,Color:0b,Tags:["w9_deployer_sheep"]}
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=w9_deployer_sheep,limit=1] Sheared
+cmd item replace entity tester weapon.mainhand with minecraft:shears
+wait 0.5
+bot use 2600 102 2600 down
+await-cmd 5 following block data: "minecraft:shears"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+cmd setblock 2600 103 2600 minecraft:air
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=w9_deployer_sheep,limit=1] Sheared
+await-cmd 5 following block data: 1$ && data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:damage"
+await-cmd 5 following block data: "minecraft:white_wool"$ && data get block 2600 102 2600 Deployer.Overflow[0].id
+wait 2
+await-cmd 5 following block data: 1$ && data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:damage"
+await-cmd 5 following block data: \[ && data get block 2600 102 2600 Deployer.ActorIdentity
+bot expect entity minecraft:player near 2600.5 101 2600.5 within 1 count 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following block data: "minecraft:shears"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+await-cmd 5 following block data: 1$ && data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:damage"
+await-cmd 5 following block data: "minecraft:white_wool"$ && data get block 2600 102 2600 Deployer.Overflow[0].id
+await-cmd 5 following block data: "USE"$ && data get block 2600 102 2600 Deployer.Mode
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

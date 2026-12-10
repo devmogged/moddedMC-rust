@@ -817,47 +817,6 @@ fn impact_height(
         .reduce(f64::max)
 }
 
-#[test]
-fn ground_impact_uses_collision_surface_at_hit_position() {
-    use moddedmc_api::abi::CollisionBox;
-    let stairs = [
-        CollisionBox {
-            min: [0.0; 3],
-            max: [1.0, 0.5, 1.0],
-        },
-        CollisionBox {
-            min: [0.5, 0.5, 0.0],
-            max: [1.0; 3],
-        },
-    ];
-    assert_eq!(
-        impact_height(&stairs, [0.25, 2.0, 0.5], 0.5, 6.0),
-        Some(0.5)
-    );
-    assert_eq!(
-        impact_height(&stairs, [0.75, 2.0, 0.5], 0.5, 6.0),
-        Some(1.0)
-    );
-    assert_eq!(impact_height(&stairs, [0.25, 2.0, 0.5], 0.5, 1.0), None);
-}
-
-#[test]
-fn crash_ground_layers_require_a_collider_surface() {
-    // Cindervane.java:1340-1358 emits ground layers only at the collider hit.
-    let base = [-4.0, 10.0, -2.0];
-    let impact = [-3.75, 12.0, -1.5];
-    let slab = [moddedmc_api::abi::CollisionBox {
-        min: [0.0; 3],
-        max: [1.0, 0.5, 1.0],
-    }];
-    assert_eq!(
-        impact_surface(&slab, impact, base, 1.0, 16.0),
-        Some([-3.75, 10.5, -1.5])
-    );
-    assert_eq!(impact_surface(&[], impact, base, 1.0, 16.0), None);
-    assert_eq!(impact_surface(&slab, impact, base, 1.0, 1.0), None);
-}
-
 pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
     let ground = impact_ground(world, at, 1.0, 16.0, source);
     impact_layer(

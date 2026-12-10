@@ -7,7 +7,7 @@ description = "Create Central Kitchen 2.6.2b NeoForge 1.21.1: native Create and 
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 fastnbt = "2.6.3"
