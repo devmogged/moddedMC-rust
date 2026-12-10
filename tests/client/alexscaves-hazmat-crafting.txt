@@ -1,0 +1,147 @@
+# Craft all four pieces with the released 24-plate recipes, equip via real
+# client inventory clicks, and verify the resulting protection across restart.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 0 100 2 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:polymer_plate 24
+live 120000
+client look_at {"pos":[0.5,100.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,2]}
+client use
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client assert_result {"pointer":"/slots/37/count","equals":24}
+
+# Hazmat Mask: 5 polymer plates.
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Hazmat Mask"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":38,"button":0}
+client wait_ticks {"ticks":5}
+
+# Hazmat Chestplate: 8 polymer plates.
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Hazmat Chestplate"}
+client screenshot {"name":"hazmat-chestplate-recipe"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":39,"button":0}
+client wait_ticks {"ticks":5}
+
+# Hazmat Leggings: 7 polymer plates.
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Hazmat Leggings"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client wait_ticks {"ticks":5}
+
+# Hazmat Boots: 4 polymer plates.
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Hazmat Boots"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":41,"button":0}
+client wait_ticks {"ticks":5}
+client close_screen
+cmd clear TestClient alexscaves:polymer_plate 0
+expect No items were found
+cmd clear TestClient alexscaves:hazmat_mask 0
+expect Found 1 matching item
+cmd clear TestClient alexscaves:hazmat_chestplate 0
+expect Found 1 matching item
+cmd clear TestClient alexscaves:hazmat_leggings 0
+expect Found 1 matching item
+cmd clear TestClient alexscaves:hazmat_boots 0
+expect Found 1 matching item
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client slot_click {"slot":39,"button":0,"mode":"quick_move"}
+client slot_click {"slot":40,"button":0,"mode":"quick_move"}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":5}
+client assert_result {"pointer":"/slots/5/tooltip/0","equals":"Hazmat Mask"}
+client read_screen {"tooltip_slot":6}
+client assert_result {"pointer":"/slots/6/tooltip/0","equals":"Hazmat Chestplate"}
+client read_screen {"tooltip_slot":7}
+client assert_result {"pointer":"/slots/7/tooltip/0","equals":"Hazmat Leggings"}
+client read_screen {"tooltip_slot":8}
+client assert_result {"pointer":"/slots/8/tooltip/0","equals":"Hazmat Boots"}
+client screenshot {"name":"crafted-hazmat-equipped","hide_hud":false}
+client close_screen
+freeze
+cmd item replace entity TestClient weapon.offhand with alexscaves:waste_drum 64
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":5}
+client assert_result {"pointer":"/slots/5/tooltip/0","equals":"Hazmat Mask"}
+client read_screen {"tooltip_slot":6}
+client assert_result {"pointer":"/slots/6/tooltip/0","equals":"Hazmat Chestplate"}
+client read_screen {"tooltip_slot":7}
+client assert_result {"pointer":"/slots/7/tooltip/0","equals":"Hazmat Leggings"}
+client read_screen {"tooltip_slot":8}
+client assert_result {"pointer":"/slots/8/tooltip/0","equals":"Hazmat Boots"}
+client screenshot {"name":"crafted-hazmat-after-restart","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop

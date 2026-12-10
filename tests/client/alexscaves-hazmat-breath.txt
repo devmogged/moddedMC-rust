@@ -1,0 +1,56 @@
+# A worn mask alone emits its two source-timed, green, drifting breath particles.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 300 0 true
+cmd summon minecraft:zombie 4.5 100 4.5 {NoAI:1b,PersistenceRequired:1b}
+cmd item replace entity @e[type=minecraft:zombie,limit=1,sort=nearest] armor.head with alexscaves:hazmat_mask
+cmd summon minecraft:armor_stand -4.5 100 4.5
+cmd item replace entity @e[type=minecraft:armor_stand,limit=1,sort=nearest] armor.head with alexscaves:hazmat_mask
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+client assert_particle {"id":"alexscaves:hazmat_breathe","count":0}
+# Merely holding the mask or wearing the chestplate does not emit breath.
+cmd item replace entity TestClient weapon.offhand with alexscaves:hazmat_mask
+cmd item replace entity TestClient armor.chest with alexscaves:hazmat_chestplate
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+client assert_particle {"id":"alexscaves:hazmat_breathe","count":0}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+client assert_particle {"id":"alexscaves:hazmat_breathe"}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"hazmat-breath-front","hide_hud":true}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"hazmat-breath-drift","hide_hud":true}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 8 wait_ticks {"ticks":8}
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+client assert_particle {"id":"alexscaves:hazmat_breathe","count":0}
+client screenshot {"name":"hazmat-breath-cleared","hide_hud":true}
+# Equipment persists; the local emitter resumes after a real reconnect.
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+client-step 8 wait_ticks {"ticks":8}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient equipment.head.id
+expect following entity data: "alexscaves:hazmat_mask"$
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+client assert_particle {"id":"alexscaves:hazmat_breathe"}
+client assert_no_render_errors
+stop

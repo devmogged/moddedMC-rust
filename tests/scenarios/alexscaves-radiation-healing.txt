@@ -1,0 +1,131 @@
+# Release 2.0.2 CommonEvents.livingHeal: irradiation cancels ordinary healing
+# unless the logical entity type is in alexscaves:resists_radiation.
+# IrradiatedEffect has no curative items; RadiationRemovingFoodItem sets health
+# directly, clamped at max health, and leaves irradiation intact.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart chemist
+await 25 \[bot\] joined as chemist
+cmd gamemode creative chemist
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1036 104 1036 minecraft:smooth_stone
+cmd fill 1027 105 1027 1036 110 1036 minecraft:air
+cmd gamemode survival chemist
+wait 4
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+# Unaffected control: Instant Health I heals four points.
+cmd effect give chemist minecraft:instant_health 1 0 true
+await 5 Applied effect Instant Health to chemist
+await-cmd 5 following entity data: 14f$ && data get entity chemist Health
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+cmd item replace entity chemist weapon.offhand with alexscaves:waste_drum 64
+await-cmd 15 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with minecraft:air
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd effect give chemist minecraft:instant_health 1 0 true
+await 5 Applied effect Instant Health to chemist
+wait 2
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+# Establish a fresh damaged, irradiated player for each source. In particular,
+# a regression in instant healing must not obscure the regeneration checks.
+cmd effect clear chemist
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+cmd item replace entity chemist weapon.offhand with alexscaves:waste_drum 64
+await-cmd 15 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with minecraft:air
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd effect give chemist minecraft:regeneration 5 2 true
+await 5 Applied effect Regeneration to chemist
+wait 3
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd effect clear chemist
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+cmd item replace entity chemist weapon.offhand with alexscaves:waste_drum 64
+await-cmd 15 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with minecraft:air
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+await-cmd 5 following entity data: 20$ && data get entity chemist foodLevel
+cmd gamerule minecraft:natural_health_regeneration true
+await 5 Game rule natural_health_regeneration is now set to true
+wait 5
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd gamerule minecraft:natural_health_regeneration false
+# Milk removes a normal effect, but never Irradiated.
+cmd effect give chemist minecraft:strength 60 0 true
+await-cmd 5 minecraft:strength && data get entity chemist active_effects
+cmd item replace entity chemist hotbar.0 with minecraft:milk_bucket
+bot hotbar 0
+bot use-item main
+await-cmd 5 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"minecraft:strength"}]}]
+await-cmd 5 alexscaves:irradiated && data get entity chemist active_effects
+# Special food bypasses the veto and caps at maximum health.
+cmd effect clear chemist
+cmd effect give chemist minecraft:instant_health 1 4 true
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+cmd item replace entity chemist weapon.offhand with alexscaves:waste_drum 64
+await-cmd 15 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with minecraft:air
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd item replace entity chemist hotbar.0 with alexscaves:green_soylent 2
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist alexscaves:green_soylent 0
+await-cmd 5 following entity data: 16f$ && data get entity chemist Health
+bot use-item main
+await-cmd 8 No items were found && clear chemist alexscaves:green_soylent 0
+await-cmd 5 following entity data: 20f$ && data get entity chemist Health
+await-cmd 5 alexscaves:irradiated && data get entity chemist active_effects
+# After removal by command, ordinary healing must work again.
+cmd effect clear chemist
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+cmd effect give chemist minecraft:instant_health 1 0 true
+await 5 Applied effect Instant Health to chemist
+await-cmd 5 following entity data: 14f$ && data get entity chemist Health
+# Ordinary mobs are included in the veto (not only players or logical mobs).
+cmd summon minecraft:cow 1032.5 105 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_cow"],Health:5.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 5f$ && data get entity @e[tag=radiation_cow,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_cow,limit=1] active_effects
+cmd effect give @e[tag=radiation_cow,limit=1] minecraft:instant_health 1 0 true
+await 5 Applied effect Instant Health to Cow
+wait 2
+await-cmd 5 following entity data: 5f$ && data get entity @e[tag=radiation_cow,limit=1] Health
+# Raycat's logical registry ID is resistant even though its carrier is a cat.
+cmd setblock 1034 105 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1034 105 1032 container.0 with alexscaves:spawn_egg_raycat
+cmd setblock 1034 106 1032 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexscaves:raycat"}}}]
+cmd data merge entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexscaves:raycat"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_raycat"],Health:10.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,limit=1] active_effects
+cmd effect give @e[tag=radiation_raycat,limit=1] minecraft:instant_health 1 0 true
+await 5 Applied effect Instant Health to Cat
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+# The released IrradiatedEffect skips radiation damage on Raycat itself.
+cmd effect clear @e[tag=radiation_raycat,limit=1]
+cmd effect give @e[tag=radiation_raycat,limit=1] alexscaves:irradiated 7 1 true
+await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,limit=1] active_effects
+wait 4
+await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop
