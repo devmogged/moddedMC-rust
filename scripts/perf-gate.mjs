@@ -204,7 +204,9 @@ export function formatMarkdown(report) {
     );
   }
   lines.push('');
-  if (report.reportOnly) {
+  if (report.partial) {
+    lines.push(`Result: **A/B REPORT** from ${report.pairs} interleaved pair(s): medians per side. Treat a delta smaller than the spread between pairs as noise.`);
+  } else if (report.reportOnly) {
     lines.push('Result: **REPORT ONLY**: base and PR share every build input, so the deltas are runner noise; only the scenario checks gate this run.');
   } else if (report.ok) {
     lines.push('Result: **PASS** (all scenario checks passed; no metric regressed over its limit).');
@@ -269,6 +271,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (reportOnly && report.errors.length === 0) {
       report.reportOnly = true;
       report.ok = true;
+    }
+    if (partial) {
+      report.partial = true;
+      report.pairs = Math.min(basePaths.length, headPaths.length);
     }
     const markdown = formatMarkdown(report);
     process.stdout.write(markdown);
