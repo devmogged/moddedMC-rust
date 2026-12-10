@@ -5237,6 +5237,7 @@ pub struct JournaledGroundTakeV1Placed {
     ) -> bool,
 }
 
+/// Placed ground collection with explicit physical-contact pickup policy.
 #[repr(C)]
 pub struct JournaledGroundTakeV1Contact {
     pub base: JournaledGroundTakeV1Placed,
