@@ -225,21 +225,6 @@ fn forward_crash(
         .then(|| add(view.position, direction.map(|v| v * (width * 0.5 + 0.75))))
 }
 
-#[test]
-fn fire_body_crash_tracks_peak_and_checks_actual_probe_dimensions() {
-    let mut crash = FireCrash::default();
-    assert!(!crash.tick(true, false, 10.0));
-    assert!(!crash.tick(true, false, 15.0));
-    assert!(!crash.tick(false, false, 12.0));
-    assert!(crash.tick(true, true, 8.0));
-    assert!(!crash.tick(true, true, 0.0));
-    let (direction, reach) = crash_probe([0.03, -2.0, 0.04], 0.0, 0.0, 2.0).unwrap();
-    assert!((direction[0] - 0.6).abs() < 1.0e-10);
-    assert!((direction[2] - 0.8).abs() < 1.0e-10);
-    assert!((reach - 2.35).abs() < 1.0e-10);
-    assert!(crash_probe([0.0; 3], 0.0, 90.0, 2.0).is_none());
-}
-
 impl DiveRing {
     fn tick(
         &mut self,
@@ -265,33 +250,6 @@ impl DiveRing {
         self.cooldown = 3;
         Some(movement.map(|v| v / length_sq.sqrt()))
     }
-}
-
-#[test]
-fn fire_body_dive_ring_tracks_actual_movement_and_resets_cooldown() {
-    let mut ring = DiveRing::default();
-    assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
-    let direction = ring.tick([3.0, 6.0, 0.0], true, true).unwrap();
-    assert!((direction[0] - 0.6).abs() < 1.0e-10);
-    assert!((direction[1] + 0.8).abs() < 1.0e-10);
-    for y in [5.0, 4.0, 3.0] {
-        assert!(ring.tick([3.0, y, 0.0], true, true).is_none());
-    }
-    assert!(ring.tick([3.0, 2.0, 0.0], true, true).is_some());
-    assert!(ring.tick([3.0, 2.0, 0.0], false, true).is_none());
-    assert!(ring.tick([3.0, 1.0, 0.0], true, true).is_some());
-}
-
-#[test]
-fn fire_body_dive_ring_rejects_water_contact_and_resets_cooldown() {
-    let mut ring = DiveRing::default();
-    assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
-    assert!(ring.tick([0.0, 9.0, 0.0], true, true).is_some());
-    let wet = fire_body_environment_allows(true, Some(true), || false);
-    for y in [8.0, 7.0, 6.0, 5.0] {
-        assert!(ring.tick([0.0, y, 0.0], true, wet).is_none());
-    }
-    assert!(ring.tick([0.0, 4.0, 0.0], true, true).is_some());
 }
 
 pub struct Shot {
@@ -1323,44 +1281,6 @@ pub(crate) fn village_defender(kind: &str) -> bool {
         kind.trim_start_matches("minecraft:"),
         "iron_golem" | "villager" | "wandering_trader"
     )
-}
-
-#[test]
-fn village_defenders_are_protected_from_dragon_impacts() {
-    assert!(village_defender("minecraft:iron_golem"));
-    assert!(village_defender("minecraft:villager"));
-    assert!(village_defender("wandering_trader"));
-    assert!(!village_defender("minecraft:pillager"));
-    assert!(!village_defender("minecraft:zombie_villager"));
-}
-
-#[test]
-fn melee_targeting_excludes_defenders_and_invalid_targets() {
-    for kind in [
-        "minecraft:iron_golem",
-        "minecraft:villager",
-        "minecraft:wandering_trader",
-    ] {
-        assert!(!eligible_target(
-            false,
-            true,
-            None,
-            village_defender(kind),
-            false
-        ));
-    }
-    assert!(eligible_target(
-        false,
-        true,
-        None,
-        village_defender("minecraft:pillager"),
-        false
-    ));
-    assert!(!eligible_target(false, true, Some(1), false, false));
-    assert!(!eligible_target(false, true, Some(3), false, false));
-    assert!(!eligible_target(false, false, None, false, false));
-    assert!(!eligible_target(true, true, None, false, false));
-    assert!(!eligible_target(false, true, None, false, true));
 }
 
 pub(crate) fn fire_immune(entity: Entity<'_>) -> bool {

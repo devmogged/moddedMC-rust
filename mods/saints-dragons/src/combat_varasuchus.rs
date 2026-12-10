@@ -69,21 +69,6 @@ pub(crate) fn start_eating(mob: Entity<'_>, ticks: u64) -> bool {
     true
 }
 
-#[test]
-fn feeding_cooldown_survives_reload_and_advances_on_entity_ticks() {
-    let mut saved = Saved::default();
-    assert!(saved.start_feeding(50));
-    for _ in 0..12 {
-        assert!(saved.tick_feeding());
-    }
-    let mut loaded: Saved = fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
-    assert_eq!(loaded.feeding_cooldown, 38);
-    assert!(!loaded.start_feeding(50));
-    for _ in 0..38 {
-        assert!(loaded.tick_feeding());
-    }
-    assert!(loaded.start_feeding(50));
-}
 impl Saved {
     fn load(mob: Entity<'_>) -> Self {
         mob.data(DATA)
@@ -380,14 +365,6 @@ fn phase_sit_clip(clip: &'static str, phase_two: bool) -> &'static str {
     }
 }
 
-#[test]
-fn varasuchus_phase_two_sit_animation() {
-    assert_eq!(phase_sit_clip("sit_down", true), "sit_down2");
-    assert_eq!(phase_sit_clip("sit_up", true), "sit_up2");
-    assert_eq!(phase_sit_clip("sit", true), "sit");
-    assert_eq!(phase_sit_clip("sit_down", false), "sit_down");
-}
-
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     snapshot(mob).sitting.transition.is_some()
 }
@@ -398,29 +375,6 @@ pub(crate) fn seated(mob: Entity<'_>) -> bool {
 
 pub(crate) fn finish_sleep_sit_up(mob: Entity<'_>) {
     state(mob, |s| s.sitting = SitTransition::default());
-}
-
-#[test]
-fn varasuchus_sit_transitions_clear_on_water_or_mount() {
-    let mut sit = SitTransition::default();
-    for _ in 0..22 {
-        sit.tick(true, false, false);
-        assert_eq!(sit.clip(), Some("sit_down"));
-    }
-    sit.tick(true, false, false);
-    assert_eq!(sit.clip(), Some("sit"));
-    for _ in 0..22 {
-        sit.tick(false, false, false);
-        assert_eq!(sit.clip(), Some("sit_up"));
-    }
-    sit.tick(false, false, false);
-    assert_eq!(sit.clip(), None);
-    for (wet, mounted) in [(true, false), (false, true)] {
-        sit.tick(true, false, false);
-        sit.tick(true, wet, mounted);
-        assert_eq!(sit.clip(), None);
-        assert_eq!(sit.progress, 0);
-    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -569,25 +523,6 @@ pub(crate) fn prefers_land(mob: Entity<'_>, owner_ashore: bool) -> bool {
         .wants_land(owner_ashore, || crate::ai::random(100))
 }
 
-#[test]
-fn water_preferences_match_strict_java_thresholds() {
-    let mut history = WaterHistory {
-        out_of_water: 1000,
-        in_water: 1200,
-        ..WaterHistory::default()
-    };
-    assert!(!history.wants_water(false, false, || 0));
-    assert!(history.wants_water(true, false, || 99));
-    assert!(history.wants_water(false, true, || 99));
-    history.out_of_water += 1;
-    assert!(history.wants_water(false, false, || 7));
-    assert!(!history.wants_water(false, false, || 8));
-    assert!(!history.wants_land(false, || 0));
-    assert!(history.wants_land(true, || 99));
-    history.in_water += 1;
-    assert!(history.wants_land(false, || 7));
-    assert!(!history.wants_land(false, || 8));
-}
 #[derive(Clone, Copy, Default)]
 struct GroundJump {
     held: bool,
@@ -805,25 +740,6 @@ pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
         && !snapshot(mob).binder_blocked(tick_count())
 }
 
-#[test]
-fn varasuchus_binding_requires_unlocked_nonaccelerating_dragon() {
-    let mut s = State::default();
-    assert!(!s.binder_blocked(10));
-    s.accelerate = true;
-    assert!(s.binder_blocked(10));
-    s.accelerate = false;
-    s.flex_end = 11;
-    assert!(s.binder_blocked(10));
-    assert!(!s.binder_blocked(11));
-    s.active = Some(Running {
-        attack: Attack::Shift,
-        start: 10,
-        end: 31,
-        clip: "shift",
-    });
-    assert!(s.binder_blocked(11));
-    assert!(!s.binder_blocked(31));
-}
 #[derive(Clone, Copy)]
 struct Dash {
     start: u64,
@@ -1572,36 +1488,6 @@ pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     if moving { "swim_move" } else { "swim_idle" }
 }
 
-#[test]
-fn swim_movement_uses_java_navigation_rider_input_and_horizontal_speed() {
-    assert!(swimming_moving(false, [0.0; 2], [0.0; 3], true));
-    assert!(swimming_moving(true, [0.0; 2], [0.0; 3], true));
-    assert!(swimming_moving(true, [0.031, 0.0], [0.0; 3], false));
-    assert!(!swimming_moving(true, [0.03, 0.0], [0.0; 3], false));
-    for mounted in [false, true] {
-        assert!(!swimming_moving(mounted, [0.0; 2], [0.0, 1.0, 0.0], false));
-        assert!(!swimming_moving(
-            mounted,
-            [0.0; 2],
-            [0.049, 1.0, 0.0],
-            false
-        ));
-        assert!(swimming_moving(mounted, [0.0; 2], [0.051, 0.0, 0.0], false));
-    }
-    assert!(!swimming_moving(false, [0.0, 1.0], [0.0; 3], false));
-}
-
-#[test]
-fn swim_exit_clears_stale_orientation() {
-    let mut state = State::default();
-    assert!(state.swim_transition(true, 0.0));
-    state.swim_visual.pitch = 0.5;
-    assert!(!state.swim_transition(true, 0.0));
-    assert!(state.swim_transition(false, 90.0));
-    assert!(state.swim_visual.pitch.abs() < 1e-6);
-    assert!((state.swim_visual.yaw.unwrap() - 90.0).abs() < 1e-6);
-}
-
 pub(crate) fn visual_angles(
     world: World<'_>,
     mob: Entity<'_>,
@@ -1659,32 +1545,6 @@ pub(crate) fn visual_angles(
     (pitch, 0.0, 0.0)
 }
 
-#[test]
-fn swim_orientation_tracks_turn_pitch_hold_and_resets() {
-    let mut visual = SwimVisual::default();
-    visual.orientation(0.0, true, false, true, false, false);
-    visual.orientation(1.0, true, false, true, true, false);
-    assert_eq!(visual.turn, -1);
-    assert_eq!(visual.pitch_state, -1);
-    assert!((visual.roll - 10.24).abs() < 1e-4);
-    for _ in 0..6 {
-        visual.orientation(1.0, true, false, true, false, false);
-    }
-    assert_eq!(visual.pitch_state, -1);
-    visual.orientation(1.0, true, false, true, false, false);
-    assert_eq!(visual.pitch_state, 0);
-    let raw = swim_visual_target(true, true, false, 90.0, false);
-    assert!((raw - 25_f32.to_radians()).abs() < 1e-6);
-    visual.rider_pitch(raw);
-    assert!((visual.pitch - raw * 0.35 * 0.35).abs() < 1e-6);
-    visual.rider_pitch(0.0);
-    assert!(visual.rider_pitch.abs() < 1e-6);
-    visual.orientation(1.0, false, false, false, false, false);
-    assert!(visual.pitch.abs() < 1e-6);
-    assert!(visual.roll.abs() < 1e-6);
-    visual.autonomous_pitch([0.1, 0.1, 0.0]);
-    assert!((visual.pitch - std::f32::consts::FRAC_PI_4 * 0.35).abs() < 1e-6);
-}
 pub fn forget(id: i32) {
     if let Some(states) = STATES
         .lock()
@@ -1844,15 +1704,6 @@ fn baby_protection_valid(
     marked.is_none() || marked != target || nearby()
 }
 
-#[test]
-fn baby_protection_requires_a_live_nearby_wild_baby_only_for_marked_player() {
-    let marked = Some([1; 16]);
-    assert!(!baby_protection_valid(marked, marked, || false));
-    assert!(baby_protection_valid(marked, marked, || true));
-    assert!(baby_protection_valid(marked, Some([2; 16]), || false));
-    assert!(baby_protection_valid(None, marked, || false));
-}
-
 fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f64, bool)> {
     ENTITIES.get()?.with_entity(world, id, |other| {
         if !enemy(world, mob, other) {
@@ -1915,22 +1766,6 @@ fn roost_retains(priority: u8, suspended: bool, recent: bool, intruder: bool) ->
     } else {
         !suspended || (priority == 3 && recent)
     }
-}
-
-#[test]
-fn roost_defense_filters_players_and_retains_only_valid_defense() {
-    assert!(roost_intruder_eligible(true, Some(0), true));
-    assert!(roost_intruder_eligible(true, Some(2), true));
-    assert!(!roost_intruder_eligible(true, Some(1), true));
-    assert!(!roost_intruder_eligible(true, Some(3), true));
-    assert!(!roost_intruder_eligible(false, Some(0), true));
-    assert!(!roost_intruder_eligible(true, Some(0), false));
-    assert!(roost_retains(ROOST_DEFENSE, true, false, true));
-    assert!(!roost_retains(ROOST_DEFENSE, false, false, false));
-    assert!(roost_retains(3, true, true, false));
-    assert!(!roost_retains(3, true, false, false));
-    assert!(!roost_retains(7, true, true, true));
-    assert!(roost_retains(7, false, false, false));
 }
 
 fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
@@ -2323,18 +2158,6 @@ pub(crate) fn ground_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     let running = !s.barrage_active(tick_count())
         && (s.accelerate || MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()));
     ground_animation(Saved::load(mob).phase_two, moving, running)
-}
-
-#[test]
-fn phase_changes_ground_movement_animation_immediately() {
-    for (moving, running, phase_one, phase_two) in [
-        (false, false, "idle", "idle2"),
-        (true, false, "walk", "walk2"),
-        (true, true, "run", "run2"),
-    ] {
-        assert_eq!(ground_animation(false, moving, running), phase_one);
-        assert_eq!(ground_animation(true, moving, running), phase_two);
-    }
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {

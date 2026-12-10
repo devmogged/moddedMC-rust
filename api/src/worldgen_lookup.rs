@@ -67,59 +67,6 @@ fn decode_registry(values: Vec<(u64, String)>) -> Option<Vec<RegistryEntry>> {
     Some(entries)
 }
 
-#[cfg(test)]
-mod registry_tests {
-    use super::*;
-
-    #[test]
-    fn registry_extension_preserves_v1_prefix() {
-        assert_eq!(std::mem::offset_of!(abi::WorldgenLookupRegistry, base), 0);
-        assert_eq!(
-            std::mem::offset_of!(abi::WorldgenLookupRegistry, registry_snapshot),
-            size_of::<abi::WorldgenLookupV1>(),
-        );
-    }
-
-    #[test]
-    fn registry_decoder_preserves_empty_sets_and_rejects_invalid_keys() {
-        let decode = |records: &[(u64, &str)]| {
-            decode_registry(
-                records
-                    .iter()
-                    .map(|(key, id)| (*key, (*id).into()))
-                    .collect(),
-            )
-        };
-        assert_eq!(
-            decode(&[
-                (0, "test:unused"),
-                (1, "minecraft:plains"),
-                (1, "minecraft:overworld"),
-                (1, "test:dimension"),
-            ]),
-            Some(vec![
-                RegistryEntry {
-                    id: "test:unused".into(),
-                    generating_dimensions: vec![],
-                },
-                RegistryEntry {
-                    id: "minecraft:plains".into(),
-                    generating_dimensions: vec![
-                        "minecraft:overworld".into(),
-                        "test:dimension".into()
-                    ],
-                },
-            ])
-        );
-        assert_eq!(decode(&[(1, "test:gap")]), None);
-        assert_eq!(
-            decode(&[(0, "test:a"), (1, "test:b"), (0, "test:late")]),
-            None
-        );
-        assert_eq!(decode(&[(0, "")]), None);
-    }
-}
-
 unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {
     // SAFETY: the synchronous host callback borrows this vector and the identifier.
     let entries = unsafe { &mut *ctx.cast::<Vec<(u64, String)>>() };

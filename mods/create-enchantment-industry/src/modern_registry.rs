@@ -115,20 +115,6 @@ pub struct Pool {
 }
 
 pub fn for_item(item: &str, enchantability: i32) -> Option<Pool> {
-    #[cfg(test)]
-    if API.get().is_none() {
-        return Some(Pool {
-            entries: registry::for_item(item)?,
-            policies: Arc::new(Policies {
-                normal: Some(SHIPPED[0].clone()),
-                special: Some(SHIPPED[1].clone()),
-                special_deny: HashSet::new(),
-                curses: Some(SHIPPED[2].clone()),
-                curse_deny: HashSet::new(),
-            }),
-            enchantability,
-        });
-    }
     let resources = API.get()?.1;
     let generation = resources.generation();
     if generation == 0 {

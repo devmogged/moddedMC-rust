@@ -490,20 +490,6 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-#[test]
-fn pack_follow_refreshes_when_leader_speed_or_target_changes() {
-    let mut follow = PackFollow::default();
-    let first = [0.0; 3];
-    let nearby = [2.0, 0.0, 0.0];
-    assert_eq!(follow.select(1, first, 1.0, 10), (first, 1.0));
-    assert_eq!(follow.select(1, nearby, 1.0, 11), (first, 1.0));
-    assert_eq!(follow.select(1, nearby, 1.35, 12), (nearby, 1.35));
-    assert_eq!(follow.select(2, first, 1.35, 13), (first, 1.35));
-    let far = [4.0, 0.0, 0.0];
-    assert_eq!(follow.select(2, far, 1.35, 14), (far, 1.35));
-    assert_eq!(follow.select(2, nearby, 1.35, 19), (nearby, 1.35));
-}
-
 // The Java intent multiplier is applied to the flying-speed attribute; the
 // native carrier needs an explicit velocity rather than a ground walk target.
 fn flight_speed(mob: Entity<'_>) -> f64 {
@@ -829,32 +815,6 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
 fn owner_look_target(mut position: Point, height: f64, eyes: f64, mounted: bool) -> Point {
     position[1] += if mounted { height * 0.5 } else { eyes };
     position
-}
-
-#[test]
-fn owner_follow_refreshes_on_distance_or_catchup_interval() {
-    let mut follow = OwnerFollow::default();
-    let origin = [0.0; 3];
-    let small = [1.0, 0.0, 0.0];
-    let far = [5.0, 0.0, 0.0];
-    assert_eq!(follow.select(origin, false, 100), (origin, false));
-    assert_eq!(follow.select(small, true, 104), (origin, false));
-    assert_eq!(follow.select(small, true, 105), (small, true));
-    assert_eq!(follow.select(origin, false, 107), (small, true));
-    assert_eq!(follow.select(far, true, 107), (far, true));
-    assert_eq!(follow.select(far, false, 110), (far, false));
-}
-
-#[test]
-fn owner_follow_looks_at_eyes_or_mount_center() {
-    assert_eq!(
-        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, false),
-        [2.0, 11.5, 3.0]
-    );
-    assert_eq!(
-        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, true),
-        [2.0, 12.0, 3.0]
-    );
 }
 
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at

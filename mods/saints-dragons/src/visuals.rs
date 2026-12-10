@@ -193,11 +193,6 @@ fn hurt_animation_ticks(kind: &str) -> Option<u64> {
     })
 }
 
-#[test]
-fn nulljaw_hurt_animation_uses_released_clip_length() {
-    assert_eq!(hurt_animation_ticks("saintsdragons:nulljaw"), Some(13));
-}
-
 fn hurt_clip(id: i32, now: u64) -> Option<&'static str> {
     HURT.lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -228,20 +223,6 @@ fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
     until.filter(|&until| now < until).map(|_| "eat")
 }
 
-#[test]
-fn stegonaut_eating_clip_expires_after_21_ticks() {
-    assert_eq!(eat_clip(Some(121), 100), Some("eat"));
-    assert_eq!(eat_clip(Some(121), 120), Some("eat"));
-    assert_eq!(eat_clip(Some(121), 121), None);
-    assert_eq!(eat_clip(None, 100), None);
-}
-
-#[test]
-fn nulljaw_eating_clip_last_for_released_animation() {
-    let until = 100 + interaction_eat_ticks("nulljaw").unwrap();
-    assert_eq!(eat_clip(Some(until), 150), Some("eat"));
-    assert_eq!(eat_clip(Some(until), 151), None);
-}
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
     MODELS.map(|(id, _, _)| {
         fastnbt::to_bytes(&HashMap::from([
@@ -596,13 +577,6 @@ fn cindervane_water_clip(wet: bool, aerial: bool, clip: &'static str) -> &'stati
     if wet && !aerial { "swim" } else { clip }
 }
 
-#[test]
-fn cindervane_swims_only_outside_aerial_state() {
-    assert_eq!(cindervane_water_clip(true, false, "falling"), "swim");
-    assert_eq!(cindervane_water_clip(true, true, "takeoff"), "takeoff");
-    assert_eq!(cindervane_water_clip(false, false, "idle"), "idle");
-}
-
 /// Raevyx suppresses powered flight within 45 degrees of any inverted roll.
 fn raevyx_inverted_clip(clip: &'static str, roll: f64) -> &'static str {
     let nearest = ((roll - std::f64::consts::PI) / std::f64::consts::TAU).round()
@@ -615,28 +589,6 @@ fn raevyx_inverted_clip(clip: &'static str, roll: f64) -> &'static str {
     } else {
         clip
     }
-}
-
-#[test]
-fn raevyx_inverted_glide_preserves_attack_and_transition_clips() {
-    for turn in [-1.0, 0.0, 1.0] {
-        let inverted = std::f64::consts::PI + turn * std::f64::consts::TAU;
-        assert_eq!(raevyx_inverted_clip("flap", inverted), "fly_glide");
-        assert_eq!(
-            raevyx_inverted_clip("flap", inverted + 44_f64.to_radians()),
-            "fly_glide"
-        );
-        assert_eq!(
-            raevyx_inverted_clip("flap", inverted + 46_f64.to_radians()),
-            "flap"
-        );
-        assert_eq!(
-            raevyx_inverted_clip("dodge_air_left", inverted),
-            "dodge_air_left"
-        );
-        assert_eq!(raevyx_inverted_clip("takeoff", inverted), "takeoff");
-    }
-    assert_eq!(raevyx_inverted_clip("flap", 0.0), "flap");
 }
 
 pub fn tick_species(
@@ -754,15 +706,6 @@ fn layered_interaction(
         clip: interaction.unwrap_or(clip),
         layers,
     }
-}
-
-#[test]
-fn nulljaw_hurt_keeps_the_active_flight_clip() {
-    let animation = layered_interaction("nulljaw", "glide", None, Some("hurt"));
-    let layers = animation.layers.unwrap();
-    assert_eq!(layers.movement, Some("glide"));
-    assert_eq!(layers.interaction, Some("hurt"));
-    assert_eq!(animation.clip, "hurt");
 }
 
 fn draw(

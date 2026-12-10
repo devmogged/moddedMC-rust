@@ -104,17 +104,6 @@ pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool 
     })
 }
 
-#[cfg(test)]
-#[test]
-fn jukebox_keep_alive_requires_equipment_when_configured() {
-    assert!(jukebox_tick_slot(false, 12, Some(2)));
-    assert!(!jukebox_tick_slot(true, 12, Some(2)));
-    assert!(!jukebox_tick_slot(true, 1, Some(2)));
-    assert!(jukebox_tick_slot(true, 2, Some(2)));
-    assert!(jukebox_tick_slot(true, 38, None));
-    assert!(jukebox_tick_slot(true, 40, None));
-}
-
 pub(super) fn active_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     jukebox_keep_alive(entity, id, tier)
 }

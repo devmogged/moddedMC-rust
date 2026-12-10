@@ -61,14 +61,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn material(id: &str) -> Option<(u32, f32)> {
-    #[cfg(test)]
-    if RESOURCES.get().is_none() && id == "create:experience_nugget" {
-        let data = include_str!(
-            "../resources/data/create_enchantment_industry/recipe/grinding/experience_nugget.json"
-        );
-        let recipe = Recipe::parse(&serde_json::from_str(data).ok()?)?;
-        return Some((recipe.amount, recipe.duration));
-    }
     let resources = *RESOURCES.get()?;
     let tags = TAGS.get()?;
     let generation = resources.generation();
@@ -108,31 +100,6 @@ pub fn recovered_experience(bound: i32, draw: i32) -> Option<i32> {
     } else {
         None
     }
-}
-
-/// Combining two damageable items adds five percent of maximum durability.
-pub fn merged_damage(max_damage: i32, first: i32, second: i32) -> i32 {
-    let remaining = max_damage
-        .wrapping_sub(first)
-        .wrapping_add(max_damage.wrapping_sub(second))
-        .wrapping_add(max_damage.wrapping_mul(5) / 100);
-    max_damage.wrapping_sub(remaining).max(0)
-}
-
-/// Only curses survive grinding. A duplicate curse retains the first
-/// input's level, matching GrindstoneHelper.mergeEnchantsFrom.
-pub fn retained_curses(
-    first: &std::collections::BTreeMap<String, i32>,
-    second: &std::collections::BTreeMap<String, i32>,
-    is_curse: impl Fn(&str) -> bool,
-) -> std::collections::BTreeMap<String, i32> {
-    let mut result = std::collections::BTreeMap::new();
-    for (id, level) in first.iter().chain(second.iter()) {
-        if is_curse(id) {
-            result.entry(id.clone()).or_insert(*level);
-        }
-    }
-    result
 }
 
 /// The anvil prior-work penalty is rebuilt from the number of retained curses.

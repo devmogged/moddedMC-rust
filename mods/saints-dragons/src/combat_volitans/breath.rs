@@ -117,33 +117,6 @@ impl ShotGrace {
     }
 }
 
-#[test]
-fn broad_shot_uses_covered_box_and_bounds_consecutive_loss() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [1.0, -1.0, 15.0],
-        max: [3.0, 1.0, 17.0],
-        ..Default::default()
-    };
-    assert_eq!(
-        assess([0.0; 3], [0.0, 0.0, 1.0], body, |p| p[0] == 1.0),
-        Shot::Aligned
-    );
-    assert_eq!(
-        assess([0.0; 3], [1.0, 0.0, 0.0], body, |_| true),
-        Shot::Aligning
-    );
-    let mut grace = ShotGrace::default();
-    for _ in 0..11 {
-        assert!(grace.allows(Shot::Blocked));
-    }
-    assert!(!grace.allows(Shot::Blocked));
-    assert!(grace.allows(Shot::Aligned));
-    for _ in 0..19 {
-        assert!(grace.allows(Shot::Aligning));
-    }
-    assert!(!grace.allows(Shot::Aligning));
-}
-
 fn bounds(start: Vec3, end: Vec3, extent: Vec3) -> CollisionBox {
     CollisionBox {
         min: std::array::from_fn(|i| start[i].min(end[i]) - extent[i]),

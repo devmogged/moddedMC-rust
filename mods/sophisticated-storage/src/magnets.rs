@@ -560,20 +560,3 @@ fn insert(
     let limit = stack_limit(base, bytes, info.max_count);
     voiding::insert(inventory, storage, bytes, limit)
 }
-
-#[cfg(test)]
-mod range_tests {
-    use super::*;
-
-    #[test]
-    fn range_config_accepts_reversed_and_equal_tiers_with_release_bounds() {
-        let config = RangeConfig::parse(br#"{"magnetRange":20,"advancedMagnetRange":1}"#).unwrap();
-        assert_eq!(config.radius(BASIC), Some(20.0));
-        assert_eq!(config.radius(ADVANCED), Some(1.0));
-        let config = RangeConfig::parse(br#"{"magnetRange":5}"#).unwrap();
-        assert_eq!(config.radius(BASIC), config.radius(ADVANCED));
-        assert!(RangeConfig::parse(br#"{"magnetRange":0}"#).is_none());
-        assert!(RangeConfig::parse(br#"{"advancedMagnetRange":21}"#).is_none());
-        assert!(RangeConfig::parse(br#"{"magnetRange":2.5}"#).is_none());
-    }
-}

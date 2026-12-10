@@ -7,7 +7,7 @@ description = "Create Enchantment Industry 2.5.4 Fabric 1.20.1: partial native c
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

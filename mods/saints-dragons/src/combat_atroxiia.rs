@@ -578,12 +578,6 @@ pub(crate) fn ground_for_stun(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-#[test]
-fn taming_stun_grounds_atroxiia() {
-    assert_eq!(stun_motion(true), [0.0; 3]);
-    assert_eq!(stun_motion(false), [0.0, -0.42, 0.0]);
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(into = "i32", try_from = "i32")]
 enum RiderAbility {

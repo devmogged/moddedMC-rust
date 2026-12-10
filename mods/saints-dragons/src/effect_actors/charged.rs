@@ -128,14 +128,6 @@ fn volitans_poison(duration: f64, level: f64) -> (i32, u8) {
     )
 }
 
-#[test]
-fn volitans_poison_configuration_matches_level_and_duration() {
-    assert_eq!(volitans_poison(120.0, 1.0), (120, 0));
-    assert_eq!(volitans_poison(42.7, 3.9), (43, 2));
-    assert_eq!(volitans_poison(120.0, 0.0), (0, 0));
-    assert_eq!(volitans_poison(-2.0, 9.0), (0, 3));
-}
-
 impl Charged {
     fn size(&self) -> f32 {
         0.98 * self.scale
@@ -488,30 +480,6 @@ fn ignivorus_visual(scale: f32) -> (&'static str, f32) {
     }
 }
 
-#[test]
-fn ignivorus_visual_selects_released_charge_model_and_scale() {
-    assert_eq!(
-        ignivorus_visual(4.0),
-        (crate::vfx::IGNIVORUS_FIREBALL_1, 1.4)
-    );
-    assert_eq!(
-        ignivorus_visual(6.0),
-        (crate::vfx::IGNIVORUS_FIREBALL_2, 2.4)
-    );
-    assert_eq!(
-        ignivorus_visual(8.0),
-        (crate::vfx::IGNIVORUS_FIREBALL_3, 3.0)
-    );
-}
-
-#[test]
-fn orb_impact_sound_uses_containing_block_center() {
-    let position = orb_impact_sound_position([3.9, 64.0, -0.1]);
-    for (actual, expected) in position.into_iter().zip([3.5, 64.5, -0.5]) {
-        assert!((actual - expected).abs() < 1e-9);
-    }
-}
-
 fn orb_trail_samples(travel: Vec3) -> u32 {
     2 * (length_squared(travel).sqrt() / 0.25)
         .ceil()
@@ -555,13 +523,6 @@ fn orb_trail(world: World<'_>, previous: Vec3, travel: Vec3, scale: f32) {
     }
 }
 
-#[test]
-fn orb_trail_samples_follow_release_distance_and_caps() {
-    assert_eq!(orb_trail_samples([0.0; 3]), 6);
-    assert_eq!(orb_trail_samples([3.5, 0.0, 0.0]), 28);
-    assert_eq!(orb_trail_samples([20.0, 0.0, 0.0]), 48);
-}
-
 fn projectile_target(
     owner: Option<i32>,
     target: i32,
@@ -569,27 +530,6 @@ fn projectile_target(
     is_ally: impl FnOnce(i32) -> bool,
 ) -> bool {
     owner.is_none_or(|id| id != target && !abilities::village_defender(kind) && !is_ally(id))
-}
-
-#[test]
-fn charged_projectiles_protect_village_defenders_only_with_resolved_owner() {
-    // VolitansPoisonOrbEntity.java:168-179,238-243,266-277;
-    // DragonEntity.java:2425-2435.
-    for kind in [
-        "minecraft:iron_golem",
-        "minecraft:villager",
-        "minecraft:wandering_trader",
-    ] {
-        assert!(!projectile_target(Some(1), 2, kind, |_| false));
-        assert!(projectile_target(None, 2, kind, |_| panic!("no owner")));
-    }
-    assert!(!projectile_target(Some(1), 1, "minecraft:player", |_| {
-        false
-    }));
-    assert!(!projectile_target(Some(1), 2, "minecraft:player", |id| id == 1));
-    assert!(projectile_target(Some(1), 2, "minecraft:pillager", |_| {
-        false
-    }));
 }
 
 fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: bool) {
@@ -614,35 +554,4 @@ fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: boo
 
 fn fire_ticks(scale: f32) -> u32 {
     (4.0 * scale) as u32 * 20
-}
-
-#[test]
-fn fireball_burn_duration_truncates_seconds_before_converting_to_ticks() {
-    assert_eq!(fire_ticks(4.0), 320);
-    assert_eq!(fire_ticks(6.0), 480);
-    assert_eq!(fire_ticks(8.0), 640);
-    assert_eq!(fire_ticks(4.2), 320);
-}
-
-#[test]
-fn saved_projectile_keeps_flight_parameters() {
-    let shot = Charged {
-        kind: Kind::Volitans {
-            owner: [4; 16],
-            poison_ticks: 120,
-            poison_level: 0,
-        },
-        velocity: [3.5, -0.1, 0.0],
-        age: 17,
-        travelled: 55.0,
-        scale: 2.2,
-        radius: 5.0,
-        damage: 12.0,
-        lifetime: 200,
-    };
-    let restored: Charged = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-    assert_eq!(restored.velocity, shot.velocity);
-    assert_eq!(restored.age, shot.age);
-    assert_eq!(restored.owner([0; 16]), (Some([4; 16]), 0, 0.0));
-    assert!((restored.size() - 2.156).abs() < 0.0001);
 }

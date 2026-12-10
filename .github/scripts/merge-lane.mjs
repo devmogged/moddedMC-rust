@@ -41,10 +41,30 @@ export function classify(paths) {
   return { lane, why };
 }
 
+// Whether a dev's change request still stands. `reviews` come from the pulls API in submission
+// order; `isDev(login)` says whether that reviewer has write access. A reviewer's latest decision
+// counts, and any dev's approval submitted after the last standing change request signs it off.
+export function changesRequested(reviews, author, isDev) {
+  const latest = new Map();
+  for (const r of reviews) {
+    const login = r.user?.login;
+    if (!login || login === author || !isDev(login)) continue;
+    if (["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) latest.set(login, r);
+  }
+  const requests = [...latest.values()].filter((r) => r.state === "CHANGES_REQUESTED");
+  if (!requests.length) return false;
+  const last = Math.max(...requests.map((r) => Date.parse(r.submitted_at)));
+  return ![...latest.values()].some((r) => r.state === "APPROVED" && Date.parse(r.submitted_at) > last);
+}
+
 // The verdict for the required check. Only caution blocks, and only until the current head is reviewed.
 // `outside`: the author has no write access. Every lane then needs a review of the current head,
-// enforced whatever MERGE_LANE_ENFORCE says.
-export function decide(lane, labels, enforce, outside = false) {
+// enforced whatever MERGE_LANE_ENFORCE says. A standing change request blocks every lane until a dev
+// approves (owner, 12-10), also enforced always.
+export function decide(lane, labels, enforce, outside = false, requested = false) {
+  if (requested) {
+    return { ok: false, note: "changes requested: a dev approves the PR, or the request is dismissed, before it merges" };
+  }
   if (labels.includes("reviewed")) return { ok: true, note: "" };
   if (outside) {
     return { ok: false, note: "outside contributor: a maintainer reviews this head and adds the `reviewed` label" };

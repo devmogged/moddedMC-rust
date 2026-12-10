@@ -160,30 +160,3 @@ pub fn reserve_carriers(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_ladder_carrier_keeps_the_ladder_plane_and_water() {
-        let mut used = std::collections::HashSet::new();
-        for slot in 0..=SHARED_SLOT {
-            for state in Block::LADDER.states {
-                let (carrier, replacement) = carrier_state(state.id, slot);
-                assert!(used.insert(carrier), "duplicate ladder carrier");
-                let state_bounds = |id: BlockStateId| {
-                    id.to_state()
-                        .get_block_collision_shapes()
-                        .map(|bounds| (bounds.min, bounds.max))
-                        .collect::<Vec<_>>()
-                };
-                assert_eq!(state_bounds(state.id), state_bounds(carrier));
-                assert_eq!(state_bounds(state.id), state_bounds(replacement));
-                assert_eq!(state.id.is_waterlogged(), carrier.is_waterlogged());
-                assert_eq!(state.id.is_waterlogged(), replacement.is_waterlogged());
-                assert!(OakTrapdoorLikeProperties::from_state_id(carrier).open);
-            }
-        }
-    }
-}

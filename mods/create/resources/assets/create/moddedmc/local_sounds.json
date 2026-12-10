@@ -26,5 +26,9 @@
   "stock_link",
   "whistle",
   "whistle_high",
-  "whistle_low"
+  "whistle_low",
+  "whistle_train_manual",
+  "whistle_train_manual_end",
+  "whistle_train_manual_low",
+  "whistle_train_manual_low_end"
 ]
