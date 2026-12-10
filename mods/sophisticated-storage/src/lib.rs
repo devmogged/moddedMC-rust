@@ -79,6 +79,7 @@ impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
         limited_config::configure();
+        tanks::configure();
         upgrade_limits::configure();
         stack_upgrades::configure();
         shulkers::configure();

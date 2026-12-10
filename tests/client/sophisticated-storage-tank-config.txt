@@ -1,0 +1,79 @@
+# Exercise configured capacity, upgrade admission and over-capacity recovery through the actual client.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd setblock 3 149 0 sophisticatedstorage:tank[facing=north]
+cmd setblock 3 150 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 3 149 0 {tankJoints:2b,tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 3 150 0 {tankJoints:1b,tankFluid:{id:"minecraft:water",amount:1250}}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/tank"}
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:2000}}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.063]}
+client-step 16 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.bucket.empty"}
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+client screenshot {"name":"tank-config-full"}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:xp_pump_upgrade
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:xp_pump_upgrade"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"UPGRADES_DISPLAY"}]
+client-step 16 use {"ticks":1}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:magnet_upgrade","count":1}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:xp_pump_upgrade","count":1}
+client screenshot {"name":"tank-config-upgrades"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":8}
+client wait_chunks
+client-step 32 wait_ticks {"ticks":24}
+cmd execute if data block 3 149 0 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 3 150 0 {tankFluid:{id:"minecraft:water",amount:1250}}
+expect Test passed
+client look_at {"pos":[3.5,150.5,0.063]}
+client screenshot {"name":"tank-config-oversized-reloaded"}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 3 149 0 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 3 150 0 {tankFluid:{id:"minecraft:water",amount:1250}}
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client-step 16 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.bucket.fill"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data block 3 149 0 {tankFluid:{id:"minecraft:water",amount:5250}} if data block 3 150 0 {tankFluid:{id:"minecraft:water",amount:3000}}
+expect Test passed
+client screenshot {"name":"tank-config-oversized-drained"}
+client assert_no_render_errors
+client disconnect
+stop
