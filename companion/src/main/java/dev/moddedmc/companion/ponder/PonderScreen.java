@@ -86,15 +86,16 @@ final class PonderScreen extends Screen {
         List<PonderRenderer.Part> parts = new ArrayList<>();
         List<PonderRenderer.Animated> animated = new ArrayList<>();
         Map<Long, PonderWire.Placement> visible = new HashMap<>();
+        Map<Long, PonderRenderer.Part> actorBases = new HashMap<>();
         for (var entry : playback.blocks.entrySet()) {
             PonderPlayback.Live live = entry.getValue();
             if (!live.visible) continue;
             Vector3f position = new Vector3f(live.x, live.y, live.z);
-            float shown = PonderPlayback.ease((time - live.shownAt) / PonderPlayback.SECTION_TICKS);
+            float shown = live.showTicks == 0 ? 1 : PonderPlayback.ease((time - live.shownAt) / live.showTicks);
             var normal = live.direction.getUnitVec3f();
             position.sub(new Vector3f(normal).mul(1 - shown));
             if (live.hiddenAt != Integer.MIN_VALUE) {
-                float hidden = (time - live.hiddenAt) / PonderPlayback.SECTION_TICKS;
+                float hidden = live.hideTicks == 0 ? 1 : (time - live.hiddenAt) / live.hideTicks;
                 if (hidden >= 1) continue;
                 position.add(new Vector3f(normal).mul(PonderPlayback.ease(hidden)));
             }
@@ -115,8 +116,9 @@ final class PonderScreen extends Screen {
             var base = new PonderRenderer.Part(List.of(live.x, live.y, live.z),
                     scene().palette.get(live.palette), position, overlayAngle, rotation, pivot);
             parts.add(base);
+            visible.put(entry.getKey(), placement);
+            actorBases.put(entry.getKey(), base);
             if (!playback.wires.isEmpty() || live.animation != null) {
-                if (!playback.wires.isEmpty()) visible.put(entry.getKey(), placement);
                 if (live.animation != null) {
                     for (var part : live.animation.poses(animationTime, partial, bearingAngle, angle)) {
                         var center = placement.tip(new Vector3f(live.x + .5f, live.y + .5f, live.z + .5f).add(part.offset()));
@@ -125,6 +127,20 @@ final class PonderScreen extends Screen {
                     }
                 }
             }
+        }
+        for (var draw : playback.actors.draws(time, partial)) {
+            var cell = draw.anchor();
+            var placement = cell == null ? null : visible.get(cell.key());
+            if (cell != null && placement == null) continue;
+            var base = cell == null ? null : actorBases.get(cell.key());
+            var position = placement == null ? draw.position() : placement.tip(draw.position());
+            var rotation = placement == null || placement.rotation() == null ? draw.rotation()
+                    : new Quaternionf(placement.rotation()).mul(draw.rotation());
+            var offset = cell == null ? draw.position() : new Vector3f(draw.position()).sub(cell.center());
+            var part = new PonderPartAnimation.Pose(draw.name(), net.minecraft.resources.Identifier.parse(draw.model()),
+                    offset, draw.rotation(), draw.scale(), draw.tint(), draw.progress(), draw.extension(), draw.active());
+            animated.add(new PonderRenderer.Animated(base == null ? List.of() : base.block(), part,
+                    position, rotation, base, draw.context(), draw.halfTurn()));
         }
         List<PonderRenderer.Box> outlines = new ArrayList<>();
         for (var outline : playback.outlines.values()) {
@@ -176,7 +192,18 @@ final class PonderScreen extends Screen {
         }
         int[] size = scene().size;
         Vector3f center = new Vector3f(size[0] / 2f, size[1] / 3f - scene().offsetY, size[2] / 2f);
-        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, DEFAULT_PITCH + dragPitch,
+        List<PonderRenderer.LinkVisual> links = new ArrayList<>();
+        for (var link : playback.actors.linkPulses(time)) {
+            var placement = visible.get(link.cell().key());
+            if (placement == null) continue;
+            var rotation = link.bulbRotation();
+            var bulb = link.cell().center().add(new Vector3f(link.bulbOffset()).sub(.5f,.5f,.5f).rotate(rotation));
+            var sprite = link.cell().center().add(0,1,0);
+            if (placement.rotation() != null) rotation = new Quaternionf(placement.rotation()).mul(rotation);
+            links.add(new PonderRenderer.LinkVisual(link.cell(), placement.tip(bulb), rotation,
+                    placement.tip(sprite), link.sprite(time), PonderActors.LinkPulse.glow(link.age(time))));
+        }
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 
@@ -217,6 +244,8 @@ final class PonderScreen extends Screen {
             String counter = (index + 1) + "/" + scenes.size();
             graphics.text(font, counter, width - 8 - font.width(counter), 8, 0xFF9A9AA6, false);
         }
+        if (!PonderIndex.tags(scene().id).isEmpty())
+            graphics.text(font, "Tags [T]", width - 8 - font.width("Tags [T]"), 18, 0xFFDDC166, false);
 
         for (var text : playback.texts) {
             if (time < text.start() || time >= text.start() + text.ticks()) continue;
@@ -270,6 +299,7 @@ final class PonderScreen extends Screen {
             default -> "";
         };
         if (controls.sneak()) label = label.isEmpty() ? "Sneak" : "Sneak + " + label;
+        if (controls.control()) label = label.isEmpty() ? "Ctrl" : "Ctrl + " + label;
         int itemWidth = controls.item().isEmpty() ? 0 : 18;
         int boxWidth = font.width(label) + itemWidth + 8;
         graphics.fill(x - boxWidth / 2, y - 11, x + boxWidth / 2, y + 11, 0xE014141A);
@@ -316,6 +346,9 @@ final class PonderScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         switch (event.key()) {
+            case InputConstants.KEY_T -> {
+                if (!openTags()) return super.keyPressed(event);
+            }
             case InputConstants.KEY_SPACE -> paused = !paused;
             case InputConstants.KEY_R -> open(index);
             case InputConstants.KEY_LEFT, InputConstants.KEY_A -> open(index - 1);
@@ -330,6 +363,7 @@ final class PonderScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double x = event.x(), y = event.y();
+        if (y >= 16 && y <= 28 && x >= width - 12 - font.width("Tags [T]") && openTags()) return true;
         if (Math.abs(y - timelineY()) <= 6 && x >= timelineLeft() && x <= timelineRight()) {
             int length = Math.max(1, scene().length);
             int target = (int) ((x - timelineLeft()) / (timelineRight() - timelineLeft()) * length);
@@ -367,6 +401,13 @@ final class PonderScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.gui.setScreen(parent);
+    }
+
+    private boolean openTags() {
+        var tags = PonderIndex.tags(scene().id);
+        if (tags.isEmpty()) return false;
+        minecraft.gui.setScreen(new PonderCatalogScreen(this, tags));
+        return true;
     }
 
     @Override

@@ -1,0 +1,25 @@
+# A nearby Creeper detonates, damages the Survival player, and respects mob griefing.
+seed 12345
+area 0 150 0 12 156 12
+properties difficulty=normal
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd fill 0 150 0 12 150 12 minecraft:stone
+cmd fill 0 151 0 12 155 12 minecraft:air
+bot join survivor
+bot survivor physics manual
+cmd tp survivor 5.5 151 6.5
+bot survivor await-teleport
+cmd gamemode survival survivor
+cmd effect give survivor minecraft:resistance 60 2 true
+cmd setblock 6 151 5 minecraft:dirt
+cmd summon minecraft:creeper 8.0 151 6.5 {Tags:["explosion_fixture"],PersistenceRequired:1b}
+tick 100
+cmd execute unless entity @e[type=minecraft:creeper,tag=explosion_fixture] if block 6 151 5 minecraft:dirt if entity @a[name=survivor] unless entity @a[name=survivor,nbt={Health:20.0f}]
+expect Test passed
+cmd data get entity survivor Health
+expect entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+stop

@@ -1,0 +1,76 @@
+# Compare comparator subtraction through a repeater and lamp, then repeater locking.
+seed 12345
+area 0 150 -2 12 152 3
+# The comparator is the only block entity in the area. Retain the exact
+# snapshot differences in the report; its signal and states are not allowed.
+allow block_entity.components # #3073: Java empty comparator component compound is absent on the subject.
+allow block_entity.keepPacked # #3073: Java false packing marker is absent on the subject.
+start
+cmd fill 0 150 -2 12 150 3 minecraft:stone
+cmd setblock 2 151 1 minecraft:comparator[facing=west,mode=subtract]
+cmd setblock 3 151 1 minecraft:repeater[facing=west,delay=2]
+cmd setblock 4 151 1 minecraft:redstone_lamp
+tick 12
+cmd setblock 1 151 1 minecraft:redstone_block
+tick 1
+snapshot before-comparator-rise
+tick 1
+snapshot comparator-rise
+tick 3
+snapshot before-repeater-rise
+tick 1
+snapshot lamp-rise
+cmd execute if block 2 151 1 minecraft:comparator[powered=true] if block 3 151 1 minecraft:repeater[powered=true] if block 4 151 1 minecraft:redstone_lamp[lit=true]
+expect Test passed
+cmd setblock 2 151 0 minecraft:redstone_block
+tick 1
+snapshot before-subtraction
+tick 1
+snapshot subtraction
+tick 3
+snapshot before-repeater-fall
+tick 1
+snapshot repeater-fall
+tick 3
+snapshot before-lamp-fall
+tick 1
+snapshot lamp-fall
+cmd execute if block 2 151 1 minecraft:comparator[powered=false] if block 3 151 1 minecraft:repeater[powered=false] if block 4 151 1 minecraft:redstone_lamp[lit=false]
+expect Test passed
+cmd setblock 2 151 0 minecraft:air
+tick 6
+snapshot subtraction-released
+cmd execute if block 4 151 1 minecraft:redstone_lamp[lit=true]
+expect Test passed
+cmd setblock 9 151 1 minecraft:repeater[facing=west,delay=2]
+cmd setblock 9 151 0 minecraft:repeater[facing=north,delay=1]
+cmd setblock 10 151 1 minecraft:redstone_lamp
+cmd setblock 9 151 -1 minecraft:redstone_block
+tick 12
+snapshot locked-low
+cmd execute if block 9 151 1 minecraft:repeater[locked=true,powered=false] if block 10 151 1 minecraft:redstone_lamp[lit=false]
+expect Test passed
+cmd setblock 8 151 1 minecraft:redstone_block
+tick 12
+snapshot input-high-while-locked-low
+cmd execute if block 9 151 1 minecraft:repeater[locked=true,powered=false]
+expect Test passed
+cmd setblock 9 151 -1 minecraft:air
+tick 12
+snapshot unlock-rise
+cmd execute if block 9 151 1 minecraft:repeater[locked=false,powered=true] if block 10 151 1 minecraft:redstone_lamp[lit=true]
+expect Test passed
+cmd setblock 9 151 -1 minecraft:redstone_block
+tick 12
+snapshot locked-high
+cmd setblock 8 151 1 minecraft:air
+tick 12
+snapshot input-low-while-locked-high
+cmd execute if block 9 151 1 minecraft:repeater[locked=true,powered=true] if block 10 151 1 minecraft:redstone_lamp[lit=true]
+expect Test passed
+cmd setblock 9 151 -1 minecraft:air
+tick 12
+snapshot unlock-fall
+cmd execute if block 9 151 1 minecraft:repeater[locked=false,powered=false] if block 10 151 1 minecraft:redstone_lamp[lit=false]
+expect Test passed
+stop

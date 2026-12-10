@@ -308,18 +308,46 @@ fn wave(world: World<'_>, pos: Pos, progress: f64) {
     }
 }
 
+static BOOMER_STATES: std::sync::OnceLock<[[Option<u32>; 2]; 2]> = std::sync::OnceLock::new();
+
+fn boomer_states(c: content::Content) -> &'static [[Option<u32>; 2]; 2] {
+    BOOMER_STATES.get_or_init(|| {
+        [
+            [
+                c.state(&format!("{ID}[{}]", properties(false, false))),
+                c.state(&format!("{ID}[{}]", properties(false, true))),
+            ],
+            [
+                c.state(&format!("{ID}[{}]", properties(true, false))),
+                c.state(&format!("{ID}[{}]", properties(true, true))),
+            ],
+        ]
+    })
+}
+
+fn boomer_flags(c: content::Content, state: u32) -> Option<(bool, bool)> {
+    let table = boomer_states(c);
+    for (o, row) in table.iter().enumerate() {
+        for (p, &id) in row.iter().enumerate() {
+            if id == Some(state) {
+                return Some((o == 1, p == 1));
+            }
+        }
+    }
+    None
+}
+
 pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    let mut positions = {
+        let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !loaded.contains_key(&world.id()) {
+            return;
+        }
+        loaded.remove(&world.id()).unwrap_or_default()
+    };
     let Ok(c) = content::require() else { return };
-    let mut positions = LOADED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
     for event in events {
-        if event.reason != content::UNLOADED
-            && c.describe_state(event.state)
-                .is_some_and(|s| s.split('[').next() == Some(ID))
-        {
+        if event.reason != content::UNLOADED && boomer_flags(c, event.state).is_some() {
             positions.entry(event.position).or_default();
             if event.reason == content::LOADED {
                 BoomerPower::tick(world, event.position, event.state);
@@ -333,14 +361,9 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         if !world.read(&[pos], &mut state) {
             return false;
         }
-        let Some(name) = c.describe_state(state[0]) else {
+        let Some((was_open, powered)) = boomer_flags(c, state[0]) else {
             return false;
         };
-        if name.split('[').next() != Some(ID) {
-            return false;
-        }
-        let powered = name.contains("powered=true");
-        let was_open = name.contains("open=true");
         let mut scream: Scream = world
             .entity(pos)
             .and_then(|raw| fastnbt::from_bytes(&raw).ok())
@@ -355,7 +378,7 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         {
             return true;
         }
-        if let Some(next) = c.state(&format!("{ID}[{}]", properties(open, powered)))
+        if let Some(next) = boomer_states(c)[usize::from(open)][usize::from(powered)]
             && next != state[0]
         {
             world.compare_state(pos, state[0], next);

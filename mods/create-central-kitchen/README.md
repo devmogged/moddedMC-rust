@@ -21,7 +21,7 @@ cargo test -p create-central-kitchen
 cargo clippy -p create-central-kitchen --all-targets -- -D warnings
 ```
 
-Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Mechanical arms can deposit recipe-eligible stacks onto cutting boards. The board retains exact stack components and rejects deposits while it displays a carved tool. Create's burners supply heat to cooking pots and skillets, including through tagged conductors. The unpacking planner has nine tests. Live packager, deployer, saw, and the other arm integrations are tracked in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).
+Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Packagers deliver ingredients to the Cooking Pot's six ingredient slots. Mechanical Arms handle Cutting Boards, Stoves, Skillets, Cooking Pots, pies and feasts; Cutting Boards retain exact stack components and reject deposits while displaying a carved tool. Cutting recipes can be used by Deployers and Mechanical Saws. Saws return bark and straw from applicable stripping recipes. Blaze Burners supply direct or conducted heat and accelerate active cooking. Survival, restart and real-client evidence for these mechanics and the release presentation controls is recorded in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).
 
 ## Recipe switches
 
@@ -54,3 +54,17 @@ render_deployer_using_item_with_custom_transform=false
 
 This preference changes only the local rendering of eligible deployer tools.
 It does not change the server inventory, item components or processing.
+
+## Ponder guides
+
+With the companion installed, hold W over the Cutting Board, Cooking Pot,
+Stove, Skillet or a supported pie or feast in the inventory. The five release
+storyboards demonstrate arm transfers, food portioning, cutting, heat sources
+and automated cooking logistics. Press T in a tagged scene to browse related
+guides, including the Feasts and Pies group and High Logistics category.
+JEI is not included in the BUJA distribution. The scene assets come from the
+locally supplied release JARs; original asset binaries are not bundled.
+
+## Release acceptance
+
+All ten scoped acceptance rows in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102) are on main, including the guide implementation in #2981. The final integrated candidate passed all ten native Survival scenarios, 247 Central Kitchen guide client steps, and 306 Createaddition regression client steps. [Exact artifact, report and screenshot evidence](https://github.com/devmogged/moddedMC-rust/issues/2102#issuecomment-7583803606). Optional food add-ons and JEI are outside the BUJA dependency set.
