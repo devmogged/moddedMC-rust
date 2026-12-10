@@ -340,7 +340,10 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
-            if id == xp_pump::ID || crate::cooking::kind(id).is_some() {
+            if id == xp_pump::ID
+                || crate::cooking::kind(id).is_some()
+                || id == crate::stonecutter::ID
+            {
                 Some(0)
             } else {
                 let count = filters::slot_count(id)?;
@@ -443,6 +446,15 @@ fn open(
     mut editor: Editor,
     upgrades: &[Option<Compound>],
 ) -> bool {
+    if editor.cooking_filter().is_none()
+        && upgrades
+            .get(usize::from(editor.upgrade))
+            .and_then(Option::as_ref)
+            .and_then(filters::item_id)
+            == Some(crate::stonecutter::ID)
+    {
+        return crate::stonecutter::open(world, player, editor.view, editor.upgrade);
+    }
     if editor.cooking_filter().is_none()
         && let Some(kind) = upgrades
             .get(usize::from(editor.upgrade))
