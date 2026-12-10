@@ -64,3 +64,7 @@ and automated cooking logistics. Press T in a tagged scene to browse related
 guides, including the Feasts and Pies group and High Logistics category.
 JEI is not included in the BUJA distribution. The scene assets come from the
 locally supplied release JARs; original asset binaries are not bundled.
+
+## Release acceptance
+
+All ten scoped acceptance rows in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102) are on main, including the guide implementation in #2981. The final integrated candidate passed all ten native Survival scenarios, 247 Central Kitchen guide client steps, and 306 Createaddition regression client steps. [Exact artifact, report and screenshot evidence](https://github.com/devmogged/moddedMC-rust/issues/2102#issuecomment-7583803606). Optional food add-ons and JEI are outside the BUJA dependency set.
