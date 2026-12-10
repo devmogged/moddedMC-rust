@@ -26,10 +26,25 @@ cp scripts/pack-mod.ps1 "$packer"  # HEAD's packer also packs older revisions on
 
 build_server() {  # <dir>
   git submodule update -q --init --recursive --depth 1
+  # PERF_AB_BIN_CACHE keeps built servers by the last commit that touched a build input, so a run
+  # against the same base revision as an earlier one skips rebuilding it.
+  local key cached
+  key=$(git log -1 --format=%H HEAD -- "${inputs[@]}")
+  cached=${PERF_AB_BIN_CACHE:+$PERF_AB_BIN_CACHE/$key}
+  mkdir -p "$1"
+  if [[ -n $cached && -x $cached/pack-dev && -x $cached/moddedmc-bot ]]; then
+    echo "server for ${key:0:10} from $PERF_AB_BIN_CACHE"
+    cp "$cached/pack-dev" "$cached/moddedmc-bot" "$1/"
+    return
+  fi
   cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
   local target=${CARGO_TARGET_DIR:-engine/target}
-  mkdir -p "$1"
   cp "$target/pack/pack-dev" "$target/pack/moddedmc-bot" "$1/"
+  if [[ -n $cached ]]; then
+    mkdir -p "$cached" && cp "$1/pack-dev" "$1/moddedmc-bot" "$cached/"
+    # Keep the newest 8 builds (about 2 GB).
+    ls -1dt "$PERF_AB_BIN_CACHE"/*/ | tail -n +9 | xargs -r rm -rf
+  fi
 }
 pack_mods() {  # <side>
   for crate in "${mods[@]}"; do
