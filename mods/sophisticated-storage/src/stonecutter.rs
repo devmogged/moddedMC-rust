@@ -336,8 +336,10 @@ fn load(
         return None;
     }
     let inventory = container.inventory()?;
-    let upgrades =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    let upgrades = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )?;
     let upgrade = upgrades.get(usize::from(editor.index))?.as_ref()?;
     if filters::item_id(upgrade) != Some(ID) {
         return None;

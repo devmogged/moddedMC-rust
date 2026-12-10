@@ -232,6 +232,15 @@ pub(crate) fn finish_upgrade(
     } else if !DOUBLE_RECIPES.contains(&recipe.recipe) {
         return None;
     }
+    if !tanks::is_id(&payload.id) {
+        let source = blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == payload.id)?;
+        let target = blocks::STORAGE.iter().find(|storage| storage.id == id)?;
+        for cell in &mut payload.data {
+            crate::upgrade_slots::retier(source, target, cell)?;
+        }
+    }
     payload.id = id.to_owned();
     for cell in &mut payload.data {
         cell.insert("id".into(), Value::String(payload.id.clone()));

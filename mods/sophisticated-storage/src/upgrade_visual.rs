@@ -72,10 +72,9 @@ fn ingredients(world: World<'_>, pos: Pos) -> Option<(u32, Direction, Vec<Vec<u8
         (data, usize::from(view.upgrade_slots))
     } else {
         let storage = storage(snapshot.state)?;
-        (
-            fastnbt::from_bytes(&snapshot.nbt).ok()?,
-            storage.upgrade_slots,
-        )
+        let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        let count = crate::upgrade_slots::count(storage, &data);
+        (data, count)
     };
     if !locking::shows_upgrades(&data) {
         return None;
@@ -132,14 +131,17 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         Some(Family::Shulker) => (7.0 / 16.0, 0.5075),
         _ => (7.0 / 16.0, 0.502),
     };
+    let width = 2.0 * start + f64::from(UPGRADE_ITEM_SCALE);
+    let scale = UPGRADE_ITEM_SCALE.min((width / contents.len() as f64) as f32);
+    let start = start + f64::from(UPGRADE_ITEM_SCALE - scale) / 2.0;
     for (index, stack) in (0u8..).zip(&contents) {
-        let right = start - f64::from(index) / 8.0;
+        let right = start - f64::from(index) * f64::from(scale);
         let (anchor, rotation) = facing.display(pos, right, -7.0 / 16.0, depth);
         let transform = BlockDisplay {
             position: center,
             translation: std::array::from_fn(|axis| (anchor[axis] - center[axis]) as f32),
             rotation,
-            scale: [UPGRADE_ITEM_SCALE; 3],
+            scale: [scale; 3],
             transform_interpolation: 0,
             position_interpolation: 0,
             brightness: -1,

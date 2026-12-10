@@ -386,6 +386,13 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
             if entity.get("id") != source.get("id") {
                 return None;
             }
+            if let Some(target) = destination {
+                let source_id = crate::filters::item_id(entity)?;
+                let source_storage = STORAGE.iter().find(|storage| storage.id == source_id)?;
+                if source_storage.id != target.id {
+                    crate::upgrade_slots::retier(source_storage, target, entity)?;
+                }
+            }
             entity.insert("id".into(), Value::String(id.clone()));
             if shulker
                 && components.get("minecraft:item_model")

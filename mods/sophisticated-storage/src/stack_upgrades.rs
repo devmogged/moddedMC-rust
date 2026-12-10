@@ -394,7 +394,12 @@ pub(crate) fn change_menu<'a>(
         None => Some(None),
     };
     let before = before.map(decode).collect::<Option<Vec<_>>>()?;
-    if before != read_slots(inventory.entity_data(), storage.upgrade_slots)? {
+    if before
+        != read_slots(
+            inventory.entity_data(),
+            crate::upgrade_slots::count(storage, inventory.entity_data()),
+        )?
+    {
         return None;
     }
     let after = after.map(decode).collect::<Option<Vec<_>>>()?;
@@ -421,6 +426,7 @@ pub(crate) fn change_menu<'a>(
     {
         return None;
     }
+    crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
     write_slots(inventory.entity_data_mut(), after);
     Some(())
 }
@@ -430,10 +436,7 @@ pub(crate) fn apply(
     storage: &Storage,
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
-    if !event.with_item
-        || storage.upgrade_slots == 0
-        || event.face != Direction::read(event.state)?.front
-    {
+    if !event.with_item || event.face != Direction::read(event.state)?.front {
         return None;
     }
     let hand = event.stack.read()?;
@@ -450,7 +453,10 @@ pub(crate) fn apply(
     stack.insert("count".into(), Value::Int(1));
     let success = || {
         let mut inventory = container.inventory()?;
-        let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
+        let mut upgrades = read_slots(
+            inventory.entity_data(),
+            crate::upgrade_slots::count(storage, inventory.entity_data()),
+        )?;
         let available = upgrades.iter().filter(|slot| slot.is_none()).count();
         let available = available.min(crate::upgrade_limits::remaining(
             crate::upgrade_limits::storage_type(storage),
@@ -486,6 +492,7 @@ pub(crate) fn apply(
             return Some(false);
         }
         let consume = applied as i32;
+        crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
         write_slots(inventory.entity_data_mut(), upgrades);
         let remainder = crate::limited::remainder(&hand, count - consume)?;
         if container.other.is_none() {
@@ -540,7 +547,10 @@ pub(crate) fn drop_installed(
     inventory: &Inventory,
 ) {
     let Some(api) = API.get() else { return };
-    let Some(upgrades) = read_slots(inventory.entity_data(), storage.upgrade_slots) else {
+    let Some(upgrades) = read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(storage, inventory.entity_data()),
+    ) else {
         return;
     };
     for stack in upgrades.iter().flatten() {
