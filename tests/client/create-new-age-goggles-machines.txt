@@ -1,0 +1,125 @@
+# #576: the remaining released New Age goggles providers. The existing
+# create-new-age-goggles fixture covers connector, street light, coil and
+# basic energiser, live update and viewer lease. Keep solar sources in darkness
+# and motor drives disabled so exact displayed values are deterministic.
+seed 576
+area -8 145 -8 18 158 32
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd weather clear
+cmd fill -8 149 -8 18 157 32 minecraft:air
+cmd fill -8 148 -8 18 148 32 minecraft:smooth_stone
+cmd setblock 0 149 2 create_new_age:carbon_brushes[facing=east]
+cmd setblock 4 149 2 create_new_age:advanced_energiser[facing=north]
+cmd data merge block 4 149 2 {Energy:25000L}
+cmd setblock 8 149 2 create_new_age:reinforced_energiser[facing=north]
+cmd data merge block 8 149 2 {Energy:375000L}
+cmd setblock 12 149 2 create_new_age:basic_motor[facing=north]
+cmd data merge block 12 149 2 {energy:8000L,needsPower:1b}
+cmd setblock 0 149 10 create_new_age:advanced_motor[facing=north]
+cmd data merge block 0 149 10 {energy:32000L,needsPower:1b}
+cmd setblock 4 149 10 create_new_age:reinforced_motor[facing=north]
+cmd data merge block 4 149 10 {energy:64000L,needsPower:1b}
+cmd setblock 8 149 10 create_new_age:heater
+cmd setblock 12 149 10 create_new_age:heat_pipe
+cmd setblock 0 149 18 create_new_age:basic_solar_heating_plate
+cmd setblock 4 149 18 create_new_age:advanced_solar_heating_plate
+cmd setblock 8 149 18 create_new_age:heat_pump[facing=east]
+cmd setblock 12 149 18 create_new_age:stirling_engine[axis=x]
+cmd setblock 0 149 26 create_new_age:reactor_rod[axis=y,lit=false]
+cmd setblock 4 149 26 create_new_age:reactor_heat_vent[facing=east]
+tick 30
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+cmd tp TestClient 0.5 149 0.5
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stats:","Energy Output:","0 ⚡/t"]}
+cmd tp TestClient 4.5 149 0.5
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stats:","Energy Stored:","25K ⚡ / 100K ⚡","Kinetic Stats:","Kinetic Stress Impact:","0 su at current speed"]}
+live 60000
+client screenshot {"name":"goggles-advanced_energiser","hide_hud":false}
+freeze
+cmd tp TestClient 8.5 149 0.5
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[8.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stats:","Energy Stored:","375K ⚡ / 1M ⚡","Kinetic Stats:","Kinetic Stress Impact:","0 su at current speed"]}
+cmd tp TestClient 12.5 149 0.5
+client camera {"pos":[12.5,149,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,2]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","8K ⚡ / 16K ⚡","Using:","0 ⚡/t","Generator Stats:","Kinetic Stress Capacity:","0 su at current speed"]}
+cmd tp TestClient 0.5 149 8.5
+client camera {"pos":[0.5,149,8.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,149.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,10]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","32K ⚡ / 64K ⚡","Using:","0 ⚡/t","Generator Stats:","Kinetic Stress Capacity:","0 su at current speed"]}
+live 60000
+client screenshot {"name":"goggles-advanced_motor","hide_hud":false}
+freeze
+cmd tp TestClient 4.5 149 8.5
+client camera {"pos":[4.5,149,8.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,10]}
+client-step 20 assert_block_tooltip {"rows":["Energy Stored:","64K ⚡ / 128K ⚡","Using:","0 ⚡/t","Generator Stats:","Kinetic Stress Capacity:","0 su at current speed"]}
+cmd tp TestClient 8.5 149 8.5
+client camera {"pos":[8.5,149,8.5],"yaw":0,"pitch":35}
+client look_at {"pos":[8.5,149.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,10]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T","50.0 ˚T","100.0 ˚T","400.0 ˚T","500.0 ˚T","Releasing:","0.0 ˚T/s"]}
+cmd tp TestClient 12.5 149 8.5
+client camera {"pos":[12.5,149,8.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,149.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,10]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T"]}
+cmd tp TestClient 0.5 149 16.5
+client camera {"pos":[0.5,149,16.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,149.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,18]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T","Generating:","0.0 ˚T/s"]}
+cmd tp TestClient 4.5 149 16.5
+client camera {"pos":[4.5,149,16.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,18]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T","Generating:","0.0 ˚T/s"]}
+cmd tp TestClient 8.5 149 16.5
+client camera {"pos":[8.5,149,16.5],"yaw":0,"pitch":35}
+client look_at {"pos":[8.5,149.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,18]}
+client-step 20 assert_block_tooltip {"rows":["Pumping:","0.0 ˚T/s"]}
+cmd tp TestClient 12.5 149 16.5
+client camera {"pos":[12.5,149,16.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,149.5,18.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,149,18]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T","50.0 ˚T","100.0 ˚T","Using:","0.0 ˚T/s","Generator Stats:","Kinetic Stress Capacity:","0 su at current speed"]}
+live 60000
+client screenshot {"name":"goggles-stirling_engine","hide_hud":false}
+freeze
+cmd tp TestClient 0.5 149 24.5
+client camera {"pos":[0.5,149,24.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,149.5,26.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,26]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 26.0K ˚T","Generating:","0.0 ˚T/s","Fuel Ticks Left:","0.0"]}
+live 60000
+client screenshot {"name":"goggles-reactor_rod","hide_hud":false}
+freeze
+cmd tp TestClient 4.5 149 24.5
+client camera {"pos":[4.5,149,24.5],"yaw":0,"pitch":35}
+client look_at {"pos":[4.5,149.5,26.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,26]}
+client-step 20 assert_block_tooltip {"rows":["0.0 ˚T / 10.0K ˚T","Extracting:","0.0 ˚T"]}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+client disconnect
+stop
