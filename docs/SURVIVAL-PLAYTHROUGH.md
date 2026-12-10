@@ -122,3 +122,36 @@ The corrected fixture passed **151/151** in run `run-000001a25d56846f-350ff4fecc
 Separate synthetic verifier controls based on copies of the genuine passing report confirm that the empty starter inventory case still passes; replacing the authoritative dictionary with an ordinary book, increasing the acquired loot count in both final menus, and replacing the initial dictionary with an arbitrary diamond each fail. These controls are not new gameplay results and did not change either genuine report. They are retained under `cos-2722-model-fix-f25adaac-evidence/verifier-controls/`.
 
 The full-pack Corpse client fixture also passed **71/71** on the corrected model candidate and shared server `d0ec349abc328511` (run `run-000001a25d5a0380-1d29c318cdd64d0bbfd36162282a8b72`). Only the previously verified Corpse release archive replaced its checkpoint version (SHA-256 `F2948151BE07F7C8551CBC71F53E02E28097FB3BD0384C0405A63C1D103F1FA7`); the other 32 archives were identical. Both boots loaded the exact 33-package roster (4.9671361 s and 344.6394 ms) and served the same pack SHA-1 as the model and portal runs. Real death, respawn, direct carrier use and transfer, marked diamonds and damaged equipment, reconnect persistence, expiry smoke and carrier removal all passed. The strict diagnostic returned `errors: []` since tick zero. The inspected screenshot shows the helmet, shield, three diamonds and transfer controls in the Corpse menu, with an empty player inventory. Report, both console logs, screenshot and exact archive manifest are retained under `cos-2722-model-fix-f25adaac-evidence/corpse/`. This is a separate controlled recovery fixture, complementing the preserved original survivor and its exact headless recovery replay.
+
+
+## Natural portal repair preparation
+
+Continuing the same stopped seed-12345 save for [#2683](https://github.com/devmogged/moddedMC-rust/issues/2683), a
+read-only chunk survey confirmed the incomplete frame lies in the plane x=-5. The intact side is at z=-286,
+y=71..75, and the bottom has normal obsidian at z=-285 and -284, y=71. The optional bottom corner at
+z=-283 is crying obsidian. A minimal 2-by-3 opening requires five more normal obsidian blocks: the opposite
+side at z=-283, y=72..74, and the top at z=-285 and -284, y=75. No lava or water was found in the surveyed
+12-by-13-by-7 block volume. The first survey encountered an unloaded neighboring chunk; the second waited
+for chunk data and completed all 1,092 probes. Logs and the block map are retained under
+`cache/handoffs/cos-2683-nether-survey-*`.
+
+The [bucket preparation scenario](../tests/scenarios/survival-ruined-portal-bucket.txt) continues this same
+survivor at the chest. It crafts a table from four of the five retained oak planks, places it on the existing
+stone floor at (-7, 72, -285), compresses nine of the sixteen looted iron nuggets into the third ingot, and
+crafts one bucket. It verifies the bucket, seven remaining nuggets, one remaining oak plank, retained fire
+charge and iron pickaxe, and unchanged survivor location, chest and obsidian after cold restart. All actions
+are normal inventory clicks and block interaction; no grants, teleports, world edits or difficulty changes
+are used.
+
+Run on a disposable copy of the original stopped checkpoint with `-Keep -NoCache -Compression`, without
+`-Fresh`. The scenario passed both boots on shared manifest `d0e55b1f37aea68a` (server SHA-256
+`EA092F3834C5E0F284E26D28FFD472861879D070104DDDB2BC4089FE052C71D3`, bot
+`ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`), loading all 33 original
+archives in 387.1346 ms and 504.1725 ms. The passing log is
+`run/cos-2683-nether-survey-ready/scenario.log`. The stopped post-craft save and the log are preserved
+under `cache/handoffs/cos-2683-bucket-save/`; the new 36 world files and original 33 archives are
+identified by SHA-256. All files in the original portal checkpoint and its archives were reverified unchanged.
+
+This is server-side preparation and restart evidence, not a new graphical acceptance or successful Nether
+entry. Continue from a copy of the bucket checkpoint, acquire the missing portal materials naturally, and
+retain the same survivor and save through ignition and dimension travel. The broader E8 route remains open.

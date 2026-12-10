@@ -1,0 +1,81 @@
+# Prepare the original survivor to repair the generated ruined portal.
+# Run with -Keep -NoCache -Compression against a copy of the stopped
+# seed-12345 checkpoint, without -Fresh. No grants, teleports or world edits.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned -3.68 72 -284.5 if entity @a[name=survivor,distance=..0.7]
+await-cmd 15 Found 5 matching item && clear survivor minecraft:oak_planks 0
+await-cmd 15 Found 2 matching item && clear survivor minecraft:iron_ingot 0
+await-cmd 15 Found 16 matching item && clear survivor minecraft:iron_nugget 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:fire_charge 0
+await-cmd 15 No items were found && clear survivor minecraft:bucket 0
+bot expect inventory-within 30 slot 13 minecraft:oak_planks 5
+bot inventory-click 13 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 13 left
+bot expect inventory-within 30 slot 0 minecraft:crafting_table 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 30 item minecraft:crafting_table
+bot inventory-click minecraft:crafting_table swap-0
+bot expect inventory-within 30 slot 36 minecraft:crafting_table 1
+bot hotbar 0
+bot look 90 33
+bot expect block -7 71 -285 minecraft:stone
+bot expect block -7 72 -285 minecraft:air
+bot place -7 71 -285 up
+await-cmd 30 ^Test passed && execute if block -7 72 -285 minecraft:crafting_table
+bot look 90 20
+bot use -7 72 -285 east
+bot expect inventory-within 30 slot 36 minecraft:iron_nugget 16
+bot inventory-click 36 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 36 left
+bot expect inventory-within 30 slot 0 minecraft:iron_ingot 1
+bot inventory-click 0 shift-left
+await-cmd 15 Found 3 matching item && clear survivor minecraft:iron_ingot 0
+bot inventory-click minecraft:iron_ingot left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 5 right
+bot expect inventory-within 30 cursor minecraft:air 0
+bot expect inventory-within 30 slot 0 minecraft:bucket 1
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 30 Found 1 matching item && clear survivor minecraft:bucket 0
+await-cmd 15 Found 7 matching item && clear survivor minecraft:iron_nugget 0
+await-cmd 15 No items were found && clear survivor minecraft:iron_ingot 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:oak_planks 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:fire_charge 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:iron_pickaxe 0
+bot quit
+stop
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+await-cmd 30 ^Test passed && execute positioned -3.68 72 -284.5 if entity @a[name=survivor,distance=..0.7]
+await-cmd 30 ^Test passed && execute if block -7 72 -285 minecraft:crafting_table if block -5 73 -286 minecraft:obsidian if block -4 72 -286 lootr:chest
+await-cmd 30 Found 1 matching item && clear survivor minecraft:bucket 0
+await-cmd 15 Found 7 matching item && clear survivor minecraft:iron_nugget 0
+await-cmd 15 No items were found && clear survivor minecraft:iron_ingot 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:oak_planks 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:fire_charge 0
+await-cmd 15 Found 1 matching item && clear survivor minecraft:iron_pickaxe 0
+bot expect inventory-within 30 item minecraft:bucket
+reject \[bot\] error:|panicked
+bot quit
+stop
