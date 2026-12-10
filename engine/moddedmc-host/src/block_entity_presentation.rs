@@ -10,7 +10,7 @@ use pumpkin_core::{
 };
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use pumpkin_util::math::position::BlockPos;
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:block_entity_presentation";
@@ -20,7 +20,7 @@ const MAX_DISTANCE: u16 = 128;
 struct Snapshot {
     entity: Weak<dyn BlockEntity>,
     kind: String,
-    data: Option<Value>,
+    data: Option<Box<str>>,
     distance: u16,
     dirty: bool,
     viewers: HashMap<Uuid, bool>,
@@ -28,7 +28,7 @@ struct Snapshot {
 }
 
 struct Alternate {
-    data: Value,
+    data: Box<str>,
     audience: HashSet<[u8; 16]>,
     mode: u8,
     resolve: abi::PresentationViewer,
@@ -169,17 +169,12 @@ unsafe extern "C" fn send_viewer(
     let Some(kind) = kind(world, pos) else {
         return false;
     };
-    let bytes = json!({
-        "version": 1, "x": pos.0.x, "y": pos.0.y, "z": pos.0.z,
-        "kind": kind, "transient": true, "snapshot": data,
-    })
-    .to_string()
-    .into_bytes();
+    let bytes = encode_packet(pos, &kind, true, Some(&data));
     player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
     true
 }
 
-unsafe fn read_data(data: Str) -> Result<Option<Value>, ()> {
+unsafe fn read_data(data: Str) -> Result<Option<Box<str>>, ()> {
     if data.len == 0 {
         return Ok(None);
     }
@@ -188,14 +183,41 @@ unsafe fn read_data(data: Str) -> Result<Option<Value>, ()> {
     }
     // SAFETY: the validated descriptor refers to borrowed bytes.
     let value: Value = serde_json::from_slice(unsafe { data.bytes() }).map_err(|_| ())?;
-    value.is_object().then_some(Some(value)).ok_or(())
+    if !value.is_object() {
+        return Err(());
+    }
+    serde_json::to_string(&value)
+        .map(|json| Some(json.into_boxed_str()))
+        .map_err(|_| ())
+}
+
+fn encode_packet(pos: BlockPos, kind: &str, transient: bool, snapshot: Option<&str>) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut bytes = Vec::with_capacity(96 + kind.len() + snapshot.map_or(4, str::len));
+    let _ = write!(
+        bytes,
+        r#"{{"version":1,"x":{},"y":{},"z":{},"kind":"#,
+        pos.0.x, pos.0.y, pos.0.z
+    );
+    let _ = serde_json::to_writer(&mut bytes, kind);
+    if transient {
+        bytes.extend_from_slice(br#","transient":true"#);
+    }
+    bytes.extend_from_slice(br#","snapshot":"#);
+    if let Some(snapshot) = snapshot {
+        bytes.extend_from_slice(snapshot.as_bytes());
+    } else {
+        bytes.extend_from_slice(b"null");
+    }
+    bytes.push(b'}');
+    bytes
 }
 
 fn store(
     world: &World,
     pos: Pos,
     max_distance: u16,
-    data: Option<Value>,
+    data: Option<Box<str>>,
     alternate: Option<Alternate>,
 ) -> bool {
     if !(1..=MAX_DISTANCE).contains(&max_distance) {
@@ -239,7 +261,7 @@ impl Snapshot {
         &mut self,
         entity: Weak<dyn BlockEntity>,
         kind: String,
-        data: Option<Value>,
+        data: Option<Box<str>>,
         distance: u16,
     ) {
         if !Weak::ptr_eq(&self.entity, &entity)
@@ -279,33 +301,16 @@ impl Snapshot {
     }
 
     fn packet(&self, pos: BlockPos, show: bool, selected: bool) -> Vec<u8> {
-        #[derive(serde::Serialize)]
-        struct Packet<'a> {
-            version: u8,
-            x: i32,
-            y: i32,
-            z: i32,
-            kind: &'a str,
-            snapshot: Option<&'a Value>,
-        }
         let data = show
             .then(|| {
                 if selected {
-                    self.alternate.as_ref().map(|variant| &variant.data)
+                    self.alternate.as_ref().map(|variant| variant.data.as_ref())
                 } else {
-                    self.data.as_ref()
+                    self.data.as_deref()
                 }
             })
             .flatten();
-        serde_json::to_vec(&Packet {
-            version: 1,
-            x: pos.0.x,
-            y: pos.0.y,
-            z: pos.0.z,
-            kind: &self.kind,
-            snapshot: data,
-        })
-        .unwrap_or_default()
+        encode_packet(pos, &self.kind, false, data)
     }
 }
 
@@ -371,6 +376,9 @@ pub fn tick(server: &Server) {
         entry.dirty = false;
         live
     });
+    if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
+        active.shrink_to_fit();
+    }
 }
 
 #[cfg(test)]
@@ -388,7 +396,7 @@ mod tests {
         let mut entry = Snapshot {
             entity,
             kind: "example:station".into(),
-            data: Some(json!({"crop": 1})),
+            data: Some(r#"{"crop":1}"#.into()),
             distance: 16,
             dirty: true,
             viewers: HashMap::new(),
@@ -405,14 +413,14 @@ mod tests {
         entry.update(
             entry.entity.clone(),
             entry.kind.clone(),
-            Some(json!({"crop": 1})),
+            Some(r#"{"crop":1}"#.into()),
             16,
         );
         assert_eq!(entry.delivery(near, true, 25.0, true, false), None);
         entry.update(
             entry.entity.clone(),
             entry.kind.clone(),
-            Some(json!({"crop": 2})),
+            Some(r#"{"crop":2}"#.into()),
             16,
         );
         assert_eq!(entry.delivery(near, true, 25.0, true, false), Some(true));

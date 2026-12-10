@@ -52,8 +52,19 @@ const MAX_TELEPORT_DURATION: i32 = 59;
 const MAX_DISPLAY_CONTEXT: u8 = 9;
 const ITEM_DISPLAY_ALTERNATIVE_KEY: &str = "moddedmc:item_display_alternative";
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, Weak<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
+
+fn insert_display(id: i32, display: &Arc<ItemDisplayEntity>) {
+    let mut displays = crate::lock(&DISPLAYS);
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.display.entity.removed.load(Ordering::Relaxed))
+        });
+    }
+    displays.insert(id, Arc::downgrade(display));
+}
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
     if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
@@ -1929,12 +1940,12 @@ fn apply(entity: &ItemDisplayEntity, display: &abi::ItemDisplay) {
 }
 
 fn live(id: i32) -> Option<Arc<ItemDisplayEntity>> {
-    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
-    if entity.display.entity.removed.load(Ordering::Relaxed) {
+    let mut displays = crate::lock(&DISPLAYS);
+    let entity = displays.get(&id)?.upgrade();
+    let Some(entity) = entity.filter(|e| !e.display.entity.removed.load(Ordering::Relaxed)) else {
         displays.remove(&id);
         return None;
-    }
+    };
     Some(entity)
 }
 
@@ -1955,10 +1966,7 @@ unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::It
     display.set_item(stack);
     apply(&display, &shown);
     world.spawn_entity_non_save(display.clone());
-    DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2063,10 +2071,9 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id);
+    let entity = crate::lock(&DISPLAYS)
+        .remove(&id)
+        .and_then(|weak| weak.upgrade());
     if let Some(entity) = entity {
         world.remove_entity(entity.as_ref());
     }
@@ -2140,7 +2147,7 @@ unsafe extern "C" fn spawn_item_transformed(
     display.display.set_interpolation_start_delta_ticks(0);
     display.display.set_brightness(shown.brightness);
     world.spawn_entity_non_save(display.clone());
-    crate::lock(&DISPLAYS).insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2223,10 +2230,12 @@ unsafe extern "C" fn spawn_text(
     apply_text(&display, shown);
     world.spawn_entity_non_save(display.clone());
     let mut displays = crate::lock(&TEXT_DISPLAYS);
-    displays.retain(|_, weak| {
-        weak.upgrade()
-            .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
-    });
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
+        });
+    }
     let id = abi::TextDisplayHandle(*uuid::Uuid::new_v4().as_bytes());
     displays.insert(id, Arc::downgrade(&display));
     *out = id;
