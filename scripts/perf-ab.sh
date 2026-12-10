@@ -59,12 +59,14 @@ if git diff --quiet "$base_rev" HEAD -- "${inputs[@]}"; then
   echo "only mods changed: one server binary for both sides"
   scripts/vm-binaries.sh "$base_rev" "$out/server" || build_server "$out/server"
   base_bin=$out/server; head_bin=$out/server
+  pack_mods head  # head first: a change that doesn't build fails before the base side costs anything
   git -c advice.detachedHead=false checkout -q "$base_rev"; pack_mods base
-  git checkout -q "$head_ref"; pack_mods head
+  git checkout -q "$head_ref"
 else
   echo "engine or api changed: building both sides here"
+  build_server "$out/head/bin"; pack_mods head  # head first, as above
   git -c advice.detachedHead=false checkout -q "$base_rev"; build_server "$out/base/bin"; pack_mods base
-  git checkout -q "$head_ref"; build_server "$out/head/bin"; pack_mods head
+  git checkout -q "$head_ref"
   base_bin=$out/base/bin; head_bin=$out/head/bin
 fi
 
