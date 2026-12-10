@@ -22,21 +22,21 @@ client look_at {"pos":[0.5,101.4,0.5]}
 client-step 10 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Cooking Pot"}
-client screen_move {"dx":0,"dy":-72}
+client screen_move {"dx":0,"dy":-72,"rendered":true}
 client screenshot {"name":"pot-recipe-book-closed"}
 # The released non-highlighted sprite has 37 opaque pixels of RGB 2A592A.
 # No pixel of this color exists in the empty button rectangle on the old port.
 client assert_screenshot_pixels {"names":["pot-recipe-book-closed"],"x":474,"y":262,"width":40,"height":36,"rgb":"2A592A","min":120,"max":180}
 client-step 8 screen_click {"dx":-73,"dy":-40}
 client assert_result {"pointer":"/handled","equals":true}
-client screen_move {"dx":0,"dy":-80}
+client screen_move {"dx":0,"dy":-80,"rendered":true}
 client screenshot {"name":"pot-recipe-book-open"}
 # Only the granted recipe is known. The wide panel starts at GUI (160,97).
 client-step 10 screen_click {"dx":-95,"dy":-63}
 client type_text {"text":"cooked rice"}
 client-step 10 screen_click {"dx":-137,"dy":-40}
 client-step 15 wait_ticks {"ticks":10}
-client screen_move {"dx":0,"dy":-80}
+client screen_move {"dx":0,"dy":-80,"rendered":true}
 client screenshot {"name":"pot-recipe-book-missing-ghost"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
@@ -44,7 +44,7 @@ client assert_result {"pointer":"/slots/6/count","equals":0}
 client assert_result {"pointer":"/slots/7/count","equals":0}
 # Cookable filter hides the missing recipe; restoring it allows selection again.
 client-step 5 screen_click {"dx":-37,"dy":-63}
-client screen_move {"dx":0,"dy":-80}
+client screen_move {"dx":0,"dy":-80,"rendered":true}
 client screenshot {"name":"pot-recipe-book-filtered"}
 client-step 5 screen_click {"dx":-37,"dy":-63}
 cmd item replace entity TestClient hotbar.1 with farmersdelight:rice 5
@@ -71,13 +71,13 @@ cmd clear TestClient farmersdelight:rice 0
 expect No items were found
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":5}
-client screen_move {"dx":45,"dy":-20}
+client screen_move {"dx":45,"dy":-20,"rendered":true}
 client screenshot {"name":"pot-recipe-book-cold-tooltip"}
 cmd setblock 0 100 0 minecraft:magma_block
 client-step 140 wait_ticks {"ticks":120,"timeout_ms":45000}
 client read_screen
 client assert_result {"pointer":"/slots/8/count","equals":1}
-client screen_move {"dx":45,"dy":-20}
+client screen_move {"dx":45,"dy":-20,"rendered":true}
 client screenshot {"name":"pot-recipe-book-heated-tooltip"}
 cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id
 expect has the following block data: "farmersdelight:cooked_rice"$
@@ -85,7 +85,7 @@ expect has the following block data: "farmersdelight:cooked_rice"$
 client-step 125 wait_ticks {"ticks":110,"timeout_ms":45000}
 client read_screen
 client assert_result {"pointer":"/slots/6/count","equals":1}
-client screen_move {"dx":121,"dy":-49}
+client screen_move {"dx":121,"dy":-49,"rendered":true}
 client screenshot {"name":"pot-recipe-book-served-on-tooltip"}
 # Stabilize the continuing batch before extracting the first meal. Verify
 # the output on the authoritative server, not client-side click prediction.

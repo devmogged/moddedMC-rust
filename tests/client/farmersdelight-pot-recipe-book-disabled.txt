@@ -22,7 +22,7 @@ cmd item replace entity TestClient hotbar.2 with minecraft:bowl
 client-step 10 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Cooking Pot"}
-client screen_move {"dx":0,"dy":-72}
+client screen_move {"dx":0,"dy":-72,"rendered":true}
 client screenshot {"name":"pot-recipe-book-disabled"}
 client assert_screenshot_pixels {"names":["pot-recipe-book-disabled"],"x":474,"y":262,"width":40,"height":36,"rgb":"2A592A","min":0,"max":0}
 client-step 10 slot_click {"slot":47,"button":0,"mode":"quick_move"}
