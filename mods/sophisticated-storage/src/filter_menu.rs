@@ -17,7 +17,7 @@ use moddedmc_api::{
 use crate::{
     API, MENU, View, compacting,
     double_chests::Container,
-    filters, hopper_menu, hopper_upgrades,
+    feeding, filters, hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
     limited::Direction,
     magnets, open_view,
@@ -55,6 +55,7 @@ enum Kind {
     Magnet,
     Pickup,
     XpPump,
+    Feeding,
 }
 
 impl Kind {
@@ -67,6 +68,7 @@ impl Kind {
             4 => Some(Self::Magnet),
             5 => Some(Self::Pickup),
             6 => Some(Self::XpPump),
+            7 => Some(Self::Feeding),
             _ => None,
         }
     }
@@ -169,7 +171,10 @@ impl Editor {
 
     fn slots(self) -> usize {
         SLOTS
-            + if matches!(self.kind, Kind::Compacting | Kind::Void | Kind::Magnet) {
+            + if matches!(
+                self.kind,
+                Kind::Compacting | Kind::Void | Kind::Magnet | Kind::Feeding
+            ) {
                 9
             } else {
                 0
@@ -298,6 +303,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if voiding::label(id).is_some() => Kind::Void,
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
+        Some(id) if feeding::label(id).is_some() => Kind::Feeding,
         Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
@@ -365,6 +371,7 @@ fn open(
                 .or_else(|| voiding::label(id))
                 .or_else(|| magnets::label(id))
                 .or_else(|| magnets::pickup_label(id))
+                .or_else(|| feeding::label(id))
                 .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
         })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
@@ -631,6 +638,27 @@ fn render(
                 "Item Pickup Enabled"
             },
         )?;
+    } else if editor.kind == Kind::Feeding {
+        if advanced {
+            button(
+                DIRECTION,
+                "minecraft:bread",
+                match feeding::level(settings) {
+                    "any" => "Feed at Any Hunger",
+                    "full" => "Feed at Full Nutrition",
+                    _ => "Feed at Half Nutrition",
+                },
+            )?;
+            button(
+                GUI,
+                "minecraft:golden_apple",
+                if feeding::immediately_when_hurt(settings) {
+                    "Feed Immediately When Hurt"
+                } else {
+                    "Ignore Health"
+                },
+            )?;
+        }
     } else if editor.kind != Kind::Pickup {
         let direction = filters::string(settings, "direction", "both");
         let direction_text = match direction {
@@ -900,6 +928,9 @@ pub(crate) fn action(
             None
         } else {
             let mut sample = decode_stack(&cursor)?;
+            if editor.kind == Kind::Feeding && !feeding::edible(&cursor) {
+                return None;
+            }
             let id = filters::item_id(&sample)?;
             if tags::require().ok()?.memberships("item", id)?.is_empty() {
                 return None;
@@ -971,6 +1002,9 @@ pub(crate) fn action(
     if matches!(editor.kind, Kind::Magnet | Kind::Pickup) {
         magnets::changed(world, position);
     }
+    if editor.kind == Kind::Feeding {
+        feeding::changed(world, position);
+    }
     Some(())
 }
 
@@ -1011,6 +1045,9 @@ fn change(
             if cursor.is_empty() {
                 entries.remove(&key);
             } else {
+                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
+                    return None;
+                }
                 let mut stack = decode_stack(cursor)?;
                 stack.insert("count".into(), Value::Int(1));
                 entries.insert(key, Value::Compound(stack));
@@ -1062,6 +1099,21 @@ fn change(
         GUI if editor.kind == Kind::Magnet => (
             magnets::PICKUP_ITEMS,
             value(settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0))),
+        ),
+        DIRECTION if editor.kind == Kind::Feeding && advanced => (
+            feeding::LEVEL,
+            Value::String(
+                match feeding::level(settings) {
+                    "any" => "half",
+                    "half" => "full",
+                    _ => "any",
+                }
+                .into(),
+            ),
+        ),
+        GUI if editor.kind == Kind::Feeding && advanced => (
+            feeding::HURT,
+            value(!feeding::immediately_when_hurt(settings)),
         ),
         DIRECTION if editor.kind == Kind::Filter => (
             "direction",

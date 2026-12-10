@@ -52,6 +52,7 @@ mod inventory_menu;
 mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
+mod living_knockback;
 mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
@@ -90,6 +91,7 @@ mod world_lifecycle;
 mod world_mesh;
 mod world_points;
 mod worldgen_biomes;
+mod worldgen_block_entities;
 mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
@@ -230,6 +232,7 @@ pub struct Staging<'a> {
     player_death: Option<player_death::Callback>,
     player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
+    living_knockback: Option<abi::LivingKnockbackFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -807,6 +810,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_death_callback,
         player_death_with_kept_inventory_callback,
         player_damage_callback,
+        living_knockback_callback,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -879,6 +883,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_death: None,
             player_death_with_kept_inventory: None,
             player_damage: None,
+            living_knockback: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -948,6 +953,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_death,
             staging.player_death_with_kept_inventory,
             staging.player_damage,
+            staging.living_knockback,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -1048,6 +1054,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_death::register(module.id, player_death_callback);
     player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
+    living_knockback::register(living_knockback_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);

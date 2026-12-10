@@ -63,7 +63,7 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; only `Speed` changes playback |
 | `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
 | `super_glue` | `from`, optional `to`, `ticks` | `effects.superGlue` / glue outline |
-| `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, `connected` (false removes it) | Crafts & Additions wire links, drawn with the mod's `moddedmc/parts/wire/<material>` segments and the release sag |
+| `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, optional `texture` (defaults to `textures/wire/<material>.png` in the scene namespace), `connected` (false removes it) | Saved links draw only when both sockets are visible, follow the same section poses as their blocks, and use 24 crossed-strip sections with the release sag. |
 | `rotate_camera` | `degrees` | `scene.rotateCameraY` |
 | `indicator` | `pos`, `kind` (`rotation_direction` / `rotation_speed`) | `effects.rotationDirectionIndicator` / `rotationSpeedIndicator` |
 

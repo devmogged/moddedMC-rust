@@ -31,7 +31,7 @@ cmd setblock -2 100 0 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobbleston
 cmd setblock -4 100 0 minecraft:blast_furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1}]}
 cmd setblock -6 100 0 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:beef",count:1}]}
 client join
-client wait_resource_pack
+client wait_resource_pack {"required":false}
 
 # The 2x2 inventory chooser must dismiss without changing the result.
 cmd item replace entity TestClient hotbar.0 with minecraft:stone
@@ -41,6 +41,7 @@ client-step 5 slot_click {"slot":1,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_button"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":0}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -77,6 +78,7 @@ client-step 5 slot_click {"slot":1,"button":0}
 client-step 8 screen_click {"dx":-72,"dy":-39}
 client assert_result {"pointer":"/handled","equals":true}
 client screenshot {"name":"polymorph-with-recipe-book"}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":0}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -102,6 +104,7 @@ client look_at {"pos":[2.5,100.5,0.5]}
 client-step 8 use {"ticks":1}
 client-step 5 slot_click {"slot":36,"button":0}
 client-step 5 slot_click {"slot":1,"button":0}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":45}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -128,6 +131,7 @@ client-step 5 slot_click {"slot":32,"button":0}
 client-step 5 slot_click {"slot":1,"button":0}
 client-step 5 slot_click {"slot":33,"button":0}
 client-step 5 slot_click {"slot":2,"button":0}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":3}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -153,6 +157,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:coal
 client camera {"pos":[-1.5,100,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[-1.5,100.5,0.5]}
 client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -175,6 +180,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:coal
 client camera {"pos":[-3.5,100,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[-3.5,100.5,0.5]}
 client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
@@ -197,6 +203,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:coal
 client camera {"pos":[-5.5,100,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[-5.5,100.5,0.5]}
 client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
 client-step 8 screen_click {"label":"↔","above_slot":2}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen

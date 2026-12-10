@@ -202,6 +202,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
@@ -231,6 +232,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -272,6 +274,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
@@ -646,6 +649,22 @@ jigsaw pool additions. Request it with `Features::require_pool_templates`.
 `Features::add_pool_template` appends a rigid legacy template supplied through
 the mod datapack. The optional preference tries matching templates ahead of
 the ordinary weighted pool until one fits in a structure start.
+
+### Generation block entities (`moddedmc:worldgen_block_entities` v1)
+
+Require the interface with `worldgen_block_entities::require()` at startup.
+`replace_generated` compares the exact old runtime state within the borrowed
+generation region and installs a block entity with its initial named Java NBT
+compound (at most 64 KiB). It accepts only an unoccupied block-entity cell;
+existing block entities and pending records are protected. The new state's
+block-entity type and the actual placement coordinates supply `id`, `x`, `y`
+and `z`, overriding those fields in the payload. Invalid payloads, out-of-region
+coordinates and stale expected states return false without placing a block.
+`spawner_target` reads the current entity registry ID of a loaded ordinary
+spawner. `replace_spawner_target` compares that exact ID and changes it to a
+registered entity type, preserving other spawn parameters and publishing the
+updated block entity through the normal save and client update path. Missing
+or unloaded spawners, unknown replacement types and stale IDs return false.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 
@@ -1575,6 +1594,20 @@ the local release jar. Audio and event references can use a different namespace.
   request was accepted, not that an immune entity was slowed. The native move
   consumes the multiplier, rather than installing a persistent status effect.
 
+## Placed consumables (`moddedmc:placed_consumable`)
+
+`interaction::require_placed_consumable()?.finish` consumes one detached
+stack for a live noncreative player on the serial world tick. Pass a complete
+registered content block entity preimage and its replacement, including the
+source debit and any remainder. Use `require_durable_consumable()?.describe`
+to read the native use time and remainder. The caller owns the use schedule
+and any handling of the remainder.
+
+The host compares the loaded cell state, incarnation and saved NBT and journals
+its replacement with the native player result. Queued native actions and
+projectiles are published after the source commits. This operation rejects stale
+cells, unsupported consumables and active player or menu checkpoints.
+
 ## Compostability and wandering trader pools
 
 The pre-world interface `moddedmc:block_light` v1 starts with its byte size and
@@ -2362,6 +2395,21 @@ The callback is independent of equipped items and applies to unarmored players.
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming
 key; a veto does not replace it.
+
+## Living knockback (`moddedmc:living_knockback` v1)
+
+Require `living_knockback::require()` in `Mod::start`. The independent 64-bit
+table is 16 bytes, with `size` at byte 0 and `on_strength` at byte 8. Register
+one synchronous, read-only strength policy per mod during `Mod::register`.
+Each callback borrows the world, living victim and optional native credited
+attacker (kill credit at the time of the hit), plus the original and current
+knockback strengths as `f64`. It returns the adjusted strength, or the current
+strength to leave it unchanged. Policies compose in registration order;
+non-finite results and SDK callback panics leave the current strength unchanged.
+Handles are valid only for the call. The native calculation applies ordinary
+knockback resistance, direction, velocity and player synchronization after the
+policy. Raw entity pushes, explosions and mob-specific overrides that bypass
+the ordinary living knockback calculation are unaffected.
 
 ## Player death drops (`moddedmc:player_death` v1)
 

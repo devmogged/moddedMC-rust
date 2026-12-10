@@ -9,7 +9,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    compacting,
+    compacting, feeding,
     inventory::{Compound, Inventory, decode_stack},
     magnets, stack_upgrades, voiding,
 };
@@ -22,12 +22,13 @@ const DATA: &str = "minecraft:custom_data";
 const DAMAGE: &str = "minecraft:damage";
 static DEFAULT_SETTINGS: LazyLock<Compound> = LazyLock::new(Compound::new);
 pub(crate) const MAX_FILTER_SLOTS: usize = 20;
-const CONFIG_FILES: [&str; 5] = [
+const CONFIG_FILES: [&str; 6] = [
     "filter.json",
     "compacting.json",
     "magnet.json",
     "pickup.json",
     "void.json",
+    "feeding.json",
 ];
 static SLOT_CONFIG: OnceLock<[SlotConfig; CONFIG_FILES.len()]> = OnceLock::new();
 
@@ -155,6 +156,7 @@ pub(crate) fn slot_count(id: &str) -> Option<usize> {
         magnets::BASIC | magnets::ADVANCED => 2,
         magnets::CONTACT | magnets::ADVANCED_CONTACT => 3,
         voiding::BASIC | voiding::ADVANCED => 4,
+        feeding::BASIC | feeding::ADVANCED => 5,
         _ => return None,
     };
     let config = SLOT_CONFIG
@@ -175,6 +177,7 @@ pub(crate) fn advanced(id: &str) -> bool {
             | voiding::ADVANCED
             | magnets::ADVANCED
             | magnets::ADVANCED_CONTACT
+            | feeding::ADVANCED
     )
 }
 

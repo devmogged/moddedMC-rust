@@ -1,0 +1,91 @@
+# Configure the real advanced Feeding editor and observe automatic consumption.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_feeding_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:suspicious_stew
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_feeding_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Feeding Upgrade"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:bread"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:golden_apple"}
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+cmd data get block 0 149 0 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".filter_items."0"
+expect Found no elements matching
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:suspicious_stew"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:suspicious_stew"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":82,"button":0}
+client screenshot {"name":"advanced-feeding-settings"}
+client close_screen
+cmd execute if data block 0 149 0 {UpgradeItems:[{id:"sophisticatedstorage:advanced_feeding_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{is_allow_list:1b,hunger_level:"full",feed_immediately_when_hurt:0b,filter_items:{"0":{id:"minecraft:suspicious_stew",count:1}}}}}}]}
+expect Test passed
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:suspicious_stew",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1}]
+expect Test passed
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:bread",count:7},{Slot:1b,id:"minecraft:suspicious_stew",count:1,components:{"minecraft:suspicious_stew_effects":[{id:"minecraft:night_vision",duration:1200}]}}]}
+client camera {"pos":[0.5,149,-6.5],"yaw":0,"pitch":0}
+cmd effect give TestClient minecraft:hunger 60 255 true
+tick 200
+cmd data get entity TestClient foodLevel
+expect following entity data: 0$
+cmd effect clear TestClient minecraft:hunger
+cmd execute if data block 0 149 0 Items[{Slot:1b,id:"minecraft:suspicious_stew",count:1}]
+expect Test passed
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+tick 120
+cmd data get entity TestClient foodLevel
+expect following entity data: 6$
+cmd data get entity TestClient active_effects[{id:"minecraft:night_vision"}].id
+expect following entity data: "minecraft:night_vision"$
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:bread",count:7}] if data block 0 149 0 Items[{Slot:1b,id:"minecraft:bowl",count:1}]
+expect Test passed
+client screenshot {"name":"feeding-hunger-restored","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Feeding Upgrade"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:suspicious_stew"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"feeding-settings-restored"}
+client close_screen
+client assert_no_render_errors
+stop

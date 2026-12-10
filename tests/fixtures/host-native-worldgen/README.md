@@ -14,6 +14,15 @@ unloaded source columns with the bounded noise-biome query. A configured
 feature checks exact block and fluid states for dry, source, flowing,
 falling, lava and waterlogged cells before writing its marker.
 
+The final decoration callback also installs a chest with an explicit loot
+table and a blaze spawner using `moddedmc:worldgen_block_entities`. It rejects
+invalid payloads, stale states, non-entity blocks, out-of-radius placement and
+replacement of an existing block entity. The console scenario compares the
+loaded spawner's exact target, changes it to a zombie, and checks both entities
+again after restart. The real-client scenario
+`tests/client/host-native-worldgen-block-entities.txt` captures the generated,
+updated and restored spawner.
+
 Build the fixture through the worktree's build gate, then stage the raw DLL for
 the server scenario and package the same library for the real client:
 
