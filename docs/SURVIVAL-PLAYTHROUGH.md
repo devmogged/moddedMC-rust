@@ -180,3 +180,63 @@ The server and bot hashes are the same as the bucket preparation above. The stop
 The original bucket checkpoint remains unchanged. This is server-side natural resource acquisition and
 restart evidence, not a real-client visual acceptance. The next step is to acquire lava and cast the
 five missing frame blocks before ignition and Nether travel.
+
+## Natural iron and the second bucket
+
+From the preserved water checkpoint, the original survivor excavated a four-step staircase and mined
+three natural iron ore blocks at (-8, 68, -280), (-9, 67, -280), and (-9, 67, -279). The initial
+inventory probe saw two raw iron before the last pickup; the stopped save held all three, confirmed
+on reconnect. The survivor climbed the same stairs, crafted four dark oak planks from a retained log
+and a furnace from eight cobblestone, and placed the furnace at (-8, 72, -283). A single immediate
+server probe preceded the placement update; a read-only survey of the stopped save and subsequent
+live checks confirmed the furnace. The first furnace interaction did not establish its menu before
+the item clicks. From a slightly more distant position, explicit menu-slot readiness checks passed,
+three raw iron smelted into three ingots, and the survivor crafted the second bucket in the original
+crafting table. The water bucket, fire charge and all previous equipment were retained. No grants,
+teleportation, world edits or difficulty changes were used.
+
+The stopped save at (-3.617939951698963, 72, -284.48951818503554) retained exactly 18 inventory
+stacks, including both buckets, 28 cobblestone, three netherrack, two dark oak planks and iron pickaxe
+damage 35. Health remained 14.333332. The
+[second-bucket checkpoint scenario](../tests/scenarios/survival-natural-second-bucket-checkpoint.txt)
+passed both cold boots (33 original archives in 1.0531877 s and 390.924 ms) on an independent copy
+with the same server/bot manifest d0e55b1f37aea68a as the water checkpoint. It checks exact inventory,
+health, position, the three excavated ore blocks, placed furnace/table, original obsidian and Lootr
+chest, and both client-observed bucket slots. Use the same replay flags as above. The stopped
+continuation, all 36 world-file hashes, 33 identical archive hashes, live logs (including failed
+probes), recovery scripts and passing replay log are preserved under
+`cache/handoffs/cos-2683-second-bucket-save/`. The original water checkpoint was reverified
+unchanged. This is headless gameplay and persistence evidence, not a fresh real-client graphical
+acceptance or proof of Nether entry.
+
+A read-only survey of the earlier terrain identified a natural lava source at (-9, 52, -273).
+The planned staircase from the excavated iron vein to its bank (-9, 53, -274) has 15 additional
+waypoints; the route is recorded in `cache/handoffs/cos-2683-lava-route.json`. Collection and
+portal casting remain to be exercised on the continuing save.
+
+## Natural lava collection
+
+Continuing from the second-bucket checkpoint, the original survivor walked the existing iron
+staircase and excavated toward the natural lava bank. The first descent stopped at (-7, 63, -276):
+a live client survey showed solid custom block carriers where the offline Anvil survey reported
+air. The survivor retained 14.333332 health and both buckets. The revised route avoids those
+carriers, preserving solid floors and a reversible one-block staircase. The route was checked
+against live floor readings before excavation and successfully traversed in both directions.
+
+At the bank (-9, 53, -274), the survivor verified source lava at (-9, 52, -273) and filled the
+crafted second bucket using normal item interaction. The survivor climbed back to the original
+ruin at (-3.594129757946421, 72, -284.491633000332), with one water bucket, one lava bucket,
+64 cobblestone, eight andesite, one coal, the retained fire charge and all original tools and
+equipment. Health remained 14.333332. No grants, teleportation, world edits or difficulty
+changes were used.
+
+The [lava checkpoint scenario](../tests/scenarios/survival-natural-lava-checkpoint.txt) passed
+both cold boots (all 33 original archives in 572.1834 ms and 356.5934 ms), with the exact 20-stack
+inventory, both filled buckets, health, position, original ruin, furnace, crafting table and
+excavated route samples. Use the same replay flags and shared server/bot manifest
+d0e55b1f37aea68a as the earlier checkpoints. The stopped save, 36 world-file hashes, all 33
+unchanged archive hashes, actual walking route, failed first descent and successful reroute
+logs, scripts and replay log are preserved under `cache/handoffs/cos-2683-lava-save/`.
+The earlier second-bucket checkpoint was reverified unchanged. This is headless gameplay and
+persistence evidence; casting the missing frame blocks, lighting the portal and Nether entry
+remain open.
