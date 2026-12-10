@@ -1,0 +1,53 @@
+# IrradiatedEffect 2.0.2: level I never ticks; each higher-level damage tick
+# gives an unprotected player 0.4 exhaustion plus the radiation damage type's
+# 0.1 exhaustion. The complete Hazmat suit suppresses both.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart dosimeter
+await 25 \[bot\] joined as dosimeter
+cmd gamemode creative dosimeter
+cmd tp dosimeter 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1033 104 1033 minecraft:smooth_stone
+cmd fill 1027 105 1027 1033 109 1033 minecraft:air
+cmd gamemode survival dosimeter
+wait 4
+await-cmd 5 following entity data: 20f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 0f$ && data get entity dosimeter foodExhaustionLevel
+# Level I is inert for damage and exhaustion even without protective equipment.
+cmd effect give dosimeter alexscaves:irradiated 7 0 true
+await-cmd 5 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity dosimeter active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 15 Test passed && execute if entity @a[name=dosimeter,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+await-cmd 5 following entity data: 20f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 0f$ && data get entity dosimeter foodExhaustionLevel
+# At amplifier 1 the 140-tick effect crosses the damage point (100) once.
+cmd item replace entity dosimeter armor.head with alexscaves:hazmat_mask
+cmd item replace entity dosimeter armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity dosimeter armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity dosimeter armor.feet with alexscaves:hazmat_boots
+cmd effect give dosimeter alexscaves:irradiated 7 1 true
+await-cmd 5 amplifier: 1b.*alexscaves:irradiated && data get entity dosimeter active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 15 Test passed && execute if entity @a[name=dosimeter,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+await-cmd 5 following entity data: 20f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 0f$ && data get entity dosimeter foodExhaustionLevel
+cmd item replace entity dosimeter armor.head with minecraft:air
+cmd item replace entity dosimeter armor.chest with minecraft:air
+cmd item replace entity dosimeter armor.legs with minecraft:air
+cmd item replace entity dosimeter armor.feet with minecraft:air
+cmd effect give dosimeter alexscaves:irradiated 7 1 true
+await-cmd 5 amplifier: 1b.*alexscaves:irradiated && data get entity dosimeter active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 15 Test passed && execute if entity @a[name=dosimeter,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+await-cmd 5 following entity data: 19f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 0\.5f$ && data get entity dosimeter foodExhaustionLevel
+# At amplifier 2 the 240-tick effect crosses the 150 and 50 points.
+cmd effect give dosimeter alexscaves:irradiated 12 2 true
+await-cmd 5 amplifier: 2b.*alexscaves:irradiated && data get entity dosimeter active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 20 Test passed && execute if entity @a[name=dosimeter,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+await-cmd 5 following entity data: 17f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 1\.5f$ && data get entity dosimeter foodExhaustionLevel
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop

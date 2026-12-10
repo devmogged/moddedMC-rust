@@ -1,0 +1,27 @@
+# The release atlas uses its second row for hardcore full/half hearts.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties hardcore=true
+gamerules deterministic
+start
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd effect give TestClient alexscaves:irradiated 120 0 false
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+cmd damage TestClient 9 minecraft:generic
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 11f$
+client screenshot {"name":"radiation-hardcore-half","hide_hud":false}
+client assert_no_render_errors
+stop

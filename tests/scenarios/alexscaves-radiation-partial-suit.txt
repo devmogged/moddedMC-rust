@@ -1,0 +1,43 @@
+# IrradiatedEffect 2.0.2: one Hazmat piece scales each successful hit to
+# 0.75 before vanilla armor absorption, with only the damage type's 0.1
+# exhaustion (no bare-player 0.4 surcharge). Use 16 spaced damage opportunities
+# and infer accepted hits from exhaustion, so random misses cannot change the
+# expected damage per hit. Probability of all 16 misses is 0.15^16.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart dosimeter
+await 25 \[bot\] joined as dosimeter
+cmd gamemode creative dosimeter
+cmd tp dosimeter 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1033 104 1033 minecraft:smooth_stone
+cmd fill 1027 105 1027 1033 109 1033 minecraft:air
+cmd gamemode survival dosimeter
+wait 4
+cmd attribute dosimeter minecraft:knockback_resistance base set 1
+await-cmd 5 is 1(\.0+)?$ && attribute dosimeter minecraft:knockback_resistance get
+cmd item replace entity dosimeter armor.feet with alexscaves:hazmat_boots
+await-cmd 5 is 2(\.0+)?$ && attribute dosimeter minecraft:armor get
+await-cmd 5 is 0\.5$ && attribute dosimeter minecraft:armor_toughness get
+await-cmd 5 following entity data: 20f$ && data get entity dosimeter Health
+await-cmd 5 following entity data: 0f$ && data get entity dosimeter foodExhaustionLevel
+await-cmd 5 following entity data: 20$ && data get entity dosimeter foodLevel
+await-cmd 5 following entity data: 5f$ && data get entity dosimeter foodSaturationLevel
+# Amplifier 10: interval 20 ticks, duration 320, 16 scheduled damage ticks.
+cmd effect give dosimeter alexscaves:irradiated 16 10 true
+await-cmd 5 amplifier: 10b.*alexscaves:irradiated && data get entity dosimeter active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 25 Test passed && execute if entity @a[name=dosimeter,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+await-cmd 5 following entity data: 20$ && data get entity dosimeter foodLevel
+await-cmd 5 following entity data: 5f$ && data get entity dosimeter foodSaturationLevel
+# Armor 2, toughness 0.5, raw damage 0.75:
+# 0.75 * (1 - (2 - 0.75 / (2 + 0.5 / 4)) / 25) = 0.700588235 HP.
+# Match both live NBT fields in the same snapshot: for n=1..16 successful
+# hits, Health is 20 minus n times the absorbed damage, exhaustion is 0.1*n.
+# Health prefixes retain three decimals; exhaustion tolerates f32 tail digits.
+await-cmd 5 following entity data: \{(?:(?=.*\bHealth: 19\.299[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.1(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 18\.598[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.2(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 17\.898[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.3(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 17\.197[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.4(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 16\.497[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.5(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 15\.796[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.6(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 15\.095[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.7(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 14\.395[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.8(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 13\.694[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 0\.9(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 12\.994[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1(?:\.0(?:0{4,}[0-9]*)?)?f(?:,|\}))|(?=.*\bHealth: 12\.293[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.1(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 11\.592[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.2(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 10\.892[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.3(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 10\.191[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.4(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 9\.491[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.5(?:0{4,}[0-9]*)?f(?:,|\}))|(?=.*\bHealth: 8\.790[0-9]*f(?:,|\}))(?=.*\bfoodExhaustionLevel: 1\.6(?:0{4,}[0-9]*)?f(?:,|\}))).* && data get entity dosimeter
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop
