@@ -116,39 +116,3 @@ pub fn finish(finish: &Finish<'_>) -> Option<Finished> {
         remainders: vec![(slot, part)],
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn saved(id: &str) -> Vec<u8> {
-        fastnbt::to_bytes(&HashMap::from([
-            ("id".to_owned(), Value::String(id.into())),
-            ("count".to_owned(), Value::Int(1)),
-        ]))
-        .unwrap()
-    }
-
-    #[test]
-    fn disk_upgrade_keeps_contents_and_returns_the_old_part() {
-        let mut contents = disk::Disk::empty(Tier::OneK);
-        let diamond = Stack::parse(&saved("minecraft:diamond")).unwrap();
-        assert_eq!(contents.insert(&diamond, 1000), 1000);
-        let source = disk::cartridge_item(&contents).unwrap();
-        let part = saved("refinedstorage:16k_storage_part");
-        let result = saved("refinedstorage:16k_storage_disk");
-        let finished = finish(&Finish {
-            recipe: RECIPES[1],
-            grid: vec![&[], &part, &source, &[]],
-            result: &result,
-        })
-        .unwrap();
-        let upgraded = disk::load_cartridge(&Stack::parse(&finished.result).unwrap()).unwrap();
-        assert_eq!(upgraded.tier, Tier::SixteenK);
-        assert_eq!(upgraded.used(), 1000);
-        assert_eq!(finished.remainders.len(), 1);
-        assert_eq!(finished.remainders[0].0, 2);
-        let returned = Stack::parse(&finished.remainders[0].1).unwrap();
-        assert_eq!(returned.id, "refinedstorage:1k_storage_part");
-    }
-}

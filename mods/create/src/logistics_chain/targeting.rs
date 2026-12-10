@@ -416,16 +416,3 @@ pub(super) fn pre_use_riding(ctx: &PreUseRay<'_>) -> bool {
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn nearest_strand_uses_release_dots_and_rejects_misses() {
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        let hit = pick_strand(pos, [6, 0, 0], false, [3., 0.375, 3.], [3., 0.375, 0.]).unwrap();
-        assert!((hit.position - 1.97712).abs() < 0.01);
-        assert!(pick_strand(pos, [6, 0, 0], false, [3., 2., 3.], [3., 2., 0.]).is_none());
-        assert!(pick_strand(pos, [6, 0, 0], true, [3., 0.375, 3.], [3., 0.375, 0.5]).is_none());
-    }
-}

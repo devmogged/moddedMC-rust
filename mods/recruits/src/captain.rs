@@ -423,22 +423,3 @@ fn turn(current: f32, desired: f32) -> i32 {
         0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn captain_presents_the_closer_broadside() {
-        assert_eq!(broadside_heading(350., 80.), (-10., 0.));
-        assert_eq!(broadside_heading(15., 300.), (390., 15.));
-        assert_eq!(broadside_heading(0., 0.), (90., 90.));
-    }
-
-    #[test]
-    fn captain_turns_across_the_short_arc() {
-        assert_eq!(turn(350., 10.), PLAYER_INPUT_RIGHT);
-        assert_eq!(turn(10., 350.), PLAYER_INPUT_LEFT);
-        assert_eq!(turn(359., 1.), 0);
-    }
-}

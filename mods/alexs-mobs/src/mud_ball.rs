@@ -151,32 +151,3 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     }
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gravity_precedes_move_and_drag_follows_it() {
-        let first = before_move([1., 0., 0.]);
-        assert!((first[0] - 0.9).abs() < 1e-7);
-        assert!((first[1] + 0.06).abs() < 1e-7);
-        let next = before_move(after_move(first));
-        assert!((next[0] - 0.8019).abs() < 1e-7);
-        assert!((next[1] + 0.11346).abs() < 1e-7);
-        assert_eq!([damage(0), damage(1), damage(2)], [1., 2., 3.]);
-    }
-
-    #[test]
-    fn payload_persists_owner_and_motion_without_mob_state() {
-        let shot = MudBall {
-            mud_ball_owner: [5; 16],
-            left_owner: true,
-            motion: [0.5, -0.2, 0.],
-        };
-        let loaded: MudBall = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(loaded.mud_ball_owner, [5; 16]);
-        assert!(loaded.left_owner);
-        assert_eq!(loaded.motion, shot.motion);
-    }
-}

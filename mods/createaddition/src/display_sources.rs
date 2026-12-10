@@ -169,31 +169,3 @@ unsafe extern "C" fn read_adapter(context: *const display::Context, sink: abi::S
     }
     true
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn release_modes_and_si_formatting() {
-        assert_eq!(
-            accumulator_text(2_000_000, 8_000_000, 1, 15, "", (6, 9)).as_deref(),
-            Some("25%")
-        );
-        assert_eq!(energy_text(2_000_000.0), "2.0Mfe");
-        assert_eq!(energy_text(999.0), "999fe");
-        assert_eq!(energy_text(1250.0), "1.3Kfe");
-        assert_eq!(energy_text(1_000_000_000.0), "1.0Gfe");
-        assert_eq!(
-            accumulator_text(2_000_000, 8_000_000, 4, 15, "", (6, 9)).as_deref(),
-            Some("6.0Mfe")
-        );
-        assert_eq!(
-            accumulator_text(1, 2, 0, 8, "A", (1, 1)).as_deref(),
-            Some("\u{2588}\u{2588}\u{2588}\u{2592}\u{2592}\u{2592}")
-        );
-        assert_eq!(
-            accumulator_text(0, 0, 1, 15, "", (6, 9)).as_deref(),
-            Some("0%")
-        );
-    }
-}

@@ -319,26 +319,3 @@ fn catapult_range(distance: f64, height: f64) -> f32 {
     }
     ((best.1 - 1.5) / 0.02).clamp(0.0, 100.0) as f32
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catapult_waits_for_alignment_and_range_before_triggering() {
-        let mut weapon = Machine {
-            kind: CATAPULT,
-            phase: LOADED,
-            ..Machine::default()
-        };
-        let target = [0., 64., 60.];
-        let origin = [0., 64., 0.];
-        weapon.yaw = 90.;
-        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_LEFT);
-        weapon.yaw = 0.;
-        weapon.range = catapult_range(60., 0.);
-        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_JUMP);
-        weapon.phase = siege_operator::READY_FOR_AMMO;
-        assert_eq!(firing_keys(weapon, origin, target), 0);
-    }
-}

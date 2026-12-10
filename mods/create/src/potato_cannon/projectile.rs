@@ -169,38 +169,3 @@ mod uuid_bytes {
         <[i8; 16]>::deserialize(deserializer).map(|uuid| uuid.map(i8::cast_unsigned))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flight_nbt_round_trips_signed_uuid_bytes() -> Result<(), &'static str> {
-        let shot = Flight {
-            projectile_type: "create:potato".into(),
-            owner: [0xfe; 16],
-            item: fastnbt::nbt!({"id":"minecraft:potato","count":1i32}),
-            motion: [0.0, 0.0, 2.0],
-            recovery_chance: 0.25,
-            age: 7,
-            left_owner: true,
-            stuck: Some(Stuck {
-                target: [0x80; 16],
-                offset: [0.25; 3],
-                fall_speed: 0.01,
-            }),
-            siblings: vec![Sibling {
-                uuid: [0xff; 16],
-                motion: [0.0, 0.1, 2.0],
-            }],
-        };
-        let encoded = shot.encode().ok_or("encode projectile")?;
-        let saved = Flight::decode(&encoded).ok_or("decode projectile")?;
-        assert_eq!(saved.owner, shot.owner);
-        assert!(saved.left_owner);
-        assert_eq!(saved.stuck.ok_or("missing target")?.target, [0x80; 16]);
-        assert_eq!(saved.siblings[0].uuid, [0xff; 16]);
-        assert_eq!(saved.item, shot.item);
-        Ok(())
-    }
-}

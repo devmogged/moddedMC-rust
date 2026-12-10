@@ -24,9 +24,14 @@ expect following block data: 0\.5f$
 tick 1
 cmd execute if block 1 151 1 minecraft:observer[powered=false] if block 2 151 1 minecraft:moving_piston if block 4 151 1 minecraft:stone
 expect Test passed
+snapshot retraction-start
 cmd data get block 2 151 1 progress
 expect following block data: 0(?:\.0)?f$
 tick 1
+# Java may retain a clean chunk's preceding disk snapshot. Dirty a distant
+# support cell in the same chunk so this is a fresh serializer comparison.
+cmd setblock 5 150 2 minecraft:dirt
+snapshot retraction-next
 cmd data get block 2 151 1 progress
 expect following block data: 0\.5f$
 tick 5
