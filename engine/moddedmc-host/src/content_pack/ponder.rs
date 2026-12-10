@@ -118,16 +118,7 @@ pub(super) fn compile(
             (item, Value::Array(scenes))
         })
         .collect();
-    // The client sees carrier items, not the server's custom item registry.
-    // Preserve the registered names for catalog entries without translations.
-    let names: Map<String, Value> = index
-        .keys()
-        .filter_map(|id| {
-            let item = pumpkin_data::item::Item::from_registry_key(id)?;
-            let entry = content::item(item.id)?;
-            Some((id.clone(), Value::String(entry.display_name.to_owned())))
-        })
-        .collect();
+    let names = registered_names(&index);
     let mut result = json!({"version": 1, "items": index});
     if !names.is_empty() {
         result["names"] = Value::Object(names);
@@ -136,6 +127,19 @@ pub(super) fn compile(
         result["navigation"] = Value::Object(navigation);
     }
     pack.json(INDEX, &result)
+}
+
+/// The client sees carrier items, not the server's custom item registry.
+/// Preserve registered names for catalog entries without translations.
+fn registered_names(index: &Map<String, Value>) -> Map<String, Value> {
+    index
+        .keys()
+        .filter_map(|id| {
+            let item = pumpkin_data::item::Item::from_registry_key(id)?;
+            let entry = content::item(item.id)?;
+            Some((id.clone(), Value::String(entry.display_name.to_owned())))
+        })
+        .collect()
 }
 
 fn text_keys(compiled: &Value, keys: &mut BTreeSet<String>) {
@@ -293,7 +297,12 @@ fn storyboard(
             let Some((ns, path)) = texture.split_once(':') else {
                 continue;
             };
-            if !valid_model(texture) || !path.starts_with("textures/") || !path.ends_with(".png") {
+            if !valid_model(texture)
+                || !path.starts_with("textures/")
+                || !std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+            {
                 continue;
             }
             let file = format!("assets/{ns}/{path}");
