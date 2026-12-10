@@ -1,0 +1,34 @@
+# Two cold boots of the natural toolmaking checkpoint on manifest d8932ebf049d17de.
+# The retained table was placed and exactly 3 cobblestone + 2 sticks crafted a new pick.
+# -Keep -NoCache -Compression without -Fresh.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+bot expect pos -65.49132 73 -229.55604 within 0.3
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -65.49132 73 -229.55604 if entity @a[name=survivor,distance=..0.3]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot:\ 0b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:water_bucket"\},\ \{Slot:\ 1b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:dark_oak_log"\},\ \{Slot:\ 3b,\ components:\ \{\},\ count:\ 61,\ id:\ "minecraft:cobblestone"\},\ \{Slot:\ 4b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:lodestone"\},\ \{Slot:\ 5b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:golden_apple"\},\ \{Slot:\ 6b,\ components:\ \{minecraft:damage:\ 234\},\ count:\ 1,\ id:\ "minecraft:iron_pickaxe"\},\ \{Slot:\ 7b,\ components:\ \{minecraft:damage:\ 6\},\ count:\ 1,\ id:\ "minecraft:wooden_pickaxe"\},\ \{Slot:\ 8b,\ components:\ \{minecraft:damage:\ 49\},\ count:\ 1,\ id:\ "minecraft:stone_pickaxe"\},\ \{Slot:\ 9b,\ components:\ \{\},\ count:\ 64,\ id:\ "minecraft:netherrack"\},\ \{Slot:\ 10b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:dark_oak_planks"\},\ \{Slot:\ 11b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:coal"\},\ \{Slot:\ 12b,\ components:\ \{\},\ count:\ 9,\ id:\ "minecraft:andesite"\},\ \{Slot:\ 13b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:oak_planks"\},\ \{Slot:\ 14b,\ components:\ \{\},\ count:\ 50,\ id:\ "minecraft:cobblestone"\},\ \{Slot:\ 15b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:warped_fungus"\},\ \{Slot:\ 16b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:twisting_vines"\},\ \{Slot:\ 18b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:warped_roots"\},\ \{Slot:\ 19b,\ components:\ \{\},\ count:\ 26,\ id:\ "minecraft:netherrack"\},\ \{Slot:\ 20b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:stone_pickaxe"\},\ \{Slot:\ 30b,\ components:\ \{\},\ count:\ 13,\ id:\ "minecraft:dirt"\},\ \{Slot:\ 32b,\ components:\ \{\},\ count:\ 25,\ id:\ "minecraft:leaf_litter"\},\ \{Slot:\ 33b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:bucket"\},\ \{Slot:\ 34b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:clock"\},\ \{Slot:\ 35b,\ components:\ \{\},\ count:\ 7,\ id:\ "minecraft:iron_nugget"\},\ (?:\{Slot:\ 100b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_boots"\},\ \{Slot:\ 103b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_helmet"\}|\{Slot:\ 103b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_helmet"\},\ \{Slot:\ 100b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_boots"\})\]$ && data get entity survivor Inventory
+bot expect inventory-within 30 slot 5 minecraft:golden_helmet 1
+bot expect inventory-within 30 slot 8 minecraft:golden_boots 1
+await-cmd 15 ^Test passed$ && execute in minecraft:the_nether if block -64 72 -230 minecraft:warped_nylium if block -64 73 -230 minecraft:crafting_table
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+bot expect pos -65.49132 73 -229.55604 within 0.3
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned -65.49132 73 -229.55604 if entity @a[name=survivor,distance=..0.3]
+await-cmd 15 following entity data: 20f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot:\ 0b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:water_bucket"\},\ \{Slot:\ 1b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:dark_oak_log"\},\ \{Slot:\ 3b,\ components:\ \{\},\ count:\ 61,\ id:\ "minecraft:cobblestone"\},\ \{Slot:\ 4b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:lodestone"\},\ \{Slot:\ 5b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:golden_apple"\},\ \{Slot:\ 6b,\ components:\ \{minecraft:damage:\ 234\},\ count:\ 1,\ id:\ "minecraft:iron_pickaxe"\},\ \{Slot:\ 7b,\ components:\ \{minecraft:damage:\ 6\},\ count:\ 1,\ id:\ "minecraft:wooden_pickaxe"\},\ \{Slot:\ 8b,\ components:\ \{minecraft:damage:\ 49\},\ count:\ 1,\ id:\ "minecraft:stone_pickaxe"\},\ \{Slot:\ 9b,\ components:\ \{\},\ count:\ 64,\ id:\ "minecraft:netherrack"\},\ \{Slot:\ 10b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:dark_oak_planks"\},\ \{Slot:\ 11b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:coal"\},\ \{Slot:\ 12b,\ components:\ \{\},\ count:\ 9,\ id:\ "minecraft:andesite"\},\ \{Slot:\ 13b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:oak_planks"\},\ \{Slot:\ 14b,\ components:\ \{\},\ count:\ 50,\ id:\ "minecraft:cobblestone"\},\ \{Slot:\ 15b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:warped_fungus"\},\ \{Slot:\ 16b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:twisting_vines"\},\ \{Slot:\ 18b,\ components:\ \{\},\ count:\ 2,\ id:\ "minecraft:warped_roots"\},\ \{Slot:\ 19b,\ components:\ \{\},\ count:\ 26,\ id:\ "minecraft:netherrack"\},\ \{Slot:\ 20b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:stone_pickaxe"\},\ \{Slot:\ 30b,\ components:\ \{\},\ count:\ 13,\ id:\ "minecraft:dirt"\},\ \{Slot:\ 32b,\ components:\ \{\},\ count:\ 25,\ id:\ "minecraft:leaf_litter"\},\ \{Slot:\ 33b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:bucket"\},\ \{Slot:\ 34b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:clock"\},\ \{Slot:\ 35b,\ components:\ \{\},\ count:\ 7,\ id:\ "minecraft:iron_nugget"\},\ (?:\{Slot:\ 100b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_boots"\},\ \{Slot:\ 103b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_helmet"\}|\{Slot:\ 103b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_helmet"\},\ \{Slot:\ 100b,\ components:\ \{\},\ count:\ 1,\ id:\ "minecraft:golden_boots"\})\]$ && data get entity survivor Inventory
+bot expect inventory-within 30 slot 5 minecraft:golden_helmet 1
+bot expect inventory-within 30 slot 8 minecraft:golden_boots 1
+await-cmd 15 ^Test passed$ && execute in minecraft:the_nether if block -64 72 -230 minecraft:warped_nylium if block -64 73 -230 minecraft:crafting_table
+reject \[bot\] error:|panicked
+bot quit
+stop

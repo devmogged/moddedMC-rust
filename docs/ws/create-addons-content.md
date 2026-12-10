@@ -74,7 +74,7 @@ Confirmed published 2.6.2b NeoForge Minecraft 1.21.1 binary contains `plus.drago
 
 New logic-only `mods/create-central-kitchen/src/recipe_unpacking.rs` models complete package planning and atomic inventory insertion for up to 9 slots: source-preferred order context; equal-count occupied slots; one-unit layout before uniform bulk batches; overlapping ingredient matching with bitmask memo; component-aware merging; fail-closed overflow; and `Plan.apply` preflight before mutation. A test inventory implements the relevant `IItemHandler` operations.
 
-`cargo test -p create-central-kitchen` passed 9/9, formatting and strict Clippy passed. This is only an `rlib`, no runtime content, recipes or native package. The actual Create packager and Farmer's Delight cooking bridges require inter-mod services and recipe/inventory callbacks; this module must not be described as a playable addon or parity-complete. Original NeoForge oracle, persisted world/bot scenarios and hot-path performance still pending.
+At the kernel milestone, `cargo test -p create-central-kitchen` passed 9/9, formatting and strict Clippy passed. That initial slice was an `rlib` without runtime integration. Subsequent native integration and Ponder work is now on main, including Cooking Pot delivery, all applicable arm points, Deployers, Saws, burner heat and presentation. The [final #2102 acceptance evidence](https://github.com/devmogged/moddedMC-rust/issues/2102#issuecomment-7583803606) supersedes this kernel-only status: 10/10 native scenarios and 553/553 real-client steps (247 Central Kitchen, 306 Createaddition regressions). This does not establish a direct NeoForge performance comparison.
 
 ## Enchantment Industry 2.5.4 exact XP arithmetic
 

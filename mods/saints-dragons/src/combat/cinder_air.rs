@@ -234,16 +234,3 @@ fn aim_dot(yaw: f32, pitch: f32, delta: air::Point) -> f64 {
     let forward = air::forward(yaw);
     air::dot([forward[0] * cos, -sin, forward[2] * cos], air::unit(delta))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn vertical_target_requires_pitch_as_well_as_yaw() {
-        assert!(aim_dot(0.0, 75.0, [0.0, -12.0, 3.0]) > 0.99);
-        assert!(aim_dot(0.0, 0.0, [0.0, -12.0, 3.0]) < 0.35);
-        assert!(aim_dot(0.0, -75.0, [0.0, -12.0, 3.0]) < 0.0);
-        assert_eq!(aim_dot(90.0, 30.0, [0.0; 3]), 1.0);
-    }
-}

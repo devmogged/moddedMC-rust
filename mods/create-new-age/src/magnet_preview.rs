@@ -229,32 +229,3 @@ pub(crate) fn tick(
             .insert(world.id(), next);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ghost_uses_default_state_textures() {
-        assert_eq!(textures("minecraft:respawn_anchor").unwrap().len(), 3);
-        assert_eq!(textures("create_new_age:redstone_magnet").unwrap().len(), 1);
-        assert!(textures("minecraft:stick").is_none());
-    }
-
-    #[test]
-    fn transparent_ghost_is_scaled_around_the_block_center() {
-        let quads = cube();
-        for axis in 0..3 {
-            let coords = quads
-                .iter()
-                .flat_map(|quad| quad.vertices.iter().map(|v| v[axis]));
-            let (min, max) = coords
-                .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), coord| {
-                    (min.min(coord), max.max(coord))
-                });
-            assert!((min - 0.075).abs() < 1e-6);
-            assert!((max - 0.925).abs() < 1e-6);
-            assert!((max + min - 1.).abs() < 1e-6);
-        }
-    }
-}

@@ -75,9 +75,10 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Real-client checks
 
 ## Create: Central Kitchen
-- [x] Mechanical Arm deposits onto Farmer's Delight cutting boards
-- [ ] Unpacking planner and other arm points
-- [ ] Deployers and transport interactions
+- [x] Cooking Pot package planning and delivery; Mechanical Arm transfers and food portions
+- [x] Cutting Board recipe conversion for Deployers and Saws, and stripping byproducts
+- [x] Direct and conducted burner heat, active cooking, and release presentation controls
+- [x] All five Ponder guides and related guide navigation; Survival/restart and real-client checks ([#2102](https://github.com/devmogged/moddedMC-rust/issues/2102))
 
 ## Create: Copper and Zinc
 - [x] All six mixing, crushing and milling recipes
@@ -107,15 +108,16 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Electric motor and alternator
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
-- [ ] Native fluids and bioethanol
-- [ ] Food and stuck integration
-- [ ] Advancements
-- [ ] Client parity: effect icons, mechanical crafting
+- [x] Native fluids and bioethanol
+- [x] Food and stuck integration
+- [x] Advancements
+- [x] Client parity: effect icons, mechanical crafting
 
 ## Curios API
 - [x] Wearing accessories in Curios slots
 - [ ] Curios screen and slot configuration
-- [ ] Accessory effects and the API other ports call
+- [x] Service other ports use to read and swap worn accessories (#2900)
+- [ ] Accessory effects
 
 ## Easy Villagers
 - [x] Villager pick-up and release

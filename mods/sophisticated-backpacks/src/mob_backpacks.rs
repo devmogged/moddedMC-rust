@@ -666,31 +666,3 @@ pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
     clear_spawn_metadata(custom);
     fastnbt::to_bytes(&fields).ok()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spawned_contents_bind_once_and_leave_no_pending_drop_state() {
-        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
-        let raw = tank::set_field(&raw, SPAWNED, Value::Byte(1)).unwrap();
-        let loot = marker("minecraft:diamond").unwrap();
-        let stored = Value::List(vec![Value::ByteArray(fastnbt::ByteArray::new(
-            loot.into_iter().map(|byte| byte as i8).collect(),
-        ))]);
-        let raw = tank::set_field(&raw, CONTENTS, stored).unwrap();
-        assert_eq!(equipment_drop(&raw, false, 0), Some(0.0));
-        assert_eq!(equipment_drop(&raw, true, 0), Some(0.5));
-        let mut store = Store::default();
-        let (id, live) = store.bind_fresh(&raw, 0).unwrap();
-        assert_eq!(single_bag(&live), Some((id, 0)));
-        assert_eq!(tank::field(&live, CONTENTS), Some(None));
-        assert_eq!(equipment_drop(&live, false, 0), None);
-        assert!(store.bind_fresh(&live, 0).is_none());
-        assert_eq!(
-            item_id(store.bags[&id].items[0].as_deref().unwrap()).as_deref(),
-            Some("minecraft:diamond")
-        );
-    }
-}

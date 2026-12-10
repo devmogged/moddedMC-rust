@@ -1,0 +1,249 @@
+# E5: naturally generated fortress spawn populations, seed 12345.
+# The spawner is left intact; blaze counts may include spawner output.
+# Wither skeletons demonstrate the structure-specific natural spawn pool.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:fortress
+await 60 The nearest minecraft:fortress is at \[112, ~, 672\]
+cmd execute in minecraft:the_nether run forceload add -16 544 239 799
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+bot physics manual
+cmd execute in minecraft:the_nether run tp survivor 112.5 100 672.5
+await 45 \[bot\] teleported to .*112\.5.*100\.0.*672\.5
+await-cmd 120 Test passed && execute in minecraft:the_nether if block 117 75 681 minecraft:spawner
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd execute in minecraft:the_nether run summon minecraft:wither_skeleton 112.5 100 672.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute in minecraft:the_nether if entity @e[type=minecraft:wither_skeleton,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute in minecraft:the_nether as @e[type=minecraft:wither_skeleton,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute in minecraft:the_nether as @e[type=minecraft:wither_skeleton,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #wither_skeleton_total distribution 0
+
+# Independent sample 1
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #fortress1_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #fortress1_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_wither_skeleton distribution 1
+await-cmd 15 #fortress1_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_wither_skeleton distribution
+cmd scoreboard players set #fortress1_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #fortress1_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_skeleton distribution 1
+await-cmd 15 #fortress1_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_skeleton distribution
+cmd scoreboard players set #fortress1_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #fortress1_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_blaze distribution 1
+await-cmd 15 #fortress1_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_blaze distribution
+cmd scoreboard players set #fortress1_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #fortress1_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_zombified_piglin distribution 1
+await-cmd 15 #fortress1_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_zombified_piglin distribution
+cmd scoreboard players set #fortress1_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #fortress1_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_piglin distribution 1
+await-cmd 15 #fortress1_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_piglin distribution
+cmd scoreboard players set #fortress1_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #fortress1_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_magma_cube distribution 1
+await-cmd 15 #fortress1_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_magma_cube distribution
+cmd scoreboard players set #fortress1_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #fortress1_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_ghast distribution 1
+await-cmd 15 #fortress1_ghast has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_ghast distribution
+cmd scoreboard players set #fortress1_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #fortress1_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_enderman distribution 1
+await-cmd 15 #fortress1_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_enderman distribution
+cmd scoreboard players set #fortress1_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #fortress1_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_hoglin distribution 1
+await-cmd 15 #fortress1_hoglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_hoglin distribution
+cmd scoreboard players set #fortress1_strider distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #fortress1_strider distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_strider distribution 1
+await-cmd 15 #fortress1_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_strider distribution
+cmd scoreboard players set #fortress1_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #fortress1_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_zombie distribution 1
+await-cmd 15 #fortress1_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_zombie distribution
+cmd scoreboard players set #fortress1_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #fortress1_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_creeper distribution 1
+await-cmd 15 #fortress1_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_creeper distribution
+cmd scoreboard players set #fortress1_cow distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #fortress1_cow distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_cow distribution 1
+await-cmd 15 #fortress1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_cow distribution
+cmd scoreboard players set #fortress1_bat distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #fortress1_bat distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress1_bat distribution 1
+await-cmd 15 #fortress1_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_bat distribution
+cmd scoreboard players set #fortress1_custom distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #fortress1_custom distribution 1
+await-cmd 15 #fortress1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress1_custom distribution
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #wither_skeleton_total distribution += #fortress1_wither_skeleton distribution
+
+# Independent sample 2
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #fortress2_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #fortress2_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_wither_skeleton distribution 1
+await-cmd 15 #fortress2_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_wither_skeleton distribution
+cmd scoreboard players set #fortress2_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #fortress2_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_skeleton distribution 1
+await-cmd 15 #fortress2_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_skeleton distribution
+cmd scoreboard players set #fortress2_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #fortress2_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_blaze distribution 1
+await-cmd 15 #fortress2_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_blaze distribution
+cmd scoreboard players set #fortress2_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #fortress2_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_zombified_piglin distribution 1
+await-cmd 15 #fortress2_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_zombified_piglin distribution
+cmd scoreboard players set #fortress2_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #fortress2_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_piglin distribution 1
+await-cmd 15 #fortress2_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_piglin distribution
+cmd scoreboard players set #fortress2_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #fortress2_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_magma_cube distribution 1
+await-cmd 15 #fortress2_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_magma_cube distribution
+cmd scoreboard players set #fortress2_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #fortress2_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_ghast distribution 1
+await-cmd 15 #fortress2_ghast has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_ghast distribution
+cmd scoreboard players set #fortress2_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #fortress2_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_enderman distribution 1
+await-cmd 15 #fortress2_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_enderman distribution
+cmd scoreboard players set #fortress2_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #fortress2_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_hoglin distribution 1
+await-cmd 15 #fortress2_hoglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_hoglin distribution
+cmd scoreboard players set #fortress2_strider distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #fortress2_strider distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_strider distribution 1
+await-cmd 15 #fortress2_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_strider distribution
+cmd scoreboard players set #fortress2_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #fortress2_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_zombie distribution 1
+await-cmd 15 #fortress2_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_zombie distribution
+cmd scoreboard players set #fortress2_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #fortress2_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_creeper distribution 1
+await-cmd 15 #fortress2_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_creeper distribution
+cmd scoreboard players set #fortress2_cow distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #fortress2_cow distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_cow distribution 1
+await-cmd 15 #fortress2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_cow distribution
+cmd scoreboard players set #fortress2_bat distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #fortress2_bat distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress2_bat distribution 1
+await-cmd 15 #fortress2_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_bat distribution
+cmd scoreboard players set #fortress2_custom distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #fortress2_custom distribution 1
+await-cmd 15 #fortress2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress2_custom distribution
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #wither_skeleton_total distribution += #fortress2_wither_skeleton distribution
+
+# Independent sample 3
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #fortress3_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #fortress3_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_wither_skeleton distribution 1
+await-cmd 15 #fortress3_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_wither_skeleton distribution
+cmd scoreboard players set #fortress3_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #fortress3_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_skeleton distribution 1
+await-cmd 15 #fortress3_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_skeleton distribution
+cmd scoreboard players set #fortress3_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #fortress3_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_blaze distribution 1
+await-cmd 15 #fortress3_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_blaze distribution
+cmd scoreboard players set #fortress3_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #fortress3_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_zombified_piglin distribution 1
+await-cmd 15 #fortress3_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_zombified_piglin distribution
+cmd scoreboard players set #fortress3_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #fortress3_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_piglin distribution 1
+await-cmd 15 #fortress3_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_piglin distribution
+cmd scoreboard players set #fortress3_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #fortress3_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_magma_cube distribution 1
+await-cmd 15 #fortress3_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_magma_cube distribution
+cmd scoreboard players set #fortress3_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #fortress3_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_ghast distribution 1
+await-cmd 15 #fortress3_ghast has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_ghast distribution
+cmd scoreboard players set #fortress3_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #fortress3_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_enderman distribution 1
+await-cmd 15 #fortress3_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_enderman distribution
+cmd scoreboard players set #fortress3_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #fortress3_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_hoglin distribution 1
+await-cmd 15 #fortress3_hoglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_hoglin distribution
+cmd scoreboard players set #fortress3_strider distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #fortress3_strider distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_strider distribution 1
+await-cmd 15 #fortress3_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_strider distribution
+cmd scoreboard players set #fortress3_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #fortress3_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_zombie distribution 1
+await-cmd 15 #fortress3_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_zombie distribution
+cmd scoreboard players set #fortress3_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #fortress3_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_creeper distribution 1
+await-cmd 15 #fortress3_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_creeper distribution
+cmd scoreboard players set #fortress3_cow distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #fortress3_cow distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_cow distribution 1
+await-cmd 15 #fortress3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_cow distribution
+cmd scoreboard players set #fortress3_bat distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #fortress3_bat distribution 1
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #fortress3_bat distribution 1
+await-cmd 15 #fortress3_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_bat distribution
+cmd scoreboard players set #fortress3_custom distribution 0
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #fortress3_custom distribution 1
+await-cmd 15 #fortress3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #fortress3_custom distribution
+cmd execute in minecraft:the_nether positioned 112.5 100 672.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #wither_skeleton_total distribution += #fortress3_wither_skeleton distribution
+await-cmd 15 #wither_skeleton_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #wither_skeleton_total distribution
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+bot quit
+stop

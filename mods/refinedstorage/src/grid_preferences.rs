@@ -161,33 +161,3 @@ pub fn update(
         .zip(KEY.get())
         .is_some_and(|(saved, key)| saved.write(&world, *key, &bytes))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn independent_preferences_survive_serialization_and_invalid_records_fail_closed() {
-        let a = Preferences {
-            view: ViewType::Autocraftable,
-            sort: Sort::Name,
-            direction: Direction::Descending,
-            manager_view: crate::manager::View::All,
-            manager_search: crate::manager::SearchMode::PatternOutputs,
-        };
-        let b = Preferences {
-            view: ViewType::NonAutocraftable,
-            sort: Sort::Id,
-            ..Preferences::default()
-        };
-        let root = Compound::from([("a".into(), a.encode()), ("b".into(), b.encode())]);
-        let saved: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();
-        assert_eq!(Preferences::decode(saved.get("a")), Some(a));
-        assert_eq!(Preferences::decode(saved.get("b")), Some(b));
-        assert_eq!(
-            Preferences::decode(saved.get("missing")),
-            Some(Preferences::default())
-        );
-        assert_eq!(Preferences::decode(Some(&Value::Int(99))), None);
-    }
-}

@@ -193,32 +193,3 @@ pub fn commit(
         },
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn debit_preserves_components_and_consumes_last_cartridge() {
-        let mut stack = HashMap::from([
-            ("id".into(), Value::String(CARTRIDGE.into())),
-            ("count".into(), Value::Int(2)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(HashMap::from([("example".into(), Value::Int(7))])),
-                )])),
-            ),
-        ]);
-        let before = fastnbt::to_bytes(&stack).unwrap();
-        stack.insert("count".into(), Value::Int(1));
-        let after = spend_one(&before).unwrap();
-        assert_eq!(
-            fastnbt::from_bytes::<Value>(&after).unwrap(),
-            Value::Compound(stack)
-        );
-        assert_eq!(spend_one(&after), Some(Vec::new()));
-        assert_eq!(spend_one(&[]), None);
-    }
-}

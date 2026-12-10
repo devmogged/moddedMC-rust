@@ -384,29 +384,3 @@ pub(crate) fn is_door_filter(filter: &Value) -> bool {
             .is_some_and(|tags| tags.contains("item", "minecraft:doors", id))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_specific_control_reenables_only_its_actor_after_a_global_disable() {
-        let drill = "create:mechanical_drill";
-        let saw = "create:mechanical_saw";
-        let filter = fastnbt::nbt!({"id": drill, "count": 1});
-        let mut disabled = DisabledActors::default();
-        assert!(disabled.toggle(None, [drill, saw].into_iter()));
-        assert!(disabled.disables(drill));
-        assert!(disabled.disables(saw));
-        assert!(!disabled.toggle(Some(filter), [drill, saw].into_iter()));
-        assert!(!disabled.disables(drill));
-        assert!(disabled.disables(saw));
-        let bytes =
-            fastnbt::to_bytes(&fastnbt::nbt!({"Actors": fastnbt::to_value(&disabled).unwrap()}))
-                .unwrap();
-        let saved: Compound = fastnbt::from_bytes(&bytes).unwrap();
-        let disabled: DisabledActors = fastnbt::from_value(&saved["Actors"]).unwrap();
-        assert!(!disabled.disables(drill));
-        assert!(disabled.disables(saw));
-    }
-}

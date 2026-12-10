@@ -475,10 +475,34 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
     Ok(())
 }
 
+type StorageStateCache = std::collections::HashMap<u32, Option<&'static Storage>>;
+static STORAGE_STATE_CACHE: std::sync::LazyLock<std::sync::RwLock<StorageStateCache>> =
+    std::sync::LazyLock::new(Default::default);
+
 pub(crate) fn storage(state: u32) -> Option<&'static Storage> {
-    let selector = API.get()?.content.describe_state(state)?;
-    let id = selector.split('[').next()?;
-    STORAGE.iter().find(|storage| storage.id == id)
+    if state == 0 {
+        return None;
+    }
+    if let Ok(cache) = STORAGE_STATE_CACHE.read()
+        && let Some(&cached) = cache.get(&state)
+    {
+        return cached;
+    }
+    let resolved = API
+        .get()?
+        .content
+        .describe_state(state)
+        .and_then(|selector| {
+            let id = selector.split('[').next()?;
+            STORAGE.iter().find(|storage| storage.id == id)
+        });
+    if let Ok(mut cache) = STORAGE_STATE_CACHE.write() {
+        if cache.len() >= 4096 {
+            cache.clear();
+        }
+        cache.insert(state, resolved);
+    }
+    resolved
 }
 
 fn chest_properties(face: &str, wet: bool) -> String {
