@@ -1,0 +1,6 @@
+{
+  "overrides": {
+    "enableVanillaSoupExtraEffects": false,
+    "enableRabbitStewBuff": true
+  }
+}
