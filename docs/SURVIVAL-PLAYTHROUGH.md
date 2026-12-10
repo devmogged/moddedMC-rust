@@ -155,3 +155,28 @@ identified by SHA-256. All files in the original portal checkpoint and its archi
 This is server-side preparation and restart evidence, not a new graphical acceptance or successful Nether
 entry. Continue from a copy of the bucket checkpoint, acquire the missing portal materials naturally, and
 retain the same survivor and save through ignition and dimension travel. The broader E8 route remains open.
+
+## Natural water collection
+
+The same survivor continued from a hash-verified copy of the bucket checkpoint. A read-only conversion of
+another copy of the generated terrain to Anvil identified a natural shore source at (-18, 62, -286). The
+bot walked 28 waypoints to the bank at (-17, 63, -286), excavating eight stone blocks and one grass block
+with its retained iron pickaxe. It selected the crafted bucket, aimed at the source and used the item,
+then walked the same 28 waypoints back to the ruin. No teleport, inventory grant, world-edit command or
+difficulty change was used. Health stayed at 14.333332 throughout; the authoritative inventory contained
+one water bucket, eight additional cobblestone and one additional dirt, with iron pickaxe damage rising
+from 6 to 15. The survivor saved at (-3.63119854570955, 72, -284.52736784823475).
+
+The live trip loaded all 33 original archives in 5.2377885 s. The
+[water checkpoint scenario](../tests/scenarios/survival-natural-water-checkpoint.txt) passed both cold
+boots on an independent copy, loading 33 archives in 900.9689 ms and 359.6618 ms. It verifies the exact
+15-stack authoritative inventory (slots, IDs, components and counts), water bucket, survivor position,
+all nine excavated blocks, placed crafting table, original obsidian and generated Lootr chest. Use
+`-Keep -NoCache -Compression` without `-Fresh`. The server manifest is `d0e55b1f37aea68a`; its engine,
+API, workspace manifest and toolchain inputs match main `1f9d1fb7044ef71efbd682cc6b25595efdb9a70a`.
+The server and bot hashes are the same as the bucket preparation above. The stopped continuation,
+36 world-file hashes, 33 unchanged archive hashes, actual route and live logs are under
+`cache/handoffs/cos-2683-water-save/`; the replay log is `run/cos-2683-water-replay/scenario.log`.
+The original bucket checkpoint remains unchanged. This is server-side natural resource acquisition and
+restart evidence, not a real-client visual acceptance. The next step is to acquire lava and cast the
+five missing frame blocks before ignition and Nether travel.
