@@ -2110,19 +2110,25 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
         if config.vanilla_boat_slowdown_enable && config.vanilla_boat_speed_factor < 1.0 {
             for id in api.entities.players(world) {
                 api.entities.with_entity(world, id, |player| {
-                    api.effects
-                        .boat_acceleration(player, config.vanilla_boat_speed_factor as f32);
+                    if player.vehicle().is_some() {
+                        api.effects
+                            .boat_acceleration(player, config.vanilla_boat_speed_factor as f32);
+                    }
                 });
             }
         }
     }
     // Actor ticks acquire the ship lock before publishing new shots. Do not
     // hold the shot map lock while damage acquires the ship lock.
-    let shots: Vec<_> = SHOTS
-        .lock()
-        .unwrap()
-        .extract_if(|_, shot| shot.dimension == dimension)
-        .collect();
+    let shots: Vec<_> = {
+        let mut guard = SHOTS.lock().unwrap();
+        if guard.is_empty() {
+            return;
+        }
+        guard
+            .extract_if(|_, shot| shot.dimension == dimension)
+            .collect()
+    };
     for (id, mut shot) in shots {
         let keep = api
             .entities
