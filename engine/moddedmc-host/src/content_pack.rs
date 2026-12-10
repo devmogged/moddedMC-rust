@@ -765,6 +765,13 @@ pub fn configure(
         zip_sha1,
         zip_url: zip_url.clone(),
     });
+    // Release the ~100k-entry namespace path index built for pack assembly; subsequent
+    // lookups (if any) lazily repopulate only the requested namespace.
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .by_namespace
+        .clear();
     let listener = tokio::net::TcpListener::from_std(listener)?;
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
