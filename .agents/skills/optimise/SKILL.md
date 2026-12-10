@@ -64,13 +64,13 @@ scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
 - **Mods only:** when the change is only in `mods/`, `perf-ab.sh` downloads CI's prebuilt server (`scripts/vm-binaries.sh`) and builds just the listed mods, about 30 s each.
 - **Engine or api:** compiling `pumpkin_data` alone needs 8.4 GB of RAM, more than a small VM has. When the `moddedmc-laptop` MCP tools are connected, push your branch (and its mmc-engine branch) and use them instead:
   - `build`, `check`, `test` and `bench` run on the owner's laptop with 32 threads;
-  - poll `job_status` until the job finishes.
+  - `job_status` waits up to 50 s for the job and, once it's done, returns `result` (the bench table, or the compiler errors). Just call it again while the job runs: no sleeps, no `lines`.
 - **Profiling:** `perf record -g --call-graph dwarf -p <pid>` works for your own processes. When it doesn't, use the `timers` in perf.ps1's `summary.json`.
 - **Focused microbenchmarks are good evidence** for a single hot function. Time the exact code path on real data in a scratch binary, the way the #3026 numbers below were measured. Keep that binary out of the PR.
 - **Disk:** delete `cache/perf-ab/<run>` once its numbers are in the PR.
 
 - **Benches:**
-  - `tests/bench/`: lag machines, `perf-explore`, `perf-idle`, `perf-boot`, and Create factories, trains and windmills.
+  - `tests/bench/`: lag machines, `perf-explore`, `perf-idle`, `perf-boot` (cold and warm boot rows), and Create factories, trains and windmills.
   - New scenarios come from `scripts/new-perf-scenario.ps1`.
 - **The CI perf gate is not your proof.** It only benchmarks the server without mods, and only when a file in `tests/bench/optimised-paths.txt` changed. A mod or host PR "passes" it without being measured. When your PR lands, add its hot files to that list so the gate protects them.
 - **Client-visible changes:**
