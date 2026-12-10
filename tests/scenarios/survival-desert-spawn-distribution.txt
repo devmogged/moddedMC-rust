@@ -1,0 +1,711 @@
+# E5: native desert mob eligibility and sampled populations at noon and midnight.
+# Run on a fresh world with -Seed 12345 -ViewDistance 8 -SimulationDistance 8.
+# Slimes are allowed in daylight at this low altitude; random population counts are observations.
+datapack tests/fixtures/survival-desert-distribution-world e5-desert-flat
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd setworldspawn 0 -60 0
+cmd forceload add -128 -128 127 127
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd tp survivor 0.5 -60 0.5
+await 20 \[bot\] teleported to .*0\.5.*-60\.0.*0\.5
+cmd gamemode creative survivor
+await-cmd 15 ^\[bot\] chat: .*Observer is creative && execute if entity @a[name=survivor,gamemode=creative] run tellraw survivor {"text":"Observer is creative"}
+await-cmd 120 ^\[bot\] chat: .*Generated biome ready && execute if biome 80 -60 0 minecraft:desert if biome -80 -60 0 minecraft:desert if biome 0 -60 80 minecraft:desert if biome 0 -60 -80 minecraft:desert if block 80 -61 0 minecraft:sand if block -80 -61 0 minecraft:sand if block 0 -61 80 minecraft:sand if block 0 -61 -80 minecraft:sand run tellraw survivor {"text":"Generated biome ready"}
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+# Verify the native count on a known animal. This control is removed before natural spawning.
+cmd summon minecraft:cow 2.5 -60 0.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute if entity @e[type=minecraft:cow,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute as @e[type=minecraft:cow,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute as @e[type=minecraft:cow,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+
+# day: independent windows with frozen daylight, fixed sample radius and freshly cleared entities.
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd scoreboard players set #day_passive_total distribution 0
+
+# day sample 1
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #day1_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #day1_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_cow distribution 1
+await-cmd 15 #day1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_cow distribution
+cmd scoreboard players set #day1_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #day1_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_sheep distribution 1
+await-cmd 15 #day1_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_sheep distribution
+cmd scoreboard players set #day1_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #day1_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_pig distribution 1
+await-cmd 15 #day1_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_pig distribution
+cmd scoreboard players set #day1_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #day1_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_chicken distribution 1
+await-cmd 15 #day1_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_chicken distribution
+cmd scoreboard players set #day1_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #day1_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_horse distribution 1
+await-cmd 15 #day1_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_horse distribution
+cmd scoreboard players set #day1_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #day1_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_donkey distribution 1
+await-cmd 15 #day1_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_donkey distribution
+cmd scoreboard players set #day1_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #day1_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_rabbit distribution 1
+await-cmd 15 #day1_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_rabbit distribution
+cmd scoreboard players operation #day_passive_total distribution += #day1_rabbit distribution
+cmd scoreboard players set #day1_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #day1_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_camel distribution 1
+await-cmd 15 #day1_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_camel distribution
+cmd scoreboard players set #day1_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #day1_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_mooshroom distribution 1
+await-cmd 15 #day1_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_mooshroom distribution
+cmd scoreboard players set #day1_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #day1_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_zombie distribution 1
+await-cmd 15 #day1_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_zombie distribution
+cmd scoreboard players set #day1_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #day1_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_husk distribution 1
+await-cmd 15 #day1_husk has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_husk distribution
+cmd scoreboard players set #day1_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #day1_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_skeleton distribution 1
+await-cmd 15 #day1_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_skeleton distribution
+cmd scoreboard players set #day1_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #day1_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_parched distribution 1
+await-cmd 15 #day1_parched has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_parched distribution
+cmd scoreboard players set #day1_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #day1_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_creeper distribution 1
+await-cmd 15 #day1_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_creeper distribution
+cmd scoreboard players set #day1_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #day1_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_spider distribution 1
+await-cmd 15 #day1_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_spider distribution
+cmd scoreboard players set #day1_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #day1_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_witch distribution 1
+await-cmd 15 #day1_witch has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_witch distribution
+cmd scoreboard players set #day1_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #day1_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_enderman distribution 1
+await-cmd 15 #day1_enderman has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_enderman distribution
+cmd scoreboard players set #day1_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #day1_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_slime distribution 1
+await-cmd 15 #day1_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_slime distribution
+cmd scoreboard players set #day1_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #day1_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_zombie_villager distribution 1
+await-cmd 15 #day1_zombie_villager has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_zombie_villager distribution
+cmd scoreboard players set #day1_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #day1_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_zombie_horse distribution 1
+await-cmd 15 #day1_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_zombie_horse distribution
+cmd scoreboard players set #day1_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #day1_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_stray distribution 1
+await-cmd 15 #day1_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_stray distribution
+cmd scoreboard players set #day1_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #day1_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_bogged distribution 1
+await-cmd 15 #day1_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day1_bogged distribution
+cmd scoreboard players set #day1_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #day1_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day1_bat distribution 1
+await-cmd 15 #day1_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_bat distribution
+cmd scoreboard players set #day1_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #day1_custom distribution 1
+await-cmd 15 #day1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day1_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+
+# day sample 2
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #day2_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #day2_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_cow distribution 1
+await-cmd 15 #day2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_cow distribution
+cmd scoreboard players set #day2_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #day2_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_sheep distribution 1
+await-cmd 15 #day2_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_sheep distribution
+cmd scoreboard players set #day2_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #day2_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_pig distribution 1
+await-cmd 15 #day2_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_pig distribution
+cmd scoreboard players set #day2_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #day2_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_chicken distribution 1
+await-cmd 15 #day2_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_chicken distribution
+cmd scoreboard players set #day2_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #day2_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_horse distribution 1
+await-cmd 15 #day2_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_horse distribution
+cmd scoreboard players set #day2_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #day2_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_donkey distribution 1
+await-cmd 15 #day2_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_donkey distribution
+cmd scoreboard players set #day2_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #day2_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_rabbit distribution 1
+await-cmd 15 #day2_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_rabbit distribution
+cmd scoreboard players operation #day_passive_total distribution += #day2_rabbit distribution
+cmd scoreboard players set #day2_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #day2_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_camel distribution 1
+await-cmd 15 #day2_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_camel distribution
+cmd scoreboard players set #day2_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #day2_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_mooshroom distribution 1
+await-cmd 15 #day2_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_mooshroom distribution
+cmd scoreboard players set #day2_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #day2_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_zombie distribution 1
+await-cmd 15 #day2_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_zombie distribution
+cmd scoreboard players set #day2_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #day2_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_husk distribution 1
+await-cmd 15 #day2_husk has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_husk distribution
+cmd scoreboard players set #day2_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #day2_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_skeleton distribution 1
+await-cmd 15 #day2_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_skeleton distribution
+cmd scoreboard players set #day2_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #day2_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_parched distribution 1
+await-cmd 15 #day2_parched has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_parched distribution
+cmd scoreboard players set #day2_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #day2_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_creeper distribution 1
+await-cmd 15 #day2_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_creeper distribution
+cmd scoreboard players set #day2_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #day2_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_spider distribution 1
+await-cmd 15 #day2_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_spider distribution
+cmd scoreboard players set #day2_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #day2_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_witch distribution 1
+await-cmd 15 #day2_witch has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_witch distribution
+cmd scoreboard players set #day2_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #day2_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_enderman distribution 1
+await-cmd 15 #day2_enderman has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_enderman distribution
+cmd scoreboard players set #day2_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #day2_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_slime distribution 1
+await-cmd 15 #day2_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_slime distribution
+cmd scoreboard players set #day2_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #day2_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_zombie_villager distribution 1
+await-cmd 15 #day2_zombie_villager has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_zombie_villager distribution
+cmd scoreboard players set #day2_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #day2_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_zombie_horse distribution 1
+await-cmd 15 #day2_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_zombie_horse distribution
+cmd scoreboard players set #day2_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #day2_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_stray distribution 1
+await-cmd 15 #day2_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_stray distribution
+cmd scoreboard players set #day2_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #day2_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_bogged distribution 1
+await-cmd 15 #day2_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day2_bogged distribution
+cmd scoreboard players set #day2_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #day2_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day2_bat distribution 1
+await-cmd 15 #day2_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_bat distribution
+cmd scoreboard players set #day2_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #day2_custom distribution 1
+await-cmd 15 #day2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day2_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+
+# day sample 3
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #day3_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #day3_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_cow distribution 1
+await-cmd 15 #day3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_cow distribution
+cmd scoreboard players set #day3_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #day3_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_sheep distribution 1
+await-cmd 15 #day3_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_sheep distribution
+cmd scoreboard players set #day3_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #day3_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_pig distribution 1
+await-cmd 15 #day3_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_pig distribution
+cmd scoreboard players set #day3_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #day3_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_chicken distribution 1
+await-cmd 15 #day3_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_chicken distribution
+cmd scoreboard players set #day3_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #day3_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_horse distribution 1
+await-cmd 15 #day3_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_horse distribution
+cmd scoreboard players set #day3_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #day3_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_donkey distribution 1
+await-cmd 15 #day3_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_donkey distribution
+cmd scoreboard players set #day3_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #day3_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_rabbit distribution 1
+await-cmd 15 #day3_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_rabbit distribution
+cmd scoreboard players operation #day_passive_total distribution += #day3_rabbit distribution
+cmd scoreboard players set #day3_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #day3_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_camel distribution 1
+await-cmd 15 #day3_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_camel distribution
+cmd scoreboard players set #day3_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #day3_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_mooshroom distribution 1
+await-cmd 15 #day3_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_mooshroom distribution
+cmd scoreboard players set #day3_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #day3_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_zombie distribution 1
+await-cmd 15 #day3_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_zombie distribution
+cmd scoreboard players set #day3_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #day3_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_husk distribution 1
+await-cmd 15 #day3_husk has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_husk distribution
+cmd scoreboard players set #day3_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #day3_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_skeleton distribution 1
+await-cmd 15 #day3_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_skeleton distribution
+cmd scoreboard players set #day3_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #day3_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_parched distribution 1
+await-cmd 15 #day3_parched has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_parched distribution
+cmd scoreboard players set #day3_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #day3_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_creeper distribution 1
+await-cmd 15 #day3_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_creeper distribution
+cmd scoreboard players set #day3_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #day3_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_spider distribution 1
+await-cmd 15 #day3_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_spider distribution
+cmd scoreboard players set #day3_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #day3_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_witch distribution 1
+await-cmd 15 #day3_witch has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_witch distribution
+cmd scoreboard players set #day3_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #day3_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_enderman distribution 1
+await-cmd 15 #day3_enderman has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_enderman distribution
+cmd scoreboard players set #day3_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #day3_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_slime distribution 1
+await-cmd 15 #day3_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_slime distribution
+cmd scoreboard players set #day3_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #day3_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_zombie_villager distribution 1
+await-cmd 15 #day3_zombie_villager has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_zombie_villager distribution
+cmd scoreboard players set #day3_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #day3_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_zombie_horse distribution 1
+await-cmd 15 #day3_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_zombie_horse distribution
+cmd scoreboard players set #day3_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #day3_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_stray distribution 1
+await-cmd 15 #day3_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_stray distribution
+cmd scoreboard players set #day3_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #day3_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_bogged distribution 1
+await-cmd 15 #day3_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #day3_bogged distribution
+cmd scoreboard players set #day3_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #day3_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #day3_bat distribution 1
+await-cmd 15 #day3_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_bat distribution
+cmd scoreboard players set #day3_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #day3_custom distribution 1
+await-cmd 15 #day3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #day3_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+await-cmd 15 #day_passive_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #day_passive_total distribution
+
+# night: independent windows with frozen daylight, fixed sample radius and freshly cleared entities.
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd scoreboard players set #night_zombie_total distribution 0
+cmd scoreboard players set #night_skeleton_total distribution 0
+cmd scoreboard players set #night_creeper_total distribution 0
+cmd scoreboard players set #night_spider_total distribution 0
+cmd scoreboard players set #night_husk_total distribution 0
+
+# night sample 1
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #night1_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #night1_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_cow distribution 1
+await-cmd 15 #night1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_cow distribution
+cmd scoreboard players set #night1_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #night1_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_sheep distribution 1
+await-cmd 15 #night1_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_sheep distribution
+cmd scoreboard players set #night1_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #night1_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_pig distribution 1
+await-cmd 15 #night1_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_pig distribution
+cmd scoreboard players set #night1_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #night1_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_chicken distribution 1
+await-cmd 15 #night1_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_chicken distribution
+cmd scoreboard players set #night1_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #night1_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_horse distribution 1
+await-cmd 15 #night1_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_horse distribution
+cmd scoreboard players set #night1_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #night1_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_donkey distribution 1
+await-cmd 15 #night1_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_donkey distribution
+cmd scoreboard players set #night1_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #night1_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_rabbit distribution 1
+await-cmd 15 #night1_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_rabbit distribution
+cmd scoreboard players set #night1_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #night1_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_camel distribution 1
+await-cmd 15 #night1_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_camel distribution
+cmd scoreboard players set #night1_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #night1_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_mooshroom distribution 1
+await-cmd 15 #night1_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_mooshroom distribution
+cmd scoreboard players set #night1_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #night1_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_zombie distribution 1
+await-cmd 15 #night1_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_zombie distribution
+cmd scoreboard players operation #night_zombie_total distribution += #night1_zombie distribution
+cmd scoreboard players set #night1_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #night1_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_husk distribution 1
+await-cmd 15 #night1_husk has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_husk distribution
+cmd scoreboard players operation #night_husk_total distribution += #night1_husk distribution
+cmd scoreboard players set #night1_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #night1_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_skeleton distribution 1
+await-cmd 15 #night1_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_skeleton distribution
+cmd scoreboard players operation #night_skeleton_total distribution += #night1_skeleton distribution
+cmd scoreboard players set #night1_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #night1_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_parched distribution 1
+await-cmd 15 #night1_parched has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_parched distribution
+cmd scoreboard players set #night1_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #night1_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_creeper distribution 1
+await-cmd 15 #night1_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_creeper distribution
+cmd scoreboard players operation #night_creeper_total distribution += #night1_creeper distribution
+cmd scoreboard players set #night1_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #night1_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_spider distribution 1
+await-cmd 15 #night1_spider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_spider distribution
+cmd scoreboard players operation #night_spider_total distribution += #night1_spider distribution
+cmd scoreboard players set #night1_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #night1_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_witch distribution 1
+await-cmd 15 #night1_witch has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_witch distribution
+cmd scoreboard players set #night1_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #night1_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_enderman distribution 1
+await-cmd 15 #night1_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_enderman distribution
+cmd scoreboard players set #night1_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #night1_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_slime distribution 1
+await-cmd 15 #night1_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_slime distribution
+cmd scoreboard players set #night1_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #night1_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_zombie_villager distribution 1
+await-cmd 15 #night1_zombie_villager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_zombie_villager distribution
+cmd scoreboard players set #night1_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #night1_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_zombie_horse distribution 1
+await-cmd 15 #night1_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_zombie_horse distribution
+cmd scoreboard players set #night1_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #night1_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_stray distribution 1
+await-cmd 15 #night1_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_stray distribution
+cmd scoreboard players set #night1_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #night1_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_bogged distribution 1
+await-cmd 15 #night1_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night1_bogged distribution
+cmd scoreboard players set #night1_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #night1_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night1_bat distribution 1
+await-cmd 15 #night1_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_bat distribution
+cmd scoreboard players set #night1_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #night1_custom distribution 1
+await-cmd 15 #night1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night1_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+
+# night sample 2
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #night2_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #night2_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_cow distribution 1
+await-cmd 15 #night2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_cow distribution
+cmd scoreboard players set #night2_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #night2_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_sheep distribution 1
+await-cmd 15 #night2_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_sheep distribution
+cmd scoreboard players set #night2_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #night2_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_pig distribution 1
+await-cmd 15 #night2_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_pig distribution
+cmd scoreboard players set #night2_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #night2_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_chicken distribution 1
+await-cmd 15 #night2_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_chicken distribution
+cmd scoreboard players set #night2_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #night2_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_horse distribution 1
+await-cmd 15 #night2_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_horse distribution
+cmd scoreboard players set #night2_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #night2_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_donkey distribution 1
+await-cmd 15 #night2_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_donkey distribution
+cmd scoreboard players set #night2_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #night2_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_rabbit distribution 1
+await-cmd 15 #night2_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_rabbit distribution
+cmd scoreboard players set #night2_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #night2_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_camel distribution 1
+await-cmd 15 #night2_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_camel distribution
+cmd scoreboard players set #night2_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #night2_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_mooshroom distribution 1
+await-cmd 15 #night2_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_mooshroom distribution
+cmd scoreboard players set #night2_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #night2_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_zombie distribution 1
+await-cmd 15 #night2_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_zombie distribution
+cmd scoreboard players operation #night_zombie_total distribution += #night2_zombie distribution
+cmd scoreboard players set #night2_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #night2_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_husk distribution 1
+await-cmd 15 #night2_husk has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_husk distribution
+cmd scoreboard players operation #night_husk_total distribution += #night2_husk distribution
+cmd scoreboard players set #night2_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #night2_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_skeleton distribution 1
+await-cmd 15 #night2_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_skeleton distribution
+cmd scoreboard players operation #night_skeleton_total distribution += #night2_skeleton distribution
+cmd scoreboard players set #night2_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #night2_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_parched distribution 1
+await-cmd 15 #night2_parched has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_parched distribution
+cmd scoreboard players set #night2_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #night2_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_creeper distribution 1
+await-cmd 15 #night2_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_creeper distribution
+cmd scoreboard players operation #night_creeper_total distribution += #night2_creeper distribution
+cmd scoreboard players set #night2_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #night2_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_spider distribution 1
+await-cmd 15 #night2_spider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_spider distribution
+cmd scoreboard players operation #night_spider_total distribution += #night2_spider distribution
+cmd scoreboard players set #night2_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #night2_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_witch distribution 1
+await-cmd 15 #night2_witch has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_witch distribution
+cmd scoreboard players set #night2_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #night2_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_enderman distribution 1
+await-cmd 15 #night2_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_enderman distribution
+cmd scoreboard players set #night2_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #night2_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_slime distribution 1
+await-cmd 15 #night2_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_slime distribution
+cmd scoreboard players set #night2_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #night2_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_zombie_villager distribution 1
+await-cmd 15 #night2_zombie_villager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_zombie_villager distribution
+cmd scoreboard players set #night2_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #night2_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_zombie_horse distribution 1
+await-cmd 15 #night2_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_zombie_horse distribution
+cmd scoreboard players set #night2_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #night2_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_stray distribution 1
+await-cmd 15 #night2_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_stray distribution
+cmd scoreboard players set #night2_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #night2_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_bogged distribution 1
+await-cmd 15 #night2_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night2_bogged distribution
+cmd scoreboard players set #night2_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #night2_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night2_bat distribution 1
+await-cmd 15 #night2_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_bat distribution
+cmd scoreboard players set #night2_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #night2_custom distribution 1
+await-cmd 15 #night2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night2_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+
+# night sample 3
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #night3_cow distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #night3_cow distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_cow distribution 1
+await-cmd 15 #night3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_cow distribution
+cmd scoreboard players set #night3_sheep distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #night3_sheep distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_sheep distribution 1
+await-cmd 15 #night3_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_sheep distribution
+cmd scoreboard players set #night3_pig distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #night3_pig distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_pig distribution 1
+await-cmd 15 #night3_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_pig distribution
+cmd scoreboard players set #night3_chicken distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #night3_chicken distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_chicken distribution 1
+await-cmd 15 #night3_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_chicken distribution
+cmd scoreboard players set #night3_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] run scoreboard players add #night3_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_horse distribution 1
+await-cmd 15 #night3_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_horse distribution
+cmd scoreboard players set #night3_donkey distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] run scoreboard players add #night3_donkey distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:donkey,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_donkey distribution 1
+await-cmd 15 #night3_donkey has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_donkey distribution
+cmd scoreboard players set #night3_rabbit distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] run scoreboard players add #night3_rabbit distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:rabbit,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_rabbit distribution 1
+await-cmd 15 #night3_rabbit has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_rabbit distribution
+cmd scoreboard players set #night3_camel distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] run scoreboard players add #night3_camel distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:camel,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_camel distribution 1
+await-cmd 15 #night3_camel has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_camel distribution
+cmd scoreboard players set #night3_mooshroom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] run scoreboard players add #night3_mooshroom distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:mooshroom,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_mooshroom distribution 1
+await-cmd 15 #night3_mooshroom has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_mooshroom distribution
+cmd scoreboard players set #night3_zombie distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #night3_zombie distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_zombie distribution 1
+await-cmd 15 #night3_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_zombie distribution
+cmd scoreboard players operation #night_zombie_total distribution += #night3_zombie distribution
+cmd scoreboard players set #night3_husk distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] run scoreboard players add #night3_husk distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:husk,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_husk distribution 1
+await-cmd 15 #night3_husk has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_husk distribution
+cmd scoreboard players operation #night_husk_total distribution += #night3_husk distribution
+cmd scoreboard players set #night3_skeleton distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #night3_skeleton distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_skeleton distribution 1
+await-cmd 15 #night3_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_skeleton distribution
+cmd scoreboard players operation #night_skeleton_total distribution += #night3_skeleton distribution
+cmd scoreboard players set #night3_parched distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] run scoreboard players add #night3_parched distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:parched,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_parched distribution 1
+await-cmd 15 #night3_parched has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_parched distribution
+cmd scoreboard players set #night3_creeper distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #night3_creeper distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_creeper distribution 1
+await-cmd 15 #night3_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_creeper distribution
+cmd scoreboard players operation #night_creeper_total distribution += #night3_creeper distribution
+cmd scoreboard players set #night3_spider distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #night3_spider distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_spider distribution 1
+await-cmd 15 #night3_spider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_spider distribution
+cmd scoreboard players operation #night_spider_total distribution += #night3_spider distribution
+cmd scoreboard players set #night3_witch distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] run scoreboard players add #night3_witch distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:witch,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_witch distribution 1
+await-cmd 15 #night3_witch has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_witch distribution
+cmd scoreboard players set #night3_enderman distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #night3_enderman distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_enderman distribution 1
+await-cmd 15 #night3_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_enderman distribution
+cmd scoreboard players set #night3_slime distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] run scoreboard players add #night3_slime distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:slime,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_slime distribution 1
+await-cmd 15 #night3_slime has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_slime distribution
+cmd scoreboard players set #night3_zombie_villager distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] run scoreboard players add #night3_zombie_villager distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_villager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_zombie_villager distribution 1
+await-cmd 15 #night3_zombie_villager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_zombie_villager distribution
+cmd scoreboard players set #night3_zombie_horse distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] run scoreboard players add #night3_zombie_horse distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:zombie_horse,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_zombie_horse distribution 1
+await-cmd 15 #night3_zombie_horse has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_zombie_horse distribution
+cmd scoreboard players set #night3_stray distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] run scoreboard players add #night3_stray distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:stray,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_stray distribution 1
+await-cmd 15 #night3_stray has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_stray distribution
+cmd scoreboard players set #night3_bogged distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] run scoreboard players add #night3_bogged distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bogged,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_bogged distribution 1
+await-cmd 15 #night3_bogged has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #night3_bogged distribution
+cmd scoreboard players set #night3_bat distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #night3_bat distribution 1
+cmd execute positioned 0.5 -60 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #night3_bat distribution 1
+await-cmd 15 #night3_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_bat distribution
+cmd scoreboard players set #night3_custom distribution 0
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #night3_custom distribution 1
+await-cmd 15 #night3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #night3_custom distribution
+cmd execute positioned 0.5 -60 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+await-cmd 15 #night_zombie_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #night_zombie_total distribution
+await-cmd 15 #night_skeleton_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #night_skeleton_total distribution
+await-cmd 15 #night_creeper_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #night_creeper_total distribution
+await-cmd 15 #night_spider_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #night_spider_total distribution
+await-cmd 15 #night_husk_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #night_husk_total distribution
+bot quit
+stop
