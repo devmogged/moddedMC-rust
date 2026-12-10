@@ -49,6 +49,10 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Schedule {
+    // The carriage holding the schedule survives coupling and decoupling.
+    // Older archives held every schedule on the first carriage.
+    #[serde(rename = "ScheduleHolderIndex", default)]
+    holder: usize,
     stops: [Selection; 2],
     next: usize,
     waiting: u16,
@@ -92,6 +96,62 @@ struct MailProgress {
 
 fn unknown_transit_times() -> [i32; 2] {
     [-1; 2]
+}
+
+#[cfg(test)]
+mod holder_tests {
+    use super::*;
+
+    fn schedule(holder: usize) -> Schedule {
+        let stop = Selection {
+            dimension: "minecraft:overworld".into(),
+            target: [0, 64, 0],
+            front: true,
+            curve: None,
+        };
+        Schedule {
+            holder,
+            stops: [stop.clone(), stop],
+            next: 1,
+            waiting: 27,
+            cyclic: true,
+            finished: false,
+            mail: None,
+            condition: None,
+            transit_times: [123, 456],
+            flag: None,
+            automatic: false,
+        }
+    }
+
+    #[test]
+    fn rear_schedule_follows_carriage_across_join_save_and_split() {
+        let mut rear = schedule(1);
+        rear.prepend_carriages(3).unwrap();
+        assert_eq!(rear.holder(), 4);
+        let original = fastnbt::to_bytes(&rear).unwrap();
+        let mut front = Some(fastnbt::from_bytes::<Schedule>(&original).unwrap());
+        let recovered = Schedule::transfer_to_rear(&mut front, 3).unwrap();
+        assert!(front.is_none());
+        assert_eq!(recovered.holder(), 1);
+        assert_eq!(recovered.waiting, 27);
+        assert_eq!(recovered.transit_times, [123, 456]);
+        assert_eq!(recovered.next, 1);
+        assert!(recovered.active());
+    }
+
+    #[test]
+    fn front_schedule_is_retained_and_old_archives_default_to_first_carriage() {
+        let mut legacy = serde_json::to_value(schedule(2)).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("ScheduleHolderIndex");
+        let mut front = Some(serde_json::from_value::<Schedule>(legacy).unwrap());
+        assert_eq!(front.as_ref().unwrap().holder(), 0);
+        assert!(Schedule::transfer_to_rear(&mut front, 1).is_none());
+        assert!(front.is_some());
+    }
 }
 
 impl Schedule {
@@ -244,6 +304,7 @@ impl Schedule {
                 .is_some()
             });
         Some(Self {
+            holder: train.cab().unwrap_or(0),
             stops: [start, destination],
             next: 1,
             waiting: DEFAULT_WAIT,
@@ -270,6 +331,7 @@ impl Schedule {
         train.graph(&network)?;
         let delivery = program.retrieve.is_none();
         Some(Self {
+            holder: train.cab().unwrap_or(0),
             stops: [start.clone(), start],
             next: 0,
             waiting: DEFAULT_WAIT,
@@ -307,6 +369,30 @@ impl Schedule {
 
     pub(super) fn active(&self) -> bool {
         !self.finished
+    }
+
+    /// Add the front train's carriage count when adopting a rear schedule.
+    pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
+        self.holder = self.holder.checked_add(count)?;
+        Some(())
+    }
+
+    /// The holder follows its carriage into the rear train, with a local index.
+    pub(super) fn transfer_to_rear(schedule: &mut Option<Self>, split: usize) -> Option<Self> {
+        if schedule
+            .as_ref()
+            .is_some_and(|schedule| schedule.holder >= split)
+        {
+            let mut rear = schedule.take()?;
+            rear.holder -= split;
+            Some(rear)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn holder(&self) -> usize {
+        self.holder
     }
 
     pub(super) fn destination(&self) -> Option<&Selection> {

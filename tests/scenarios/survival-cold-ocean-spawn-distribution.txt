@@ -1,0 +1,321 @@
+# E5: native cold ocean populations, distinguished from modded carriers.
+# Fresh noise-generated world, seed 12345, fixed cold ocean biome, view and simulation distance 8.
+# Three independent 2400-tick windows at midnight; the observer stands on one glass block.
+datapack tests/fixtures/survival-cold-ocean-distribution-world e5-cold-ocean-noise
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd setworldspawn 0 64 0
+cmd forceload add -128 -128 127 127
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+await-cmd 15 ^\[bot\] chat: .*Observer is creative && execute if entity @a[name=survivor,gamemode=creative] run tellraw survivor {"text":"Observer is creative"}
+cmd setblock 0 63 0 minecraft:glass
+cmd tp survivor 0.5 64 0.5
+await 20 \[bot\] teleported to .*0\.5.*64\.0.*0\.5
+await-cmd 120 ^\[bot\] chat: .*Generated cold ocean ready && execute if biome 80 56 0 minecraft:cold_ocean if block 80 59 0 minecraft:water if block 80 62 0 minecraft:water if block 80 63 0 minecraft:air if biome -80 56 0 minecraft:cold_ocean if block -80 59 0 minecraft:water if block -80 62 0 minecraft:water if block -80 63 0 minecraft:air if biome 0 56 80 minecraft:cold_ocean if block 0 59 80 minecraft:water if block 0 62 80 minecraft:water if block 0 63 80 minecraft:air if biome 0 56 -80 minecraft:cold_ocean if block 0 59 -80 minecraft:water if block 0 62 -80 minecraft:water if block 0 63 -80 minecraft:air run tellraw survivor {"text":"Generated cold ocean ready"}
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd summon minecraft:cod 2.5 56 0.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute if entity @e[type=minecraft:cod,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute as @e[type=minecraft:cod,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute as @e[type=minecraft:cod,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #cod_total distribution 0
+cmd scoreboard players set #salmon_total distribution 0
+cmd scoreboard players set #water_creature_total distribution 0
+cmd scoreboard players set #glow_squid_total distribution 0
+cmd scoreboard players set #bat_total distribution 0
+
+# independent sample 1
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #ocean1_cod distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #ocean1_cod distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_cod distribution 1
+await-cmd 15 #ocean1_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_cod distribution
+cmd scoreboard players set #ocean1_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #ocean1_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_squid distribution 1
+await-cmd 15 #ocean1_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_squid distribution
+cmd scoreboard players set #ocean1_dolphin distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #ocean1_dolphin distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_dolphin distribution 1
+await-cmd 15 #ocean1_dolphin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_dolphin distribution
+cmd scoreboard players set #ocean1_nautilus distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #ocean1_nautilus distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_nautilus distribution 1
+await-cmd 15 #ocean1_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_nautilus distribution
+cmd scoreboard players set #ocean1_drowned distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #ocean1_drowned distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_drowned distribution 1
+await-cmd 15 #ocean1_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_drowned distribution
+cmd scoreboard players set #ocean1_salmon distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #ocean1_salmon distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_salmon distribution 1
+await-cmd 15 #ocean1_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_salmon distribution
+cmd scoreboard players set #ocean1_tropical_fish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] run scoreboard players add #ocean1_tropical_fish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_tropical_fish distribution 1
+await-cmd 15 #ocean1_tropical_fish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_tropical_fish distribution
+cmd scoreboard players set #ocean1_pufferfish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] run scoreboard players add #ocean1_pufferfish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_pufferfish distribution 1
+await-cmd 15 #ocean1_pufferfish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_pufferfish distribution
+cmd scoreboard players set #ocean1_glow_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #ocean1_glow_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_glow_squid distribution 1
+await-cmd 15 #ocean1_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_glow_squid distribution
+cmd scoreboard players set #ocean1_axolotl distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] run scoreboard players add #ocean1_axolotl distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_axolotl distribution 1
+await-cmd 15 #ocean1_axolotl has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_axolotl distribution
+cmd scoreboard players set #ocean1_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #ocean1_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_guardian distribution 1
+await-cmd 15 #ocean1_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_guardian distribution
+cmd scoreboard players set #ocean1_elder_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #ocean1_elder_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_elder_guardian distribution 1
+await-cmd 15 #ocean1_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_elder_guardian distribution
+cmd scoreboard players set #ocean1_turtle distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] run scoreboard players add #ocean1_turtle distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_turtle distribution 1
+await-cmd 15 #ocean1_turtle has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_turtle distribution
+cmd scoreboard players set #ocean1_cow distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #ocean1_cow distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_cow distribution 1
+await-cmd 15 #ocean1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_cow distribution
+cmd scoreboard players set #ocean1_sheep distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #ocean1_sheep distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_sheep distribution 1
+await-cmd 15 #ocean1_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_sheep distribution
+cmd scoreboard players set #ocean1_pig distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #ocean1_pig distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_pig distribution 1
+await-cmd 15 #ocean1_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_pig distribution
+cmd scoreboard players set #ocean1_chicken distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #ocean1_chicken distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_chicken distribution 1
+await-cmd 15 #ocean1_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_chicken distribution
+cmd scoreboard players set #ocean1_bat distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #ocean1_bat distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean1_bat distribution 1
+await-cmd 15 #ocean1_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_bat distribution
+cmd scoreboard players set #ocean1_custom distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #ocean1_custom distribution 1
+await-cmd 15 #ocean1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean1_custom distribution
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #cod_total distribution += #ocean1_cod distribution
+cmd scoreboard players operation #salmon_total distribution += #ocean1_salmon distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean1_squid distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean1_nautilus distribution
+cmd scoreboard players operation #glow_squid_total distribution += #ocean1_glow_squid distribution
+cmd scoreboard players operation #bat_total distribution += #ocean1_bat distribution
+
+# independent sample 2
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #ocean2_cod distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #ocean2_cod distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_cod distribution 1
+await-cmd 15 #ocean2_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_cod distribution
+cmd scoreboard players set #ocean2_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #ocean2_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_squid distribution 1
+await-cmd 15 #ocean2_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_squid distribution
+cmd scoreboard players set #ocean2_dolphin distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #ocean2_dolphin distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_dolphin distribution 1
+await-cmd 15 #ocean2_dolphin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_dolphin distribution
+cmd scoreboard players set #ocean2_nautilus distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #ocean2_nautilus distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_nautilus distribution 1
+await-cmd 15 #ocean2_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_nautilus distribution
+cmd scoreboard players set #ocean2_drowned distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #ocean2_drowned distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_drowned distribution 1
+await-cmd 15 #ocean2_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_drowned distribution
+cmd scoreboard players set #ocean2_salmon distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #ocean2_salmon distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_salmon distribution 1
+await-cmd 15 #ocean2_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_salmon distribution
+cmd scoreboard players set #ocean2_tropical_fish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] run scoreboard players add #ocean2_tropical_fish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_tropical_fish distribution 1
+await-cmd 15 #ocean2_tropical_fish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_tropical_fish distribution
+cmd scoreboard players set #ocean2_pufferfish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] run scoreboard players add #ocean2_pufferfish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_pufferfish distribution 1
+await-cmd 15 #ocean2_pufferfish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_pufferfish distribution
+cmd scoreboard players set #ocean2_glow_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #ocean2_glow_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_glow_squid distribution 1
+await-cmd 15 #ocean2_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_glow_squid distribution
+cmd scoreboard players set #ocean2_axolotl distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] run scoreboard players add #ocean2_axolotl distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_axolotl distribution 1
+await-cmd 15 #ocean2_axolotl has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_axolotl distribution
+cmd scoreboard players set #ocean2_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #ocean2_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_guardian distribution 1
+await-cmd 15 #ocean2_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_guardian distribution
+cmd scoreboard players set #ocean2_elder_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #ocean2_elder_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_elder_guardian distribution 1
+await-cmd 15 #ocean2_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_elder_guardian distribution
+cmd scoreboard players set #ocean2_turtle distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] run scoreboard players add #ocean2_turtle distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_turtle distribution 1
+await-cmd 15 #ocean2_turtle has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_turtle distribution
+cmd scoreboard players set #ocean2_cow distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #ocean2_cow distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_cow distribution 1
+await-cmd 15 #ocean2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_cow distribution
+cmd scoreboard players set #ocean2_sheep distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #ocean2_sheep distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_sheep distribution 1
+await-cmd 15 #ocean2_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_sheep distribution
+cmd scoreboard players set #ocean2_pig distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #ocean2_pig distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_pig distribution 1
+await-cmd 15 #ocean2_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_pig distribution
+cmd scoreboard players set #ocean2_chicken distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #ocean2_chicken distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_chicken distribution 1
+await-cmd 15 #ocean2_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_chicken distribution
+cmd scoreboard players set #ocean2_bat distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #ocean2_bat distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean2_bat distribution 1
+await-cmd 15 #ocean2_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_bat distribution
+cmd scoreboard players set #ocean2_custom distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #ocean2_custom distribution 1
+await-cmd 15 #ocean2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean2_custom distribution
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #cod_total distribution += #ocean2_cod distribution
+cmd scoreboard players operation #salmon_total distribution += #ocean2_salmon distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean2_squid distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean2_nautilus distribution
+cmd scoreboard players operation #glow_squid_total distribution += #ocean2_glow_squid distribution
+cmd scoreboard players operation #bat_total distribution += #ocean2_bat distribution
+
+# independent sample 3
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #ocean3_cod distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #ocean3_cod distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_cod distribution 1
+await-cmd 15 #ocean3_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_cod distribution
+cmd scoreboard players set #ocean3_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #ocean3_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_squid distribution 1
+await-cmd 15 #ocean3_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_squid distribution
+cmd scoreboard players set #ocean3_dolphin distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #ocean3_dolphin distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_dolphin distribution 1
+await-cmd 15 #ocean3_dolphin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_dolphin distribution
+cmd scoreboard players set #ocean3_nautilus distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #ocean3_nautilus distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_nautilus distribution 1
+await-cmd 15 #ocean3_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_nautilus distribution
+cmd scoreboard players set #ocean3_drowned distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #ocean3_drowned distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_drowned distribution 1
+await-cmd 15 #ocean3_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_drowned distribution
+cmd scoreboard players set #ocean3_salmon distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #ocean3_salmon distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_salmon distribution 1
+await-cmd 15 #ocean3_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_salmon distribution
+cmd scoreboard players set #ocean3_tropical_fish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] run scoreboard players add #ocean3_tropical_fish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:tropical_fish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_tropical_fish distribution 1
+await-cmd 15 #ocean3_tropical_fish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_tropical_fish distribution
+cmd scoreboard players set #ocean3_pufferfish distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] run scoreboard players add #ocean3_pufferfish distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pufferfish,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_pufferfish distribution 1
+await-cmd 15 #ocean3_pufferfish has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_pufferfish distribution
+cmd scoreboard players set #ocean3_glow_squid distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #ocean3_glow_squid distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_glow_squid distribution 1
+await-cmd 15 #ocean3_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_glow_squid distribution
+cmd scoreboard players set #ocean3_axolotl distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] run scoreboard players add #ocean3_axolotl distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:axolotl,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_axolotl distribution 1
+await-cmd 15 #ocean3_axolotl has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_axolotl distribution
+cmd scoreboard players set #ocean3_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #ocean3_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_guardian distribution 1
+await-cmd 15 #ocean3_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_guardian distribution
+cmd scoreboard players set #ocean3_elder_guardian distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #ocean3_elder_guardian distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_elder_guardian distribution 1
+await-cmd 15 #ocean3_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_elder_guardian distribution
+cmd scoreboard players set #ocean3_turtle distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] run scoreboard players add #ocean3_turtle distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:turtle,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_turtle distribution 1
+await-cmd 15 #ocean3_turtle has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_turtle distribution
+cmd scoreboard players set #ocean3_cow distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #ocean3_cow distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_cow distribution 1
+await-cmd 15 #ocean3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_cow distribution
+cmd scoreboard players set #ocean3_sheep distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] run scoreboard players add #ocean3_sheep distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:sheep,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_sheep distribution 1
+await-cmd 15 #ocean3_sheep has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_sheep distribution
+cmd scoreboard players set #ocean3_pig distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] run scoreboard players add #ocean3_pig distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:pig,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_pig distribution 1
+await-cmd 15 #ocean3_pig has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_pig distribution
+cmd scoreboard players set #ocean3_chicken distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] run scoreboard players add #ocean3_chicken distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:chicken,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_chicken distribution 1
+await-cmd 15 #ocean3_chicken has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_chicken distribution
+cmd scoreboard players set #ocean3_bat distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #ocean3_bat distribution 1
+cmd execute positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #ocean3_bat distribution 1
+await-cmd 15 #ocean3_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_bat distribution
+cmd scoreboard players set #ocean3_custom distribution 0
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #ocean3_custom distribution 1
+await-cmd 15 #ocean3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #ocean3_custom distribution
+cmd execute positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #cod_total distribution += #ocean3_cod distribution
+cmd scoreboard players operation #salmon_total distribution += #ocean3_salmon distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean3_squid distribution
+cmd scoreboard players operation #water_creature_total distribution += #ocean3_nautilus distribution
+cmd scoreboard players operation #glow_squid_total distribution += #ocean3_glow_squid distribution
+cmd scoreboard players operation #bat_total distribution += #ocean3_bat distribution
+await-cmd 15 #cod_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #cod_total distribution
+await-cmd 15 #salmon_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #salmon_total distribution
+await-cmd 15 #water_creature_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #water_creature_total distribution
+await-cmd 15 #glow_squid_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #glow_squid_total distribution
+await-cmd 15 #bat_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #bat_total distribution
+cmd gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+stop

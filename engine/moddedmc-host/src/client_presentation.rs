@@ -1,6 +1,64 @@
+use std::{
+    collections::HashMap,
+    hash::{Hash, Hasher},
+    sync::{LazyLock, Mutex},
+};
+
 use moddedmc_api::abi::{self, PlayerRef};
 use pumpkin_core::entity::player::Player;
 use pumpkin_protocol::java::client::play::CCustomPayload;
+use uuid::Uuid;
+
+#[derive(Hash, PartialEq, Eq, Clone, Copy)]
+enum ChannelKind {
+    Fov,
+    MountHint,
+    MountChoices,
+}
+
+struct LeaseState {
+    hash: u64,
+    next_refresh_tick: i64,
+    expires_at_tick: i64,
+}
+
+static LEASES: LazyLock<Mutex<HashMap<(Uuid, ChannelKind), LeaseState>>> =
+    LazyLock::new(Mutex::default);
+
+fn should_skip_lease(player: &Player, kind: ChannelKind, ticks: u16, hash: u64) -> bool {
+    if ticks == 0 {
+        return false;
+    }
+    let now = player.world().get_world_age();
+    let expires = now + i64::from(ticks);
+    crate::lock(&LEASES)
+        .get(&(player.gameprofile.id, kind))
+        .is_some_and(|state| {
+            state.hash == hash && now < state.next_refresh_tick && expires <= state.expires_at_tick
+        })
+}
+
+fn record_lease(player: &Player, kind: ChannelKind, ticks: u16, hash: u64) {
+    let key = (player.gameprofile.id, kind);
+    let mut leases = crate::lock(&LEASES);
+    if ticks == 0 {
+        leases.remove(&key);
+        return;
+    }
+    let now = player.world().get_world_age();
+    let ttl = i64::from(ticks);
+    if leases.len() >= 256 && !leases.contains_key(&key) {
+        leases.retain(|_, v| v.expires_at_tick >= now);
+    }
+    leases.insert(
+        key,
+        LeaseState {
+            hash,
+            next_refresh_tick: now + (ttl / 2).max(1),
+            expires_at_tick: now + ttl,
+        },
+    );
+}
 
 pub static TABLE: abi::ClientPresentationV1 = abi::ClientPresentationV1 {
     size: size_of::<abi::ClientPresentationV1>(),
@@ -33,6 +91,14 @@ unsafe extern "C" fn set_fov(player: PlayerRef, scale: f32, ticks: u16) -> bool 
     if player.as_java().is_none() {
         return false;
     }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    player.entity_id().hash(&mut hasher);
+    scale.to_bits().hash(&mut hasher);
+    let hash = hasher.finish();
+    if should_skip_lease(player, ChannelKind::Fov, ticks, hash) {
+        return true;
+    }
+    record_lease(player, ChannelKind::Fov, ticks, hash);
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:local_fov", &payload));
     true
 }
@@ -62,12 +128,23 @@ unsafe extern "C" fn set_mount_hint(
     ) else {
         return false;
     };
-    let Some(bytes) = mount_hint_payload(mount, ticks, text) else {
-        return false;
-    };
     if player.as_java().is_none() {
         return false;
     }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    mount.hash(&mut hasher);
+    text.hash(&mut hasher);
+    let hash = hasher.finish();
+    if should_skip_lease(player, ChannelKind::MountHint, ticks, hash) {
+        return mount >= 0
+            && ticks <= 300
+            && text.len() <= 128
+            && !text.chars().any(char::is_control);
+    }
+    let Some(bytes) = mount_hint_payload(mount, ticks, text) else {
+        return false;
+    };
+    record_lease(player, ChannelKind::MountHint, ticks, hash);
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mount_hint", &bytes));
     true
 }
@@ -143,9 +220,17 @@ unsafe extern "C" fn set_mount_choices(
     else {
         return false;
     };
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    mount.hash(&mut hasher);
+    rows.hash(&mut hasher);
+    let hash = hasher.finish();
+    if should_skip_lease(player, ChannelKind::MountChoices, ticks, hash) {
+        return mount >= 0 && ticks <= 300;
+    }
     let Some(payload) = mount_choices_payload(mount, ticks, rows.into_iter()) else {
         return false;
     };
+    record_lease(player, ChannelKind::MountChoices, ticks, hash);
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mount_choices", &payload));
     true
 }

@@ -1,0 +1,259 @@
+# E5: native warped_forest populations versus custom carriers; seed 12345, view/simulation distance 8.
+# Three independent 2400-tick windows in generated Nether terrain. Only the observer chamber is constructed.
+datapack tests/fixtures/survival-warped-forest-distribution-world e5-warped-forest-noise
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run forceload add -128 -128 127 127
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+await-cmd 120 ^\[bot\] chat: .*Nether biome ready && execute in minecraft:the_nether if biome 80 64 0 minecraft:warped_forest if biome -80 64 0 minecraft:warped_forest if biome 0 64 80 minecraft:warped_forest if biome 0 64 -80 minecraft:warped_forest run tellraw survivor {"text":"Nether biome ready"}
+cmd execute in minecraft:the_nether run fill -1 63 -1 1 66 1 minecraft:glass hollow
+cmd execute in minecraft:the_nether run tp survivor 0.5 64 0.5
+await 45 \[bot\] teleported to .*0\.5.*64\.0.*0\.5
+await-cmd 30 ^\[bot\] chat: .*Nether observer ready && execute as survivor at @s if dimension minecraft:the_nether if block 0 63 0 minecraft:glass if entity @s[gamemode=creative] run tellraw survivor {"text":"Nether observer ready"}
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd execute in minecraft:the_nether run summon minecraft:zombified_piglin 0.5 64 0.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute in minecraft:the_nether if entity @e[type=minecraft:zombified_piglin,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute in minecraft:the_nether as @e[type=minecraft:zombified_piglin,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute in minecraft:the_nether as @e[type=minecraft:zombified_piglin,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #enderman_total distribution 0
+
+# Independent sample 1
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #nether1_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #nether1_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_zombified_piglin distribution 1
+await-cmd 15 #nether1_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_zombified_piglin distribution
+cmd scoreboard players set #nether1_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #nether1_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_piglin distribution 1
+await-cmd 15 #nether1_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_piglin distribution
+cmd scoreboard players set #nether1_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #nether1_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_hoglin distribution 1
+await-cmd 15 #nether1_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_hoglin distribution
+cmd scoreboard players set #nether1_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #nether1_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_enderman distribution 1
+await-cmd 15 #nether1_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_enderman distribution
+cmd scoreboard players set #nether1_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #nether1_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_ghast distribution 1
+await-cmd 15 #nether1_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_ghast distribution
+cmd scoreboard players set #nether1_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #nether1_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_magma_cube distribution 1
+await-cmd 15 #nether1_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_magma_cube distribution
+cmd scoreboard players set #nether1_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #nether1_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_skeleton distribution 1
+await-cmd 15 #nether1_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_skeleton distribution
+cmd scoreboard players set #nether1_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #nether1_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_blaze distribution 1
+await-cmd 15 #nether1_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_blaze distribution
+cmd scoreboard players set #nether1_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #nether1_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_wither_skeleton distribution 1
+await-cmd 15 #nether1_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_wither_skeleton distribution
+cmd scoreboard players set #nether1_strider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #nether1_strider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_strider distribution 1
+await-cmd 15 #nether1_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_strider distribution
+cmd scoreboard players set #nether1_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #nether1_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_zombie distribution 1
+await-cmd 15 #nether1_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_zombie distribution
+cmd scoreboard players set #nether1_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #nether1_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_creeper distribution 1
+await-cmd 15 #nether1_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_creeper distribution
+cmd scoreboard players set #nether1_spider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #nether1_spider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_spider distribution 1
+await-cmd 15 #nether1_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_spider distribution
+cmd scoreboard players set #nether1_cow distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #nether1_cow distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_cow distribution 1
+await-cmd 15 #nether1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_cow distribution
+cmd scoreboard players set #nether1_bat distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #nether1_bat distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether1_bat distribution 1
+await-cmd 15 #nether1_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_bat distribution
+cmd scoreboard players set #nether1_custom distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #nether1_custom distribution 1
+await-cmd 15 #nether1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether1_custom distribution
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #nether1_enderman distribution
+
+# Independent sample 2
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #nether2_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #nether2_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_zombified_piglin distribution 1
+await-cmd 15 #nether2_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_zombified_piglin distribution
+cmd scoreboard players set #nether2_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #nether2_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_piglin distribution 1
+await-cmd 15 #nether2_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_piglin distribution
+cmd scoreboard players set #nether2_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #nether2_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_hoglin distribution 1
+await-cmd 15 #nether2_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_hoglin distribution
+cmd scoreboard players set #nether2_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #nether2_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_enderman distribution 1
+await-cmd 15 #nether2_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_enderman distribution
+cmd scoreboard players set #nether2_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #nether2_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_ghast distribution 1
+await-cmd 15 #nether2_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_ghast distribution
+cmd scoreboard players set #nether2_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #nether2_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_magma_cube distribution 1
+await-cmd 15 #nether2_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_magma_cube distribution
+cmd scoreboard players set #nether2_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #nether2_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_skeleton distribution 1
+await-cmd 15 #nether2_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_skeleton distribution
+cmd scoreboard players set #nether2_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #nether2_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_blaze distribution 1
+await-cmd 15 #nether2_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_blaze distribution
+cmd scoreboard players set #nether2_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #nether2_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_wither_skeleton distribution 1
+await-cmd 15 #nether2_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_wither_skeleton distribution
+cmd scoreboard players set #nether2_strider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #nether2_strider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_strider distribution 1
+await-cmd 15 #nether2_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_strider distribution
+cmd scoreboard players set #nether2_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #nether2_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_zombie distribution 1
+await-cmd 15 #nether2_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_zombie distribution
+cmd scoreboard players set #nether2_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #nether2_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_creeper distribution 1
+await-cmd 15 #nether2_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_creeper distribution
+cmd scoreboard players set #nether2_spider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #nether2_spider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_spider distribution 1
+await-cmd 15 #nether2_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_spider distribution
+cmd scoreboard players set #nether2_cow distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #nether2_cow distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_cow distribution 1
+await-cmd 15 #nether2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_cow distribution
+cmd scoreboard players set #nether2_bat distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #nether2_bat distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether2_bat distribution 1
+await-cmd 15 #nether2_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_bat distribution
+cmd scoreboard players set #nether2_custom distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #nether2_custom distribution 1
+await-cmd 15 #nether2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether2_custom distribution
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #nether2_enderman distribution
+
+# Independent sample 3
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run kill @e[type=!minecraft:player]
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #nether3_zombified_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #nether3_zombified_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_zombified_piglin distribution 1
+await-cmd 15 #nether3_zombified_piglin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_zombified_piglin distribution
+cmd scoreboard players set #nether3_piglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #nether3_piglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_piglin distribution 1
+await-cmd 15 #nether3_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_piglin distribution
+cmd scoreboard players set #nether3_hoglin distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #nether3_hoglin distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_hoglin distribution 1
+await-cmd 15 #nether3_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_hoglin distribution
+cmd scoreboard players set #nether3_enderman distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #nether3_enderman distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_enderman distribution 1
+await-cmd 15 #nether3_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_enderman distribution
+cmd scoreboard players set #nether3_ghast distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #nether3_ghast distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_ghast distribution 1
+await-cmd 15 #nether3_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_ghast distribution
+cmd scoreboard players set #nether3_magma_cube distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #nether3_magma_cube distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_magma_cube distribution 1
+await-cmd 15 #nether3_magma_cube has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_magma_cube distribution
+cmd scoreboard players set #nether3_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #nether3_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_skeleton distribution 1
+await-cmd 15 #nether3_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_skeleton distribution
+cmd scoreboard players set #nether3_blaze distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] run scoreboard players add #nether3_blaze distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:blaze,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_blaze distribution 1
+await-cmd 15 #nether3_blaze has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_blaze distribution
+cmd scoreboard players set #nether3_wither_skeleton distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #nether3_wither_skeleton distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_wither_skeleton distribution 1
+await-cmd 15 #nether3_wither_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_wither_skeleton distribution
+cmd scoreboard players set #nether3_strider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #nether3_strider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_strider distribution 1
+await-cmd 15 #nether3_strider has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_strider distribution
+cmd scoreboard players set #nether3_zombie distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #nether3_zombie distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_zombie distribution 1
+await-cmd 15 #nether3_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_zombie distribution
+cmd scoreboard players set #nether3_creeper distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #nether3_creeper distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_creeper distribution 1
+await-cmd 15 #nether3_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_creeper distribution
+cmd scoreboard players set #nether3_spider distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #nether3_spider distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_spider distribution 1
+await-cmd 15 #nether3_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_spider distribution
+cmd scoreboard players set #nether3_cow distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #nether3_cow distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_cow distribution 1
+await-cmd 15 #nether3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_cow distribution
+cmd scoreboard players set #nether3_bat distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #nether3_bat distribution 1
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #nether3_bat distribution 1
+await-cmd 15 #nether3_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_bat distribution
+cmd scoreboard players set #nether3_custom distribution 0
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #nether3_custom distribution 1
+await-cmd 15 #nether3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #nether3_custom distribution
+cmd execute in minecraft:the_nether positioned 0.5 64 0.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #nether3_enderman distribution
+await-cmd 15 #enderman_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #enderman_total distribution
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+stop

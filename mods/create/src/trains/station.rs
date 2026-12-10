@@ -619,7 +619,7 @@ pub(super) fn bind_operator(world: World<'_>, owner: [u8; 16], operator: [u8; 16
                     .operator
                     .is_none_or(|bound| bound == operator.map(u8::cast_signed))
                 && !kinetics.train_runtime.has_driver(world, train.id)
-                && train.cab().is_some_and(|cab| {
+                && train.operator_cab().is_some_and(|cab| {
                     let delta = train.carriages[cab].driver_position();
                     location
                         .into_iter()
