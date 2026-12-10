@@ -199,6 +199,52 @@ redstone-control frames; assertions distinguish the moving parts from
 stationary housings and compare their submitted poses to release formulas.
 See the [fresh PR evidence](https://github.com/devmogged/moddedMC-rust/pull/2934#issuecomment-7570802656).
 
+### Refresh after the shared recipe-book and testkit changes
+
+Integration `730f37a269` incorporates main `f76ca34198`, engine
+`003d4c3d8f`, and the final Ponder implementation. The shared server manifest
+`4322e75b7d91d81f` matches its engine and API trees. Additions 114 tests,
+strict Clippy, companion 187 passes/one skip, and testkit compilation passed.
+Both rebuilt mod archives match their Cargo DLLs; every other archive entry
+matches the previous validated packages byte-for-byte.
+
+| Artifact | SHA-256 |
+|---|---|
+| pack-dev | `4EF515F672E8AEE00E191325DCFDE4A34B9AEFE55D7EDD7CD3AAEE8050E44216` |
+| Create .mmc | `8217AA68628B0FF6E02F715EBF1A61BCA130A55FFD985D1B4067B9F593422338` |
+| Additions .mmc | `E1155FC007B72DDE1621C9B15D265A1C354D3C1304AA5B7B491B6E3E2D2419F9` |
+| Companion jar | `48DAB267990B9F8FBB61F233F46AA0367F714C125FB8863B10FEF7DE62FD3B70` |
+
+Native scenarios passed uncached: `run/67rv/scenario.log` (wire visuals,
+persistence and removal, SHA-256 `F287CB63EC47277B2725664CBA7FA4343E109E436F0617AE9D8271E3EB0D8720`)
+and `run/67rp/scenario.log` (private preview and cancellation,
+`E6BEB6DE31D0C2227E31BB6F710F8AA694119C086F43D30D63ABBECA232FBDC8`).
+
+The initial connector replay stopped after 43 passing steps at the 180-tick
+wait on line 56 (default 10-second deadline, 10019 ms). Its retained report
+`cache/67rw.json` has SHA-256
+`B586D887013085AC46B5475C1EB66AEC1D97D27A89BABE14FE29A553391F14FD`.
+Test-only commit `122a4d7dbf` (PR #2934 head `32cae86985`) gives 26 long
+waits in the connector and full-playback fixtures explicit 60-second deadlines;
+all tick counts and assertions are unchanged. On the identical production
+artifacts, the four refreshed real-client scenarios pass 853/853 steps:
+
+| Fixture | Result | Report and SHA-256 |
+|---|---:|---|
+| Ponder animations | 220/220 | `cache/67ra.json` / `2033DCDCA09604046EDAB1FF0BC2F560A0663A529249A6C0AF510CAB073C64BB` |
+| Ponder connector phases | 86/86 | `cache/67rw2.json` / `628148C16EE59F5C8B5246DA146CB595DD0CD7445FECE1EAA23F13D5D8C6C8EE` |
+| Placed vertical and diagonal wire | 85/85 | `cache/67rd.json` / `B6B8BDEA2AFD29EF1002E209F5B73BA201CA81D91C0476A3FB44F6144A4FEB85` |
+| All 13 unconditional Ponder scenes | 462/462 | `cache/67rall.json` / `7E7757FAA1F0171ACAE2DE6F8AC5496B331E6F9B9068001174566B7A5222775B` |
+
+All four render-diagnostic assertions passed. The independent animation pose
+checker again passed 14 completed frames. All seven connector frame results
+and all 14 placed-world mesh results exactly match their prior source-verified
+reports. Inspected active pump, cumulative servo rotation, both PEI scenes,
+connector reveal/removal, both placed wire variants before/after restart, and
+late alternator, accumulator, burner and Tesla playback frames. The earlier
+1,467/1,467 full integrated suite remains separate evidence. This refresh is
+against the named main base plus the pending animation PR, not merged main.
+
 The final checklist row remains open pending coordinator review and
 merge of #2934 and acceptance on main. Mounted overflow models and moving
 wire presentation remain a separate issue (#1575); the stationary-wire
