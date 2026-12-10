@@ -1690,13 +1690,22 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     let yards = {
         let mut all = YARDS.lock().unwrap();
-        let sites = all.entry(dimension.into()).or_default();
+        let sites = if let Some(existing) = all.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            all.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason == moddedmc_api::content::UNLOADED || !is_yard(event.state) {
                 sites.remove(&event.position);
             } else {
                 sites.insert(event.position);
             }
+        }
+        if sites.is_empty() {
+            return;
         }
         sites.iter().copied().collect::<Vec<_>>()
     };

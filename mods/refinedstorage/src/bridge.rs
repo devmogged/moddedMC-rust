@@ -51,8 +51,15 @@ static SITES: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn index(api: Runtime, dimension: &str, events: &[ContentEvent]) {
-    let Ok(mut sites) = SITES.lock() else { return };
-    let sites = sites.entry(dimension.to_owned()).or_default();
+    if events.is_empty() {
+        return;
+    }
+    let Ok(mut all) = SITES.lock() else { return };
+    let sites = if let Some(existing) = all.get_mut(dimension) {
+        existing
+    } else {
+        all.entry(dimension.to_owned()).or_default()
+    };
     for event in events {
         sites.remove(&event.position);
         if event.reason != content::UNLOADED
