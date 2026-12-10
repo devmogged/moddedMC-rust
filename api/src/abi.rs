@@ -7058,6 +7058,30 @@ pub struct BlockOutputV1MultiCellBreak {
     ) -> bool,
 }
 
+/// Borrowed only during the non-player destruction callback. `loot_at`
+/// preserves the native tool/explosion context for another exact owned cell.
+#[repr(C)]
+pub struct NonPlayerBreakContext {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub drop_items: bool,
+    pub explosion: bool,
+    /// Zero when explosion decay does not apply.
+    pub explosion_radius: f32,
+    pub loot_context: *const c_void,
+    pub loot_at: unsafe extern "C" fn(*const c_void, Pos, u32, Sink) -> bool,
+}
+
+pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
+
+#[repr(C)]
+pub struct BlockOutputV1NonPlayerBreak {
+    pub base: BlockOutputV1MultiCellBreak,
+    /// Register a scoped Pass/Committed/Denied handler without reserving cells.
+    pub on_non_player_break: unsafe extern "C" fn(Reg, NonPlayerBreakOutputFn) -> i32,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -7090,6 +7114,11 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1MultiCellBreak, break_cells),
         size_of::<BlockOutputV1BreakContext>()
+    );
+    assert_eq!(std::mem::offset_of!(BlockOutputV1NonPlayerBreak, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1NonPlayerBreak, on_non_player_break),
+        size_of::<BlockOutputV1MultiCellBreak>()
     );
 }
 
