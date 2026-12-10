@@ -202,6 +202,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
@@ -677,6 +678,19 @@ tick concurrently. The borrowed world and position can be passed to
 `worldgen_block_entities::spawner_target` and `replace_spawner_target`; no
 chunk scans or loads are needed. Minecart and trial spawners do not emit this
 event. The engine does not install a hook when no mod subscribes.
+
+### Living death observers (`moddedmc:living_death` v1)
+
+Require `living_death::require()` before registration and subscribe once per
+mod. The callback observes the existing lethal-damage death event before
+ordinary death loot. It receives the borrowed world, dying entity, distinct
+direct and causing entities (null if not available), and optional damage ID.
+It can return up to 64 saved item stacks through the indexed sink. The host
+validates the entire output batch and spawns valid stacks at the victim using
+native item-spawn admission and pickup behavior, independently of the ordinary
+mob-loot gamerule. This is not a loot-table modifier or a cancellable death
+hook. Other observers and native drops are unaffected. Callbacks may run
+concurrently for different victims.
 
 ### Portal travel (`moddedmc:portal_travel` v1)
 
