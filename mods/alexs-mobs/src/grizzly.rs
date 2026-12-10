@@ -190,7 +190,13 @@ fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
     let min = std::array::from_fn(|i| view.position[i] - radius[i]);
     let max = std::array::from_fn(|i| view.position[i] + radius[i]);
     let threat = entities
-        .entities_matching(world, min, max, bear.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            bear.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .find_map(|id| {
             entities

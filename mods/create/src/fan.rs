@@ -735,7 +735,7 @@ pub fn process_transported(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    let fans = kinetics.positions(|kind| matches!(kind, Kind::Fan(_)));
+    let fans = kinetics.positions_of(crate::kinetics::KindBucket::Fan);
     if fans.is_empty() {
         return;
     }

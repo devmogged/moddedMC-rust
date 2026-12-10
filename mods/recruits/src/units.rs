@@ -128,7 +128,14 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
             let min = body.min.map(|v| v - 64.0);
             let max = body.max.map(|v| v + 64.0);
             if !entities
-                .entities_matching(world, min, max, -1, 0)
+                .entities_matching(
+                    world,
+                    min,
+                    max,
+                    -1,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                )
                 .contains(&id)
             {
                 return None;
@@ -285,7 +292,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             } else {
                 None
             };
-            for id in entities.entities_matching(world, min, max, -1, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                -1,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 let result = entities
                     .with_entity(world, id, |mob| {
                         crate::groups::reconcile(world, mob);
@@ -1928,7 +1942,13 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
     let max = position.map(|n| n + 48.);
     let selection = crate::groups::resolve_id(world, owner, group);
     let mut changed = 0;
-    for entity_id in entities.entities_matching(world, min, max, -1, 0) {
+    for entity_id in entities.entities_matching(
+        world,
+        min,
+        max,
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let updated = entities
             .with_entity(world, entity_id, |entity| {
                 let Some(mut other) = read_state(entity) else {
@@ -2739,7 +2759,14 @@ pub(crate) fn formation_command(
             ];
             let mut members = Vec::new();
             let mut forward_distance = 10_f64;
-            for id in entities.entities_matching(world, min, max, -1, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                -1,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 if let Some((uuid, remembered, position, advance)) = entities
                     .with_entity(world, id, |mob| {
                         crate::groups::reconcile(world, mob);

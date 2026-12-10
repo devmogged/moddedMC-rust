@@ -135,7 +135,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
 }
 
-fn is_packed(entity: &Compound) -> bool {
+pub(crate) fn is_packed(entity: &Compound) -> bool {
     matches!(entity.get(PACKED), Some(Value::Byte(value)) if *value != 0)
 }
 
@@ -174,7 +174,7 @@ fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static s
     let first = if container.position == pos {
         0
     } else {
-        storage.slots
+        container.primary_slots()
     };
     let estimated = (first..container.slots())
         .filter_map(|slot| inventory.preview(slot))
@@ -226,7 +226,7 @@ pub(crate) fn pack(
         return Some(result);
     }
     let result = seal(event, snapshot, || {
-        if Inventory::read(&snapshot.nbt, storage.slots).is_none() {
+        if Inventory::read_storage(&snapshot.nbt, storage).is_none() {
             return false;
         }
         if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
@@ -391,6 +391,7 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
                 let source_storage = STORAGE.iter().find(|storage| storage.id == source_id)?;
                 if source_storage.id != target.id {
                     crate::upgrade_slots::retier(source_storage, target, entity)?;
+                    crate::upgrade_slots::retier_inventory(target, entity)?;
                 }
             }
             entity.insert("id".into(), Value::String(id.clone()));

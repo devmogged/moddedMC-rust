@@ -1340,41 +1340,84 @@ pub(crate) fn arrived(world: World<'_>, packager: Pos, item: &Value, n: i32) {
     }
 }
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    for e in events {
-        if e.reason == content::LOADED && support_state(e.state).is_some() {
-            reconcile_support_links(world, e.position);
+    if !events.is_empty() {
+        let mut has_unloaded = false;
+        for e in events {
+            if e.reason == content::UNLOADED {
+                has_unloaded = true;
+                continue;
+            }
+            if support_state(e.state).is_none() {
+                continue;
+            }
+            if e.reason == content::LOADED {
+                reconcile_support_links(world, e.position);
+            }
+            if support_state(read(world, e.position)).is_some()
+                && !support_tracked(world, e.position)
+                && let Some(panels) = support_panels(world, e.position)
+                && !panels.is_empty()
+            {
+                index_support(world, e.position, panels);
+            }
         }
-        if e.reason == content::UNLOADED {
-            SUPPORTS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&(world.id(), e.position));
-        } else if support_state(read(world, e.position)).is_some()
-            && !support_tracked(world, e.position)
-            && let Some(panels) = support_panels(world, e.position)
-            && !panels.is_empty()
-        {
-            index_support(world, e.position, panels);
+        if has_unloaded {
+            let mut supports = SUPPORTS.lock().unwrap_or_else(PoisonError::into_inner);
+            if !supports.is_empty() {
+                for e in events {
+                    if e.reason == content::UNLOADED {
+                        supports.remove(&(world.id(), e.position));
+                    }
+                }
+            }
         }
     }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        let positions = loaded.entry(world.id()).or_default();
-        for e in events {
-            if e.reason == content::UNLOADED || state(e.state).is_none() {
-                if positions.remove(&e.position) {
-                    visual::clear(world, e.position);
+        if let Some(positions) = loaded.get_mut(&world.id()) {
+            for e in events {
+                if e.reason == content::UNLOADED || state(e.state).is_none() {
+                    if positions.remove(&e.position) {
+                        visual::clear(world, e.position);
+                    }
+                } else {
+                    positions.insert(e.position);
                 }
+            }
+            if positions.is_empty() {
+                Vec::new()
             } else {
-                positions.insert(e.position);
+                positions.iter().copied().collect::<Vec<_>>()
+            }
+        } else if events.is_empty() {
+            Vec::new()
+        } else {
+            let mut added = HashSet::new();
+            for e in events {
+                if e.reason != content::UNLOADED && state(e.state).is_some() {
+                    added.insert(e.position);
+                }
+            }
+            if added.is_empty() {
+                Vec::new()
+            } else {
+                let list = added.iter().copied().collect::<Vec<_>>();
+                loaded.insert(world.id(), added);
+                list
             }
         }
-        positions.iter().copied().collect::<Vec<_>>()
     };
+    let has_supports = !SUPPORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_empty();
+    if positions.is_empty() && !has_supports {
+        return;
+    }
     let Some(now) = world.game_time() else {
         return;
     };
-    if now % 40 == 0 {
+    if has_supports && now % 40 == 0 {
         let supports = SUPPORTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

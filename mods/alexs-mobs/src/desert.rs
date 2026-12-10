@@ -439,7 +439,7 @@ fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
             [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
             [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if id == attacker {
                 continue;
@@ -560,7 +560,7 @@ fn choose_target(
         [x - range, y - range, z - range],
         [x + range, y + range, z + range],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         let candidate = entities
             .with_entity(world, id, |target| {
@@ -1088,7 +1088,7 @@ fn nearest_warning(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
             [x - 5., y - 5., z - 5.],
             [x + 5., y + 5., z + 5.],
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {

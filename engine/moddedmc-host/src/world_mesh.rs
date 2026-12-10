@@ -287,6 +287,9 @@ pub fn tick(server: &Server) {
         entry.dirty = false;
         descriptor.is_some()
     });
+    if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
+        active.shrink_to_fit();
+    }
 }
 
 #[cfg(test)]

@@ -188,14 +188,13 @@ fn with_sites(api: Runtime, world: World<'_>, visit: impl FnOnce(&str, &mut Site
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
-    let sites = match all.entry(dimension.to_owned()) {
-        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::hash_map::Entry::Vacant(entry) => {
-            let Some(initial) = api.chunkload.initial(world, dimension) else {
-                return;
-            };
-            entry.insert(initial)
-        }
+    let sites = if let Some(existing) = all.get_mut(dimension) {
+        existing
+    } else {
+        let Some(initial) = api.chunkload.initial(world, dimension) else {
+            return;
+        };
+        all.entry(dimension.to_owned()).or_insert(initial)
     };
     visit(dimension, sites);
     api.chunkload.persist(world, dimension, sites);
@@ -210,6 +209,9 @@ pub fn refresh(api: Runtime, world: World<'_>, pos: Pos) {
 
 pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
     with_sites(api, world, |dimension, sites| {
+        if events.is_empty() && (!tick.is_multiple_of(20) || sites.leases.is_empty()) {
+            return;
+        }
         let mut candidates = HashSet::new();
         for event in events {
             if event.reason != content::UNLOADED

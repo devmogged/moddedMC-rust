@@ -1,18 +1,14 @@
 //! Opt-in native living-death observers and bounded independent drops.
-use std::{
-    ffi::c_void,
-    ptr,
-    sync::{OnceLock, RwLock},
-};
+use std::{ffi::c_void, ptr};
 
 use moddedmc_api::abi::{self, LivingDeathObserver, Reg, Str, code};
 use pumpkin_core::{entity::EntityBase, world::World};
 use pumpkin_data::item_stack::ItemStack;
 
-use crate::{native, read, write};
+use crate::native::{self, HookList};
 
 const MAX_DROPS: usize = 64;
-static OBSERVERS: OnceLock<RwLock<Vec<LivingDeathObserver>>> = OnceLock::new();
+static OBSERVERS: HookList<LivingDeathObserver> = HookList::new();
 
 pub static TABLE: abi::LivingDeathV1 = abi::LivingDeathV1 {
     size: size_of::<abi::LivingDeathV1>(),
@@ -31,12 +27,12 @@ const unsafe extern "C" fn subscribe(reg: Reg, observer: LivingDeathObserver) ->
 
 pub fn commit(observer: Option<LivingDeathObserver>) {
     if let Some(observer) = observer {
-        write(OBSERVERS.get_or_init(RwLock::default)).push(observer);
+        OBSERVERS.push(observer);
     }
 }
 
 pub fn active() -> bool {
-    OBSERVERS.get().is_some()
+    OBSERVERS.has_any()
 }
 
 #[derive(Default)]
@@ -74,11 +70,9 @@ pub fn dispatch(
     causing_id: Option<i32>,
     damage_type: Option<&str>,
 ) {
-    let Some(observers) = OBSERVERS.get() else {
+    let Some(observers) = OBSERVERS.snapshot() else {
         return;
     };
-    // Release the lock before the callback (a native callback may reenter).
-    let observers = read(observers).clone();
     let direct = direct_id.and_then(|id| world.get_entity_by_id(id));
     let causing = causing_id.and_then(|id| world.get_entity_by_id(id));
     let direct = direct.as_deref();
@@ -92,7 +86,7 @@ pub fn dispatch(
     let world_ref = ptr::from_ref(world).cast();
     let victim_ref = ptr::from_ref(&victim).cast();
     let damage = Str::from(damage_type.unwrap_or_default());
-    for observer in observers {
+    for &observer in observers.iter() {
         let mut drops = Drops::default();
         let sink = abi::Sink {
             ctx: ptr::from_mut(&mut drops).cast(),

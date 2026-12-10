@@ -364,6 +364,8 @@ pub(crate) struct Container {
     pub(crate) snapshot: EntitySnapshot,
     pub(crate) storage: &'static Storage,
     pub(crate) other: Option<(Pos, EntitySnapshot)>,
+    primary_slots: usize,
+    secondary_slots: usize,
 }
 
 impl Container {
@@ -378,9 +380,11 @@ impl Container {
     ) -> Option<Self> {
         let storage = storage(snapshot.state)?;
         let api = API.get()?;
-        if packing::is_packed_bytes(&snapshot.nbt) {
+        let data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        if packing::is_packed(&data) {
             return None;
         }
+        let slots = crate::upgrade_slots::inventory_count(storage, &data);
         if storage.family == Family::Chest {
             let description = api.content.describe_state(snapshot.state)?;
             let chest = Chest::read(&description)?;
@@ -394,15 +398,19 @@ impl Container {
                             || (chest.half == LEFT && other.half == RIGHT))
                 }) {
                     let other = world.entity_snapshot(other_pos)?;
-                    if other.state != other_state || packing::is_packed_bytes(&other.nbt) {
+                    let other_data: Compound = fastnbt::from_bytes(&other.nbt).ok()?;
+                    if other.state != other_state || packing::is_packed(&other_data) {
                         return None;
                     }
+                    let other_slots = crate::upgrade_slots::inventory_count(storage, &other_data);
                     return Some(if chest.half == RIGHT {
                         Self {
                             position: pos,
                             snapshot,
                             storage,
                             other: Some((other_pos, other)),
+                            primary_slots: slots,
+                            secondary_slots: other_slots,
                         }
                     } else {
                         Self {
@@ -410,6 +418,8 @@ impl Container {
                             snapshot: other,
                             storage,
                             other: Some((pos, snapshot)),
+                            primary_slots: other_slots,
+                            secondary_slots: slots,
                         }
                     });
                 }
@@ -420,6 +430,8 @@ impl Container {
             snapshot,
             storage,
             other: None,
+            primary_slots: slots,
+            secondary_slots: 0,
         })
     }
 
@@ -435,13 +447,17 @@ impl Container {
     }
 
     pub(crate) fn slots(&self) -> usize {
-        self.storage.slots * if self.other.is_some() { 2 } else { 1 }
+        self.primary_slots + self.secondary_slots
+    }
+
+    pub(crate) fn primary_slots(&self) -> usize {
+        self.primary_slots
     }
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
-        let mut inventory = Inventory::read(&self.snapshot.nbt, self.storage.slots)?;
+        let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
-            inventory.append(Inventory::read(&other.nbt, self.storage.slots)?);
+            inventory.append(Inventory::read_storage(&other.nbt, self.storage)?);
         }
         Some(inventory)
     }
@@ -483,6 +499,8 @@ impl Container {
             reject_shulkers: self.storage.family == Family::Shulker,
             upgrade_start: page.item_count() as u8,
             upgrade_slots: page.upgrade_slots() as u8,
+            primary_slots: self.primary_slots as u8,
+            secondary_slots: self.secondary_slots as u8,
             base_limit: fastnbt::from_bytes(&self.snapshot.nbt).ok().map_or_else(
                 || crate::limited_config::multiplier(self.storage) * 64,
                 |data| crate::stack_upgrades::base_limit(self.storage, &data),
@@ -514,6 +532,9 @@ impl Container {
         mut inventory: Inventory,
         compare: impl FnOnce(&[Participant<'_>]) -> bool,
     ) -> bool {
+        if inventory.capacity() != self.slots() {
+            return false;
+        }
         let right = self.position;
         let Some((left, other)) = &self.other else {
             return inventory.encode().is_some_and(|saved| {
@@ -524,10 +545,10 @@ impl Container {
                 }])
             });
         };
-        let Some(mut left_inventory) = Inventory::read(&other.nbt, self.storage.slots) else {
+        let Some(mut left_inventory) = Inventory::read_storage(&other.nbt, self.storage) else {
             return false;
         };
-        left_inventory.take_tail(&mut inventory, self.storage.slots);
+        left_inventory.take_tail(&mut inventory, self.primary_slots);
         let (Some(right_nbt), Some(left_nbt)) = (inventory.encode(), left_inventory.encode())
         else {
             return false;

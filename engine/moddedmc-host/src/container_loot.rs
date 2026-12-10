@@ -368,8 +368,8 @@ pub enum PoolCallback {
     Entity(abi::LootEntityPoolsFn),
 }
 
-static POOLS: std::sync::Mutex<Vec<PoolCallback>> = std::sync::Mutex::new(Vec::new());
-static TABLES: std::sync::Mutex<Vec<abi::LootAppendTablesFn>> = std::sync::Mutex::new(Vec::new());
+static POOLS: crate::native::HookList<PoolCallback> = crate::native::HookList::new();
+static TABLES: crate::native::HookList<abi::LootAppendTablesFn> = crate::native::HookList::new();
 
 unsafe extern "C" fn register_tables(reg: abi::Reg, callback: abi::LootAppendTablesFn) -> i32 {
     // SAFETY: registration supplies the live staging handle.
@@ -385,21 +385,22 @@ pub fn commit_tables(callback: Option<abi::LootAppendTablesFn>) {
     let Some(callback) = callback else {
         return;
     };
-    let mut callbacks = crate::lock(&TABLES);
-    if callbacks.is_empty() && !pumpkin_core::world::loot::install_loot_append_table_hook(tables) {
+    if !TABLES.push_if_installed(callback, || {
+        pumpkin_core::world::loot::install_loot_append_table_hook(tables)
+    }) {
         tracing::error!("moddedmc: loot table append hook already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn tables(
     key: &str,
     _: &LootContextParameters<'_>,
 ) -> Vec<pumpkin_core::world::loot::LootAppendTable> {
-    let callbacks = crate::lock(&TABLES).clone();
+    let Some(callbacks) = TABLES.snapshot() else {
+        return Vec::new();
+    };
     let mut output = Vec::new();
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         let mut entries = Vec::new();
         let sink = Sink {
             ctx: (&raw mut entries).cast(),
@@ -481,19 +482,20 @@ unsafe extern "C" fn register_entity_pools(reg: abi::Reg, callback: abi::LootEnt
 
 pub fn register(callback: Option<PoolCallback>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = crate::lock(&POOLS);
-    if callbacks.is_empty() && !pumpkin_core::world::loot::install_loot_append_hook(pools) {
+    if !POOLS.push_if_installed(callback, || {
+        pumpkin_core::world::loot::install_loot_append_hook(pools)
+    }) {
         tracing::error!("moddedmc: loot pool hook already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn pools(
     key: &str,
     params: &LootContextParameters<'_>,
 ) -> Vec<pumpkin_core::world::loot::LootAppendPool> {
-    let callbacks = crate::lock(&POOLS).clone();
+    let Some(callbacks) = POOLS.snapshot() else {
+        return Vec::new();
+    };
     let tool = params.tool.as_ref().filter(|tool| !tool.is_empty());
     let mut saved_context = None;
     let mut out = Vec::new();
@@ -501,7 +503,7 @@ fn pools(
         ctx: (&raw mut out).cast(),
         put: pool,
     };
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         match callback {
             PoolCallback::Legacy(callback) => {
                 // SAFETY: the key and sink are live for the synchronous callback.

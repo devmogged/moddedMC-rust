@@ -237,7 +237,13 @@ fn drain(
 ) {
     let config = fluid_config::get().lantern;
     let (min, max) = bounds(pos, 0.5);
-    let ids = entities.entities_matching(world, min, max, 0, 0);
+    let ids = entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     for &id in &ids {
         entities.with_entity(world, id, |entity| {
             let Some(player) = entity.as_player() else {
@@ -348,7 +354,13 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
 fn pull_at(world: World<'_>, center: [f64; 3], entities: Entities, additive: bool) {
     let radius = f64::from(fluid_config::get().lantern.radius) + 1.;
     let (min, max) = (center.map(|v| v - radius), center.map(|v| v + radius));
-    for id in entities.entities_matching(world, min, max, 0, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |entity| {
             if !matches!(
                 entity.type_id(),

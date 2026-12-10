@@ -320,7 +320,7 @@ fn sounding(world: World<'_>, pos: Pos, belt: bool, speed: f32) {
 }
 
 pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions(|kind| matches!(kind, Kind::Press(_)));
+    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Press);
     if positions.is_empty() {
         return;
     }

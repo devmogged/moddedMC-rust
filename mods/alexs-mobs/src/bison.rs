@@ -233,7 +233,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         v.position[2] + 32.,
                     ],
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     es.with_entity(world, other, |e| {
                         if m.kind(e) == Some(KIND) && !baby(e) && ai.target(e).is_none() {
@@ -384,7 +385,7 @@ fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         v.position.map(|p| p - 15.),
         v.position.map(|p| p + 15.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if let Some(Some((d, partner))) = es.with_entity(world, id, |e| {
             let other = State::load(e);

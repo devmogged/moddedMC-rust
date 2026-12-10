@@ -104,7 +104,7 @@ impl Payload {
                     filters::item_id(entity) == Some(self.id.as_str())
                         && fastnbt::to_bytes(entity)
                             .ok()
-                            .and_then(|bytes| Inventory::read(&bytes, storage.slots))
+                            .and_then(|bytes| Inventory::read_storage(&bytes, storage))
                             .is_some()
                 });
         }
@@ -249,6 +249,7 @@ pub(crate) fn finish_upgrade(
         let target = blocks::STORAGE.iter().find(|storage| storage.id == id)?;
         for cell in &mut payload.data {
             crate::upgrade_slots::retier(source, target, cell)?;
+            crate::upgrade_slots::retier_inventory(target, cell)?;
         }
     }
     payload.id = id.to_owned();
@@ -481,7 +482,7 @@ fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> B
         return BreakDecision::Denied;
     };
     let drops = if let Some(storage) = wood {
-        let Some(inventory) = Inventory::read(&clicked.nbt, storage.slots) else {
+        let Some(inventory) = Inventory::read_storage(&clicked.nbt, storage) else {
             return BreakDecision::Denied;
         };
         if inventory.occupied().next().is_none()

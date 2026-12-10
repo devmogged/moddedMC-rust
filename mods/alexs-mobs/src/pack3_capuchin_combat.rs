@@ -128,7 +128,8 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
                     body.min.map(|v| v - range),
                     body.max.map(|v| v + range),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {

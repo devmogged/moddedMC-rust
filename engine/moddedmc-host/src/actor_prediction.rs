@@ -10,7 +10,7 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:actor_use_prediction";
-const REFRESH_TICKS: u64 = 20;
+const REFRESH_TICKS: u64 = 45;
 
 struct Prediction {
     id: i32,

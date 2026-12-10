@@ -306,7 +306,13 @@ fn impact(
     let min = std::array::from_fn(|i| min[i] + motion[i].min(0.));
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.));
     let hit = es
-        .entities_matching(world, min, max, actor.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -479,7 +485,13 @@ fn tick(world: World<'_>, actor: Entity<'_>, gust: &mut Gust) -> bool {
         return false;
     }
     let (min, max) = bounds(at, 0.1);
-    let touching = es.entities_matching(world, min, max, actor.id(), 0);
+    let touching = es.entities_matching(
+        world,
+        min,
+        max,
+        actor.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     let motion = gust.next_motion();
     gust.motion = motion;
     actor.set_position(add(at, direction));

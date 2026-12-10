@@ -172,7 +172,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         from[2] + SWEEP_RANGE,
     ];
     let mut found: Vec<_> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities

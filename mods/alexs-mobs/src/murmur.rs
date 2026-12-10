@@ -274,7 +274,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>, linked: Option<i32>) {
             v.position.map(|x| x - 48.),
             v.position.map(|x| x + 48.),
             e.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {

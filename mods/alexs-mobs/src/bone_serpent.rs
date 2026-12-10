@@ -144,21 +144,27 @@ fn find_boast_board(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[
     let reach = [100., 15., 100.];
     let min = std::array::from_fn(|i| body.min[i] - reach[i]);
     let max = std::array::from_fn(|i| body.max[i] + reach[i]);
-    es.entities_matching(world, min, max, mob.id(), 0)
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |board| {
-                if !super::straddleboard::serpentfriend_board(actors, board)
-                    || m.passengers(board).is_empty()
-                {
-                    return None;
-                }
-                Some((distance_sq(board.view()?.position, at), m.uuid(board)?))
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |board| {
+            if !super::straddleboard::serpentfriend_board(actors, board)
+                || m.passengers(board).is_empty()
+            {
+                return None;
+            }
+            Some((distance_sq(board.view()?.position, at), m.uuid(board)?))
         })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, uuid)| uuid)
+        .flatten()
+    })
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .map(|(_, uuid)| uuid)
 }
 
 fn native_goals(neutral: bool) -> impl Iterator<Item = (u32, u8, f64, &'static str)> {

@@ -1,5 +1,10 @@
 //! RaevyxSummonStormAbility and RaevyxStormSavedData, 0.9.88.
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+static CACHE: Mutex<Option<HashMap<usize, Provenance>>> = Mutex::new(None);
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -62,15 +67,35 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn load(world: World<'_>) -> Provenance {
-    SAVES
+    let id = world.id();
+    if let Some(&cached) = CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|map| map.get(&id))
+    {
+        return cached;
+    }
+    let state = SAVES
         .get()
         .zip(KEY.get())
         .and_then(|(saves, key)| saves.read(&world, *key))
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(id, state);
+    state
 }
 
 fn save(world: World<'_>, state: Provenance) {
+    CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(world.id(), state);
     if let (Some(saves), Some(key), Ok(bytes)) =
         (SAVES.get(), KEY.get(), serde_json::to_vec(&state))
     {

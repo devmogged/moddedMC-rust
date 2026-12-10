@@ -582,15 +582,27 @@ fn remove(world: World<'_>, mut visible: Visible) {
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-    let active = all.entry(world.id()).or_default();
+    let active = if let Some(existing) = all.get_mut(&world.id()) {
+        existing
+    } else if events.is_empty() {
+        return;
+    } else {
+        all.entry(world.id()).or_default()
+    };
     for event in events {
         let pos = event.position;
-        if event.reason != content::UNLOADED && state(read(world, pos)).is_some_and(|s| s.entity) {
+        if event.reason != content::UNLOADED
+            && state(event.state).is_some_and(|s| s.entity)
+            && state(read(world, pos)).is_some_and(|s| s.entity)
+        {
             active.dirty.insert(pos);
         } else if let Some(visible) = active.displays.remove(&pos) {
             remove(world, visible);
             active.dirty.remove(&pos);
         }
+    }
+    if active.displays.is_empty() && active.dirty.is_empty() {
+        return;
     }
     // Release lazyTick samples neighbor occlusion every ten ticks, including
     // ordinary vanilla neighbor changes which do not emit content events.

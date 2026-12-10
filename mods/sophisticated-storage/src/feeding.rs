@@ -209,7 +209,7 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     if container.position != pos {
         return Some(false);
     }
-    let inventory = Inventory::read(&container.snapshot.nbt, container.storage.slots)?;
+    let inventory = Inventory::read_storage(&container.snapshot.nbt, container.storage)?;
     let upgrades = stack_upgrades::read_slots(
         inventory.entity_data(),
         crate::upgrade_slots::count(container.storage, inventory.entity_data()),

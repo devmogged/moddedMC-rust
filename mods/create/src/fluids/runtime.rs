@@ -1098,7 +1098,7 @@ pub fn pressure_tick(
 ) {
     let Some(states) = index() else { return };
     let mut pumps: Vec<_> = kinetics
-        .positions(|kind| matches!(kind, KineticKind::Pump(_)))
+        .positions_of(crate::kinetics::KindBucket::Pump)
         .into_iter()
         .filter_map(|pos| {
             let be = kinetics.get(pos)?;
@@ -1177,7 +1177,7 @@ pub fn pressure_tick(
         .or_default();
     if let Some(faces) = faces {
         let closed_valves: HashSet<_> = kinetics
-            .positions(|kind| matches!(kind, KineticKind::Valve(_)))
+            .positions_of(crate::kinetics::KindBucket::Valve)
             .into_iter()
             .filter(|&pos| topology.closed_valve(pos))
             .collect();
@@ -1246,7 +1246,7 @@ pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
     };
     let topology = LoadedTopology { world, states };
     let mut changed = false;
-    for pos in kinetics.positions(|kind| matches!(kind, KineticKind::Valve(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Valve) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

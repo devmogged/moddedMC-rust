@@ -52,8 +52,19 @@ const MAX_TELEPORT_DURATION: i32 = 59;
 const MAX_DISPLAY_CONTEXT: u8 = 9;
 const ITEM_DISPLAY_ALTERNATIVE_KEY: &str = "moddedmc:item_display_alternative";
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, Weak<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
+
+fn insert_display(id: i32, display: &Arc<ItemDisplayEntity>) {
+    let mut displays = crate::lock(&DISPLAYS);
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.display.entity.removed.load(Ordering::Relaxed))
+        });
+    }
+    displays.insert(id, Arc::downgrade(display));
+}
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
     if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
@@ -176,7 +187,7 @@ unsafe extern "C" fn take_items(
     taken
 }
 
-static ITEM_VOID: Mutex<Vec<abi::GroundVoidFn>> = Mutex::new(Vec::new());
+static ITEM_VOID: crate::native::HookList<abi::GroundVoidFn> = crate::native::HookList::new();
 
 unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -190,21 +201,17 @@ unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) ->
 
 pub fn register_item_void(callback: Option<abi::GroundVoidFn>) {
     if let Some(callback) = callback {
-        ITEM_VOID
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_VOID.push(callback);
         let _ = pumpkin_core::entity::item::install_item_void_hook(item_void);
     }
 }
 
 fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
-    let callbacks = ITEM_VOID
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
+    let Some(callbacks) = ITEM_VOID.snapshot() else {
+        return false;
+    };
     let entity: &dyn EntityBase = item;
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: the world and entity are borrowed for this synchronous callback.
         unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
     })
@@ -261,13 +268,14 @@ fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
     }
 }
 
+#[derive(Clone)]
 pub struct ItemTickBelow {
     item: String,
     max_y: i32,
     callback: abi::GroundVoidFn,
 }
 
-static ITEM_TICK_BELOW: Mutex<Vec<ItemTickBelow>> = Mutex::new(Vec::new());
+static ITEM_TICK_BELOW: crate::native::HookList<ItemTickBelow> = crate::native::HookList::new();
 
 unsafe extern "C" fn on_tick_below(
     reg: abi::Reg,
@@ -294,15 +302,15 @@ unsafe extern "C" fn on_tick_below(
 pub fn register_item_tick_below(handler: Option<ItemTickBelow>) {
     if let Some(handler) = handler {
         let max_y = handler.max_y;
-        ITEM_TICK_BELOW
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(handler);
+        ITEM_TICK_BELOW.push(handler);
         pumpkin_core::entity::item::enable_item_below_hook(max_y, item_tick_below);
     }
 }
 
 fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
+    let Some(handlers) = ITEM_TICK_BELOW.snapshot() else {
+        return false;
+    };
     let y = item.get_entity().pos.load().y;
     let key = item
         .get_item_stack()
@@ -310,22 +318,14 @@ fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
         .unwrap_or_else(PoisonError::into_inner)
         .item
         .registry_key;
-    #[expect(
-        clippy::needless_collect,
-        reason = "Release the registration lock before invoking mod callbacks"
-    )]
-    let callbacks: Vec<_> = ITEM_TICK_BELOW
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let entity: &dyn EntityBase = item;
+    handlers
         .iter()
         .filter(|handler| y < f64::from(handler.max_y) && key == handler.item)
-        .map(|handler| handler.callback)
-        .collect();
-    let entity: &dyn EntityBase = item;
-    callbacks.into_iter().any(|callback| {
-        // SAFETY: the world and entity are borrowed for this synchronous callback.
-        unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
-    })
+        .any(|handler| {
+            // SAFETY: the world and entity are borrowed for this synchronous callback.
+            unsafe { (handler.callback)(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
+        })
 }
 
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
@@ -1940,12 +1940,12 @@ fn apply(entity: &ItemDisplayEntity, display: &abi::ItemDisplay) {
 }
 
 fn live(id: i32) -> Option<Arc<ItemDisplayEntity>> {
-    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
-    if entity.display.entity.removed.load(Ordering::Relaxed) {
+    let mut displays = crate::lock(&DISPLAYS);
+    let entity = displays.get(&id)?.upgrade();
+    let Some(entity) = entity.filter(|e| !e.display.entity.removed.load(Ordering::Relaxed)) else {
         displays.remove(&id);
         return None;
-    }
+    };
     Some(entity)
 }
 
@@ -1966,10 +1966,7 @@ unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::It
     display.set_item(stack);
     apply(&display, &shown);
     world.spawn_entity_non_save(display.clone());
-    DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2074,10 +2071,9 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id);
+    let entity = crate::lock(&DISPLAYS)
+        .remove(&id)
+        .and_then(|weak| weak.upgrade());
     if let Some(entity) = entity {
         world.remove_entity(entity.as_ref());
     }
@@ -2151,7 +2147,7 @@ unsafe extern "C" fn spawn_item_transformed(
     display.display.set_interpolation_start_delta_ticks(0);
     display.display.set_brightness(shown.brightness);
     world.spawn_entity_non_save(display.clone());
-    crate::lock(&DISPLAYS).insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2234,10 +2230,12 @@ unsafe extern "C" fn spawn_text(
     apply_text(&display, shown);
     world.spawn_entity_non_save(display.clone());
     let mut displays = crate::lock(&TEXT_DISPLAYS);
-    displays.retain(|_, weak| {
-        weak.upgrade()
-            .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
-    });
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
+        });
+    }
     let id = abi::TextDisplayHandle(*uuid::Uuid::new_v4().as_bytes());
     displays.insert(id, Arc::downgrade(&display));
     *out = id;

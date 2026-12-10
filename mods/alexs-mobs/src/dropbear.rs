@@ -267,7 +267,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 [x - range, 0., z - range],
                 [x + range, 256., z + range],
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((class, d, uuid))) = es.with_entity(world, id, |e| {
                     let class = target_class(e.registry_id())?;
@@ -403,7 +404,7 @@ fn landing(world: World<'_>, mob: Entity<'_>) {
         b.min.map(|x| x - 2.5),
         b.max.map(|x| x + 2.5),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(world, id, |e| {
             if e.flags() & entities::ENTITY_ALIVE == 0

@@ -46,7 +46,12 @@ pub(crate) fn register(
         registry,
         STORAGE
             .iter()
-            .map(|storage| (storage.id, storage.slots as u32))
+            .map(|storage| {
+                (
+                    storage.id,
+                    crate::upgrade_slots::configured_inventory(storage) as u32,
+                )
+            })
             .chain([(controller::ID, 1)])
             .chain(storage_io::OUTPUTS.map(|port| (port, 1))),
         extract,
@@ -79,7 +84,7 @@ fn plan_inventory(
     if crate::double_chests::is_double(state) || crate::packing::is_packed_bytes(entity) {
         return None;
     }
-    let inventory = Inventory::read(entity, storage.slots)?;
+    let inventory = Inventory::read_storage(entity, storage)?;
     // Compaction needs world recipe lookup and follow-up scheduling. Do not
     // silently omit those effects in a pure single-cell provider.
     if crate::stack_upgrades::installed(inventory.entity_data())
@@ -461,7 +466,12 @@ pub(crate) fn persist_with(
 ) -> Option<bool> {
     let storage = storage(snapshot.state)?;
     let upgrade_slots = crate::upgrade_slots::count(storage, inventory.entity_data());
-    let page = Page::containing(storage.slots, upgrade_slots, !storage.is_limited(), slot)?;
+    let page = Page::containing(
+        inventory.capacity(),
+        upgrade_slots,
+        !storage.is_limited(),
+        slot,
+    )?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
@@ -470,12 +480,14 @@ pub(crate) fn persist_with(
         reject_shulkers: storage.family == Family::Shulker,
         upgrade_start: page.item_count() as u8,
         upgrade_slots: upgrade_slots as u8,
+        primary_slots: inventory.capacity() as u8,
+        secondary_slots: 0,
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let before = view.menu_stacks(page, &Inventory::read(&snapshot.nbt, storage.slots)?)?;
+    let before = view.menu_stacks(page, &Inventory::read_storage(&snapshot.nbt, storage)?)?;
     let ok = refresh_page(
         world,
         view,

@@ -265,6 +265,11 @@ fn remove(world: World<'_>, position: Pos) {
 
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
+        if crate::blocks::storage(event.state).is_none()
+            && crate::blocks::storage(event.previous).is_none()
+        {
+            continue;
+        }
         match event.reason {
             content::UNLOADED => remove(world, event.position),
             content::LOADED

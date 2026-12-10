@@ -75,7 +75,7 @@ pub unsafe extern "C" fn power(
 }
 
 pub fn tick(server: &Server) {
-    if !INSTALLED.get().copied().unwrap_or(false) {
+    if !INSTALLED.get().copied().unwrap_or(false) || crate::lock(&LEVELS).is_empty() {
         return;
     }
     for world in server.worlds.load().iter() {

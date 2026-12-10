@@ -41,6 +41,54 @@ The `raid-active-wave` stage restarts during the first Easy wave and checks that
 
 The extended three-wave scenario passed with the 32-package candidate on engine `7b3efd7e9`. It used a controlled arena, graceful restarts, and scripted damage. With all 33 packages, a Normal run finished five waves and verified the Pillager riding a Ravager in wave five. The `raid-hard-bonus` stage finishes eight Hard waves after drinking an Ominous Bottle II. It verifies the Evoker and Vindicator riders in the last two waves, checks that the wave-seven riders remain mounted after restart, and confirms Hero of the Village. The mount fix is in [mmc-engine #142](https://github.com/devmogged/mmc-engine/pull/142).
 
+The [Mushroom Fields spawn distribution scenario](../tests/scenarios/survival-mushroom-spawn-distribution.txt) generates a uniform mycelium world with seed 12345, fixes the world spawn and the observation point at the origin, and uses view and simulation distance 8. It samples a 128-block radius after each of three independent 2,400-tick spawn windows, kills the sampled mobs between windows, and repeats after a cold restart. It counts native species by subtracting entities carrying the `data.moddedmc.mob` identity from the carrier counts; Mungus are counted separately by their exact logical identity. A known native cow verifies the measurement before the first natural-spawn window. The scenario requires at least one native Mooshroom herd in each boot and zero native cows, sheep, pigs, chickens, horses, donkeys, rabbits, zombies, skeletons, creepers, spiders, husks and slimes in the sampled windows. Random herd sizes are recorded, not required to match exactly.
+
+Run this scenario on disposable worlds using the verified subject and bot from the same shared-server manifest, and on the official Java 26.3 reference. Reserve distinct ports and adjacent resource-pack ports. For example:
+
+```powershell
+$scenario = 'tests/scenarios/survival-mushroom-spawn-distribution.txt'
+$common = @('-Scenario', $scenario, '-BotExe', "$binaries/moddedmc-bot.exe", '-Seed', 12345,
+    '-ViewDistance', 8, '-SimulationDistance', 8, '-Fresh', '-Keep', '-Compression', '-NoCache')
+& scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-native -Port 28392
+& scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-full -Port 28388 -ModsDirectory $mods
+$java = (Get-Command java).Source
+$jar = (Resolve-Path 'D:/minecraft/26.3/server.jar').Path
+& scripts/scenario.ps1 @common -Exe $java -ExeArgs ('-Xmx3G -jar "'+$jar+'" nogui') -RunDir run/e5-java -Port 28390 -Vanilla -Benchmark
+```
+
+The raw `#..._cow_carrier` and `#..._mungus` scores distinguish custom spawns from vanilla cows. Issue [#3017](https://github.com/devmogged/moddedMC-rust/issues/3017) records the independently reproduced missing-path `execute unless data` defect; the spawn scenario uses positive identity matches for subtraction so that defect cannot erase native counts. This is controlled biome and restart evidence for [#2679](https://github.com/devmogged/moddedMC-rust/issues/2679) and [#2722](https://github.com/devmogged/moddedMC-rust/issues/2722), not acceptance of all spawn distributions, natural world generation, or client rendering.
+
+On 2026-12-10 the unchanged tracked scenario passed with the official Java 26.3 server, the subject without mods, and the subject with all 33 verified BUJA archives. Each row is three separate snapshots, before and after cold restart:
+
+| Runtime | Fresh native Mooshrooms | Restart native Mooshrooms | Mungus (fresh / restart) |
+| --- | --- | --- | --- |
+| Java 26.3 | 12, 12, 12 | 8, 12, 12 | 0, 0, 0 / 0, 0, 0 |
+| Subject, no mods | 12, 12, 13 | 10, 12, 12 | 0, 0, 0 / 0, 0, 0 |
+| Subject, 33 mods | 11, 12, 12 | 12, 0, 4 | 0, 0, 0 / 0, 11, 8 |
+
+Every sampled non-Mooshroom native species was zero. All cow carriers in the modded run were positively identified as Mungus. Raw game-time endpoints advanced 2,400 ticks per subject window and 2,401 per Java window. The full pack loaded 33 mods in 4.8816471 s and 717.0312 ms across its two boots; all 33 source archive hashes remained unchanged. The published manifest `490ea8dc4d3dceb0` identifies source `679afe114161bccdb26738bc83bffbaebf532374`, server SHA-256 `CA252E7B64B21800CE504F50235AAB17CF49D381CA258BE894187D961B2F902D`, bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`. Java jar SHA-256 `D052F14D7A173734FBA553711E5B570162E2F2A313267EE31A21B975A679BE64`. This is evidence on that published build, not a rebuild of the newer main. The prior converted-biome experiment did not consistently reproduce a first-boot herd absence; the generated-biome control removes biome conversion and soil replacement as confounders. Raw logs, input hashes and the diagnostic variants (including the failed probes) are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` in the survival worktree. E5 remains open for additional biomes, spawn categories, dimensions and structure pools.
+
+### Plains and Desert natural spawn pools
+
+The [Plains](../tests/scenarios/survival-plains-spawn-distribution.txt) and [Desert](../tests/scenarios/survival-desert-spawn-distribution.txt) scenarios extend the controlled E5 comparison to 23 native entity types plus custom mobs. Each generates its own uniform biome (grass or sand at Y=-61), verifies cardinal biome and surface samples, and observes the same 128-block radius from a creative player at the origin. Run either scenario using the three commands above, replacing `$scenario` and choosing fresh distinct run directories. The observer is creative to prevent deaths from interrupting sampling; these are spawn-pool tests, not Survival combat tests.
+
+Three 2,400-tick windows at noon and three at midnight start with cleared entities. The counter first verifies a known native cow; natural counts subtract only positively identified custom mob NBT. Both scenarios require the observed common native monsters to be present across the midnight windows, ordinary daylight monsters to be absent, and out-of-biome native species to be absent. The low-altitude flat worlds intentionally permit slimes during daylight. Plains additionally requires daytime livestock; Desert requires daytime rabbits and nighttime Husks. Camels, Parched and Zombie Horses are sampled explicitly without making rare rolls deterministic.
+
+All six executions passed on 2026-12-10. The following are sums of three population snapshots per phase, not counts of unique spawning events:
+
+| Biome / runtime | Day livestock or rabbits | Night Zombie | Husk | Skeleton | Parched | Creeper | Spider |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plains / Java | 36 | 26 | 0 | 38 | 0 | 41 | 50 |
+| Plains / native subject | 36 | 53 | 0 | 47 | 0 | 59 | 41 |
+| Plains / 33-mod subject | 11 | 41 | 0 | 66 | 0 | 42 | 37 |
+| Desert / Java | 36 | 5 | 21 | 26 | 33 | 47 | 52 |
+| Desert / native subject | 34 | 8 | 39 | 29 | 33 | 51 | 48 |
+| Desert / 33-mod subject | 8 | 10 | 21 | 20 | 35 | 41 | 45 |
+
+Desert Parched were observed in every nighttime window on all three runtimes. Desert Camels were sampled on the subject (native 1,1,1; full pack 0,1,1 during daylight) but not in the Java windows. One Java Plains nighttime snapshot contained a Zombie Horse; none were observed on the subject. These rare-species samples are not sufficient to establish differences in their rates. The full pack shares native and custom spawn competition, so differing population counts do not by themselves establish incorrect spawn weights.
+
+The fixtures use published shared-server manifest `490ea8dc4d3dceb0` (source `679afe114161bccdb26738bc83bffbaebf532374`), the same server, bot, Java jar and 33-package hashes as the Mushroom Fields test above. The subject advanced 2,400 ticks per window and Java 2,401; both full-pack boots loaded 33 mods (Plains 4.6517295 s, Desert 3.6525537 s). Tracked scenario SHA-256 at execution: Plains `E57803CB770F6793BDF430DE8730A471DAC6D35F4A09E21558D5301C066405E2`, Desert `B5803ECE049AF50E235B22454A9EC696549B8F3FF5EE590FF203740F657D98FD`. Raw per-species snapshots and input evidence are retained in the survival worktree at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`plains-final-*.log`, `desert-final-*.log`). This is server-side eligibility and sampled population evidence on the recorded build; aquatic, ambient, additional dimension and structure spawn pools, broader behavior, and current-main runtime revalidation remain open in #2679 and #2722.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
