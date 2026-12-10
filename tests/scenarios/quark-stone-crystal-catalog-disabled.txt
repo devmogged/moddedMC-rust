@@ -1,5 +1,7 @@
-# Launch with corundum.json {"enabled":false} and new-stone-types.json {"enableMyalite":false}.
+# Disable Corundum and Myalite independently of the other native stone families.
 mods target/mods/quark.mmc
+config-file ../fixtures/quark-stone-variants/all-off.json quark/corundum.json
+config-file ../fixtures/quark-stone-variants/myalite-off.json quark/new-stone-types.json
 start
 cmd forceload add 128 128
 await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
