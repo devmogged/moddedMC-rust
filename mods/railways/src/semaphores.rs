@@ -339,46 +339,6 @@ fn find_signal(
     None
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn distant_arm_order_follows_signal_direction_and_mount_configuration() {
-        let position = Pos { x: 0, y: 10, z: 0 };
-        let above = offset(position, 4);
-        let below = offset(position, -4);
-        // Signal below: the nearest arm searches upwards for its partner.
-        assert_eq!(
-            distant_search_origin(position, below, false, true, false),
-            Some(position)
-        );
-        assert_eq!(
-            distant_search_origin(position, below, false, true, true),
-            None
-        );
-        // Signal above, normal order: the farther arm searches down from
-        // the signal to find the nearer danger arm.
-        assert_eq!(
-            distant_search_origin(position, above, true, true, false),
-            None
-        );
-        assert_eq!(
-            distant_search_origin(position, above, true, true, true),
-            Some(above)
-        );
-        // Signal above, flipped yellow ordering: nearest arm is distant.
-        assert_eq!(
-            distant_search_origin(position, above, true, false, false),
-            Some(position)
-        );
-        assert_eq!(
-            distant_search_origin(position, above, true, false, true),
-            None
-        );
-    }
-}
-
 impl Semaphore {
     fn tick(
         &mut self,

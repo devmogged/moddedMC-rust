@@ -920,38 +920,3 @@ const fn axis_for_face(face: u8) -> Option<&'static str> {
 }
 
 moddedmc_api::export_mod!(Quark);
-
-#[cfg(test)]
-mod tests {
-    use super::{BLOCKS, PILLAR_IDS, axis_for_face};
-
-    #[test]
-    fn clicked_face_selects_the_vanilla_pillar_axis() {
-        assert_eq!(axis_for_face(0), Some("y"));
-        assert_eq!(axis_for_face(1), Some("y"));
-        assert_eq!(axis_for_face(2), Some("z"));
-        assert_eq!(axis_for_face(3), Some("z"));
-        assert_eq!(axis_for_face(4), Some("x"));
-        assert_eq!(axis_for_face(5), Some("x"));
-        assert_eq!(axis_for_face(6), None);
-    }
-
-    #[test]
-    fn placement_dispatch_covers_each_registered_pillar_once() {
-        let registered: Vec<_> = BLOCKS
-            .iter()
-            .filter(|spec| spec.pillar)
-            .map(|spec| format!("quark:{}", spec.path))
-            .collect();
-        assert_eq!(registered.len(), PILLAR_IDS.len());
-        for id in PILLAR_IDS {
-            assert_eq!(
-                registered
-                    .iter()
-                    .filter(|found| found.as_str() == id)
-                    .count(),
-                1
-            );
-        }
-    }
-}

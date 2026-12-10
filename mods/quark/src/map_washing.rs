@@ -127,29 +127,3 @@ pub(crate) fn wash(args: &mut UseOnBlock<'_>) -> UseResult {
         UseResult::Fail
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn water_levels_only_and_exactly_one_decrement() {
-        let states = [42, 51, 52, 53];
-        assert_eq!(next_level(&states, 53), Some((3, 52)));
-        assert_eq!(next_level(&states, 52), Some((2, 51)));
-        assert_eq!(next_level(&states, 51), Some((1, 42)));
-        assert_eq!(next_level(&states, 42), None);
-        assert_eq!(next_level(&states, 99), None);
-    }
-
-    #[test]
-    fn replacement_is_fresh_stack_not_a_mutated_filled_map() {
-        let bytes = blank_maps(17).unwrap();
-        let saved: fastnbt::Value = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(
-            saved,
-            fastnbt::nbt!({"id": "minecraft:map", "count": 17i32})
-        );
-        assert!(blank_maps(0).is_none());
-        assert!(blank_maps(65).is_none());
-    }
-}

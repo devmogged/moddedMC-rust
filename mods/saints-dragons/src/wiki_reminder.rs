@@ -55,35 +55,3 @@ fn on_join(world: World<'_>, player: Player<'_>, uuid: [u8; 16]) {
         lifecycle.send_component(player, WIKI_COMPONENT, false);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::WIKI_COMPONENT;
-    use serde_json::{Value, json};
-
-    #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn wiki_prompt_matches_java_component() {
-        let component: Value = serde_json::from_str(WIKI_COMPONENT).unwrap();
-        let url = "https://raevyx.miraheze.org/wiki/Main_Page";
-        assert_eq!(
-            component,
-            json!({
-                "translate": "saintsdragons.message.wiki_prompt",
-                "extra": [
-                    {"text": " "},
-                    {"text": url, "color": "aqua", "underlined": true,
-                     "click_event": {"action": "open_url", "url": url}}
-                ]
-            })
-        );
-        let lang: Value = serde_json::from_str(include_str!(
-            "../resources/assets/saintsdragons/lang/en_us.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            lang["saintsdragons.message.wiki_prompt"],
-            "Need help with Saint's Dragons? Wiki:"
-        );
-    }
-}

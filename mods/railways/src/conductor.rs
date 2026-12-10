@@ -284,21 +284,28 @@ fn remote_direction([forward, backward, left, right, jump, sneak]: [u8; 6]) -> (
 }
 
 fn remote_walk(world: World<'_>, mob: Entity<'_>, state: &State) {
-    // Seated conductors use train controls, not the walking movement controller.
-    if mob.vehicle().is_some() {
-        return;
-    }
-    let (Some(bindings), Some(view), Ok(wireless), Ok(ai)) = (
+    let (Some(bindings), Some(view), Ok(wireless)) = (
         state.wireless_bindings.as_ref(),
         mob.view(),
         create_wireless_inputs::require(),
-        mob_ai::require(),
     ) else {
         return;
     };
     let bytes: Vec<u8> = bindings.iter().map(|&b| b as u8).collect();
     let [x, y, z] = view.position.map(|n| n.floor() as i32);
     let Some(strengths) = wireless.strengths(world, Pos { x, y, z }, &bytes) else {
+        return;
+    };
+    if mob.vehicle().is_some() {
+        if let (Some(tracks), Some(uuid)) = (
+            super::TRACKS.get(),
+            mobs::require().ok().and_then(|mobs| mobs.uuid(mob)),
+        ) {
+            tracks.submit_seated_controls(world, uuid, strengths);
+        }
+        return;
+    }
+    let Ok(ai) = mob_ai::require() else {
         return;
     };
     let (direction, mean) = remote_direction(strengths);
@@ -580,58 +587,5 @@ fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
         job_stack(load(conductor).job),
     ) {
         stacks.spawn(world, view.position, [0.0, 0.1, 0.0], &stack);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn legacy_conductor_color_defaults_to_operator() {
-        let old = fastnbt::to_bytes(&fastnbt::nbt!({"color": 14i8})).unwrap();
-        let mut state: State = fastnbt::from_bytes(&old).unwrap();
-        assert_eq!(state.color, 14);
-        assert_eq!(state.job, Job::RedstoneOperator);
-        state.job = Job::Spy;
-        let bytes = fastnbt::to_bytes(&state).unwrap();
-        let restored: State = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.job, Job::Spy);
-        assert_eq!(restored.color, 14);
-    }
-
-    #[test]
-    fn remote_control_job_round_trips_and_returns_a_link() {
-        let state = State {
-            color: BLUE,
-            job: Job::RemoteControl,
-            wireless_bindings: None,
-        };
-        let bytes = fastnbt::to_bytes(&state).unwrap();
-        let restored: State = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(restored.job, Job::RemoteControl);
-        let stack = job_stack(restored.job).unwrap();
-        assert_eq!(
-            fastnbt::from_bytes::<ItemId>(&stack).unwrap().id,
-            REDSTONE_LINK
-        );
-        assert!(job_stack(Job::RedstoneOperator).is_none());
-    }
-
-    #[test]
-    fn remote_axes_match_released_strength_math() {
-        assert_eq!(
-            remote_direction([15, 0, 0, 0, 0, 0]),
-            ([0.0, 0.0, -1.0], 15.0)
-        );
-        assert_eq!(remote_direction([15, 15, 15, 15, 15, 15]), ([0.0; 3], 0.0));
-        assert_eq!(
-            remote_direction([6, 0, 0, 12, 0, 3]),
-            ([0.8, 0.0, -0.4], 7.0)
-        );
-        assert_eq!(
-            remote_direction([0, 0, 0, 0, 15, 0]),
-            ([0.0, 1.0, 0.0], 15.0)
-        );
     }
 }

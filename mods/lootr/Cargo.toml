@@ -10,7 +10,7 @@ license = "MIT"
 original-assets = []
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

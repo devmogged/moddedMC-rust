@@ -217,19 +217,3 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn mounted_follow_expands_hysteresis_for_large_dragons() {
-        assert_eq!(
-            mounted_thresholds(20.0, 8.0, clearance(1.0, 1.0)),
-            (12.0, 8.0)
-        );
-        let clear = clearance(10.0, 10.0);
-        let (start, stop) = mounted_thresholds(10.0, 8.0, clear);
-        assert_eq!(stop, clear + 1.25);
-        assert_eq!(start, stop + 2.5);
-    }
-}

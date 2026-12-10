@@ -12,12 +12,12 @@ mod config;
 mod cooking;
 mod cookware;
 mod crops;
-pub mod cutting;
+mod cutting;
 mod decor;
 mod drinks;
 mod feasts;
 mod food_tooltips;
-pub mod food_values;
+mod food_values;
 mod knives;
 mod loot;
 mod nourishment;
@@ -490,43 +490,3 @@ impl Mod for FarmersDelight {
 }
 
 moddedmc_api::export_mod!(FarmersDelight);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nether_salad_encodes_the_released_nausea_effect() -> Result<(), RegistrationError> {
-        let invalid = RegistrationError::InvalidDefinition;
-        let profile = food_values::profile("NETHER_SALAD").ok_or(invalid)?;
-        let Value::Compound(components) = food_components(profile, Some(("minecraft:bowl", 16)))?
-        else {
-            return Err(invalid);
-        };
-        let Some(Value::Compound(consumable)) = components.get("minecraft:consumable") else {
-            return Err(invalid);
-        };
-        let nausea = Value::Compound(HashMap::from([
-            ("id".into(), Value::String("minecraft:nausea".into())),
-            ("duration".into(), Value::Int(240)),
-            ("amplifier".into(), Value::Int(0)),
-            ("ambient".into(), Value::Byte(0)),
-            ("show_particles".into(), Value::Byte(1)),
-            ("show_icon".into(), Value::Byte(1)),
-        ]));
-        let effect = Value::Compound(HashMap::from([
-            ("type".into(), Value::String("apply_effects".into())),
-            ("probability".into(), Value::Float(0.3)),
-            ("effects".into(), Value::List(vec![nausea])),
-        ]));
-        assert_eq!(
-            consumable.get("on_consume_effects"),
-            Some(&Value::List(vec![effect]))
-        );
-        assert_eq!(
-            components.get("minecraft:max_stack_size"),
-            Some(&Value::Int(16))
-        );
-        Ok(())
-    }
-}

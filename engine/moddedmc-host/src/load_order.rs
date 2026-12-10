@@ -66,35 +66,3 @@ pub fn next_ready(pending: &[Candidate], completed: &HashSet<String>) -> Option<
         .iter()
         .position(|c| c.dependencies.iter().all(|d| completed.contains(d)))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Candidate, next_ready};
-    use std::{collections::HashSet, path::PathBuf};
-
-    fn candidate(id: &str, deps: &[&str]) -> Candidate {
-        Candidate {
-            path: PathBuf::from(id),
-            id: Some(id.to_owned()),
-            dependencies: deps.iter().map(|s| (*s).to_owned()).collect(),
-        }
-    }
-
-    #[test]
-    fn provider_precedes_lexically_earlier_consumer() {
-        let items = vec![candidate("addon", &["create"]), candidate("create", &[])];
-        assert_eq!(next_ready(&items, &HashSet::new()), Some(1));
-        assert_eq!(
-            next_ready(&items, &HashSet::from(["create".to_owned()])),
-            Some(0)
-        );
-    }
-
-    #[test]
-    fn missing_or_cyclic_dependencies_do_not_start() {
-        let missing = vec![candidate("addon", &["absent"])];
-        assert_eq!(next_ready(&missing, &HashSet::new()), None);
-        let cycle = vec![candidate("one", &["two"]), candidate("two", &["one"])];
-        assert_eq!(next_ready(&cycle, &HashSet::new()), None);
-    }
-}

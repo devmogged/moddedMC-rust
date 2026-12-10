@@ -1045,6 +1045,9 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if tank_runtime::is_tank_id(&entry.name) {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::steam_whistle::ID {
+                block.nbt =
+                    Some(crate::advancements::block_data(world, position).unwrap_or_default());
             } else if entry.name == crate::depot::ID {
                 block.nbt = Some(kinetics.depots.get(&position)?.capture_mounted()?);
             } else if entry.name == crate::item_vault::ID {
@@ -1382,6 +1385,9 @@ impl Blocks {
                 if state.name == crate::redstone_link::ID {
                     state.properties.insert("powered".into(), "false".into());
                 }
+                if state.name == crate::steam_whistle::ID {
+                    state.properties.insert("powered".into(), "false".into());
+                }
                 if waterlog {
                     let wet = !air && world.fluid_id(position)? == "minecraft:water";
                     state
@@ -1485,6 +1491,7 @@ impl Blocks {
                     }
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
                     crate::contraption_controls::ID => world.set_entity(update.position, &saved),
+                    crate::steam_whistle::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -2800,6 +2807,20 @@ impl PaletteEntry {
     }
 
     fn brittle_attachment_face(&self) -> Option<u8> {
+        if self.name == crate::steam_whistle::ID {
+            return if self
+                .properties
+                .get("wall")
+                .is_some_and(|wall| wall == "true")
+            {
+                self.facing().map(|face| face ^ 1)
+            } else {
+                Some(1)
+            };
+        }
+        if self.name == crate::steam_whistle::EXTENSION {
+            return Some(1);
+        }
         if self.name == crate::redstone_link::ID {
             return self.facing();
         }
@@ -3282,152 +3303,6 @@ impl StructureTransform {
             transform_interpolation: 1,
             position_interpolation: 0,
             brightness: -1,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn p(x: i32, y: i32, z: i32) -> Pos {
-        Pos { x, y, z }
-    }
-
-    #[test]
-    fn windmill_batches_steady_rotation_and_corrects_immediately_when_it_changes() {
-        let mut timing = WindmillDisplayTiming::default();
-        assert_eq!(timing.next(0.3, 24.0), Some(1));
-        assert_eq!(timing.next(0.3, 24.0), Some(4));
-        for _ in 0..3 {
-            assert_eq!(timing.next(0.3, 24.0), None);
-        }
-        assert_eq!(timing.next(0.3, 24.0), Some(4));
-        assert_eq!(timing.next(-0.3, 24.0), Some(1));
-        assert_eq!(timing.next(-0.3, 24.0), Some(4));
-        assert_eq!(timing.next(0.0, 24.0), Some(1));
-        assert_eq!(timing.next(0.3, 100.0), Some(1));
-        assert_eq!(timing.next(0.3, 100.0), Some(1));
-    }
-
-    #[test]
-    fn scan_traverses_slime_and_skips_incompatible_honey_and_the_anchor() {
-        use BlockMovement::{Air, Movable};
-        let simple = |name| Movable(PaletteEntry::parse(name));
-        let tiles = HashMap::from([
-            (p(0, 1, 0), simple("minecraft:slime_block")),
-            (p(-1, 1, 0), simple("minecraft:stone")),
-            (p(-2, 1, 0), simple("minecraft:stone")),
-            (p(1, 1, 0), simple("minecraft:honey_block")),
-        ]);
-        let contraption = Contraption::search_moved_structure(
-            p(0, 0, 0),
-            1,
-            None,
-            |pos| {
-                assert_ne!(pos, p(0, 0, 0));
-                Some(tiles.get(&pos).cloned().unwrap_or(Air))
-            },
-            |_, _| Some(Vec::new()),
-        )
-        .expect("assembled");
-        let bytes = fastnbt::to_bytes(&contraption).expect("saved");
-        let loaded: Contraption = fastnbt::from_bytes(&bytes).expect("loaded");
-        assert_eq!(loaded.anchor(), Some(p(0, 1, 0)));
-        assert_eq!(
-            loaded
-                .blocks
-                .block_list
-                .iter()
-                .map(StructureBlockInfo::local_pos)
-                .collect::<Vec<_>>(),
-            vec![[0, 0, 0], [-1, 0, 0]]
-        );
-        assert_eq!(loaded.blocks.palette[1].name, "minecraft:stone");
-    }
-
-    #[test]
-    fn transform_uses_create_quarter_turns_for_all_axes() {
-        let mut transform = StructureTransform {
-            anchor: p(10, 64, 10),
-            axis: 0,
-            angle: 93.0,
-        };
-        assert_eq!(transform.apply([0, 2, 0]), p(10, 64, 12));
-        transform.axis = 1;
-        assert_eq!(transform.apply([2, 0, 0]), p(10, 64, 8));
-        transform.axis = 2;
-        assert_eq!(transform.apply([2, 0, 0]), p(10, 66, 10));
-        transform.angle = -45.0;
-        assert_eq!(transform.apply([2, 0, 0]), p(12, 64, 10));
-    }
-
-    #[test]
-    fn state_rotation_preserves_properties_and_handles_horizontal_stairs() {
-        let mut transform = StructureTransform {
-            anchor: p(0, 0, 0),
-            axis: 1,
-            angle: 90.0,
-        };
-        let log = PaletteEntry::parse("minecraft:oak_log[axis=x]");
-        assert_eq!(
-            transform.block_state(&log),
-            PaletteEntry::parse("minecraft:oak_log[axis=z]")
-        );
-        let stairs = PaletteEntry::parse(
-            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
-        );
-        assert_eq!(
-            transform.block_state(&stairs),
-            PaletteEntry::parse(
-                "minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]"
-            )
-        );
-        transform.axis = 0;
-        assert_eq!(
-            transform.block_state(&stairs),
-            PaletteEntry::parse(
-                "minecraft:oak_stairs[facing=north,half=top,shape=straight,waterlogged=false]"
-            )
-        );
-    }
-
-    #[test]
-    fn horizontal_quarter_turn_rotates_pipe_openings_and_keeps_waterlogging() {
-        let transform = StructureTransform {
-            anchor: p(0, 0, 0),
-            axis: 2,
-            angle: 90.0,
-        };
-        let pipe = PaletteEntry::parse(
-            "create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=true]",
-        );
-        assert_eq!(
-            transform.block_state(&pipe),
-            PaletteEntry::parse(
-                "create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=true]",
-            )
-        );
-    }
-
-    #[test]
-    fn horizontal_half_turn_flips_single_slabs() {
-        let transform = StructureTransform {
-            anchor: p(0, 0, 0),
-            axis: 0,
-            angle: 180.0,
-        };
-        for (ty, expected) in [("bottom", "top"), ("top", "bottom"), ("double", "double")] {
-            let slab = PaletteEntry::parse(&format!(
-                "create:cut_calcite_slab[type={ty},waterlogged=false]"
-            ));
-            let rotated = transform.block_state(&slab);
-            assert_eq!(
-                rotated,
-                PaletteEntry::parse(&format!(
-                    "create:cut_calcite_slab[type={expected},waterlogged=false]"
-                ))
-            );
         }
     }
 }

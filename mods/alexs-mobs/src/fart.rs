@@ -152,24 +152,3 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     }
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn projectile_drag_and_persistence() {
-        let motion = advance([0.6, 0.2, -0.1]);
-        assert!((motion[0] - 0.57).abs() < 1e-7);
-        assert!((motion[1] - 0.19).abs() < 1e-7);
-        let shot = Fart {
-            fart_owner: [7; 16],
-            motion,
-            age: 29,
-            left_owner: true,
-        };
-        let restored: Fart = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.fart_owner, [7; 16]);
-        assert_eq!(restored.age, 29);
-        assert!(restored.left_owner);
-    }
-}

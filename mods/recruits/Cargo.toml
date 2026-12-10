@@ -6,7 +6,7 @@ publish = false
 description = "Native stock-client recruit survival gameplay port, based on pinned Recruits 1.15.2 (Minecraft Java 1.21.1)"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

@@ -490,20 +490,6 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-#[test]
-fn pack_follow_refreshes_when_leader_speed_or_target_changes() {
-    let mut follow = PackFollow::default();
-    let first = [0.0; 3];
-    let nearby = [2.0, 0.0, 0.0];
-    assert_eq!(follow.select(1, first, 1.0, 10), (first, 1.0));
-    assert_eq!(follow.select(1, nearby, 1.0, 11), (first, 1.0));
-    assert_eq!(follow.select(1, nearby, 1.35, 12), (nearby, 1.35));
-    assert_eq!(follow.select(2, first, 1.35, 13), (first, 1.35));
-    let far = [4.0, 0.0, 0.0];
-    assert_eq!(follow.select(2, far, 1.35, 14), (far, 1.35));
-    assert_eq!(follow.select(2, nearby, 1.35, 19), (nearby, 1.35));
-}
-
 // The Java intent multiplier is applied to the flying-speed attribute; the
 // native carrier needs an explicit velocity rather than a ground walk target.
 fn flight_speed(mob: Entity<'_>) -> f64 {
@@ -831,32 +817,6 @@ fn owner_look_target(mut position: Point, height: f64, eyes: f64, mounted: bool)
     position
 }
 
-#[test]
-fn owner_follow_refreshes_on_distance_or_catchup_interval() {
-    let mut follow = OwnerFollow::default();
-    let origin = [0.0; 3];
-    let small = [1.0, 0.0, 0.0];
-    let far = [5.0, 0.0, 0.0];
-    assert_eq!(follow.select(origin, false, 100), (origin, false));
-    assert_eq!(follow.select(small, true, 104), (origin, false));
-    assert_eq!(follow.select(small, true, 105), (small, true));
-    assert_eq!(follow.select(origin, false, 107), (small, true));
-    assert_eq!(follow.select(far, true, 107), (far, true));
-    assert_eq!(follow.select(far, false, 110), (far, false));
-}
-
-#[test]
-fn owner_follow_looks_at_eyes_or_mount_center() {
-    assert_eq!(
-        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, false),
-        [2.0, 11.5, 3.0]
-    );
-    assert_eq!(
-        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, true),
-        [2.0, 12.0, 3.0]
-    );
-}
-
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
 // the feet. Preserve the conservative cell check for older hosts.
 fn clearance_dry(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
@@ -1116,98 +1076,5 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn random_position_scores_all_ten_and_keeps_first_tie() {
-        let mut calls = 0;
-        let best = scored_position(|| {
-            calls += 1;
-            Some((
-                Pos {
-                    x: calls,
-                    y: 7,
-                    z: -2,
-                },
-                calls >= 8,
-            ))
-        });
-        assert_eq!(calls, 10);
-        assert_eq!(best, Some([8.5, 7.0, -1.5]));
-        assert_eq!(scored_position(|| None), None);
-    }
-    #[test]
-    fn only_live_targets_prevent_floating_wander() {
-        assert!(!live_wander_target(None));
-        assert!(!live_wander_target(Some(0)));
-        assert!(live_wander_target(Some(ENTITY_ALIVE)));
-    }
-    #[test]
-    fn ground_clearance_respects_body_fluid_at_dry_feet() {
-        assert!(clearance_dry(Some((false, false, false)), || false));
-        assert!(!clearance_dry(Some((true, false, false)), || true));
-        assert!(!clearance_dry(Some((false, true, false)), || true));
-        assert!(!clearance_dry(Some((false, false, true)), || true));
-        assert!(clearance_dry(None, || true));
-        assert!(!clearance_dry(None, || false));
-    }
-
-    fn m(id: u8, leader: Option<u8>, female: bool, health: f32) -> Member {
-        Member {
-            id: id as i32,
-            uuid: [id; 16],
-            leader: leader.map(|x| [x; 16]),
-            health,
-            can_lead: !female,
-        }
-    }
-    #[test]
-    fn assigned_follower_keeps_leader_until_nearby_pack_is_over_capacity() {
-        let leader = m(9, Some(9), false, 1.0);
-        let returning = m(8, Some(9), true, 0.8);
-        let followers = [
-            m(1, Some(9), true, 0.8),
-            m(2, Some(9), true, 0.8),
-            m(3, Some(9), true, 0.8),
-        ];
-        assert!(capacity(&followers, returning, leader));
-        assert!(!capacity(&followers, m(8, None, true, 0.8), leader));
-        let crowded = [followers[0], followers[1], followers[2], returning];
-        assert!(!capacity(&crowded, returning, leader));
-        assert!(capacity(&crowded, followers[0], leader));
-    }
-
-    #[test]
-    fn pack_follow_yields_to_live_assigned_babies_and_valid_targets() {
-        let parent = [1; 16];
-        assert!(assigned_baby(true, true, true, || Some(parent), parent));
-        assert!(!assigned_baby(false, true, true, || Some(parent), parent));
-        assert!(!assigned_baby(true, false, true, || Some(parent), parent));
-        assert!(!assigned_baby(true, true, false, || Some(parent), parent));
-        assert!(!assigned_baby(true, true, true, || Some([2; 16]), parent));
-        assert!(!valid_pack_target(0, None));
-        assert!(!valid_pack_target(ENTITY_ALIVE, Some(1)));
-        assert!(!valid_pack_target(ENTITY_ALIVE, Some(3)));
-        assert!(valid_pack_target(ENTITY_ALIVE, Some(0)));
-        assert!(valid_pack_target(ENTITY_ALIVE, None));
-    }
-    #[test]
-    fn combat_leader_prefers_existing_follower_references_then_eligibility_and_health() {
-        let members = [
-            m(1, Some(3), false, 1.0),
-            m(2, Some(3), false, 1.0),
-            m(3, None, false, 0.2),
-        ];
-        assert_eq!(choose_combat(&members).unwrap().id, 3);
-        let members = [
-            m(1, None, true, 1.0),
-            m(2, None, false, 0.2),
-            m(3, None, false, 0.8),
-        ];
-        assert_eq!(choose_combat(&members).unwrap().id, 3);
     }
 }

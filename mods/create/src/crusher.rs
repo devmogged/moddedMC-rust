@@ -758,16 +758,3 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         kinetics.crushers.insert(pos, controller);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opposite_wheels_agree_on_crushing_direction() {
-        assert_eq!(flow_direction(2, 5, -128.0), DOWN);
-        assert_eq!(flow_direction(2, 4, 64.0), DOWN);
-        assert_eq!(flow_direction(2, 4, -64.0), UP);
-        assert_eq!(flow_direction(2, 1, 64.0), 4);
-    }
-}

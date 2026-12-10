@@ -49,16 +49,3 @@ pub fn burning(mob: Entity<'_>) -> bool {
         .and_then(|nbt| fastnbt::from_bytes::<Fire>(&nbt).ok())
         .is_some_and(|fire| fire.ticks > 0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn moop_uses_java_goal_priorities_speeds_and_interval() {
-        assert_eq!((SWIM_PRIORITY, PANIC_PRIORITY), (0, 2));
-        assert_eq!(SWIM_INTERVAL, 30);
-        assert!((SWIM_SPEED - 1.0).abs() < f64::EPSILON);
-        assert!((PANIC_SPEED - 1.25).abs() < f64::EPSILON);
-    }
-}

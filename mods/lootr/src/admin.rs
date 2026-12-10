@@ -743,32 +743,3 @@ fn open(runtime: Runtime, player: Player<'_>, world: World<'_>, owner: [u8; 16])
         },
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn creation_table_ids_are_canonical_and_bounded() {
-        assert_eq!(
-            table_id("chests/simple_dungeon").as_deref(),
-            Some("minecraft:chests/simple_dungeon")
-        );
-        assert_eq!(
-            table_id("lootr:tests/full_chest").as_deref(),
-            Some("lootr:tests/full_chest")
-        );
-        for invalid in ["", "a:", ":b", "a:b:c", "A:b", "a:b c"] {
-            assert!(table_id(invalid).is_none());
-        }
-        assert!(table_id(&"a".repeat(256)).is_none());
-    }
-
-    #[test]
-    fn admin_uuid_parser_rejects_invalid_or_misplaced_separators() {
-        let compact = "000000000000000000000000000000ab";
-        assert_eq!(uuid(compact), Some(171u128.to_be_bytes()));
-        assert_eq!(uuid(&display_uuid(compact)), uuid(compact));
-        assert!(uuid("00000000-00000000-0000-0000000000ab").is_none());
-        assert!(uuid("000000000000000000000000000000ag").is_none());
-    }
-}

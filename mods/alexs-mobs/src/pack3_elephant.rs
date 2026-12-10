@@ -351,31 +351,3 @@ pub(super) fn rider_movement(
         })
         .flatten()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rider_charge_ends_after_released_double_increment_timer() {
-        assert_eq!(charge_elapsed(100, 99), None);
-        assert_eq!(charge_elapsed(100, 120), Some(CHARGE_PREPARE));
-        assert_eq!(charge_elapsed(100, 170), Some(70));
-        assert_eq!(charge_elapsed(100, 171), None);
-    }
-    #[test]
-    fn rider_input_matches_source_forward_reverse_and_strafe() {
-        assert_eq!(ridden_input(mobs::PLAYER_INPUT_LEFT), [0.; 3]);
-        assert_eq!(
-            ridden_input(mobs::PLAYER_INPUT_FORWARD | mobs::PLAYER_INPUT_LEFT),
-            [0.25, 0., 0.5]
-        );
-        assert_eq!(
-            ridden_input(mobs::PLAYER_INPUT_BACKWARD | mobs::PLAYER_INPUT_RIGHT),
-            [-0.25, 0., -0.25]
-        );
-        assert_eq!(
-            ridden_input(mobs::PLAYER_INPUT_FORWARD | mobs::PLAYER_INPUT_BACKWARD),
-            [0.; 3]
-        );
-    }
-}

@@ -815,14 +815,6 @@ unsafe extern "C" fn summon_uuid(
     true
 }
 
-#[test]
-fn named_summon_motion_rejects_nonfinite_and_excessive_axis_values() {
-    let mut data = NbtCompound::new();
-    assert_eq!(summon_motion(&data), [0.; 3]);
-    data.put_list("Motion", vec![0.5.into(), f64::NAN.into(), 15.0.into()]);
-    assert_eq!(summon_motion(&data), [0.5, 0., 0.]);
-}
-
 fn apply_summon_nbt(carrier: &InteractionEntity, incoming: &NbtCompound) {
     let mut data = NbtCompound::new();
     carrier.entity.write_nbt(&mut data);

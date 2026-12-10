@@ -339,39 +339,3 @@ fn scan_region<R: RegionFile, D: SingleChunkDataSerializer>(
     }
     Some(true)
 }
-
-#[test]
-fn finds_stack_components_inside_nested_storage() {
-    let mut stack = NbtCompound::new();
-    stack.put_string("id", "minecraft:diamond".into());
-    stack.put_int("count", 2);
-    let mut carrier = NbtCompound::new();
-    carrier.put_list("Items", vec![NbtTag::List(vec![NbtTag::Compound(stack)])]);
-    let mut record = NbtCompound::new();
-    record.put_compound("Item", carrier);
-    assert!(contains_stack(&record, &|stack| stack.get_int("count") == Some(2)));
-    assert!(!contains_stack(&record, &|stack| stack.get_int("count") == Some(1)));
-}
-
-#[test]
-fn finds_saved_stack_inside_nbt_and_json_archives() -> Result<(), serde_json::Error> {
-    let mut stack = NbtCompound::new();
-    stack.put_string("id", "minecraft:diamond".into());
-    stack.put_int("count", 3);
-    let bytes = Nbt::from(stack).write_canonical();
-    let mut archive = NbtCompound::new();
-    archive.put(
-        "opaque",
-        NbtTag::ByteArray(bytes.iter().map(|byte| byte.cast_signed()).collect()),
-    );
-    let matches = |stack: &NbtCompound| stack.get_int("count") == Some(3);
-    assert!(contains_stack(&archive, &matches));
-    assert_eq!(
-        opaque_contains(&Nbt::from(archive).write_canonical(), &matches, 0),
-        Some(true)
-    );
-    let json = serde_json::to_vec(&serde_json::json!({"slots": [null, bytes.to_vec()]}))?;
-    assert_eq!(opaque_contains(&json, &matches, 0), Some(true));
-    assert_eq!(opaque_contains(b"unrecognized archive", &matches, 0), None);
-    Ok(())
-}

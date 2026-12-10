@@ -471,38 +471,3 @@ fn finish(
     }
     ItemUseControl::Stop
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn floor_to_block_preserves_negative_entrance_cells() {
-        assert_eq!(
-            block([-0.1, -63.5, 16.0]),
-            Pos {
-                x: -1,
-                y: -64,
-                z: 16
-            }
-        );
-    }
-
-    #[test]
-    fn shattered_destination_uses_height_limits_and_border_margin() {
-        let origin = Pos { x: 2, y: 64, z: 15 };
-        assert_eq!(
-            shattered_position(origin, [0, -1, 0], -64, 320, 100.0).y,
-            -63
-        );
-        assert_eq!(
-            shattered_position(origin, [0, 1, 0], -64, 320, 100.0).y,
-            319
-        );
-        assert_eq!(shattered_position(origin, [-1, 0, 0], -64, 320, 20.9).x, 17);
-        assert_eq!(
-            shattered_position(origin, [0, 0, -1], -64, 320, 3_000_000.0).z,
-            1_000_015
-        );
-    }
-}

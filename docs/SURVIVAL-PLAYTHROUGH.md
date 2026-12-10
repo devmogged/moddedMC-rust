@@ -779,3 +779,249 @@ preserved in `cache/handoffs/cos-2683-nether-upper-west-save/`; the replay
 log is `run/cos-2683-nether-upper-west-checkpoint-replay/scenario.log`.
 This is another verified intermediate frontier, not the fortress arrival
 or a new graphical acceptance.
+
+### Natural Nether tool replenishment
+
+The survivor's retained iron pickaxe had only sixteen uses left after the
+upper-west corridor. From a verified copy of that checkpoint, two ordinary
+movement waypoints returned to (-65.49131991062804, 73, -229.55604296655508).
+The retained crafting table was placed on natural warped nylium at
+(-64,73,-230), then used to craft a new stone pickaxe. Exactly three acquired
+cobblestone and two retained sticks were consumed; the original worn stone
+and iron tools, both equipped gold armor pieces and all other inventory
+entries were preserved. No grants, teleports, world edits or difficulty
+changes were used. Health remained 20.
+
+Earlier bot and actual Java companion client probes on published manifests
+`490ea8dc4d3dceb0` and `51aee3f0db6e8165` observed air and an unchanged
+table stack after placement. The actual client showed a predicted table
+and empty hand in the framebuffer, but a cold restart confirmed air and
+the original table stack. These failed diagnostics remain in #2988.
+The successful run used the refreshed main-input manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+server SHA-256 `42A430A4ED054C8BE5390D794618386382F6215DF492CB7FE81AA541237FDABD`,
+bot SHA-256 `B72D433BD23B4F1A67EC3C038828940901E6260FC440FAAE82E12217DABF147D`).
+After a single placement packet, several authoritative and wire probes
+initially observed air, then both observed the table within the 15-second
+bounded window. The item was debited once. This establishes successful
+placement and crafting on the refreshed artifact, not the exact cause of
+older-manifest failures or matching vanilla acknowledgement latency.
+
+The [toolmaking checkpoint](../tests/scenarios/survival-natural-nether-toolmaking-checkpoint.txt)
+passed two cold boots from a separately hash-verified copy, with the exact
+26 inventory/equipment entries, placed table, Nether location and health.
+The live boot loaded all 33 original packages in 10.8187318 s; replay boots
+loaded them in 7.1765909 s and 715.528 ms. Fixture SHA-256
+`3173461113A4FB1D2D59C07A5DCB53CD57C84B927524511E7828BCBBC47F22C3`.
+The stopped checkpoint, 48 world-file hashes, unchanged 33 archive hashes,
+manifest, live script, result, transcript, exact scenario and replay evidence
+are in `cache/handoffs/cos-2683-nether-toolmaking-current-save/`. The original
+upper-west save remains byte-identical. This is intermediate natural
+progression; the fortress and End route remain open.
+
+An isolated Java 26.3 companion client subsequently joined a separate
+copy of the pre-placement save under the original offline survivor name
+and UUID, using the same machine-wide client slot and refreshed server.
+Resource reload, actual top-face pick at distance 2.5677457, one use tap,
+bounded authoritative placement, crafting screen, recipe result and
+server-side inventory consumption passed. The three framebuffer captures
+show the natural ledge before/after placement and the three cobblestone,
+two sticks and stone-pickaxe result in the native crafting GUI. The strict
+render assertion failed on eight missing vanilla model IDs from the
+older five archives (Alex's Mobs, Small Ships, Lootr, Recruits and Siege
+Weapons); this is not a new clean graphical acceptance. The source-fixed
+archive set documented in #2832/#2471 differs in exactly those five hashes.
+Both the failed strict report and the successful gameplay evidence are
+preserved at `cache/handoffs/cos-2683-nether-real-toolmaking-current-save/`.
+The real-client branch also incurred one damage point on each gold armor
+piece and is not substituted for the separately verified bot checkpoint.
+
+### Corrected pack migration and portable Nether tools
+
+A stopped copy of the toolmaking checkpoint was upgraded by replacing
+exactly five stale archives with the source-verified #2832/#2471 set:
+Alex's Mobs, Small Ships, Lootr, Recruits and Siege Weapons. All 48 source
+world-file hashes were verified before the first join; the other 28
+archive hashes were identical. The isolated real companion client joined
+as the original survivor, completed resource reload and terrain readiness,
+and passed strict renderer diagnostics with an empty error list. The
+initial inventory comparison detected one additional Animal Dictionary,
+the configured UUID-tracked first-join award in Alex's Mobs
+(`pack6n_items.rs::player_join`). The stopped migrated copy was preserved.
+
+On a separately verified continuation of that migrated copy, the original
+survivor rejoined with all 26 pre-migration entries and exactly one
+dictionary. Ordinary crafting-table inventory actions consumed the two
+retained dark-oak planks, both dark-oak logs and eighteen cobblestone.
+The survivor crafted twelve sticks, consumed them in six new stone
+pickaxes, and made a portable crafting table. All unrelated inventory,
+the original equipped gold armor, and 20 health were retained. The final
+inventory had 32 entries, including the six fresh picks, the previous
+fresh pick and worn tools, one dictionary and a portable table. No grants,
+teleports, world edits or difficulty changes were used.
+
+The [portable tools checkpoint](../tests/scenarios/survival-natural-nether-portable-tools-checkpoint.txt)
+passed both cold boots with exact 32-entry inventory and one dictionary.
+The initial replay's support assertion expected warped nylium; an
+independent server and wire probe showed the table still present above
+netherrack. The revised fixture asserts that exact observed support and
+retained table. The live craft and final replay used manifest
+`d8932ebf049d17de` and the corrected 33 archive hashes; the live boot
+loaded all 33 in 6.3747926 s and the two final boots in 3.2943772 s and
+393.6237 ms. Fixture SHA-256
+`2820617FF561E4D7727F894BD02B8A4545D288928C8BBD235015A70E2C5E6EC5`.
+Both source saves remain unchanged. The stopped checkpoint, 48 world-file
+hashes, 33 archive hashes, exact inventory, scripts, support probe and
+final replay are in `cache/handoffs/cos-2683-nether-portable-tools-save/`.
+The migration client's strict report is in
+`cache/handoffs/cos-2683-nether-upgraded-toolmaking-initial-save/`.
+The migration resource check was real-client verified; the six-pick and
+portable-table crafting sequence was headless. This is intermediate
+natural progression, not fortress or End arrival.
+
+### Crimson forest recovery and sheltered weapon
+
+From the verified portable-tools checkpoint, a broader supported-terrain
+search admitted lower ledges and ordinary vegetation clearing. The survivor
+advanced to `(-154.55296, 70, -244.22967)` without bridge placement, but took
+four hits in the crimson forest, reducing health to 12.639999 and adding
+four damage points to each equipped gold armor piece. The client log also
+recorded Crimson Mosquito sounds; the individual damage sources were not
+independently established. The injured save was stopped and preserved.
+One remaining crimson-roots drop was picked up on the next join, then a
+separate continuation consumed one of the two retained golden apples.
+Five supported descending steps and nine ordinary excavations reached a
+two-block-high rock shelter with three solid sides and a roof. Health
+settled at 16.64 and food at 16; the other apple remained in inventory.
+
+From that recovered save, two additional netherrack blocks were mined
+to make a roofed crafting alcove. A normal hotbar swap, top-face click,
+wire and authoritative block/inventory checks placed the portable table.
+The acquired warped stem became four planks and eight sticks; two
+cobblestone and one stick made a stone sword. The table was broken,
+collected and returned to slot 27, the water bucket restored to slot 0,
+and seven sticks retained. The resulting inventory exactly matched the
+expected 37 entries, including all seven fresh picks, the worn stone pick,
+one dictionary, the sword and the remaining apple. Health remained 16.64.
+A read-only locate from this sheltered position confirmed the nearest
+Nether fortress at `[-832, ~, -608]`, 768 blocks away.
+
+The [sheltered weapon checkpoint](../tests/scenarios/survival-natural-nether-sheltered-weapon-checkpoint.txt)
+passed two cold boots on manifest `d8932ebf049d17de` with the corrected
+33 archive hashes, exact inventory and health, armor, position, and
+the intact roofed alcove. The two boots loaded all 33 in 3.1156201 s and
+329.8333 ms. Fixture SHA-256:
+`EA805DCA2D8DE0DB31459531B1A48956E3FCA2C3654AC0DB6D96ADD238212240`.
+The stopped save, 51 world-file hashes, archive hashes, live script,
+result, server manifest and replay are preserved in
+`cache/handoffs/cos-2683-nether-sheltered-weapon-save/`. The earlier
+injured, pickup and recovered checkpoints remain unchanged. These
+headless survival actions do not yet establish fortress or End arrival.
+
+### Covered Nether advance
+
+The recovered survivor continued through naturally generated rock using
+only ordinary mining, movement and hotbar actions. The planner required a
+solid floor, roof and both side walls, rechecking the shell against live
+block observations. Fourteen bounded searches advanced through 259
+waypoints and 535 excavated blocks to (-374.40692, 73, -272.48188),
+201.388 blocks closer to the located fortress. Five normal inventory
+swaps moved the acquired replacement picks into the active hotbar.
+Health remained 16.64 and food 16, with the remaining apple, sword,
+portable table and both gold armor pieces retained. No grants, teleports,
+world edits, difficulty changes or bridge placements were used.
+
+The [covered advance checkpoint](../tests/scenarios/survival-natural-nether-sheltered-advance-checkpoint.txt)
+passed two cold boots from an independently hash-verified copy, checking
+the exact 38 inventory/equipment entries, health, position, Nether
+dimension and all 535 excavated cells. Both boots loaded all 33 corrected
+archives (3.4779571 s and 330.5411 ms) using manifest `d8932ebf049d17de`.
+Fixture SHA-256 `6AD88B153F4E2E117542CD8072D7DCBA724B8272B40F6675FB35843A422C271A`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, live
+script, result, path, shell observations, plans, surveys and replay log
+are preserved in `cache/handoffs/cos-2683-nether-sheltered-advance-save/`.
+The source shelter checkpoint remains unchanged. This is an intermediate
+headless natural-route checkpoint; fortress and End arrival remain open.
+
+### High shelter and tool replenishment
+
+The covered passage ended at a natural cavity. A stricter continuation
+could not find a covered neighbor; its source was preserved. The same
+survivor backtracked nine ordinary waypoints and ascended to Y87 through
+nineteen covered waypoints and 52 excavations. Four worn stone picks
+broke normally after eleven further uses each. The total remaining stone
+durability fell from 452 to 400, exactly accounting for the excavation.
+Health and food remained 16.64 and 16.
+
+The first retool attempt found one additional netherrack on reconnect.
+The stopped player NBT confirmed the exact inventory with that one
+remaining drop collected, unchanged health and position. From that
+verified copy, one further ordinary backtrack and two netherrack
+excavations opened a sheltered crafting alcove. Two retained crimson
+stems yielded eight planks and sixteen sticks. Twelve retained
+cobblestone and eight sticks made four fresh stone picks. The table
+was placed, used, broken, collected and returned to its original slot.
+The survivor retained fifteen sticks and 922 stone-pick mining uses,
+both gold armor pieces, the sword and the remaining golden apple.
+No grants, teleports or world edits were used.
+
+The [high retool checkpoint](../tests/scenarios/survival-natural-nether-high-retool-final-checkpoint.txt)
+passed both cold boots with the exact 38 inventory/equipment entries,
+health, Nether location (-370.50287, 87, -279.70389), and all 54
+excavations from the ascent and crafting alcove. Both boots loaded
+all 33 corrected packages in 2.9746822 s and 357.5708 ms, on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`8EFB31EE418940315FDDBC13F2EC9F10F731045107E978EF335D7E292F3EEA2E`.
+The stopped checkpoint, 52 world hashes, 33 archive hashes and exact
+replay are preserved in
+`cache/handoffs/cos-2683-nether-high-retool-final-save/`; the ascent and
+late-pickup diagnostics remain in their separately preserved source saves.
+This is headless intermediate progression, with fortress arrival and
+the End still outstanding.
+
+### Upper Nether layer
+
+The same retooled survivor climbed through covered rock from Y87 to Y111,
+then proceeded west and north on that level. Ten bounded terrain plans
+produced 238 ordinary waypoints and 500 excavations. Four stone picks
+were consumed at their normal durability limits, leaving 422 mining
+uses from the original 922. The endpoint (-553.41292, 111, -328.49242)
+is 171.72 horizontal blocks closer to the located fortress. Health
+remained 16.64 and food 16; the sword, portable table, fifteen sticks,
+remaining apple and both gold armor pieces were preserved.
+
+The [upper layer checkpoint](../tests/scenarios/survival-natural-nether-upper-layer-checkpoint.txt)
+passed two cold boots with the exact 38 inventory/equipment entries,
+position, health, Nether dimension and all 500 excavated cells. The
+corrected 33 archives loaded in 3.4448507 s and 439.6948 ms on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`84867E419EB147059656EB9C32E2158B337A32AA11E9E119EA91AF80C5477637`.
+The stopped checkpoint, 52 verified world hashes, unchanged 33 archive
+hashes, route, surveys, tool transitions, and replay log are in
+`cache/handoffs/cos-2683-nether-upper-layer-save/`. No grants, teleports,
+world edits or difficulty changes were used. Fortress arrival and End
+progression still require natural-route and real-client evidence.
+
+### Continued upper Nether corridor
+
+The same survivor resumed the immutable upper-layer save and advanced
+through three bounded, roofed corridor plans at Y111. Ordinary movement
+and excavation produced 74 waypoints and 148 mined blocks; the worn
+stone pick broke at its 131-use durability limit, and one acquired
+replacement was selected through the inventory. The remaining mining
+budget is 274 stone-pick uses (422 minus 148). Health and food remained
+16.64 and 16. The endpoint (-590.41288, 111, -365.49244) is another
+52.33 horizontal blocks closer to the located fortress.
+
+The [upper corridor checkpoint](../tests/scenarios/survival-natural-nether-upper-corridor-checkpoint.txt)
+passed two cold boots, checking all 38 inventory/equipment entries,
+the Nether position, health and all 148 excavated cells. The 33 corrected
+archives loaded in 5.4322106 s and 525.3469 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a fresh build of the later main). Fixture SHA-256
+`C5792AC491CA9514A50CF79278087D13E0F0100CC58AFE2E6CAD8DD2AA982F4E`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, exact
+route, surveys, tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-upper-corridor-save/`. The source save
+rehashes unchanged. This remains headless intermediate progression;
+no fortress arrival, new graphical acceptance or End completion is claimed.

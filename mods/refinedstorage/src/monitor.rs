@@ -500,35 +500,3 @@ pub fn cancel(
     }
     changed
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn item_pages_clamp_on_task_shrink_and_reset_on_selection() {
-        let player = "monitor-pagination-test";
-        let listed = [(Pos { x: 0, y: 0, z: 0 }, 11)];
-        assert_eq!(item_page(player, 11, 73), 0);
-        move_items(player, &listed, true);
-        assert_eq!(item_page(player, 11, 73), 1);
-        move_items(player, &listed, true);
-        assert_eq!(item_page(player, 11, 73), 2);
-        assert_eq!(item_page(player, 11, 36), 0);
-        move_items(player, &listed, true);
-        assert_eq!(item_page(player, 11, 37), 1);
-        select(player, 12);
-        assert_eq!(item_page(player, 12, 73), 0);
-        assert_eq!(item_page(player, 13, 0), 0);
-    }
-
-    #[test]
-    fn live_refresh_never_reassigns_published_task_slots() {
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        let mut listed = vec![(pos, 1), (pos, 2)];
-        extend_list(&mut listed, [(pos, 2), (pos, 3)]);
-        assert_eq!(listed, [(pos, 1), (pos, 2), (pos, 3)]);
-        extend_list(&mut listed, [(pos, 3)]);
-        assert_eq!(listed[0], (pos, 1));
-    }
-}

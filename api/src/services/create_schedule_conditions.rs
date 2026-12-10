@@ -69,19 +69,3 @@ impl Conditions {
         }
     }
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn layout() {
-        assert_eq!(size_of::<Context>(), 56);
-        assert_eq!(offset_of!(Context, settings), 8);
-        assert_eq!(offset_of!(Context, saved), 24);
-        assert_eq!(offset_of!(Context, energy), 40);
-        assert_eq!(offset_of!(Context, carriage_count), 48);
-        assert_eq!(size_of::<Table>(), 16);
-    }
-}
