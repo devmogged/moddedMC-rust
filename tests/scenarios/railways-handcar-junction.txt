@@ -1,0 +1,64 @@
+# Direct handcar placement rejects every approach to a multi-axis crossing.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2450.5 101 2452.5 180 25
+await-cmd 20 ^Test passed$ && execute if loaded 2439 99 2438 if loaded 2462 104 2460
+cmd fill 2439 100 2438 2462 104 2460 minecraft:air
+cmd fill 2439 99 2438 2462 99 2460 minecraft:stone
+cmd fill 2440 100 2449 2460 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2450 100 2440 2450 100 2458 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2450 100 2449 create:track[shape=cr_o,turn=false,waterlogged=false]
+await-cmd 15 Create railway: Graphs=2 .*Curves=0$ && railway 2450 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:handcar 2
+await 6 Replaced a slot on tester
+bot look 180 25
+bot use 2450 100 2449 up
+await 6 Targeted track cannot be an intersection
+await-cmd 8 ^Found 2 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2453.5 101 2449.5 90 25
+await 5 \[bot\] teleported to .*2453\.5.*2449\.5
+bot look 90 25
+bot use 2450 100 2449 up
+await 6 Targeted track cannot be an intersection
+await-cmd 8 ^Found 2 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2450.5 101 2446.5 0 25
+await 5 \[bot\] teleported to .*2450\.5.*2446\.5
+bot look 0 25
+bot use 2450 100 2449 up
+await 6 Targeted track cannot be an intersection
+await-cmd 8 ^Found 2 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd tp tester 2447.5 101 2449.5 -90 25
+await 5 \[bot\] teleported to .*2447\.5.*2449\.5
+bot look -90 25
+bot use 2450 100 2449 up
+await 6 Targeted track cannot be an intersection
+await-cmd 8 ^Found 2 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+
+# A single-axis approach still admits a handcar, without consuming the second item.
+cmd tp tester 2455.5 101 2452.5 180 25
+await 5 \[bot\] teleported to .*2455\.5.*2452\.5
+bot look 180 25
+bot use 2455 100 2449 up
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=100.3125,z=2449.5,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester railways:handcar 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2455.5,y=100.3125,z=2449.5,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2450.5,y=100.3125,z=2449.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop
