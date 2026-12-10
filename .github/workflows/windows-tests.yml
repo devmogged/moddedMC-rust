@@ -111,10 +111,17 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'storage-preview'
           & ./scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$out/mods"
+          $fixture = 'tests/fixtures/host-admitted-cell-placement'
+          cargo clippy --locked --manifest-path "$fixture/Cargo.toml" --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'Admission fixture Clippy failed' }
+          cargo build --locked --release --manifest-path "$fixture/Cargo.toml"
+          if ($LASTEXITCODE) { throw 'Admission fixture build failed' }
+          New-Item -ItemType Directory -Force "$out/fixtures" | Out-Null
+          Copy-Item "$fixture/target/release/host_admitted_cell_placement_fixture.dll" "$out/fixtures/"
           $source = git rev-parse HEAD
           $tree = git rev-parse 'HEAD^{tree}'
           $engine = git -C engine/pumpkin rev-parse HEAD
-          $files = @('moddedmc-server.exe', 'moddedmc-bot.exe', 'mods/sophisticated-storage.mmc') | ForEach-Object {
+          $files = @('moddedmc-server.exe', 'moddedmc-bot.exe', 'mods/sophisticated-storage.mmc', 'fixtures/host_admitted_cell_placement_fixture.dll') | ForEach-Object {
             $file = Get-Item -LiteralPath (Join-Path $out $_)
             @{ path = $_; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
           }
