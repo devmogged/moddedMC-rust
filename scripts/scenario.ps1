@@ -424,7 +424,7 @@ try {
         switch ($verb) {
             'mods' {
                 if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
-                foreach ($m in $arg -split '\s+') { Copy-Item (Join-Path $root $m) (Join-Path $RunDir 'mods') -Force }
+                foreach ($m in $arg -split '\s+') { $src = if ($ModsDirectory) { $cand = Join-Path $ModsDirectory (Split-Path $m -Leaf); if (Test-Path -LiteralPath $cand) { $cand } else { Join-Path $root $m } } else { Join-Path $root $m }; Copy-Item $src (Join-Path $RunDir 'mods') -Force }
             }
             'datapack' {
                 $source, $name = $arg -split '\s+', 2
