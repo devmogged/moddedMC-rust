@@ -1,0 +1,70 @@
+# Real item renderer, not a synthetic animation. The ingredient is a second
+# baked layer, never drawn in GUI; the orange bar tracks active use.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd setblock 1 99 0 minecraft:magma_block
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:skillet
+cmd item replace entity TestClient weapon.offhand with minecraft:salmon 2
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+client held_item_state {}
+client assert_result {"pointer":"/layers","equals":1}
+client assert_result {"pointer":"/bar_visible","equals":false}
+client assert_result {"pointer":"/body_rotation","equals":[81,-16,90]}
+client screenshot {"name":"skillet-presentation-idle"}
+client-step 10 use {"phase":"hold","ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+client held_item_state {"min_bar_width":1,"max_bar_width":7}
+client assert_result {"pointer":"/layers","equals":2}
+client assert_result {"pointer":"/gui_layers","equals":1}
+client assert_result {"pointer":"/bar_visible","equals":true}
+client assert_result {"pointer":"/bar_color","equals":16747343}
+client assert_result {"pointer":"/body_rotation","equals":[0,0,0]}
+client assert_result {"pointer":"/attachment_center_px","equals":[8,1,8]}
+client screenshot {"name":"skillet-presentation-cooking"}
+client-step 2 attack {"ticks":1}
+client-step 8 assert_held_model_animation {"model":"farmersdelight:skillet","layers":2,"ticks":8,"axis":"x","min_rotation_step":8}
+client screenshot {"name":"skillet-presentation-flip"}
+client-step 15 wait_ticks {"ticks":15}
+client held_item_state {"min_bar_width":2,"max_bar_width":12}
+client assert_result {"pointer":"/layers","equals":2}
+client screenshot {"name":"skillet-presentation-flipped"}
+client-step 10 use {"phase":"release"}
+client held_item_state {}
+client assert_result {"pointer":"/layers","equals":1}
+client assert_result {"pointer":"/bar_visible","equals":false}
+cmd clear TestClient minecraft:salmon 0
+expect Found 2 matching item
+cmd item replace entity TestClient hotbar.0 with minecraft:salmon 2
+cmd item replace entity TestClient weapon.offhand with farmersdelight:skillet
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"phase":"hold","ticks":1}
+client-step 15 wait_ticks {"ticks":15}
+client held_item_state {"offhand":true,"min_bar_width":1,"max_bar_width":7}
+client assert_result {"pointer":"/layers","equals":2}
+client assert_result {"pointer":"/gui_layers","equals":1}
+client assert_result {"pointer":"/bar_color","equals":16747343}
+client assert_result {"pointer":"/body_rotation","equals":[0,0,0]}
+client assert_result {"pointer":"/attachment_center_px","equals":[8,1,8]}
+client screenshot {"name":"skillet-presentation-offhand"}
+client-step 2 attack {"ticks":1}
+client-step 8 assert_held_model_animation {"model":"farmersdelight:skillet","layers":2,"ticks":8,"axis":"x","offhand":true,"min_rotation_step":8}
+client-step 10 use {"phase":"release"}
+client held_item_state {"offhand":true}
+client assert_result {"pointer":"/layers","equals":1}
+client assert_result {"pointer":"/bar_visible","equals":false}
+cmd clear TestClient minecraft:salmon 0
+expect Found 2 matching item
+client assert_no_render_errors
+stop

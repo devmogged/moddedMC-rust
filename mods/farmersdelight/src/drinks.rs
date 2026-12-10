@@ -7,7 +7,9 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     effects::{self, Effects},
     entities::{self, EntitiesExtension},
-    interaction::{self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{
+        self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+    },
     items::{Item, ItemDefaults},
     mobs::{self, Mobs, MobsExtension},
 };
@@ -23,7 +25,7 @@ static EFFECTS: OnceLock<Effects> = OnceLock::new();
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
-    interaction.require_extension(InteractionExtension::ItemUse)?;
+    interaction.require_extension(InteractionExtension::ItemUseStages)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     let effects = effects::require()?;
     effects.require_active_effects()?;
@@ -80,7 +82,7 @@ pub fn register(
     INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .on_item_use(registry, use_item)
+        .on_item_use_stages(registry, use_item)
 }
 
 fn register_drink(
@@ -125,14 +127,14 @@ fn register_drink(
     defaults.add_item(registry, item, &nbt)
 }
 
-fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
-    if let Some(result) = crate::skillet::item_use(context) {
+fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    if let Some(result) = crate::skillet::item_use(context, elapsed) {
         return result;
     }
     if let Some(result) = crate::rotten_tomato::use_item(context) {
         return result;
     }
-    let (ItemUsePhase::Finish, Some(player)) = (context.phase, context.player) else {
+    let (ItemUseStagePhase::Finish, Some(player)) = (context.phase, context.player) else {
         return ItemUseResult::Pass;
     };
     match context.item {
