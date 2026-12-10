@@ -1,0 +1,50 @@
+# Combined BUJA resource model regression for #2832. Inspect both screenshots.
+# The standing feeder is a control for the hanging display; the strict reload
+# assertion covers every generated item definition, including all hanging states.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setworldspawn 0 150 -2
+cmd setblock 1 152 2 minecraft:stone
+cmd setblock -1 150 2 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false]
+cmd setblock 1 151 2 alexsmobs:hummingbird_feeder[contents=3,hanging=true,waterlogged=false]
+cmd execute if block -1 150 2 alexsmobs:hummingbird_feeder[contents=0,hanging=false,waterlogged=false] if block 1 151 2 alexsmobs:hummingbird_feeder[contents=3,hanging=true,waterlogged=false]
+expect ^Test passed
+client join
+client wait_resource_pack {"timeout_ms":120000}
+client wait_chunks
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":8}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:gustmaker
+cmd clear TestClient alexsmobs:gustmaker 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.1 with alexsmobs:pocket_sand
+cmd clear TestClient alexsmobs:pocket_sand 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.2 with alexsmobs:banana_peel
+cmd clear TestClient alexsmobs:banana_peel 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.3 with smallships:dockyard
+cmd clear TestClient smallships:dockyard 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.4 with alexsmobs:hummingbird_feeder
+cmd clear TestClient alexsmobs:hummingbird_feeder 0
+expect Found 1 matching item
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client screenshot {"name":"survival-pack-affected-item-icons"}
+client close_screen
+client look_at {"pos":[0.5,151,2.5]}
+client screenshot {"name":"survival-pack-standing-hanging-feeders","hide_hud":true}
+client assert_item_displays {"pos":[-1,150,2],"model":"alexsmobs:moddedmc/display/hummingbird_feeder/0","count":1}
+client assert_no_render_errors
+client assert_item_displays {"pos":[1,151,2],"model":"alexsmobs:moddedmc/display/hummingbird_feeder/14","count":1}
+stop

@@ -152,6 +152,7 @@ pub(crate) fn register_redstone(reg: &mut Registry<'_>) -> Result<(), Registrati
             reg,
             |query| {
                 crate::metal_buttons::output(query)
+                    .or_else(|| crate::obsidian_plate::output(query))
                     .or_else(|| crate::ender_watcher::output(query.state))
                     .unwrap_or_else(|| signal(query))
             },
@@ -159,6 +160,7 @@ pub(crate) fn register_redstone(reg: &mut Registry<'_>) -> Result<(), Registrati
                 state_at(state).is_some()
                     || crate::ender_watcher::output(state).is_some()
                     || crate::metal_buttons::is_button(state)
+                    || crate::obsidian_plate::powered(state).is_some()
             },
         )
 }

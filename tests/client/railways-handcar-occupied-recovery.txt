@@ -1,0 +1,60 @@
+# Wrench the occupied handcar through real first-person input; no stale seat or mesh remains.
+seed 20261126
+area -16 147 -16 31 157 15
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -11 149 -7 16 155 7 minecraft:air
+cmd fill -15 148 -15 30 148 14 minecraft:smooth_stone
+cmd fill -10 149 1 26 149 1 create:track[shape=xo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+cmd item replace entity TestClient hotbar.0 with railways:handcar
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,149.12,1.5]}
+client-step 10 use {}
+client-step 25 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":0,"carriers":1}
+client screenshot {"name":"railways-handcar-recovery-placed","hide_hud":true}
+client look_at {"pos":[2.5,150.4,1.5]}
+client-step 5 use {}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":90,"pitch":8}
+client-step 20 wait_ticks {"ticks":15}
+client assert_display_mesh {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/first_person","carrier_model":"railways:moddedmc/parts/handcar/lever","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":48,"full_bright":false}]}
+client screenshot {"name":"railways-handcar-occupied-before-recovery"}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client look_at {"pos":[2.5,150.2,1.5]}
+client-step 8 use {}
+client-step 15 wait_ticks {"ticks":10}
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client assert_sound {"id":"minecraft:block.netherite_block.hit","since_tick":0}
+cmd clear TestClient railways:handcar 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:stone"}}]
+expect ^Test passed$
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":0}
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/lever","count":0}
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/axle","count":0}
+client camera {"pos":[0.5,149,4.5],"yaw":-146,"pitch":31,"timeout_ms":30000}
+client screenshot {"name":"railways-handcar-occupied-after-recovery"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
+cmd clear TestClient railways:handcar 0
+expect Found 1 matching item
+client assert_item_displays {"pos":[2,149,1],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":0}
+client assert_no_render_errors
+stop

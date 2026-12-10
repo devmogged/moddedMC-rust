@@ -27,6 +27,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 pub mod managed;
 pub mod openers;
 pub mod presentation;
+pub mod recipe_book;
 pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen
@@ -1140,6 +1141,7 @@ mod registration_tests {
             trade_compost: crate::trade_compost::Registration::default(),
             anvil: crate::anvil::Registration::default(),
             native_block_rules: crate::native_block_rules::Registration::default(),
+            spawner_tick: None,
             enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();

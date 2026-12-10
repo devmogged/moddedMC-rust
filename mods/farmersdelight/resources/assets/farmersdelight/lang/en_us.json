@@ -1,4 +1,9 @@
 {
+  "container.farmersdelight.recipe_book.cookable": "Showing Cookable",
+  "container.farmersdelight.cooking_pot": "Cooking Pot",
+  "container.farmersdelight.cooking_pot.served_on": "Served on: %s",
+  "container.farmersdelight.cooking_pot.not_heated": "Needs heat from below",
+  "container.farmersdelight.cooking_pot.heated": "Heated",
   "block.farmersdelight.cutting_board": "Cutting Board",
   "advancements.farmersdelight.use_cutting_board.title": "Watch Your Fingers",
   "advancements.farmersdelight.use_cutting_board.description": "With a tool in hand, use a Cutting Board to break down an item",
@@ -124,5 +129,10 @@
   "advancements.farmersdelight.hit_raider_with_rotten_tomato.description": "Throw a Rotten Tomato at one of these pesky raiders!",
   "subtitles.farmersdelight.block.cooking_pot.boil": "Cooking Pot boils",
   "subtitles.farmersdelight.entity.rotten_tomato.throw": "Rotten Tomato flies",
-  "subtitles.farmersdelight.entity.rotten_tomato.hit": "Rotten Tomato splatters"
+  "subtitles.farmersdelight.entity.rotten_tomato.hit": "Rotten Tomato splatters",
+  "tooltip.farmersdelight.dog_food.when_feeding": "When fed to a tamed Wolf:",
+  "tooltip.farmersdelight.horse_feed.when_feeding": "When fed to a tamed mount:",
+  "tooltip.farmersdelight.milk_bottle": "Clears 1 Effect",
+  "tooltip.farmersdelight.hot_cocoa": "Clears 1 Harmful Effect",
+  "tooltip.farmersdelight.melon_juice": "Minor Instant Health"
 }

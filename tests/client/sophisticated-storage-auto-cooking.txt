@@ -1,0 +1,104 @@
+# Real installed automatic furnace filters, ghost samples, and restored automatic output.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:auto_smelting_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:raw_iron
+cmd item replace entity TestClient hotbar.2 with minecraft:coal
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Auto-Smelting Upgrade"}
+client-step 16 slot_click {"slot":18,"button":0}
+client-step 16 slot_click {"slot":24,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Ingredient Filter"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":75,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":75,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client screenshot {"name":"auto-smelting-ingredient-filter"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":25,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Fuel Filter"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client screenshot {"name":"auto-smelting-fuel-filter"}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Auto-Smelting Upgrade"}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:red_dye"}
+client close_screen
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:2},{Slot:1b,id:"minecraft:raw_gold",count:3},{Slot:2b,id:"minecraft:charcoal",count:1},{Slot:3b,id:"minecraft:coal",count:1}]}
+tick 80
+cmd execute if data block 0 149 0 Items[{id:"minecraft:raw_iron",count:2}] if data block 0 149 0 Items[{id:"minecraft:coal",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":18,"button":0}
+tick 70
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+client hotbar_select {"slot":0}
+tick 500
+cmd execute if data block 0 149 0 Items[{id:"minecraft:iron_ingot",count:2}] if data block 0 149 0 Items[{id:"minecraft:raw_gold",count:3}] if data block 0 149 0 Items[{id:"minecraft:charcoal",count:1}]
+expect Test passed
+cmd data get block 0 149 0 Items[{id:"minecraft:raw_iron"}]
+expect Found no elements matching Items
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:raw_iron",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:coal",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client screenshot {"name":"auto-smelting-restored-results"}
+client-step 16 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":24,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client-step 16 slot_click {"slot":36,"button":0}
+client-step 16 slot_click {"slot":25,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:coal"}
+client close_screen
+client assert_no_render_errors
+stop

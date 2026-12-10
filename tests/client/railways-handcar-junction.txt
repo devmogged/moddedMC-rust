@@ -1,0 +1,85 @@
+# Use real player input on a junction, a single-axis track and an explicit curve.
+seed 20261126
+area -8 147 -8 39 157 31
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 39 156 31 minecraft:air
+cmd fill -8 148 -8 39 148 31 minecraft:smooth_stone
+cmd fill 0 149 8 16 149 8 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 8 149 0 8 149 16 create:track[shape=zo,turn=false,waterlogged=false]
+cmd setblock 8 149 8 create:track[shape=cr_o,turn=false,waterlogged=false]
+cmd setblock 25 149 8 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 17 149 16 create:track[shape=zo,turn=false,waterlogged=false]
+tick 30
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:track 32
+client hotbar_select {"slot":0}
+client camera {"pos":[27.5,149,8.5],"yaw":90,"pitch":35}
+client look_at {"pos":[25.5,149.08,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[25,149,8]}
+client-step 8 use {}
+client camera {"pos":[17.5,149,14.5],"yaw":0,"pitch":35}
+client look_at {"pos":[17.5,149.08,16.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[17,149,16]}
+client-step 20 use {}
+cmd railway 25 149 8
+expect Create railway: Graphs=3 .* Curves=1$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:handcar 2
+client camera {"pos":[8.5,149,11.5],"yaw":180,"pitch":30}
+client look_at {"pos":[8.5,149.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,8]}
+client-step 8 use {}
+client assert_sound {"id":"create:deny","since_tick":0}
+cmd clear TestClient railways:handcar 0
+expect Found 2 matching item
+client assert_item_displays {"pos":[8,149,8],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":0}
+client screenshot {"name":"handcar-junction-denied"}
+client camera {"pos":[11.5,149,8.5],"yaw":90,"pitch":30}
+client look_at {"pos":[8.5,149.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,8]}
+client-step 8 use {}
+cmd clear TestClient railways:handcar 0
+expect Found 2 matching item
+client assert_item_displays {"pos":[8,149,8],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":0}
+client camera {"pos":[13.5,149,11.5],"yaw":180,"pitch":30}
+client look_at {"pos":[13.5,149.12,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,149,8]}
+client-step 12 use {}
+client-step 25 wait_ticks {"ticks":20}
+cmd clear TestClient railways:handcar 0
+expect Found 1 matching item
+client assert_display_mesh {"pos":[13,149,8],"display_radius":2,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client screenshot {"name":"handcar-single-axis-placed","hide_hud":true}
+client camera {"pos":[19.8,149,10.8],"yaw":0,"pitch":90}
+client look_at {"yaw":0,"pitch":90}
+client-step 12 use {}
+client-step 25 wait_ticks {"ticks":20}
+cmd clear TestClient railways:handcar 0
+expect No items were found
+client assert_item_displays {"pos":[19,149,10],"display_radius":2,"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client camera {"pos":[20.5,149,14.5],"yaw":180,"pitch":25}
+client look_at {"pos":[19.8,149.6,10.8]}
+client assert_display_mesh {"pos":[19,149,10],"display_radius":2,"model":"railways:moddedmc/parts/handcar/deck","count":1,"layers":[{"texture":"railways:textures/block/bogeys/standard/handcar_frame.png","quads":194,"full_bright":false}]}
+client screenshot {"name":"handcar-curve-placed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
+cmd clear TestClient railways:handcar 0
+expect No items were found
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+expect ^Test passed\. Count: 2$
+client assert_item_displays {"pos":[13,149,8],"display_radius":2,"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client assert_item_displays {"pos":[19,149,10],"display_radius":2,"model":"railways:moddedmc/parts/handcar/deck","count":1}
+client assert_item_displays {"pos":[8,149,8],"display_radius":3,"model":"railways:moddedmc/parts/handcar/deck","count":0}
+client assert_no_render_errors
+stop

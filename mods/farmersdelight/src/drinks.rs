@@ -7,7 +7,9 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     effects::{self, Effects},
     entities::{self, EntitiesExtension},
-    interaction::{self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{
+        self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+    },
     items::{Item, ItemDefaults},
     mobs::{self, Mobs, MobsExtension},
 };
@@ -23,7 +25,7 @@ static EFFECTS: OnceLock<Effects> = OnceLock::new();
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
-    interaction.require_extension(InteractionExtension::ItemUse)?;
+    interaction.require_extension(InteractionExtension::ItemUseStages)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     let effects = effects::require()?;
     effects.require_active_effects()?;
@@ -49,25 +51,18 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for (id, name, model, lore) in [
+    for (id, name, model) in [
         (
             MELON_JUICE,
             "Melon Juice",
             "farmersdelight:item/melon_juice",
-            "Minor Instant Health",
         ),
         (
             MILK_BOTTLE,
             "Milk Bottle",
             "farmersdelight:item/milk_bottle",
-            "Clears 1 Effect",
         ),
-        (
-            HOT_COCOA,
-            "Hot Cocoa",
-            "farmersdelight:item/hot_cocoa",
-            "Clears 1 Harmful Effect",
-        ),
+        (HOT_COCOA, "Hot Cocoa", "farmersdelight:item/hot_cocoa"),
     ] {
         register_drink(
             defaults,
@@ -78,7 +73,6 @@ pub fn register(
                 carrier: CARRIER,
                 model,
             },
-            lore,
         )?;
         crate::ITEMS
             .get()
@@ -88,15 +82,18 @@ pub fn register(
     INTERACTION
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .on_item_use(registry, use_item)
+        .on_item_use_stages(registry, use_item)
 }
 
 fn register_drink(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     item: &Item<'_>,
-    lore: &str,
 ) -> Result<(), RegistrationError> {
+    let path = item
+        .id
+        .strip_prefix("farmersdelight:")
+        .ok_or(RegistrationError::InvalidDefinition)?;
     let stack = compound([
         ("id", Value::String(item.carrier.into())),
         (
@@ -122,14 +119,7 @@ fn register_drink(
                         ("count", Value::Int(1)),
                     ]),
                 ),
-                (
-                    "minecraft:lore",
-                    Value::List(vec![compound([
-                        ("text", Value::String(lore.into())),
-                        ("color", Value::String("blue".into())),
-                        ("italic", Value::Byte(0)),
-                    ])]),
-                ),
+                ("minecraft:custom_data", crate::food_tooltips::drink(path)),
             ]),
         ),
     ]);
@@ -137,14 +127,14 @@ fn register_drink(
     defaults.add_item(registry, item, &nbt)
 }
 
-fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
-    if let Some(result) = crate::skillet::item_use(context) {
+fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
+    if let Some(result) = crate::skillet::item_use(context, elapsed) {
         return result;
     }
     if let Some(result) = crate::rotten_tomato::use_item(context) {
         return result;
     }
-    let (ItemUsePhase::Finish, Some(player)) = (context.phase, context.player) else {
+    let (ItemUseStagePhase::Finish, Some(player)) = (context.phase, context.player) else {
         return ItemUseResult::Pass;
     };
     match context.item {

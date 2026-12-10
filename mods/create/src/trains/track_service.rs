@@ -41,6 +41,7 @@ static TABLE: Table = Table {
     declare_coupler,
     coupler_output,
     inspect_coupler,
+    declare_portable_pump,
 };
 
 unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
@@ -211,6 +212,27 @@ unsafe extern "C" fn declare_portable_train_sound(item: abi::Str, sound: abi::St
         }
         // SAFETY: the add-on borrows both strings for registration only.
         unsafe { super::portable::declare_sound(item.str(), sound.str()) }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_portable_pump(
+    item: abi::Str,
+    first_person: abi::Str,
+    coupling: abi::Str,
+    large_cog: abi::Str,
+    small_cog: abi::Str,
+) -> bool {
+    catch_unwind(|| {
+        let models = [first_person, coupling, large_cog, small_cog];
+        if [item, first_person, coupling, large_cog, small_cog]
+            .iter()
+            .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the add-on borrows all strings for this synchronous call.
+        unsafe { super::portable::declare_pump(item.str(), models.map(|id| id.str())) }
     })
     .unwrap_or(false)
 }

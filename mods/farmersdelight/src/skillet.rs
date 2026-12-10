@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    time::{Duration, Instant},
 };
 
 use fastnbt::Value;
@@ -13,15 +14,19 @@ use moddedmc_api::{
     block_physics,
     content::{
         Block, Content, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult,
-        Placement, State, World,
+        Placement, State, World, WorldExtension,
     },
     effects::{self, Effects},
+    entities::{self, EntitiesExtension, Entity},
+    equipment::{self, Equipment},
     fluid_world::{self, FluidWorld},
     interaction::{
-        self, BlockItemPlaced, BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock,
+        self, BlockItemPlaced, BlockUseResult, ItemUse, ItemUseResult, ItemUseStagePhase, UseBlock,
         UseOnBlock, UseResult,
     },
     items,
+    mobs::{self, Mobs, MobsExtension},
+    player_actions::{self, ACTION_PRESSED},
     player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
     resources::{self, Resources},
     stacks::{self, Displays, ItemStacks},
@@ -41,6 +46,11 @@ const MINIMUM_COOKING_TIME: u32 = 60;
 const TICKS_PER_SECOND: u32 = 20;
 const RAW: &str = "farmersdelight:skillet_ingredient";
 const COOKING_TIME: &str = "farmersdelight:cooking_time_length";
+const HELD_PRESENTATION: &str = "moddedmc:held_ingredient";
+const FLIP_TIME: i64 = 12;
+const FLIP_TIMESTAMP: &str = "farmersdelight:skillet_flip_timestamp";
+const FLIPPED: &str = "farmersdelight:skillet_flipped";
+const FLIP_ACTION: &str = "farmersdelight:flip_skillet";
 const ADD_SOUND: &str = "farmersdelight:block.skillet.add_food";
 const SIZZLE: &str = "farmersdelight:block.skillet.sizzle";
 
@@ -52,6 +62,8 @@ struct Host {
     effects: Effects,
     fluids: FluidWorld,
     transactions: Transactions,
+    equipment: Equipment,
+    mobs: Mobs,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -60,6 +72,17 @@ type Active = HashMap<&'static str, HashSet<Pos>>;
 static ACTIVE: LazyLock<Mutex<Active>> = LazyLock::new(Mutex::default);
 type DisplayIds = HashMap<(&'static str, Pos), i32>;
 static DISPLAY_IDS: LazyLock<Mutex<DisplayIds>> = LazyLock::new(Mutex::default);
+
+struct FlipRequest {
+    pan: Stack,
+    main_hand: bool,
+    elapsed: i32,
+    game_time: i64,
+    received: Instant,
+}
+
+static FLIP_REQUESTS: LazyLock<Mutex<HashMap<[u8; 16], FlipRequest>>> =
+    LazyLock::new(Mutex::default);
 
 #[derive(Deserialize, Serialize)]
 struct Skillet {
@@ -106,7 +129,17 @@ impl Skillet {
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     let transactions = player_transactions::require()?;
     transactions.require_item_use()?;
-    interaction::require()?.require_extension(interaction::InteractionExtension::ItemUse)?;
+    interaction::require()?.require_extension(interaction::InteractionExtension::ItemUseStages)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerActivity)?;
+    let equipment = equipment::require()?;
+    equipment.require_living_hands()?;
+    equipment.require_living_use_details()?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    moddedmc_api::content::require()?.require_extension(WorldExtension::GameTime)?;
+    player_actions::require()?;
+    let effects = effects::require()?;
+    effects.require_player_sound()?;
     block_physics::require()?;
     items::require_block_defaults()?;
     let _ = HOST.set(Host {
@@ -114,9 +147,11 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
         resources: resources::require()?,
         stacks: stacks::require()?,
         displays: stacks::require_displays()?,
-        effects: effects::require()?,
+        effects,
         fluids: fluid_world::require()?,
         transactions,
+        equipment,
+        mobs,
     });
     Ok(())
 }
@@ -125,6 +160,16 @@ pub(super) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    player_actions::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add(
+            registry,
+            FLIP_ACTION,
+            "key.farmersdelight.flip_skillet",
+            "moddedmc:active_use_attack/farmersdelight:skillet",
+            ACTION_PRESSED,
+            flip_action,
+        )?;
     let selectors = FACINGS.map(|facing| {
         [false, true].map(|tray| {
             [false, true].map(|wet| format!("facing={facing},support={tray},waterlogged={wet}"))
@@ -631,12 +676,162 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+fn flip_action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
+    if id != FLIP_ACTION || phase != ACTION_PRESSED || player.as_player().is_none() {
+        return;
+    }
+    let Some(host) = HOST.get() else { return };
+    let Some(use_state) = host.equipment.living_use_details(player) else {
+        return;
+    };
+    let main_hand = match use_state.state & !4 {
+        1 => true,
+        2 => false,
+        _ => return,
+    };
+    let Some(pan) = host
+        .equipment
+        .living_held_stack(player, main_hand)
+        .and_then(|bytes| Stack::read(&bytes))
+    else {
+        return;
+    };
+    if use_state.remaining <= 0
+        || pan.id != ID
+        || pan.custom_field(RAW).is_none()
+        || pan.custom_field(FLIP_TIMESTAMP).is_some()
+    {
+        return;
+    }
+    let (Some(uuid), Some(game_time)) = (host.mobs.uuid(player), world.game_time()) else {
+        return;
+    };
+    let received = Instant::now();
+    let mut requests = FLIP_REQUESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    requests
+        .retain(|_, request| received.duration_since(request.received) < Duration::from_secs(2));
+    if requests.len() < 1024 {
+        requests.entry(uuid).or_insert(FlipRequest {
+            pan,
+            main_hand,
+            elapsed: use_state.elapsed,
+            game_time,
+            received,
+        });
+    }
+}
+
+fn held_sound(host: &Host, player: Entity<'_>, sound: &str, pitch: f32) -> Option<()> {
+    let pos = player.as_player()?.position();
+    host.effects.play_player_sound(
+        player,
+        [pos.x, pos.y, pos.z],
+        sound,
+        effects::SOUND_PLAYERS,
+        0.4,
+        pitch,
+    );
+    Some(())
+}
+
+fn tick_held(
+    host: &Host,
+    player: Entity<'_>,
+    event: &mut ItemUse<'_, ItemUseStagePhase>,
+    elapsed: u16,
+) -> Option<()> {
+    let now = event.world.game_time()?;
+    let mut pan = Stack::read(&event.stack.read()?)?;
+    let uuid = host.mobs.uuid(player)?;
+    let request = FLIP_REQUESTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&uuid);
+    if pan.custom_field(RAW).is_none() {
+        return Some(());
+    }
+    if pan.custom_field(FLIP_TIMESTAMP).is_none()
+        && let Some(request) = request
+        && request.main_hand == event.main_hand
+        && request.pan == pan
+        && (0..=3).contains(&(i32::from(elapsed) - request.elapsed))
+        && (0..=3).contains(&now.saturating_sub(request.game_time))
+        && request.received.elapsed() < Duration::from_secs(2)
+    {
+        pan.custom_fields_mut()?
+            .insert(FLIP_TIMESTAMP.into(), Value::Long(request.game_time));
+        event.stack.write(&pan.bytes()?);
+    }
+    let mut random = rand::rng();
+    let pitch = random.random_range(0.9..1.1);
+    if let Some(Value::Long(timestamp)) = pan.custom_field(FLIP_TIMESTAMP) {
+        let age = now.saturating_sub(*timestamp);
+        if age > FLIP_TIME {
+            let flipped = matches!(pan.custom_field(FLIPPED), Some(Value::Byte(1)));
+            pan.clear_custom_fields(&[FLIP_TIMESTAMP])?;
+            pan.custom_fields_mut()?
+                .insert(FLIPPED.into(), Value::Byte(i8::from(!flipped)));
+            event.stack.write(&pan.bytes()?);
+        } else if age == FLIP_TIME - 8 {
+            held_sound(host, player, ADD_SOUND, pitch)?;
+        } else if (age < FLIP_TIME - 8 && random.random_range(0..50) == 0) || age > FLIP_TIME - 3 {
+            held_sound(host, player, SIZZLE, pitch)?;
+        }
+    } else if random.random_range(0..50) == 0 {
+        held_sound(host, player, SIZZLE, pitch)?;
+    }
+    Some(())
+}
+
+fn held_presentation(started_at: i64, ticks: i32) -> Value {
+    Value::Compound(HashMap::from([
+        ("version".into(), Value::Int(1)),
+        (
+            "body_model".into(),
+            Value::String("farmersdelight:moddedmc/parts/skillet_cooking".into()),
+        ),
+        ("ingredient_key".into(), Value::String(RAW.into())),
+        (
+            "flip_timestamp_key".into(),
+            Value::String(FLIP_TIMESTAMP.into()),
+        ),
+        ("flipped_key".into(), Value::String(FLIPPED.into())),
+        ("started_at".into(), Value::Long(started_at)),
+        ("duration".into(), Value::Int(ticks)),
+        ("flip_ticks".into(), Value::Int(FLIP_TIME as i32)),
+        ("ingredient_y".into(), Value::Float(1.0 / 16.0)),
+        ("ingredient_scale".into(), Value::Float(0.5)),
+        ("ingredient_rotation".into(), Value::Float(90.0)),
+        ("flip_degrees".into(), Value::Float(180.0)),
+        ("hop_height".into(), Value::Float(0.4)),
+        ("body_pitch".into(), Value::Float(-15.0)),
+        ("body_pivot_z".into(), Value::Float(1.0)),
+        ("body_depth".into(), Value::Float(-0.2)),
+        ("arm_pitch".into(), Value::Float(-20.0)),
+        ("arm_amplitude".into(), Value::Float(-15.0)),
+        ("bar_color".into(), Value::Int(0xff8b4f)),
+    ]))
+}
+
+pub(super) fn item_use(
+    event: &mut ItemUse<'_, ItemUseStagePhase>,
+    elapsed: u16,
+) -> Option<ItemUseResult> {
     if event.item != ID {
         return None;
     }
     let host = HOST.get()?;
     let player = event.player?;
+    if event.phase == ItemUseStagePhase::Tick {
+        tick_held(host, player, event, elapsed);
+        return Some(ItemUseResult::Handled);
+    }
+    if let Some(uuid) = host.mobs.uuid(player) {
+        FLIP_REQUESTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    }
     let player_pos = player.as_player()?.position();
     let at = Pos {
         x: player_pos.x.floor() as i32,
@@ -656,12 +851,21 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         player.player_selected_slot()?
     };
     match event.phase {
-        ItemUsePhase::Start => {
-            if !crate::pot::heat_near(event.world, at) {
+        ItemUseStagePhase::Start => {
+            if !player.player_activity()?.burning && !crate::pot::heat_near(event.world, at) {
                 return Some(ItemUseResult::Pass);
             }
             if let Some(Value::Int(ticks)) = pan.custom_field(COOKING_TIME) {
-                return Some(ItemUseResult::Start(u16::try_from(*ticks).ok()?));
+                let ticks = u16::try_from(*ticks).ok()?;
+                let started_at = event.world.game_time()?;
+                pan.custom_fields_mut()?.insert(
+                    HELD_PRESENTATION.into(),
+                    held_presentation(started_at, i32::from(ticks)),
+                );
+                if event.stack.write(&pan.bytes()?) {
+                    return Some(ItemUseResult::Start(ticks));
+                }
+                return Some(ItemUseResult::Handled);
             }
             let other = event.other_hand.read()?;
             let held = Stack::read(&other)?;
@@ -683,11 +887,16 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
                 return Some(ItemUseResult::Handled);
             }
             let ticks = cooking_time(recipe.cook_time, fire_aspect(host, &pan));
+            let started_at = event.world.game_time()?;
             let fields = pan.custom_fields_mut()?;
             fields.insert(COOKING_TIME.into(), Value::Int(i32::try_from(ticks).ok()?));
             fields.insert(
                 RAW.into(),
                 fastnbt::to_value(held.clone().with_count(1)).ok()?,
+            );
+            fields.insert(
+                HELD_PRESENTATION.into(),
+                held_presentation(started_at, i32::try_from(ticks).ok()?),
             );
             let pan = pan.bytes()?;
             let leftover = if held.count == 1 {
@@ -715,15 +924,21 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
                 return Some(ItemUseResult::Start(u16::try_from(ticks).ok()?));
             }
         }
-        ItemUsePhase::Finish | ItemUsePhase::Release => {
+        ItemUseStagePhase::Finish | ItemUseStagePhase::Release => {
             let raw = fastnbt::from_value::<Stack>(pan.custom_field(RAW)?).ok()?;
-            let result = (event.phase == ItemUsePhase::Finish)
+            let result = (event.phase == ItemUseStagePhase::Finish)
                 .then(|| campfire_recipe(host.resources, host.tags, &raw.id))
                 .flatten()
                 .and_then(|recipe| Stack::result(&recipe.result));
             let cooked = result.is_some();
             let credited = result.unwrap_or(raw);
-            pan.clear_custom_fields(&[COOKING_TIME, RAW])?;
+            pan.clear_custom_fields(&[
+                COOKING_TIME,
+                RAW,
+                FLIP_TIMESTAMP,
+                FLIPPED,
+                HELD_PRESENTATION,
+            ])?;
             let updated = pan.bytes()?;
             let stack = credited.bytes()?;
             let limit = host.stacks.info(&stack)?.max_count;
@@ -757,6 +972,7 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
                 }
             }
         }
+        ItemUseStagePhase::Tick => unreachable!("handled above"),
     }
     Some(ItemUseResult::Handled)
 }

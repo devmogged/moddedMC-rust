@@ -118,6 +118,36 @@ impl ModelDisplay {
         self.show_item(world, model, transform, None, || Some(stack));
     }
 
+    /// Select an alternate mesh only for a viewer in the specified mount's
+    /// first-person camera. The carrier and its transform remain shared.
+    pub(crate) fn show_mounted_mesh(
+        &mut self,
+        world: World<'_>,
+        model: &str,
+        alternative: &str,
+        mount: Option<i32>,
+        transform: &ItemDisplay,
+    ) {
+        let Some(mount) = mount else {
+            self.show_interpolated(world, model, transform, 1);
+            return;
+        };
+        let key = format!("{model}@{mount}");
+        self.show_item(world, &key, transform, Some(1), || {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {
+                    "minecraft:item_model": model,
+                    "minecraft:custom_data": {
+                        "moddedmc:mounted_mesh": {"mount": mount, "model": alternative}
+                    }
+                }
+            }))
+            .ok()
+        });
+    }
+
     fn show_item<B: AsRef<[u8]>>(
         &mut self,
         world: World<'_>,

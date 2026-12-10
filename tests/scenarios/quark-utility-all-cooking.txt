@@ -1,0 +1,141 @@
+# Quark 4.1-489: all raw-metal block and brick smelting and blasting recipes, plus bone meal, in survival across restart.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 2710 105 2707
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2707 105 2707 minecraft:furnace
+cmd item replace block 2707 105 2707 container.0 with minecraft:raw_copper_block
+cmd item replace block 2707 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2708 105 2707 minecraft:furnace
+cmd item replace block 2708 105 2707 container.0 with quark:raw_copper_bricks
+cmd item replace block 2708 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2709 105 2707 minecraft:furnace
+cmd item replace block 2709 105 2707 container.0 with minecraft:raw_gold_block
+cmd item replace block 2709 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2710 105 2707 minecraft:furnace
+cmd item replace block 2710 105 2707 container.0 with quark:raw_gold_bricks
+cmd item replace block 2710 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2711 105 2707 minecraft:furnace
+cmd item replace block 2711 105 2707 container.0 with minecraft:raw_iron_block
+cmd item replace block 2711 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2712 105 2707 minecraft:furnace
+cmd item replace block 2712 105 2707 container.0 with quark:raw_iron_bricks
+cmd item replace block 2712 105 2707 container.1 with minecraft:coal_block
+cmd setblock 2707 105 2709 minecraft:blast_furnace
+cmd item replace block 2707 105 2709 container.0 with minecraft:raw_copper_block
+cmd item replace block 2707 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2708 105 2709 minecraft:blast_furnace
+cmd item replace block 2708 105 2709 container.0 with quark:raw_copper_bricks
+cmd item replace block 2708 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2709 105 2709 minecraft:blast_furnace
+cmd item replace block 2709 105 2709 container.0 with minecraft:raw_gold_block
+cmd item replace block 2709 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2710 105 2709 minecraft:blast_furnace
+cmd item replace block 2710 105 2709 container.0 with quark:raw_gold_bricks
+cmd item replace block 2710 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2711 105 2709 minecraft:blast_furnace
+cmd item replace block 2711 105 2709 container.0 with minecraft:raw_iron_block
+cmd item replace block 2711 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2712 105 2709 minecraft:blast_furnace
+cmd item replace block 2712 105 2709 container.0 with quark:raw_iron_bricks
+cmd item replace block 2712 105 2709 container.1 with minecraft:coal_block
+cmd setblock 2706 105 2708 minecraft:furnace
+cmd item replace block 2706 105 2708 container.0 with minecraft:bone
+cmd item replace block 2706 105 2708 container.1 with minecraft:coal
+cmd tick sprint 220t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:bone_meal" && data get block 2706 105 2708 Items[{Slot:2b}].id
+await-cmd 5 block data: 3$ && data get block 2706 105 2708 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2707 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2708 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2709 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2710 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2711 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2712 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2707 105 2709 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2708 105 2709 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2709 105 2709 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2710 105 2709 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2711 105 2709 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2712 105 2709 Items[{Slot:2b}].id
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+wait 2
+cmd tick sprint 920t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2707 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2707 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2707 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2708 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2708 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2708 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2709 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2709 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2709 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2710 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2710 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2710 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2711 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2711 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2711 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2712 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2712 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2712 105 2709 Items[{Slot:0b}].id
+await-cmd 5 Found no elements matching && data get block 2707 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2708 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2709 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2710 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2711 105 2707 Items[{Slot:2b}].id
+await-cmd 5 Found no elements matching && data get block 2712 105 2707 Items[{Slot:2b}].id
+cmd tick sprint 920t
+await 90 commands\.tick\.sprint\.report
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2707 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2707 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2707 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2708 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2708 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2708 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2709 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2709 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2709 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2710 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2710 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2710 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2711 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2711 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2711 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2712 105 2707 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2712 105 2707 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2712 105 2707 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2707 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2707 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2707 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:copper_block" && data get block 2708 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2708 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2708 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2709 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2709 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2709 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:gold_block" && data get block 2710 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2710 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2710 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2711 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2711 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2711 105 2709 Items[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_block" && data get block 2712 105 2709 Items[{Slot:2b}].id
+await-cmd 5 block data: 1$ && data get block 2712 105 2709 Items[{Slot:2b}].count
+await-cmd 5 Found no elements matching && data get block 2712 105 2709 Items[{Slot:0b}].id
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

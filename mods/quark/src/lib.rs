@@ -44,7 +44,9 @@ mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod metal_buttons;
+mod mixed_exclusion;
 mod mob_catalogue;
+mod obsidian_plate;
 mod oddities;
 mod paper_decor;
 mod pistons_move_tile_entities;
@@ -54,6 +56,7 @@ mod redstone_randomizer;
 mod renewable_spore_blossoms;
 mod simple_harvest;
 mod slabs_to_blocks;
+mod spawner_replacer;
 mod stone_palette;
 mod thatch_landing;
 mod trowel;
@@ -406,6 +409,8 @@ impl Mod for Quark {
         trowel::require()?;
         environmental_rules::require()?;
         slabs_to_blocks::require()?;
+        mixed_exclusion::require()?;
+        spawner_replacer::require()?;
         villagers_follow_emeralds::require()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
@@ -448,6 +453,7 @@ impl Mod for Quark {
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
         metal_buttons::require(content)?;
+        obsidian_plate::require(content)?;
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
         gravisand::require(content)?;
@@ -520,6 +526,8 @@ impl Mod for Quark {
         anvil_tweaks::register(registry)?;
         environmental_rules::register(registry)?;
         slabs_to_blocks::register(registry)?;
+        mixed_exclusion::register(registry)?;
+        spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
         ancient_fruit::register(registry)?;
@@ -567,6 +575,12 @@ impl Mod for Quark {
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
         chorus_behavior::register(content, registry)?;
+        moddedmc_api::entities::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_entity_inside(registry, |world, pos, state, actor| {
+                obsidian_plate::entity_inside(world, pos, state, actor);
+                chorus_behavior::entity_inside(world, pos, state, actor);
+            })?;
         chorus_generation::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
@@ -652,6 +666,7 @@ fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) ->
         && world_vegetation::can_survive(world, pos, state)
         && redstone_randomizer::can_survive(world, pos, state)
         && metal_buttons::can_survive(world, pos, state)
+        && obsidian_plate::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(

@@ -14,7 +14,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                            List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
                            Map<String, Atlas> atlases, TitleStyle titleStyle,
                            List<StateLabel> stateLabels, List<ColorBar> colorBars,
-                           RotatingPreview rotatingPreview, String menuId) {
+                           RotatingPreview rotatingPreview, String menuId, ManagedRecipeBook.Layout recipeBook) {
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
@@ -60,6 +60,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 || containerSlots % 9 != 0 || stateSlot < -1 || stateSlot >= containerSlots
                 || slots == null || inventory == null || layers == null || buttons == null || labels == null
                 || slots.size() > 54 || layers.size() > 64 || buttons.size() > 54 || labels.size() > 64) return false;
+        if (recipeBook != null && (stateSlot < 0 || !recipeBook.valid(width, height, containerSlots))) return false;
         if (atlases != null && (atlases.size() > 16 || atlases.entrySet().stream().anyMatch(entry -> {
             var atlas = entry.getValue();
             return !key(entry.getKey()) || atlas == null || !texturePath(atlas.texture())

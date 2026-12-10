@@ -4,7 +4,7 @@ use std::{fs, io::ErrorKind};
 
 use moddedmc_api::{RegistrationError, Registry, items, resources};
 
-use crate::utility_recipe_flags::RECIPES;
+use crate::utility_recipe_flags::{DEPENDENT_RECIPES, RECIPES};
 
 struct Config {
     compostable_toxins: bool,
@@ -85,15 +85,15 @@ fn register_recipe_options(registry: &mut Registry<'_>) -> Result<bool, Registra
             Ok(value) if value.is_object() => value,
             _ => {
                 moddedmc_api::error("quark: invalid utility-recipes.json; using release defaults");
-                return Ok(true);
+                serde_json::Value::Null
             }
         },
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(true),
+        Err(err) if err.kind() == ErrorKind::NotFound => serde_json::Value::Null,
         Err(err) => {
             moddedmc_api::error(&format!(
                 "quark: cannot read utility-recipes.json: {err}; using release defaults"
             ));
-            return Ok(true);
+            serde_json::Value::Null
         }
     };
     let enabled = |key| {
@@ -109,6 +109,15 @@ fn register_recipe_options(registry: &mut Registry<'_>) -> Result<bool, Registra
             for file in files {
                 resources.disable_pack_resource(registry, file)?;
             }
+        }
+    }
+    for &(option, module, recipe) in DEPENDENT_RECIPES {
+        if !module_enabled || !enabled(option) || !crate::module_enabled(module) {
+            resources.disable_pack_resource(registry, &format!("quark:recipe/{recipe}.json"))?;
+            resources.disable_pack_resource(
+                registry,
+                &format!("quark:advancement/recipes/misc/{recipe}.json"),
+            )?;
         }
     }
     Ok(module_enabled)

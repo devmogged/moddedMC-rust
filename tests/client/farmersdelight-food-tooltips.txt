@@ -1,0 +1,126 @@
+# Pinned 1.21.1-1.3.4: ConsumableItem, TextUtils and TooltipEvents.
+# The native inventory tooltip must respect the independent client setting.
+# Nether salad and plain Wheat Dough deliberately hide their possible negative effects.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with farmersdelight:bone_broth
+cmd item replace entity TestClient hotbar.1 with farmersdelight:glow_berry_custard
+cmd item replace entity TestClient hotbar.2 with farmersdelight:apple_cider
+cmd item replace entity TestClient hotbar.3 with farmersdelight:cake_slice
+cmd item replace entity TestClient hotbar.4 with farmersdelight:nether_salad
+cmd item replace entity TestClient hotbar.5 with farmersdelight:wheat_dough
+cmd item replace entity TestClient hotbar.6 with farmersdelight:fried_egg
+cmd item replace entity TestClient hotbar.7 with farmersdelight:milk_bottle
+cmd item replace entity TestClient hotbar.8 with farmersdelight:hot_cocoa
+cmd item replace entity TestClient inventory.0 with farmersdelight:melon_juice
+cmd item replace entity TestClient inventory.1 with minecraft:mushroom_stew
+cmd item replace entity TestClient inventory.2 with minecraft:beetroot_soup
+cmd item replace entity TestClient inventory.3 with minecraft:rabbit_stew
+cmd item replace entity TestClient inventory.4 with farmersdelight:dog_food
+cmd item replace entity TestClient inventory.5 with farmersdelight:horse_feed
+cmd item replace entity TestClient inventory.6 with farmersdelight:chicken_cuts
+cmd item replace entity TestClient inventory.7 with farmersdelight:raw_pasta
+cmd item replace entity TestClient inventory.8 with farmersdelight:apple_pie_slice
+cmd clear TestClient farmersdelight:bone_broth 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:glow_berry_custard 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:apple_cider 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:cake_slice 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:nether_salad 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:wheat_dough 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:fried_egg 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:milk_bottle 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:hot_cocoa 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:melon_juice 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:mushroom_stew 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:beetroot_soup 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:rabbit_stew 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:dog_food 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:horse_feed 0
+expect Found 1 matching item
+client open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Bone Broth","Nourishment (01:00)"]}
+client scroll {"slot":36,"amount":0}
+client screenshot {"name":"enabled-bone_broth","wait_chunks":false}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Glow Berry Custard","Glowing (00:05)"]}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client assert_result {"pointer":"/slots/38/tooltip","equals":["Apple Cider","Absorption (01:00)","","When Applied:","+4 Max Absorption"]}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/39/tooltip","equals":["Slice of Cake","Speed (00:20)","","When Applied:","+20% Speed"]}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/count","equals":1}
+client assert_result {"pointer":"/slots/40/tooltip","equals":["Nether Salad"]}
+client read_screen {"tooltip_slot":41}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client assert_result {"pointer":"/slots/41/tooltip","equals":["Wheat Dough"]}
+client read_screen {"tooltip_slot":42}
+client assert_result {"pointer":"/slots/42/count","equals":1}
+client assert_result {"pointer":"/slots/42/tooltip","equals":["Fried Egg"]}
+client read_screen {"tooltip_slot":43}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/tooltip","equals":["Milk Bottle","Clears 1 Effect"]}
+client scroll {"slot":43,"amount":0}
+client screenshot {"name":"enabled-milk_bottle","wait_chunks":false}
+client read_screen {"tooltip_slot":44}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client assert_result {"pointer":"/slots/44/tooltip","equals":["Hot Cocoa","Clears 1 Harmful Effect"]}
+client read_screen {"tooltip_slot":9}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client assert_result {"pointer":"/slots/9/tooltip","equals":["Melon Juice","Minor Instant Health"]}
+client read_screen {"tooltip_slot":10}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:mushroom_stew"}
+client assert_result {"pointer":"/slots/10/tooltip","equals":["Mushroom Stew","Nourishment (03:00)"]}
+client scroll {"slot":10,"amount":0}
+client screenshot {"name":"enabled-mushroom_stew","wait_chunks":false}
+client read_screen {"tooltip_slot":11}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:beetroot_soup"}
+client assert_result {"pointer":"/slots/11/tooltip","equals":["Beetroot Soup","Nourishment (03:00)"]}
+client read_screen {"tooltip_slot":12}
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:rabbit_stew"}
+client assert_result {"pointer":"/slots/12/tooltip","equals":["Rabbit Stew","Nourishment (05:00)"]}
+client read_screen {"tooltip_slot":13}
+client assert_result {"pointer":"/slots/13/count","equals":1}
+client assert_result {"pointer":"/slots/13/tooltip","equals":["Dog Food","When fed to a tamed Wolf:"," Speed (05:00)"," Strength (05:00)"," Resistance (05:00)"]}
+client read_screen {"tooltip_slot":14}
+client assert_result {"pointer":"/slots/14/count","equals":1}
+client assert_result {"pointer":"/slots/14/tooltip","equals":["Horse Feed","When fed to a tamed mount:"," Speed II (05:00)"," Jump Boost (05:00)"]}
+client read_screen {"tooltip_slot":15}
+client assert_result {"pointer":"/slots/15/tooltip","equals":["Raw Chicken Cuts"]}
+client read_screen {"tooltip_slot":16}
+client assert_result {"pointer":"/slots/16/tooltip","equals":["Raw Pasta"]}
+client read_screen {"tooltip_slot":17}
+client assert_result {"pointer":"/slots/17/tooltip","equals":["Slice of Apple Pie","Speed (00:30)","","When Applied:","+20% Speed"]}
+client close_screen
+client assert_no_render_errors
+stop

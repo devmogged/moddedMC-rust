@@ -1,0 +1,41 @@
+# The common soup setting suppresses vanilla soup rows even if rabbit stew's
+# independent buff remains enabled. Mod food descriptions remain available.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/farmersdelight-client-config/soup-effects-disabled.json farmersdelight/common.json
+start
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with farmersdelight:bone_broth
+cmd item replace entity TestClient hotbar.1 with minecraft:mushroom_stew
+cmd item replace entity TestClient hotbar.2 with minecraft:beetroot_soup
+cmd item replace entity TestClient hotbar.3 with minecraft:rabbit_stew
+cmd clear TestClient farmersdelight:bone_broth 0
+expect Found 1 matching item
+client open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Bone Broth","Nourishment (01:00)"]}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:mushroom_stew"}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Mushroom Stew"]}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:beetroot_soup"}
+client assert_result {"pointer":"/slots/38/tooltip","equals":["Beetroot Soup"]}
+client read_screen {"tooltip_slot":39}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:rabbit_stew"}
+client assert_result {"pointer":"/slots/39/tooltip","equals":["Rabbit Stew"]}
+client scroll {"slot":39,"amount":0}
+client screenshot {"name":"soup-effects-disabled-rabbit_stew","wait_chunks":false}
+client close_screen
+client assert_no_render_errors
+stop

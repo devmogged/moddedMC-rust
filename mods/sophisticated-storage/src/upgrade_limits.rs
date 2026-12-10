@@ -103,7 +103,12 @@ fn item_key(item: &Compound) -> Option<&str> {
 }
 
 fn group(item: &Compound) -> Option<&'static str> {
-    stack_upgrades::factor(item).map(|_| STACK_GROUP)
+    if stack_upgrades::factor(item).is_some() {
+        return Some(STACK_GROUP);
+    }
+    filters::item_id(item)
+        .filter(|id| crate::cooking::kind(id).is_some())
+        .map(|_| "furnace_upgrades")
 }
 
 fn item_count(slots: &Slots, key: &str) -> usize {

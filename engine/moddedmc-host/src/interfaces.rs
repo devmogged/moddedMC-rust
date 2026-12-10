@@ -439,6 +439,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
         }
+        (abi::MANAGED_RECIPE_BOOK, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::recipe_book::TABLE).cast()
+        }
         (abi::NATIVE_ENTITIES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
@@ -566,6 +570,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_BLOCK_ENTITIES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_block_entities::TABLE).cast()
+        }
+        (abi::SPAWNER_TICKS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::spawner_ticks::TABLE).cast()
         }
         (abi::WORLDGEN_CONFIGURED_FEATURES, 1) => {
             native::request_pre_world();

@@ -18,8 +18,16 @@ client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_name="Saved diamonds",minecraft:custom_data={CorpseRecovery:71}] 3
 cmd item replace entity TestClient armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={CorpseRecovery:72}]
 cmd item replace entity TestClient weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={CorpseRecovery:73}]
+client wait_chunks
+client-step 100 wait_ticks {"ticks":80}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
 cmd kill TestClient
 client-step 80 wait_ticks {"ticks":60}
+cmd data get entity TestClient Health
+expect following entity data: 0(?:\.0)?f$
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=100,z=0.5,distance=..1]
+expect ^Test passed
 client read_screen
 client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.DeathScreen"}
 client screen_key {"key":"tab"}

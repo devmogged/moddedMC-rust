@@ -270,7 +270,10 @@ fn fits(inventory: &Inventory, base_limit: u32) -> bool {
 fn supported(stack: &Compound) -> bool {
     factor(stack).is_some()
         || item_id(stack).is_some_and(|id| {
-            filters::slot_count(id).is_some() || crate::hopper_upgrades::kind(id).is_some()
+            filters::slot_count(id).is_some()
+                || crate::hopper_upgrades::kind(id).is_some()
+                || crate::cooking::kind(id).is_some()
+                || id == crate::stonecutter::ID
         })
 }
 
@@ -437,6 +440,7 @@ pub(crate) fn apply(
         crate::hopper_upgrades::changed(event.world, container.position);
         crate::magnets::changed(event.world, container.position);
         crate::feeding::changed(event.world, container.position);
+        crate::cooking::changed(event.world, container.position);
         container.update_comparators(event.world);
         crate::pages::schedule_refresh(event.world, container.position);
         if storage.is_limited() {
