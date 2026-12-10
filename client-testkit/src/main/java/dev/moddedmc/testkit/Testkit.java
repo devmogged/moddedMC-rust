@@ -54,7 +54,7 @@ public final class Testkit implements FabricClientGameTest {
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
-        "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
+        "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
@@ -206,6 +206,8 @@ public final class Testkit implements FabricClientGameTest {
     }
     private JsonObject assertEvent(Wire.Request r, String kind) {
         requireConnected();
+        int expectedCount = kind.equals("particle") && r.args().has("count")
+            ? Wire.integer(r.args(), "count", 0, Integer.MAX_VALUE) : -1;
         boolean subtitle = kind.equals("subtitle");
         String id = Wire.string(r.args(), subtitle ? "text" : "id");
         if (!subtitle) Identifier.parse(id);
@@ -223,6 +225,13 @@ public final class Testkit implements FabricClientGameTest {
             checkActive(r);
             JsonObject result = Observations.eventStats(kind, id, since);
             if (result == null) throw blocked("PREREQUISITE", "Observation history expired");
+            if (expectedCount >= 0) {
+                long observedCount = result.get("count").getAsLong();
+                if (observedCount != expectedCount) {
+                    throw fail("ASSERTION", kind + " count for " + id + ": expected " + expectedCount + ", observed " + observedCount);
+                }
+                return result;
+            }
             if (result.get("count").getAsLong() > 0) return result;
             if (System.nanoTime() >= r.deadline()) {
                 String observed = kind.equals("item_particle")
@@ -1421,6 +1430,40 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
+    /** Observe the actual negotiated client cache, not a server NBT query. */
+    private JsonObject assertEntityEffect(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        JsonElement key = args.get("entity");
+        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
+        Integer id = key.getAsJsonPrimitive().isNumber()
+            ? Wire.integer(args, "entity", 0, Integer.MAX_VALUE) : null;
+        String uuid = id == null ? UUID.fromString(Wire.string(args, "entity")).toString() : null;
+        Identifier effect = Identifier.parse(Wire.string(args, "effect"));
+        int expected = Wire.integer(args, "amplifier", -1, 255);
+        JsonObject observed = null;
+        while (true) {
+            checkActive(r);
+            try {
+                observed = ctx.computeOnClient(mc -> {
+                    Entity entity = RenderProbes.entity(mc, uuid, id);
+                    if (entity == null) return null;
+                    Class<?> type = Class.forName("dev.moddedmc.companion.TrackedCustomEffects");
+                    int amplifier = (int) type.getMethod("amplifier", Entity.class, Identifier.class)
+                            .invoke(null, entity, effect);
+                    return Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
+                            "effect", effect.toString(), "amplifier", amplifier);
+                });
+            } catch (ReflectiveOperationException e) {
+                throw blocked("UNSUPPORTED", "Companion tracked effect observation unavailable");
+            }
+            if (observed != null && observed.get("amplifier").getAsInt() == expected) return observed;
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Expected tracked effect amplifier " + expected + "; observed " + observed);
+            tick();
+        }
+    }
+
     private JsonObject assertRenderer(Wire.Request r) {
         requireConnected();
         JsonElement key = r.args().get("entity");
@@ -1922,6 +1965,7 @@ public final class Testkit implements FabricClientGameTest {
             case "held_item_state" -> heldItemState(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);
+            case "assert_entity_effect" -> assertEntityEffect(r);
             case "entity_bounds" -> entityBounds(r);
             case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
