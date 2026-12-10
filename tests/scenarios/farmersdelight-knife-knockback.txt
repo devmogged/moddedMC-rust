@@ -1,0 +1,141 @@
+# Native melee knockback: the release subtracts 0.1 for every knife.
+# Sword controls calibrate effective strength 0.4 (resistance 0) and 0.3 (resistance 0.25).
+# Each target starts at Z=1032.5 with active AI but no locomotion. Check damage and settled displacement.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if loaded 1025 104 1031
+cmd fill 1024 105 1024 1036 111 1039 minecraft:air
+cmd fill 1024 104 1024 1036 104 1039 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# sword: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with minecraft:wooden_sword
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_sword"],Health:10f}
+cmd attribute @e[tag=fd_kb_sword,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_sword,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_sword,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_sword,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_sword,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_sword,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_sword,limit=1] Pos[2]
+await 10 has the following entity data: 1034\.[234567]\d*d$
+cmd kill @e[tag=fd_kb_sword,limit=1]
+wait 0.5
+# resistant: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with minecraft:wooden_sword
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_resistant"],Health:10f}
+cmd attribute @e[tag=fd_kb_resistant,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_resistant,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_resistant,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_resistant,limit=1] minecraft:knockback_resistance base set 0.25
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_resistant,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_resistant,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_resistant,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_resistant,limit=1]
+wait 0.5
+# flint: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:flint_knife
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_flint"],Health:10f}
+cmd attribute @e[tag=fd_kb_flint,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_flint,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_flint,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_flint,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_flint,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_flint,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_flint,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_flint,limit=1]
+wait 0.5
+# iron: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:iron_knife
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_iron"],Health:10f}
+cmd attribute @e[tag=fd_kb_iron,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_iron,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_iron,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_iron,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_iron,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_iron,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_iron,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_iron,limit=1]
+wait 0.5
+# golden: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:golden_knife
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_golden"],Health:10f}
+cmd attribute @e[tag=fd_kb_golden,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_golden,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_golden,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_golden,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_golden,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_golden,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_golden,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_golden,limit=1]
+wait 0.5
+# diamond: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:diamond_knife
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_diamond"],Health:10f}
+cmd attribute @e[tag=fd_kb_diamond,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_diamond,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_diamond,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_diamond,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_diamond,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_diamond,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_diamond,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_diamond,limit=1]
+wait 0.5
+# netherite: an independent full-health target with ordinary AI and zero locomotion speed.
+cmd tp tester 1025.5 105 1030.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:netherite_knife
+cmd summon minecraft:cow 1025.5 105 1032.5 {Tags:["fd_kb_netherite"],Health:10f}
+cmd attribute @e[tag=fd_kb_netherite,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_kb_netherite,limit=1] {Health:40f}
+cmd attribute @e[tag=fd_kb_netherite,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=fd_kb_netherite,limit=1] minecraft:knockback_resistance base set 0
+await-cmd 10 has the following entity data: 40f$ && data get entity @e[tag=fd_kb_netherite,limit=1] Health
+wait 1.5
+bot attack minecraft:cow 1025.5 105 1032.5
+await-cmd 8 has the following entity data: (?:[1-3][0-9]|[0-9])(?:\.\d+)?f$ && data get entity @e[tag=fd_kb_netherite,limit=1] Health
+wait 3
+cmd data get entity @e[tag=fd_kb_netherite,limit=1] Pos[2]
+await 10 has the following entity data: 1033\.[789]\d*d$
+cmd kill @e[tag=fd_kb_netherite,limit=1]
+wait 0.5
+bot quit
+stop
