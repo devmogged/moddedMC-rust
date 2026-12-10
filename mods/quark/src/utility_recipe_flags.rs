@@ -99,6 +99,8 @@ pub(super) const RECIPES: &[(&str, &[&str])] = &[
     (
         "logsToChests",
         &[
+            "quark:recipe/building/crafting/chests/mixed_chest_wood.json",
+            "quark:recipe/building/crafting/chests/mixed_chest_wood_but_without_exclusions.json",
             "quark:recipe/building/chests/acacia_chest_wood.json",
             "quark:advancement/recipes/misc/building/chests/acacia_chest_wood.json",
             "quark:recipe/building/chests/bamboo_chest_wood.json",

@@ -77,8 +77,26 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
 initially contained 94 recipe files. Later slices add the raw ore brick recipes and
-the woodset chest boat and furnace minecart recipes. Mixed-log chest recipes still
-require the release's fallback crafting serializer.
+the woodset chest boat and furnace minecart recipes. The four released
+`quark:mixed_exclusion` definitions share the fallback crafting dispatcher with
+slabs to blocks. Rings of eight tagged materials craft four chests from logs,
+one chest from planks, or one furnace from stone crafting materials. Ordinary
+recipes take precedence, including uniform variant chests. The release's
+`variant_chests` and `logsToChests` gates control the four definitions; live
+datapack reloads invalidate the cached definitions. Custom definitions with
+component-bearing output stacks are not supported by this implementation.
+
+Survival scenarios `quark-mixed-exclusion.txt`, `quark-mixed-exclusion-variants-disabled.txt`,
+`quark-mixed-exclusion-logs-disabled.txt`, `quark-mixed-exclusion-reload.txt`
+and the existing `quark-slabs-to-blocks.txt` passed with restart. They cover
+exact ingredient consumption, incorrect tags, variant recipe precedence, config
+gates, overridden output counts and both fallback serializers. The Java 26.3
+`quark-mixed-exclusion.txt` client scenario passed 201/201 steps, including
+four inspected crafting screenshots, output names/counts, taking the result,
+reconnect and no render errors. MMC SHA-256
+`212406881DFE65C5E97D702B0299134135F788F49DACCCFF860F0D37B2133C60`;
+client report SHA-256
+`3560973C963CCF87589FDC2280135B6A883199FDCAB55FE72FF12E8251E7882B`.
 
 The 28 released recipe advancements for the registered utility recipes restore
 automatic unlocks on the first player ticks. The survival scenario checks five
