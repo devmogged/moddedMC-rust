@@ -1265,6 +1265,35 @@ MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
 scenario `CCAED6F811DDB4E8AF9130AA62B98B17369AF30A7BB02BD51E533F9C6E2125CF`,
 log `03AA6EDBF9D702EC0353F10B5E47AC9015B45300285876A2FFAA3813E4DD2EC1`.
 
+## Ambient discs
+
+Quark 4.1-489 adds eight rare, nonstacking ambient records. With the module
+enabled, a native skeleton-caused spider or cave-spider death drops one of
+these eight records uniformly at random, even with ordinary mob drops off.
+The direct projectile alone does not qualify; other skeleton variants,
+players, and other victims do not qualify. Set `dropOnSpiderKill: false` in
+`config/quark/ambient-discs.json` to disable acquisition without disabling
+the items. The independent `enabled: false` switch disables the entire
+module.
+
+The native living-death observer dependency is #2973. All 58 Quark unit
+tests and strict Clippy passed. The three survival scenarios
+`quark-ambient-disc-acquisition.txt`, `quark-ambient-disc-drop-disabled.txt`
+and `quark-ambient-disc-module-disabled.txt` passed, covering attributed
+deaths, negative controls, exact persisted drops, pickup, jukebox insertion,
+ejection and restart. The actual Java 26.3 client passed 116/116 steps in
+`quark-ambient-discs.txt`: distinct models, correct initial sounds,
+consumption, ejection and saved record identity for all eight records.
+MMC SHA-256 `02B9BA352234B9EE9296A50397A909ABCFCD3B1D52681E553C5648525D789AE2`;
+client report `6B3CAB280359D6839F829CDCB4255876433D5433D5F616782644F5817FE8E43D`.
+The acquisition, drop-disabled and module-disabled logs are respectively
+`066EEBD47430B32FE91BD6DA56B51BDF188BD52242D3EA867C1F068B340B65CF`,
+`0C51E237C63FC9181BC2A55816A0BED95F91A08DB391249F6A21DEF9E499F59D` and
+`0DBFC9DBEA1732AAECC0587BD8B733B0A8125CD7AD48151CF8FBF4C9073A26DA`.
+Source-specific looping, configured volume (default 3) and resuming the
+loop on a fresh chunk load remain a companion presentation dependency on
+#2770; the full Ambient Discs checklist row remains open.
+
 ## Abacus
 
 The released six-plank, two-stick and iron-ingot recipe creates a nonstacking
