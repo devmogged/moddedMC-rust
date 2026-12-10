@@ -469,12 +469,7 @@ unsafe extern "C" fn observe(killed: Killed) -> bool {
     .unwrap_or(false)
 }
 
-unsafe extern "C" fn eject_from(
-    raw: abi::WorldRef,
-    pos: Pos,
-    facing: u8,
-    stack: abi::Str,
-) -> bool {
+unsafe extern "C" fn eject_from(raw: abi::WorldRef, pos: Pos, facing: u8, stack: abi::Str) -> bool {
     crate::addon_kinetics::guarded(raw, |world| {
         // SAFETY: the caller lends the stack for this call.
         let Ok(item) = fastnbt::from_bytes::<Value>(unsafe { stack.bytes() }) else {
