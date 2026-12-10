@@ -1,0 +1,50 @@
+# Real offhand use on water: the normal crosshair misses fluids but Cloud's ray stops on them.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+live 60000
+client join
+client wait_resource_pack
+freeze
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:entity_interaction_range base set 3
+cmd clear TestClient
+cmd setblock 0 151 2 minecraft:water
+cmd item replace entity TestClient weapon.offhand with quark:bottled_cloud
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client assert_pick {"expected":null}
+cmd execute if block 0 151 1 minecraft:air
+expect ^Test passed$
+cmd execute if block 0 151 2 minecraft:water
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect following entity data: "quark:bottled_cloud"$
+client-step 10 use {"ticks":1}
+cmd execute if block 0 151 1 quark:cloud
+expect ^Test passed$
+cmd execute if block 0 151 2 minecraft:water
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect following entity data: "minecraft:glass_bottle"$
+cmd clear TestClient quark:bottled_cloud 0
+expect No items were found
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+client assert_sound {"id":"minecraft:entity.wind_charge.wind_burst"}
+client look_at {"pos":[0.5,151.5,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,1]}}
+client assert_timed_block_model {"pos":[0,151,1],"count":1,"min_scale":0.85,"max_scale":1.06,"expected":{"model":{"model":"quark:moddedmc/parts/cloud","quads":6,"sprites":["quark:block/cloud"],"full_bright":true,"cloud_tint":true}}}
+client screenshot {"name":"bottled-cloud-offhand-water"}
+client assert_no_render_errors
+client disconnect
+stop
