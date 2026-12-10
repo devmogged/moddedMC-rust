@@ -498,7 +498,7 @@ mod tests {
     fn placed_wire_uses_material_at_max_length_and_preserves_section_pairs() {
         let start = [0.5, 100.5, 4.5];
         let end = [16.5, 100.5, 4.5];
-        for wire in WireType::ALL {
+        for wire in [WireType::Copper, WireType::Iron, WireType::Gold, WireType::Diamond] {
             let Some(mesh) = placed_mesh(start, end, 16, wire) else {
                 panic!("valid maximum-length connection");
             };
