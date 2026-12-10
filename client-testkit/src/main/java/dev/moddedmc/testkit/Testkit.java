@@ -1866,7 +1866,10 @@ public final class Testkit implements FabricClientGameTest {
                         x = widget.getX() + widget.getWidth() / 2;
                         y = widget.getY() + widget.getHeight() / 2;
                     }
-                    int button = integer(a, "button", 0, 1, 0);
+                    // Harness buttons are logical left/right, independent of the SDL
+                    // button codes used by Minecraft's screen events.
+                    int button = integer(a, "button", 0, 1, 0) == 0
+                        ? InputConstants.MOUSE_BUTTON_LEFT : InputConstants.MOUSE_BUTTON_RIGHT;
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
                     boolean accepted = screen.mouseClicked(event, false);
