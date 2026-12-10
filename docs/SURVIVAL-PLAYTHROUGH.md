@@ -1061,3 +1061,26 @@ both position and exact inventory were unchanged during the natural expiry.
 No grants, teleports, world edits, tick-rate changes or difficulty changes
 were used. This is headless intermediate progression, not a claim of
 fortress arrival or new graphical acceptance.
+
+### Covered approach to the located fortress
+
+The same survivor continued from the preserved retool save through ten
+roofed corridor segments, with 260 waypoints and 520 ordinary excavations.
+Four stone pickaxes broke naturally at cumulative excavations 12, 143,
+274 and 405. The survivor selected acquired replacements through the
+inventory and retained 671 stone-pick uses (1,191 minus 520). Health and
+food remained 16.64 and 16. The endpoint (-719.41291, 112, -494.49242)
+is another 182.43 horizontal blocks closer to the located fortress.
+
+The [fortress approach checkpoint](../tests/scenarios/survival-natural-nether-fortress-approach-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries,
+position, health and all 520 excavated cells. The 33 corrected archives
+loaded in 31.8089109 s and 431.9938 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a new build of main). Fixture SHA-256
+`6D2D1A1973F4F3AD572F68C9A884D646EA2EDB9A150CCF242DDF0393D7517BFA`.
+The stopped save, 55 world hashes, 33 archive hashes, route, surveys,
+tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-fortress-approach-save/`. The source save
+rehashes unchanged. No grants, teleports, world edits or difficulty
+changes were used. Fortress arrival and End progression remain open.
