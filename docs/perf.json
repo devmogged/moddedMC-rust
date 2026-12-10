@@ -542,6 +542,19 @@
         ["Base main (2503834a7)", 10.15, 14.14, 17.66, 336.8, 336.8, 9343.5, 8136.4],
         ["PR #3062 (engine 4b2df04)", 9.78, 13.89, 17.2, 321.4, 321.5, 9354.3, 8215.0]
       ]
+    },
+    {
+      "id": "farmersdelight-active-pots-64",
+      "title": "Farmer's Delight: 64 active Cooking Pots",
+      "date": "2026-12-10",
+      "commit": "049d683f57",
+      "setup": "Sequential paired runs on the shared Windows 11 host, seed 12345, one stationary bot, 64 heated pots with 64 rice each. Both runs used the same retained pack-dev (2457084c95, engine 4b2df048b7). Discarded 200 warmup ticks, then measured three 400-tick sprints. Both verified 64 inventory writes and cooked rice at opposite corners. Candidate is the mod-only progress serialization fix; the host click fix is not present in either artifact. Concurrent work on the machine limits attribution; this is a regression screen, not a claimed speedup.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/2879",
+      "columns": ["Run", "Warmup (ms/tick)", "Sprint 1 (ms/tick)", "Sprint 2 (ms/tick)", "Sprint 3 (ms/tick)", "Median sprint mean (ms/tick)"],
+      "rows": [
+        ["Retained baseline", 10.72, 6.25, 6.45, 6.52, 6.45],
+        ["Serialized CookTime writes", 9.56, 5.25, 5.13, 5.60, 5.25]
+      ]
     }
   ]
 }

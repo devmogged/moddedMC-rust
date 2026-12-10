@@ -1,0 +1,73 @@
+# Regression #2879: a serving container must move into a pot that is already cooking.
+# The first click and each destination are acknowledged before the next click.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/farmersdelight-pot-recipe-book/disabled.json farmersdelight/common.json
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 minecraft:magma_block
+cmd setblock 0 101 0 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,101.4,0.5]}
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rice
+cmd item replace entity TestClient hotbar.2 with minecraft:bowl
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cooking Pot"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bowl"}
+client-step 10 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bowl"}
+cmd data get block 0 101 0 Inventory.Items[{Slot:0L}].id
+expect has the following block data: "farmersdelight:rice"$
+cmd data get block 0 101 0 CookTime
+expect has the following block data: [1-9][0-9]*[Ll]?$
+# Do not close/reopen the screen, interrupt heat or retry the click.
+client-step 10 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":10}
+cmd data get block 0 101 0 Inventory.Items[{Slot:7L}].id
+expect has the following block data: "minecraft:bowl"$
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+cmd clear TestClient minecraft:bowl 0
+expect No items were found
+client screenshot {"name":"pot-live-container"}
+client-step 140 wait_ticks {"ticks":120,"timeout_ms":45000}
+cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id
+expect has the following block data: "farmersdelight:cooked_rice"$
+client read_screen
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client-step 10 slot_click {"slot":8,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":10}
+client close_screen
+cmd clear TestClient farmersdelight:cooked_rice 0
+expect Found 1 matching item
+cmd clear TestClient farmersdelight:rice 0
+expect No items were found
+cmd clear TestClient minecraft:bowl 0
+expect No items were found
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+cmd clear TestClient farmersdelight:cooked_rice 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:bowl 0
+expect No items were found
+client assert_no_render_errors
+stop
