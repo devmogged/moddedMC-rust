@@ -6804,6 +6804,14 @@ pub struct MultiEntityCasV3 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
 }
 
+/// Adds cell settlement with optional output and ordinary staged item-use support.
+#[repr(C)]
+pub struct MultiEntityCasV4 {
+    pub base: MultiEntityCasV3,
+    pub compare_player_cells:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6811,6 +6819,11 @@ const _: () = {
             == size_of::<MultiEntityCasV2Removal>()
     );
     assert!(size_of::<PlayerCellOutput>() == 6 * size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV4, compare_player_cells)
+            == size_of::<MultiEntityCasV3>()
+    );
 };
 
 #[repr(C)]

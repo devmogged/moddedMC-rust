@@ -6920,6 +6920,25 @@ pub unsafe extern "C" fn compare_player_output(
     actor: EntityRef,
     output: *const abi::PlayerCellOutput,
 ) -> bool {
+    // SAFETY: the caller lends the handles and descriptor for this call.
+    unsafe { compare_player_output_impl(raw, actor, output, false) }
+}
+
+pub unsafe extern "C" fn compare_player_cells(
+    raw: WorldRef,
+    actor: EntityRef,
+    output: *const abi::PlayerCellOutput,
+) -> bool {
+    // SAFETY: the caller lends the handles and descriptor for this call.
+    unsafe { compare_player_output_impl(raw, actor, output, true) }
+}
+
+unsafe fn compare_player_output_impl(
+    raw: WorldRef,
+    actor: EntityRef,
+    output: *const abi::PlayerCellOutput,
+    optional_output: bool,
+) -> bool {
     // SAFETY: these handles and the descriptor are borrowed for the call.
     let (Some(world), Some(player), Some(output)) = (unsafe {
         (
@@ -6933,10 +6952,11 @@ pub unsafe extern "C" fn compare_player_output(
     let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
     if !(1..=41).contains(&output.slot_count)
         || !(1..=limit).contains(&output.cell_count)
-        || !(1..=limit).contains(&output.drop_count)
+        || output.drop_count > limit
+        || (!optional_output && output.drop_count == 0)
         || output.slots.is_null()
         || output.cells.is_null()
-        || output.drops.is_null()
+        || (output.drop_count != 0 && output.drops.is_null())
         || !std::ptr::eq(world, player.world().as_ref())
         || !player.may_build()
         || !player.living_entity.is_alive()
@@ -6949,7 +6969,11 @@ pub unsafe extern "C" fn compare_player_output(
         (
             std::slice::from_raw_parts(output.slots, output.slot_count),
             std::slice::from_raw_parts(output.cells, output.cell_count),
-            std::slice::from_raw_parts(output.drops, output.drop_count),
+            if output.drop_count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(output.drops, output.drop_count)
+            },
         )
     };
     let (Some(edits), Some(cells), Some(drops)) = (
@@ -6965,13 +6989,23 @@ pub unsafe extern "C" fn compare_player_output(
     ) else {
         return false;
     };
-    settle_player_cells(
-        world,
-        player,
-        edits,
-        PlayerCellPlan::Output(cells, drops),
-        None,
-    )
+    let plan = PlayerCellPlan::Output(cells, drops);
+    if optional_output {
+        if let Some(hands) = crate::interaction::transaction_ordinary_item_hands(player) {
+            if !edits.iter().any(|edit| edit.slot == hands.held_slot()) {
+                return false;
+            }
+            return settle_player_cells_with_access(
+                world,
+                player,
+                edits,
+                plan,
+                None,
+                &crate::interaction::TransactionAccess::Item(hands),
+            );
+        }
+    }
+    settle_player_cells(world, player, edits, plan, None)
 }
 
 /// Commit physical player-slot edits with one validated plain-cell transition.
@@ -7256,7 +7290,10 @@ fn settle_player_cells_with_access(
                 player.menu_checkpoint.store(metadata);
                 prepared.commit(&edits);
                 for edit in &edits {
-                    if !same(&edit.expected, &edit.replacement) {
+                    if !same(&edit.expected, &edit.replacement)
+                        || matches!(staged, crate::interaction::TransactionAccess::Item(hands)
+                            if hands.held_slot() == edit.slot)
+                    {
                         staged.mirror(edit.slot, &edit.replacement);
                     }
                 }
