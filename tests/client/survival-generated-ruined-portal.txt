@@ -55,8 +55,10 @@ client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.scre
 client screenshot {"name":"generated-ruined-portal-restart"}
 # Loot remains random per player. Take every chest slot with real shift-clicks.
 # The original fixture already demonstrated the unchanged unopened loot across restart.
+# Alex's Mobs can give a fresh player one Animal Dictionary. Preserve that
+# legitimate starter stack as part of the transfer baseline, including its identity.
 cmd data get entity TestClient Inventory
-expect following entity data: \[\]$
+expect following entity data: \[(?:\{Slot: 0b, components: \{\}, count: 1, id: "alexsmobs:animal_dictionary"\})?\]$
 client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 6 slot_click {"slot":1,"button":0,"mode":"quick_move"}
 client-step 6 slot_click {"slot":2,"button":0,"mode":"quick_move"}

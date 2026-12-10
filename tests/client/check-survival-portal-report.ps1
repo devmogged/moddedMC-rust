@@ -92,17 +92,42 @@ function ItemTotals($slots) {
 if ((SlotsJson $menus[0]) -cne (SlotsJson $menus[1])) { throw 'Unclaimed loot changed across restart.' }
 if ((SlotsJson $menus[2]) -cne (SlotsJson $menus[3])) { throw 'Transferred loot changed across restart.' }
 $before = @($menus[1].result.slots | Where-Object { $_.index -lt 27 -and $_.count -gt 0 })
+$starter = @($menus[1].result.slots | Where-Object { $_.index -ge 27 -and $_.count -gt 0 })
 $after = @($menus[2].result.slots | Where-Object { $_.index -ge 27 -and $_.count -gt 0 })
 if (-not $before.Count -or -not $after.Count -or
-    @($menus[1].result.slots | Where-Object { $_.index -ge 27 -and $_.count -gt 0 }).Count -or
     @($menus[2].result.slots | Where-Object { $_.index -lt 27 -and $_.count -gt 0 }).Count -or
-    (ItemTotals $before) -cne (ItemTotals $after)) {
+    (ItemTotals ($before + $starter)) -cne (ItemTotals $after)) {
     throw 'Loot transfer did not conserve every observed item, count and damage value.'
 }
 $inventory = @($run.steps | Where-Object step -eq 'cmd data get entity TestClient Inventory')
-if ($inventory.Count -ne 3 -or $inventory[0].result.output[0] -notmatch 'following entity data: \[\]$' -or
+if ($inventory.Count -ne 3 -or
     $inventory[1].result.output[0] -notmatch 'following entity data: \[\{Slot:' -or
     $inventory[1].result.output[0] -cne $inventory[2].result.output[0]) {
     throw 'The authoritative player inventory did not persist exactly.'
 }
-Write-Output "Portal loot conserved: $($before.Count) chest stacks to $($after.Count) player stacks; both strict scenarios passed with the exact 33-package roster and resource pack $($modelHashes[0]) on all four boots."
+if ($starter.Count -eq 0) {
+    if ($inventory[0].result.output[0] -cnotmatch 'following entity data: \[\]$') {
+        throw 'Unexpected authoritative starter inventory.'
+    }
+} elseif ($starter.Count -eq 1 -and $starter[0].index -eq 54 -and
+    $starter[0].item -ceq 'minecraft:book' -and $starter[0].count -eq 1 -and $starter[0].damage -eq 0) {
+    # The client observes the vanilla book carrier, while the server records the
+    # actual mod item. Require the exact gift before transfer and retain its ID,
+    # components and hotbar slot afterward, allowing a merge of identical loot.
+    $dictionary = '\{Slot: 0b, components: \{\}, count: ([1-9]\d*), id: "alexsmobs:animal_dictionary"\}'
+    if ($inventory[0].result.output[0] -cnotmatch ('following entity data: \[' + $dictionary + '\]$') -or
+        [int]$Matches[1] -ne 1) {
+        throw 'The starter book carrier is not exactly one Animal Dictionary.'
+    }
+    if ($inventory[1].result.output[0] -cnotmatch $dictionary) {
+        throw 'The authoritative Animal Dictionary was lost or changed during transfer.'
+    }
+    $dictionaryCount = [int]$Matches[1]
+    $retained = @($after | Where-Object { $_.index -eq 54 -and $_.item -ceq 'minecraft:book' -and $_.damage -eq 0 })
+    if ($retained.Count -ne 1 -or $retained[0].count -ne $dictionaryCount) {
+        throw 'The retained dictionary does not match its client hotbar stack.'
+    }
+} else {
+    throw 'Unexpected player inventory before portal loot transfer.'
+}
+Write-Output "Portal loot conserved: $($before.Count) chest stacks and $($starter.Count) starter stacks to $($after.Count) player stacks; both strict scenarios passed with the exact 33-package roster and resource pack $($modelHashes[0]) on all four boots."
