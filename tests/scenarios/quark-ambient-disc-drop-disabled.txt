@@ -1,0 +1,72 @@
+# Disable acquisition without removing the eight playable discs.
+config-file ../fixtures/quark-ambient-discs/drop-disabled.json quark/ambient-discs.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd gamemode creative tester
+cmd tp tester 1026.5 151 1026.5
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1034 151 1034
+cmd fill 1024 150 1024 1039 150 1039 minecraft:stone
+cmd fill 1024 151 1024 1039 157 1039 minecraft:air
+cmd tick freeze
+cmd summon minecraft:skeleton 1034.5 151 1034.5 {Tags:["killer"],NoAI:1b}
+cmd summon minecraft:spider 1030.5 151 1030.5 {Tags:["victim"],NoAI:1b}
+cmd damage @e[tag=victim,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_drips"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_ocean"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_rain"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_wind"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_fire"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_clock"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_crickets"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_chatter"}}]
+cmd tick unfreeze
+cmd clear tester
+cmd give tester quark:music_disc_drips
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_drips 0
+cmd give tester quark:music_disc_ocean
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_ocean 0
+cmd give tester quark:music_disc_rain
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_rain 0
+cmd give tester quark:music_disc_wind
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_wind 0
+cmd give tester quark:music_disc_fire
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_fire 0
+cmd give tester quark:music_disc_clock
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_clock 0
+cmd give tester quark:music_disc_crickets
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_crickets 0
+cmd give tester quark:music_disc_chatter
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_chatter 0
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_drips 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_ocean 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_rain 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_wind 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_fire 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_clock 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_crickets 0
+await-cmd 5 Found 1 matching item && clear tester quark:music_disc_chatter 0
+cmd summon minecraft:spider 1030.5 151 1030.5 {Tags:["victim2"],NoAI:1b}
+cmd damage @e[tag=victim2,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_drips"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_ocean"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_rain"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_wind"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_fire"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_clock"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_crickets"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:music_disc_chatter"}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
