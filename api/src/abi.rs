@@ -5873,6 +5873,32 @@ pub struct BlockOutputV1BreakContext {
     pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
 }
 
+/// Durable removal of a group of exact custom cells with a single output batch.
+#[repr(C)]
+pub struct BlockOutputV1MultiCellBreak {
+    pub base: BlockOutputV1BreakContext,
+    /// Cell count, followed by the index of the cell where drops are published.
+    /// All cells and the optional archive must agree before any removal.
+    pub break_cells: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        usize,
+        usize,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[test]
+fn block_output_multi_cell_break_layout() {
+    assert_eq!(std::mem::offset_of!(BlockOutputV1MultiCellBreak, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1MultiCellBreak, break_cells),
+        size_of::<BlockOutputV1BreakContext>()
+    );
+}
+
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.
