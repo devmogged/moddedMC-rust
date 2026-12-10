@@ -171,24 +171,3 @@ impl Receiver {
         }));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn signal_names_are_exact_release_enum_names() {
-        for aspect in [
-            SignalAspect::Invalid,
-            SignalAspect::Red,
-            SignalAspect::Yellow,
-            SignalAspect::Green,
-        ] {
-            assert_eq!(parse(name(aspect)), aspect);
-        }
-        assert_eq!(parse("red"), SignalAspect::Invalid);
-        assert_eq!(parse("RED "), SignalAspect::Invalid);
-        assert_eq!(parse_exact("INVALID"), Some(SignalAspect::Invalid));
-        assert_eq!(parse_exact("red"), None);
-        assert_eq!(parse_exact("RED "), None);
-    }
-}

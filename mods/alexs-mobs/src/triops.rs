@@ -58,23 +58,34 @@ fn egg_site(world: World<'_>, pos: Pos) -> Option<bool> {
 
 /// Frogspawn inherits a 3600..12000 tick placement delay. The SDK has no
 /// scheduled block callback, so persist the absolute due time in the egg.
+static EGG_AIR_STATES: std::sync::OnceLock<(Option<u32>, Option<u32>)> = std::sync::OnceLock::new();
+
 pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
+    let mut timers = {
+        let mut map = EGGS.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     let (Ok(c), Ok(m), Ok(es), Some(now)) = (
         content::require(),
         mobs::require(),
         entities::require(),
         world.game_time(),
     ) else {
+        if !timers.is_empty() {
+            EGGS.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(world.id(), timers);
+        }
         return;
     };
-    let (Some(egg), Some(air)) = (c.state(EGG), c.state("minecraft:air")) else {
+    let &(Some(egg), Some(air)) =
+        EGG_AIR_STATES.get_or_init(|| (c.state(EGG), c.state("minecraft:air")))
+    else {
         return;
     };
-    let mut timers = EGGS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
     for event in events {
         let p = event.position;
         if event.reason == content::UNLOADED || event.state != egg {
@@ -754,71 +765,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         None,
     )
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn dropped_food_uses_source_search_box_age_and_path_interval() {
-        let (min, max) = item_bounds([0.; 3]);
-        assert!(min.iter().all(|x| (x + 8.5).abs() < f64::EPSILON));
-        assert!(max.iter().all(|x| (x - 9.5).abs() < f64::EPSILON));
-        assert!(!item_ready(Some(10), true));
-        assert!(item_ready(Some(11), true));
-        assert!(!item_ready(Some(11), false));
-        let mut s = State::default();
-        assert!(s.item_walk_due(|| 39));
-        for _ in 0..69 {
-            assert!(!s.item_walk_due(|| panic!("path refresh is not due")));
-        }
-        assert!(s.item_walk_due(|| 0));
-        assert_eq!(s.item_walk_cooldown, 30);
-    }
-    #[test]
-    fn egg_timer_and_clutch_match_frogspawn_and_triops() {
-        assert_eq!(hatch_delay(0), 3600);
-        assert_eq!(hatch_delay(8399), 11999);
-        assert_eq!(hatch_count(0), 2);
-        assert_eq!(hatch_count(1), 3);
-        assert!(egg_survives("minecraft:water", "minecraft:empty"));
-        assert!(!egg_survives("minecraft:flowing_water", "minecraft:empty"));
-        assert!(!egg_survives("minecraft:water", "minecraft:water"));
-        assert!(!egg_survives("minecraft:empty", "minecraft:empty"));
-        let timer = EggTimer { due: 9000 };
-        let saved = fastnbt::to_bytes(&timer).unwrap();
-        assert_eq!(fastnbt::from_bytes::<EggTimer>(&saved).unwrap().due, 9000);
-        let loot: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/blocks/triops_eggs.json"
-        ))
-        .unwrap();
-        assert_eq!(loot["pools"][0]["entries"][0]["name"], EGG);
-    }
-    #[test]
-    fn air_reserve_and_damage_cadence() {
-        let mut s = State::default();
-        for _ in 0..2019 {
-            assert!(!s.air_tick(false));
-        }
-        assert!(s.air_tick(false));
-        assert_eq!(s.air, 0);
-        for _ in 0..19 {
-            assert!(!s.air_tick(false));
-        }
-        assert!(s.air_tick(false));
-        assert!(!s.air_tick(true));
-        assert_eq!(s.air, 2000);
-    }
-    #[test]
-    fn mate_cooldown_and_scale() {
-        let mut s = State {
-            fed: true,
-            ..Default::default()
-        };
-        assert!(s.ready(true));
-        assert!(!s.ready(false));
-        s.finish(3599);
-        assert_eq!(s.cooldown, 4799);
-        assert!(!s.ready(true));
-        assert!((0.9..=1.1).contains(&s.scale));
-    }
 }

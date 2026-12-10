@@ -33,6 +33,7 @@ final class PonderPlayback {
 
     record Transform(int start, int ticks, Vector3f offset, Vector3f pivot, Vector3f degrees) {
         float progress(float time) {
+            if (ticks == 0) return time >= start ? 1 : 0;
             return Mth.clamp((time - start) / ticks, 0, 1);
         }
     }
@@ -74,6 +75,7 @@ final class PonderPlayback {
         float angle, previousAngle;
         boolean visible;
         int shownAt = Integer.MIN_VALUE, hiddenAt = Integer.MIN_VALUE;
+        int showTicks = SECTION_TICKS, hideTicks = SECTION_TICKS;
         Direction direction = Direction.DOWN;
         final List<Transform> transforms = new ArrayList<>();
         /** `rotate_bearing` turns: start, ticks and degrees added on top of the kinetic spin. */
@@ -103,7 +105,7 @@ final class PonderPlayback {
     /** A saved wire; the frame resolves its endpoints from the visible scene blocks. */
     record Wire(int start, PonderWire.Link link) {}
 
-    record Controls(int start, int ticks, Vector3f point, Direction pointing, String action, ItemStack item, boolean sneak) {}
+    record Controls(int start, int ticks, Vector3f point, Direction pointing, String action, ItemStack item, boolean sneak, boolean control) {}
 
     final PonderScene scene;
     final Map<Long, Live> blocks = new LinkedHashMap<>();
@@ -113,6 +115,7 @@ final class PonderPlayback {
     final List<ShownItem> items = new ArrayList<>();
     final List<Indicator> indicators = new ArrayList<>();
     final Map<String, Wire> wires = new LinkedHashMap<>();
+    final PonderActors actors = new PonderActors();
     int tick;
     private int next;
     private int outlineSerial;
@@ -154,6 +157,7 @@ final class PonderPlayback {
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
             if (live.animation != null) live.animation.tick();
         }
+        actors.tick(blocks);
         if (cameraStart != Integer.MIN_VALUE) {
             float progress = Math.min(1, (tick + 1 - cameraStart) / (float) CAMERA_TICKS);
             cameraYaw = Mth.lerp(ease(progress), cameraFrom, cameraTo);
@@ -171,13 +175,17 @@ final class PonderPlayback {
             }
             case "show_section" -> {
                 Direction direction = PonderScene.direction(json);
-                for (Live live : select(json)) show(live, start, direction);
+                for (Live live : select(json)) {
+                    show(live, start, direction);
+                    live.showTicks = Math.max(0, PonderScene.integer(json, "fade_ticks", SECTION_TICKS));
+                }
             }
             case "hide_section" -> {
                 Direction direction = PonderScene.direction(json);
                 for (Live live : select(json)) {
                     live.hiddenAt = start;
                     live.direction = direction;
+                    live.hideTicks = Math.max(0, PonderScene.integer(json, "fade_ticks", SECTION_TICKS));
                 }
             }
             case "set_blocks" -> {
@@ -257,7 +265,7 @@ final class PonderPlayback {
                 }
             }
             case "move_section", "rotate_section" -> {
-                int ticks = Math.max(1, PonderScene.integer(json, "ticks", 1));
+                int ticks = Math.max(0, PonderScene.integer(json, "ticks", 1));
                 List<Live> selected = select(json);
                 Vector3f offset = json.has("offset") ? PonderScene.vec(json, "offset") : new Vector3f();
                 Vector3f degrees = json.has("degrees") ? PonderScene.vec(json, "degrees") : new Vector3f();
@@ -303,7 +311,8 @@ final class PonderPlayback {
                 controls.add(new Controls(start, PonderScene.integer(json, "ticks", 60), PonderScene.vec(json, "point"),
                         pointing == null ? Direction.DOWN : pointing,
                         json.has("action") ? json.get("action").getAsString() : "",
-                        item, json.has("sneak") && json.get("sneak").getAsBoolean()));
+                        item, json.has("sneak") && json.get("sneak").getAsBoolean(),
+                        json.has("control") && json.get("control").getAsBoolean()));
             }
             case "rotate_camera" -> {
                 cameraFrom = cameraYaw;
@@ -318,7 +327,10 @@ final class PonderPlayback {
                             scene.palette.get(live.palette).axis(), live.speed));
                 }
             }
-            default -> PonderIndex.LOG.debug("Unknown Ponder step {} in {}", op, scene.id);
+            default -> {
+                if (!actors.apply(op, json, start))
+                    PonderIndex.LOG.debug("Unknown Ponder step {} in {}", op, scene.id);
+            }
         }
     }
 
@@ -334,6 +346,8 @@ final class PonderPlayback {
         live.shownAt = start;
         live.hiddenAt = Integer.MIN_VALUE;
         live.direction = direction;
+        live.showTicks = SECTION_TICKS;
+        live.hideTicks = SECTION_TICKS;
     }
 
     private List<Live> select(JsonObject json) {

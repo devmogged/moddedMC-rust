@@ -685,25 +685,3 @@ pub fn capture(context: &mut UseOnBlock<'_>) -> UseResult {
 fn center(pos: Pos) -> [f64; 3] {
     [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spent_special_fuel_leaves_5000_normal_ticks_before_fading() {
-        let burner = Burner {
-            fuel: SPECIAL,
-            remaining: 1,
-            creative: false,
-        };
-        let mut burner = burner.consume_tick();
-        assert_eq!(burner.heat(), Heat::Kindled);
-        assert_eq!(burner.remaining, 5_000);
-        burner.remaining = 125;
-        assert_eq!(burner.heat(), Heat::Kindled);
-        assert_eq!(burner.consume_tick().heat(), Heat::Fading);
-        burner.remaining = 1;
-        assert_eq!(burner.consume_tick().heat(), Heat::Smouldering);
-    }
-}

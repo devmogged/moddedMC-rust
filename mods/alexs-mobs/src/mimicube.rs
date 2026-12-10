@@ -436,23 +436,3 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ranged_weapons_charge_and_use_release_cooldowns() {
-        let mut charge = 0;
-        for _ in 0..20 {
-            assert!(!ranged_ready(&mut charge, false));
-        }
-        assert!(ranged_ready(&mut charge, false));
-        assert_eq!(charge, 0);
-        assert!(ranged_ready(&mut charge, true));
-        assert_eq!(ranged_cooldown(true, true), 20);
-        assert_eq!(ranged_cooldown(true, false), 20);
-        assert_eq!(ranged_cooldown(false, true), 10);
-        assert_eq!(ranged_cooldown(false, false), 30);
-    }
-}

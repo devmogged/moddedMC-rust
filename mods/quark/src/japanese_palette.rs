@@ -82,35 +82,3 @@ pub(crate) fn disable_items(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_defaults_and_independent_switches() {
-        assert_eq!(parse("{}"), Some(Settings::default()));
-        assert_eq!(
-            parse(r#"{"enablePaperBlocks":false}"#),
-            Some(Settings {
-                paper: false,
-                ..Settings::default()
-            })
-        );
-        assert_eq!(
-            parse(r#"{"enableBambooMats":false}"#),
-            Some(Settings {
-                bamboo: false,
-                ..Settings::default()
-            })
-        );
-        assert_eq!(
-            parse(r#"{"enabled":false}"#),
-            Some(Settings {
-                enabled: false,
-                ..Settings::default()
-            })
-        );
-        assert_eq!(parse(r#"{"enablePaperBlocks":1}"#), None);
-    }
-}

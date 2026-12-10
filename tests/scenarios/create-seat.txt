@@ -32,18 +32,24 @@ wait 1.2
 cmd tick rate 20
 wait 0.5
 bot expect riding minecraft:item_display
-bot expect entity minecraft:item_display near 2540.5 101.0625 2539.5 within 0.1 count 1
+bot expect entity minecraft:item_display near 2540.5 101.0625 2539.5 within 0.1 count 2
 wait 0.4
 expect ^\[bot\] expect riding ok minecraft:item_display
 expect ^\[bot\] expect entity ok minecraft:item_display near 2540.5 101.0625 2539.5
 cmd execute if block 2540 101 2539 create:red_seat[waterlogged=false]
 wait 0.25
 expect Test passed
+# A bounded seat model and its physical passenger carrier are distinct displays.
+# Require precisely one of each and verify the player rides the invisible carrier.
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2540.5,y=101.0625,z=2539.5,distance=..0.01,nbt={data:{"create:seat":{}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2540.5,y=101,z=2539.5,distance=..0.01,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/display/red_seat/0"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,x=2540.5,y=101.0625,z=2539.5,distance=..0.01,nbt={data:{"create:seat":{}}}]
 cmd setblock 2540 101 2539 minecraft:air
 wait 0.5
 bot expect riding none
 wait 0.25
 expect ^\[bot\] expect riding ok none
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2540.5,y=101.0625,z=2539.5,distance=..0.1]
 reject (?i)panicked|trapped|\[bot\] error
 cmd setblock 2542 101 2542 create:red_seat
 cmd tp tester 2541.5 101 2543.5

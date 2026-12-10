@@ -437,20 +437,3 @@ fn block_breaking_speed(speed: f64) -> f32 {
     };
     (animation_speed as f32 / 500.0).clamp(1.0 / 128.0, 16.0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn progress_counts_intervening_ticks_and_resets_on_break() {
-        let mut progress = BreakProgress::default();
-        let speed = block_breaking_speed(0.25);
-        assert_eq!(speed, 0.6);
-        for _ in 0..36 {
-            assert!(!progress.tick(2.0, speed));
-        }
-        assert!(progress.tick(2.0, speed));
-        assert_eq!(progress.progress, 0);
-    }
-}

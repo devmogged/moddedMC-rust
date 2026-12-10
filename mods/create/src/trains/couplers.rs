@@ -557,6 +557,12 @@ fn apply(
             }
             let front_id = front.id;
             let carriages = front.carriages.split_off(split);
+            let schedule = super::schedule::Schedule::transfer_to_rear(&mut front.schedule, split);
+            let operator = if schedule.is_some() {
+                front.operator.take()
+            } else {
+                None
+            };
             let name = super::train_names::display_name(&front.name);
             let name = if name.starts_with("Split off from: ") {
                 name
@@ -567,12 +573,12 @@ fn apply(
                 station: front.station.clone(),
                 id: 0,
                 owner: front.owner,
-                operator: None,
+                operator,
                 name: serde_json::json!({"text": name}).to_string(),
                 stopped_at: None,
                 fuel_ticks: 0,
                 carriages,
-                schedule: None,
+                schedule,
             };
             data.append_train(rear)?;
             DriverUpdate::Split {
@@ -590,13 +596,14 @@ fn apply(
             let front = data.trains.iter_mut().find(|train| train.id == front_id)?;
             let split = front.carriages.len();
             front.carriages.append(&mut rear.carriages);
-            if let Some(schedule) = rear.schedule.take() {
+            if let Some(mut schedule) = rear.schedule.take() {
                 if front
                     .schedule
                     .as_ref()
                     .is_none_or(|schedule| !schedule.active())
                 {
                     front.operator = rear.operator;
+                    schedule.prepend_carriages(split)?;
                     if let Some(old) = front.schedule.replace(schedule) {
                         displaced = Some(old.item_stack()?);
                     }

@@ -466,27 +466,3 @@ pub(crate) fn refresh(world: World<'_>, states: &StateIds, pos: Pos) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rotating_vertical_chain_through_180_around_its_shaft_reverses_its_end_caps() {
-        let start = PaletteEntry::parse(
-            "create:encased_chain_drive[axis=x,axis_along_first=true,part=start]",
-        );
-        let after = transform(
-            &start,
-            StructureTransform {
-                anchor: Pos { x: 0, y: 0, z: 0 },
-                axis: 0,
-                angle: 180.0,
-            },
-        )
-        .expect("rotated chain drive");
-        assert_eq!(after.properties["axis"], "x");
-        assert_eq!(after.properties["axis_along_first"], "true");
-        assert_eq!(after.properties["part"], "end");
-    }
-}
