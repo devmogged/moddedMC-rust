@@ -443,6 +443,12 @@ try {
             'mods' {
                 if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
                 foreach ($m in $arg -split '\s+') {
+                    # A -ModsDirectory archive replaces the named file, which then need not exist (perf-ab on a fresh VM).
+                    $leaf = Split-Path $m -Leaf
+                    if ($explicitArchives.Contains($leaf)) {
+                        Write-Host "  keeping -ModsDirectory archive $leaf"
+                        continue
+                    }
                     foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
                         if ($explicitArchives.Contains($source.Name)) {
                             Write-Host "  keeping -ModsDirectory archive $($source.Name)"
