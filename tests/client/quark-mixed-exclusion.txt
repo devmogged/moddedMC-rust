@@ -1,0 +1,211 @@
+# Quark mixed-exclusion: real Java crafting result, exact consumption and reconnect.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 minecraft:crafting_table
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":34.1}
+client wait_chunks
+live 120000
+
+cmd clear TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks 4
+cmd item replace entity TestClient hotbar.1 with minecraft:spruce_planks 4
+client wait_ticks {"ticks":10}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Chest"}
+client screenshot {"name":"mixed-planks"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:chest 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:oak_planks 0
+expect No items were found
+cmd clear TestClient minecraft:spruce_planks 0
+expect No items were found
+
+cmd clear TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 8
+client wait_ticks {"ticks":10}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Oak Chest"}
+client screenshot {"name":"uniform-logs"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient quark:oak_chest 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:oak_log 0
+expect No items were found
+
+cmd clear TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone 4
+cmd item replace entity TestClient hotbar.1 with minecraft:blackstone 4
+client wait_ticks {"ticks":10}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Furnace"}
+client screenshot {"name":"mixed-stone"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:furnace 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:cobblestone 0
+expect No items were found
+cmd clear TestClient minecraft:blackstone 0
+expect No items were found
+
+cmd clear TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 4
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 4
+client wait_ticks {"ticks":10}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":10}
+
+cmd clear TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 4
+cmd item replace entity TestClient hotbar.1 with minecraft:spruce_log 4
+client wait_ticks {"ticks":10}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Chest"}
+client screenshot {"name":"mixed-logs"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:chest 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:oak_log 0
+expect No items were found
+cmd clear TestClient minecraft:spruce_log 0
+expect No items were found
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":34.1}
+client wait_chunks
+cmd clear TestClient minecraft:chest 0
+expect Found 4 matching item
+client assert_no_render_errors
+stop
