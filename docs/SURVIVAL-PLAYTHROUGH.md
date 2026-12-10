@@ -714,3 +714,34 @@ the bot's rejected natural placement; an isolated real 26.3 client succeeded
 at ordinary top-face placement on prepared platforms in both dimensions
 (44/45 diagnostic steps passed; launcher shutdown failed). This is not a
 clean client-scenario acceptance or proof of natural bridging.
+
+### Upper Nether ridge
+
+The original eastern survivor used a route derived from its ten recorded
+terrain surveys, with every support, headroom and excavation rechecked live.
+Fifty ordinary movement waypoints climbed from Y65 to Y80, ending at
+(13.62336036914422, 80, -133.49999539290275). Five netherrack blocks were
+mined: (14,80,-134), (14,79,-134), (14,81,-134), (13,81,-134), and
+(13,80,-134). Health remained 20 and both gold armor pieces remained equipped.
+No grants, teleports, world edits or difficulty changes were used. The
+live inventory query recorded ten netherrack (six before the route), and
+both subsequent cold boots recorded eleven: all five mined blocks accounted
+for, with no other inventory delta except iron-pickaxe damage 144 to 149.
+The first checkpoint replay expected ten before the last pickup had settled;
+both boots observed eleven. The corrected fixture asserts eleven exactly,
+not a widened range, and passed from a separate verified original copy.
+
+The [upper-ridge checkpoint](../tests/scenarios/survival-natural-nether-upper-ridge-checkpoint.txt)
+passed two cold boots, requiring the exact 23 inventory/equipment stacks,
+position, Nether dimension, 20 health, support and all five excavation
+cells still air. Live and replay used the published shared manifest
+`490ea8dc4d3dceb0`, server and bot hashes above, not a fresh main build.
+All 33 packages loaded in 7.2207095 s live, then 498.6731 ms and 374.153 ms
+on the final checkpoint boots. Fixture SHA-256
+`282D3CE439E0D59EDE99D2821B75256972AD3AFC68DE482BC3B309F4BDBFA558`.
+The 46 world hashes, 33 unchanged package hashes, live script/transcript,
+path, failed exact-count diagnostic and final replay evidence are preserved
+at `cache/handoffs/cos-2683-nether-upper-ridge-save/`; final replay log is
+`run/cos-2683-nether-upper-ridge-checkpoint-final/scenario.log`. The earlier
+eastern checkpoint remains byte-identical. This is a new higher supported
+frontier, not arrival at the fortress or new graphical acceptance.
