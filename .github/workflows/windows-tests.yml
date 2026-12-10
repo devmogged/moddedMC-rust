@@ -54,17 +54,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          submodules: ${{ (inputs.engine || inputs.crate == 'sophisticated-storage') && 'recursive' || 'false' }}
+          submodules: ${{ inputs.engine && 'recursive' || 'false' }}
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           workspaces: ${{ inputs.engine && 'engine' || '.' }}
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: inputs.engine || inputs.crate == 'sophisticated-storage'
+        if: inputs.engine
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
           key: mojang-server-${{ env.MC_VERSION }}
       - name: Fetch Minecraft server jar
-        if: inputs.engine || inputs.crate == 'sophisticated-storage'
+        if: inputs.engine
         run: |
           $jar = Join-Path $env:GITHUB_WORKSPACE "cache/mc-$env:MC_VERSION/server.jar"
           if (!(Test-Path $jar)) {
@@ -92,20 +92,8 @@ jobs:
             cargo test @scope
           }
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-      # Validation-only W7 branch: reproduce the normal preview build with just
-      # the Storage package and its bot. Do not merge this workflow change.
-      - name: Build Storage preview server and bot
-        if: inputs.crate == 'sophisticated-storage' && !inputs.engine
-        working-directory: engine
-        run: |
-          cargo build --profile pack -p pack-dev -p moddedmc-bot
-          if ($LASTEXITCODE) { throw 'Server or bot build failed' }
-          $out = Join-Path $env:RUNNER_TEMP 'storage-preview'
-          New-Item -ItemType Directory -Force "$out/mods" | Out-Null
-          Copy-Item target/pack/pack-dev.exe "$out/moddedmc-server.exe"
-          Copy-Item target/pack/moddedmc-bot.exe "$out/moddedmc-bot.exe"
-          cargo clean
-          if ($LASTEXITCODE) { throw 'Engine target cleanup failed' }
+      # Validation-only W7 branch: host and API trees must match the already
+      # built server. Package just Storage; do not merge this workflow change.
       - name: Package Storage and record exact artifact identities
         if: inputs.crate == 'sophisticated-storage' && !inputs.engine
         run: |
@@ -113,12 +101,14 @@ jobs:
           & ./scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$out/mods"
           $source = git rev-parse HEAD
           $tree = git rev-parse 'HEAD^{tree}'
-          $engine = git -C engine/pumpkin rev-parse HEAD
-          $files = @('moddedmc-server.exe', 'moddedmc-bot.exe', 'mods/sophisticated-storage.mmc') | ForEach-Object {
+          $engine = git rev-parse HEAD:engine/pumpkin
+          $engineTree = git rev-parse HEAD:engine
+          $apiTree = git rev-parse HEAD:api
+          $files = @('mods/sophisticated-storage.mmc') | ForEach-Object {
             $file = Get-Item -LiteralPath (Join-Path $out $_)
             @{ path = $_; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
           }
-          @{ source = $source; tree = $tree; engine = $engine; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
+          @{ source = $source; tree = $tree; engine = $engine; engine_tree = $engineTree; api_tree = $apiTree; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.crate == 'sophisticated-storage' && !inputs.engine
         with:
