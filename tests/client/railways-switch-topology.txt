@@ -118,18 +118,32 @@ cmd setblock 15 149 2 minecraft:air
 client-step 20 wait_ticks {"ticks":15}
 client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
 client assert_item_displays {"pos":[14,150,-1],"model":"railways:moddedmc/parts/switch/left_turn","count":0}
-cmd data merge block 14 149 0 {RailwaysCasing:"minecraft:oak_slab"}
-client-step 20 wait_ticks {"ticks":15}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_slab 2
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 14 149 0 {RailwaysCasing:"minecraft:oak_slab"} if block 14 149 0 create:track[cased=true] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client-step 30 wait_ticks {"ticks":25}
 client assert_item_displays {"pos":[14,151,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
 client screenshot {"name":"switch-cased-overlay"}
-cmd data merge block 14 149 0 {RailwaysAlternateCasing:1b}
-client-step 20 wait_ticks {"ticks":15}
+client look_at {"pos":[14.5,149.55,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 14 149 0 {RailwaysAlternateCasing:1b} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client-step 30 wait_ticks {"ticks":25}
 cmd execute positioned 14.5 150.6875 0.5 if entity @e[type=minecraft:item_display,distance=..0.05]
 expect ^Test passed\. Count: 1$
 client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
 client screenshot {"name":"switch-alternate-casing-overlay"}
-cmd data remove block 14 149 0 RailwaysCasing
-client-step 20 wait_ticks {"ticks":15}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[14.5,149.08,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute unless data block 14 149 0 RailwaysCasing if data entity TestClient Inventory[{id:"minecraft:oak_slab",count:1}]
+expect ^Test passed$
+client-step 30 wait_ticks {"ticks":25}
 client assert_item_displays {"pos":[14,150,0],"model":"railways:moddedmc/parts/switch/left_turn","count":1}
 cmd setblock 16 149 2 minecraft:air
 tick 20
