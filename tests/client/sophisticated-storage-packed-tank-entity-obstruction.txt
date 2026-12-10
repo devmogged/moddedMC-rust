@@ -31,9 +31,13 @@ cmd tp @e[type=minecraft:pig,tag=w7_column_obstacle] 4.5 149 0.5
 cmd summon minecraft:item 0.5 150.2 0.5 {NoGravity:1b,PickupDelay:32767s,Tags:["w7_column_loose"],Item:{id:"minecraft:gold_ingot",count:3}}
 cmd execute if entity @e[type=minecraft:item,tag=w7_column_loose,x=0.5,y=150.2,z=0.5,distance=..0.2,nbt={Item:{id:"minecraft:gold_ingot",count:3}}] run scoreboard players get #w7-client-column-loose w7_probe
 expect #w7-client-column-loose has 1 w7_probe
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,148.99,0.5]}
 client-step 20 use {"ticks":1}
-cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}] if entity @e[type=minecraft:item,tag=w7_column_loose,nbt={Item:{id:"minecraft:gold_ingot",count:3}}] run scoreboard players get #w7-client-column-restored w7_probe
+cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} if entity @e[type=minecraft:item,tag=w7_column_loose,nbt={Item:{id:"minecraft:gold_ingot",count:3}}] run scoreboard players get #w7-client-column-restored w7_probe
 expect #w7-client-column-restored has 1 w7_probe
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}]
+expect Found no elements matching Inventory
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
 client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
 client screenshot {"name":"packed-tank-upper-entity-clear"}
@@ -43,8 +47,10 @@ client reconnect
 client wait_resource_pack
 client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":24.13}
 client-step 40 wait_ticks {"ticks":40}
-cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} unless data entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}] run scoreboard players get #w7-client-column-restarted w7_probe
+cmd execute if block 0 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 0 150 0 sophisticatedstorage:copper_tank[form=top] if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{placement_probe:17}}}]} if data block 0 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} run scoreboard players get #w7-client-column-restarted w7_probe
 expect #w7-client-column-restarted has 1 w7_probe
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}]
+expect Found no elements matching Inventory
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
 client assert_model {"pos":[0,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
 client assert_no_render_errors
