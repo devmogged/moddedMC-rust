@@ -73,7 +73,7 @@ unsafe extern "C" fn team_exists(name: Str) -> i32 {
     }
 }
 
-fn lookup_team(server: &Server, holder: &str, sink: abi::Sink) -> i32 {
+fn lookup_team(server: &Server, holder: &str, sink: &abi::Sink) -> i32 {
     if !valid_name(holder) {
         return abi::SCOREBOARD_UNAVAILABLE;
     }
@@ -97,7 +97,7 @@ unsafe extern "C" fn holder_team(holder: Str, sink: abi::Sink) -> i32 {
         return abi::SCOREBOARD_UNAVAILABLE;
     };
     // SAFETY: the holder is borrowed for this call.
-    lookup_team(server, unsafe { holder.str() }, sink)
+    lookup_team(server, unsafe { holder.str() }, &sink)
 }
 
 unsafe extern "C" fn player_team(uuid: *const [u8; 16], sink: abi::Sink) -> i32 {
@@ -121,7 +121,7 @@ unsafe extern "C" fn player_team(uuid: *const [u8; 16], sink: abi::Sink) -> i32 
                 .map(|profile| profile.name)
         });
     name.map_or(abi::SCOREBOARD_UNAVAILABLE, |name| {
-        lookup_team(server, &name, sink)
+        lookup_team(server, &name, &sink)
     })
 }
 
