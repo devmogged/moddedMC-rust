@@ -2,7 +2,10 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, LazyLock, Mutex, PoisonError, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, WorldRef};
@@ -35,8 +38,41 @@ const MAX_PENDING_CLICKS: usize = 16;
 static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClickWithPlayer>>>> =
     LazyLock::new(Mutex::default);
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<BlockDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+/// Total queued clicks across all clickable displays; lets per-tick click polling return in O(1)
+/// without locking `DISPLAYS` or `CLICKABLE` when no player has clicked a display.
+static PENDING_CLICKS: AtomicUsize = AtomicUsize::new(0);
+
+struct TrackedDisplay {
+    entity: Arc<BlockDisplayEntity>,
+    last: abi::BlockDisplay,
+}
+
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, TrackedDisplay>>> = LazyLock::new(Mutex::default);
+
+#[inline]
+fn f64_arr_eq<const N: usize>(a: [f64; N], b: [f64; N]) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+#[inline]
+fn f32_arr_eq<const N: usize>(a: [f32; N], b: [f32; N]) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+#[inline]
+fn display_eq(a: &abi::BlockDisplay, b: &abi::BlockDisplay) -> bool {
+    f64_arr_eq(a.position, b.position)
+        && f32_arr_eq(a.translation, b.translation)
+        && f32_arr_eq(a.rotation, b.rotation)
+        && f32_arr_eq(a.scale, b.scale)
+        && a.position_interpolation == b.position_interpolation
+        && a.transform_interpolation == b.transform_interpolation
+        && a.brightness == b.brightness
+}
 
 fn finite<const N: usize, T: Into<f64> + Copy>(values: [T; N]) -> bool {
     values.iter().all(|value| (*value).into().is_finite())
@@ -82,12 +118,51 @@ fn apply(entity: &BlockDisplayEntity, display: &abi::BlockDisplay) {
     shown.set_interpolation_start_delta_ticks(0);
 }
 
+fn apply_delta(entity: &BlockDisplayEntity, prev: &abi::BlockDisplay, display: &abi::BlockDisplay) {
+    let shown = &entity.display;
+    if display.position_interpolation != prev.position_interpolation {
+        shown.set_teleport_duration(display.position_interpolation);
+    }
+    if display.transform_interpolation != prev.transform_interpolation {
+        shown.set_interpolation_duration(display.transform_interpolation);
+    }
+    let mut transform_changed = false;
+    if !f32_arr_eq(display.translation, prev.translation) {
+        let [x, y, z] = display.translation;
+        shown.set_translation(Vector3::new(x, y, z));
+        transform_changed = true;
+    }
+    if !f32_arr_eq(display.rotation, prev.rotation) {
+        shown.set_left_rotation(display.rotation);
+        transform_changed = true;
+    }
+    if !f32_arr_eq(display.scale, prev.scale) {
+        let [sx, sy, sz] = display.scale;
+        shown.set_scale(Vector3::new(sx, sy, sz));
+        transform_changed = true;
+    }
+    if display.brightness != prev.brightness {
+        shown.set_brightness(display.brightness);
+    }
+    if transform_changed {
+        shown.set_interpolation_start_delta_ticks(0);
+    }
+}
+
+fn drop_clickable(id: i32) {
+    if let Some(removed) = lock(&CLICKABLE).remove(&id)
+        && !removed.is_empty()
+    {
+        PENDING_CLICKS.fetch_sub(removed.len(), Ordering::Relaxed);
+    }
+}
+
 fn live(id: i32) -> Option<Arc<BlockDisplayEntity>> {
     let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
+    let entity = displays.get(&id)?.entity.clone();
     if entity.display.entity.removed.load(Ordering::Relaxed) {
         displays.remove(&id);
-        lock(&CLICKABLE).remove(&id);
+        drop_clickable(id);
         return None;
     }
     Some(entity)
@@ -113,19 +188,42 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
     DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+        .insert(
+            id,
+            TrackedDisplay {
+                entity: display,
+                last: shown,
+            },
+        );
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisplay) -> bool {
     // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(_), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    let (entity, prev) = {
+        let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(entry) = displays.get_mut(&id) else {
+            return false;
+        };
+        if entry.entity.display.entity.removed.load(Ordering::Relaxed) {
+            displays.remove(&id);
+            drop_clickable(id);
+            return false;
+        }
+        if display_eq(&entry.last, &shown) {
+            return true;
+        }
+        let prev = entry.last;
+        entry.last = shown;
+        (entry.entity.clone(), prev)
+    };
+    apply_delta(&entity, &prev, &shown);
+    if !f64_arr_eq(prev.position, shown.position) {
+        entity.display.entity.set_pos(position);
+    }
     true
 }
 
@@ -155,11 +253,18 @@ unsafe extern "C" fn enable_use(raw: WorldRef, id: i32) -> bool {
 }
 
 fn pending_click(world: &World, id: i32) -> Option<abi::BlockDisplayClickWithPlayer> {
+    if PENDING_CLICKS.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
     let display = live(id)?;
     if !std::ptr::eq(display.get_entity().world.load().as_ref(), world) {
         return None;
     }
-    lock(&CLICKABLE).get_mut(&id).and_then(VecDeque::pop_front)
+    let click = lock(&CLICKABLE).get_mut(&id).and_then(VecDeque::pop_front);
+    if click.is_some() {
+        PENDING_CLICKS.fetch_sub(1, Ordering::Relaxed);
+    }
+    click
 }
 
 unsafe extern "C" fn next_click(raw: WorldRef, id: i32, out: *mut abi::BlockDisplayClick) -> bool {
@@ -234,6 +339,7 @@ fn use_click(player: &Player, id: i32) {
             },
             player: player.entity_id(),
         });
+        PENDING_CLICKS.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -260,13 +366,13 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
+    let entry = DISPLAYS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
-    lock(&CLICKABLE).remove(&id);
-    if let Some(entity) = entity {
-        world.remove_entity(entity.as_ref());
+    drop_clickable(id);
+    if let Some(entry) = entry {
+        world.remove_entity(entry.entity.as_ref());
     }
 }
 
