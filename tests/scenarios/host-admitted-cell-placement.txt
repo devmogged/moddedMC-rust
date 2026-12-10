@@ -24,14 +24,16 @@ cmd kill @e[tag=abi_admitted_obstruction]
 await-cmd 5 ^Test passed$ && execute unless entity @e[tag=abi_admitted_obstruction]
 bot place 1024 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1024 mask=3 committed=true
-await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if data block 1024 105 1030 {Marker:2091} if data block 1024 106 1030 {Marker:2091} unless data entity tester Inventory[{Slot:0b}]
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_admitted_cells:cell if block 1024 106 1030 abi_admitted_cells:cell if data block 1024 105 1030 {Marker:2091} if data block 1024 106 1030 {Marker:2091}
+await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
 # Mask 1: the second cell is intentionally not part of collision admission.
 cmd item replace entity tester hotbar.0 with minecraft:stick
 cmd summon minecraft:pig 1025.5 106.0 1030.5 {NoAI:1b,NoGravity:1b,Tags:["abi_admitted_secondary"]}
 wait 0.5
 bot place 1025 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1025 mask=1 committed=true
-await-cmd 5 ^Test passed$ && execute if block 1025 105 1030 abi_admitted_cells:cell if block 1025 106 1030 abi_admitted_cells:cell unless data entity tester Inventory[{Slot:0b}]
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1030 abi_admitted_cells:cell if block 1025 106 1030 abi_admitted_cells:cell
+await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
 cmd kill @e[tag=abi_admitted_secondary]
 cmd setblock 1025 105 1030 minecraft:air
 cmd setblock 1025 106 1030 minecraft:air
@@ -51,7 +53,8 @@ cmd worldborder set 40
 wait 1
 bot place 1026 104 1030 up main 0.5 1.0 0.5
 await 5 admitted cells x=1026 mask=1 committed=true
-await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell unless data entity tester Inventory[{Slot:0b}]
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1030 abi_admitted_cells:cell if block 1025 105 1030 abi_admitted_cells:cell
+await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
 # Out-of-range collision-mask bits cannot commit.
 cmd item replace entity tester hotbar.0 with minecraft:stick
 bot place 1027 104 1030 up main 0.5 1.0 0.5
