@@ -1,3 +1,4 @@
+mod auto_cooking;
 mod automation;
 mod blocks;
 mod compacting;

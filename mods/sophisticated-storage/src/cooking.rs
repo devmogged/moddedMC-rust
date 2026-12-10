@@ -13,7 +13,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API,
+    API, auto_cooking,
     blocks::storage,
     cooking_menu,
     double_chests::Container,
@@ -42,11 +42,29 @@ const MANUAL: [(&str, &str, CookingKind); 3] = [
         CookingKind::Blasting,
     ),
 ];
+const AUTO: [(&str, &str, CookingKind); 3] = [
+    (
+        "sophisticatedstorage:auto_smelting_upgrade",
+        "Auto-Smelting Upgrade",
+        CookingKind::Smelting,
+    ),
+    (
+        "sophisticatedstorage:auto_smoking_upgrade",
+        "Auto-Smoking Upgrade",
+        CookingKind::Smoking,
+    ),
+    (
+        "sophisticatedstorage:auto_blasting_upgrade",
+        "Auto-Blasting Upgrade",
+        CookingKind::Blasting,
+    ),
+];
 
 #[derive(Clone, Copy)]
 struct Config {
     speed: f64,
     efficiency: f64,
+    filter_slots: [usize; 2],
 }
 
 impl Default for Config {
@@ -54,23 +72,27 @@ impl Default for Config {
         Self {
             speed: 1.0,
             efficiency: 1.0,
+            filter_slots: [8, 4],
         }
     }
 }
 
-static CONFIG: OnceLock<[Config; 3]> = OnceLock::new();
+static CONFIG: OnceLock<[Config; 6]> = OnceLock::new();
 type Schedule = HashMap<usize, HashMap<Pos, Option<u64>>>;
 static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(Mutex::default);
 
-fn parse_config(bytes: &[u8]) -> Option<[Config; 3]> {
+fn parse_config(bytes: &[u8]) -> Option<[Config; 6]> {
     let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let root = json.as_object()?;
-    let mut configs = [Config::default(); 3];
-    for (config, key) in
-        configs
-            .iter_mut()
-            .zip(["smeltingUpgrade", "smokingUpgrade", "blastingUpgrade"])
-    {
+    let mut configs = [Config::default(); 6];
+    for (config, key) in configs.iter_mut().zip([
+        "smeltingUpgrade",
+        "smokingUpgrade",
+        "blastingUpgrade",
+        "autoSmeltingUpgrade",
+        "autoSmokingUpgrade",
+        "autoBlastingUpgrade",
+    ]) {
         let Some(section) = root.get(key) else {
             continue;
         };
@@ -83,6 +105,18 @@ fn parse_config(bytes: &[u8]) -> Option<[Config; 3]> {
         };
         config.speed = get("smeltingSpeedMultiplier")?;
         config.efficiency = get("fuelEfficiencyMultiplier")?;
+        for (index, key) in ["inputFilterSlots", "fuelFilterSlots"]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(value) = section.get(key) {
+                let count = usize::try_from(value.as_u64()?).ok()?;
+                if !(1..=filters::MAX_FILTER_SLOTS).contains(&count) {
+                    return None;
+                }
+                config.filter_slots[index] = count;
+            }
+        }
     }
     Some(configs)
 }
@@ -93,12 +127,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         || match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
             Ok(bytes) => parse_config(&bytes).unwrap_or_else(|| {
                 moddedmc_api::warn("Storage: invalid cooking.json; using release defaults");
-                [Config::default(); 3]
+                [Config::default(); 6]
             }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => [Config::default(); 3],
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => [Config::default(); 6],
             Err(_) => {
                 moddedmc_api::warn("Storage: cannot read cooking.json; using release defaults");
-                [Config::default(); 3]
+                [Config::default(); 6]
             }
         },
     );
@@ -108,19 +142,33 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn kind(id: &str) -> Option<CookingKind> {
     MANUAL
         .iter()
+        .chain(&AUTO)
         .find_map(|&(item, _, kind)| (item == id).then_some(kind))
 }
 
-pub(crate) fn title(kind: CookingKind) -> &'static str {
-    MANUAL[kind as usize].1
+pub(crate) fn title(kind: CookingKind, automatic: bool) -> &'static str {
+    if automatic {
+        AUTO[kind as usize].1
+    } else {
+        MANUAL[kind as usize].1
+    }
+}
+
+pub(crate) fn automatic(stack: &Compound) -> bool {
+    filters::item_id(stack).is_some_and(|id| AUTO.iter().any(|entry| entry.0 == id))
 }
 
 pub(crate) fn kind_for_upgrade(stack: &Compound) -> Option<CookingKind> {
     kind(filters::item_id(stack)?)
 }
 
-fn config(kind: CookingKind) -> Config {
-    CONFIG.get_or_init(|| [Config::default(); 3])[kind as usize]
+fn config(kind: CookingKind, automatic: bool) -> Config {
+    CONFIG.get_or_init(|| [Config::default(); 6])[kind as usize + usize::from(automatic) * 3]
+}
+
+pub(crate) fn filter_slots(upgrade: &Compound, fuel: bool) -> Option<usize> {
+    automatic(upgrade).then_some(())?;
+    Some(config(kind_for_upgrade(upgrade)?, true).filter_slots[usize::from(fuel)])
 }
 
 fn int(data: &Compound, key: &str) -> Option<u32> {
@@ -135,7 +183,7 @@ pub(crate) fn count(stack: &Compound) -> Option<u32> {
     int(stack, "count").filter(|&n| n != 0)
 }
 
-fn bytes(stack: &Compound) -> Option<Vec<u8>> {
+pub(crate) fn bytes(stack: &Compound) -> Option<Vec<u8>> {
     fastnbt::to_bytes(stack).ok()
 }
 
@@ -370,7 +418,9 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
             container.position,
             slots.iter().flatten().any(|upgrade| {
                 kind_for_upgrade(upgrade).is_some()
-                    && State::read(upgrade).is_some_and(|state| state.active())
+                    && State::read(upgrade).is_some_and(|state| {
+                        state.active() || automatic(upgrade) && !state.disabled
+                    })
             }),
         ))
     });
@@ -444,7 +494,18 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
             continue;
         };
         let before = state.clone();
-        let config = config(kind);
+        let automatic = automatic(upgrade);
+        let config = config(kind, automatic);
+        if automatic && !state.disabled {
+            auto_cooking::transfer(
+                world,
+                kind,
+                upgrade,
+                container.storage,
+                &mut inventory,
+                &mut state,
+            );
+        }
         state.advance(
             elapsed,
             |input| {
@@ -466,7 +527,7 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
             },
             |item| Some(stacks.info(&bytes(item)?)?.max_count),
         );
-        active |= state.active();
+        active |= state.active() || automatic && !state.disabled;
         if state != before {
             state.write(upgrade)?;
             updated = true;
@@ -476,6 +537,10 @@ fn process(world: World<'_>, pos: Pos, elapsed: u32) -> Option<()> {
         stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
         if !container.commit(world, inventory) {
             return None;
+        }
+        container.update_comparators(world);
+        if container.storage.is_limited() {
+            crate::limited_visual::changed(world, pos);
         }
         pages::schedule_refresh(world, pos);
         cooking_menu::refresh(world, pos);
@@ -535,6 +600,17 @@ mod tests {
             ("id".into(), Value::String(id.into())),
             ("count".into(), Value::Int(n)),
         ])
+    }
+
+    #[test]
+    fn automatic_furnace_config_is_independent_and_bounded() {
+        let config = parse_config(br#"{"autoSmokingUpgrade":{"smeltingSpeedMultiplier":2,"fuelEfficiencyMultiplier":0.5,"inputFilterSlots":20,"fuelFilterSlots":1}}"#).unwrap();
+        assert_eq!(config[1].speed, 1.0);
+        assert_eq!(config[4].speed, 2.0);
+        assert_eq!(config[4].efficiency, 0.5);
+        assert_eq!(config[4].filter_slots, [20, 1]);
+        assert_eq!(config[3].filter_slots, [8, 4]);
+        assert!(parse_config(br#"{"autoBlastingUpgrade":{"fuelFilterSlots":21}}"#).is_none());
     }
 
     #[test]
