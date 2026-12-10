@@ -50,6 +50,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     mobs.require_extension(MobsExtension::Taming)?;
     mobs.require_extension(MobsExtension::Advancements)?;
     super::handcar_collision::require()?;
+    relocation::require()?;
     let _ = INPUT.set(mobs);
     Ok(())
 }
@@ -334,6 +335,12 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    fn cancel_relocation(&mut self, world: World<'_>, actor: i32) {
+        if let Some(session) = self.relocations.remove(&actor) {
+            relocation::clear_preview(world, actor, session.preview_mask);
+        }
+    }
+
     fn relocation_moving(&self, id: i32) -> bool {
         self.drivers
             .get(&id)
@@ -353,18 +360,18 @@ impl TrainRuntime {
         let player = ctx.player;
         let actor = player.id();
         if !wrench {
-            self.relocations.remove(&actor);
+            self.cancel_relocation(ctx.world, actor);
             return false;
         }
         let Some(mode @ (0 | 1)) = game_mode(player) else {
-            self.relocations.remove(&actor);
+            self.cancel_relocation(ctx.world, actor);
             return false;
         };
         let Some(uuid) = INPUT.get().and_then(|mobs| mobs.uuid(player)) else {
             return false;
         };
         if !ctx.may_build || player.vehicle().is_some() {
-            self.relocations.remove(&actor);
+            self.cancel_relocation(ctx.world, actor);
             return false;
         }
         if let Some(session) = self.relocations.get(&actor).copied() {
@@ -387,15 +394,27 @@ impl TrainRuntime {
                     relocation::railways_rules().unwrap_or(false),
                 )
             {
-                self.relocations.remove(&actor);
+                self.cancel_relocation(ctx.world, actor);
                 message(player, "Train relocation aborted");
                 return true;
             }
             let Ok(network) = railway::read(&ctx.world) else {
                 return true;
             };
-            let Some((graph, rear)) = relocation::destination(&network, ctx, content, creative)
-            else {
+            let look = super::math::Vec3 {
+                x: ctx.end[0] - ctx.eye[0],
+                y: ctx.end[1] - ctx.eye[1],
+                z: ctx.end[2] - ctx.eye[2],
+            };
+            let Some((graph, rear)) = relocation::destination(
+                &network,
+                ctx.world,
+                player,
+                ctx.block.map(|(pos, _)| pos),
+                look,
+                content,
+                creative,
+            ) else {
                 message(player, "Select a valid track for relocation");
                 return true;
             };
@@ -419,8 +438,14 @@ impl TrainRuntime {
             })()
             .is_some();
             if success {
-                self.relocations
-                    .retain(|_, other| other.train != session.train);
+                self.relocations.retain(|&actor, other| {
+                    if other.train == session.train {
+                        relocation::clear_preview(ctx.world, actor, other.preview_mask);
+                        false
+                    } else {
+                        true
+                    }
+                });
                 self.reset_schedule_runner(session.train);
                 if let Some(mut driver) = self.drivers.remove(&session.train) {
                     driver.stop_driving(ctx.world);
@@ -859,7 +884,7 @@ impl TrainRuntime {
                     && schedules
                         .get(&session.train)
                         .is_none_or(|schedule| schedule.speed().abs() <= 1.0 / 32.0);
-                ENTITIES.get().and_then(|entities| {
+                let keep = ENTITIES.get().and_then(|entities| {
                     entities.with_entity(world, actor, |player| {
                         let still_holding = INPUT.get().and_then(|mobs| mobs.uuid(player))
                             == Some(session.uuid)
@@ -875,7 +900,11 @@ impl TrainRuntime {
                         }
                         stationary && still_holding
                     })
-                }) == Some(true)
+                }) == Some(true);
+                if !keep {
+                    relocation::clear_preview(world, actor, session.preview_mask);
+                }
+                keep
             });
         }
         if time.is_multiple_of(SWITCH_UPDATE_INTERVAL) {
@@ -955,6 +984,18 @@ impl TrainRuntime {
         if let Some((revision, network)) = &self.network {
             self.observers
                 .tick(world, content, *revision, network, trains);
+            if time.is_multiple_of(4)
+                && !self.relocations.is_empty()
+                && let Some(entities) = ENTITIES.get()
+            {
+                for (&actor, session) in &mut self.relocations {
+                    entities.with_entity(world, actor, |player| {
+                        relocation::refresh_preview(
+                            world, content, network, trains, player, session,
+                        );
+                    });
+                }
+            }
         }
         if driving {
             let mut stations = None;

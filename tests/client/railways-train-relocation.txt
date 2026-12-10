@@ -66,6 +66,10 @@ client screenshot {"name":"train-relocation-selected"}
 # Click toward the dead end: the second wheel would run out of track.
 client camera {"pos":[-1.5,151,-0.5],"yaw":90,"pitch":35}
 client look_at {"pos":[-3.5,151.1,1.5]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/blocked","count":1,"expected":{"mesh":{"texture":"create:textures/misc/relocation_line.png","quads":4,"world_light":false}}}
+client assert_private_mesh {"key":"create:relocation/green_0","count":0}
+client screenshot {"name":"train-relocation-preview-invalid"}
 client-step 8 use {"ticks":1}
 client screenshot {"name":"train-relocation-invalid"}
 cmd station 11 151 2
@@ -73,6 +77,9 @@ expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints
 # Even with unlimitedCreativeRelocation, Survival cannot relocate this far.
 client camera {"pos":[52.5,151,-0.5],"yaw":90,"pitch":35}
 client look_at {"pos":[50.5,151.1,1.5]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/green_0","count":0}
+client assert_private_mesh {"key":"create:relocation/blocked","count":0}
 client-step 8 use {"ticks":1}
 cmd station 11 151 2
 expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
@@ -82,14 +89,32 @@ client look_at {"pos":[11.5,153.5,1.95]}
 client-step 8 use {"ticks":1}
 client camera {"pos":[52.5,151,-0.5],"yaw":90,"pitch":35}
 client look_at {"pos":[50.5,151.1,1.5]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/green_0","count":1,"expected":{"mesh":{"texture":"create:textures/misc/relocation_line.png","quads":4,"world_light":false}}}
+client assert_private_mesh {"key":"create:relocation/blocked","count":0}
+client screenshot {"name":"train-relocation-preview-valid"}
 client-step 8 use {"ticks":1}
 tick 20
+client assert_private_mesh {"key":"create:relocation/green_0","count":0}
+client assert_private_mesh {"key":"create:relocation/blocked","count":0}
 cmd station 11 151 2
 expect Track Station targets 9 151 1 Connected
 cmd execute if entity @e[type=minecraft:item_display,x=49.5,y=152,z=1.5,distance=..3]
 expect ^Test passed
 client screenshot {"name":"train-relocation-creative-far"}
 # Return to the station with the same train, approaching from its rear.
+client camera {"pos":[50.5,151,4.5],"yaw":180,"pitch":-15}
+client look_at {"pos":[50.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[3.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[1.5,151.1,1.5]}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/green_0","count":1}
+# A hand change must clear the viewer lease and selection without moving the train.
+client hotbar_select {"slot":1}
+client-step 12 wait_ticks {"ticks":8}
+client assert_private_mesh {"key":"create:relocation/green_0","count":0}
+client hotbar_select {"slot":0}
 client camera {"pos":[50.5,151,4.5],"yaw":180,"pitch":-15}
 client look_at {"pos":[50.5,153.5,1.95]}
 client-step 8 use {"ticks":1}
